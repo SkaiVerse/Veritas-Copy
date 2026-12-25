@@ -8,7 +8,9 @@ struct TableInsertionPoint<Point>: Identifiable {
 }
 
 struct TableSizeSheet: View {
+    var docs = false
     let insert: (VeritasTableObject) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
     @State private var rows = 3
     @State private var columns = 3
@@ -22,13 +24,15 @@ struct TableSizeSheet: View {
                         .accessibilityLabel("\(rows) rows, \(columns) columns")
                     NavigationLink {
                         SpreadsheetTablePicker { table in
-                            dismiss()
-                            insert(table)
+                            submit(table)
                         }
                     } label: {
                         Label("Import Excel Table…", systemImage: "square.and.arrow.down")
                     }
-                    grid
+                    if docs {
+                        grid.tint(.cyan)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: rows * 10 + columns)
+                    } else { grid }
                     Stepper("Rows · \(rows)", value: $rows, in: 1...9)
                     Stepper("Columns · \(columns)", value: $columns, in: 1...9)
                 }
@@ -36,7 +40,7 @@ struct TableSizeSheet: View {
                 .padding(24)
                 .frame(maxWidth: .infinity)
             }
-            .navigationTitle("Custom Table")
+            .navigationTitle(docs ? "Insert Table" : "Custom Table")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -45,14 +49,20 @@ struct TableSizeSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Insert") {
                         guard let size = TableDimensions(rows: rows, columns: columns) else { return }
-                        dismiss()
-                        insert(VeritasTableObject(rect: size.canvasRect(center: .zero),
+                        submit(VeritasTableObject(rect: size.canvasRect(center: .zero),
                                                   rows: size.rows, columns: size.columns))
                     }
                     .keyboardShortcut(.defaultAction)
                 }
             }
         }
+    }
+
+    private func submit(_ table: VeritasTableObject) {
+        // The Docs host validates the captured target and owns dismissal.
+        // An unsuccessful save must leave the chooser available for retry.
+        if !docs { dismiss() }
+        insert(table)
     }
 
     private var grid: some View {

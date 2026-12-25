@@ -22,6 +22,107 @@ final class DocsTableTests: XCTestCase {
         return grid
     }
 
+    @MainActor
+    func testWideDocsGridEdgesHeadersAndTallRows() throws {
+        for count in [1, 4, 22, 28] {
+            var grid = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 720, height: 420), rows: 10, columns: count)
+            let before = grid
+            let compact = DocsGridLayout(grid, rect: grid.rect, available: 318)
+            XCTAssertEqual(compact.totalWidth, 318)
+            XCTAssertEqual(compact.edges.count, 11)
+            if count >= 22 { XCTAssertGreaterThan(compact.width, compact.viewport) }
+            XCTAssertEqual(grid, before)
+            grid.setHeaders(row: true, column: true)
+            if count > 1 {
+                grid.resizeDivider(1, by: 4)
+                grid.resizeDivider(count - 1, by: -4)
+            }
+            var text = grid.cell(row: 8, col: 0)
+            text.text = "Tall\nsecond\nthird\nfourth"
+            grid.updateCell(text)
+            let layout = DocsGridLayout(grid, rect: grid.rect, available: 318)
+            XCTAssertGreaterThan(layout.rowHeight(8), layout.rowHeight(9))
+            XCTAssertEqual(layout.hit(.init(x: -20, y: -12)), VeritasTableCellCoord(row: 0, col: 0))
+            XCTAssertEqual(layout.hit(.init(x: layout.width + 10, y: layout.height + 50)),
+                           VeritasTableCellCoord(row: 9, col: count - 1))
+            for c in 0..<count {
+                let scope = VeritasTableCellRange(tableID: grid.id, anchorRow: 9, anchorCol: c)
+                let frame = layout.box(scope)
+                XCTAssertEqual(layout.hit(.init(x: frame.minX, y: frame.minY)), VeritasTableCellCoord(row: 9, col: c))
+                XCTAssertEqual(layout.hit(.init(x: frame.midX, y: frame.midY)).col, c)
+            }
+            if count == 28 {
+                XCTAssertEqual(TableAddress(8, 25).name, "Z9")
+                XCTAssertEqual(TableAddress(9, 26).name, "AA10")
+                let visible = layout.visibleRows(top: -layout.edges[8] * 2, height: 210, zoom: 2, editing: 0)
+                XCTAssertTrue(visible.contains(8))
+                XCTAssertTrue(visible.contains(0))
+                XCTAssertFalse(visible.contains(3))
+            }
+            XCTAssertEqual(grid.rows, 10)
+            XCTAssertEqual(grid.columns, count)
+        }
+    }
+
+    func testRangeReversalSparseSwitchAndModifiers() throws {
+        let id = UUID()
+        let a = VeritasTableCellCoord(row: 0, col: 0)
+        let c = VeritasTableCellCoord(row: 2, col: 2)
+        let first = try XCTUnwrap(DocsPickMode.range.pick(id, at: c, previous: nil))
+        let reverse = try XCTUnwrap(DocsPickMode.range.pick(id, at: a, previous: first))
+        XCTAssertEqual(reverse.anchorRow, 2)
+        XCTAssertEqual(reverse.docsLabel, "A1:C3 · 9")
+        XCTAssertEqual(DocsPickMode.normal.pick(id, at: a, previous: first, shift: true), reverse)
+        let sparse = try XCTUnwrap(DocsPickMode.cells.pick(id, at: a, previous: first))
+        XCTAssertEqual(sparse.docsLabel, "A1, C3 · 2")
+        XCTAssertFalse(sparse.isRectangle)
+        XCTAssertEqual(DocsPickMode.normal.pick(id, at: a, previous: first, toggle: true), sparse)
+        let restart = try XCTUnwrap(DocsPickMode.range.pick(id, at: a, previous: sparse))
+        XCTAssertEqual(restart.cellCount, 1)
+        XCTAssertNil(DocsPickMode.cells.pick(id, at: a, previous: restart))
+        XCTAssertEqual(DocsPickMode.range.pick(UUID(), at: a, previous: first)?.cellCount, 1)
+        XCTAssertFalse(sparse.contains(row: 1, col: 1))
+    }
+
+    func testKeyboardGridGrowthKeepsOwnerAndDoesNotRepeat() throws {
+        var grid = fixture()
+        let original = grid
+        let tab = try XCTUnwrap(DocsGridStep.edge(.tab, table: grid, row: 1, col: 3))
+        XCTAssertNil(DocsGridStep.edge(.backtab, table: grid, row: 1, col: 3))
+        XCTAssertNil(DocsGridStep.edge(.escape, table: grid, row: 4, col: 3))
+        XCTAssertNil(DocsGridStep.edge(.enter, table: grid, row: 2, col: 0))
+        tab.apply(to: &grid)
+        tab.apply(to: &grid)
+        XCTAssertEqual(grid.columns, 5)
+        XCTAssertEqual(grid.rect.width, original.rect.width)
+        XCTAssertEqual(tab.destination, .init(tableID: grid.id, row: 1, col: 4))
+        let down = try XCTUnwrap(DocsGridStep.edge(.enter, table: grid, row: 4, col: 1))
+        down.apply(to: &grid)
+        XCTAssertEqual(grid.rows, 6)
+        XCTAssertEqual(down.destination, .init(tableID: grid.id, row: 5, col: 1))
+        XCTAssertEqual(grid.cell(row: 1, col: 3).id, original.cell(row: 1, col: 3).id)
+        grid.isLocked = true
+        XCTAssertNil(DocsGridStep.edge(.tab, table: grid, row: 0, col: 4))
+        var other = fixture()
+        tab.apply(to: &other)
+        XCTAssertEqual(other.columns, 4)
+    }
+
+    func testDocsTablePresetsAndBounds() throws {
+        let commands = TextDocSlashOption.filtered(query: "/table")
+        XCTAssertEqual(commands.first?.id, "table")
+        let presets = commands.filter { $0.dimensions != nil }
+        XCTAssertEqual(presets.count, 8)
+        for (i, option) in presets.enumerated() {
+            guard case .insert(.table(let grid)) = option.route else { return XCTFail("Missing grid") }
+            XCTAssertEqual(grid.rows, i + 2)
+            XCTAssertEqual(grid.columns, i + 2)
+        }
+        for query in ["0x1", "10x2", "2x28", "1x", "3xx4"] {
+            XCTAssertFalse(TextDocSlashOption.filtered(query: query).contains { $0.dimensions != nil })
+        }
+    }
+
     func testGuttersAndCustomMembership() {
         let grid = fixture()
         let row = VeritasTableCellRange.axis(grid, row: 1)
@@ -164,6 +265,9 @@ final class DocsTableTests: XCTestCase {
         }
         present(DocsTableBar(table: grid, selection: range, modifying: false,
                              valid: { _, _ in true }, perform: { _ in XCTFail("Unexpected action") }))
+        let one = VeritasTableCellRange(tableID: grid.id, anchorRow: 0, anchorCol: 0)
+        present(DocsTableBar(table: grid, selection: one, modifying: false, modern: true, popup: true,
+                             valid: { _, _ in true }, perform: { _ in XCTFail("Opening a cell menu changed the grid") }))
         for tab in DocsStyleTab.allCases {
             present(TableAppearanceSheet(table: grid, range: range, docsTab: tab) { _ in XCTFail("Unexpected style") })
         }

@@ -74,7 +74,8 @@ struct DocsInsertPicker: View {
     @ViewBuilder var body: some View {
         switch request.option.kind {
         case .table, .customTable:
-            TableSizeSheet { submit(.table($0)) }
+            TableSizeSheet(docs: true) { submit(.table($0)) }
+                .tint(.cyan)
         case .task:
             TextTaskSheet(draft: TextTaskDraft(request.target)) { try commit(.task($0, $1)) }
         case .template:

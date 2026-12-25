@@ -682,6 +682,9 @@ The 8H.1 Debug run failed in testInsertShortcutUsesCapturedCaretWithoutSlash bef
 | DT-08 | Place each Collection view, lose the target, retry and relink. Open a board, code, math, image and page break. | Bounded shared preview, explicit recovery, editable source, correct return and original export rules. |
 | DT-09 | Repeat in both panes, Reading, Classic, large type, dark mode and canvas. | Pane ownership, focus, accessibility, undo, anchored layout and canvas controls preserved. |
 | DT-10 | Type, use quick bold without leaving the cell, type again and undo three times. Undo an appended row with its cell selected. Toggle the last member off. Format a never-written coordinate. | Undo separates typing from style without replacing the editor. No retired or empty selection can target the table. Sparse styling materializes only selected cells. |
+| DT-11 | Use /ta presets, /1x1, /3x4, /9x9, invalid sizes, Cancel and XLSX. Choose Write Below, type, undo and reopen. | One anchored table at the captured boundary. No leftover command, phantom cells or writing over a neighbor. |
+| DT-12 | Pan 22 and 28 columns through Z9 and AA10. Resize first and last dividers, wrap text, toggle headers and navigate with docked and floating keyboards. | Rails, actual cells, hit targets and search stay aligned across zoom and split panes. Only the receiving grid scrolls horizontally. Tab and Return extend the correct edge once. |
+| DT-13 | Select C3 to A1 by tap and drag. Cancel near an edge. Switch modes and pick A1 and C3 only. Try paste, style, clear and undo. | Cancel restores prior membership. No widening on mode change. Exact counts and highlights, sparse paste refused. Editing, three-dot menu, grip and divider drags remain distinct. |
 
 ## DA Docs acceptance
 

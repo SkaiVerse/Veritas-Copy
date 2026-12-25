@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs 8K.1](docs-8k1.md) adds DocsGridLayout, DocsTableGrid, DocsPickMode and DocsGridStep. TextDocumentEditorView hosts the modern grid, shares measured heights with the text stage and retains Classic. DocsTableBar provides cell and table commands. DocsInsert exposes square presets. TableSizeSheet opts into host-owned confirmation for Docs.
+
 [Build 279 follow-up](docs-8j2.md#build-279-follow-up) connects DocsInsertPanel.InputField to inline titles and search. DocsTextBoundaries and WordUndoTextView now share Pageless terminal geometry.
 
 [Docs 8J.2](docs-8j2.md) uses DocsPageFlow and DocsFlowManager for pane-local routing, disclosure and TextKit layout. DocsPageCard renders descendant previews and configures optional TextBlock.card. See TextBlockPlan for copy link remapping and TextPageStyle for native asset remapping.

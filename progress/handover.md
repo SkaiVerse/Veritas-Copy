@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8K.1 Docs table insertion and navigation | DI-04, DT-01, DT-02, DT-03, DT-07, DT-08, DT-09, DT-10, DT-11, DT-12, DT-13, TB-01, TB-02, TB-03, TB-04, TB-14, TB-15, TB-16, TB-17, TB-20, TB-21, BM-12, BM-13, BM-14, KA-07, PF-30
+
+Base `5936c08a0e7a39469c001700d914813ecc148d24`. [Parity, recordings, source map, checks and rollback](docs-8k1.md). Added square slash presets, checked chooser dismissal, a modern scrollable grid with address rails, tap selection and editing, cell actions, exact selection modes, writing below, drag previews and edge navigation. No model or CI changes. The shared chooser defaults to existing canvas behavior.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DI-04, DT-11 through DT-13, DA-01 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, changed links and Swift syntax | Passed | All 10 portable tests passed before and after. Initial gate required this handover. Inventory counted 455 cases and 167 hosted tests. Staged whitespace, 34 changed Markdown links and eight changed Swift files passed checks. Local ast-grep Swift parsing checks syntax only. |
+| Apple tooling | TB-01 through TB-04, TB-14 through TB-17, TB-20, TB-21, DT-01 through DT-13, KA-07 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` | Unverified | Full run stopped at missing Swift after portable passes. Xcode, xcrun and XcodeGen unavailable. Require package tests, hosted Debug and Release and Release build. Owner checks CircleCI. |
+| Physical iPad | DI-04, DT-01 through DT-03, DT-07 through DT-13, BM-12 through BM-14, PF-30 | Both journeys and comparison in 8K.1 notes | Unverified | Hardware unavailable. Verify motion, pointer and keyboard focus, selection cancellation, overflow and export. |
+
+Keep build 279 follow-up checks open. Next is K2, including DT-04. Back up native notes before reverting this unit to 5936c08. No migration or WIP changes.
+
 ### codex/craft-tables Docs build 279 follow-up | BM-10, BM-09, DI-03, DI-06, DI-09, BL-13, DI-02, DI-10, BL-14, KA-07
 
 Base `7b4393054984421db80c7cb7e245fea768874c76`. [Prior fixes, evidence, files, retest and rollback](docs-8j2.md#build-279-follow-up). Release inline title focus on explicit cancellation and restore the validated slash request. Share terminal padding geometry between layout and caret. Preserve pane ownership, Classic, native selection, undo and RTF. No CI or non-Docs changes.

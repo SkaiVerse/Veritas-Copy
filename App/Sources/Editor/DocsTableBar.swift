@@ -40,7 +40,8 @@ extension VeritasTableObject {
 }
 
 enum DocsTableAction {
-    case block
+    case block, edit, writeBelow, clearPick
+    case mode(DocsPickMode)
     case select(VeritasTableCellRange?, modify: Bool = false)
     case formula(VeritasTableCell), placement, duplicate, lock, remove, close
     case update(VeritasTableObject, keepSelection: Bool)
@@ -76,12 +77,38 @@ private struct DocsSummary: Identifiable {
     let values: TableSelectionSummary
 }
 
+private struct DocsTableControlStyle: ViewModifier {
+    let modern: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if modern { content.buttonStyle(DocsTableButtonStyle()) }
+        else { content.buttonStyle(.bordered) }
+    }
+}
+
+private struct DocsTableButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 8)
+            .frame(minWidth: 38, minHeight: 38)
+            .foregroundStyle(Color.primary)
+            .background(Color.secondary.opacity(configuration.isPressed ? 0.16 : 0),
+                        in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
 /// The bar belongs to the receiving pane and never scales with the document.
 struct DocsTableBar: View {
     let table: VeritasTableObject
     let selection: VeritasTableCellRange?
     let modifying: Bool
     var canSelectBlock = false
+    var modern = false
+    var pickingRange = false
+    var popup = false
+    @State private var structure = false
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    private var mode: DocsPickMode { modifying ? .cells : (pickingRange ? .range : .normal) }
     let valid: (VeritasTableObject, VeritasTableCellRange?) -> Bool
     let perform: (DocsTableAction) -> Void
     @Environment(\.convertTable) private var convertTable
@@ -90,9 +117,13 @@ struct DocsTableBar: View {
     @State private var pending: DocsPendingAction?
 
     private var range: VeritasTableCellRange { selection ?? .axis(table) }
-    private var label: String { selection?.docsLabel ?? "Table · \(table.rows) × \(table.columns)" }
+    private var label: String {
+        if let selection { return selection.docsLabel }
+        if mode != .normal { return "0 cells" }
+        return "Table · \(table.rows) × \(table.columns)"
+    }
 
-    var body: some View {
+    private var strip: some View {
         HStack(spacing: 6) {
             Menu {
                 Button("Select Table") { perform(.select(nil)) }
@@ -103,54 +134,95 @@ struct DocsTableBar: View {
                     Button("All Cells") { perform(.select(.axis(table))) }
                     axisPicker(rows: true)
                     axisPicker(rows: false)
-                    Button(modifying ? "Finish Selecting" : "Select Cells") {
-                        perform(.select(selection ?? .init(tableID: table.id, anchorRow: 0, anchorCol: 0),
-                                        modify: !modifying))
+                    if modern {
+                        modeButtons
+                        if table.isAnchored { Button("Write Below") { perform(.writeBelow) } }
+                    } else {
+                        Button(modifying ? "Finish Selecting" : "Select Cells") {
+                            perform(.select(selection ?? .init(tableID: table.id, anchorRow: 0, anchorCol: 0),
+                                            modify: !modifying))
+                        }
                     }
                 }
             } label: {
                 HStack(spacing: 4) {
                     if table.isLocked { Image(systemName: "lock.fill") }
-                    Text(label).monospacedDigit().lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        if modern && mode != .normal {
+                            Text(mode == .range ? "Select Range" : "Select Cells").font(.caption2)
+                        }
+                        Text(label).monospacedDigit().lineLimit(1)
+                    }
                     Image(systemName: "chevron.down").imageScale(.small)
                 }
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 9).frame(minHeight: 44)
                 .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
             }
-            .accessibilityLabel("Selection, \(label), \(range.cellCount) cells")
-            .accessibilityValue(table.isLocked ? "Locked" : (modifying ? "Modify selection" : "Unlocked"))
+            .accessibilityLabel("Selection, \(label), \(selection?.cellCount ?? (mode == .normal ? range.cellCount : 0)) cells")
+            .accessibilityValue(table.isLocked ? "Locked" : (pickingRange ? "Select Range" : (modifying ? "Select Cells" : "Unlocked")))
             .frame(maxWidth: 178)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    if !table.isLocked {
+                    if modern && !table.isLocked {
+                        if mode == .normal && selection?.cellCount == 1 {
+                            Button { showStyle(.cell) } label: { Text("Aa").font(.body.weight(.medium)) }
+                                .accessibilityLabel("Cell formatting")
+                            Menu {
+                                Button("Insert Row") { insert(true, range.rowRange.upperBound + 1) }
+                                Button("Insert Column") { insert(false, range.colRange.upperBound + 1) }
+                            } label: { Image(systemName: "tablecells.badge.ellipsis") }
+                            .accessibilityLabel("Insert row or column")
+                            formulaButton
+                            Button { perform(.edit) } label: { Image(systemName: "square.and.pencil") }
+                                .accessibilityLabel("Edit cell")
+                        }
+                        modeButtons
+                    }
+                    if !table.isLocked && (selection != nil || mode == .normal) {
                         if selection != nil { LazyTypeErasedNode { cellTools } }
                         Button { showStyle(selection == nil ? .table : .cell) } label: {
                             Label("Style", systemImage: "paintbrush")
                         }
                         Button("Format", systemImage: "number") { showStyle(.format) }
                     }
-                    calculationMenu
-                    clipboard
-                    if !table.isLocked {
-                        axisMenu(rows: true)
-                        axisMenu(rows: false)
-                        if selection != nil { sortMenu }
+                    if selection != nil || mode == .normal {
+                        calculationMenu
+                        clipboard
+                        if !table.isLocked {
+                            axisMenu(rows: true)
+                            axisMenu(rows: false)
+                            if selection != nil { sortMenu }
+                            if modern {
+                                Button("Add Row", systemImage: "plus") { insert(true, table.rows) }
+                                Button("Add Column", systemImage: "plus") { insert(false, table.columns) }
+                                if table.isAnchored { Button("Write Below") { perform(.writeBelow) } }
+                            }
+                        }
+                        tableMenu
                     }
-                    tableMenu
                 }
-                .buttonStyle(.bordered)
+                .modifier(DocsTableControlStyle(modern: modern))
                 .controlSize(.regular)
                 .font(.subheadline.weight(.medium))
                 .fixedSize(horizontal: true, vertical: false)
             }
-            Button { perform(.close) } label: {
-                Image(systemName: "checkmark").bold().frame(width: 44, height: 44)
-            }.accessibilityLabel("Finish table editing")
+            Button { perform(modern && mode != .normal ? .mode(.normal) : .close) } label: {
+                Image(systemName: "checkmark").bold().frame(width: 34, height: 34)
+                    .foregroundStyle(modern ? Color.white : Color.accentColor)
+                    .background(modern ? Color.cyan : Color.clear, in: Circle())
+                    .frame(width: 44, height: 44)
+            }.accessibilityLabel(mode == .normal ? "Finish table editing" : "Done selecting")
         }
         .padding(.horizontal, 6).padding(.vertical, 5)
         .background(.regularMaterial)
         .overlay(alignment: .top) { Divider() }
+    }
+
+    var body: some View {
+        Group {
+            if popup { actionPanel } else { strip }
+        }
         .popover(item: $style) { request in
             TableAppearanceSheet(table: request.table, range: request.selection ?? .axis(request.table),
                                  docsTab: request.tab, valid: { valid($0, request.selection) }) { result in
@@ -173,19 +245,128 @@ struct DocsTableBar: View {
         } message: { Text($0.message) }
     }
 
+    private func send(_ action: DocsTableAction) {
+        if popup { dismiss() }
+        perform(action)
+    }
+
+    @ViewBuilder private var modeButtons: some View {
+        Button("Select Range", systemImage: mode == .range ? "checkmark.rectangle" : "rectangle.dashed") {
+            send(.mode(.range))
+        }.accessibilityAddTraits(mode == .range ? .isSelected : [])
+            .background(mode == .range ? Color.cyan.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 9))
+        if !popup {
+            Button("Select Cells", systemImage: mode == .cells ? "checkmark.square.fill" : "square.on.square") {
+                send(.mode(.cells))
+            }.accessibilityAddTraits(mode == .cells ? .isSelected : [])
+                .background(mode == .cells ? Color.cyan.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 9))
+        }
+        if mode != .normal {
+            Button("Clear Selection") { perform(.clearPick) }.disabled(selection == nil)
+            Button("Done") { perform(.mode(.normal)) }
+        }
+    }
+
+    private func tile(_ name: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 7) {
+                Image(systemName: symbol).font(.title3)
+                Text(name).font(.caption2)
+            }.frame(maxWidth: .infinity, minHeight: 62)
+                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
+        }
+    }
+
+    private var actionPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if structure {
+                HStack {
+                    Button { structure = false } label: { Image(systemName: "chevron.backward") }
+                        .accessibilityLabel("Back")
+                    Text("Edit Table").bold()
+                    Spacer()
+                    Button { dismiss() } label: { Image(systemName: "xmark.circle.fill") }
+                        .accessibilityLabel("Close")
+                }
+                structureTools
+            } else {
+                HStack(spacing: 5) {
+                    tile("Edit Table", "tablecells") { structure = true }
+                    tile("Select Cells", "rectangle.dashed") { send(.mode(.cells)) }
+                    tile("Format", "textformat") { showStyle(.cell) }
+                }
+                Button("Add Content", systemImage: "plus.circle") { send(.edit) }
+                Button("Insert Formula", systemImage: "function") {
+                    send(.formula(table.cell(row: range.anchorRow, col: range.anchorCol)))
+                }
+                Divider()
+                modeButtons
+                Menu("Actions") { clipboard; tableMenu }
+                sortMenu
+                Menu("Header") {
+                    Button("Header Row", systemImage: table.hasHeaderRow ? "checkmark" : "tablecells") {
+                        change { $0.setHeaders(row: !table.hasHeaderRow, column: table.hasHeaderColumn) }
+                    }
+                    Button("Header Column", systemImage: table.hasHeaderColumn ? "checkmark" : "tablecells") {
+                        change { $0.setHeaders(row: table.hasHeaderRow, column: !table.hasHeaderColumn) }
+                    }
+                }
+                Divider()
+                Button("Reset Column Size") { change { $0.resetColumnWidth(range.anchorCol) } }
+                Button("Clear Cell Style") { change { $0.clearFormatting { range.contains(row: $0, col: $1) } } }
+                Button("Clear Cell Contents", role: .destructive) {
+                    confirm("Clear contents?", label) {
+                        change(keep: false) { VeritasTableRangeHelper.clearCells(in: &$0, range: range) }
+                    }
+                }.foregroundStyle(.red)
+            }
+        }
+        .font(.subheadline).buttonStyle(.plain)
+        .padding(14).frame(width: 282, alignment: .leading)
+        .animation(reduce ? nil : .easeInOut(duration: 0.2), value: structure)
+    }
+
+    private var structureTools: some View {
+        let r = range.anchorRow, c = range.anchorCol
+        return VStack(alignment: .leading, spacing: 14) {
+            Button("Insert Row", systemImage: "tablecells.badge.ellipsis") { insert(true, r + 1) }
+            Button("Insert Column", systemImage: "rectangle.split.3x1") { insert(false, c + 1) }
+            Divider()
+            Button("Move Row Up", systemImage: "arrow.up") { move(true, r, r - 1) }.disabled(r == 0)
+            Button("Move Row Down", systemImage: "arrow.down") { move(true, r, r + 1) }.disabled(r + 1 >= table.rows)
+            Button("Move Column Left", systemImage: "arrow.left") { move(false, c, c - 1) }.disabled(c == 0)
+            Button("Move Column Right", systemImage: "arrow.right") { move(false, c, c + 1) }.disabled(c + 1 >= table.columns)
+            Divider()
+            Button("Delete Row", systemImage: "trash", role: .destructive) {
+                confirm("Delete row \(r + 1)?", "This removes the entire row.") {
+                    change(keep: false) { _ = VeritasTableRangeHelper.deleteSelectedRows(in: &$0, range: range) }
+                }
+            }.disabled(table.rows <= 1).foregroundStyle(.red)
+            Button("Delete Column", systemImage: "trash", role: .destructive) {
+                confirm("Delete column?", "This removes the entire column.") {
+                    change(keep: false) { _ = VeritasTableRangeHelper.deleteSelectedColumns(in: &$0, range: range) }
+                }
+            }.disabled(table.columns <= 1).foregroundStyle(.red)
+        }
+    }
+
     private func showStyle(_ tab: DocsStyleTab) {
         style = DocsStyleRequest(tab: tab, table: table, selection: selection)
     }
 
+    private var formulaButton: some View {
+        Button {
+            perform(.formula(table.cell(row: range.rowRange.lowerBound, col: range.colRange.lowerBound)))
+        } label: { Text(modern ? "ƒ(x)" : "ƒx").italic().bold() }.accessibilityLabel("Edit formula")
+    }
+
     private var cellTools: some View {
         Group {
-            if range.cellCount == 1 {
-                Button {
-                    perform(.formula(table.cell(row: range.rowRange.lowerBound, col: range.colRange.lowerBound)))
-                } label: { Text("ƒx").italic().bold() }.accessibilityLabel("Edit formula")
-            }
-            Button(modifying ? "Finish Selecting" : "Select Cells", systemImage: modifying ? "checkmark.circle" : "checklist") {
-                perform(.select(range, modify: !modifying))
+            if range.cellCount == 1 && (!modern || mode != .normal) { formulaButton }
+            if !modern {
+                Button(modifying ? "Finish Selecting" : "Select Cells", systemImage: modifying ? "checkmark.circle" : "checklist") {
+                    perform(.select(range, modify: !modifying))
+                }
             }
             Menu {
                 Button("Automatic") { change { VeritasTableRangeHelper.applyFill(nil, to: &$0, range: range) } }

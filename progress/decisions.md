@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[Docs 8K.1](docs-8k1.md) keeps rails and scrolling in presentation coordinates. A tap selects and a second tap edits. Direct insertion keeps A1 focus. Select Range and Select Cells preserve exact membership on mode changes. Modern Tab on the right and Return on the bottom grow their respective axes. Canvas and Classic keep existing navigation.
+
 [Build 279](docs-8j2.md#build-279-follow-up) · Release only the active request’s title field on explicit Cancel or successful save. Validate the original slash selection and respect other responders. Keep reserved Pageless leading outside the insertion caret without editing RTF.
 
 [8J.2](docs-8j2.md) keeps one Docs body, full UTF-16 coordinates, local page routes and folds. Page and Card share one identity. Duplicate remaps only internal targets. Stage local backgrounds until Apply. Use the installed RTF text for native selection tests. Verify visual and motion parity separately on iPad.

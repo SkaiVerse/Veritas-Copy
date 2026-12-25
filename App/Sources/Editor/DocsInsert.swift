@@ -113,6 +113,20 @@ public struct TextDocSlashOption: Identifiable {
                 matches.append(item)
             }
         }
+        if ["ta", "tab", "tabl", "table"].contains(q) {
+            // Keep the chooser as Return's first result. Presets use the same
+            // checked route and stable IDs as an explicit /NxN command.
+            let sizes = (2...9).compactMap { side -> Self? in
+                guard let size = TableDimensions(rows: side, columns: side) else { return nil }
+                return Self(id: "table-\(side)x\(side)", kind: .table, title: "Table – \(side) × \(side)",
+                            subtitle: "\(side) rows · \(side) columns", badge: "tablecells",
+                            section: "Insert & Tools", keywords: q, dimensions: size)
+            }
+            let options = exact + matches
+            if let i = options.firstIndex(where: { $0.id == "table" }) {
+                return Array(options[...i]) + sizes + Array(options.dropFirst(i + 1))
+            }
+        }
         return exact + matches
     }
 
@@ -506,15 +520,16 @@ struct DocsInsertPanel: View {
                     else { Image(systemName: option.badge) }
                 }
                 .font(.body).frame(width: 34, height: 34)
-                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
+                .background(Color.secondary.opacity(option.dimensions == nil ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 9))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(option.title).font(.subheadline.weight(.semibold))
-                    Text(option.subtitle).font(.caption).foregroundStyle(.secondary)
+                    Text(option.title).font(.subheadline.weight(option.dimensions == nil ? .semibold : .regular))
+                    if option.dimensions == nil { Text(option.subtitle).font(.caption).foregroundStyle(.secondary) }
                 }
                 Spacer(minLength: 0)
                 if selected { Image(systemName: "return").foregroundStyle(.tint).accessibilityHidden(true) }
             }
-            .multilineTextAlignment(.leading).padding(9).frame(minHeight: 48)
+            .multilineTextAlignment(.leading).padding(.horizontal, 9).padding(.vertical, option.dimensions == nil ? 9 : 4)
+            .frame(minHeight: option.dimensions == nil ? 48 : 44)
             .background(selected ? Color.accentColor.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 11))
             .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])

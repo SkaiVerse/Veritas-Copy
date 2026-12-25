@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner requested [8K.1 Docs](docs-8k1.md) insertion, editing, navigation and motion from the recordings, with regression tests, documentation and a verified push. Leave CircleCI to the owner. Carry forward visual differences for N1.
+
 The owner supplied the [build 279 follow-up](docs-8j2.md#build-279-follow-up) log after 8J.2. Scope stays with the two failed Docs workflows. No next-phase feature work.
 
 [8J.2](docs-8j2.md) covers the supplied build 278 failures and Craft reference behavior for pages, cards and toggles in Docs only. The owner requested regression testing, documentation, push and exact remote SHA verification and handles CircleCI. Keep visual and motion review open through N1.

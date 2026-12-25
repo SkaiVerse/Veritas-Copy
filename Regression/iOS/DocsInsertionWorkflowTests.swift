@@ -823,8 +823,26 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testCancelledTableChooserKeepsPrefixAndRejectsOldResult() async throws {
+        try await mounted(try seed(), secondary: true) { run, body in
+            let picker = try await open("/table", run: run, body: body)
+            let start = run.events.count
+            picker.cancel()
+            try await run.waitFor(["dismiss"], since: start)
+            try await run.waitFor(["menu"], since: start)
+            let grid = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 160, height: 72), rows: 1, columns: 1)
+            XCTAssertThrowsError(try picker.commit(.table(grid)))
+            let disk = try run.reopen()
+            XCTAssertTrue(disk.tables.isEmpty)
+            XCTAssertEqual(try decoded(disk), prefix + "/table" + suffix)
+            XCTAssertEqual(body.selectedRange, picker.request.insertion.selection)
+            XCTAssertFalse(run.events.contains("published"))
+        }
+    }
+
+    @MainActor
     func testTablePickerAndDirectDimensions() async throws {
-        for command in ["/table", "/3x4"] {
+        for command in ["/table", "/3x4", "/1x1", "/9x9"] {
             try await mounted(try seed()) { run, body in
                 let start = run.events.count
                 if command == "/table" {
@@ -840,8 +858,11 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 XCTAssertEqual(note.tables.count, 1)
                 let table = try XCTUnwrap(note.tables.first)
                 XCTAssertEqual(table.anchorCharIndex, prefix.utf16.count)
-                XCTAssertEqual(table.rows, 3)
-                XCTAssertEqual(table.columns, 4)
+                let size = command == "/1x1" ? 1 : (command == "/9x9" ? 9 : nil)
+                XCTAssertEqual(table.rows, size ?? 3)
+                XCTAssertEqual(table.columns, size ?? 4)
+                XCTAssertTrue(table.isAnchored)
+                XCTAssertEqual(note.textBlocks?.count, TextBlockIndex(prefix + suffix).blocks.count)
             }
         }
     }

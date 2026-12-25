@@ -303,7 +303,10 @@ public struct TextDocumentEditorView: View {
     @State private var selectedTableRange: VeritasTableCellRange?
     @State private var isMultiSelectCellMode = false
     @State private var textDocRangeAnchorCell: (row: Int, col: Int)?
-    @GestureState private var isTextDocRangeDragActive = false
+    @GestureState private var classicRangeDrag = false
+    @State private var gridDragActive = false
+    @State private var isPickingRange = false
+    private var isTextDocRangeDragActive: Bool { classicRangeDrag || gridDragActive }
     @GestureState private var tableTransformActive = false
     @State private var tablePreview: TableTransformDraft?
     @State private var tableStartY: Double?
@@ -583,7 +586,7 @@ public struct TextDocumentEditorView: View {
                                             .id("TextDocTopAnchor")
                                     }
 
-                                    LazyTypeErasedNode { documentCanvasStage(scrollProxy: scrollProxy) }
+                                    LazyTypeErasedNode { documentCanvasStage(scrollProxy: scrollProxy, viewportHeight: areaGeo.size.height) }
 
                                     let linkedExcerpts = document.textBoxes.filter { $0.deepLinkSource != nil }
                                     if !linkedExcerpts.isEmpty {
@@ -1025,6 +1028,7 @@ public struct TextDocumentEditorView: View {
         .onChange(of: classicToolbars) { _, _ in
             closeDirect()
             route = DocsPageRoute()
+            setGridMode(.normal)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             closeDirect()
@@ -1090,6 +1094,7 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: externalDocumentUndoNonce) { _, _ in
+            setGridMode(.normal)
             closeDirect()
             editWarning = nil
             styleTarget = nil
@@ -1101,6 +1106,7 @@ public struct TextDocumentEditorView: View {
             resetInsert()
         }
         .onChange(of: docViewMode) { _, mode in
+            if mode.isReadOnly { dismissTableSelection() }
             closeDirect()
             editWarning = nil
             styleTarget = nil
@@ -1127,7 +1133,7 @@ public struct TextDocumentEditorView: View {
         .onChange(of: selectedTableID) { _, newID in
             if newID == nil || selectedTableRange?.tableID != newID {
                 selectedTableRange = nil
-                isMultiSelectCellMode = false
+                setGridMode(.normal)
             }
         }
         .onChange(of: editingTableCell) { _, newCell in
@@ -1245,7 +1251,7 @@ public struct TextDocumentEditorView: View {
     // MARK: - Unified Document Stage (Text + Floating/Wrapping Photos & Tables + Slash Menu)
 
     @ViewBuilder
-    private func documentCanvasStage(scrollProxy: ScrollViewProxy) -> some View {
+    private func documentCanvasStage(scrollProxy: ScrollViewProxy, viewportHeight: CGFloat) -> some View {
         let collectionBottom = document.collectionReferences.filter { !hiddenObjects.contains($0.id) }.map { link in
             (anchoredYById[link.id] ?? 0) + CGFloat(link.position(in: document).size.height)
         }.max() ?? 0
@@ -1259,7 +1265,7 @@ public struct TextDocumentEditorView: View {
                 (anchoredYById[$0.id] ?? CGFloat($0.rect.y)) + CGFloat($0.rect.height)
             }.max() ?? 0,
             document.tables.filter { showsObject($0.id, anchored: $0.isAnchored) }.map {
-                (anchoredYById[$0.id] ?? CGFloat($0.rect.y)) + CGFloat($0.rect.height)
+                (anchoredYById[$0.id] ?? CGFloat($0.rect.y)) + gridHeight($0)
             }.max() ?? 0
         )
         let stageHeight = max(max(460, measuredTextHeight + 80), maxObjBottom + 120)
@@ -1477,9 +1483,10 @@ public struct TextDocumentEditorView: View {
 
             // Movable & text-wrapping Interactive Tables
             ForEach(document.tables.filter { showsObject($0.id, anchored: $0.isAnchored) }, id: \.id) { table in
-                LazyTypeErasedNode { movableTableObjectView(table) }
+                LazyTypeErasedNode { movableTableObjectView(table, viewportHeight: viewportHeight) }
             }
-            .allowsHitTesting(!docViewMode.isReadOnly)
+            .allowsHitTesting(directLayout == nil)
+            .animation(selectionMotion, value: document.tables.map(\.id))
 
             if !document.collectionReferences.isEmpty {
                 LazyTypeErasedNode { collectionPreviews }
@@ -2326,7 +2333,7 @@ public struct TextDocumentEditorView: View {
             specs.append(TextDocAnchoredObject(
                 id: tbl.id,
                 charIndex: tbl.anchorCharIndex ?? 0,
-                height: CGFloat(max(40, displayedRect(tbl).height)),
+                height: gridHeight(tbl),
                 gap: CGFloat(Self.tableTextGap)
             ))
         }
@@ -2376,7 +2383,8 @@ public struct TextDocumentEditorView: View {
         }
 
         for tbl in document.tables where !tbl.isAnchored {
-            let rect = displayedRect(tbl)
+            var rect = displayedRect(tbl)
+            rect.height = Double(gridHeight(tbl))
             switch tbl.textWrapMode {
             case .wrapSquare:
                 rects.append(CGRect(x: max(0, rect.x - 8), y: max(0, rect.y - 6), width: rect.width + 16, height: rect.height + 14))
@@ -3156,6 +3164,7 @@ public struct TextDocumentEditorView: View {
         guard !q.isEmpty else { return [] }
         var matches: [TextDocSearchMatch] = []
         for table in document.tables {
+            let layout = classicToolbars ? nil : gridLayout(table)
             let headerHeight: CGFloat = 22
             let gridHeight = max(50, CGFloat(table.rect.height) - headerHeight)
             let cellHeight = gridHeight / CGFloat(max(1, table.rows))
@@ -3168,7 +3177,9 @@ public struct TextDocumentEditorView: View {
                    let result = formulaResults[table.id]?.display(cell),
                    !searchRanges(in: result, query: q).isEmpty { hits.append(nil) }
                 for range in hits {
-                    let y = topY + headerHeight + (CGFloat(cell.row) + 0.5) * cellHeight
+                    guard (0..<table.rows).contains(cell.row) else { continue }
+                    let y = topY + (layout.map { DocsGridLayout.rail + $0.edges[cell.row] + $0.rowHeight(cell.row) / 2 }
+                                    ?? (headerHeight + (CGFloat(cell.row) + 0.5) * cellHeight))
                     matches.append(TextDocSearchMatch(
                         kind: .tableCell,
                         y: y,
@@ -4079,7 +4090,137 @@ public struct TextDocumentEditorView: View {
     }
 
     @ViewBuilder
-    private func movableTableObjectView(_ table: VeritasTableObject) -> some View {
+    private func gridLayout(_ table: VeritasTableObject) -> DocsGridLayout {
+        let rect = displayedRect(table)
+        return DocsGridLayout(table, rect: rect, available: effectiveColumnWidth - max(0, CGFloat(rect.x)))
+    }
+
+    private func gridHeight(_ table: VeritasTableObject) -> CGFloat {
+        classicToolbars ? CGFloat(max(40, displayedRect(table).height)) : gridLayout(table).totalHeight
+    }
+
+    private var gridMode: DocsPickMode {
+        isPickingRange ? .range : (isMultiSelectCellMode ? .cells : .normal)
+    }
+
+    private func setGridMode(_ mode: DocsPickMode) {
+        isPickingRange = mode == .range
+        isMultiSelectCellMode = mode == .cells
+    }
+
+    private func selectGridCell(_ table: VeritasTableObject, row: Int, col: Int, shift: Bool, toggle: Bool) {
+        guard !table.isLocked, !docViewMode.isReadOnly, directLayout == nil, document.id == textDocSessionID,
+              document.tables.first(where: { $0.id == table.id }) == table,
+              textFlushBox.endBodyEditing?() == true else { return }
+        let same = selectedTableID == table.id
+        let mode = same ? gridMode : .normal
+        let prior = same ? selectedTableRange : nil
+        let again = prior?.cellCount == 1 && prior?.contains(row: row, col: col) == true
+        let point = VeritasTableCellCoord(row: row, col: col)
+        selectedImageID = nil
+        selectedTableID = table.id
+        if !same { setGridMode(.normal) }
+        editingTableCell = nil
+        selectedTableRange = mode.pick(table.id, at: point, previous: prior, shift: shift, toggle: toggle)
+        if selectedTableRange == nil {
+            dismissTableSelection()
+        } else if again && mode == .normal && !shift && !toggle {
+            editGridCell(table, row: row, col: col)
+        }
+    }
+
+    private func editGridCell(_ table: VeritasTableObject, row: Int, col: Int) {
+        guard !docViewMode.isReadOnly, !table.isLocked else { return }
+        setGridMode(.normal)
+        let cell = table.cell(row: row, col: col)
+        if cell.isFormula == true {
+            formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
+        } else {
+            editingTableCell = .init(tableID: table.id, row: row, col: col)
+        }
+    }
+
+    private func gridGrip(_ table: VeritasTableObject) -> some View {
+        Image(systemName: table.isLocked ? "lock.fill" : "circle.grid.2x2.fill")
+            .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+            .frame(width: DocsGridLayout.rail, height: DocsGridLayout.rail).contentShape(Rectangle())
+            .gesture(tableGesture(table, resize: false))
+            .simultaneousGesture(TapGesture().onEnded {
+                guard textFlushBox.endBodyEditing?() == true else { return }
+                selectWholeTable(table.id)
+            })
+            .accessibilityLabel("Select table, \(table.rows) rows, \(table.columns) columns")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { selectWholeTable(table.id) }
+            .allowsHitTesting(!docViewMode.isReadOnly)
+    }
+
+    private func gridCell(_ table: VeritasTableObject, row: Int, col: Int) -> AnyView {
+        let hit = TextDocSearchCellHighlight(tableID: table.id, row: row, col: col)
+        let color = table.hasCustomBorder ? tableColor(table.borderColor) : Color.secondary.opacity(0.36)
+        return AnyView(inlineTableCell(table: table, row: row, col: col, borderColor: color)
+            .allowsHitTesting(!docViewMode.isReadOnly && !table.isLocked)
+            .overlay {
+                if searchMatchedCells.contains(hit) {
+                    (activeSearchCell == hit ? Color.orange : Color.yellow).opacity(0.28).allowsHitTesting(false)
+                }
+            })
+    }
+
+    @ViewBuilder private func movableTableObjectView(_ table: VeritasTableObject, viewportHeight: CGFloat) -> some View {
+        if classicToolbars {
+            classicTableObjectView(table).allowsHitTesting(!docViewMode.isReadOnly)
+        } else {
+            modernTableObjectView(table, viewportHeight: viewportHeight)
+        }
+    }
+
+    private func modernTableObjectView(_ table: VeritasTableObject, viewportHeight: CGFloat) -> some View {
+        let rect = displayedRect(table)
+        let grid = gridLayout(table)
+        let moving = tablePreview?.id == table.id && rect.y != table.rect.y
+        let top = displayTopY(id: table.id, modelY: rect.y, isAnchored: table.isAnchored && !moving)
+        let selected = selectedTableID == table.id && !docViewMode.isReadOnly
+        let target = activeSearchCell.flatMap { hit -> VeritasTableCellCoord? in
+            hit.tableID == table.id ? .init(row: hit.row, col: hit.col) : nil
+        }
+        return DocsTableGrid(table: table, layout: grid, selected: selected,
+                             selection: selected ? selectedTableRange : nil, mode: selected ? gridMode : .normal,
+                             editing: selected ? editingTableCell : nil, search: target, zoom: resolvedZoom,
+                             viewportHeight: viewportHeight, pane: docsPaneSpace, keyboard: floatingKeyboard, inset: docsKeyboardInset, reading: docViewMode.isReadOnly,
+                             makeCell: { gridCell(table, row: $0, col: $1) },
+                             menu: { AnyView(tableControls(table, popup: true)) },
+                             grip: { AnyView(gridGrip(table)) },
+                             resize: {
+            AnyView(Image(systemName: "arrow.down.right").foregroundStyle(.white).font(.caption.bold())
+                .frame(width: 22, height: 22).background(Color.cyan, in: Circle())
+                .frame(width: 36, height: 36).contentShape(Rectangle())
+                .gesture(tableGesture(table, resize: true)).accessibilityLabel("Resize table"))
+        }, pick: { range in
+            guard textFlushBox.endBodyEditing?() == true, range.fits(table), directLayout == nil,
+                  !docViewMode.isReadOnly, !table.isLocked,
+                  document.tables.first(where: { $0.id == table.id }) == table else { return }
+            if selectedTableID != table.id || gridMode != .range { setGridMode(.normal) }
+            selectedImageID = nil
+            editingTableCell = nil
+            selectedTableID = table.id
+            selectedTableRange = range
+        }, beginResize: {
+            _ = textFlushBox.endBodyEditing?()
+            editingTableCell = nil
+        }, commitResize: { original, updated in
+            guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+                  imagePreview == nil, tablePreview == nil, !isTextDocRangeDragActive,
+                  document.tables.first(where: { $0.id == original.id }) == original else { return }
+            modifyTable(id: original.id) { $0.applyGrid(from: updated) }
+        }, dragging: { gridDragActive = $0 })
+        .background(isPaperDark ? Color(white: 0.125) : Color.white, in: RoundedRectangle(cornerRadius: 6))
+        .position(x: CGFloat(rect.x) + grid.totalWidth / 2, y: top + grid.totalHeight / 2)
+        .transition(.scale(scale: 0.975).combined(with: .opacity))
+        .zIndex(selected ? 31 : 14)
+    }
+
+    private func classicTableObjectView(_ table: VeritasTableObject) -> some View {
         let isSel = (selectedTableID == table.id || editingTableCell?.tableID == table.id || selectedTableRange?.tableID == table.id)
         let rect = displayedRect(table)
         let w = max(160, min(effectiveColumnWidth, CGFloat(rect.width)))
@@ -4234,7 +4375,7 @@ public struct TextDocumentEditorView: View {
                         .position(x: dotX, y: dotY)
                         .highPriorityGesture(
                             DragGesture(minimumDistance: 1, coordinateSpace: .named(table.id))
-                                .updating($isTextDocRangeDragActive) { _, state, _ in
+                                .updating($classicRangeDrag) { _, state, _ in
                                     state = true
                                 }
                                 .onChanged { val in
@@ -4339,17 +4480,39 @@ public struct TextDocumentEditorView: View {
         editingTableCell = nil
         selectedTableID = id
         selectedTableRange = nil
-        isMultiSelectCellMode = false
+        setGridMode(.normal)
     }
 
     private func dismissTableSelection() {
         editingTableCell = nil
         selectedTableID = nil
         selectedTableRange = nil
-        isMultiSelectCellMode = false
+        setGridMode(.normal)
     }
 
-    private func tableControls(_ table: VeritasTableObject) -> some View {
+    private func writeBelow(_ table: VeritasTableObject) {
+        guard let anchor = table.anchorCharIndex, table.isAnchored, !table.isLocked else { return }
+        textFlushBox.flush?()
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return }
+        let index = snapshot.index
+        let row = index.index(at: anchor)
+        let next = row + 1
+        dismissTableSelection()
+        if next < index.blocks.count, index.blocks[next].kind == .paragraph, index.blocks[next].content == nil,
+           index.blocks[next].depth == index.blocks[row].depth,
+           snapshot.titles[next].isEmpty, !collectionOffsets.values.contains(where: { index.index(at: $0) == next }) {
+            let jump = TextBlockJump(address: .init(noteID: document.id, blockID: index.blocks[next].id))
+            insertionJumpID = jump.id
+            blockJump = jump
+            return
+        }
+        do {
+            let plan = try TextBlockPlan(index, first: index.blocks[row].id, action: .emptySibling)
+            try applyBlockPlan(plan, from: snapshot, immediate: true)
+        } catch { showToast(error.localizedDescription) }
+    }
+
+    private func tableControls(_ table: VeritasTableObject, popup: Bool = false) -> some View {
         let owner = document.id
         let scope = selectedTableRange.flatMap { $0.tableID == table.id ? $0 : nil }
         let valid: (VeritasTableObject, VeritasTableCellRange?) -> Bool = { original, selection in
@@ -4359,17 +4522,33 @@ public struct TextDocumentEditorView: View {
                 document.tables.first(where: { $0.id == original.id }) == original
         }
         return DocsTableBar(table: table, selection: scope, modifying: isMultiSelectCellMode,
-                            canSelectBlock: !classicToolbars && editingTableCell == nil, valid: valid) { action in
+                            canSelectBlock: !classicToolbars && editingTableCell == nil, modern: !classicToolbars,
+                            pickingRange: isPickingRange, popup: popup, valid: valid) { action in
             guard valid(table, scope) else { showToast("Table changed. Select it again."); return }
             switch action {
+            case .writeBelow:
+                writeBelow(table)
+            case .edit:
+                if let scope, scope.cellCount == 1 {
+                    editGridCell(table, row: scope.rowRange.lowerBound, col: scope.colRange.lowerBound)
+                }
+            case .mode(let mode):
+                guard !table.isLocked else { return }
+                editingTableCell = nil
+                if mode == .normal && scope == nil { dismissTableSelection() }
+                else { setGridMode(mode) }
+            case .clearPick:
+                editingTableCell = nil
+                selectedTableRange = nil
             case .block:
                 dismissTableSelection()
                 selectInline(at: table.anchorCharIndex, object: table.id)
             case .close:
-                dismissTableSelection()
+                if !classicToolbars && editingTableCell != nil { editingTableCell = nil }
+                else { dismissTableSelection() }
             case .select(let range, let modify):
                 editingTableCell = nil
-                isMultiSelectCellMode = modify
+                setGridMode(modify ? .cells : .normal)
                 selectedTableRange = range
             case .formula(let cell):
                 guard !table.isLocked else { return }
@@ -4381,7 +4560,7 @@ public struct TextDocumentEditorView: View {
                 if !keep {
                     editingTableCell = nil
                     selectedTableRange = nil
-                    isMultiSelectCellMode = false
+                    setGridMode(.normal)
                 }
                 if result.columns > table.columns {
                     result.rect.width = max(1, min(Double(effectiveColumnWidth) - result.rect.x, result.rect.width))
@@ -4399,7 +4578,7 @@ public struct TextDocumentEditorView: View {
                 if table.isLocked { guard case .lock = action else { return } }
                 editingTableCell = nil
                 selectedTableRange = nil
-                isMultiSelectCellMode = false
+                setGridMode(.normal)
                 pushDocUndo()
                 switch action {
                 case .lock:
@@ -4441,7 +4620,7 @@ public struct TextDocumentEditorView: View {
         let cellTextAlignment: TextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .trailing : .leading)
 
         return Group {
-            if isEditing && cell.isFormula != true && !table.isLocked {
+            if isEditing && cell.isFormula != true && !table.isLocked && !docViewMode.isReadOnly {
                 TableCellTextEditorView(
                     text: Binding(
                         get: {
@@ -4456,7 +4635,8 @@ public struct TextDocumentEditorView: View {
                             var updated = document.tables[idx].cells.first {
                                 $0.row == row && $0.col == col
                             } ?? cell
-                            guard editingTableCell == VeritasTableCellSelection(tableID: table.id, row: row, col: col),
+                            guard !docViewMode.isReadOnly, document.id == documentID,
+                                  editingTableCell == VeritasTableCellSelection(tableID: table.id, row: row, col: col),
                                   updated.id == cell.id, updated.isFormula != true, !document.tables[idx].isLocked else { return }
                             updated.text = newVal
                             document.tables[idx].updateCell(updated)
@@ -4476,7 +4656,7 @@ public struct TextDocumentEditorView: View {
                     cellLabel: table.accessibleCellLabel(cell, calculation: formulaResults[table.id]),
                     undoGroup: cellUndoGroup, docsInput: true,
                     isCurrent: {
-                        guard document.id == documentID,
+                        guard !docViewMode.isReadOnly, document.id == documentID,
                               editingTableCell == VeritasTableCellSelection(tableID: table.id, row: row, col: col),
                               let live = document.tables.first(where: { $0.id == table.id }) else { return false }
                         return live.canEditCell(cell)
@@ -4495,7 +4675,13 @@ public struct TextDocumentEditorView: View {
                         onSaveDocument(document)
                     },
                     onNavigate: { action in
-                        guard let liveTable = document.tables.first(where: { $0.id == table.id }), liveTable.canEditCell(cell) else { return }
+                        guard !docViewMode.isReadOnly, document.id == documentID,
+                              let liveTable = document.tables.first(where: { $0.id == table.id }), liveTable.canEditCell(cell) else { return }
+                        if !classicToolbars, let addition = DocsGridStep.edge(action, table: liveTable, row: row, col: col) {
+                            modifyTable(id: table.id) { addition.apply(to: &$0) }
+                            editingTableCell = addition.destination
+                            return
+                        }
                         VeritasTableNavigationHelper.navigate(
                             action: action,
                             tableID: table.id,
@@ -4511,13 +4697,14 @@ public struct TextDocumentEditorView: View {
                                 if let next = nextCell {
                                     selectedTableRange = VeritasTableCellRange(tableID: next.tableID, anchorRow: next.row, anchorCol: next.col)
                                 } else {
-                                    selectedTableRange = nil
+                                    if classicToolbars { selectedTableRange = nil }
                                 }
                             }
                         )
                     }
                 )
                 .id("\(table.id.uuidString)-\(row)-\(col)")
+                .padding(.trailing, classicToolbars ? 0 : 22)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .background(cellFill)
                 .overlay(Rectangle().stroke(palette.accentBlue, lineWidth: 1.5))
@@ -4539,6 +4726,10 @@ public struct TextDocumentEditorView: View {
                     .overlay {
                         VeritasTableShiftTapOverlay { isShiftClick, isToggleCellClick in
                             guard !table.isLocked else { return }
+                            if !classicToolbars {
+                                selectGridCell(table, row: row, col: col, shift: isShiftClick, toggle: isToggleCellClick)
+                                return
+                            }
                             selectedImageID = nil
                             selectedTableID = table.id
                             if isToggleCellClick || (isMultiSelectCellMode && selectedTableID == table.id) {
@@ -4589,13 +4780,16 @@ public struct TextDocumentEditorView: View {
             editing: $editingTableCell, selection: Binding(get: { selectedTableRange }, set: { selection in
                 if let selection { selectedTableRange = selection }
                 else { dismissTableSelection() }
-            }), multiSelect: $isMultiSelectCellMode,
+            }), multiSelect: Binding(get: { isMultiSelectCellMode }, set: { setGridMode($0 ? .cells : .normal) }),
             focus: {
+                guard !docViewMode.isReadOnly else { return }
                 selectedImageID = nil
                 selectedTableID = table.id
             }, reopenFormula: {
+                guard !docViewMode.isReadOnly && !table.isLocked else { return }
                 formulaDraft = TableFormulaDraft(documentID: documentID, table: table, cell: cell)
             }))
+        .disabled(docViewMode.isReadOnly)
     }
 
     // MARK: - Link Sheet & Banner
@@ -5519,7 +5713,7 @@ public struct TextDocumentEditorView: View {
 
     private func newTextTable(atY targetY: Double, rows: Int, columns: Int, anchor: Int,
                               cells: [VeritasTableCell]?) -> VeritasTableObject {
-        let w = min(440.0, Double(effectiveColumnWidth))
+        let w = classicToolbars ? min(440.0, Double(effectiveColumnWidth)) : Double(effectiveColumnWidth)
         return VeritasTableObject(
             rect: RectD(x: 0, y: max(20, targetY), width: w, height: max(72, Double(rows) * 44)),
             rows: rows,
@@ -5535,7 +5729,9 @@ public struct TextDocumentEditorView: View {
     private func activateTable(_ tbl: VeritasTableObject) {
         selectedTableID = tbl.id
         selectedImageID = nil
-        editingTableCell = tbl.cells.first?.isFormula == true ? nil : VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
+        setGridMode(.normal)
+        selectedTableRange = VeritasTableCellRange(tableID: tbl.id, anchorRow: 0, anchorCol: 0)
+        editingTableCell = tbl.cell(row: 0, col: 0).isFormula == true ? nil : VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
     }
 
     private func modifyTable(id: UUID, _ mutate: (inout VeritasTableObject) -> Void) {

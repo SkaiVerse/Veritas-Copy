@@ -1,0 +1,469 @@
+import SwiftUI
+import UIKit
+import Combine
+import DocumentModel
+
+/// View coordinates are unscaled stage points. Rails never enter the saved grid.
+struct DocsGridLayout {
+    static let rail: CGFloat = 32
+    let viewport: CGFloat
+    let width: CGFloat
+    let columns: TableColumnLayout
+    let edges: [CGFloat]
+    var height: CGFloat { edges.last ?? 0 }
+    var totalHeight: CGFloat { height + Self.rail }
+    var totalWidth: CGFloat { viewport + Self.rail }
+
+    init(_ table: VeritasTableObject, rect: RectD, available: CGFloat) {
+        let n = max(1, table.columns), m = max(1, table.rows)
+        let window = max(128, min(available, CGFloat(rect.width)))
+        viewport = window - Self.rail
+        let nominal = max(window - Self.rail, CGFloat(n) * 128)
+        // Divider changes move only the adjacent edges, never rescale the grid.
+        width = nominal
+        let layout = table.columnLayout(width: width)
+        columns = layout
+        let minimum = max(38, (CGFloat(rect.height) - Self.rail) / CGFloat(m))
+        var heights = Array(repeating: minimum, count: m)
+        for cell in table.cells where !cell.text.isEmpty && cell.isFormula != true &&
+            heights.indices.contains(cell.row) && (0..<n).contains(cell.col) {
+            let font = UIFont.systemFont(ofSize: CGFloat(cell.fontSize),
+                                         weight: cell.isBold || table.isHeader(row: cell.row, col: cell.col) ? .bold : .regular)
+            let usable = max(1, layout.width(cell.col) - 34)
+            let text = cell.text.hasSuffix("\n") ? cell.text + " " : cell.text
+            let size = (text as NSString).boundingRect(with: CGSize(width: usable, height: .greatestFiniteMagnitude),
+                                                       options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                       attributes: [.font: font], context: nil)
+            heights[cell.row] = max(heights[cell.row], ceil(size.height) + 12)
+        }
+        edges = heights.reduce(into: [CGFloat.zero]) { values, value in
+            values.append((values.last ?? 0) + value)
+        }
+    }
+
+    func rowHeight(_ r: Int) -> CGFloat { edges[r + 1] - edges[r] }
+
+    func hit(_ point: CGPoint) -> VeritasTableCellCoord {
+        var low = 0, high = edges.count - 1
+        while low + 1 < high {
+            let mid = (low + high) / 2
+            if edges[mid] <= point.y { low = mid } else { high = mid }
+        }
+        return .init(row: low, col: columns.column(at: point.x))
+    }
+
+    func visibleRows(top: CGFloat, height: CGFloat, zoom: CGFloat, editing: Int?) -> [Int] {
+        let scale = max(0.01, zoom)
+        let start = -top / scale - Self.rail
+        let end = start + height / scale
+        var visible = [Int]()
+        if start < self.height && end > 0 {
+            let first = max(0, hit(CGPoint(x: 0, y: start)).row - 1)
+            let last = min(edges.count - 2, hit(CGPoint(x: 0, y: end)).row + 1)
+            visible = Array(first...last)
+        }
+        if let editing, (0..<(edges.count - 1)).contains(editing), !visible.contains(editing) {
+            visible.append(editing)
+        }
+        return visible
+    }
+
+    func box(_ range: VeritasTableCellRange) -> CGRect {
+        let rows = range.rowRange
+        return CGRect(x: columns.edge(range.colRange.lowerBound), y: edges[rows.lowerBound],
+                      width: columns.span(range.colRange), height: edges[rows.upperBound + 1] - edges[rows.lowerBound])
+    }
+}
+
+struct DocsGridStep {
+    let destination: VeritasTableCellSelection
+    let column: Bool
+
+    static func edge(_ action: VeritasTableNavAction, table: VeritasTableObject, row: Int, col: Int) -> Self? {
+        guard !table.isLocked, (0..<table.rows).contains(row), (0..<table.columns).contains(col) else { return nil }
+        if action == .tab && col + 1 == table.columns {
+            return Self(destination: .init(tableID: table.id, row: row, col: col + 1), column: true)
+        }
+        if action == .enter && row + 1 == table.rows {
+            return Self(destination: .init(tableID: table.id, row: row + 1, col: col), column: false)
+        }
+        return nil
+    }
+
+    func apply(to table: inout VeritasTableObject) {
+        guard !table.isLocked, table.id == destination.tableID else { return }
+        if column && destination.col == table.columns {
+            table.addColumn(preserveWidthPerCol: false)
+        } else if !column && destination.row == table.rows {
+            table.addRow()
+        }
+    }
+}
+
+enum DocsPickMode: Equatable {
+    case normal, range, cells
+
+    func pick(_ id: UUID, at point: VeritasTableCellCoord, previous: VeritasTableCellRange?,
+              shift: Bool = false, toggle: Bool = false) -> VeritasTableCellRange? {
+        let old = previous.flatMap { $0.tableID == id ? $0 : nil }
+        if toggle || (self == .cells && !shift) {
+            if let old { return old.togglingCell(row: point.row, col: point.col) }
+            return .init(tableID: id, anchorRow: point.row, anchorCol: point.col, customCells: [point])
+        }
+        if let old, shift || (self == .range && old.cellCount == 1) {
+            let fixed = old.customCells?.sorted().first
+            return .init(tableID: id, anchorRow: fixed?.row ?? old.anchorRow, anchorCol: fixed?.col ?? old.anchorCol,
+                         extentRow: point.row, extentCol: point.col)
+        }
+        return .init(tableID: id, anchorRow: point.row, anchorCol: point.col)
+    }
+}
+
+/// The marker sits at the grid origin inside the horizontal scroller. Convert
+/// through UIKit so zoom, keyboard insets and Split panes share one transform.
+@MainActor
+private final class DocsGridScroll: NSObject {
+    weak var marker: UIView?
+    private var display: CADisplayLink?
+    private var pointer: CGPoint?
+    private var update: ((CGPoint) -> Void)?
+
+    private func ancestors(_ view: UIView) -> [UIScrollView] {
+        var node = view.superview
+        var result = [UIScrollView]()
+        while let current = node, result.count < 2 {
+            if let scroll = current as? UIScrollView { result.append(scroll) }
+            node = current.superview
+        }
+        return result
+    }
+
+    func reveal(_ rect: CGRect, animated: Bool, keyboard: CGRect?) {
+        guard let marker, marker.window != nil else { return }
+        let views = ancestors(marker)
+        guard let x = views.first else { return }
+        var local = marker.convert(rect, to: x)
+        local.size.width = min(x.bounds.width, local.width)
+        local.origin.y = x.bounds.minY
+        local.size.height = 1
+        x.scrollRectToVisible(local, animated: animated)
+        guard views.count == 2 else { return }
+        let y = views[1]
+        var line = marker.convert(rect, to: y)
+        line.size.height = min(line.height, max(32, y.bounds.height - 64))
+        line.origin.x = y.bounds.minX
+        line.size.width = 1
+        line.origin.y -= 36
+        line.size.height += 42
+        if let keyboard, let window = marker.window {
+            let frame = window.convert(keyboard, to: y)
+            if frame.intersects(marker.convert(rect, to: y)) {
+                line.size.height += max(0, y.bounds.maxY - frame.minY)
+            }
+        }
+        y.scrollRectToVisible(line, animated: animated)
+    }
+
+    func follow(_ point: CGPoint, update: @escaping (CGPoint) -> Void) {
+        guard let marker else { return }
+        pointer = marker.convert(point, to: nil)
+        self.update = update
+        guard display == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(step(_:)))
+        display = link
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        guard let marker, marker.window != nil, let pointer else { stop(); return }
+        let views = ancestors(marker)
+        for (i, scroll) in views.enumerated() {
+            let local = scroll.convert(pointer, from: nil)
+            let rect = scroll.bounds
+            let d = i == 0 ? local.x - rect.minX : local.y - rect.minY
+            let span = i == 0 ? rect.width : rect.height
+            let speed = min(0, d - 32) + max(0, d - span + 32)
+            let delta = min(32, max(-32, speed)) * 14 * CGFloat(link.targetTimestamp - link.timestamp)
+            if delta == 0 { continue }
+            if i == 0 {
+                scroll.contentOffset.x = max(0, min(scroll.contentSize.width - span, rect.minX + delta))
+            } else {
+                scroll.contentOffset.y = max(-scroll.adjustedContentInset.top,
+                    min(scroll.contentSize.height + scroll.adjustedContentInset.bottom - span, rect.minY + delta))
+            }
+        }
+        update?(marker.convert(pointer, from: nil))
+    }
+
+    func stop() {
+        display?.invalidate()
+        display = nil
+        update = nil
+        pointer = nil
+    }
+}
+
+private struct DocsGridOrigin: UIViewRepresentable {
+    let scroll: DocsGridScroll
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        scroll.marker = view
+        return view
+    }
+    func updateUIView(_ view: UIView, context: Context) { scroll.marker = view }
+}
+
+struct DocsTableGrid: View {
+    let table: VeritasTableObject
+    let layout: DocsGridLayout
+    let selected: Bool
+    let selection: VeritasTableCellRange?
+    let mode: DocsPickMode
+    let editing: VeritasTableCellSelection?
+    let search: VeritasTableCellCoord?
+    let zoom: CGFloat
+    let viewportHeight: CGFloat
+    let pane: Namespace.ID
+    let keyboard: CGRect?
+    let inset: CGFloat
+    let reading: Bool
+    let makeCell: (Int, Int) -> AnyView
+    let menu: () -> AnyView
+    let grip: () -> AnyView
+    let resize: () -> AnyView
+    let pick: (VeritasTableCellRange) -> Void
+    let beginResize: () -> Void
+    let commitResize: (VeritasTableObject, VeritasTableObject) -> Void
+    let dragging: (Bool) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var scroll = DocsGridScroll()
+    @Namespace private var contentSpace
+    @State private var draft: VeritasTableCellRange?
+    @State private var showingMenu = false
+    @GestureState private var active = false
+
+    private var rail: CGFloat { DocsGridLayout.rail }
+    private var tint: Color { Color(red: 0.08, green: 0.73, blue: 0.98) }
+    private var motion: Animation? { reduce ? nil : .spring(response: 0.24, dampingFraction: 0.9) }
+    private var enabled: Bool { !reading && !table.isLocked }
+    private var current: VeritasTableCellRange? {
+        guard let scope = draft ?? selection, scope.fits(table) else { return nil }
+        return scope
+    }
+
+    @State private var paneOffset: CGPoint = .zero
+
+    private func reveal(searching: Bool = false) {
+        let point = searching ? search : (editing.map { VeritasTableCellCoord(row: $0.row, col: $0.col) } ?? search)
+        guard let point, (0..<table.rows).contains(point.row), (0..<table.columns).contains(point.col) else { return }
+        let target = VeritasTableCellRange(tableID: table.id, anchorRow: point.row, anchorCol: point.col)
+        scroll.reveal(layout.box(target), animated: !reduce,
+                      keyboard: keyboard?.offsetBy(dx: paneOffset.x, dy: paneOffset.y))
+    }
+
+    private func axis(_ index: Int, row: Bool) -> some View {
+        let name = row ? "\(index + 1)" : String(TableAddress(0, index).name.dropLast())
+        let highlighted = current.map { range in
+            if let custom = range.customCells { return custom.contains { (row ? $0.row : $0.col) == index } }
+            return (row ? range.rowRange : range.colRange).contains(index)
+        } ?? false
+        return Button {
+            pick(row ? .axis(table, row: index) : .axis(table, column: index))
+        } label: {
+            Text(name).font(.caption.weight(.medium).monospacedDigit())
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .foregroundStyle(highlighted ? tint : Color.secondary)
+                .frame(width: row ? rail : layout.columns.width(index),
+                       height: row ? layout.rowHeight(index) : rail)
+                .background(highlighted ? tint.opacity(0.13) : Color.clear)
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(!enabled)
+            .accessibilityLabel((row ? "Select row " : "Select column ") + name)
+    }
+
+    private func finishDrag() {
+        scroll.stop()
+        guard draft != nil else { return }
+        draft = nil
+        dragging(false)
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+    }
+
+    private func drag(from initial: VeritasTableCellCoord?) -> some Gesture {
+        DragGesture(minimumDistance: 5, coordinateSpace: .named(contentSpace))
+            .updating($active) { _, flag, _ in flag = true }
+            .onChanged { value in
+                guard enabled else { return }
+                if draft == nil {
+                    let anchor = initial ?? layout.hit(value.startLocation)
+                    draft = .init(tableID: table.id, anchorRow: anchor.row, anchorCol: anchor.col)
+                    dragging(true)
+                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                }
+                updateDrag(value.location)
+                scroll.follow(value.location) { updateDrag($0) }
+            }
+            .onEnded { value in
+                defer { finishDrag() }
+                updateDrag(value.location)
+                if let draft, enabled, draft.fits(table) { pick(draft) }
+            }
+    }
+
+    private func updateDrag(_ point: CGPoint) {
+        guard var range = draft else { return }
+        let cell = layout.hit(point)
+        guard range.extentCol != cell.col || range.extentRow != cell.row else { return }
+        range.extentRow = cell.row
+        range.extentCol = cell.col
+        draft = range
+    }
+
+    private func row(_ r: Int) -> some View {
+        HStack(spacing: 0) {
+            ForEach(0..<table.columns, id: \.self) { c in
+                makeCell(r, c)
+                    .frame(width: layout.columns.width(c), height: layout.rowHeight(r))
+                    .clipped()
+                    .overlay {
+                        if let scope = current, scope.isArbitrarySet, scope.contains(row: r, col: c) {
+                            Rectangle().fill(tint.opacity(0.14)).overlay(Rectangle().strokeBorder(tint, lineWidth: 1.5))
+                                .allowsHitTesting(false)
+                        }
+                    }
+            }
+        }
+    }
+
+    @ViewBuilder private var outline: some View {
+        if let scope = current, !scope.isArbitrarySet {
+            let box = layout.box(scope)
+            RoundedRectangle(cornerRadius: 3)
+                .fill(tint.opacity(scope.isMultiCell ? 0.14 : 0))
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(tint, lineWidth: 1.6))
+                .frame(width: box.width, height: box.height)
+                .position(x: box.midX, y: box.midY)
+                .allowsHitTesting(false)
+                .animation(active ? nil : motion, value: box)
+            if enabled && mode == .normal && editing == nil {
+                let endLeft = scope.extentCol < scope.anchorCol
+                let endTop = scope.extentRow < scope.anchorRow
+                Circle().fill(tint).overlay(Circle().stroke(.white, lineWidth: 1))
+                    .frame(width: 10, height: 10)
+                    .frame(width: 24, height: 24).contentShape(Rectangle())
+                    .highPriorityGesture(drag(from: .init(row: scope.anchorRow, col: scope.anchorCol)))
+                    .position(x: endLeft ? box.minX + 5 : box.maxX - 5,
+                              y: endTop ? box.minY + 5 : box.maxY - 5)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    @ViewBuilder private var cellActions: some View {
+        if let scope = current, enabled, mode == .normal, scope.cellCount == 1 {
+            let box = layout.box(scope)
+            Button { showingMenu = true } label: {
+                Image(systemName: "ellipsis").rotationEffect(.degrees(90))
+                    .font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                    .frame(width: 26, height: min(34, box.height - 8)).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("Cell actions, \(scope.docsLabel)")
+                .popover(isPresented: $showingMenu) { menu().presentationCompactAdaptation(.popover) }
+                .position(x: box.maxX - 14, y: box.midY - 3)
+                .transition(.scale.combined(with: .opacity))
+        }
+    }
+
+    private func grid(_ rows: [Int]) -> some View {
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                ForEach(rows, id: \.self) { r in
+                    row(r).position(x: layout.width / 2, y: layout.edges[r] + layout.rowHeight(r) / 2)
+                }
+            }
+            .frame(width: layout.width, height: layout.height)
+            .contentShape(Rectangle())
+            .highPriorityGesture(drag(from: nil), including: mode == .range && enabled ? .all : .subviews)
+            cellActions
+            outline
+        }
+        .frame(width: layout.width, height: layout.height)
+        .background(DocsGridOrigin(scroll: scroll))
+        .coordinateSpace(name: contentSpace)
+    }
+
+    private func headers(_ offset: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            ForEach(0..<table.columns, id: \.self) { c in axis(c, row: false) }
+        }
+        .background(.regularMaterial)
+        .overlay(alignment: .topLeading) {
+            if enabled && selected && table.columns > 1 {
+                TableColumnHandles(table: table, width: layout.width, height: layout.height,
+                                   tint: tint, begin: beginResize, commit: commitResize)
+                    .offset(y: rail / 2)
+            }
+        }
+        .offset(y: offset)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let frame = geo.frame(in: .named(pane))
+            let global = geo.frame(in: .global)
+            let origin = CGPoint(x: global.minX - frame.minX, y: global.minY - frame.minY)
+            let top = geo.frame(in: .named("TextDocScrollSpace")).minY
+            let sticky = min(max(0, -top / max(zoom, 0.01)), max(0, layout.height - rail))
+            let visible = layout.visibleRows(top: top, height: viewportHeight, zoom: zoom, editing: editing?.row)
+            HStack(alignment: .top, spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    ForEach(visible, id: \.self) { r in
+                        axis(r, row: true).position(x: rail / 2, y: rail + layout.edges[r] + layout.rowHeight(r) / 2)
+                    }
+                }
+                .frame(width: rail, height: layout.totalHeight)
+                .background(Color.secondary.opacity(0.06))
+                .overlay(alignment: .top) {
+                    grip().frame(width: rail, height: rail).background(.regularMaterial).offset(y: sticky)
+                }
+                ScrollView(.horizontal) {
+                    grid(visible).padding(.top, rail)
+                        .overlay(alignment: .topLeading) { headers(sticky) }
+                        .coordinateSpace(name: table.id)
+                }
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .frame(width: layout.viewport, height: layout.totalHeight)
+            }
+            .onChange(of: origin, initial: true) { _, point in paneOffset = point }
+        }
+        .frame(width: layout.totalWidth, height: layout.totalHeight)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay {
+            RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(selected && selection == nil ? tint : Color.secondary.opacity(0.28),
+                              lineWidth: selected && selection == nil ? 1.6 : 0.6)
+                .allowsHitTesting(false)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if enabled && selected && selection == nil { resize() }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .animation(motion, value: selected)
+        .onChange(of: active) { _, now in if !now { finishDrag() } }
+        .onChange(of: mode) { _, _ in finishDrag(); showingMenu = false }
+        .onChange(of: reading) { _, _ in finishDrag(); showingMenu = false }
+        .onChange(of: selection) { _, _ in showingMenu = false }
+        .onChange(of: editing, initial: true) { _, _ in reveal() }
+        .onChange(of: search) { _, _ in reveal(searching: true) }
+        .onChange(of: inset) { _, _ in if editing != nil { reveal() } }
+        .onChange(of: viewportHeight) { _, _ in if editing != nil { reveal() } }
+        .onChange(of: keyboard) { _, _ in if editing != nil { reveal() } }
+        .onChange(of: layout.viewport) { _, _ in finishDrag(); reveal() }
+        .onChange(of: table) { _, _ in finishDrag(); showingMenu = false }
+        .onChange(of: layout.height) { _, _ in if editing != nil { reveal() } }
+        .onChange(of: selected) { _, now in if !now { finishDrag(); showingMenu = false } }
+        .onChange(of: zoom) { _, _ in finishDrag(); reveal() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in finishDrag() }
+        .onDisappear { finishDrag() }
+    }
+}

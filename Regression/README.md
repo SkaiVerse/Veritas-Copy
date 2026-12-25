@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For DI-04 and DT-01 through DT-03 and DT-07 through DT-13 follow the [8K.1 Docs grid review](../progress/docs-8k1.md). Run DocsInsertTests, DocsInsertionWorkflowTests, DocsTableTests, DocsAcceptanceTests, TextKeyboardHistoryTests, TableLayoutTests and TableOperationsTests alongside the full suite. Check horizontal scroll, fixed labels, keyboard clearance and cancellation on hardware.
+
 For BM-09, BM-10 and BL-13 through BL-15 use [Docs page and card checks](../progress/docs-8j2.md). Repeat both build 278 failures in DocsInsertionWorkflowTests, then run DocsBlockOrganizerTests, TextBlockTemplateTests and the full suites. Compare navigation, fold geometry, preview animation, focus and archive recovery on iPad.
 
 For BM-03 through BM-05 and BM-12 through BM-14 use the [Docs inline block walkthrough](../progress/docs-8j1.md). Run TextBlockMoveTests, DocsBlockOrganizerTests, TextBlockEditorTests, DocsInsertionWorkflowTests, DocsTableTests and TextKeyboardHistoryTests. Check gestures, animation, interruption and undo on a physical iPad.
