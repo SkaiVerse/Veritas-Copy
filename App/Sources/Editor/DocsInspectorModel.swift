@@ -57,7 +57,13 @@ struct DocsInspectorTaskItem: Identifiable, Hashable, Sendable {
     let isCompleted: Bool
     let ancestorLabel: String
     let charLocation: Int
+    let priority: TextBlockTask.Priority
+    let scheduledLabel: String?
     let dueLabel: String?
+    let reminderLabel: String?
+    let isOverdue: Bool
+
+    var hasReminder: Bool { reminderLabel != nil }
 }
 
 struct DocsInspectorAttachmentItem: Identifiable, Hashable, Sendable {
@@ -185,7 +191,8 @@ enum DocsInspectorProjection {
     }
 
     /// Extracts real non-empty checklist/task items (V11: never indexes an unfinished empty line as a task).
-    static func tasks(document: VeritasDocument, snapshot: TextBlockSnapshot?) -> [DocsInspectorTaskItem] {
+    /// Recognizes native Veritas `"○ "` / `"☑ "` markers alongside legacy/markdown prefixes.
+    static func tasks(document: VeritasDocument, snapshot: TextBlockSnapshot?, now: Date = Date()) -> [DocsInspectorTaskItem] {
         guard let snapshot else { return [] }
         let blocks = snapshot.index.blocks
         let rich = snapshot.rich
@@ -196,30 +203,39 @@ enum DocsInspectorProjection {
             let block = blocks[i]
             let range = snapshot.index.range(i)
             guard range.location != NSNotFound, NSMaxRange(range) <= string.length else { continue }
-            let rawLine = string.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
-            let isTaskPrefix = rawLine.hasPrefix("☐ ") || rawLine.hasPrefix("☑ ") ||
-                rawLine.hasPrefix("✓ ") || rawLine.hasPrefix("- [ ] ") || rawLine.hasPrefix("- [x] ") ||
-                rawLine.hasPrefix("- [X] ")
-            guard block.task != nil || isTaskPrefix else { continue }
+            let rawLine = string.substring(with: range).trimmingCharacters(in: .newlines)
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            let isNativeOpen = trimmed.hasPrefix("○ ")
+            let isNativeDone = trimmed.hasPrefix("☑ ")
+            let isLegacyOpen = trimmed.hasPrefix("☐ ") || trimmed.hasPrefix("- [ ] ")
+            let isLegacyDone = trimmed.hasPrefix("✓ ") || trimmed.hasPrefix("- [x] ") || trimmed.hasPrefix("- [X] ")
+            guard block.task != nil || isNativeOpen || isNativeDone || isLegacyOpen || isLegacyDone else { continue }
 
-            let cleaned = stripTaskPrefix(rawLine)
+            let cleaned = stripTaskPrefix(trimmed)
             guard !cleaned.isEmpty else { continue }
 
-            let completed = rawLine.hasPrefix("☑ ") || rawLine.hasPrefix("✓ ") ||
-                rawLine.hasPrefix("- [x] ") || rawLine.hasPrefix("- [X] ")
+            let completed = isNativeDone || isLegacyDone
 
             let ancestors = DocsPageRoute.ancestors(of: i, in: snapshot.index).compactMap { idx -> String? in
                 let t = snapshot.titles[idx].trimmingCharacters(in: .whitespacesAndNewlines)
                 return t.isEmpty ? nil : t
             }
-            let dueLabel = block.task?.due.map { $0.formatted(date: .abbreviated, time: .omitted) }
+            let details = block.task ?? .init()
+            let scheduledLabel = details.scheduled.map { $0.formatted(date: .abbreviated, time: .omitted) }
+            let dueLabel = details.due.map { $0.formatted(date: .abbreviated, time: .omitted) }
+            let reminderLabel = details.reminder.map { $0.formatted(date: .abbreviated, time: .shortened) }
+            let isOverdue = !completed && (details.due.map { $0 < now } ?? false)
             items.append(DocsInspectorTaskItem(
                 id: block.id,
                 title: cleaned,
                 isCompleted: completed,
                 ancestorLabel: ancestors.isEmpty ? (document.title.isEmpty ? "Document" : document.title) : ancestors.joined(separator: " › "),
                 charLocation: range.location,
-                dueLabel: dueLabel
+                priority: details.priority,
+                scheduledLabel: scheduledLabel,
+                dueLabel: dueLabel,
+                reminderLabel: reminderLabel,
+                isOverdue: isOverdue
             ))
         }
         return items
@@ -430,7 +446,7 @@ enum DocsInspectorProjection {
     }
 
     static func stripTaskPrefix(_ line: String) -> String {
-        for prefix in ["☐ ", "☑ ", "✓ ", "- [ ] ", "- [x] ", "- [X] "] {
+        for prefix in ["○ ", "☑ ", "☐ ", "✓ ", "- [ ] ", "- [x] ", "- [X] "] {
             if line.hasPrefix(prefix) {
                 return String(line.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
             }

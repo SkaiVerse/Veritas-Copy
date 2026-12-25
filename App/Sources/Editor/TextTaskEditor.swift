@@ -6,6 +6,8 @@ struct TextTaskDraft {
     let existing: Bool
     let title: String
     var newTitle = ""
+    /// Optional updated title for existing tasks (modern Docs only; Classic keeps `nil`).
+    var editedTitle: String? = nil
     var completed: Bool
     var details: TextBlockTask
 
@@ -31,8 +33,50 @@ struct TextTaskDraft {
         updated.textBlocks = blocks
         let rich = NSMutableAttributedString(attributedString: snapshot.rich)
         let location = index.starts[i]
-        let replaced = NSRange(location: location, length: existing ? 2 : 0)
+        let originalLine = (snapshot.rich.string as NSString).substring(with: index.range(i)).trimmingCharacters(in: .newlines)
         let marker = remove ? "" : (completed ? "☑ " : "○ ")
+        let replacementTitle: String? = {
+            if remove { return nil }
+            if let editedTitle {
+                let cleaned = editedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                return cleaned
+            }
+            return nil
+        }()
+        if let replacementTitle {
+            guard replacementTitle.rangeOfCharacter(from: .newlines) == nil else { throw TextBlockError.invalidSelection }
+            let replaced = NSRange(location: location, length: originalLine.utf16.count)
+            var attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15.5)]
+            if location < rich.length {
+                let source = rich.attributes(at: location, effectiveRange: nil)
+                for key in [NSAttributedString.Key.font, .foregroundColor, .paragraphStyle] { attrs[key] = source[key] }
+            }
+            let insertion = NSAttributedString(string: marker + replacementTitle, attributes: attrs)
+            rich.replaceCharacters(in: replaced, with: insertion)
+            let textRange = NSRange(location: location + marker.utf16.count, length: replacementTitle.utf16.count)
+            if completed {
+                rich.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: textRange)
+            } else {
+                rich.removeAttribute(.strikethroughStyle, range: textRange)
+            }
+            guard TextBlockIndex(rich.string, saved: blocks).blocks == blocks else { throw TextBlockError.cannotSave }
+            if replaced.length != insertion.length {
+                func shift(_ n: Int) -> Int {
+                    CollectionPlacement.shiftedTextIndex(n, replacing: replaced, withLength: insertion.length)
+                }
+                for (j, image) in note.images.enumerated() where image.isAnchored {
+                    updated.images[j].anchorCharIndex = image.anchorCharIndex.map(shift)
+                }
+                for (j, table) in note.tables.enumerated() where table.isAnchored {
+                    updated.tables[j].anchorCharIndex = table.anchorCharIndex.map(shift)
+                }
+                updated.updateCollectionTextOffsets(Dictionary(uniqueKeysWithValues: note.collectionReferences.map {
+                    ($0.id, shift($0.position(in: note).textIndex))
+                }))
+            }
+            return try TextBlockRTF.saving(rich, into: updated)
+        }
+        let replaced = NSRange(location: location, length: existing ? 2 : 0)
         let appended = title.isEmpty && !remove ? newTitle.trimmingCharacters(in: .whitespacesAndNewlines) : ""
         guard appended.rangeOfCharacter(from: .newlines) == nil else { throw TextBlockError.invalidSelection }
         var attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15.5)]
@@ -42,8 +86,7 @@ struct TextTaskDraft {
         }
         let insertion = NSAttributedString(string: marker + appended, attributes: attrs)
         rich.replaceCharacters(in: replaced, with: insertion)
-        let line = (snapshot.rich.string as NSString).substring(with: index.range(i)).trimmingCharacters(in: .newlines)
-        let count = line.utf16.count - replaced.length + appended.utf16.count
+        let count = originalLine.utf16.count - replaced.length + appended.utf16.count
         let text = NSRange(location: location + marker.utf16.count, length: count)
         if !remove && completed {
             rich.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: text)

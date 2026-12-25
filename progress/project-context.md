@@ -1,5 +1,7 @@
 # Veritas project context
 
+**Docs 8M.3** · [Tasks, reminders and daily notes inside Docs](docs-8m3.md) add `DocsTasksAndDaily.swift` (`DocsTaskMutation`, `DocsDailyNoteHeaderBar`, `DocsDailyTasksCard`, `DocsTaskDetailsSheet`, `DocsQuickTaskComposer`, `DocsMoveToDailyNoteSheet`), optional `TextTaskDraft.editedTitle`, native `"○ "`/`"☑ "` recognition and inline checkbox toggling in `DocsInspectorModel`/`DocsInspectorSidebar`, and DST/leap-day safe `DocsTasksAndDailyTests`. Classic retains `TextTaskSheet`; zero schema changes; no new global Calendar/Tasks/Library UI.
+
 **Docs 8M.2** · [Document sidebar, search and links](docs-8m2.md) add `DocsInspectorProjection`, `DocsInspectorSidebar` (4-tab Table of Contents / Tasks / Attachments / Find, docked `>= 780 pt` / overlay `< 780 pt` without remounting TextKit), `DocsPageInfoSheet` (real local stats), and `DocsRecentMentionCache` (`Recently Used` in `@` mentions). Classic toolbars keep `outlineDockPanel` and `inNoteSearchStrip`.
 
 **Docs 8M.1** · [Page style, layout and Focus](docs-8m1.md) add optional `TextPageStyle` fields (`Face.rounded`, text/document hex colors, backdrop kind/colors/asset/blur/effect, 8 vector `SeparatorStyle`s, `presetID`), `DocsStyleGallerySheet` (16 original searchable presets), `DocsPageStyleDock` (Craft V07 floating Bento Dock for modern Docs), `DocsBackdropView`, Craft V35 minimal Focus chrome (`modernFocusBar` + transient banner), and V51 overflow menu ordering. Classic toolbars retain `DocsPageInspector` and `focusBar`.

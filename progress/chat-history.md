@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+**8M.3** · Owner directed continuing with the next planned phase (`8M.3` — Tasks, reminders and daily notes inside Docs), Docs only, regression checks, docs update, push and exact SHA verification. Owner checks CircleCI. Stop before `8M.4`.
+
 **8M.2** · Owner directed continuing with the next planned phase (`8M.2` — Document sidebar, search and links), Docs only, regression checks, docs update, push and exact SHA verification. Owner checks CircleCI. Stop before `8M.3`.
 
 **8M.1** · Owner confirmed proceeding to Phase 8M.1 after 8L.3 (`7646f35`), shared the `docs-8g` planning files, noted Ghidra is already on this machine (`C:\rea-work\tools\ghidra_12.2_PUBLIC`, verified healthy with JDK 27 and REA 6.10.1), and directed: complete all Phase 8 milestones first, then run a retrospective 1:1 Craft parity check across every Docs feature to fill any remaining gaps. Keep Whiteboard and Pages Notes untouched. Owner checks CircleCI. Stop before 8M.2.

@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**TK-19, WD-11, TK-07–18, WD-04–10** · [8M.3 Tasks, reminders and daily notes inside Docs](docs-8m3.md) await Apple compilation, Debug/Release hosted tests (`DocsTasksAndDailyTests`), and physical iPad verification against V11, V32, V34, V48–V51 (inline mirroring, editable task title, offline/LiveContainer reminder handling, Move-to-Daily write ordering, DST/midnight rollover, and Page Style preservation on dated Docs).
+
 **IX-08, BL-16 · [Build 296](docs-8m2.md#build-296-repair)** failed in Debug `EmitSwiftModule` because `DocsInspectorFindHit.Source` omitted `Hashable`. Added conformance; awaiting CircleCI rerun.
 
 **IX-08, BL-16, DS-03, DS-05** · [8M.2 Document sidebar, search and links](docs-8m2.md) await Apple compilation, Debug/Release hosted tests (`DocsInspectorTests`), and physical iPad verification against V08, V09, V11, V14, V33 and V35 (docked vs floating width switch, disclosure folding, empty-task exclusion, Find match jumping, `@` recents, Page Info stats).

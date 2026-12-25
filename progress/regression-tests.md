@@ -460,6 +460,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | TK-16 | Open a task alert, including a stale target, with and without another note open. | No stale note is resurrected. No active editing session is displaced. |
 | TK-17 | Test a large queue, interrupted scan, disabled notifications and missing files. | Bound pending alerts, report limitations and keep all task dates visible offline. |
 | TK-18 | Verify LiveContainer with local notification support available and unavailable. | Keep scheduling, due dates and completion usable regardless of host authorization. No entitlement dependency. |
+| TK-19 | In modern Docs add a task via Quick Composer, rename it in Details, toggle completion from the Tasks sidebar or Daily card, and set distinct Schedule, Deadline and Remind Me dates while alerts are off. | Native `"○ "`/`"☑ "` markers sync immediately with one undo step and unchanged block ID. Blank task lines stay excluded. Offline reminders persist even when device alerts are off or denied. Classic `TextTaskSheet` stays unchanged. |
 
 ## AC Advanced Text Note content
 
@@ -492,6 +493,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | WD-08 | Cancel loading or use a missing template or stale target. | Do not navigate to another date, overwrite or create an empty replacement. |
 | WD-09 | Switch dates in both panes including a day already open. | Flush edits, avoid duplicate writers, preserve each history and restore focus. |
 | WD-10 | Reopen a dated note from disk and backup and read older manifests. | Calendar identity survives. Legacy documents stay undated. Verify export and task visibility. |
+| WD-11 | In modern Docs open a dated note, use the `< date >` header pill, toggle tasks in the inline Daily Tasks card, and run Move to Daily Note across DST/leap-day dates. | Relative header and civil date survive Page Style edits and reopen. Destination note writes succeed before source removal, keeping Undo on source. No new global Calendar or Tasks UI. |
 
 ## IX Text Note integration
 

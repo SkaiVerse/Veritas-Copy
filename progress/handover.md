@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8M.3 Docs tasks, reminders and daily notes | TK-19, WD-11, TK-07, TK-08, TK-13, TK-18, WD-04, WD-05, WD-09, WD-10, IT-01, IT-02, ST-02
+
+Base `57a8733a44e9789ea5fed84f6472c5fd301b83b8`. [Implementation, V11/V32/V34/V48/V49/V50/V51 video evidence, safety invariants, tests and rollback](docs-8m3.md). Modern Docs (`!classicToolbars`) now adds Craft-style `DocsDailyNoteHeaderBar` (`Today, Fri, 25 Dec` + `< 25 Dec 2026 >` pill), `DocsDailyTasksCard` (live projection, `+` quick add, collapsible `Completed Tasks`), `DocsTaskDetailsSheet` (editable title, checkbox, priority, distinct Schedule/Deadline/Remind Me with Set/Clear and calm dismissible offline/LiveContainer-safe alerts notice), `DocsQuickTaskComposer`, and `DocsMoveToDailyNoteSheet` (destination saved and flushed before source removal). Fixed `DocsInspectorModel` to recognize native Veritas `"○ "` / `"☑ "` task markers (alongside legacy `"☐ "` / `"- [ ] "`) and added inline checkbox toggle, `+` quick add, priority dot, date/reminder badges, and trailing details button to `DocsInspectorSidebar`. Zero schema changes. Classic toolbars retain `TextTaskSheet`; no new global Calendar/Tasks/Library UI; Whiteboard and Pages Notes untouched. Stop before `8M.4`.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.15 | TK-19, WD-11, TK-07–18, WD-04–10, IT-01–04, ST-02 | `python3 Regression/check.py`, `verify_8m3.py`, link check, `git diff --check` | Passed | 10 portable tests passed. 481 catalogue entries (`TK=19`, `WD=11`) and 214 hosted test methods across 35 files (5 new in `DocsTasksAndDailyTests.swift`). All 6 Swift files passed delimiter, mixed-`.frame()`, `.obsidian`, `async inout`, `debugDescription`, and `@MainActor` (`TextBlockRTF.saving`) checks. `git diff --check HEAD` clean. Static checks do not compile Swift. |
+| Apple package & simulator | TK-07–19, WD-04–11, IT-01–04, ST-02 | `python3 Regression/check.py --full`, `swift test --package-path Packages/VeritasKit` (Debug/Release) | Unverified | Windows lacks Swift, XcodeGen, Xcode, simulator and iPad. Owner checks CircleCI. Run new `DocsTasksAndDailyTests` and existing `DocsInspectorTests`, `TextTaskEditorTests`, `TextTaskAlertTests`, `DailyNoteTests`. |
+| Physical iPad | TK-19, WD-11, TK-18, WD-05, PF-30 | V11, V32, V34, V48–V51 walkthrough across single/both panes, portrait/landscape, light/dark, keyboard, VoiceOver, Reduce Motion, LiveContainer alert availability/denial, DST/midnight | Unverified | No attached device. Verify instant sidebar/body mirroring, editable title, offline reminder persistence, Move-to-Daily write ordering, and Page Style compatibility on dated Docs. |
+
+Rollback by reverting only the 8M.3 commit. Zero schema or data format changes. Next planned milestone is `8M.4` (not started).
+
 ### codex/craft-tables build 296 DocsInspectorFindHit Hashable | IX-08, BL-16
 
 Local base `e55e67b2c328140069c91e880aab72d95ff41f2b`. No explicit SHA inside the supplied step log. [Diagnosis, fix and rollback](docs-8m2.md#build-296-repair). Added missing `: Hashable` conformance on `DocsInspectorFindHit.Source` in `App/Sources/Editor/DocsInspectorModel.swift:93`. Audited all other 8M.2 structs/enums; clean. No schema or data change.

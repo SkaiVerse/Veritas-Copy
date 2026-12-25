@@ -19,6 +19,8 @@ struct DocsInspectorSidebar: View {
     let replaceAll: () -> Void
     let jumpToHeading: (DocsInspectorOutlineItem) -> Void
     let jumpToBlock: (UUID, Bool) -> Void
+    var toggleTask: ((UUID) -> Void)? = nil
+    var addTask: (() -> Void)? = nil
     let openLink: (URL) -> Void
     let enableFocus: () -> Void
     let openPageInfo: () -> Void
@@ -260,14 +262,27 @@ struct DocsInspectorSidebar: View {
         .padding(.trailing, 8)
     }
 
-    // MARK: - Tasks (V11 0:16)
+    // MARK: - Tasks (V11 0:16, 0:38)
 
     private var tasksTab: some View {
         let grouped = Dictionary(grouping: taskItems, by: \.ancestorLabel)
         let keys = grouped.keys.sorted()
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 6) {
-                sectionLabel("TASKS")
+                HStack {
+                    sectionLabel("TASKS")
+                    Spacer()
+                    if !readOnly, let addTask {
+                        Button(action: addTask) {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(palette.secondaryText)
+                                .frame(width: 26, height: 24)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Add task")
+                    }
+                }
                 if taskItems.isEmpty {
                     emptyCopy("Tasks inside this document will appear here.")
                 } else {
@@ -292,7 +307,11 @@ struct DocsInspectorSidebar: View {
     private func taskRow(_ task: DocsInspectorTaskItem) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Button {
-                jumpToBlock(task.id, !readOnly)
+                if !readOnly, let toggleTask {
+                    toggleTask(task.id)
+                } else {
+                    jumpToBlock(task.id, !readOnly)
+                }
             } label: {
                 Image(systemName: task.isCompleted ? "checkmark.square.fill" : "square")
                     .font(.subheadline)
@@ -300,28 +319,58 @@ struct DocsInspectorSidebar: View {
                     .frame(width: 24, height: 24)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(task.isCompleted ? "Completed task" : "Incomplete task")
+            .accessibilityLabel(task.isCompleted ? "Mark incomplete" : "Mark complete")
 
             Button {
                 jumpToBlock(task.id, false)
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(task.title)
-                        .font(.subheadline)
-                        .strikethrough(task.isCompleted)
-                        .foregroundStyle(task.isCompleted ? palette.secondaryText : palette.primaryText)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    if let due = task.dueLabel {
-                        Text(due)
-                            .font(.caption2)
-                            .foregroundStyle(palette.accentBlue)
+                    HStack(spacing: 4) {
+                        if task.priority == .high && !task.isCompleted {
+                            Circle().fill(Color.orange).frame(width: 6, height: 6)
+                        }
+                        Text(task.title)
+                            .font(.subheadline)
+                            .strikethrough(task.isCompleted)
+                            .foregroundStyle(task.isCompleted ? palette.secondaryText : palette.primaryText)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+                    if task.scheduledLabel != nil || task.dueLabel != nil || task.hasReminder {
+                        HStack(spacing: 6) {
+                            if let scheduled = task.scheduledLabel {
+                                Label(scheduled, systemImage: "calendar")
+                                    .foregroundStyle(palette.secondaryText)
+                            }
+                            if let due = task.dueLabel {
+                                Label(due, systemImage: "flag")
+                                    .foregroundStyle(task.isOverdue ? Color.red : palette.accentBlue)
+                            }
+                            if task.hasReminder {
+                                Image(systemName: "bell.fill")
+                                    .foregroundStyle(Color.orange)
+                            }
+                        }
+                        .font(.caption2)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+
+            if !readOnly {
+                Button {
+                    jumpToBlock(task.id, true)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryText)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Task details for \(task.title)")
+            }
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)

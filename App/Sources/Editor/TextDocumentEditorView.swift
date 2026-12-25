@@ -200,6 +200,8 @@ public struct TextDocumentEditorView: View {
     private let publishBoard: ((VeritasDocument) -> Void)?
     private let openDaily: ((VeritasDocument, Bool) throws -> Void)?
     @State private var showDailyNotes = false
+    @State private var showQuickTaskComposer = false
+    @State private var moveToDailyTarget: TextBlockSnapshot?
     @State private var showBlockBacklinks = false
     @State private var focusRequested = false
     @State private var showFocusBanner = false
@@ -1063,11 +1065,54 @@ public struct TextDocumentEditorView: View {
             }
         }
         .sheet(item: $taskTarget) { snapshot in
-            TextTaskSheet(draft: TextTaskDraft(snapshot)) { draft, remove in
-                guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
-                try checkSnapshot(snapshot)
-                let updated = try draft.applying(to: document, snapshot: snapshot, remove: remove)
-                commitStructuredEdit(updated, focus: snapshot.index.blocks[snapshot.caret].id)
+            Group {
+                if classicToolbars {
+                    TextTaskSheet(draft: TextTaskDraft(snapshot)) { draft, remove in
+                        guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
+                        try checkSnapshot(snapshot)
+                        let updated = try draft.applying(to: document, snapshot: snapshot, remove: remove)
+                        commitStructuredEdit(updated, focus: snapshot.index.blocks[snapshot.caret].id)
+                    }
+                } else {
+                    let ancestors = DocsPageRoute.ancestors(of: snapshot.caret, in: snapshot.index).compactMap { idx -> String? in
+                        let t = snapshot.titles[idx].trimmingCharacters(in: .whitespacesAndNewlines)
+                        return t.isEmpty ? nil : t
+                    }
+                    let path = ancestors.isEmpty ? (document.title.isEmpty ? "Document" : document.title) : ancestors.joined(separator: " › ")
+                    DocsTaskDetailsSheet(
+                        snapshot: snapshot,
+                        store: store,
+                        summaries: textSummaries,
+                        ancestorPath: path,
+                        canMoveToDaily: openDaily != nil && !docViewMode.isReadOnly &&
+                            snapshot.index.blocks[snapshot.caret].kind == .paragraph &&
+                            snapshot.index.blocks[snapshot.caret].content == nil,
+                        moveToDaily: { moveToDailyTarget = snapshot }
+                    ) { draft, remove in
+                        guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
+                        try checkSnapshot(snapshot)
+                        let updated = try draft.applying(to: document, snapshot: snapshot, remove: remove)
+                        commitStructuredEdit(updated, focus: snapshot.index.blocks[snapshot.caret].id)
+                    }
+                }
+            }
+            .tint(palette.accentBlue)
+        }
+        .sheet(isPresented: $showQuickTaskComposer) {
+            DocsQuickTaskComposer { title, details in
+                try appendQuickTask(title: title, details: details)
+            }
+            .tint(palette.accentBlue)
+        }
+        .sheet(item: $moveToDailyTarget) { snapshot in
+            let row = snapshot.caret
+            let itemTitle = DocsInspectorProjection.stripTaskPrefix(snapshot.titles[row])
+            DocsMoveToDailyNoteSheet(
+                summaries: textSummaries,
+                currentDay: document.dailyDate,
+                itemTitle: itemTitle
+            ) { targetDay in
+                try moveBlockToDaily(snapshot: snapshot, day: targetDay)
             }
             .tint(palette.accentBlue)
         }
@@ -1413,8 +1458,18 @@ public struct TextDocumentEditorView: View {
                 }
                 revealBlock(id)
                 if editTask && !docViewMode.isReadOnly {
-                    presentBlocks(task: true)
+                    presentTask(for: id)
                 }
+            },
+            toggleTask: { id in
+                toggleTaskInline(id)
+            },
+            addTask: {
+                guard !docViewMode.isReadOnly else { return }
+                if !docked {
+                    withAnimation(selectionMotion) { showOutlinePanel = false }
+                }
+                showQuickTaskComposer = true
             },
             openLink: { url in
                 if !docked {
@@ -2549,6 +2604,110 @@ public struct TextDocumentEditorView: View {
             .id(session.id)
             .tint(palette.accentBlue)
             .environment(\.colorScheme, isPaperDark ? .dark : .light)
+        }
+    }
+
+    private func presentTask(for blockID: UUID) {
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        guard document.id == textDocSessionID, let snapshot = textFlushBox.snapshot?(),
+              snapshot.noteID == document.id,
+              let row = snapshot.index.blocks.firstIndex(where: { $0.id == blockID }) else {
+            presentBlocks(task: true)
+            return
+        }
+        taskTarget = TextBlockSnapshot(
+            noteID: snapshot.noteID,
+            index: snapshot.index,
+            rich: snapshot.rich,
+            caret: snapshot.index.starts[row]
+        )
+    }
+
+    private func toggleTaskInline(_ blockID: UUID) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return }
+        do {
+            let updated = try DocsTaskMutation.toggleTaskCompletion(blockID: blockID, in: document, snapshot: snapshot)
+            commitStructuredEdit(updated, focus: blockID)
+        } catch {
+            showToast(error.localizedDescription)
+        }
+    }
+
+    private func appendQuickTask(title: String, details: TextBlockTask) throws {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { throw TextBlockError.stale }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { throw TextBlockError.stale }
+        let result = try DocsTaskMutation.appendTask(title: title, details: details, to: document, snapshot: snapshot)
+        commitStructuredEdit(result.note, focus: result.blockID)
+    }
+
+    private func openExistingDailyDay(_ day: TextNoteDay, summary: NoteCardSummary?) {
+        guard let openDaily, document.id == textDocSessionID else { return }
+        guard let summary else {
+            showDailyNotes = true
+            return
+        }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        Task {
+            do {
+                let target = try await DailyNoteWorkflow.load(summary.id, day: day, store: store)
+                await MainActor.run {
+                    guard document.id == textDocSessionID else { return }
+                    try? openDaily(target, false)
+                }
+            } catch {
+                await MainActor.run { showToast(error.localizedDescription) }
+            }
+        }
+    }
+
+    private func moveBlockToDaily(snapshot: TextBlockSnapshot, day: TextNoteDay) throws {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              snapshot.noteID == document.id, openDaily != nil else { throw TextBlockError.stale }
+        let index = DailyNoteIndex(textSummaries)
+        let row = snapshot.caret
+        let rawLine = snapshot.titles[row]
+        let isTask = TextBlockTask.completion(rawLine) != nil || snapshot.index.blocks[row].task != nil
+        let extracted = try DocsTaskMutation.extractBlock(blockID: snapshot.index.blocks[row].id,
+                                                          from: document, snapshot: snapshot)
+
+        // Resolve or create destination Daily Note FIRST so source is never removed on write failure.
+        let creating: Bool
+        var destination: VeritasDocument
+        if let existing = index.entries[day]?.first {
+            creating = false
+            destination = try store.loadDocument(id: existing.id)
+            guard destination.deletedAt == nil, destination.layoutMode == .textDocument,
+                  destination.dailyDate == day else { throw TextBlockError.stale }
+        } else {
+            creating = true
+            destination = try DailyNoteWorkflow.make(day: day, subject: document.subjectId,
+                                                     paper: document.paperColor, narrow: settings.narrowMargins,
+                                                     template: nil)
+        }
+        destination = try DocsTaskMutation.appendingMovedItem(
+            title: extracted.plainTitle,
+            taskDetails: isTask ? extracted.taskDetails : nil,
+            completed: extracted.completed,
+            isTask: isTask,
+            to: destination
+        )
+        try store.saveDocument(destination)
+        store.flushPendingSaves(for: destination.id)
+
+        let focusID = extracted.sourceAfterRemoval.textBlocks?.first?.id ?? UUID()
+        commitStructuredEdit(extracted.sourceAfterRemoval, focus: focusID)
+        TextTaskAlerts.shared.changed(destination)
+        showToast("Moved to \(day.key)")
+        if !creating {
+            // Existing note is already in summaries; keep user in source note with Undo available.
+            return
         }
     }
 
@@ -4249,10 +4408,31 @@ public struct TextDocumentEditorView: View {
                 DocsCover(style: style, directory: assetDirectory, preview: activeCoverImage)
                     .padding(.bottom, 12)
             }
+            if !classicToolbars, let day = document.dailyDate {
+                DocsDailyNoteHeaderBar(
+                    day: day,
+                    summaries: textSummaries,
+                    palette: palette,
+                    openDay: { nextDay, summary in openExistingDailyDay(nextDay, summary: summary) },
+                    openPicker: { handleShortcut(.dates) }
+                )
+            }
             if activePageStyle?.showTitle != false {
                 titleField
             }
             titleMetadata
+            if !classicToolbars, document.dailyDate != nil {
+                DocsDailyTasksCard(
+                    tasks: DocsInspectorProjection.tasks(document: document, snapshot: textFlushBox.snapshot?()),
+                    palette: palette,
+                    readOnly: docViewMode.isReadOnly,
+                    addTask: { showQuickTaskComposer = true },
+                    toggleTask: { id in toggleTaskInline(id) },
+                    revealTask: { id in revealBlock(id) },
+                    editTask: { id in presentTask(for: id) }
+                )
+                .padding(.top, 6)
+            }
         }
     }
 

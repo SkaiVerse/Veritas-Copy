@@ -260,6 +260,8 @@ Reference clips [V08](docs-8g-recordings.md#v08) [V09](docs-8g-recordings.md#v09
 
 ## M3 · Tasks, reminders and daily notes inside Docs
 
+[8M.3 implementation, V11/V32/V34/V48–V51 evidence, tests and rollback](docs-8m3.md) · TK-19, WD-11. Apple execution and device comparison remain open.
+
 Reference clips [V11](docs-8g-recordings.md#v11) [V32](docs-8g-recordings.md#v32) [V34](docs-8g-recordings.md#v34) [V48](docs-8g-recordings.md#v48) [V49](docs-8g-recordings.md#v49) [V50](docs-8g-recordings.md#v50) [V51](docs-8g-recordings.md#v51)
 
 **After I3 and M2.** TK-07–18, WD-04–10, IT-01–04 and ST-02. Reuse TextTaskEditor, TextBlockTask, TextBlockReminder and TextBlockDay. Compare [tasks](https://support.craft.do/en/plan-and-do/tasks), [schedule and deadline](https://support.craft.do/en/plan-and-do/tasks/dates-deadlines-and-reminders), [reminders](https://support.craft.do/en/plan-and-do/reminders), [daily notes](https://support.craft.do/en/plan-and-do/daily-notes) and [calendar](https://support.craft.do/en/plan-and-do/calendar).
