@@ -1,5 +1,7 @@
 # Veritas team activity
 
+**codex/craft-tables · [8M.5 Selection and page export](docs-8m5.md)** Implemented over verified build 301 `d5df382` (`IT-07`). Owner checks CircleCI. Stop before `8M.6`.
+
 **codex/craft-tables · [8M.4 Media, files, rich links and markup](docs-8m4.md)** Implemented over verified build 299 `0cb5c90` (`DS-15`, `DI-12`). Owner checks CircleCI. Stop before `8M.5`.
 
 **codex/craft-tables · [8M.3 Tasks, reminders and daily notes inside Docs](docs-8m3.md)** Implemented over verified build 296 `57a8733` (`TK-19`, `WD-11`). Owner checks CircleCI. Stop before `8M.4`.

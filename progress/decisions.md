@@ -1,5 +1,7 @@
 # Veritas decisions
 
+**8M.5** · [Selection and page export](docs-8m5.md) keep `includeCollectionPreviews` off by default, never write temp files on Cancel, exclude unselected siblings from scoped output, unlock `US Letter`/`A4`/`Portrait`/`Landscape`/`Print` locally with zero paywalls, and honestly disclose omitted content and the absence of a `.docx` writer. Classic and existing export handlers remain unchanged.
+
 **8M.4** · [Media, files, rich links and markup](docs-8m4.md) keep original image and file assets immutable under SHA-256 `Assets/`. Photo markup stores separately as deduplicated `markupFilename` (`.pkdrawing`); `Attach File` uses throwing `importDeduplicatedAssetDataOrThrow` with a truthful 250 MB local safety cap (distinct from content import). Rich link cards work offline and fetch metadata strictly on explicit `Reload Link Info` (never auto-fetched), discarding stale responses after deletion or note switch.
 
 **8M.3** · [Tasks, reminders and daily notes inside Docs](docs-8m3.md) keep all task and daily note UI strictly inside modern Docs (`!classicToolbars`) with zero schema changes and zero new global Calendar/Tasks/Library UI. `DocsTaskMutation.moveBlockToDaily` always saves and flushes the destination Daily Note **before** removing the block from source. Reminder dates save locally immediately regardless of device/LiveContainer notification availability; alerts stay opt-in and off by default. Classic retains `TextTaskSheet`.

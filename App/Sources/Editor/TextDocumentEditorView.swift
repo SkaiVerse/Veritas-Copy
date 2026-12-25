@@ -318,6 +318,7 @@ public struct TextDocumentEditorView: View {
     @State private var showAttachFileImporter = false
     @State private var quickLookTarget: DocsFileAttachment?
     @State private var reloadingLinkCardIDs = Set<UUID>()
+    @State private var showDocsExportSheet = false
     @State private var fontSearchQuery = ""
     @State private var customQuickColors: [ColorRGBA]? = Self.loadPersistedQuickColors()
     @State private var editingQuickSwatchIndex: Int?
@@ -1211,6 +1212,35 @@ public struct TextDocumentEditorView: View {
             .sheet(item: $quickLookTarget) { file in
                 let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
                 DocsQuickLookSheet(url: url, title: file.displayName)
+            }
+            .sheet(isPresented: $showDocsExportSheet) {
+                let snap = textFlushBox.snapshot?()
+                let wholeBody = snap?.rich.string ?? document.richBodyPlainText
+                let selectedText: String? = {
+                    guard let view = textFlushBox.activeView,
+                          view.selectedRange.length > 0,
+                          let text = view.text as NSString?,
+                          NSMaxRange(view.selectedRange) <= text.length else { return nil }
+                    return text.substring(with: view.selectedRange)
+                }()
+                let pagePair: (title: String?, body: String?) = {
+                    guard let pageID = openedPage, let snap,
+                          let row = snap.index.blocks.firstIndex(where: { $0.id == pageID }) else {
+                        return (nil, nil)
+                    }
+                    let end = snap.index.end(of: row)
+                    let lines = (row..<end).map { snap.titles[$0] }
+                    return (snap.titles[row], lines.joined(separator: "\n"))
+                }()
+                DocsExportSheet(
+                    document: document,
+                    wholeBody: wholeBody,
+                    activePageTitle: pagePair.title,
+                    activePageBody: pagePair.body,
+                    selectedText: selectedText,
+                    assetDirectory: assetDirectory,
+                    onExportVeritas: onExportVeritas
+                )
             }
             .fileImporter(isPresented: $showAttachFileImporter, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
                 handleAttachFileResult(result)
@@ -3044,6 +3074,15 @@ public struct TextDocumentEditorView: View {
     // MARK: - Top Navigation & Menu Chrome
 
     @ViewBuilder private var exportItems: some View {
+        if !classicToolbars {
+            Button {
+                textFlushBox.flush?()
+                showDocsExportSheet = true
+            } label: {
+                Label("Export & Preview…", systemImage: "square.and.arrow.up.on.square")
+            }
+            Divider()
+        }
         Button { exportDocumentRTF() } label: {
             Label("Export as Document (.rtf)", systemImage: "doc.text")
         }

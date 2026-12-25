@@ -518,6 +518,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | IT-04 | Open an old checklist with no identities and import an undated copy. | Read task text, resolve an unchanged legacy row safely and never create extra daily entries. |
 | IT-05 | Export Collection previews beside emoji, dividers, code, equations, page breaks and anchors. | Markdown and RTF keep source. PDF preserves sheet boundaries. Preview does not modify the original. |
 | IT-06 | Share standard exports and compare with the explicit preview option. | Private board content and unrequested Collection records stay out of exports. Check original owners and links after restore. |
+| IT-07 | In modern Docs open `Export & Preview…`, switch scope (`Selection`/`Current Page`/`Whole Doc`) and format (`PDF`/`PNG`/`Markdown`/`HTML`/`RTF`/`Plain Text`), toggle `US Letter`/`A4`, `Portrait`/`Landscape`, `Frontmatter` and `Dark Appearance`, inspect disclosures, test `Print`, and cancel before exporting (V28, V29, V43). | Scoped output excludes private unselected siblings. Live preview matches output; `includeCollectionPreviews` defaults off; `.docx` writer unavailability is honestly disclosed; Cancel writes zero temp files. |
 
 ## KA Keyboard, accessibility and split history
 

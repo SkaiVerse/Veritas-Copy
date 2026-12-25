@@ -288,6 +288,8 @@ Reference clips [V12](docs-8g-recordings.md#v12) [V13](docs-8g-recordings.md#v13
 
 ## M5 · Selection and page export
 
+[8M.5 implementation, V28/V29/V43 evidence, tests and rollback](docs-8m5.md) · IT-07. Apple execution and device comparison remain open.
+
 Reference clips [V28](docs-8g-recordings.md#v28) [V29](docs-8g-recordings.md#v29) [V43](docs-8g-recordings.md#v43)
 
 **After J2, K3, L3 and M4 for final integration.** IT-03–06, CL-82–90, AC-05, AC-11, DS-07, TB-12–13 and ST-05. Inspect PDFAndExportManager, CollectionExportRenderer and CollectionExport. Stage one output type per commit.

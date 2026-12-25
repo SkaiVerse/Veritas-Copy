@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8M.5 Docs selection and page export | IT-07, IT-03, IT-04, IT-05, IT-06, DS-07, AC-05, AC-11
+
+Base `d5df38215729eda78072c9638506a2d74d186205`. [Implementation, V28/V29/V43 video evidence, tests, limitations and rollback](docs-8m5.md). Modern Docs (`!classicToolbars`) now adds `Export & Preview…` hosting the two-pane `DocsExportSheet` (`Whole Doc` / `Current Page` / `Selection` scope first, then `PDF` / `Image (PNG)` / `Markdown` / `HTML` / `RTF` / `Plain Text`, unlocked `US Letter`/`A4`, `Portrait`/`Landscape`, `Show Title`, `Show Page Numbers`, `Dark Appearance`, `Frontmatter`, live output preview, `Copy`, system `Print`, truthful omission disclosures, `.docx` writer honesty note, and `.veritas` backup shortcut). Zero schema changes; Cancel never writes temp files; `includeCollectionPreviews` defaults to `false`. Included `DocsExport.swift` and `DocsExportTests.swift` in `Regression/table_tests.py`. Stop before `8M.6`.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.15 | IT-07, IT-03–06, DS-07, AC-05, AC-11 | `python3 Regression/check.py`, `verify_8m5.py`, link check, `git diff --check` | Passed | 10 portable tests passed. 484 catalogue entries (`IT=7`) and 220 hosted methods across 37 files (3 new in `Regression/iOS/DocsExportTests.swift`, 5 new package tests in `Packages/VeritasKit/Tests/VeritasKitTests/DocsExportTests.swift`). `verify_8m5.py` passed (`0` issues, pure Foundation `DocsExport.swift`, `table_tests.py` complete, `onExportVeritas` & `public TextBlockIndex.end(of:)` verified). `git diff --check HEAD` clean. |
+| Apple package, focused & simulator | IT-07, IT-03–06, CL-82–90, ST-05 | `python3 Regression/check.py --full`, `swift test --package-path Packages/VeritasKit`, `Regression/table_tests.py` (Debug/Release) | Unverified | Windows lacks Swift, XcodeGen, Xcode, simulator and iPad. Owner checks CircleCI. Run new package `DocsExportTests` and hosted `DocsExportHostedTests`. |
+| Physical iPad | IT-07, PF-30 | V28, V29, V43 walkthrough in independent PDF/HTML/Markdown readers, `Print` sheet, dark/light, wide tables, Cancel safety | Unverified | No attached device. Verify unselected siblings stay excluded and markup composites cleanly in PDF. |
+
+Rollback by reverting only the 8M.5 commit. Zero schema or storage format changes. Next planned milestone is `8M.6` (not started).
+
 ### codex/craft-tables build 301 table_tests.py symlink | DS-15, DI-12
 
 Local base `e01008df422c65de88610d5339b4c8491eb524bf`. No explicit SHA inside the supplied step log. [Diagnosis, fix and rollback](docs-8m4.md#build-301-repair). Build 301 step 105 passed all `262/262` `VeritasKit` package tests (`0.820s`), including all 5 new `DocsMediaAndLinksTests`. Only `Regression/table_tests.py` failed because its explicit symlink list omitted `DocsMediaAndLinks.swift`. Added `DocsMediaAndLinks.swift` and `DocsMediaAndLinksTests.swift` to `Regression/table_tests.py`.
