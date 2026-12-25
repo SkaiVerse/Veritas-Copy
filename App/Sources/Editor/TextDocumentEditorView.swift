@@ -311,6 +311,13 @@ public struct TextDocumentEditorView: View {
     @State private var showOutlinePanel = false
     @State private var inspectorTab: DocsInspectorTab = .contents
     @State private var showPageInfo = false
+    @State private var showDocsImageStyleID: UUID?
+    @State private var markupImageTarget: VeritasImageObject?
+    @State private var captionImageTarget: VeritasImageObject?
+    @State private var captionDraft = ""
+    @State private var showAttachFileImporter = false
+    @State private var quickLookTarget: DocsFileAttachment?
+    @State private var reloadingLinkCardIDs = Set<UUID>()
     @State private var fontSearchQuery = ""
     @State private var customQuickColors: [ColorRGBA]? = Self.loadPersistedQuickColors()
     @State private var editingQuickSwatchIndex: Int?
@@ -735,6 +742,10 @@ public struct TextDocumentEditorView: View {
                                             }
                                         }
                                         .padding(.top, 8)
+                                    }
+
+                                    if !classicToolbars {
+                                        docsMediaSection
                                     }
 
                                     if openedPage != nil && openBlock != nil {
@@ -1182,6 +1193,42 @@ public struct TextDocumentEditorView: View {
                     try openDaily(note, creating)
                 }
                 .tint(palette.accentBlue)
+            }
+            .sheet(item: $markupImageTarget) { target in
+                let imgURL = PDFAndExportManager.resolveAssetURL(filename: target.assetFilename, assetDirectory: assetDirectory)
+                let existingData: Data? = target.markupFilename.flatMap { name in
+                    let mURL = PDFAndExportManager.resolveAssetURL(filename: name, assetDirectory: assetDirectory)
+                    return try? Data(contentsOf: mURL)
+                }
+                if let uiImage = PDFAndExportManager.cachedDownsampledImage(at: imgURL, maxPixelEdge: 2048.0) {
+                    DocsImageMarkupSheet(baseImage: uiImage, existingDrawingData: existingData) { newData in
+                        saveImageMarkup(imageID: target.id, data: newData)
+                    }
+                } else {
+                    ContentUnavailableView("Image Unavailable", systemImage: "photo.badge.exclamationmark")
+                }
+            }
+            .sheet(item: $quickLookTarget) { file in
+                let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
+                DocsQuickLookSheet(url: url, title: file.displayName)
+            }
+            .fileImporter(isPresented: $showAttachFileImporter, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
+                handleAttachFileResult(result)
+            }
+            .alert("Image Caption", isPresented: Binding(
+                get: { captionImageTarget != nil },
+                set: { if !$0 { captionImageTarget = nil } }
+            )) {
+                TextField("Caption", text: $captionDraft)
+                Button("Save") {
+                    if let target = captionImageTarget {
+                        updateImageCaption(imageID: target.id, caption: captionDraft)
+                    }
+                    captionImageTarget = nil
+                }
+                Button("Cancel", role: .cancel) { captionImageTarget = nil }
+            } message: {
+                Text("Shown below the photo in Docs.")
             }
     }
 
@@ -3250,6 +3297,7 @@ public struct TextDocumentEditorView: View {
             }
             if !docViewMode.isReadOnly {
                 Button("Page Style", systemImage: "paintbrush", action: openPageStyle)
+                Button("Attach File", systemImage: "paperclip") { showAttachFileImporter = true }
                 Menu("Text Size", systemImage: "textformat.size") {
                     Button("Zoom Out", systemImage: "minus.magnifyingglass") { adjustZoom(by: -TextDocZoom.step) }
                         .disabled(resolvedZoom <= TextDocZoom.minZoom + 0.001)
@@ -4529,17 +4577,31 @@ public struct TextDocumentEditorView: View {
         let url = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
         let isSel = (selectedImageID == imgObj.id)
         let rect = displayedRect(imgObj)
-        let w = max(90, min(effectiveColumnWidth, CGFloat(rect.width)))
+        let isDocsLarge = !classicToolbars && imgObj.displaySize == .large
+        let isDocsFit = !classicToolbars && imgObj.displayFit == .fit
+        let w = isDocsLarge ? max(90, effectiveColumnWidth) : max(90, min(effectiveColumnWidth, CGFloat(rect.width)))
         let h = max(70, CGFloat(rect.height))
-        let cx = CGFloat(rect.x) + w * 0.5
+        let cx = isDocsLarge ? (effectiveColumnWidth * 0.5) : (CGFloat(rect.x) + w * 0.5)
         let cy = displayTopY(id: imgObj.id, modelY: imgObj.rect.y, isAnchored: imgObj.isAnchored) + h * 0.5
 
         ZStack(alignment: .topLeading) {
             Group {
                 if let uiImage = PDFAndExportManager.cachedDownsampledImage(at: url, maxPixelEdge: 1800.0) {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .scaledToFill()
+                    ZStack {
+                        if isDocsFit {
+                            Image(uiImage: uiImage)
+                                .resizable()
+                                .scaledToFit()
+                        } else {
+                            Image(uiImage: uiImage)
+                                .resizable()
+                                .scaledToFill()
+                        }
+                        if !classicToolbars, let markupName = imgObj.markupFilename {
+                            let mURL = PDFAndExportManager.resolveAssetURL(filename: markupName, assetDirectory: assetDirectory)
+                            DocsImageMarkupOverlay(drawingURL: mURL, size: CGSize(width: w, height: h))
+                        }
+                    }
                 } else {
                     Label("Image unavailable", systemImage: "photo.badge.exclamationmark")
                         .font(.caption).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -4547,6 +4609,7 @@ public struct TextDocumentEditorView: View {
                 }
             }
             .frame(width: w, height: h)
+            .background(isDocsFit ? Color.primary.opacity(0.05) : Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -4561,6 +4624,17 @@ public struct TextDocumentEditorView: View {
                 selectedImageID = isSel ? nil : imgObj.id
             }
             .gesture(imageGesture(imgObj, resize: false))
+
+            if !classicToolbars, let cap = imgObj.caption, !cap.isEmpty {
+                Text(cap)
+                    .font(.caption2)
+                    .foregroundStyle(palette.secondaryText)
+                    .lineLimit(2)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .frame(maxWidth: w, alignment: .center)
+                    .offset(y: h + 3)
+            }
 
             if let link = imgObj.deepLinkSource, let onOpenDeepLink {
                 Button {
@@ -4621,6 +4695,50 @@ public struct TextDocumentEditorView: View {
                     selectedImageID = nil
                     selectInline(at: imgObj.anchorCharIndex, object: imgObj.id)
                 }
+            }
+            if !classicToolbars {
+                Button {
+                    showDocsImageStyleID = imgObj.id
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "aspectratio")
+                        Text("Display")
+                            .font(.caption2.weight(.semibold))
+                    }
+                }
+                .popover(isPresented: Binding(
+                    get: { showDocsImageStyleID == imgObj.id },
+                    set: { if !$0 && showDocsImageStyleID == imgObj.id { showDocsImageStyleID = nil } }
+                )) {
+                    DocsImageStylePopover(
+                        fit: imgObj.displayFit ?? .fill,
+                        size: imgObj.displaySize ?? .auto,
+                        hasMarkup: imgObj.markupFilename != nil,
+                        caption: imgObj.caption ?? "",
+                        setFit: { setImageDisplayFit(id: imgObj.id, fit: $0) },
+                        setSize: { setImageDisplaySize(id: imgObj.id, size: $0) },
+                        openMarkup: { markupImageTarget = imgObj },
+                        editCaption: {
+                            captionDraft = imgObj.caption ?? ""
+                            captionImageTarget = imgObj
+                        },
+                        close: { showDocsImageStyleID = nil }
+                    )
+                    .presentationCompactAdaptation(.popover)
+                }
+
+                Button {
+                    markupImageTarget = imgObj
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: imgObj.markupFilename != nil ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle")
+                        Text("Markup")
+                            .font(.caption2.weight(.semibold))
+                    }
+                }
+                .accessibilityLabel(imgObj.markupFilename != nil ? "Edit photo markup" : "Markup photo")
+
+                Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
             }
             Button {
                 setImagePlacement(id: imgObj.id, placement: imgObj.isAnchored ? .floating : .anchored)
@@ -5743,6 +5861,16 @@ public struct TextDocumentEditorView: View {
                 }
                 .font(.caption.weight(.bold))
                 .disabled(docViewMode.isReadOnly)
+                if !classicToolbars && !docViewMode.isReadOnly && (url.scheme == "http" || url.scheme == "https") {
+                    Button("Card") {
+                        addRichLinkCard(from: url)
+                        activeTappedLinkURL = nil
+                        activeTappedLinkCharIndex = nil
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(palette.accentBlue)
+                    .accessibilityLabel("Convert link to rich card")
+                }
                 Button {
                     activeTappedLinkURL = nil
                     activeTappedLinkCharIndex = nil
@@ -6631,6 +6759,222 @@ public struct TextDocumentEditorView: View {
     }
 
     /// Switches an image between floating (free) and text-anchored (follows text) placement.
+    // MARK: - Modern Docs Media, Attachments & Rich Link Cards (8M.4)
+
+    @ViewBuilder
+    private var docsMediaSection: some View {
+        let files = document.docsFiles ?? []
+        let links = document.docsLinkCards ?? []
+        if !files.isEmpty || !links.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(files) { file in
+                    let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
+                    let exists = FileManager.default.fileExists(atPath: url.path)
+                    DocsFileAttachmentCard(
+                        attachment: file,
+                        fileURL: exists ? url : nil,
+                        palette: palette,
+                        readOnly: docViewMode.isReadOnly,
+                        openPreview: { quickLookTarget = file },
+                        remove: { removeAttachedFile(id: file.id) }
+                    )
+                }
+                ForEach(links) { card in
+                    DocsRichLinkCardView(
+                        card: card,
+                        assetDirectory: assetDirectory,
+                        palette: palette,
+                        readOnly: docViewMode.isReadOnly,
+                        isReloading: reloadingLinkCardIDs.contains(card.id),
+                        openURL: { url in UIApplication.shared.open(url) },
+                        setStyle: { style in setLinkCardStyle(id: card.id, style: style) },
+                        reloadInfo: { reloadLinkCardMetadata(id: card.id) },
+                        turnIntoText: { turnLinkCardIntoText(id: card.id) },
+                        remove: { removeLinkCard(id: card.id) }
+                    )
+                }
+            }
+            .padding(.top, 8)
+        }
+    }
+
+    private func setImageDisplayFit(id: UUID, fit: DocsImageFit) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              let idx = document.images.firstIndex(where: { $0.id == id }) else { return }
+        pushDocUndo()
+        document.images[idx].displayFit = fit
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private func setImageDisplaySize(id: UUID, size: DocsImageSize) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              let idx = document.images.firstIndex(where: { $0.id == id }) else { return }
+        pushDocUndo()
+        document.images[idx].displaySize = size
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private func saveImageMarkup(imageID: UUID, data: Data?) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              let idx = document.images.firstIndex(where: { $0.id == imageID }) else { return }
+        do {
+            let filename: String?
+            if let data, !data.isEmpty {
+                filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
+            } else {
+                filename = nil
+            }
+            pushDocUndo()
+            document.images[idx].markupFilename = filename
+            document.modifiedAt = Date()
+            onSaveDocument(document)
+            showToast(filename == nil ? "Markup cleared" : "Markup saved")
+        } catch {
+            showToast("Could not save markup: \(error.localizedDescription)")
+        }
+    }
+
+    private func updateImageCaption(imageID: UUID, caption: String) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              let idx = document.images.firstIndex(where: { $0.id == imageID }) else { return }
+        let cleaned = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        pushDocUndo()
+        document.images[idx].caption = cleaned.isEmpty ? nil : cleaned
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private func handleAttachFileResult(_ result: Result<[URL], Error>) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        switch result {
+        case .failure(let error):
+            showToast("Could not attach file: \(error.localizedDescription)")
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let values = try url.resourceValues(forKeys: [.fileSizeKey, .nameKey])
+                let byteCount = Int64(values.fileSize ?? 0)
+                if let sizeError = DocsMediaValidation.validateAttachmentSize(bytes: byteCount) {
+                    showToast(sizeError)
+                    return
+                }
+                let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                if let dataSizeError = DocsMediaValidation.validateAttachmentSize(bytes: Int64(data.count)) {
+                    showToast(dataSizeError)
+                    return
+                }
+                let ext = url.pathExtension.isEmpty ? "bin" : url.pathExtension.lowercased()
+                let assetName = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: ext)
+                let attachment = DocsFileAttachment(
+                    assetFilename: assetName,
+                    displayName: values.name ?? url.lastPathComponent,
+                    fileExtension: ext,
+                    byteCount: Int64(data.count)
+                )
+                pushDocUndo()
+                var list = document.docsFiles ?? []
+                list.append(attachment)
+                document.docsFiles = list
+                document.modifiedAt = Date()
+                onSaveDocument(document)
+                showToast("Attached \(attachment.displayName)")
+            } catch {
+                showToast("Could not attach file: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func removeAttachedFile(id: UUID) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        guard var list = document.docsFiles, let idx = list.firstIndex(where: { $0.id == id }) else { return }
+        pushDocUndo()
+        list.remove(at: idx)
+        document.docsFiles = list.isEmpty ? nil : list
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private func addRichLinkCard(from url: URL) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              DocsMediaValidation.safeExternalURL(from: url.absoluteString) != nil else { return }
+        pushDocUndo()
+        var list = document.docsLinkCards ?? []
+        list.append(DocsRichLinkCard(urlString: url.absoluteString, displayStyle: .regular))
+        document.docsLinkCards = list
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        showToast("Link card added")
+    }
+
+    private func setLinkCardStyle(id: UUID, style: DocsLinkDisplayStyle) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              var list = document.docsLinkCards,
+              let idx = list.firstIndex(where: { $0.id == id }) else { return }
+        pushDocUndo()
+        list[idx].displayStyle = style
+        document.docsLinkCards = list
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private func reloadLinkCardMetadata(id: UUID) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              let card = document.docsLinkCards?.first(where: { $0.id == id }),
+              let url = card.validURL else { return }
+        let expectedNoteID = document.id
+        reloadingLinkCardIDs.insert(id)
+        Task {
+            defer {
+                Task { @MainActor in
+                    reloadingLinkCardIDs.remove(id)
+                }
+            }
+            do {
+                let meta = try await DocsMetadataFetcher.fetch(url: url)
+                await MainActor.run {
+                    // Discard stale metadata arriving after note switch or card deletion.
+                    guard document.id == expectedNoteID,
+                          document.id == textDocSessionID,
+                          var list = document.docsLinkCards,
+                          let idx = list.firstIndex(where: { $0.id == id }) else { return }
+                    list[idx].title = meta.title
+                    list[idx].snippet = meta.snippet
+                    list[idx].lastFetchedAt = Date()
+                    document.docsLinkCards = list
+                    document.modifiedAt = Date()
+                    onSaveDocument(document)
+                }
+            } catch {
+                await MainActor.run {
+                    guard document.id == expectedNoteID else { return }
+                    showToast("Offline or unreachable. Original link kept.")
+                }
+            }
+        }
+    }
+
+    private func turnLinkCardIntoText(id: UUID) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              let card = document.docsLinkCards?.first(where: { $0.id == id }) else { return }
+        UIPasteboard.general.string = card.urlString
+        removeLinkCard(id: id)
+        showToast("URL copied & card removed")
+    }
+
+    private func removeLinkCard(id: UUID) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        guard var list = document.docsLinkCards, let idx = list.firstIndex(where: { $0.id == id }) else { return }
+        pushDocUndo()
+        list.remove(at: idx)
+        document.docsLinkCards = list.isEmpty ? nil : list
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
     private func setImagePlacement(id: UUID, placement: TextObjectPlacement) {
         guard let idx = document.images.firstIndex(where: { $0.id == id }) else { return }
         pushDocUndo()

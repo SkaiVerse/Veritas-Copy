@@ -1379,6 +1379,11 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
     public var deepLinkSource: VeritasDeepLinkSource?
     public var tags: [String]
     public var groupID: UUID?
+    /// Optional modern Docs (`!classicToolbars`) display & non-destructive markup metadata (8M.4).
+    public var displayFit: DocsImageFit? = nil
+    public var displaySize: DocsImageSize? = nil
+    public var markupFilename: String? = nil
+    public var caption: String? = nil
 
     public var isAnchored: Bool { placement == .anchored && anchorCharIndex != nil }
 
@@ -1412,6 +1417,7 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, isLocked, assetFilename, rect, rotation, pageIndex, zOrder, textWrapMode, placement, anchorCharIndex, deepLinkSource, tags, groupID
+        case displayFit, displaySize, markupFilename, caption
     }
 
     public init(from decoder: Decoder) throws {
@@ -1429,6 +1435,10 @@ public struct VeritasImageObject: Identifiable, Codable, Hashable, Sendable {
         deepLinkSource = try c.decodeIfPresent(VeritasDeepLinkSource.self, forKey: .deepLinkSource)
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
         groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
+        displayFit = try c.decodeIfPresent(DocsImageFit.self, forKey: .displayFit)
+        displaySize = try c.decodeIfPresent(DocsImageSize.self, forKey: .displaySize)
+        markupFilename = try c.decodeIfPresent(String.self, forKey: .markupFilename)
+        caption = try c.decodeIfPresent(String.self, forKey: .caption)
     }
 }
 
@@ -2481,6 +2491,9 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
     public var mediaEmbeds: [MediaEmbedObject]
     public var audioTracks: [VeritasAudioTrack]
     public var tables: [VeritasTableObject]
+    /// Optional modern Docs (`!classicToolbars`) file attachments and rich link cards (8M.4).
+    public var docsFiles: [DocsFileAttachment]? = nil
+    public var docsLinkCards: [DocsRichLinkCard]? = nil
 
     // Omit the key entirely for notes without placements, including pre-Collections notes.
     private var storedCollectionReferences: [CollectionReference]?
@@ -2632,6 +2645,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         case textPageStyle
         case tables, mindMaps, pins, richBodyRTFData, richBodyPlainText, textBlocks, isContentTemplate, dailyDate
         case storedCollectionReferences = "collectionReferences"
+        case docsFiles, docsLinkCards
         case coverSpec, inkZOrder, lastViewportX, lastViewportY, lastViewportZoom
         case pageLayoutVersion
     }
@@ -2680,6 +2694,8 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         lastViewportY = try c.decodeIfPresent(Double.self, forKey: .lastViewportY)
         lastViewportZoom = try c.decodeIfPresent(Double.self, forKey: .lastViewportZoom)
         pageLayoutVersion = try c.decodeIfPresent(Int.self, forKey: .pageLayoutVersion)
+        docsFiles = try c.decodeIfPresent([DocsFileAttachment].self, forKey: .docsFiles)
+        docsLinkCards = try c.decodeIfPresent([DocsRichLinkCard].self, forKey: .docsLinkCards)
         if let references = try c.decodeIfPresent([CollectionReference].self, forKey: .storedCollectionReferences) {
             try setCollectionReferences(references)
         }

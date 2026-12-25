@@ -274,6 +274,8 @@ Reference clips [V11](docs-8g-recordings.md#v11) [V32](docs-8g-recordings.md#v32
 
 ## M4 · Media, files, rich links and markup
 
+[8M.4 implementation, V12/V13/V37/V38/V44/V45/V47 evidence, tests and rollback](docs-8m4.md) · DS-15, DI-12. Apple execution and device comparison remain open.
+
 Reference clips [V12](docs-8g-recordings.md#v12) [V13](docs-8g-recordings.md#v13) [V37](docs-8g-recordings.md#v37) [V38](docs-8g-recordings.md#v38) [V42](docs-8g-recordings.md#v42) [V44](docs-8g-recordings.md#v44) [V45](docs-8g-recordings.md#v45) [V47](docs-8g-recordings.md#v47)
 
 **After H2 and J1.** DI-03, DI-07, DS-06, BL-05, DT-07, IT-03–06. Inspect the existing image and file routes, VeritasLibraryStore and [PDFAndExportManager](../App/Sources/DocumentIO/PDFAndExportManager.swift). [Media](https://support.craft.do/en/write-and-edit/media) and [files and links](https://support.craft.do/en/write-and-edit/files-and-links).

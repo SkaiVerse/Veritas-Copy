@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**DS-15, DI-12, DI-03, DI-07, DS-06** · [8M.4 Media, files, rich links and markup](docs-8m4.md) await Apple compilation, Debug/Release package & hosted tests (`DocsMediaAndLinksTests`, `DocsMediaAndLinksHostedTests`), and physical iPad verification against V12, V13, V37, V38, V44, V45, V47 (markup alignment on resize/rotation, QuickLook return, provider denial/size error, offline/stale link fetch, `.pkdrawing` backup/restore).
+
 **TK-19, WD-11 · [Build 299](docs-8m3.md#build-299-repair)** failed in Debug `SwiftCompile` on one error: `TextBlockIndex.offsets` is `internal` to `DocumentModel` (`DocsTasksAndDaily.swift:241:63`). Replaced with public `TextBlockIndex(existingPlain, saved: destination.textBlocks).blocks`; awaiting CircleCI rerun.
 
 **TK-19, WD-11 · [Build 298](docs-8m3.md#build-298-repair)** failed in Debug `SwiftCompile` because `TextBlock.init` does not accept `task:` (`DocsTasksAndDailyTests.swift:26,56,133` plus 3 cascading errors, and 2 proactive sites in `DocsTasksAndDaily.swift:144,267`). All 5 fixed; awaiting CircleCI rerun.

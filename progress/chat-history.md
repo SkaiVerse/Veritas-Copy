@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+**8M.4** · Owner directed continuing with the next planned phase (`8M.4` — Media, files, rich links and markup), Docs only, regression checks, docs update, push and exact SHA verification. Owner checks CircleCI. Stop before `8M.5`.
+
 **8M.3** · Owner directed continuing with the next planned phase (`8M.3` — Tasks, reminders and daily notes inside Docs), Docs only, regression checks, docs update, push and exact SHA verification. Owner checks CircleCI. Stop before `8M.4`.
 
 **8M.2** · Owner directed continuing with the next planned phase (`8M.2` — Document sidebar, search and links), Docs only, regression checks, docs update, push and exact SHA verification. Owner checks CircleCI. Stop before `8M.3`.

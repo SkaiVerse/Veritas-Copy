@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8M.4 Docs media, files, rich links and markup | DS-15, DI-12, DI-03, DI-07, DS-06, BL-05, DT-07, IT-03, IT-04
+
+Base `0cb5c9054f3ce0ceab82a8a7d115c326b0c08b53`. [Implementation, V12/V13/V37/V38/V44/V45/V47 video evidence, tests, limitations and rollback](docs-8m4.md). Modern Docs (`!classicToolbars`) now adds optional default-`nil` `VeritasImageObject` metadata (`displayFit`, `displaySize`, `markupFilename`, `caption`), optional `VeritasDocument.docsFiles` / `docsLinkCards`, Craft V38 `DocsImageStylePopover` (`Fit`/`Fill`, `Auto`/`Large`, `Markup`, `Caption`), Craft V37 non-destructive `DocsImageMarkupSheet` (`PKCanvasView` + `PKToolPicker` saved separately as SHA-256 `.pkdrawing`), Craft V12/V44 `DocsFileAttachmentCard` + `DocsQuickLookSheet` (distinct from content import, 250 MB local safety cap), Craft V45 `DocsRichLinkCardView` (`Small`/`Regular`/`Card`, offline-first, `Convert to Card`, explicit-only `DocsMetadataFetcher` with stale-response discard), and Inspector `.file`/`.link` indexing. Classic, Whiteboard, Infinite Canvas, Pages Notes, PDF reader, Library and standalone Collections remain untouched. Stop before `8M.5`.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.15 | DS-15, DI-12, DI-03, DI-07, DS-06 | `python3 Regression/check.py`, `verify_8m4.py`, link check, `git diff --check` | Passed | 10 portable tests passed. 483 catalogue entries (`DS=15`, `DI=12`) and 217 hosted methods across 36 files (3 new in `Regression/iOS/DocsMediaAndLinksTests.swift`, 5 new package tests in `Packages/VeritasKit/Tests/VeritasKitTests/DocsMediaAndLinksTests.swift`). All 7 Swift files passed delimiter, mixed-`.frame()`, `.obsidian`, `async inout`, `debugDescription`, `TextBlockIndex.offsets(`, `TextBlock(` init, and `importDeduplicatedAssetDataOrThrow` checks. `git diff --check HEAD` clean. Static checks do not compile Swift. |
+| Apple package & simulator | DS-15, DI-12, DI-03, DI-07, DS-06, IT-03–06 | `python3 Regression/check.py --full`, `swift test --package-path Packages/VeritasKit` (Debug/Release) | Unverified | Windows lacks Swift, XcodeGen, Xcode, simulator and iPad. Owner checks CircleCI. Run new package `DocsMediaAndLinksTests` and hosted `DocsMediaAndLinksHostedTests`. |
+| Physical iPad | DS-15, DI-12, PF-30 | V12, V13, V37, V38, V44, V45, V47 walkthrough across single/both panes, portrait/landscape, light/dark, offline/online link reload, QuickLook return, PencilKit markup | Unverified | No attached device. Verify markup alignment after resize/rotation, backup/restore of `.pkdrawing` and attached files, and file provider cancellation/size rejection. |
+
+Rollback by reverting only the 8M.4 commit. Optional `decodeIfPresent` model fields preserve full backwards compatibility. Next planned milestone is `8M.5` (not started).
+
 ### codex/craft-tables build 299 TextBlockIndex.offsets access | TK-19, WD-11
 
 Local base `711f30d5dfb4a5028c3068f9ccfe2985a4d21f77`. No explicit SHA inside the supplied step log. [Diagnosis, fix and rollback](docs-8m3.md#build-299-repair). Replaced internal `TextBlockIndex.offsets(existingPlain)` at `DocsTasksAndDaily.swift:241` with public `TextBlockIndex(existingPlain, saved: destination.textBlocks).blocks` (which also validates `TextBlockIndex.valid`). Zero other references exist in `App/` or `Regression/iOS/`. No schema or data change.

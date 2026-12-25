@@ -1,5 +1,7 @@
 # Veritas decisions
 
+**8M.4** · [Media, files, rich links and markup](docs-8m4.md) keep original image and file assets immutable under SHA-256 `Assets/`. Photo markup stores separately as deduplicated `markupFilename` (`.pkdrawing`); `Attach File` uses throwing `importDeduplicatedAssetDataOrThrow` with a truthful 250 MB local safety cap (distinct from content import). Rich link cards work offline and fetch metadata strictly on explicit `Reload Link Info` (never auto-fetched), discarding stale responses after deletion or note switch.
+
 **8M.3** · [Tasks, reminders and daily notes inside Docs](docs-8m3.md) keep all task and daily note UI strictly inside modern Docs (`!classicToolbars`) with zero schema changes and zero new global Calendar/Tasks/Library UI. `DocsTaskMutation.moveBlockToDaily` always saves and flushes the destination Daily Note **before** removing the block from source. Reminder dates save locally immediately regardless of device/LiveContainer notification availability; alerts stay opt-in and off by default. Classic retains `TextTaskSheet`.
 
 **8M.2** · [Document Inspector Sidebar](docs-8m2.md) mounts as an overlay with wide-width leading content inset (`>= 780 pt`) so `UITextView` never remounts when toggling tabs or visibility. Excludes blank/unfinished task lines (`V11`). Keeps recent `@` mention targets purely in-memory (`DocsRecentMentionCache`, capped at 6 per note) with zero schema changes. `DocsPageInfoSheet` reports verified local counts only (no fake cloud backups or paywall).

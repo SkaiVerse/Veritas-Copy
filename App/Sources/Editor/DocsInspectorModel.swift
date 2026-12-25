@@ -69,6 +69,7 @@ struct DocsInspectorTaskItem: Identifiable, Hashable, Sendable {
 struct DocsInspectorAttachmentItem: Identifiable, Hashable, Sendable {
     enum Kind: String, CaseIterable, Sendable {
         case image = "Images"
+        case file = "Files"
         case table = "Tables"
         case collection = "Collections"
         case link = "Links"
@@ -77,6 +78,7 @@ struct DocsInspectorAttachmentItem: Identifiable, Hashable, Sendable {
         var systemImage: String {
             switch self {
             case .image: return "photo"
+            case .file: return "doc"
             case .table: return "tablecells"
             case .collection: return "square.grid.2x2"
             case .link: return "link"
@@ -335,6 +337,32 @@ enum DocsInspectorProjection {
                 url: nil,
                 blockID: nil,
                 objectID: track.id
+            ))
+        }
+
+        for file in document.docsFiles ?? [] {
+            items.append(DocsInspectorAttachmentItem(
+                id: "fil-\(file.id.uuidString)",
+                kind: .file,
+                title: file.displayName,
+                subtitle: "\(file.typeLabel) • \(file.humanReadableSize)",
+                assetFilename: file.assetFilename,
+                url: nil,
+                blockID: file.blockID,
+                objectID: file.id
+            ))
+        }
+
+        for card in document.docsLinkCards ?? [] {
+            items.append(DocsInspectorAttachmentItem(
+                id: "lcd-\(card.id.uuidString)",
+                kind: .link,
+                title: card.displayTitle,
+                subtitle: card.urlString,
+                assetFilename: card.thumbnailFilename,
+                url: card.validURL,
+                blockID: card.blockID,
+                objectID: card.id
             ))
         }
 
