@@ -134,7 +134,8 @@ struct DocsCollectionTable: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 headerRow(fields, extra: extraPerCol)
                                 Divider()
-                                rowsArea(fields, extra: extraPerCol, availableHeight: max(60, proxy.size.height - headerHeight - footerHeight - 2))
+                                rowsArea(fields, groupsWithRows: groupsWithRows, totalMatched: totalMatched,
+                                         extra: extraPerCol, availableHeight: max(60, proxy.size.height - headerHeight - footerHeight - 2))
                                 Divider()
                                 footerRow(fields, extra: extraPerCol)
                             }
@@ -184,11 +185,11 @@ struct DocsCollectionTable: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private func rowsArea(_ fields: [CollectionField], extra: CGFloat, availableHeight: CGFloat) -> some View {
-        let groupsWithRows = projection.result.groups.map { group in
-            (group: group, rows: projection.matchingRows(in: group, query: searchQuery))
-        }
-        let totalMatched = groupsWithRows.reduce(0) { $0 + $1.rows.count }
+    private func rowsArea(_ fields: [CollectionField],
+                          groupsWithRows: [(group: CollectionViewResult.Group, rows: [CollectionViewResult.Row])],
+                          totalMatched: Int,
+                          extra: CGFloat,
+                          availableHeight: CGFloat) -> some View {
         return LazyVStack(alignment: .leading, spacing: 0) {
             if totalMatched == 0 {
                 emptyState(extra: extra, fields: fields)
@@ -340,6 +341,7 @@ struct DocsCollectionTable: View {
                     result: projection.result.summaries[field.id],
                     palette: palette,
                     readOnly: readOnly,
+                    isSearchActive: !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                     width: columnWidth(for: field, index: index) + extra,
                     height: footerHeight,
                     onSelect: { op, scope in onSetSummary(field.id, op, scope) }
@@ -359,6 +361,7 @@ struct DocsSummaryFooterCell: View {
     let result: CollectionSummary.Result?
     let palette: VeritasThemePalette
     let readOnly: Bool
+    var isSearchActive: Bool = false
     let width: CGFloat
     let height: CGFloat
     let onSelect: (CollectionSummary.Operation?, CollectionSummary.Scope) -> Void
@@ -414,17 +417,20 @@ struct DocsSummaryFooterCell: View {
 
             if let rule {
                 Divider()
-                Menu("Scope: \(rule.scope == .visible ? "Matching" : "All")") {
+                Menu("Scope: \(rule.scope == .visible ? "Matching (saved filters)" : "All records")") {
                     Button {
                         onSelect(rule.operation, .visible)
                     } label: {
-                        Label("Matching (filtered)", systemImage: rule.scope == .visible ? "checkmark" : "")
+                        Label("Matching (saved filters)", systemImage: rule.scope == .visible ? "checkmark" : "")
                     }
                     Button {
                         onSelect(rule.operation, .all)
                     } label: {
                         Label("All records", systemImage: rule.scope == .all ? "checkmark" : "")
                     }
+                }
+                if isSearchActive {
+                    Text("Summaries reflect saved filters, not live search.")
                 }
             }
         } label: {

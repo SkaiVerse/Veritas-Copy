@@ -48,30 +48,44 @@ struct DocsCollectionInlineCache {
 }
 
 /// Counts active note placements referencing a given Collection saved view.
-/// Used before destructive view deletion so users see the exact impact (CL-23, CL-94).
+/// Used before destructive view deletion so users see the exact impact (CL-23, CL-94, 8O.5 / G15).
 enum DocsViewReferenceInspector {
-    static func referencingPlacementCount(collectionID: UUID, viewID: UUID, in store: VeritasLibraryStore) -> Int {
+    struct Report: Equatable, Sendable {
+        let placements: Int
+        let notes: Int
+        let unreadableNotes: Int
+
+        var isIncomplete: Bool { unreadableNotes > 0 }
+    }
+
+    static func inspect(collectionID: UUID, viewID: UUID, in store: VeritasLibraryStore) -> Report {
         let manifest = store.loadManifestOrBootstrap()
-        var count = 0
+        var placements = 0
+        var notes = 0
+        var unreadable = 0
         for summary in manifest.summaries where summary.deletedAt == nil {
-            guard let doc = try? store.loadDocument(id: summary.id), doc.deletedAt == nil else { continue }
-            count += doc.collectionReferences.filter {
+            guard let doc = try? store.loadDocument(id: summary.id) else {
+                unreadable += 1
+                continue
+            }
+            guard doc.deletedAt == nil else { continue }
+            let hits = doc.collectionReferences.filter {
                 $0.collectionID == collectionID && $0.viewID == viewID
             }.count
+            if hits > 0 {
+                placements += hits
+                notes += 1
+            }
         }
-        return count
+        return Report(placements: placements, notes: notes, unreadableNotes: unreadable)
+    }
+
+    static func referencingPlacementCount(collectionID: UUID, viewID: UUID, in store: VeritasLibraryStore) -> Int {
+        inspect(collectionID: collectionID, viewID: viewID, in: store).placements
     }
 
     static func referencingNoteCount(collectionID: UUID, viewID: UUID, in store: VeritasLibraryStore) -> Int {
-        let manifest = store.loadManifestOrBootstrap()
-        var count = 0
-        for summary in manifest.summaries where summary.deletedAt == nil {
-            guard let doc = try? store.loadDocument(id: summary.id), doc.deletedAt == nil else { continue }
-            if doc.collectionReferences.contains(where: { $0.collectionID == collectionID && $0.viewID == viewID }) {
-                count += 1
-            }
-        }
-        return count
+        inspect(collectionID: collectionID, viewID: viewID, in: store).notes
     }
 }
 

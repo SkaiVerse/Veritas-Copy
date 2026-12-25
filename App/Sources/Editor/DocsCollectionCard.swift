@@ -49,7 +49,7 @@ struct DocsCollectionCard: View {
     @State private var failure: String?
     @State private var working = false
     @State private var removal: (id: UUID, revision: UUID)?
-    @State private var pendingDeleteView: (id: UUID, name: String, revision: UUID, placements: Int, notes: Int)?
+    @State private var pendingDeleteView: (id: UUID, name: String, revision: UUID, placements: Int, notes: Int, unreadable: Int)?
 
     private var previewKey: CollectionPreview.Key { .init(link) }
     private var placementStyle: DocsPlacementStyle? { link.placement?.docsStyle }
@@ -170,7 +170,10 @@ struct DocsCollectionCard: View {
             let refNote = target.placements > 0
                 ? "This view is linked \(target.placements) time(s) across \(target.notes) note(s). Those links will show a missing-view recovery state until restored or relinked. "
                 : ""
-            Text("\(refNote)Records stay in this Collection. Undo restores the original view ID and reconnects links.")
+            let unreadableNote = target.unreadable > 0
+                ? "Warning: \(target.unreadable) note(s) could not be read, so link counts may be incomplete. "
+                : ""
+            Text("\(refNote)\(unreadableNote)Records stay in this Collection. Undo restores the original view ID and reconnects links.")
         }
     }
 
@@ -625,11 +628,19 @@ struct DocsCollectionCard: View {
             failure = CollectionViewError.lastView.localizedDescription
             return
         }
-        let placements = DocsViewReferenceInspector.referencingPlacementCount(
-            collectionID: link.collectionID, viewID: projection.view.id, in: store)
-        let notes = DocsViewReferenceInspector.referencingNoteCount(
-            collectionID: link.collectionID, viewID: projection.view.id, in: store)
-        pendingDeleteView = (projection.view.id, projection.view.name, projection.item.revision, placements, notes)
+        let colID = link.collectionID
+        let viewID = projection.view.id
+        let viewName = projection.view.name
+        let revision = projection.item.revision
+        let storeRef = store
+        Task {
+            let report = await Task.detached(priority: .userInitiated) {
+                DocsViewReferenceInspector.inspect(collectionID: colID, viewID: viewID, in: storeRef)
+            }.value
+            await MainActor.run {
+                pendingDeleteView = (viewID, viewName, revision, report.placements, report.notes, report.unreadableNotes)
+            }
+        }
     }
 
     private func deleteView(_ id: UUID, revision: UUID) {
@@ -786,7 +797,7 @@ struct DocsCollectionExpanded: View {
     @State private var failure: String?
     @State private var working = false
     @State private var removal: (id: UUID, revision: UUID)?
-    @State private var pendingDeleteView: (id: UUID, name: String, revision: UUID, placements: Int, notes: Int)?
+    @State private var pendingDeleteView: (id: UUID, name: String, revision: UUID, placements: Int, notes: Int, unreadable: Int)?
 
     private var previewKey: CollectionPreview.Key { .init(link) }
 
@@ -922,9 +933,13 @@ struct DocsCollectionExpanded: View {
             Button("Delete View", role: .destructive) { deleteView(target.id, revision: target.revision) }
             Button("Cancel", role: .cancel) {}
         } message: { target in
-            Text(target.placements > 0
-                 ? "Linked \(target.placements) time(s) across \(target.notes) note(s). Records remain safe. Undo restores the original view."
-                 : "Records remain in this Collection. Undo restores the view.")
+            let refNote = target.placements > 0
+                ? "This view is linked \(target.placements) time(s) across \(target.notes) note(s). Those links will show a missing-view recovery state until restored or relinked. "
+                : ""
+            let unreadableNote = target.unreadable > 0
+                ? "Warning: \(target.unreadable) note(s) could not be read, so link counts may be incomplete. "
+                : ""
+            Text("\(refNote)\(unreadableNote)Records stay in this Collection. Undo restores the original view ID and reconnects links.")
         }
         .collectionError($failure)
         .tint(palette.accentBlue)
@@ -1105,11 +1120,19 @@ struct DocsCollectionExpanded: View {
             failure = CollectionViewError.lastView.localizedDescription
             return
         }
-        let placements = DocsViewReferenceInspector.referencingPlacementCount(
-            collectionID: link.collectionID, viewID: projection.view.id, in: store)
-        let notes = DocsViewReferenceInspector.referencingNoteCount(
-            collectionID: link.collectionID, viewID: projection.view.id, in: store)
-        pendingDeleteView = (projection.view.id, projection.view.name, projection.item.revision, placements, notes)
+        let colID = link.collectionID
+        let viewID = projection.view.id
+        let viewName = projection.view.name
+        let revision = projection.item.revision
+        let storeRef = store
+        Task {
+            let report = await Task.detached(priority: .userInitiated) {
+                DocsViewReferenceInspector.inspect(collectionID: colID, viewID: viewID, in: storeRef)
+            }.value
+            await MainActor.run {
+                pendingDeleteView = (viewID, viewName, revision, report.placements, report.notes, report.unreadableNotes)
+            }
+        }
     }
 
     private func deleteView(_ id: UUID, revision: UUID) {

@@ -109,4 +109,11 @@ final class DocsParityTests: XCTestCase {
         XCTAssertEqual(decoded.markupCanvasWidth, 640)
         XCTAssertEqual(decoded.markupCanvasHeight, 480)
     }
+
+    func testViewReferenceInspectorReportMarksUnreadableNotesIncomplete() {
+        let complete = DocsViewReferenceInspector.Report(placements: 2, notes: 1, unreadableNotes: 0)
+        XCTAssertFalse(complete.isIncomplete)
+        let incomplete = DocsViewReferenceInspector.Report(placements: 2, notes: 1, unreadableNotes: 1)
+        XCTAssertTrue(incomplete.isIncomplete)
+    }
 }

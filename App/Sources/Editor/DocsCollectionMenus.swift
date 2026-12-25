@@ -258,6 +258,11 @@ struct DocsLayoutVisibilityPopover: View {
                 let isHidden = config.presentation.hidden.contains(field.id)
                 let disableHide = !isHidden && visibleCount <= 1
                 HStack(spacing: 8) {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.secondaryText.opacity(0.75))
+                        .frame(width: 18, height: 32)
+                        .accessibilityHidden(true)
                     VStack(spacing: 0) {
                         Button {
                             withAnimation(reduce ? nil : .easeInOut(duration: 0.14)) {
@@ -300,6 +305,23 @@ struct DocsLayoutVisibilityPopover: View {
                     .labelsHidden()
                     .disabled(disableHide)
                     .accessibilityLabel("Show \(field.name)")
+                }
+                .contentShape(Rectangle())
+                .draggable(field.id.uuidString)
+                .dropDestination(for: String.self) { items, _ in
+                    guard let draggedStr = items.first,
+                          let draggedID = UUID(uuidString: draggedStr),
+                          draggedID != field.id,
+                          let fromIdx = orderedFields.firstIndex(where: { $0.id == draggedID }),
+                          let toIdx = orderedFields.firstIndex(where: { $0.id == field.id }) else { return false }
+                    let delta = toIdx - fromIdx
+                    let step = delta > 0 ? 1 : -1
+                    withAnimation(reduce ? nil : .easeInOut(duration: 0.14)) {
+                        for _ in 0..<abs(delta) {
+                            draft.moveField(draggedID, by: step, fields: item.fields)
+                        }
+                    }
+                    return true
                 }
             }
             if config.presentation != .init() {
