@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+Owner requested [8K.3](docs-8k3.md) only, following Craft recordings for popovers, operations, styling and motion. Run regressions, document the work, push and verify the exact SHA. The owner monitors CircleCI.
+
 Owner requested the build 281 repair and push before continuing [8K.2](docs-8k2.md). Keep the recording-based interactions, motion and new table controls in Docs only. Verify origin after publication and leave CircleCI to the owner.
 
 The owner requested [8K.1 Docs](docs-8k1.md) insertion, editing, navigation and motion from the recordings, with regression tests, documentation and a verified push. Leave CircleCI to the owner. Carry forward visual differences for N1.

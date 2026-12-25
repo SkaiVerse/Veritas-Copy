@@ -4562,15 +4562,18 @@ public struct TextDocumentEditorView: View {
     private func tableControls(_ table: VeritasTableObject, popup: Bool = false) -> some View {
         let owner = document.id
         let scope = selectedTableRange.flatMap { $0.tableID == table.id ? $0 : nil }
+        let revision = externalDocumentUndoNonce
         let valid: (VeritasTableObject, VeritasTableCellRange?) -> Bool = { original, selection in
             document.id == owner && textDocSessionID == owner && !docViewMode.isReadOnly &&
+                docsFormula == nil && externalDocumentUndoNonce == revision &&
                 selectedTableID == original.id && selectedTableRange == selection &&
                 selection?.fits(original) != false &&
                 document.tables.first(where: { $0.id == original.id }) == original
         }
         return DocsTableBar(table: table, selection: scope, modifying: isMultiSelectCellMode,
                             canSelectBlock: !classicToolbars && editingTableCell == nil, modern: !classicToolbars,
-                            pickingRange: isPickingRange, popup: popup, valid: valid) { action in
+                            pickingRange: isPickingRange, popup: popup, paneWidth: documentAreaWidth,
+                            darkPaper: isPaperDark, invert: isPaperDark && settings.contentMatchesTheme, valid: valid) { action in
             guard valid(table, scope) else { showToast("Table changed. Select it again."); return }
             switch action {
             case .writeBelow:
@@ -4602,6 +4605,12 @@ public struct TextDocumentEditorView: View {
                 formulaDraft = TableFormulaDraft(documentID: owner, table: table, cell: cell)
             case .placement:
                 setTablePlacement(id: table.id, placement: table.isAnchored ? .floating : .anchored)
+            case .structure(let edit):
+                guard !table.isLocked, edit.table.id == table.id, edit.selection.fits(edit.table) else { return }
+                editingTableCell = nil
+                setGridMode(.normal)
+                selectedTableRange = edit.selection
+                modifyTable(id: table.id) { $0 = edit.table }
             case .update(var result, let keep):
                 guard !table.isLocked, result.id == table.id else { return }
                 if !keep {
@@ -4662,7 +4671,7 @@ public struct TextDocumentEditorView: View {
         let isEditing = (editingTableCell?.tableID == table.id && editingTableCell?.row == row && editingTableCell?.col == col)
         let textColor = cell.textColor.map(tableColor) ?? paperForegroundColor
         let cellFill: Color = table.fillColor(for: cell).map(tableColor) ?? (isHeader ? palette.accentBlue.opacity(0.14) : Color.clear)
-        let nsAlign: NSTextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .right : .left)
+        let nsAlign: NSTextAlignment = cell.alignmentRaw == 3 ? .justified : cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .right : .left)
         let cellAlignment: Alignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .trailing : .leading)
         let cellTextAlignment: TextAlignment = cell.alignmentRaw == 1 ? .center : (cell.alignmentRaw == 2 ? .trailing : .leading)
 
@@ -4702,6 +4711,7 @@ public struct TextDocumentEditorView: View {
                     verticalInset: 5,
                     cellLabel: table.accessibleCellLabel(cell, calculation: formulaResults[table.id]),
                     undoGroup: cellUndoGroup, docsInput: true,
+                    docsTypeface: cell.docsFont != nil || cell.docsCode == true ? cell.docsTypeface(header: isHeader) : nil,
                     isCurrent: {
                         guard !docViewMode.isReadOnly, document.id == documentID,
                               editingTableCell == VeritasTableCellSelection(tableID: table.id, row: row, col: col),
@@ -4756,13 +4766,18 @@ public struct TextDocumentEditorView: View {
                 .background(cellFill)
                 .overlay(Rectangle().stroke(palette.accentBlue, lineWidth: 1.5))
             } else {
-                Text(displayed.isEmpty ? " " : displayed)
-                    .font(.system(size: CGFloat(cell.fontSize), weight: cell.isBold || isHeader ? .bold : .regular))
-                    .italic(cell.isItalic)
-                    .underline(cell.isUnderline)
-                    .strikethrough(cell.isStrikethrough)
-                    .foregroundStyle(textColor)
-                    .multilineTextAlignment(cellTextAlignment)
+                Group {
+                    if cell.alignmentRaw == 3 {
+                        DocsJustifiedCell(text: displayed, cell: cell, header: isHeader, color: UIColor(textColor))
+                    } else {
+                        Text(displayed.isEmpty ? " " : displayed)
+                            .font(Font(cell.docsTypeface(header: isHeader)))
+                            .underline(cell.isUnderline)
+                            .strikethrough(cell.isStrikethrough)
+                            .foregroundStyle(textColor)
+                            .multilineTextAlignment(cellTextAlignment)
+                    }
+                }
                     .padding(.horizontal, 6)
                     .padding(.vertical, 5)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: cellAlignment)

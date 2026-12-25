@@ -119,7 +119,7 @@ struct TableNumberFormatSheet: View {
     }
 }
 
-private struct TableCurrencyList: View {
+struct TableCurrencyList: View {
     @Binding var code: String
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale

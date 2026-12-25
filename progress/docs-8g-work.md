@@ -157,6 +157,8 @@ Reference clips [V15](docs-8g-recordings.md#v15) [V19](docs-8g-recordings.md#v19
 
 Reference clips [V16](docs-8g-recordings.md#v16) [V18](docs-8g-recordings.md#v18)
 
+[8K.3 implementation, recording observations and verification](docs-8k3.md). Retain device checks for layout and transitions.
+
 **After K1.** DT-01–10, TB-02–04, TB-08–21 and CL-72–77. Preserve DocsDraftDismissal, existing calculation actions and TableNumberFormat. Follow V15–19 and the prior 6613 and 6737 clips.
 
 - Anchor the popover to the visible selection. Put Edit Table, Select Range, Select Cells and Format at the top with clear state. Below, offer Add Content, Insert Formula, clipboard actions, Sort, Header, Reset Column Size, Clear Cell Style and Clear Contents. Keep destructive actions visually and semantically distinct. On narrow panes use an in-place submenu with Back. Preserve the source cell on dismissal and never cover the current formula entry.

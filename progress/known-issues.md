@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[8K.3](docs-8k3.md) · DT-17 through DT-19 need Apple execution and iPad checks for popover placement, keyboard priority, repeated structure edits, selection changes, large type, dark-paper contrast and exported typography. Preserve earlier 281 and 8K.2 verification items. Older readers can drop the optional Docs font and code overrides on resave.
+
 [8K.2](docs-8k2.md) reopens DT-04 with DT-14 through DT-16. Verify repeated addresses, focus, keyboard clearance, interrupted drags, imported replacement, stale errors, graph performance and visual timing on iPad. Apple compile and hosted results remain open for both build 281 repair and K2.
 
 [Build 281](docs-8k1.md#build-281--dt-09-and-di-04) · DT-09 reopened for a missing Classic renderer return. Debug compilation failed before simulator execution. Confirm the repair on Apple and retain build 279 verification.

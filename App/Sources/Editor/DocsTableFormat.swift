@@ -1,0 +1,457 @@
+import SwiftUI
+import UIKit
+import DocumentModel
+
+extension DocsStyleRequest {
+    var range: VeritasTableCellRange { selection ?? .axis(table) }
+
+    /// One default sample is sufficient for mixed-state detection, even when
+    /// a sparse grid has thousands of absent coordinates.
+    func samples(in draft: VeritasTableObject) -> [VeritasTableCell] {
+        let scope = range
+        var cells = draft.cells.filter { scope.contains(row: $0.row, col: $0.col) }
+        if cells.count < scope.cellCount { cells.append(VeritasTableCell(row: 0, col: 0)) }
+        return cells
+    }
+
+    func previewMembers(limit: Int = 4) -> [VeritasTableCellCoord] {
+        let scope = range
+        if let members = scope.customCells { return Array(members.sorted().prefix(limit)) }
+        var result = [VeritasTableCellCoord]()
+        for row in scope.rowRange {
+            for col in scope.colRange {
+                if result.count == limit { return result }
+                result.append(.init(row: row, col: col))
+            }
+        }
+        return result
+    }
+}
+
+struct DocsTableFormat: View {
+    private enum Page: String {
+        case cell = "Format", font = "Font", number = "Cell Format", table = "Table Style", header = "Header"
+        case band = "Alternating Row Color", fill = "Cell Fill Color", ink = "Text Color"
+        case tint = "Header Color", border = "Grid Color"
+    }
+    private struct Headers: Equatable {
+        let row: Bool
+        let column: Bool
+    }
+
+    @State private var capture: DocsStyleRequest
+    @State private var draft: VeritasTableObject
+    @State private var page: Page
+    @State private var previous: Page = .cell
+    @State private var column: Int
+    @State private var discard = false
+    @State private var currencyPicker = false
+    @State private var stale = false
+    @State private var calculation: TableCalculation?
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.locale) private var locale
+    let embedded: Bool
+    let darkPaper: Bool
+    let invert: Bool
+    let valid: (VeritasTableObject, VeritasTableCellRange?) -> Bool
+    let cancel: () -> Void
+    let apply: (VeritasTableObject) -> Void
+
+    init(request: DocsStyleRequest, headersOnly: Bool = false, embedded: Bool = false, darkPaper: Bool, invert: Bool,
+         valid: @escaping (VeritasTableObject, VeritasTableCellRange?) -> Bool,
+         cancel: @escaping () -> Void, apply: @escaping (VeritasTableObject) -> Void) {
+        _capture = State(initialValue: request)
+        _draft = State(initialValue: request.table)
+        _column = State(initialValue: request.range.colRange.lowerBound)
+        _page = State(initialValue: headersOnly ? .header : request.tab == .table ? .table :
+                      request.tab == .format ? .number : .cell)
+        self.embedded = embedded
+        self.darkPaper = darkPaper
+        self.invert = invert
+        self.valid = valid
+        self.cancel = cancel
+        self.apply = apply
+    }
+
+    private var range: VeritasTableCellRange { capture.range }
+    private var current: Bool { !stale && valid(capture.table, capture.selection) }
+    private var dirty: Bool { draft != capture.table }
+    private var samples: [VeritasTableCell] { capture.samples(in: draft) }
+
+    var body: some View {
+        let headers = Headers(row: draft.hasHeaderRow, column: draft.hasHeaderColumn)
+        return VStack(spacing: 6) {
+            HStack {
+                if embedded || (page != .cell && page != .header) {
+                    Button {
+                        switch page {
+                        case .ink, .fill, .band, .tint, .border: page = previous
+                        case .cell, .header: exit()
+                        default: page = .cell
+                        }
+                    } label: { Image(systemName: "chevron.backward").frame(width: 30, height: 40) }
+                    .accessibilityLabel("Back")
+                }
+                Text(page.rawValue).font(.headline)
+                Spacer()
+                Button { exit() } label: { Image(systemName: "xmark.circle.fill").frame(width: 36, height: 40) }
+                    .accessibilityLabel("Close")
+            }
+            Divider()
+            if !current {
+                Label("Selection changed or locked. Reopen Format.", systemImage: "lock")
+            } else {
+                ScrollView {
+                    content.id(page)
+                        .transition(reduce ? .identity : .scale(scale: 0.96).combined(with: .opacity))
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(idealHeight: height, maxHeight: height)
+                preview
+            }
+            Divider()
+            HStack {
+                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                Spacer()
+                Text(range.docsLabel).font(.caption.monospacedDigit()).lineLimit(1)
+                Spacer()
+                Button("Apply") {
+                    guard current, dirty else { return }
+                    apply(draft)
+                    UIAccessibility.post(notification: .announcement, argument: "Applied to " + range.docsLabel)
+                }.buttonStyle(.borderedProminent).disabled(!dirty || !current)
+            }.frame(minHeight: 42)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 7).font(.subheadline)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background { DocsDraftDismissal(dirty: dirty && current) { discard = true } }
+        .animation(reduce ? nil : .easeInOut(duration: 0.17), value: page)
+        .onChange(of: current) { _, valid in if !valid { stale = true } }
+        .confirmationDialog("Discard table formatting?", isPresented: $discard, titleVisibility: .visible) {
+            Button("Discard", role: .destructive, action: cancel)
+            Button("Keep Editing", role: .cancel) {}
+        }
+        .task(id: headers) {
+            let snapshot = draft
+            calculation = nil
+            let next = await Task.detached(priority: .userInitiated) { TableCalculation(snapshot) }.value
+            if !Task.isCancelled { calculation = next }
+        }
+    }
+
+    private func exit() {
+        if current && dirty { discard = true } else { cancel() }
+    }
+
+    private var height: CGFloat {
+        switch page {
+        case .header: return 106
+        case .font: return 275
+        case .band, .fill, .ink, .tint, .border: return 255
+        default: return 365
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch page {
+        case .cell: cellPanel
+        case .font: fontPanel
+        case .number: numberPanel
+        case .table: tablePanel
+        case .header: headerPanel
+        default: palette
+        }
+    }
+
+    private func display(_ value: ColorRGBA) -> Color {
+        Color(rgba: invert ? value.invertedForDarkPaper() : value)
+    }
+
+    private var preview: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(capture.previewMembers(), id: \.self) { point in
+                    sample(draft.cell(row: point.row, col: point.col))
+                }
+            }
+            .background(darkPaper ? Color(white: 0.125) : Color.white)
+        }
+        .frame(height: 60)
+        .accessibilityLabel("Selected cell preview")
+    }
+
+    private func sample(_ cell: VeritasTableCell) -> some View {
+        let address = TableAddress(cell.row, cell.col)
+        let header = draft.isHeader(row: cell.row, col: cell.col)
+        let value = calculation?.value(at: address) ?? .text(cell.isFormula == true ? "…" : cell.text)
+        let text = cell.hasUnsupportedFormula ? (calculation?.display(at: address) ?? "…") :
+            (cell.numberFormat?.display(value, locale: locale) ?? value.display)
+        let alignment: Alignment = cell.alignmentRaw == 1 ? .center : cell.alignmentRaw == 2 ? .trailing : .leading
+        return VStack(spacing: 2) {
+            Text(address.name).font(.caption2.monospaced())
+            Text(text.isEmpty ? " " : text).font(Font(cell.docsTypeface(header: header)))
+                .underline(cell.isUnderline).strikethrough(cell.isStrikethrough)
+                .lineLimit(1).frame(maxWidth: .infinity, alignment: alignment)
+        }
+        .padding(.horizontal, 6).frame(width: 122, height: 56)
+        .foregroundStyle(cell.textColor.map(display) ?? (darkPaper ? Color.white : Color.black))
+        .background(draft.fillColor(for: cell).map(display) ?? (header ? Color.accentColor.opacity(0.14) : .clear))
+        .overlay(Rectangle().strokeBorder(display(draft.borderColor), lineWidth: CGFloat(draft.borderWidth)))
+    }
+
+    private func link(_ name: String, _ target: Page, value: String = "") -> some View {
+        Button { previous = page; page = target } label: {
+            HStack {
+                Text(name)
+                Spacer()
+                if !value.isEmpty { Text(value).foregroundStyle(.secondary) }
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+            }.padding(.horizontal, 10).frame(minHeight: 42)
+                .background(Color.secondary.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+        }.buttonStyle(.plain)
+    }
+
+    private var cellPanel: some View {
+        let cells = samples
+        let alignments = Set(cells.map(\.alignmentRaw))
+        let names = Set(cells.map(\.docsFont))
+        let formats = Set(cells.map(\.numberFormat))
+        let firstFormat: TableNumberFormat? = formats.first ?? nil
+        let format = formats.count > 1 ? "Mixed" : (firstFormat?.kind.rawValue.capitalized ?? "Plain Text")
+        return VStack(spacing: 6) {
+            HStack(spacing: 0) {
+                trait("Bold", "bold", \.isBold, cells)
+                trait("Italic", "italic", \.isItalic, cells)
+                trait("Strikethrough", "strikethrough", \.isStrikethrough, cells)
+                trait("Underline", "underline", \.isUnderline, cells)
+                let code = Set(cells.map { $0.docsCode == true })
+                option("Code", "chevron.left.forwardslash.chevron.right", code == [true], code.count > 1) {
+                    draft.applyDocsTrait(\.docsCode, value: code == [true] ? nil : true, range: range)
+                }
+            }
+            HStack(spacing: 0) {
+                ForEach(0...3, id: \.self) { i in
+                    option(["Left", "Center", "Right", "Justified"][i],
+                           ["text.alignleft", "text.aligncenter", "text.alignright", "text.justify"][i],
+                           alignments == [i], alignments.count > 1) {
+                        draft.applyDocsTrait(\.alignmentRaw, value: i, range: range)
+                    }
+                }
+            }
+            link("Aa  " + (names.count > 1 ? "Mixed" : ((names.first ?? nil) ?? "Default Font")), .font)
+            link("Cell Format", .number, value: format)
+            colorRow(.band)
+            colorRow(.fill)
+            colorRow(.ink)
+            link("Table Style", .table)
+            Button("Clear Cell Style") {
+                draft.clearFormatting { range.contains(row: $0, col: $1) }
+            }.frame(minHeight: 44)
+        }
+    }
+
+    private func option(_ title: String, _ icon: String, _ active: Bool, _ mixed: Bool,
+                        action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).frame(maxWidth: .infinity, minHeight: 40)
+                .background(active ? Color.cyan.opacity(0.2) : Color.secondary.opacity(0.1))
+                .overlay(alignment: .bottom) { if mixed { Capsule().fill(Color.cyan).frame(width: 10, height: 2) } }
+        }.buttonStyle(.plain)
+            .accessibilityLabel(title).accessibilityValue(mixed ? "Mixed" : active ? "On" : "Off")
+    }
+
+    private func trait(_ title: String, _ icon: String, _ key: WritableKeyPath<VeritasTableCell, Bool>,
+                       _ cells: [VeritasTableCell]) -> some View {
+        let flags = Set(cells.map { $0[keyPath: key] })
+        return option(title, icon, flags == [true], flags.count > 1) {
+            draft.applyDocsTrait(key, value: flags != [true], range: range)
+        }
+    }
+
+    private func check(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                Spacer()
+                if selected { Image(systemName: "checkmark") }
+            }.frame(minHeight: 40).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var fontPanel: some View {
+        let names = Set(samples.map(\.docsFont))
+        let sizes = Set(samples.map(\.fontSize))
+        let size: Double = sizes.count == 1 ? sizes.first ?? 15 : 15
+        return VStack(spacing: 2) {
+            check("Default Font", selected: names == [nil]) { draft.applyDocsTrait(\.docsFont, value: nil, range: range) }
+            ForEach(DocsTableFace.allCases, id: \.self) { face in
+                check(face.rawValue, selected: names == [face.rawValue]) {
+                    draft.applyDocsTrait(\.docsFont, value: face.rawValue, range: range)
+                }
+            }
+            Stepper(sizes.count > 1 ? "Size · Mixed" : "Size · \(size.formatted()) pt",
+                    value: Binding(get: { size }, set: { draft.applyDocsTrait(\.fontSize, value: $0, range: range) }),
+                    in: 10...72)
+        }
+    }
+
+    private func setFormat(_ format: TableNumberFormat?) {
+        if format == nil { draft.setNumberFormat(nil) { range.contains(row: $0, col: $1) } }
+        else { draft.applyDocsTrait(\.numberFormat, value: format, range: range) }
+    }
+
+    private var numberPanel: some View {
+        let formats = Set(samples.map(\.numberFormat))
+        let value = formats.count == 1 ? formats.first ?? nil : nil
+        return VStack(spacing: 3) {
+            if formats.count > 1 { Text("Mixed").foregroundStyle(.secondary) }
+            check("Plain Text", selected: formats == [nil]) { setFormat(nil) }
+            ForEach([TableNumberFormat.Kind.number, .percent, .currency], id: \.self) { kind in
+                check(kind.rawValue.capitalized, selected: value?.kind == kind) {
+                    if value?.kind != kind {
+                        setFormat(TableNumberFormat(kind, places: value?.places ?? 2, grouping: value?.grouping ?? true,
+                                                    currencyCode: locale.currency?.identifier ?? "USD"))
+                    }
+                }
+            }
+            if let value { precision(value) }
+        }
+    }
+
+    private func precision(_ value: TableNumberFormat) -> some View {
+        VStack {
+            Stepper("Decimal Places · \(value.places)", value: Binding(get: { value.places }, set: {
+                setFormat(TableNumberFormat(value.kind, places: $0, grouping: value.grouping, currencyCode: value.currencyCode))
+            }), in: TableNumberFormat.precisionRange)
+            Toggle("Group Thousands", isOn: Binding(get: { value.grouping }, set: {
+                setFormat(TableNumberFormat(value.kind, places: value.places, grouping: $0, currencyCode: value.currencyCode))
+            }))
+            if value.kind == .currency {
+                Button { currencyPicker = true } label: {
+                    LabeledContent("Currency", value: value.currencyCode)
+                }
+                .sheet(isPresented: $currencyPicker) {
+                    NavigationStack {
+                        TableCurrencyList(code: Binding(get: { value.currencyCode }, set: {
+                            setFormat(TableNumberFormat(.currency, places: value.places, grouping: value.grouping, currencyCode: $0))
+                        }))
+                        .toolbar { Button("Cancel") { currencyPicker = false } }
+                    }
+                }
+                Text("Changing currency does not convert amounts.").font(.caption)
+            }
+            if value.kind == .percent { Text("1 represents 100%.").font(.caption) }
+        }
+    }
+
+    private var headerPanel: some View {
+        VStack(spacing: 12) {
+            Toggle(isOn: Binding(get: { draft.hasHeaderRow }, set: {
+                draft.setHeaders(row: $0, column: draft.hasHeaderColumn)
+            })) { Label("Header Row", systemImage: "rectangle.topthird.inset.filled") }
+            Toggle(isOn: Binding(get: { draft.hasHeaderColumn }, set: {
+                draft.setHeaders(row: draft.hasHeaderRow, column: $0)
+            })) { Label("Header Column", systemImage: "rectangle.leftthird.inset.filled") }
+        }.tint(.cyan).padding(.vertical, 6)
+    }
+
+    private var tablePanel: some View {
+        VStack(spacing: 5) {
+            headerPanel
+            colorRow(.band)
+            colorRow(.tint)
+            colorRow(.border)
+            Stepper("Grid Weight · \(draft.borderWidth.formatted()) pt", value: $draft.borderWidth, in: 1...4, step: 0.25)
+            Button("Reset Table Appearance") { draft.resetTableAppearance() }.frame(minHeight: 40)
+            if draft.columns > 1 { widths }
+            link("Cell Formatting", .cell)
+        }
+    }
+
+    private var widths: some View {
+        let divider = min(column + 1, draft.columns - 1)
+        let sign = column == divider ? -1.0 : 1.0
+        let width = draft.columnLayout(width: CGFloat(draft.rect.width)).width(column)
+        return VStack {
+            Picker("Column", selection: $column) {
+                ForEach(0..<draft.columns, id: \.self) { i in Text(String(TableAddress(0, i).name.dropLast())).tag(i) }
+            }
+            Stepper("Width · \(Double(width).formatted(.number.precision(.fractionLength(1)))) pt",
+                    onIncrement: { draft.resizeDivider(divider, by: sign) },
+                    onDecrement: { draft.resizeDivider(divider, by: -sign) })
+            Button("Reset Column Size") { draft.resetColumnWidth(column) }.frame(minHeight: 38)
+            Button("Equalize All Columns") { draft.equalizeColumns() }.frame(minHeight: 38)
+        }
+    }
+
+    private func colors(_ target: Page) -> Set<ColorRGBA?> {
+        switch target {
+        case .ink: return Set(samples.map(\.textColor))
+        case .fill: return Set(samples.map(\.fillColor))
+        case .tint: return [draft.headerColor]
+        case .border: return [draft.borderColor]
+        default: return [draft.bandColor]
+        }
+    }
+
+    private func colorRow(_ target: Page) -> some View {
+        let choices = colors(target)
+        let color = choices.count == 1 ? choices.first ?? nil : nil
+        return Button { previous = page; page = target } label: {
+            HStack {
+                Text(target.rawValue)
+                Spacer()
+                if choices.count > 1 { Text("Mixed").foregroundStyle(.secondary) }
+                RoundedRectangle(cornerRadius: target == .ink ? 12 : 6)
+                    .fill(color.map(display) ?? .clear)
+                    .overlay(RoundedRectangle(cornerRadius: target == .ink ? 12 : 6)
+                        .stroke(AngularGradient(colors: [.red, .yellow, .green, .blue, .purple, .red], center: .center), lineWidth: 2))
+                    .frame(width: 22, height: 22)
+            }.frame(minHeight: 36).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private func paint(_ color: ColorRGBA?, target: Page) {
+        switch target {
+        case .ink: draft.applyDocsTrait(\.textColor, value: color, range: range)
+        case .fill: draft.applyDocsTrait(\.fillColor, value: color, range: range)
+        case .tint: draft.headerColor = color
+        case .border: draft.borderColor = color ?? VeritasTableObject.defaultBorderColor
+        default: draft.bandColor = color
+        }
+    }
+
+    private static let swatches = [
+        "353638", "57585B", "858689", "E45BF6", "459BFA", "09C7DF",
+        "929396", "BDBEC0", "F2F2F4", "F3C9FB", "BAD9FE", "96F1FB",
+        "30D9C0", "48DB9D", "FFE576", "FFC623", "FF5259", "FF90C4",
+        "B5F6EC", "BDF9DF", "FFF69B", "FFF0BD", "FFDADC"
+    ]
+
+    private var palette: some View {
+        let target = page
+        let selected = colors(target)
+        let currentColor = (selected.first ?? nil) ?? ColorRGBA.black
+        return VStack {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 6) {
+                ForEach(Self.swatches, id: \.self) { hex in
+                    let color = ColorRGBA(hex: "#" + hex, alpha: target == .band ? 0.25 : 1)
+                    Button { paint(color, target: target); page = previous } label: {
+                        RoundedRectangle(cornerRadius: target == .ink ? 20 : 8)
+                            .fill(display(color)).frame(height: 38)
+                            .overlay {
+                                if selected == [color] { Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, .black) }
+                            }
+                    }.accessibilityLabel(target.rawValue + " #" + hex)
+                }
+                ColorPicker("Custom Color", selection: Binding(get: { Color(rgba: currentColor) }, set: { value in
+                    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                    if UIColor(value).getRed(&r, green: &g, blue: &b, alpha: &a) {
+                        paint(ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a)), target: target)
+                    }
+                })).labelsHidden()
+            }.buttonStyle(.plain)
+            Button("Automatic") { paint(nil, target: target); page = previous }.frame(minHeight: 44)
+        }
+    }
+}

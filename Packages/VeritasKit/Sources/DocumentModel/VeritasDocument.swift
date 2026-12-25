@@ -1848,6 +1848,9 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
     }
     public internal(set) var spreadsheetFormula: TableSpreadsheetFormula?
     public var numberFormat: TableNumberFormat?
+    /// Optional presentation overrides used only by Docs tables.
+    public var docsFont: String?
+    public var docsCode: Bool?
     public var fillColor: ColorRGBA?
     public var textColor: ColorRGBA?
     public var fontSize: Double
@@ -1886,7 +1889,7 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, row, col, text, isFormula, spreadsheetFormula, numberFormat, fillColor, textColor, fontSize, isBold, isItalic, isUnderline, isStrikethrough, alignmentRaw
+        case id, row, col, text, isFormula, spreadsheetFormula, numberFormat, docsFont, docsCode, fillColor, textColor, fontSize, isBold, isItalic, isUnderline, isStrikethrough, alignmentRaw
     }
 
     public init(from decoder: Decoder) throws {
@@ -1901,6 +1904,8 @@ public struct VeritasTableCell: Identifiable, Codable, Hashable, Sendable {
         }
         // A future display style must not prevent loading the underlying cell.
         numberFormat = try? c.decode(TableNumberFormat.self, forKey: .numberFormat)
+        docsFont = try c.decodeIfPresent(String.self, forKey: .docsFont)
+        docsCode = try c.decodeIfPresent(Bool.self, forKey: .docsCode)
         fillColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .fillColor)
         textColor = try c.decodeIfPresent(ColorRGBA.self, forKey: .textColor)
         fontSize = try c.decodeIfPresent(Double.self, forKey: .fontSize) ?? 15.0

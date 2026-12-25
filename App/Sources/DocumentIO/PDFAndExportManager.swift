@@ -1846,7 +1846,7 @@ public enum PDFAndExportManager {
                 case .table(let tbl):
                     var positioned = tbl
                     positioned.rect = RectD(x: Double(origin.x), y: Double(origin.y), width: Double(entry.width), height: Double(entry.height))
-                    drawTables([positioned], yShift: 0, invertColor: darkPaper && contentMatchesTheme, in: cg)
+                    drawTables([positioned], yShift: 0, invertColor: darkPaper && contentMatchesTheme, docs: true, in: cg)
                 }
             }
 
@@ -2124,7 +2124,7 @@ public enum PDFAndExportManager {
         return wasCancelled ? Data() : out
     }
 
-    private static func drawTables(_ tables: [VeritasTableObject], yShift: Double, invertColor: Bool, in cg: CGContext) {
+    private static func drawTables(_ tables: [VeritasTableObject], yShift: Double, invertColor: Bool, docs: Bool = false, in cg: CGContext) {
         for table in tables {
             let calculation = TableCalculation(table)
             let rows = max(1, table.rows)
@@ -2171,6 +2171,7 @@ public enum PDFAndExportManager {
                             .map { UIFont(descriptor: $0, size: CGFloat(cell.fontSize)) } ?? baseFont
                         let para = NSMutableParagraphStyle()
                         switch cell.alignmentRaw {
+                        case 3 where docs: para.alignment = .justified
                         case 1: para.alignment = .center
                         case 2: para.alignment = .right
                         default: para.alignment = .left
@@ -2179,7 +2180,7 @@ public enum PDFAndExportManager {
                             invertColor ? $0.adaptedForDarkPaper(preserveLightColors: true) : $0
                         } ?? defaultText
                         var attrs: [NSAttributedString.Key: Any] = [
-                            .font: font,
+                            .font: docs ? cell.docsTypeface(header: header) : font,
                             .foregroundColor: UIColor(rgba: textCol),
                             .paragraphStyle: para
                         ]

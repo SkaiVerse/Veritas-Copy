@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs 8K.3](docs-8k3.md) routes modern table menus through DocsTableInspector and DocsTableFormat. DocsTableEdit returns a grid and selection for one pane history operation. DocsTableTypography uses optional Docs cell overrides in layout, editing and Docs PDF export.
+
 [Docs 8K.2](docs-8k2.md) connects TextDocumentEditorView and DocsTableGrid to DocsFormulaSession, DocsFormulaBuffer and DocsFormulaBar. TableFormulaHost defaults to the prior modal path. The new route is opt-in for modern Docs.
 
 [Docs 8K.1](docs-8k1.md) adds DocsGridLayout, DocsTableGrid, DocsPickMode and DocsGridStep. TextDocumentEditorView hosts the modern grid, shares measured heights with the text stage and retains Classic. DocsTableBar provides cell and table commands. DocsInsert exposes square presets. TableSizeSheet opts into host-owned confirmation for Docs.

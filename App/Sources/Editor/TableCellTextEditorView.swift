@@ -78,6 +78,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
     /// Docs can apply a command between keystrokes without resigning first responder.
     let undoGroup: Int
     let docsInput: Bool
+    private let docsTypeface: UIFont?
     public var cellLabel: String
     public var isCurrent: () -> Bool
     public var onPasteFormula: (() -> Void)?
@@ -100,6 +101,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         cellLabel: String = "Table cell",
         undoGroup: Int = 0,
         docsInput: Bool = false,
+        docsTypeface: UIFont? = nil,
         isCurrent: @escaping () -> Bool = { true },
         onPasteFormula: (() -> Void)? = nil,
         onStartFormula: (() -> Void)? = nil,
@@ -120,6 +122,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         self.cellLabel = cellLabel
         self.undoGroup = undoGroup
         self.docsInput = docsInput
+        self.docsTypeface = docsInput ? docsTypeface : nil
         self.isCurrent = isCurrent
         self.onPasteFormula = onPasteFormula
         self.onStartFormula = onStartFormula
@@ -261,6 +264,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
     }
 
     private func resolvedUIFont() -> UIFont {
+        if let docsTypeface { return docsTypeface }
         let weight: UIFont.Weight = isBold ? .bold : .regular
         let base = UIFont.systemFont(ofSize: max(10, fontSize), weight: weight)
         var traits: UIFontDescriptor.SymbolicTraits = []
@@ -310,7 +314,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         // Nothing about the cell's styling changed: leave the live text view completely untouched.
         // (Touching `typingAttributes`/`attributedText` on every SwiftUI pass is exactly what used
         // to reset a mid-typing caret.)
-        let styleKey = "\(Int((max(10, fontSize) * 10).rounded()))|\(isBold)|\(isItalic)|\(isUnderline)|\(isStrikethrough)|\(textAlignment.rawValue)|\(textColor.description)"
+        let styleKey = (docsTypeface?.fontName ?? "") + "\(Int((max(10, fontSize) * 10).rounded()))|\(isBold)|\(isItalic)|\(isUnderline)|\(isStrikethrough)|\(textAlignment.rawValue)|\(textColor.description)"
         guard tv.lastAppliedStyleKey != styleKey else { return }
         // A style change that lands mid-autocorrection is retried after the marked text commits:
         // touching the storage (or `typingAttributes`) during composition cancels it.

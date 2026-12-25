@@ -27,8 +27,7 @@ struct DocsGridLayout {
         var heights = Array(repeating: minimum, count: m)
         for cell in table.cells where !cell.text.isEmpty && cell.isFormula != true &&
             heights.indices.contains(cell.row) && (0..<n).contains(cell.col) {
-            let font = UIFont.systemFont(ofSize: CGFloat(cell.fontSize),
-                                         weight: cell.isBold || table.isHeader(row: cell.row, col: cell.col) ? .bold : .regular)
+            let font = cell.docsTypeface(header: table.isHeader(row: cell.row, col: cell.col))
             let usable = max(1, layout.width(cell.col) - 34)
             let text = cell.text.hasSuffix("\n") ? cell.text + " " : cell.text
             let size = (text as NSString).boundingRect(with: CGSize(width: usable, height: .greatestFiniteMagnitude),
@@ -66,6 +65,25 @@ struct DocsGridLayout {
             visible.append(editing)
         }
         return visible
+    }
+
+    /// Keep the ellipsis on an actual visible member, including sparse selections.
+    func menuBox(_ range: VeritasTableCellRange, visible: CGRect) -> CGRect? {
+        func clipped(_ scope: VeritasTableCellRange) -> CGRect? {
+            let rect = box(scope).intersection(visible)
+            return rect.width >= 26 && rect.height >= 28 ? rect : nil
+        }
+        if let members = range.customCells {
+            var best: CGRect?
+            for cell in members {
+                let member = VeritasTableCellRange(tableID: range.tableID, anchorRow: cell.row, anchorCol: cell.col)
+                guard let rect = clipped(member) else { continue }
+                if let prior = best, rect.minY > prior.minY || (rect.minY == prior.minY && rect.maxX <= prior.maxX) { continue }
+                best = rect
+            }
+            return best
+        }
+        return clipped(range)
     }
 
     func box(_ range: VeritasTableCellRange) -> CGRect {
@@ -240,6 +258,7 @@ struct DocsTableGrid: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var scroll = DocsGridScroll()
     @Namespace private var contentSpace
+    @Namespace private var viewportSpace
     @State private var draft: VeritasTableCellRange?
     @State private var showingMenu = false
     @GestureState private var active = false
@@ -362,21 +381,21 @@ struct DocsTableGrid: View {
         }
     }
 
-    @ViewBuilder private var cellActions: some View {
-        if let scope = current, enabled, mode == .normal, scope.cellCount == 1 {
-            let box = layout.box(scope)
+    @ViewBuilder private func cellActions(visible: CGRect) -> some View {
+        if let scope = current, enabled, draft == nil,
+           let box = layout.menuBox(scope, visible: visible) ?? (showingMenu ? layout.box(scope) : nil) {
             Button { showingMenu = true } label: {
                 Image(systemName: "ellipsis").rotationEffect(.degrees(90))
                     .font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
                     .frame(width: 26, height: min(34, box.height - 8)).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Cell actions, \(scope.docsLabel)")
                 .popover(isPresented: $showingMenu) { menu().presentationCompactAdaptation(.popover) }
-                .position(x: box.maxX - 14, y: box.midY - 3)
+                .position(x: box.maxX - 14, y: box.minY + min(20, box.height / 2))
                 .transition(.scale.combined(with: .opacity))
         }
     }
 
-    private func grid(_ rows: [Int]) -> some View {
+    private func grid(_ rows: [Int], top: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 ForEach(rows, id: \.self) { r in
@@ -388,7 +407,15 @@ struct DocsTableGrid: View {
             .highPriorityGesture(drag(from: nil), including: mode == .range && enabled ? .all : .subviews)
             .allowsHitTesting(formula == nil)
             .accessibilityHidden(formula != nil)
-            cellActions
+            if enabled && selection != nil {
+                GeometryReader { proxy in
+                    let x = -proxy.frame(in: .named(viewportSpace)).minX
+                    let y = -top / max(zoom, 0.01)
+                    let visible = CGRect(x: x, y: y, width: layout.viewport,
+                                         height: max(0, viewportHeight / max(zoom, 0.01) - rail))
+                    cellActions(visible: visible)
+                }
+            }
             outline
             if let formula {
                 DocsFormulaSurface(session: formula, layout: layout, rows: rows,
@@ -436,12 +463,13 @@ struct DocsTableGrid: View {
                     grip().allowsHitTesting(formula == nil).accessibilityHidden(formula != nil).frame(width: rail, height: rail).background(.regularMaterial).offset(y: sticky)
                 }
                 ScrollView(.horizontal) {
-                    grid(visible).padding(.top, rail)
+                    grid(visible, top: top).padding(.top, rail)
                         .overlay(alignment: .topLeading) { headers(sticky) }
                         .coordinateSpace(name: table.id)
                 }
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .frame(width: layout.viewport, height: layout.totalHeight)
+                .coordinateSpace(name: viewportSpace)
             }
             .onChange(of: origin, initial: true) { _, point in paneOffset = point }
         }
@@ -461,7 +489,16 @@ struct DocsTableGrid: View {
         .onChange(of: active) { _, now in if !now { finishDrag() } }
         .onChange(of: mode) { _, _ in finishDrag(); showingMenu = false }
         .onChange(of: reading) { _, _ in finishDrag(); showingMenu = false }
-        .onChange(of: selection) { _, _ in showingMenu = false }
+        .onChange(of: selection) { _, next in
+            guard showingMenu, let next, next.fits(table) else {
+                showingMenu = false
+                return
+            }
+            let target = next.customCells?.min() ?? .init(row: next.anchorRow, col: next.anchorCol)
+            let anchor = VeritasTableCellRange(tableID: table.id, anchorRow: target.row, anchorCol: target.col)
+            scroll.reveal(layout.box(anchor), animated: !reduce,
+                          keyboard: keyboard?.offsetBy(dx: paneOffset.x, dy: paneOffset.y))
+        }
         .onChange(of: formula?.draft.id) { _, _ in finishDrag(); showingMenu = false; reveal() }
         .onChange(of: editing, initial: true) { _, _ in reveal() }
         .onChange(of: search) { _, _ in reveal(searching: true) }
@@ -470,7 +507,7 @@ struct DocsTableGrid: View {
         .onChange(of: viewportHeight) { _, _ in if editing != nil { reveal() } }
         .onChange(of: keyboard) { _, _ in if editing != nil || formula != nil { reveal() } }
         .onChange(of: layout.viewport) { _, _ in finishDrag(); reveal() }
-        .onChange(of: table) { _, _ in finishDrag(); showingMenu = false }
+        .onChange(of: table) { _, _ in finishDrag(); if !enabled { showingMenu = false } }
         .onChange(of: layout.height) { _, _ in if editing != nil { reveal() } }
         .onChange(of: selected) { _, now in if !now { finishDrag(); showingMenu = false } }
         .onChange(of: zoom) { _, _ in finishDrag(); reveal() }

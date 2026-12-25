@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables 8K.3 Docs table popovers | DT-06, DT-10, DT-17, DT-18, DT-19
+
+Base `9d6c0bc020a41495ace4997cd44b261c742d3cd1`. [Scope, video observations, tests and rollback](docs-8k3.md). Modern Docs uses a selection-anchored inspector and a single formatting draft. Keep existing history, clipboard trust, formula engine and conversion safeguards.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DT-06, DT-10, DT-17, DT-18, DT-19 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, changed Markdown links and Swift syntax | Passed | 10 portable tests, 18 changed links, staged whitespace and 12 Swift syntax parses passed. 461 catalogue cases and 182 hosted tests inventoried. Syntax checks do not type-check or run Swift. |
+| Apple | DT-01–19, TB-02–04, TB-08–21, CL-72–77 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` | Unverified | Full run stopped at missing Swift after portable checks passed. Windows also lacks XcodeGen, xcrun and Xcode. Run the complete package, hosted and release checks on macOS. Owner monitors CircleCI. |
+| iPad | DT-06, DT-10, DT-17–19, TB-17, TB-20, PF-30 | V15–19, 6613 and 6737 comparison, split panes, typing, dismissal, motion and export | Unverified | No attached iPad. Verify using the linked acceptance procedure. |
+
+Rollback by reverting 8K.3 alone after a native backup. Retain earlier build follow-ups. Stop before 8K.4.
+
 ### codex/craft-tables 8K.2 live Docs formulas | DT-04, DT-05, DT-14, DT-15, DT-16
 
 Base and verified repair on origin `188be045490e4ff1d36a62bafe6719b150a4ee18`. [Plan, comparison, test fixture and rollback](docs-8k2.md). Modern Docs uses the live grid, one provisional pick, ordered arguments, keyboard panel and graph-validated Apply. Classic and canvas retain their editor. No data migration.

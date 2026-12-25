@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[Docs 8K.3](docs-8k3.md) keeps the menu on a visible selected member. Use side-by-side panels when space allows and a Back path on compact panes. Preserve a captured style draft, raw values, sparse coordinates, independent authored headers, and existing formula, undo and conversion paths.
+
 [Docs 8K.2](docs-8k2.md) keeps one provisional UTF-16 span per pick. Only direct variadic arguments accept nonadjacent lists. Use the existing parser and dependency graph on a copy before offering a close or Apply. Retain the separate reference grid and existing import protection.
 
 [Docs 8K.1](docs-8k1.md) keeps rails and scrolling in presentation coordinates. A tap selects and a second tap edits. Direct insertion keeps A1 focus. Select Range and Select Cells preserve exact membership on mode changes. Modern Tab on the right and Return on the bottom grow their respective axes. Canvas and Classic keep existing navigation.

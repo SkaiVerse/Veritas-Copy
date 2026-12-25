@@ -45,6 +45,7 @@ enum DocsTableAction {
     case select(VeritasTableCellRange?, modify: Bool = false)
     case formula(VeritasTableCell), placement, duplicate, lock, remove, close
     case update(VeritasTableObject, keepSelection: Bool)
+    case structure(DocsTableEdit)
 }
 
 enum DocsStyleTab: String, Identifiable, CaseIterable {
@@ -105,9 +106,10 @@ struct DocsTableBar: View {
     var modern = false
     var pickingRange = false
     var popup = false
-    @State private var structure = false
+    var paneWidth: CGFloat = 320
+    var darkPaper = false
+    var invert = false
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduce
     private var mode: DocsPickMode { modifying ? .cells : (pickingRange ? .range : .normal) }
     let valid: (VeritasTableObject, VeritasTableCellRange?) -> Bool
     let perform: (DocsTableAction) -> Void
@@ -221,16 +223,32 @@ struct DocsTableBar: View {
 
     var body: some View {
         Group {
-            if popup { actionPanel } else { strip }
+            if popup, let selection {
+                DocsTableInspector(table: table, range: selection, mode: mode, paneWidth: paneWidth,
+                                   darkPaper: darkPaper, invert: invert, valid: valid, perform: perform) {
+                    AnyView(HStack { calculationMenu; tableMenu })
+                }
+            } else { strip }
         }
         .popover(item: $style) { request in
-            TableAppearanceSheet(table: request.table, range: request.selection ?? .axis(request.table),
-                                 docsTab: request.tab, valid: { valid($0, request.selection) }) { result in
-                guard request.accepts(table, selection: selection), valid(request.table, request.selection) else { return }
-                perform(.update(result, keepSelection: true))
+            if modern {
+                DocsTableFormat(request: request, darkPaper: darkPaper, invert: invert, valid: valid,
+                                cancel: { style = nil }) { result in
+                    guard request.accepts(table, selection: selection), valid(request.table, request.selection) else { return }
+                    style = nil
+                    perform(.update(result, keepSelection: true))
+                }
+                .frame(idealWidth: 330, maxWidth: 360)
+                .presentationCompactAdaptation(.popover)
+            } else {
+                TableAppearanceSheet(table: request.table, range: request.selection ?? .axis(request.table),
+                                     docsTab: request.tab, valid: { valid($0, request.selection) }) { result in
+                    guard request.accepts(table, selection: selection), valid(request.table, request.selection) else { return }
+                    perform(.update(result, keepSelection: true))
+                }
+                .frame(idealWidth: 390, idealHeight: 630)
+                .presentationCompactAdaptation(.sheet)
             }
-            .frame(idealWidth: 390, idealHeight: 630)
-            .presentationCompactAdaptation(.sheet)
         }
         .popover(item: $summary) { snapshot in
             DocsSummaryView(snapshot: snapshot)
@@ -264,89 +282,6 @@ struct DocsTableBar: View {
         if mode != .normal {
             Button("Clear Selection") { perform(.clearPick) }.disabled(selection == nil)
             Button("Done") { perform(.mode(.normal)) }
-        }
-    }
-
-    private func tile(_ name: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 7) {
-                Image(systemName: symbol).font(.title3)
-                Text(name).font(.caption2)
-            }.frame(maxWidth: .infinity, minHeight: 62)
-                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
-        }
-    }
-
-    private var actionPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if structure {
-                HStack {
-                    Button { structure = false } label: { Image(systemName: "chevron.backward") }
-                        .accessibilityLabel("Back")
-                    Text("Edit Table").bold()
-                    Spacer()
-                    Button { dismiss() } label: { Image(systemName: "xmark.circle.fill") }
-                        .accessibilityLabel("Close")
-                }
-                structureTools
-            } else {
-                HStack(spacing: 5) {
-                    tile("Edit Table", "tablecells") { structure = true }
-                    tile("Select Cells", "rectangle.dashed") { send(.mode(.cells)) }
-                    tile("Format", "textformat") { showStyle(.cell) }
-                }
-                Button("Add Content", systemImage: "plus.circle") { send(.edit) }
-                Button("Insert Formula", systemImage: "function") {
-                    send(.formula(table.cell(row: range.anchorRow, col: range.anchorCol)))
-                }
-                Divider()
-                modeButtons
-                Menu("Actions") { clipboard; tableMenu }
-                sortMenu
-                Menu("Header") {
-                    Button("Header Row", systemImage: table.hasHeaderRow ? "checkmark" : "tablecells") {
-                        change { $0.setHeaders(row: !table.hasHeaderRow, column: table.hasHeaderColumn) }
-                    }
-                    Button("Header Column", systemImage: table.hasHeaderColumn ? "checkmark" : "tablecells") {
-                        change { $0.setHeaders(row: table.hasHeaderRow, column: !table.hasHeaderColumn) }
-                    }
-                }
-                Divider()
-                Button("Reset Column Size") { change { $0.resetColumnWidth(range.anchorCol) } }
-                Button("Clear Cell Style") { change { $0.clearFormatting { range.contains(row: $0, col: $1) } } }
-                Button("Clear Cell Contents", role: .destructive) {
-                    confirm("Clear contents?", label) {
-                        change(keep: false) { VeritasTableRangeHelper.clearCells(in: &$0, range: range) }
-                    }
-                }.foregroundStyle(.red)
-            }
-        }
-        .font(.subheadline).buttonStyle(.plain)
-        .padding(14).frame(width: 282, alignment: .leading)
-        .animation(reduce ? nil : .easeInOut(duration: 0.2), value: structure)
-    }
-
-    private var structureTools: some View {
-        let r = range.anchorRow, c = range.anchorCol
-        return VStack(alignment: .leading, spacing: 14) {
-            Button("Insert Row", systemImage: "tablecells.badge.ellipsis") { insert(true, r + 1) }
-            Button("Insert Column", systemImage: "rectangle.split.3x1") { insert(false, c + 1) }
-            Divider()
-            Button("Move Row Up", systemImage: "arrow.up") { move(true, r, r - 1) }.disabled(r == 0)
-            Button("Move Row Down", systemImage: "arrow.down") { move(true, r, r + 1) }.disabled(r + 1 >= table.rows)
-            Button("Move Column Left", systemImage: "arrow.left") { move(false, c, c - 1) }.disabled(c == 0)
-            Button("Move Column Right", systemImage: "arrow.right") { move(false, c, c + 1) }.disabled(c + 1 >= table.columns)
-            Divider()
-            Button("Delete Row", systemImage: "trash", role: .destructive) {
-                confirm("Delete row \(r + 1)?", "This removes the entire row.") {
-                    change(keep: false) { _ = VeritasTableRangeHelper.deleteSelectedRows(in: &$0, range: range) }
-                }
-            }.disabled(table.rows <= 1).foregroundStyle(.red)
-            Button("Delete Column", systemImage: "trash", role: .destructive) {
-                confirm("Delete column?", "This removes the entire column.") {
-                    change(keep: false) { _ = VeritasTableRangeHelper.deleteSelectedColumns(in: &$0, range: range) }
-                }
-            }.disabled(table.columns <= 1).foregroundStyle(.red)
         }
     }
 
@@ -442,8 +377,7 @@ struct DocsTableBar: View {
     }
 
     private func axisMenu(rows: Bool) -> some View {
-        let indices = range.isArbitrarySet ? (rows ? range.selectedRows : range.selectedColumns)
-                                           : Array(rows ? range.rowRange : range.colRange)
+        let indices = range.axisIndices(rows)
         let count = rows ? table.rows : table.columns
         let first = indices.first ?? 0
         let last = indices.last ?? first

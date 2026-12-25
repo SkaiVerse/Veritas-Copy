@@ -8,6 +8,35 @@ final class TableLayoutTests: XCTestCase {
                            placement: .anchored, anchorCharIndex: 11, rotation: 0.5)
     }
 
+    func testDocsTypographyIsOptionalAndRoundTripsWithFormulaAndFormat() throws {
+        let old = try JSONDecoder().decode(VeritasTableCell.self, from: Data(#"{"row":1,"col":1,"text":"=A1"}"#.utf8))
+        XCTAssertNil(old.docsFont)
+        XCTAssertNil(old.docsCode)
+        XCTAssertNil(old.isFormula)
+        let baseline = try JSONEncoder().encode(old)
+        XCTAssertFalse(String(decoding: baseline, as: UTF8.self).contains("docsFont"))
+        XCTAssertFalse(String(decoding: baseline, as: UTF8.self).contains("docsCode"))
+        var table = grid()
+        var cell = old
+        cell.docsFont = "Serif"
+        cell.docsCode = true
+        cell.alignmentRaw = 3
+        cell.isFormula = true
+        cell.numberFormat = TableNumberFormat(.percent)
+        table.updateCell(cell)
+        var restored = try JSONDecoder().decode(VeritasTableObject.self, from: JSONEncoder().encode(table))
+        XCTAssertEqual(restored.cell(row: 1, col: 1), cell)
+        restored.clearFormatting { $0 == 1 && $1 == 1 }
+        let clean = restored.cell(row: 1, col: 1)
+        XCTAssertNil(clean.docsFont)
+        XCTAssertNil(clean.docsCode)
+        XCTAssertNil(clean.numberFormat)
+        XCTAssertEqual(clean.alignmentRaw, 0)
+        XCTAssertEqual(clean.id, cell.id)
+        XCTAssertEqual(clean.isFormula, true)
+        XCTAssertEqual(clean.text, "=A1")
+    }
+
     func testDividerSelectionEdgesAndViewportScaling() {
         var table = grid()
         let original = table
