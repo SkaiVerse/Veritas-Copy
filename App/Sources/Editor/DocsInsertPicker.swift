@@ -48,7 +48,7 @@ struct DocsInsertPicker: View {
     let designated: Bool
     let commit: (DocsInsertResult) throws -> Void
     let report: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
+    let cancel: () -> Void
     @State private var title = ""
     @State private var error: String?
     @State private var choosing = false
@@ -121,13 +121,18 @@ struct DocsInsertPicker: View {
             .navigationTitle("New " + request.option.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Insert") {
                         do {
+                            guard !choosing else { return }
+                            choosing = true
                             try insertGroup(named: title)
-                        } catch { self.error = error.localizedDescription }
-                    }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        } catch {
+                            choosing = false
+                            self.error = error.localizedDescription
+                        }
+                    }.disabled(choosing || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
@@ -148,7 +153,7 @@ struct DocsInsertPicker: View {
 
     func insertView(_ view: CollectionSavedView, from id: UUID) async throws {
         let current = try await store.collections.load(id: id)
-        guard current.deletedAt == nil, current.views.contains(view) else {
+        guard current.deletedAt == nil, compatibleViews(in: current).contains(view) else {
             throw CollectionPlacementError.stale
         }
         try commit(.collection(id, view.id))

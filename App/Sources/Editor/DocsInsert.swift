@@ -146,6 +146,14 @@ struct DocsInsertion: Identifiable {
     let revision: Int
     let y: Double
     let anchors: [UUID: Int]
+    var originalBody: (plain: String, rtf: Data?)?
+
+    func checkBody(_ note: VeritasDocument) throws {
+        if let originalBody {
+            guard originalBody.plain == note.richBodyPlainText, originalBody.rtf == note.richBodyRTFData
+            else { throw TextBlockError.stale }
+        }
+    }
 
     func check(live: TextBlockSnapshot, selection current: NSRange, revision currentRevision: Int,
                anchors currentAnchors: [UUID: Int], reading: Bool) throws {
@@ -160,6 +168,7 @@ struct DocsInsertion: Identifiable {
     }
 
     func prepared(_ note: VeritasDocument) throws -> (VeritasDocument, TextBlockSnapshot) {
+        try checkBody(note)
         guard source.noteID == note.id, note.layoutMode == .textDocument, note.deletedAt == nil,
               note.textBlocks == nil || note.textBlocks == source.index.blocks else { throw TextBlockError.stale }
         guard let slash else { return (note, source) }
@@ -190,6 +199,7 @@ struct DocsInsertPanel: View {
     let availableHeight: CGFloat
     @Binding var query: String
     let move: (Int) -> Void
+    let accept: () -> Void
     let choose: (TextDocSlashOption) -> Void
     let clear: () -> Void
     let close: () -> Void
@@ -208,9 +218,7 @@ struct DocsInsertPanel: View {
                         Text("/" + query).lineLimit(1).font(.body.monospaced())
                         Spacer(minLength: 2)
                     } else {
-                        SearchField(query: $query, move: move, accept: {
-                            if options.indices.contains(highlighted) { choose(options[highlighted]) }
-                        }, close: close)
+                        SearchField(query: $query, move: move, accept: accept, close: close)
                         .frame(height: 44)
                     }
                     if !query.isEmpty {

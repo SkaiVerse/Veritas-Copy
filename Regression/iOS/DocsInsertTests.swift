@@ -109,6 +109,30 @@ final class DocsInsertTests: XCTestCase {
     }
 
     @MainActor
+    func testInsertionRejectsUnusableRTFMetadataAndTargets() throws {
+        let (note, insertion) = try example()
+        let (clean, target) = try insertion.prepared(note)
+        let valid = try TextBlockRTF.saving(target.rich, into: clean)
+        let body = try DocsInsertionBody(valid, focus: nil, caret: target.offset, dark: false, width: 300)
+        XCTAssertEqual(body.index.blocks, target.index.blocks)
+        XCTAssertEqual(body.rich.string, target.rich.string)
+        XCTAssertNotNil(body.rich.attribute(.link, at: 4, effectiveRange: nil))
+        for invalid in [target.rich.length + 1, -1] {
+            XCTAssertThrowsError(try DocsInsertionBody(valid, focus: nil, caret: invalid, dark: false, width: 300))
+        }
+        XCTAssertThrowsError(try DocsInsertionBody(valid, focus: UUID(), caret: 0, dark: false, width: 300))
+        var broken = valid
+        broken.textBlocks = Array(target.index.blocks.dropLast())
+        XCTAssertThrowsError(try DocsInsertionBody(broken, focus: nil, caret: 0, dark: false, width: 300))
+        broken = valid
+        broken.richBodyPlainText += "lost"
+        XCTAssertThrowsError(try DocsInsertionBody(broken, focus: nil, caret: 0, dark: false, width: 300))
+        broken = valid
+        broken.richBodyRTFData = Data()
+        XCTAssertThrowsError(try DocsInsertionBody(broken, focus: nil, caret: 0, dark: false, width: 300))
+    }
+
+    @MainActor
     func testRejectStalePickerAndReading() throws {
         let (note, action) = try example()
         let source = action.source
@@ -154,7 +178,7 @@ final class DocsInsertTests: XCTestCase {
         for slash in [true, false] {
             let panel = DocsInsertPanel(options: TextDocSlashOption.allOptions, highlighted: 0, slash: slash,
                                         availableHeight: 360, query: .constant(""), move: { _ in XCTFail() },
-                                        choose: { _ in XCTFail() }, clear: { XCTFail() }, close: { XCTFail() },
+                                        accept: { XCTFail() }, choose: { _ in XCTFail() }, clear: { XCTFail() }, close: { XCTFail() },
                                         expanded: .constant(false))
             let host = UIHostingController(rootView: panel)
             host.view.frame = CGRect(x: 0, y: 0, width: 320, height: 360)

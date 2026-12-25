@@ -1,5 +1,7 @@
 # Veritas project context
 
+Docs 8H.2 uses one pane-local request, checked RTF and block index, an explicit store write for confirmed compound edits, then the existing history, publication and layout path. Ordinary typing stays debounced. See [implementation and verification](docs-8h2.md).
+
 Docs 8H.1 adds a pane-local insertion observer and [hosted workflows](../Regression/iOS/DocsInsertionWorkflowTests.swift) with writable document and jump bindings. Only the synthetic tests install the observer. See [trace interpretation](docs-8h1.md).
 
 Docs planning checkpoint 8G on codex/craft-tables. [Restart guide](docs-8g.md), [52 reference recordings](docs-8g-recordings.md) and [implementation queue](docs-8g-work.md). H1 starts at DocsInsert, DocsInsertPicker, the live TextDocumentEditorView and persisted revision. No app, model or test changes.

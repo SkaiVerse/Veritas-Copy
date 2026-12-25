@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner requested 8H.2 in Docs only, regression and documentation updates, one phase push and exact SHA verification. The owner checks CircleCI and wants minimal iPad testing. The supplied run identified the Insert shortcut as the failing workflow.
+
 The owner authorized Docs-only 8H.1 testing, documentation and push with remote SHA verification. Commits may be batched per phase. Leave CircleCI review to the owner and stop after verifying the push.
 
 The owner requested a Docs-only recovery plan from 52 Craft references and earlier failed workflows. [Confirmed interactions](docs-8g.md) include selection across paragraphs, double-tap gap insertion, explicit grid selection modes, coordinate labels, a typed block chooser that leaves a focused blank on dismissal and independent copied cell pages with a separate link action.

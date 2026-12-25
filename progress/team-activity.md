@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Docs 8H.2 on codex/craft-tables follows the owner-supplied 8H.1 Debug failure. Owner checks CircleCI. Use [the 8H.2 handoff](docs-8h2.md) before further Docs work. Preserve the WIP checkpoint. No other modes or CI changes.
+
 8H.1 diagnostics and hosted workflows on codex/craft-tables await Apple execution. Inspect the first mismatch or collect a paired device reproduction using [the trace guide](docs-8h1.md). Do not start 8H.2 based on an inferred cause. Preserve the WIP checkpoint.
 
 Docs 8G is a planning handoff on codex/craft-tables after 8F. [H1](docs-8g-work.md#h1) is open for the live editor and hosted test owner when implementation is authorized. Keep one integrator for TextDocumentEditorView. No changes to the WIP branch or other modes.

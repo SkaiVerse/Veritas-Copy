@@ -2,6 +2,8 @@
 
 [Work queue](docs-8g-work.md#h1) · [Earlier device failures](docs-8g.md) · [Recording index](docs-8g-recordings.md) · [Permanent cases](regression-tests.md#di--docs-insertion) · [Run guide](../Regression/README.md)
 
+**Follow-up** — [8H.2 evidence and repairs](docs-8h2.md) supersede the diagnostic hold below. This page describes the original baseline.
+
 **Status** — Instrumentation and regression fixtures are in place. The failure on the affected iPad remains open. No fix, new command, editor redesign or change to another mode is included. Start from base `b11807ecbbfa4d32bb35710a52fe4340cf1cdcea` for comparison. Use the new revision for the hosted workflows.
 
 ## What can be established from source

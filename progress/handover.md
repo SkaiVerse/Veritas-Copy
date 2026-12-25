@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### codex/craft-tables 8H.2 Docs insertion | DI-02, DI-03, DI-04, DI-05, DI-06, DI-07, DI-08, DA-03
+
+Base `fad1998ad1ef19aac4f21f31f2d8e44a7e676481`. [Implementation, evidence, parity and rollback](docs-8h2.md). Repaired focus transfer, saved-body validation, stale callback handling and revision installation in Docs. Kept existing text and document history, native archive and pane ownership. No other mode, store schema, CI or WIP branch changes.
+
+| Build and scope | IDs | Command or procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Owner-supplied 8H.1 Debug simulator excerpt | DI-02, DI-04, DI-08 | DocsInsertionWorkflowTests.testInsertShortcutUsesCapturedCaretWithoutSlash | Failed | One of 126 methods generated two failures, missing picker then noCallback. Other seven insertion workflows passed. No SHA in excerpt. |
+| Windows, Python 3.11 | DI-02 through DI-08, DA-01 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, local links and Swift syntax | Passed | 10 portable tests, 436 IDs inventoried, 131 hosted methods discovered. Five Swift files parsed without syntax errors. Full run stopped at missing Swift. |
+| Apple suite | BL-01 through BL-03, BL-05 through BL-10, DA-02 through DA-05, AC-01, AC-03, DT-01, DT-10, CL-62 through CL-71 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` | Blocked | Windows lacks Swift, XcodeGen, Xcode and xcrun. Owner to review the new build. |
+| Physical iPad | PF-30, DI-02 through DI-08, BM-06 | [Minimal check](docs-8h2.md) after a passing build | Open | No attached iPad. Keep the full device matrix open. |
+
+Next confirm the original shortcut and new hosted cases against the published SHA. Preserve the first divergent callback on failure. I1 and L1 remain separate. Roll back this phase as one reviewed revert, retaining the 8H.1 evidence and fixtures.
+
 ### codex/craft-tables 8H.1 Docs insertion diagnostics | DI-02, DI-03, DI-04, DI-05, DI-06, DI-08, DA-03, PF-30
 
 Base `b11807ecbbfa4d32bb35710a52fe4340cf1cdcea`. [Trace guide and device sequence](docs-8h1.md) · [Hosted workflows](../Regression/iOS/DocsInsertionWorkflowTests.swift). Added optional Docs-only observation and extracted the existing picker submit handlers. Reopened the original cases. No repair, migration, non-Docs changes or 8H.2 work.

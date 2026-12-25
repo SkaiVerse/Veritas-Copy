@@ -301,7 +301,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
         let index = TextBlockIndex(expected, saved: blocks)
         XCTAssertEqual(index.blocks, blocks, "Candidate block count or hierarchy")
         if sheet { try await run.waitFor(["dismiss"], since: start) }
-        try await run.waitFor(["reload", "skippedReload"], since: start)
+        try await run.waitFor(["reload"], since: start)
         if let target = run.target {
             try await run.waitFor(["jump", "missingTarget"], since: start)
             let offset = try XCTUnwrap(index.location(of: target))
@@ -337,6 +337,9 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 let start = run.events.count
                 try picker.insertGroup(named: entered)
                 if attempt == 1 {
+                    // Deliver an old responder callback before SwiftUI can install the new body.
+                    body.delegate?.textViewDidEndEditing?(body)
+                    XCTAssertTrue(run.events.dropFirst(start).contains("rejectedSave"))
                     // Force the store queue through its barrier before dismissal on the first pass.
                     let early = try run.reopen()
                     XCTAssertEqual(early.textBlocks, run.candidateNote?.textBlocks)
@@ -363,7 +366,30 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                     in: NSRange(location: child, length: 0), with: "Child")
                 XCTAssertEqual(try decoded(reopened), withChild)
                 XCTAssertEqual(reopened.textBlocks, blocks)
-                source = reopened
+                let undoText = run.events.count
+                try key("z", in: body, modifiers: .command)
+                try await run.waitFor(["saved"], since: undoText)
+                XCTAssertEqual(try decoded(run.reopen()), expected)
+                let undoPage = run.events.count
+                try key("z", in: body, modifiers: .command)
+                try await run.waitFor(["reload"], since: undoPage)
+                XCTAssertEqual(body.textStorage.string, before.richBodyPlainText)
+                XCTAssertEqual(try run.reopen().textBlocks, old)
+                let redoPage = run.events.count
+                try key("z", in: body, modifiers: [.command, .shift])
+                try await run.waitFor(["reload"], since: redoPage)
+                XCTAssertEqual(body.textStorage.string, expected)
+                XCTAssertEqual(try run.reopen().textBlocks, blocks)
+                let redoText = run.events.count
+                try key("z", in: body, modifiers: [.command, .shift])
+                try await run.waitFor(["saved"], since: redoText)
+                let redone = try run.reopen()
+                XCTAssertEqual(try decoded(redone), withChild)
+                let archive = try PDFAndExportManager.exportVeritasArchive(document: redone)
+                let restored = try PDFAndExportManager.importVeritasArchive(from: archive).document
+                XCTAssertEqual(try decoded(restored), withChild)
+                XCTAssertEqual(restored.textBlocks, blocks)
+                source = restored
             }
         }
     }
@@ -452,6 +478,14 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 run.mark("emptyStore")
                 let item = try await run.store.collections.create(
                     VeritasCollection(name: "Synthetic", views: [.init(), .init(name: "Gallery", layout: .gallery)]))
+                if command == "/gallery" {
+                    do {
+                        try await picker.insertView(item.views[0], from: item.id)
+                        XCTFail("A table view cannot satisfy Gallery")
+                    } catch CollectionPlacementError.stale {
+                        XCTAssertFalse(run.events.contains("published"))
+                    }
+                }
                 let views = picker.compatibleViews(in: item)
                 XCTAssertEqual(views.count, command == "/gallery" ? 1 : 2)
                 let view = try XCTUnwrap(views.first)
@@ -484,6 +518,20 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testPickerRejectsChangedBindingBeforeTextKitReload() async throws {
+        try await mounted(try seed()) { run, body in
+            let picker = try await open("/page", run: run, body: body)
+            var replacement = run.note
+            let rich = NSAttributedString(string: prefix + "External" + suffix)
+            replacement = try TextBlockRTF.saving(rich, into: replacement)
+            run.note = replacement
+            XCTAssertThrowsError(try picker.insertGroup(named: "Late"))
+            XCTAssertNil(run.candidateNote)
+            XCTAssertEqual(run.note, replacement)
+        }
+    }
+
+    @MainActor
     func testLatePageCompletionAfterNoteSwitch() async throws {
         try await mounted(try seed()) { run, body in
             let picker = try await open("/page", run: run, body: body)
@@ -500,12 +548,88 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testInsertSearchReturnUsesLatestArrowAndCapturedCaret() async throws {
+        try await mounted(try seed(), secondary: true) { run, body in
+            body.selectedRange = NSRange(location: prefix.utf16.count, length: 0)
+            let start = run.events.count
+            try key(TextNoteShortcut.insert.rawValue, in: body, modifiers: [.control, .command])
+            try await run.waitFor(["menu"], since: start)
+            let window = try XCTUnwrap(body.window)
+            let field = try XCTUnwrap(descendants(UITextField.self, in: window).first {
+                $0.accessibilityLabel == "Search insert commands" && $0.isFirstResponder
+            })
+            let down = try XCTUnwrap(field.keyCommands?.first { $0.input == UIKeyCommand.inputDownArrow })
+            let row = try XCTUnwrap(TextDocSlashOption.allOptions.firstIndex { $0.kind == .table })
+            for _ in 0..<row {
+                XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(down.action), to: field, from: down, for: nil))
+            }
+            XCTAssertEqual(field.delegate?.textFieldShouldReturn?(field), false)
+            try await run.waitFor(["picker"], since: start)
+            let picker = try XCTUnwrap(run.picker)
+            XCTAssertEqual(picker.request.option.kind, .table)
+            XCTAssertEqual(picker.request.target.offset, prefix.utf16.count)
+            XCTAssertFalse(run.events.dropFirst(start).contains("reload"))
+            XCTAssertFalse(run.events.dropFirst(start).contains("saved"))
+            XCTAssertEqual(run.note.richBodyPlainText, prefix + suffix)
+        }
+    }
+
+    @MainActor
+    func testCancelPreservesQueryAndRejectsDismissedPicker() async throws {
+        try await mounted(try seed()) { run, body in
+            let picker = try await open("/page", run: run, body: body)
+            let before = run.events.count
+            picker.cancel()
+            try await run.waitFor(["dismiss"], since: before)
+            try await run.waitFor(["menu"], since: before)
+            XCTAssertThrowsError(try picker.insertGroup(named: "Late"))
+            XCTAssertEqual(body.selectedRange, picker.request.insertion.selection)
+            XCTAssertEqual(body.textStorage.string, prefix + "/page" + suffix)
+            XCTAssertEqual(try decoded(run.reopen()), body.textStorage.string)
+            XCTAssertFalse(run.events.contains("published"))
+        }
+    }
+
+    @MainActor
+    func testFailedPageWriteKeepsQueryAndAllowsSingleRetry() async throws {
+        try await mounted(try seed()) { run, body in
+            let picker = try await open("/page", run: run, body: body)
+            let prior = try run.reopen()
+            let url = run.store.noteURL(for: prior.id)
+            let backup = url.appendingPathExtension("prior")
+            let files = FileManager.default
+            // Only this fixture's temporary note path is obstructed.
+            try files.moveItem(at: url, to: backup)
+            try files.createDirectory(at: url, withIntermediateDirectories: false)
+            try Data([1]).write(to: url.appendingPathComponent("occupied"))
+            XCTAssertThrowsError(try picker.insertGroup(named: "Retry"))
+            XCTAssertFalse(run.events.contains("published"))
+            XCTAssertEqual(run.note.richBodyPlainText, prior.richBodyPlainText)
+            XCTAssertEqual(body.selectedRange, picker.request.insertion.selection)
+            XCTAssertEqual(body.textStorage.string, prefix + "/page" + suffix)
+            try files.removeItem(at: url)
+            try files.moveItem(at: backup, to: url)
+            let start = run.events.count
+            try picker.insertGroup(named: "Retry")
+            _ = try await verify(run, body, since: start, expected: prefix + "Retry\n\n" + suffix)
+            let undo = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["reload"], since: undo)
+            XCTAssertEqual(body.textStorage.string, prior.richBodyPlainText)
+            XCTAssertEqual(try run.reopen().textBlocks, prior.textBlocks)
+        }
+    }
+
+    @MainActor
     func testInsertShortcutUsesCapturedCaretWithoutSlash() async throws {
         try await mounted(try seed()) { run, body in
             body.selectedRange = NSRange(location: prefix.utf16.count, length: 0)
             let start = run.events.count
             try key(TextNoteShortcut.insert.rawValue, in: body, modifiers: [.control, .command])
             try await run.waitFor(["menu"], since: start)
+            // A focus transfer to the search field must not rewrite clean RTF.
+            XCTAssertFalse(run.events.dropFirst(start).contains("saved"))
+            XCTAssertFalse(run.events.dropFirst(start).contains("reload"))
             // Table precedes all capability-dependent rows in the unfiltered catalogue.
             let row = try XCTUnwrap(TextDocSlashOption.allOptions.firstIndex { $0.kind == .table })
             for _ in 0..<row { try key(UIKeyCommand.inputDownArrow, in: body) }

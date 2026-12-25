@@ -245,6 +245,9 @@ public struct TextDocumentEditorView: View {
     @State private var externalDocumentUndoNonce: Int = 0
     @State private var textFlushBox = TextDocCoordinatorFlushBox()
     @State private var textCommandNonce: Int = 0
+    @State private var commandRevision: Int = 0
+    @State private var commandOwner: UUID?
+    @State private var insertionJumpID: UUID?
     @State private var textDocSessionID: UUID? = nil
     @State private var pendingTextCommand: TextDocFormatCommand?
     @State private var activeStyleSnapshot = TextDocStyleSnapshot()
@@ -297,6 +300,7 @@ public struct TextDocumentEditorView: View {
     @State private var insertQuery = ""
     @State private var insertExpanded = false
     @State private var insertRequest: DocsInsertRequest?
+    @State private var presentedInsertionID: UUID?
     @State private var showingInsertPicker = false
     @State private var insertLinkTarget: DocsInsertion?
     @State private var activeCursorY: CGFloat = 120
@@ -887,19 +891,32 @@ public struct TextDocumentEditorView: View {
             .tint(palette.accentBlue)
         }
         .sheet(isPresented: $showingInsertPicker, onDismiss: {
-            insertRequest = nil
+            let dismissed = presentedInsertionID
+            presentedInsertionID = nil
+            if let request = insertRequest, request.id == dismissed {
+                insertRequest = nil
+                restoreCancelledSlash(request.insertion)
+            }
             insertionObserver?.dismissed()
         }) {
             if let request = insertRequest {
                 let picker = DocsInsertPicker(request: request, store: store, summaries: textSummaries,
                                               designated: document.isContentTemplate == true,
                                               commit: { try finishInsertion($0, request: request) },
-                                              report: showToast)
+                                              report: showToast, cancel: {
+                                                  guard insertRequest?.id == request.id else { return }
+                                                  showingInsertPicker = false
+                                              })
                 picker.onAppear { insertionObserver?.presented(picker) }
                     .tint(palette.accentBlue)
             }
         }
-        .sheet(isPresented: $showAddLinkSheet, onDismiss: { insertLinkTarget = nil }) {
+        .sheet(isPresented: $showAddLinkSheet, onDismiss: {
+            if let target = insertLinkTarget {
+                insertLinkTarget = nil
+                restoreCancelledSlash(target)
+            }
+        }) {
             addLinkSheetView
         }
         .sheet(item: Binding(
@@ -952,7 +969,10 @@ public struct TextDocumentEditorView: View {
             blockSession = nil
             resetInsert()
         }
-        .onChange(of: docViewMode) { _, _ in blockSession = nil }
+        .onChange(of: docViewMode) { _, mode in
+            blockSession = nil
+            if mode.isReadOnly { resetInsert() }
+        }
         .onChange(of: document.textBlocks) { _, _ in TextTaskAlerts.shared.changed(document) }
         .onChange(of: document.richBodyPlainText) { _, _ in TextTaskAlerts.shared.changed(document) }
         .onChange(of: document.isContentTemplate) { _, _ in TextTaskAlerts.shared.changed(document) }
@@ -1111,19 +1131,28 @@ public struct TextDocumentEditorView: View {
                 noteID: document.id,
                 insertionObserver: insertionObserver,
                 isCurrent: { id, version in document.id == id && externalDocumentUndoNonce == version },
-                textBlocks: $document.textBlocks,
-                jump: blockJump,
+                textBlocks: document.textBlocks,
+                // Let the form relinquish its responder before revealing an insertion.
+                jump: presentedInsertionID != nil && insertionJumpID == blockJump?.id ? nil : blockJump,
                 didJump: { token, y in
                     guard blockJump?.id == token else { return }
                     let edit = blockJump?.editTask == true
+                    let inserted = token == insertionJumpID
+                    insertionJumpID = nil
                     blockJump = nil
-                    guard let y else { showToast("This paragraph is no longer available"); return }
+                    guard let y else {
+                        showToast(inserted ? "Saved. Open the outline to locate the inserted block." : "This paragraph is no longer available")
+                        return
+                    }
+                    if inserted, let body = textFlushBox.activeView {
+                        _ = resumeBody(body, at: body.selectedRange)
+                    }
                     blockScrollY = y
                     blockScrollToken = token
                     if edit && !docViewMode.isReadOnly { presentBlocks(task: true) }
                 },
-                rtfData: $document.richBodyRTFData,
-                plainText: $document.richBodyPlainText,
+                rtfData: document.richBodyRTFData,
+                plainText: document.richBodyPlainText,
                 isPaperDark: isPaperDark,
                 pageStyle: document.textPageStyle,
                 searchQuery: searchQuery,
@@ -1132,7 +1161,6 @@ public struct TextDocumentEditorView: View {
                 exclusionRects: computeTextExclusionRects(),
                 anchoredObjects: anchoredObjectSpecs,
                 collectionOffsets: collectionOffsets,
-                saveCollectionOffsets: saveCollectionOffsets,
                 anchoredYById: $anchoredYById,
                 anchorRequests: $anchorResolutionRequests,
                 resolvedAnchorIndices: $resolvedAnchorIndices,
@@ -1142,6 +1170,7 @@ public struct TextDocumentEditorView: View {
                 activeBodyMatchIndex: $activeBodyMatchIndex,
                 caretCharLocation: $activeCaretLocation,
                 commandNonce: textCommandNonce,
+                commandIsCurrent: commandOwner == document.id && commandRevision == externalDocumentUndoNonce,
                 externalDocumentUndoNonce: externalDocumentUndoNonce,
                 flushBox: textFlushBox,
                 pendingCommand: $pendingTextCommand,
@@ -1221,10 +1250,7 @@ public struct TextDocumentEditorView: View {
                     activeTappedLinkCharIndex = nil
                     showHeadingOutlineCard = false
                 },
-                onCommitEdit: {
-                    document.modifiedAt = Date()
-                    store.scheduleSaveDocument(document, debounce: 0.35)
-                }
+                onCommitEdit: commitBody
             )
             .frame(width: effectiveColumnWidth, height: stageHeight, alignment: .topLeading)
 
@@ -1596,7 +1622,8 @@ public struct TextDocumentEditorView: View {
         commitStructuredEdit(insertion.note, focus: insertion.first)
     }
 
-    private func commitStructuredEdit(_ updated: VeritasDocument, focus: UUID) {
+    private func commitStructuredEdit(_ updated: VeritasDocument, focus: UUID,
+                                      prepared: DocsInsertionBody? = nil) {
         textFlushBox.endEditGroup?()
         pushDocUndo()
         selectedImageID = nil
@@ -1605,7 +1632,7 @@ public struct TextDocumentEditorView: View {
         editingTableCell = nil
         activeTappedLinkURL = nil
         document = updated
-        reloadStructuredText()
+        reloadStructuredText(prepared: prepared)
         onSaveDocument(updated)
         ocrIndexer.syncImagesImmediately(document: updated)
         blockBrowser = nil
@@ -1613,7 +1640,9 @@ public struct TextDocumentEditorView: View {
         advancedTarget = nil
         taskTarget = nil
         templateTarget = nil
-        blockJump = TextBlockJump(address: .init(noteID: updated.id, blockID: focus))
+        let jump = TextBlockJump(address: .init(noteID: updated.id, blockID: focus))
+        insertionJumpID = prepared == nil ? nil : jump.id
+        blockJump = jump
     }
 
     // All three object types use live UTF-16 offsets and share the same edit and undo path.
@@ -1626,17 +1655,23 @@ public struct TextDocumentEditorView: View {
         return offsets
     }
 
-    private func saveCollectionOffsets(_ offsets: [UUID: Int]) {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+    private func commitBody(_ plain: String, _ data: Data?, _ blocks: [TextBlock], _ offsets: [UUID: Int]?) {
         var updated = document
-        updated.updateCollectionTextOffsets(offsets)
-        for (i, image) in document.images.enumerated() where image.isAnchored {
-            if let offset = offsets[image.id] { updated.images[i].anchorCharIndex = offset }
+        updated.richBodyPlainText = plain
+        if let data { updated.richBodyRTFData = data }
+        updated.textBlocks = blocks
+        if let offsets {
+            updated.updateCollectionTextOffsets(offsets)
+            for (i, image) in document.images.enumerated() where image.isAnchored {
+                if let offset = offsets[image.id] { updated.images[i].anchorCharIndex = offset }
+            }
+            for (i, table) in document.tables.enumerated() where table.isAnchored {
+                if let offset = offsets[table.id] { updated.tables[i].anchorCharIndex = offset }
+            }
         }
-        for (i, table) in document.tables.enumerated() where table.isAnchored {
-            if let offset = offsets[table.id] { updated.tables[i].anchorCharIndex = offset }
-        }
+        updated.modifiedAt = Date()
         document = updated
+        store.scheduleSaveDocument(updated, debounce: 0.35)
     }
 
     private func presentCollection(_ action: CollectionPlacementRequest.Action) {
@@ -3990,8 +4025,13 @@ public struct TextDocumentEditorView: View {
             other.textBlocks != document.textBlocks
     }
 
-    private func reloadStructuredText(at caret: Int? = nil) {
+    private func reloadStructuredText(at caret: Int? = nil, prepared: DocsInsertionBody? = nil) {
+        if let insertionJumpID, blockJump?.id == insertionJumpID {
+            blockJump = nil
+            self.insertionJumpID = nil
+        }
         externalDocumentUndoNonce &+= 1
+        textFlushBox.pendingBody = prepared.map { (document.id, externalDocumentUndoNonce, $0) }
         textFlushBox.insertedCaret = caret.map { (document.id, externalDocumentUndoNonce, $0) }
         ocrIndexer.syncTypedContentImmediately(document: document)
     }
@@ -4104,8 +4144,11 @@ public struct TextDocumentEditorView: View {
     }
 
     private func dispatchCommand(_ cmd: TextDocFormatCommand) {
+        commandRevision = externalDocumentUndoNonce
+        commandOwner = document.id
         pendingTextCommand = cmd
         textCommandNonce &+= 1
+        textFlushBox.latestCommand = textCommandNonce
     }
 
     // MARK: - Docs insertion
@@ -4132,8 +4175,10 @@ public struct TextDocumentEditorView: View {
                             availableHeight: height, query: Binding(get: { currentInsertQuery }, set: {
                                 insertQuery = $0
                                 slashHighlightedIndex = 0
-                            }), move: moveSlashSelection, choose: chooseInsert, clear: clearInsertQuery,
-                            close: closeInsert, expanded: $insertExpanded)
+                            }), move: moveSlashSelection, accept: confirmSlashSelection, choose: chooseInsert, clear: clearInsertQuery,
+                            close: closeInsert, expanded: Binding(get: { insertExpanded }, set: { expanded in
+                                if !expanded || textFlushBox.endBodyEditing?() == true { insertExpanded = expanded }
+                            }))
                 .tint(palette.accentBlue)
                 .environment(\.colorScheme, palette.isDark ? .dark : .light)
         }
@@ -4156,13 +4201,15 @@ public struct TextDocumentEditorView: View {
     }
 
     private func captureInsertion(_ slash: TextDocSlashState?) throws -> DocsInsertion {
-        guard canInsert, insertRequest == nil, textFlushBox.currentSelection?() != nil else { throw TextBlockError.stale }
+        guard canInsert, insertRequest == nil, presentedInsertionID == nil, insertLinkTarget == nil,
+              textFlushBox.pendingBody == nil, textFlushBox.currentSelection?() != nil else { throw TextBlockError.stale }
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
               let selection = textFlushBox.currentSelection?() else { throw TextBlockError.stale }
         let insertion = DocsInsertion(source: snapshot, selection: selection, slash: slash,
-                                      revision: externalDocumentUndoNonce, y: Double(activeCursorY + 24), anchors: collectionOffsets)
+                                      revision: externalDocumentUndoNonce, y: Double(activeCursorY + 24), anchors: collectionOffsets,
+                                      originalBody: (document.richBodyPlainText, document.richBodyRTFData))
         insertionObserver?.captured(insertion, secondary: isSplitSecondary, undoDepth: docUndoTimeline.count)
         return insertion
     }
@@ -4170,14 +4217,40 @@ public struct TextDocumentEditorView: View {
     private func validateInsertion(_ insertion: DocsInsertion) throws {
         guard canInsert, insertion.source.noteID == document.id, let live = textFlushBox.snapshot?(),
               let selection = textFlushBox.currentSelection?() else { throw TextBlockError.stale }
+        try insertion.checkBody(document)
         try insertion.check(live: live, selection: selection, revision: externalDocumentUndoNonce,
                             anchors: collectionOffsets, reading: docViewMode.isReadOnly)
+    }
+
+    private func restoreCancelledSlash(_ insertion: DocsInsertion) {
+        guard let slash = insertion.slash, let body = textFlushBox.activeView, body.window != nil,
+              (try? validateInsertion(insertion)) != nil else { return }
+        if resumeBody(body, at: insertion.selection) { slashMenuState = slash }
+    }
+
+    private func resumeBody(_ body: UITextView, at selection: NSRange) -> Bool {
+        guard body.isEditable, body.markedTextRange == nil, !docViewMode.isReadOnly,
+              document.id == textDocSessionID, !isTitleFocused, editingTableCell == nil,
+              selection.location != NSNotFound, NSMaxRange(selection) <= body.textStorage.length
+        else { return false }
+        // Never take first responder away from a different editor.
+        func hasResponder(_ view: UIView) -> Bool {
+            view.isFirstResponder || view.subviews.contains(where: hasResponder)
+        }
+        if !body.isFirstResponder {
+            guard let window = body.window, !hasResponder(window), body.becomeFirstResponder() else { return false }
+        }
+        body.selectedRange = selection
+        return true
     }
 
     private func openInsert(expanded: Bool = false) {
         if insertVisible { closeInsert(); return }
         do {
             let insertion = try captureInsertion(nil)
+            // End body editing before mounting the search field so its responder
+            // change cannot publish back into an in-progress SwiftUI update.
+            if expanded && textFlushBox.endBodyEditing?() != true { throw TextBlockError.stale }
             onOrganizeBlocks()
             insertExpanded = expanded
             insertMenu = insertion
@@ -4197,13 +4270,19 @@ public struct TextDocumentEditorView: View {
 
     private func moveSlashSelection(delta: Int) {
         guard insertVisible else { return }
-        if insertMenu != nil { insertExpanded = true }
+        if insertMenu != nil && !insertExpanded {
+            guard textFlushBox.endBodyEditing?() == true else { return }
+            insertExpanded = true
+        }
         slashHighlightedIndex = TextDocSlashOption.moved(slashHighlightedIndex, by: delta, count: insertOptions.count)
     }
 
     private func confirmSlashSelection() {
         guard insertVisible else { return }
-        if insertMenu != nil && !insertExpanded { insertExpanded = true; return }
+        if insertMenu != nil && !insertExpanded {
+            if textFlushBox.endBodyEditing?() == true { insertExpanded = true }
+            return
+        }
         let options = insertOptions
         guard options.indices.contains(slashHighlightedIndex) else { closeInsert(); return }
         chooseInsert(options[slashHighlightedIndex])
@@ -4241,7 +4320,9 @@ public struct TextDocumentEditorView: View {
             case .audio: try finishInsertion(.audio, request: request)
             case .calculator: try finishInsertion(.calculator, request: request)
             case .excerpt: try finishInsertion(.excerpt, request: request)
-            default: showingInsertPicker = true
+            default:
+                presentedInsertionID = request.id
+                showingInsertPicker = true
             }
         } catch {
             resetInsert()
@@ -4250,7 +4331,11 @@ public struct TextDocumentEditorView: View {
     }
 
     private func finishInsertion(_ result: DocsInsertResult, request: DocsInsertRequest) throws {
-        guard insertRequest?.id == request.id else { throw TextBlockError.stale }
+        guard insertRequest?.id == request.id, !textFlushBox.submitting,
+              presentedInsertionID == nil || (presentedInsertionID == request.id && showingInsertPicker)
+        else { throw TextBlockError.stale }
+        textFlushBox.submitting = true
+        defer { textFlushBox.submitting = false }
         let insertion = request.insertion
         try validateInsertion(insertion)
         let (base, target) = try insertion.prepared(document)
@@ -4259,6 +4344,7 @@ public struct TextDocumentEditorView: View {
         var focus: UUID?
         var table: VeritasTableObject?
         var boardToSave: VeritasDocument?
+        var stoppedTrack: VeritasAudioTrack?
         func addSource(_ source: VeritasDocument) throws {
             let inserted = try TextBlockRTF.insert(source, at: target, into: updated, dark: isPaperDark,
                                                    width: max(220, effectiveColumnWidth - 4))
@@ -4311,40 +4397,81 @@ public struct TextDocumentEditorView: View {
                                                 pageIndex: 0, textWrapMode: .wrapSquare, placement: .anchored, anchorCharIndex: caret))
                 }
             case .excerpt: try appendExcerpt(to: &updated, caret: caret)
-            case .audio:
-                if audioManager.isRecording {
-                    guard let track = audioManager.stopRecording() else { throw TextBlockError.cannotSave }
-                    updated.audioTracks.append(track)
-                } else {
-                    audioManager.startRecording(in: assetDirectory)
-                    guard audioManager.isRecording else {
-                        showToast("Recording could not start")
-                        insertRequest = nil
-                        return
-                    }
-                    if insertion.slash == nil { insertRequest = nil; return }
-                }
-            case .calculator:
-                showCalculator = true
-                if insertion.slash == nil { insertRequest = nil; return }
+            case .audio, .calculator: break
             default: throw TextBlockError.stale
             }
         }
 
-        if let board = boardToSave {
-            try store.saveDocument(board)
-            publishBoard?(board)
+        updated.modifiedAt = Date()
+        let prepared: DocsInsertionBody?
+        if focus != nil || insertion.slash != nil {
+            prepared = try DocsInsertionBody(updated, focus: focus, caret: caret, dark: isPaperDark,
+                                             width: max(220, effectiveColumnWidth - 4))
+        } else {
+            prepared = nil
         }
+        try validateInsertion(insertion)
+        if case .audio = result, audioManager.isRecording {
+            guard let track = audioManager.stopRecording() else { throw TextBlockError.cannotSave }
+            stoppedTrack = track
+            updated.audioTracks.append(track)
+        } else if case .audio = result {
+            audioManager.startRecording(in: assetDirectory)
+            guard audioManager.isRecording else {
+                showToast("Recording could not start")
+                insertRequest = nil
+                return
+            }
+            if insertion.slash == nil { insertRequest = nil; return }
+        }
+        if case .calculator = result, insertion.slash == nil {
+            showCalculator = true
+            insertRequest = nil
+            return
+        }
+        insertionObserver?.candidate(updated, focus: focus)
+        if let board = boardToSave { try store.saveDocument(board) }
+        // The debounced writer cannot report disk failures. Make this explicit
+        // user action durable before consuming its request or recording history.
+        do {
+            try store.saveDocument(updated)
+        } catch {
+            // saveDocument cancels the prior queued body before attempting IO.
+            if let stoppedTrack {
+                // Stopping the recorder is irreversible. Keep the track accessible
+                // even when the Doc cannot be written, without consuming the query.
+                document.audioTracks.append(stoppedTrack)
+                document.modifiedAt = Date()
+                onSaveDocument(document)
+                insertRequest = nil
+                showToast("Recording kept in this Doc. Free space and save before closing.")
+                return
+            }
+            store.scheduleSaveDocument(document)
+            if let board = boardToSave {
+                publishBoard?(board)
+                insertRequest = nil
+                showingInsertPicker = false
+                showToast("Board saved in Library. Insert the existing board after freeing space.")
+                return
+            }
+            if case .audio = result {
+                insertRequest = nil
+                showToast("Recording started. The command could not be saved.")
+                return
+            }
+            throw TextBlockError.cannotSave
+        }
+        if case .calculator = result { showCalculator = true }
+        if let board = boardToSave { publishBoard?(board) }
         insertRequest = nil
         showingInsertPicker = false
-        updated.modifiedAt = Date()
-        insertionObserver?.candidate(updated, focus: focus)
         if let focus {
-            commitStructuredEdit(updated, focus: focus)
+            commitStructuredEdit(updated, focus: focus, prepared: prepared)
         } else {
             pushDocUndo()
             document = updated
-            if insertion.slash != nil { reloadStructuredText(at: caret) }
+            if insertion.slash != nil { reloadStructuredText(at: caret, prepared: prepared) }
             if let table { activateTable(table) }
             onSaveDocument(updated)
             if [.image, .file, .scan, .excerpt].contains(request.option.kind) {
@@ -4449,6 +4576,7 @@ public struct TextDocumentEditorView: View {
         do {
             try validateInsertion(target)
             try textFlushBox.performInsert?(command, target.slash)
+            insertLinkTarget = nil
         } catch { showToast(error.localizedDescription) }
     }
 
@@ -5170,7 +5298,39 @@ enum TextBlockRTF {
     }
 }
 
+/// A published insertion must decode to the same paragraphs, including empty
+/// children. TextBlockIndex otherwise silently repairs invalid metadata with new IDs.
+@MainActor
+struct DocsInsertionBody {
+    let rich: NSAttributedString
+    let index: TextBlockIndex
+    let data: Data
+
+    init(_ note: VeritasDocument, focus: UUID?, caret: Int, dark: Bool, width: CGFloat) throws {
+        guard let data = note.richBodyRTFData, let blocks = note.textBlocks,
+              let decoded = try? NSMutableAttributedString(data: data,
+                  options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil),
+              decoded.string.replacingOccurrences(of: VeritasDividerAttachment.tokenString, with: "---") == note.richBodyPlainText
+        else { throw TextBlockError.cannotSave }
+        TextBlockRTF.restoreDividers(in: decoded, isDark: dark, width: width)
+        let index = TextBlockIndex(decoded.string, saved: blocks)
+        guard index.blocks == blocks else { throw TextBlockError.cannotSave }
+        if let focus {
+            guard index.location(of: focus) != nil else { throw TextBlockError.stale }
+        } else if !(0...decoded.length).contains(caret) {
+            throw TextBlockError.stale
+        }
+        self.data = data
+        self.rich = decoded
+        self.index = index
+    }
+}
+
 private final class TextDocCoordinatorFlushBox {
+    weak var activeView: UITextView?
+    var submitting = false
+    var latestCommand = 0
+    var pendingBody: (UUID, Int, DocsInsertionBody)?
     var hasCaret: (() -> Bool)?
     var endBodyEditing: (() -> Bool)?
     var insertedCaret: (UUID, Int, Int)?
@@ -5191,11 +5351,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let noteID: UUID
     let insertionObserver: DocsInsertionObserver?
     let isCurrent: (UUID, Int) -> Bool
-    @Binding var textBlocks: [TextBlock]?
+    let textBlocks: [TextBlock]?
     let jump: TextBlockJump?
     let didJump: (UUID, CGFloat?) -> Void
-    @Binding var rtfData: Data?
-    @Binding var plainText: String
+    let rtfData: Data?
+    let plainText: String
     let isPaperDark: Bool
     let pageStyle: TextPageStyle?
     let searchQuery: String
@@ -5207,7 +5367,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let exclusionRects: [CGRect]
     let anchoredObjects: [TextDocAnchoredObject]
     let collectionOffsets: [UUID: Int]
-    let saveCollectionOffsets: ([UUID: Int]) -> Void
     @Binding var anchoredYById: [UUID: CGFloat]
     @Binding var anchorRequests: [TextDocAnchorRequest]
     @Binding var resolvedAnchorIndices: [UUID: Int]
@@ -5217,6 +5376,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     @Binding var activeBodyMatchIndex: Int
     @Binding var caretCharLocation: Int
     let commandNonce: Int
+    let commandIsCurrent: Bool
     let externalDocumentUndoNonce: Int
     let flushBox: TextDocCoordinatorFlushBox
     @Binding var pendingCommand: TextDocFormatCommand?
@@ -5250,7 +5410,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let onRequestAddLinkFromMenu: (String) -> Void
     let onTapLinkURL: (URL, Int) -> Void
     let onTapBackground: () -> Void
-    let onCommitEdit: () -> Void
+    let onCommitEdit: (String, Data?, [TextBlock], [UUID: Int]?) -> Void
 
     private var defaultForeground: UIColor {
         isPaperDark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
@@ -5262,6 +5422,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         let tv = WordUndoTextView()
+        flushBox.activeView = tv
         tv.delegate = context.coordinator
         tv.isScrollEnabled = false
         tv.isEditable = !isReadOnly
@@ -5340,7 +5501,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
         flushBox.hasCaret = { [weak tv] in tv?.isFirstResponder == true && tv?.markedTextRange == nil }
         flushBox.blocks = { [weak coordinatorRef] in coordinatorRef?.blockIndex.blocks }
         flushBox.snapshot = { [weak coordinatorRef, weak tv] in
-            guard let coordinatorRef, let tv, tv.markedTextRange == nil else { return nil }
+            guard let coordinatorRef, let tv, tv.markedTextRange == nil,
+                  coordinatorRef.owns(tv, coordinatorRef.parent.noteID, coordinatorRef.parent.externalDocumentUndoNonce)
+            else { return nil }
             coordinatorRef.reconcileBlocks(tv.textStorage.string)
             return TextBlockSnapshot(noteID: coordinatorRef.parent.noteID, index: coordinatorRef.blockIndex,
                                      rich: tv.textStorage, caret: tv.selectedRange.location)
@@ -5375,6 +5538,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     }
 
     func updateUIView(_ tv: UITextView, context: Context) {
+        let changedNote = context.coordinator.parent.noteID != noteID
         let widthChanged = context.coordinator.parent.columnWidth != columnWidth
         let styleChanged = context.coordinator.parent.pageStyle != pageStyle
         context.coordinator.parent = self
@@ -5400,6 +5564,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
             wtv.writingFocus = writingFocus
         }
 
+        // Install the requested revision before running layout, commands or jumps.
+        // Consuming its nonce before loading used to lose a reload on a command pass.
+        let external = changedNote || coordinatorRef.lastExternalDocumentUndoNonce != externalDocumentUndoNonce
+        let refresh = !coordinatorRef.isLocallyEditing && !coordinatorRef.hasPendingAsyncRTFCommit &&
+            rtfData != nil && rtfData != coordinatorRef.lastSavedRTFData
+        if external || refresh {
+            coordinatorRef.cancelPendingDebouncedWork()
+            loadInitialAttributedText(into: tv, coordinator: coordinatorRef)
+            coordinatorRef.recomputeHeightAndHeadings(for: tv)
+            coordinatorRef.observe(.reload, tv)
+        }
+
         if context.coordinator.lastPaperDark != isPaperDark {
             context.coordinator.lastPaperDark = isPaperDark
             context.coordinator.adaptDefaultForeground(in: tv, isDark: isPaperDark)
@@ -5419,40 +5595,23 @@ private struct TextDocRichTextView: UIViewRepresentable {
             context.coordinator.recomputeHeightAndHeadings(for: tv)
         }
 
-        var executedCommandThisPass = false
-        if context.coordinator.lastCommandNonce != commandNonce, let cmd = pendingCommand {
-            context.coordinator.lastCommandNonce = commandNonce
-            executedCommandThisPass = true
-            context.coordinator.execute(cmd, on: tv)
-            DispatchQueue.main.async {
+        if coordinatorRef.lastCommandNonce != commandNonce, let cmd = pendingCommand {
+            coordinatorRef.lastCommandNonce = commandNonce
+            if commandIsCurrent && coordinatorRef.owns(tv, noteID, externalDocumentUndoNonce) {
+                coordinatorRef.execute(cmd, on: tv)
+            }
+            DispatchQueue.main.async { [weak coordinatorRef] in
+                guard coordinatorRef?.parent.flushBox.latestCommand == commandNonce else { return }
                 self.pendingCommand = nil
             }
         }
 
         if isSlashMenuOpen { coordinatorRef.observe(.menu, tv) }
-        let externalUndoChanged = (context.coordinator.lastExternalDocumentUndoNonce != externalDocumentUndoNonce)
-        if externalUndoChanged {
-            context.coordinator.lastExternalDocumentUndoNonce = externalDocumentUndoNonce
-            if executedCommandThisPass { coordinatorRef.observe(.skippedReload, tv) }
-        }
-        if !executedCommandThisPass,
-           (externalUndoChanged || (!context.coordinator.isLocallyEditing && !context.coordinator.hasPendingAsyncRTFCommit)),
-           (externalUndoChanged || (rtfData != nil && rtfData != context.coordinator.lastSavedRTFData)) {
-            context.coordinator.cancelPendingDebouncedWork()
-            loadInitialAttributedText(into: tv, coordinator: context.coordinator)
-            if let (owner, version, caret) = flushBox.insertedCaret, noteID == owner,
-               externalDocumentUndoNonce == version {
-                flushBox.insertedCaret = nil
-                tv.selectedRange = NSRange(location: min(caret, tv.textStorage.length), length: 0)
-            }
-            context.coordinator.recomputeHeightAndHeadings(for: tv)
-            coordinatorRef.observe(.reload, tv)
-        }
-
         if let jump, jump.address.noteID == noteID, context.coordinator.lastJump != jump.id {
             context.coordinator.lastJump = jump.id
             DispatchQueue.main.async { [weak tv, weak coordinator = context.coordinator] in
-                guard let tv, let coordinator, coordinator.parent.jump?.id == jump.id else { return }
+                guard let tv, let coordinator, coordinator.parent.jump?.id == jump.id,
+                      coordinator.owns(tv, self.noteID, self.externalDocumentUndoNonce) else { return }
                 let y = coordinator.jump(to: jump.address.blockID, in: tv)
                 coordinator.observe(y == nil ? .missingTarget : .jump, tv)
                 coordinator.parent.didJump(jump.id, y)
@@ -5486,12 +5645,34 @@ private struct TextDocRichTextView: UIViewRepresentable {
     private func loadInitialAttributedText(into tv: UITextView, coordinator: Coordinator) {
         coordinator.pendingOffsets = nil
         coordinator.loadingText = true
-        defer {
-            coordinator.blockIndex = TextBlockIndex(tv.textStorage.string, saved: textBlocks)
-            coordinator.lastSavedRTFData = rtfData
-            coordinator.loadingText = false
+        var prepared: DocsInsertionBody?
+        if let (owner, revision, body) = flushBox.pendingBody, owner == noteID,
+           revision == externalDocumentUndoNonce, body.data == rtfData, body.index.blocks == textBlocks {
+            prepared = body
         }
-        if let data = rtfData,
+        defer {
+            if let prepared, prepared.rich.string == tv.textStorage.string {
+                coordinator.blockIndex = prepared.index
+            } else {
+                coordinator.blockIndex = TextBlockIndex(tv.textStorage.string, saved: textBlocks)
+            }
+            if let (owner, version, caret) = flushBox.insertedCaret, owner == noteID,
+               version == externalDocumentUndoNonce {
+                tv.selectedRange = NSRange(location: min(caret, tv.textStorage.length), length: 0)
+            }
+            coordinator.isLocallyEditing = tv.isFirstResponder
+            coordinator.savedSelectionRange = tv.selectedRange
+            coordinator.lastSavedRTFData = rtfData
+            coordinator.lastExternalDocumentUndoNonce = externalDocumentUndoNonce
+            coordinator.loadingText = false
+            flushBox.insertedCaret = nil
+            flushBox.pendingBody = nil
+        }
+        if let prepared {
+            let mutable = NSMutableAttributedString(attributedString: prepared.rich)
+            coordinator.normalizeForegroundIfNeeded(mutable, isDark: isPaperDark)
+            tv.attributedText = mutable
+        } else if let data = rtfData,
            let attr = try? NSAttributedString(
                data: data,
                options: [.documentType: NSAttributedString.DocumentType.rtf],
@@ -5535,6 +5716,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
         private var layoutGeneration = 0
         private var saveGeneration = 0
 
+        func owns(_ view: UITextView, _ owner: UUID, _ revision: Int) -> Bool {
+            parent.flushBox.activeView === view && parent.flushBox.pendingBody == nil &&
+                parent.noteID == owner && lastExternalDocumentUndoNonce == revision &&
+                parent.externalDocumentUndoNonce == revision && parent.isCurrent(owner, revision)
+        }
+
         func observe(_ stage: DocsBodyCheckpoint, _ view: UITextView) {
             parent.insertionObserver?.body(stage, view: view, index: blockIndex, owner: parent.noteID,
                                            revision: parent.externalDocumentUndoNonce, generation: saveGeneration)
@@ -5549,6 +5736,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard let offset = blockIndex.location(of: id), offset <= tv.textStorage.length else { return nil }
             endEditGroup()
             tv.selectedRange = NSRange(location: offset, length: 0)
+            savedSelectionRange = tv.selectedRange
             captureSelection(from: tv)
             tv.layoutManager.ensureLayout(for: tv.textContainer)
             if let position = tv.position(from: tv.beginningOfDocument, offset: offset) {
@@ -5578,13 +5766,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
         }
 
-        private func commitOffsets() {
-            if let tv = attachedTextView { reconcileBlocks(tv.textStorage.string) }
-            if parent.textBlocks != blockIndex.blocks { parent.textBlocks = blockIndex.blocks }
-            guard let offsets = pendingOffsets else { return }
-            pendingOffsets = nil
-            parent.saveCollectionOffsets(offsets)
-        }
         var lastAnchorRequests: [TextDocAnchorRequest] = []
         var lastSearchCommandNonce: Int = -1
         var lastActiveBodyMatchIndex: Int = -1
@@ -5678,12 +5859,19 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         func textViewDidEndEditing(_ textView: UITextView) {
             observe(.endEditing, textView)
+            guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else {
+                observe(.rejectedSave, textView)
+                return
+            }
             isLocallyEditing = false
             parent.bodyFocused = false
             parent.slashState = nil
             activeEditGroup = .none
             lastEditEndLocation = nil
-            if !parent.isReadOnly { flushPendingCommitIfNeeded(from: textView, forceSave: true) }
+            // Search takes focus while SwiftUI is mounting the Insert panel.
+            // Capture already flushed edits. Re-encoding a clean body here can
+            // invalidate the captured selection before the first Return.
+            if !parent.isReadOnly { flushPendingCommitIfNeeded(from: textView) }
             syncUndoRedoState(from: textView)
         }
 
@@ -6179,7 +6367,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func insert(_ command: TextDocFormatCommand, prefix: TextDocSlashState?, in tv: UITextView) throws {
-            guard !parent.isReadOnly, tv.markedTextRange == nil, parent.isCurrent(parent.noteID, parent.externalDocumentUndoNonce)
+            guard !parent.isReadOnly, tv.markedTextRange == nil, owns(tv, parent.noteID, parent.externalDocumentUndoNonce)
             else { throw TextBlockError.stale }
             guard let prefix else { execute(command, on: tv); return }
             guard TextDocSlashState.detect(tv.textStorage.string as NSString, selection: tv.selectedRange,
@@ -7141,7 +7329,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let foundSlash = TextDocSlashState.detect(ns, selection: selected, caret: caretRect,
                                                       marked: tv.markedTextRange != nil, readOnly: parent.isReadOnly)
             DispatchQueue.main.async { [weak tv, weak self] in
-                guard let self, let tv, self.parent.isCurrent(owner, version), tv.selectedRange == selected else { return }
+                guard let self, let tv, self.owns(tv, owner, version), tv.selectedRange == selected else { return }
                 if abs(self.parent.cursorY - yVal) > 4 {
                     self.parent.cursorY = yVal
                 }
@@ -7244,17 +7432,17 @@ private struct TextDocRichTextView: UIViewRepresentable {
             lastEditEndLocation = nil
         }
 
-        func flushPendingCommitIfNeeded(from tv: UITextView, forceSave: Bool = false) {
+        func flushPendingCommitIfNeeded(from tv: UITextView) {
             let hadPendingSave = (pendingSaveWorkItem != nil) || hasPendingAsyncRTFCommit
             let hadPendingHeadings = (pendingHeadingSearchWorkItem != nil)
             pendingSaveWorkItem?.cancel()
             pendingSaveWorkItem = nil
             pendingHeadingSearchWorkItem?.cancel()
             pendingHeadingSearchWorkItem = nil
-            if forceSave || hadPendingSave {
+            if hadPendingSave {
                 saveAttributedText(from: tv, synchronous: true)
             }
-            if forceSave || hadPendingHeadings {
+            if hadPendingHeadings {
                 recomputeHeadingsAndSearch(for: tv, synchronous: true)
             }
         }
@@ -7263,8 +7451,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
             saveGeneration &+= 1
             pendingSaveWorkItem?.cancel()
             hasPendingAsyncRTFCommit = true
+            let generation = saveGeneration
+            let owner = parent.noteID
+            let revision = parent.externalDocumentUndoNonce
             let item = DispatchWorkItem { [weak self, weak tv] in
                 guard let self, let tv else { return }
+                guard self.saveGeneration == generation, self.owns(tv, owner, revision) else {
+                    self.observe(.rejectedSave, tv)
+                    return
+                }
                 self.pendingSaveWorkItem = nil
                 self.saveAttributedText(from: tv, synchronous: true)
             }
@@ -7284,58 +7479,47 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         private func saveAttributedText(from tv: UITextView, synchronous: Bool = false) {
-            guard parent.isCurrent(parent.noteID, parent.externalDocumentUndoNonce) else {
+            let owner = parent.noteID
+            let revision = parent.externalDocumentUndoNonce
+            guard owns(tv, owner, revision) else {
                 observe(.rejectedSave, tv)
                 return
             }
             pendingSaveWorkItem?.cancel()
             pendingSaveWorkItem = nil
-            let attr = tv.attributedText ?? NSAttributedString(string: "")
             saveGeneration &+= 1
             let generation = saveGeneration
-            let (rtfCopy, plain) = TextBlockRTF.prepare(attr)
+            let (rtfCopy, plain) = TextBlockRTF.prepare(tv.textStorage)
+            let data: Data?
             do {
-                let data = try rtfCopy.data(
-                    from: NSRange(location: 0, length: rtfCopy.length),
-                    documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]
-                )
-                lastSavedRTFData = data
-                if synchronous {
-                    self.parent.plainText = plain
-                    self.parent.rtfData = data
-                    self.hasPendingAsyncRTFCommit = false
-                    self.commitOffsets()
-                    self.parent.onCommitEdit()
-                    observe(.saved, tv)
-                } else {
-                    hasPendingAsyncRTFCommit = true
-                    DispatchQueue.main.async {
-                        guard self.saveGeneration == generation, self.parent.isCurrent(self.parent.noteID, self.parent.externalDocumentUndoNonce) else { return }
-                        self.parent.plainText = plain
-                        self.parent.rtfData = data
-                        self.hasPendingAsyncRTFCommit = false
-                        self.commitOffsets()
-                        self.parent.onCommitEdit()
-                        if let view = self.attachedTextView { self.observe(.saved, view) }
-                    }
-                }
+                data = try rtfCopy.data(from: NSRange(location: 0, length: rtfCopy.length),
+                                        documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
             } catch {
+                data = nil
                 observe(.serializationFailed, tv)
                 AppLogManager.shared.log(.error, category: "TEXTDOC", "RTF serialization failed (keeping prior RTF): \(error.localizedDescription)")
-                if synchronous {
-                    self.parent.plainText = plain
-                    self.hasPendingAsyncRTFCommit = false
-                    self.commitOffsets()
-                    self.parent.onCommitEdit()
-                } else {
-                    DispatchQueue.main.async {
-                        guard self.saveGeneration == generation, self.parent.isCurrent(self.parent.noteID, self.parent.externalDocumentUndoNonce) else { return }
-                        self.parent.plainText = plain
-                        self.hasPendingAsyncRTFCommit = false
-                        self.commitOffsets()
-                        self.parent.onCommitEdit()
-                    }
+            }
+            // Check the identity captured when this work started, even if SwiftUI
+            // has already rebound this coordinator to a newer parent.
+            let publish = { [weak self, weak tv] in
+                guard let self, let tv else { return }
+                guard self.saveGeneration == generation, self.owns(tv, owner, revision) else {
+                    self.observe(.rejectedSave, tv)
+                    return
                 }
+                self.hasPendingAsyncRTFCommit = false
+                self.reconcileBlocks(tv.textStorage.string)
+                let offsets = self.pendingOffsets
+                self.pendingOffsets = nil
+                if let data { self.lastSavedRTFData = data }
+                self.parent.onCommitEdit(plain, data, self.blockIndex.blocks, offsets)
+                if data != nil { self.observe(.saved, tv) }
+            }
+            if synchronous {
+                publish()
+            } else {
+                hasPendingAsyncRTFCommit = true
+                DispatchQueue.main.async { publish() }
             }
         }
 

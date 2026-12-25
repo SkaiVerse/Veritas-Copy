@@ -635,7 +635,11 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 
 ### DI-03, DI-04, DI-05 and DI-06 · recurrence after 8F
 
-Run [the live workflow](docs-8h1.md) in addition to the original rows. In a blank Doc and between duplicate paragraphs beside emoji, submit /page twice, /toggle, /code and /formula. Verify the exact token disappears, the target resolves, the first child accepts typing and native reopen retains the intended structure. Also submit /table and /3x4. A visible table with a retained query fails DI-04. For DI-05 distinguish no available saved view from an attempted placement that failed. Check the saved-view path on a populated store. Compare the candidate, binding, live storage and a fresh disk read before assigning a cause. Helper-only tests and synthetic model round trips previously missed these reports. H1 adds evidence collection. Repair and physical confirmation remain open.
+Run [the live workflow](docs-8h1.md) in addition to the original rows. In a blank Doc and between duplicate paragraphs beside emoji, submit /page twice, /toggle, /code and /formula. Verify the exact token disappears, the target resolves, the first child accepts typing and native reopen retains the intended structure. Also submit /table and /3x4. A visible table with a retained query fails DI-04. For DI-05 distinguish no available saved view from an attempted placement that failed. Check the saved-view path on a populated store. Compare the candidate, binding, live storage and a fresh disk read before assigning a cause. Helper-only tests and synthetic model round trips previously missed these reports. H1 adds evidence collection. [8H.2 repairs and rerun instructions](docs-8h2.md) await Apple and physical confirmation.
+
+### DI-02, DI-04 and DI-08 · Insert shortcut loses target
+
+The 8H.1 Debug run failed in testInsertShortcutUsesCapturedCaretWithoutSlash before picker presentation. A clean end-edit save and reload intervened. Preserve that workflow and repeat using the search field as responder. Rapid arrows then Return must open Table at the captured caret without a clean-body write. Check cancellation and retry after a failed note write, a late callback, a changed binding and an incompatible Gallery view. Verify undo and redo across child typing and insertion, then repeat after native archive restore. A visible menu alone previously missed this failure.
 
 ## DT Docs tables and cards
 
