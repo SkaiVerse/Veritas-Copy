@@ -1,5 +1,7 @@
 # Veritas project context
 
+Docs planning checkpoint 8G on codex/craft-tables. [Restart guide](docs-8g.md), [52 reference recordings](docs-8g-recordings.md) and [implementation queue](docs-8g-work.md). H1 starts at DocsInsert, DocsInsertPicker, the live TextDocumentEditorView and persisted revision. No app, model or test changes.
+
 Phase 8F — [Docs acceptance tests](../Regression/iOS/DocsAcceptanceTests.swift) exercise mounted panes, Reading, large type, input composition, a dense note, formula and style views and a mixed document round trip. The [simulator runner](../Regression/simulator.py) verifies named tests in both configurations and exports synthetic Release attachments.
 
 Phase 8E — [DocsTableBar](../App/Sources/Editor/DocsTableBar.swift) routes scopes and commands to TextDocumentEditorView. [Cell traits](../App/Sources/Editor/DocsCellTraits.swift), the shared format and appearance forms and the Docs branch of TableFormulaEditor use local drafts. CollectionPreviewCard opts in from Docs. See the [table and card guide](craft-text-tables-review.md#phase-8e-docs-tables-and-cards).

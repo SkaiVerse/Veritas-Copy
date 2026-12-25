@@ -1,5 +1,7 @@
 # Veritas decisions
 
+Docs 8G planning only. The receiving textDocument pane owns gap insertion, cross-block text handles, touch range and individual selection, and Excel-style address rails. New Cell Block inserts a sibling and opens a type chooser. Dismissal keeps a focused empty text block. A copied cell page is independent. Link to Page is explicit. Use native Whiteboard and a separate single-page Sketch in Docs. [Requirements and remaining decisions](docs-8g.md).
+
 Phase 8F — Preserve the full Debug simulator run. Require the complete hosted XCTest inventory in both Debug and Release with testability enabled. Keep device acceptance separate. In Docs, marked text owns editing and navigation keys, including previously cached commands. The canvas cell editor retains its default input policy.
 
 DT-10 — In Docs a document command or undo starts a new cell typing group without recreating the UITextView. A lost or out-of-bounds selection must be dismissed. Keep the default group constant in canvas. Apply a nonempty format to selected empty coordinates as well as stored cells.

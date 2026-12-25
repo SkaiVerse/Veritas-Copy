@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner requested a Docs-only recovery plan from 52 Craft references and earlier failed workflows. [Confirmed interactions](docs-8g.md) include selection across paragraphs, double-tap gap insertion, explicit grid selection modes, coordinate labels, a typed block chooser that leaves a focused blank on dismissal and independent copied cell pages with a separate link action.
+
 The owner authorized Phase 8F Docs acceptance and regression review, documentation and immediate push with exact verification after each commit. Stop before Phase 9.
 
 The owner authorized Docs-only Phase 8E tables and cards, regression tests, documentation and immediate publication with SHA checks. Investigate the reported crash and track its fix. Stop before 8F.

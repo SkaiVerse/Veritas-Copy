@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables Docs planning checkpoint 8G | DI-03, DI-04, DI-05, DI-06, BM-05, DT-04, DA-03, PF-30
+
+[Restart here](docs-8g.md) · [52 recording references](docs-8g-recordings.md) · [Work queue](docs-8g-work.md). Reviewed base `260741aa74c8808d45461e37b1cb288a52dfcdd4` after 8F. Planning and evidence only. All implementation is open. No changes to other modes, the app, test definitions or the WIP checkpoint.
+
+| Build and scope | IDs | Command or procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows, planning only | DA-03, DI-03 through DI-06, BM-05, DT-04 | Sample the 52 supplied screens, inspect targeted windows, compare earlier device observations, code and Craft guides | Reviewed | Earlier device failures remain open. Chart the first divergence in the production insertion path using [H1](docs-8g-work.md#h1). Do not infer a cause from a missing jump. |
+| Windows, Markdown | PF-13, DA-01 | `& D:/Softwares/Python/python.exe -B Regression/check.py` and `git diff --check` | Passed | 10 portable tests. 436 cases inventoried only. Local Python checks matched all 52 suffixes and times, reciprocal unit references, permanent IDs, 258 local links and 29 opened guide URLs in the three plan files. |
+| Hardware and Apple suites | PF-30, DA-01 through DA-05 | Optimized launch and integrated editor journeys | Open | Windows lacks Xcode and an attached iPad. No new app build or hardware results. Preserve the earlier CI record and obtain direct evidence for the next candidate. |
+
+Owner decisions include a focused text line on chooser dismissal and an independent copy of a cell page with a separate link option. Start H1 when implementation is authorized. No Phase 9. Rollback is limited to removing this planning change and its brief entries while preserving the prior evidence.
+
 ### codex/craft-tables Phase 8F verification | DA-01 through DA-05, ST-06, ST-07, PF-13, PF-30
 
 [Docs acceptance review](docs-8f.md) maps all 436 procedures in 28 groups, compares 8A–8E and separates automation from physical acceptance. Stop before Phase 9. The WIP checkpoint remains separate. After each push to codex/craft-tables, `git rev-parse HEAD` matched `git ls-remote origin refs/heads/codex/craft-tables`.
