@@ -257,7 +257,7 @@ struct DocsEquationEditorSheet: View {
                     if readOnly {
                         Text(source).font(.system(.body, design: .monospaced)).textSelection(.enabled)
                     } else {
-                        DocsCodeInputRepresentable(source: $source)
+                        DocsCodeInputRepresentable(source: $source, adaptiveTextColor: true)
                             .frame(height: 150)
                     }
                     Button("Copy Source", systemImage: "doc.on.doc") {
@@ -323,6 +323,7 @@ private struct DocsCodePreviewTextView: UIViewRepresentable {
 
 private struct DocsCodeInputRepresentable: UIViewRepresentable {
     @Binding var source: String
+    var adaptiveTextColor: Bool = false
 
     final class Coordinator: NSObject, UITextViewDelegate {
         let binding: Binding<String>
@@ -336,7 +337,8 @@ private struct DocsCodeInputRepresentable: UIViewRepresentable {
         let view = UITextView()
         view.font = .monospacedSystemFont(ofSize: 14.5, weight: .regular)
         view.backgroundColor = .clear
-        view.textColor = .white
+        view.textColor = adaptiveTextColor ? .label : .white
+        view.accessibilityLabel = "Source"
         view.smartDashesType = .no
         view.smartQuotesType = .no
         view.smartInsertDeleteType = .no

@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables Build 313 repair — Source accessibility label & adaptive TeX color | AC-13, DI-02, DI-04, TK-20
+
+Base `92c9bdb053a36e56fd870706ecaeea5261766ee3`. CircleCI **Build 313** compiled ALL of `VeritasKit` and `Veritas` with **zero compiler errors** and passed **231/232** hosted simulator tests (`100.899 s`). The sole failure was `DocsInsertionWorkflowTests.testCodeAndFormulaAtEndOfBlankDoc` (`DocsInsertionWorkflowTests.swift:832`: `XCTUnwrap failed: expected non-nil value of type "UITextView"` for `accessibilityLabel == "Source"`), because Phase `8O.3` (`G9`) routed `/code` and `/formula` through `DocsCodeEditorSheet` / `DocsEquationEditorSheet`, whose shared `DocsCodeInputRepresentable` lacked `accessibilityLabel = "Source"`. Fixed by setting `view.accessibilityLabel = "Source"` and also passing `adaptiveTextColor: true` (`UIColor.label`) in `DocsEquationEditorSheet` so TeX source is legible in Light Mode (preserving `.white` on the dark code editor).
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| CircleCI Build 313 (Debug Simulator) | Full suite (`232` hosted tests) | `xcodebuild test` (step 107) | Failed (231/232) | 0 compile errors; 1 failure: `testCodeAndFormulaAtEndOfBlankDoc` missing `accessibilityLabel = "Source"`. |
+| Windows Python 3.15 | AC-13, DI-02, DI-04, TK-20 | `python3 Regression/check.py`, `git diff --check HEAD` | Passed | 10 portable tests passed, 487 catalogue entries, clean diff. Awaiting CircleCI rerun. |
+
+Next step: Owner verifies CircleCI rerun on `codex/craft-tables` and runs the 3-step iPad walkthrough in [docs-8o8-and-8o9.md](docs-8o8-and-8o9.md). Do not start Phase 9.
+
 ### codex/craft-tables 8O.8 & 8O.9 Final reconciliation & regression review | PF-30, DA-01, KA-01, ST-01, BK-01, IT-07, DS-16
 
 Base `4cb8d47ebcf38916b243620432c744f036dd0ea6`. [Complete Phase 8O ledger (`G1`–`G26`), `G19` audit, gated decisions, honest limits, minimal iPad walkthrough and rollback](docs-8o8-and-8o9.md). Completed `8O.1` (`8b0abd4`), `8O.2` (`94abced`), `8O.3` (`b50260a`), `8O.4` (`b55ad50`), `8O.5` (`39ee6ba`), `8O.6` (`bb4e640`), and `8O.7` (`4cb8d47`). All portable checks passed across every commit. Apple compilation, Debug/Release tests, `5k`/`10k`/`50k` profiling, visual `G19` iPad comparison, and physical device acceptance remain unverified pending CircleCI and iPad. **Stopped after Phase 8O.9 as requested (do not start Phase 9).**
