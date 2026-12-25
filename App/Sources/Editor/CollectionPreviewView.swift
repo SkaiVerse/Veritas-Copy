@@ -5,6 +5,7 @@ struct CollectionPreviewProvider<Content: View>: View {
     typealias Key = CollectionPreview.Key
     let store: CollectionStore
     let references: [CollectionReference]
+    var docs = false
     @ViewBuilder let content: ([Key: CollectionPreview], @escaping (UUID) -> Void) -> Content
     @State private var cache = CollectionPreviewCache()
 
@@ -31,7 +32,7 @@ struct CollectionPreviewProvider<Content: View>: View {
                 guard !missing.isEmpty else { return }
                 do {
                     // Nonisolated async evaluation inherits this keyed task's cancellation.
-                    let results = try await CollectionPreview.load(missing, from: store)
+                    let results = try await CollectionPreview.load(missing, from: store, docs: docs)
                     try Task.checkCancellation()
                     cache.publish(results, generation: request.generation)
                 } catch is CancellationError {

@@ -257,6 +257,44 @@ extension CollectionField {
     }
 }
 
+/// Match the bounded preview's positions to stable identities from the same evaluation.
+/// The full Collection is fetched only when a command needs it.
+struct DocsCollectionTargets: Equatable, Sendable {
+    struct ViewChoice: Identifiable, Equatable, Sendable {
+        let id: UUID
+        let name: String
+        let layout: CollectionSavedView.Layout
+    }
+    let revision: UUID
+    let views: [ViewChoice]
+    let recordIDs: [UUID?]
+    let columns: [UUID?]
+    let fields: [UUID]
+
+    init(_ item: VeritasCollection, _ view: CollectionSavedView, _ result: CollectionViewResult) {
+        revision = item.revision
+        views = item.views.prefix(20).map {
+            ViewChoice(id: $0.id, name: String($0.name.prefix(80)), layout: $0.layout)
+        }
+        fields = result.fields.prefix(3).map(\.id)
+        if view.layout == .kanban {
+            recordIDs = result.groups.prefix(3).map { $0.rows.first?.id }
+            columns = result.groups.prefix(3).map { group in
+                if case .singleChoice(let id) = group.id { return id }
+                return nil
+            }
+        } else {
+            var ids = [UUID?]()
+            for group in result.groups {
+                for row in group.rows.prefix(4 - ids.count) { ids.append(row.id) }
+                if ids.count == 4 { break }
+            }
+            recordIDs = ids
+            columns = []
+        }
+    }
+}
+
 /// Compact snapshots are transient. Notes persist only the reference and anchor.
 /// Repeated placements of one view share a preview even if the sizes differ.
 enum CollectionPreview: Equatable, Sendable {
@@ -277,6 +315,7 @@ enum CollectionPreview: Equatable, Sendable {
         let headings: [String]
         let rows: [[String]]
         let columns: [String]
+        var docs: DocsCollectionTargets? = nil
     }
 
     case available(Sample)
@@ -292,7 +331,7 @@ enum CollectionPreview: Equatable, Sendable {
         }
     }
 
-    static func load(_ keys: Set<Key>, from store: CollectionStore, forExport: Bool = false) async throws -> [Key: Self] {
+    static func load(_ keys: Set<Key>, from store: CollectionStore, forExport: Bool = false, docs: Bool = false) async throws -> [Key: Self] {
         var previews = [Key: Self]()
         for (id, group) in Dictionary(grouping: keys, by: \.collectionID) {
             try Task.checkCancellation()
@@ -312,7 +351,7 @@ enum CollectionPreview: Equatable, Sendable {
                     previews[key] = .missingView
                     continue
                 }
-                do { previews[key] = .available(try sample(item, view: view, forExport: forExport)) }
+                do { previews[key] = .available(try sample(item, view: view, forExport: forExport, docs: docs)) }
                 catch is CancellationError { throw CancellationError() }
                 catch { previews[key] = .unreadable }
             }
@@ -320,7 +359,7 @@ enum CollectionPreview: Equatable, Sendable {
         return previews
     }
 
-    static func sample(_ item: VeritasCollection, view: CollectionSavedView, forExport: Bool = false) throws -> Sample {
+    static func sample(_ item: VeritasCollection, view: CollectionSavedView, forExport: Bool = false, docs: Bool = false) throws -> Sample {
         // The full editor displays summaries. Avoid statistical work for a small excerpt.
         var excerpt = view
         excerpt.configuration.summaries = []
@@ -348,8 +387,10 @@ enum CollectionPreview: Equatable, Sendable {
                 if rows.count == 4 { break }
             }
         }
-        return Sample(name: short(item.name), viewName: short(view.name), layout: view.layout, count: result.count,
+        var sample = Sample(name: short(item.name), viewName: short(view.name), layout: view.layout, count: result.count,
                       headings: fields.map { short($0.name) }, rows: rows, columns: columns)
+        if docs && !forExport { sample.docs = DocsCollectionTargets(item, view, result) }
+        return sample
     }
 }
 

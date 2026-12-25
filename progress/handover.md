@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables 8L.1 Docs Collections | DI-05, DT-08, CL-96, CL-97, CL-98
+
+Base `8ef033406fab970a8728c9178e307de3c1b736be`. [Implementation, recordings, recovery, device rows and rollback](docs-8l1.md). Create, link or independently copy from a Doc. Keep live record identities and placement recovery separate from note history. Preserve build 286 DT-04 and DT-16.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DI-02, DI-03, DI-05, DT-08, CL-96 through CL-98 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, changed links, Swift syntax and simulator inventory | Passed | 10 portable tests passed. Inventory found 468 cases and 191 hosted tests. All 22 changed local links resolved. Ten Swift files parsed without syntax errors. Staged whitespace passed. |
+| Apple and device | CL-01–09, CL-16–24, CL-39–43, CL-62–71, CL-94, CL-96 through CL-98, DI-05, DT-08, DT-04, DT-16 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full`, complete package and hosted suites, V21, V22, V28 and V52 walkthrough | Unverified | Full command stopped at missing Swift after portable checks. No XcodeGen, Xcode, simulator or physical iPad. Owner checks CircleCI. Compare motion, scroll, record edits and interrupted writes in both panes. |
+
+Revert the 8L.1 commit alone after backup. Keep the shared files, relink pending views manually and leave 8L.2 separate.
+
 ### codex/craft-tables build 286 Docs formula regression | DT-04, DT-16, DI-04
 
 Local base `fbedccd9d04c9093a554bb76dd1dce534f3ba5ac`. The supplied log has no explicit commit SHA. [Evidence and rollback](docs-8k2.md#build-286). Test and documentation only. Preserve the 284 input fix, DT-20 through DT-23 and the other pane sentinel.

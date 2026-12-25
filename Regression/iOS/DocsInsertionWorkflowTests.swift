@@ -949,6 +949,37 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testCreateCollectionInEveryLayoutAndUndoOnlyThePlacement() async throws {
+        for (command, layout) in [("/collection", CollectionSavedView.Layout.table),
+                                  ("/gallery", .gallery), ("/kanban", .kanban)] {
+            try await mounted(try seed(), secondary: layout == .kanban) { run, body in
+                let picker = try await open(command, run: run, body: body)
+                XCTAssertEqual(picker.request.option.layout ?? .table, layout)
+                let draft = try DocsCollectionPlacement.starter("Plans", layout: layout)
+                let ticket = DocsCollectionPlacement(note: picker.request.target.noteID, item: draft,
+                                                     view: try XCTUnwrap(draft.views.first))
+                let staged = try await ticket.stage(draft, in: run.store, check: picker.checkCollection)
+                let start = run.events.count
+                try await ticket.publish(in: run.store, revision: staged.revision, note: run.note.id) {
+                    try picker.commit(.collection($0))
+                }
+                let disk = try await verify(run, body, since: start, expected: prefix + suffix)
+                XCTAssertEqual(disk.collectionReferences, [ticket.reference(at: prefix.utf16.count)])
+                let undo = run.events.count
+                try key("z", in: body, modifiers: .command)
+                try await run.waitFor(["reload"], since: undo)
+                XCTAssertTrue(try run.reopen().collectionReferences.isEmpty)
+                let shared = try await run.store.collections.load(id: staged.id)
+                XCTAssertEqual(shared.revision, staged.revision)
+                let redo = run.events.count
+                try key("z", in: body, modifiers: [.command, .shift])
+                try await run.waitFor(["reload"], since: redo)
+                XCTAssertEqual(try run.reopen().collectionReferences, disk.collectionReferences)
+            }
+        }
+    }
+
+    @MainActor
     func testEmptyAndPopulatedCollectionPickers() async throws {
         for command in ["/collection", "/gallery"] {
             try await mounted(try seed(), secondary: command == "/gallery") { run, body in

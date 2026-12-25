@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**DI-05, DT-08, CL-96 through CL-98** · [8L.1](docs-8l1.md) addresses the saved-view-only path on an empty store. Two writes remain independent. Verify interrupted placement, relinking, both panes and the four video comparisons on Apple hardware. Bounded cards use the existing detail editors. Richer record pages and full inline configuration remain later work.
+
 **Build 286** · [DT-04 and DT-16](docs-8k2.md#build-286) now reach formula preview 44 and queue Return. The mounted test waited on an RTF checkpoint. Rerun with the document save and disk checks before closing. All four DocsCellPageTests passed in Debug. Release and iPad checks remain open.
 
 **Docs 8K.4** · DT-20–23 await package, hosted and [iPad checks](docs-8k4.md). Check transition reversal, first responder, large grids, scroll restoration, stale prompts and PDF clipping. Build 284 DT-04 and DT-16 remain open until rerun. Cross-note clipboard transfer carries literal titles.

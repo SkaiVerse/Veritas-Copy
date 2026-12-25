@@ -1,0 +1,130 @@
+import Foundation
+import DocumentModel
+
+/// Stable IDs are allocated before either file is written. The receipt contains
+/// no names, records, document text or file paths.
+struct DocsCollectionPlacement: Codable, Identifiable, Equatable {
+    let id: UUID
+    let noteID: UUID
+    let collectionID: UUID
+    let viewID: UUID
+    let layout: CollectionSavedView.Layout
+
+    init(note: UUID, item: VeritasCollection, view: CollectionSavedView) {
+        id = UUID()
+        noteID = note
+        collectionID = item.id
+        viewID = view.id
+        layout = view.layout
+    }
+
+    func reference(at offset: Int) -> CollectionReference {
+        .init(id: id, collectionID: collectionID, viewID: viewID, placement: .init(.text(offset), size: .large))
+    }
+
+    static func starter(_ name: String, layout: CollectionSavedView.Layout,
+                        title: String = "Title", items: String = "Items") throws -> VeritasCollection {
+        let names = [name, title, items].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard !names.contains(""), names[1].localizedCaseInsensitiveCompare(names[2]) != .orderedSame else {
+            throw SetupError.names
+        }
+        let titleField = CollectionField(name: names[1], kind: .text)
+        let choices = ["To do", "In progress", "Done"].map { CollectionChoice(name: $0) }
+        let status = CollectionField(name: names[2], kind: .singleChoice, choices: choices)
+        var view = CollectionSavedView(name: layout.rawValue.capitalized, layout: layout)
+        if layout == .kanban { view.configuration.grouping = CollectionSort(status.id) }
+        let fields = [titleField, status]
+        let records = try choices.map { option -> CollectionRecord in
+            if layout == .kanban { return try view.newCard(in: fields, column: option.id) }
+            return CollectionRecord()
+        }
+        let item = VeritasCollection(name: names[0], fields: fields, records: records, views: [view])
+        try item.validate()
+        return item
+    }
+
+    enum SetupError: LocalizedError {
+        case names, damaged, changed
+        var errorDescription: String? {
+            switch self {
+            case .names: return "Enter a Collection name and two distinct field names."
+            case .damaged: return "A pending link is unreadable. Check Library → Collections or restore a backup."
+            case .changed: return "The Collection or saved view changed. Reload it before placing it."
+            }
+        }
+    }
+
+    private static func directory(_ store: VeritasLibraryStore, note: UUID) -> URL {
+        store.rootDirectory.appendingPathComponent("DocsCollectionInsertions", isDirectory: true)
+            .appendingPathComponent(note.uuidString, isDirectory: true)
+    }
+
+    private func file(_ store: VeritasLibraryStore) -> URL {
+        Self.directory(store, note: noteID).appendingPathComponent(id.uuidString + ".json")
+    }
+
+    static func pending(in store: VeritasLibraryStore, note: UUID,
+                        onDamaged: (() -> Void)? = nil) throws -> [Self] {
+        let dir = directory(store, note: note)
+        let files: [URL]
+        do { files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile { return [] }
+        return try files.filter { $0.pathExtension == "json" }.compactMap { url -> Self? in
+            guard let data = try? Data(contentsOf: url),
+                  let receipt = try? JSONDecoder().decode(Self.self, from: data),
+                  receipt.noteID == note, receipt.file(store).lastPathComponent == url.lastPathComponent else {
+                guard let onDamaged else { throw SetupError.damaged }
+                onDamaged()
+                return nil
+            }
+            return receipt
+        }
+    }
+
+    /// Removing a receipt never removes a Collection, even if a note save failed.
+    func forget(in store: VeritasLibraryStore) throws {
+        do { try FileManager.default.removeItem(at: file(store)) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile { return }
+    }
+
+    @MainActor
+    func stage(_ draft: VeritasCollection, in store: VeritasLibraryStore,
+               check: () throws -> Void) async throws -> VeritasCollection {
+        try draft.validate()
+        try validate(draft)
+        try Task.checkCancellation()
+        try check()
+        try FileManager.default.createDirectory(at: Self.directory(store, note: noteID),
+                                                withIntermediateDirectories: true)
+        try JSONEncoder().encode(self).write(to: file(store), options: .atomic)
+        do { return try await store.collections.create(draft) }
+        catch {
+            // A cancelled or interrupted writer may already have published its payload.
+            // Only drop the receipt when the store confirms it is absent.
+            if (try? await store.collections.resolve(reference(at: 0))) == .missingCollection {
+                try? forget(in: store)
+            }
+            throw error
+        }
+    }
+
+    func validate(_ item: VeritasCollection) throws {
+        guard item.id == collectionID, item.deletedAt == nil,
+              item.views.contains(where: { $0.id == viewID && $0.layout == layout }) else {
+            throw SetupError.changed
+        }
+    }
+
+    @MainActor
+    func publish(in store: VeritasLibraryStore, revision: UUID, note: UUID,
+                 commit: (Self) throws -> Void) async throws {
+        guard note == noteID else { throw CollectionPlacementError.stale }
+        let current = try await store.collections.load(id: collectionID)
+        try Task.checkCancellation()
+        try validate(current)
+        guard current.revision == revision else { throw SetupError.changed }
+        // Synchronous note validation and durable write must finish before acknowledgement.
+        try commit(self)
+        try? forget(in: store)
+    }
+}

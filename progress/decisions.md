@@ -1,5 +1,7 @@
 # Veritas decisions
 
+**8L.1** · [Collection creation](docs-8l1.md) uses IDs and layout in a per-Doc recovery file before either payload is published. Retry checks current ownership and links the existing Collection. Never delete shared data on failure, dismissal or note Undo. Use Link view to share and Make a copy to remap identities. No schema change.
+
 **[Build 286](docs-8k2.md#build-286)** · Distinguish document changes that invoke onSaveDocument from text commits that emit saved. A queued callback identifies the document action. Prove persistence separately by flushing and reopening the note through a fresh store.
 
 **Docs 8K.4** · [Page cells](docs-8k4.md) count as text even when numeric. Confirm occupied Paste and Link, preserve displaced pages in Outline and support undo. Copy independently, move on first cut paste and expose Link separately. Flatten exports to title and excerpt.

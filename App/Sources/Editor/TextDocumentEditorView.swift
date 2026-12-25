@@ -298,6 +298,8 @@ public struct TextDocumentEditorView: View {
     @State private var editingQuickSwatchIndex: Int?
     @State private var swatchDraftColor: Color = .blue
     @State private var collectionRequest: CollectionPlacementRequest?
+    @State private var revealCollectionID: UUID?
+    @State private var collectionHistory: CollectionEditingSession?
     @State private var selectedTableID: UUID?
     @State private var formulaDraft: TableFormulaDraft?
     @State private var docsFormula: DocsFormulaSession?
@@ -1026,6 +1028,13 @@ public struct TextDocumentEditorView: View {
             if let request = insertRequest {
                 let picker = DocsInsertPicker(request: request, store: store, summaries: textSummaries,
                                               designated: document.isContentTemplate == true,
+                                              placed: Set(document.collectionReferences.map(\.id)),
+                                              checkCollection: {
+                                                  guard insertRequest?.id == request.id, showingInsertPicker else {
+                                                      throw TextBlockError.stale
+                                                  }
+                                                  try validateInsertion(request.insertion)
+                                              },
                                               commit: { try finishInsertion($0, request: request) },
                                               report: showToast, cancel: {
                                                   guard insertRequest?.id == request.id else { return }
@@ -1107,6 +1116,8 @@ public struct TextDocumentEditorView: View {
         .onChange(of: document.id) { _, _ in
             cellPages = DocsCellPages(document)
             cellOrigins.removeAll()
+            revealCollectionID = nil
+            collectionHistory = nil
             gridPositions = DocsGridPositions()
             closeDirect()
             editWarning = nil
@@ -1554,6 +1565,8 @@ public struct TextDocumentEditorView: View {
 
             if !document.collectionReferences.isEmpty {
                 LazyTypeErasedNode { collectionPreviews }
+                    .allowsHitTesting(directLayout == nil && docsFormula == nil && !docViewMode.isReadOnly)
+                    .accessibilityHidden(docsFormula != nil)
             }
 
             LazyTypeErasedNode { advancedPreviews }
@@ -1666,6 +1679,12 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: anchoredYById) { _, map in
+            if let id = revealCollectionID, map[id] != nil {
+                revealCollectionID = nil
+                withAnimation(reduceSelectionMotion ? nil : .easeOut(duration: 0.32)) {
+                    scrollProxy.scrollTo(id, anchor: .center)
+                }
+            }
             if directLayout != nil { closeDirect() }
             guard openedPage == nil, route.folded.isEmpty, document.textBlocks?.contains(where: { $0.kind == .page }) != true,
                   document.id == textDocSessionID,
@@ -1680,22 +1699,65 @@ public struct TextDocumentEditorView: View {
     private static let imageTextGap: Double = 8
     private static let tableTextGap: Double = 10
 
+    private func collectionWidth(_ size: CollectionPlacement.Size) -> CGFloat {
+        if !classicToolbars && size == .large { return effectiveColumnWidth }
+        return min(effectiveColumnWidth, CGFloat(size.width))
+    }
+
+    private func writeAfterCollection(_ link: CollectionReference) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              document.collectionReferences.contains(link) else { return }
+        textFlushBox.flush?()
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return }
+        let index = snapshot.index
+        let row = index.index(at: link.position(in: document).textIndex)
+        let next = row + 1
+        if index.blocks.indices.contains(next), index.blocks[next].kind == .paragraph,
+           index.blocks[next].depth == index.blocks[row].depth, index.blocks[next].content == nil,
+           (snapshot.rich.string as NSString).substring(with: index.range(next))
+               .trimmingCharacters(in: .newlines).isEmpty {
+            revealBlock(index.blocks[next].id)
+            return
+        }
+        do {
+            let plan = try TextBlockPlan(index, first: index.blocks[row].id, action: .emptySibling)
+            try applyBlockPlan(plan, from: snapshot, immediate: true)
+        } catch { showToast(error.localizedDescription) }
+    }
+
     private var collectionPreviews: some View {
-        CollectionPreviewProvider(store: store.collections, references: document.collectionReferences) { previews, retry in
+        CollectionPreviewProvider(store: store.collections, references: document.collectionReferences, docs: !classicToolbars) { previews, retry in
             ZStack(alignment: .topLeading) {
                 ForEach(document.collectionReferences) { link in
-                    if let y = anchoredYById[link.id] {
+                    if !hiddenObjects.contains(link.id), let y = anchoredYById[link.id] {
                         let size = link.position(in: document).size
-                        CollectionPreviewCard(link: link, preview: previews[.init(link)], palette: palette,
-                                              movable: false, readOnly: docViewMode.isReadOnly,
-                                              present: presentCollection, retry: { retry(link.collectionID) }, docs: true)
-                            .frame(width: min(effectiveColumnWidth, CGFloat(size.width)), height: CGFloat(size.height))
-                            .position(x: effectiveColumnWidth / 2, y: y + CGFloat(size.height) / 2)
+                        let width = collectionWidth(size)
+                        Group {
+                            if classicToolbars {
+                                CollectionPreviewCard(link: link, preview: previews[.init(link)], palette: palette,
+                                                      movable: false, readOnly: docViewMode.isReadOnly,
+                                                      present: presentCollection, retry: { retry(link.collectionID) }, docs: true)
+                            } else {
+                                DocsCollectionCard(link: link, preview: previews[.init(link)], palette: palette,
+                                                   store: store, history: $collectionHistory,
+                                                   readOnly: docViewMode.isReadOnly, present: presentCollection,
+                                                   retry: { retry(link.collectionID) }, change: commitCollection,
+                                                   noteID: document.id, writeBelow: { writeAfterCollection(link) })
+                            }
+                        }
+                        .frame(width: width, height: CGFloat(size.height))
+                        .id(link.id)
+                        .position(x: effectiveColumnWidth / 2, y: y + CGFloat(size.height) / 2)
+                        .transition(reduceSelectionMotion ? .identity : .offset(y: 18).combined(with: .opacity))
                     }
                 }
             }
         }
-        .id(document.id)
+        .id("\(document.id)-\(classicToolbars)")
+        // The first layout arrives after the note binding. Animate when the card actually enters.
+        .animation(selectionMotion, value: document.collectionReferences.compactMap { link in
+            anchoredYById[link.id] == nil || hiddenObjects.contains(link.id) ? nil : link.id
+        })
     }
 
     private var advancedPreviews: some View {
@@ -1998,7 +2060,7 @@ public struct TextDocumentEditorView: View {
         for link in document.collectionReferences {
             guard let y = anchoredYById[link.id] else { continue }
             let size = link.position(in: document).size
-            let width = min(effectiveColumnWidth, CGFloat(size.width))
+            let width = collectionWidth(size)
             let box = CGRect(x: (effectiveColumnWidth - width) / 2, y: y,
                              width: width - 44, height: CGFloat(size.height))
             if box.contains(point) { return link.id }
@@ -2395,7 +2457,11 @@ public struct TextDocumentEditorView: View {
     }
 
     private var collectionCommands: some View {
-        CollectionPlacementCommands(count: document.collectionReferences.count, present: presentCollection)
+        CollectionPlacementCommands(count: document.collectionReferences.count) { action in
+            if case .insert = action, let option = TextDocSlashOption.allOptions.first(where: { $0.kind == .collection }) {
+                runInsert(option)
+            } else { presentCollection(action) }
+        }
             .disabled(docViewMode.isReadOnly)
     }
 
@@ -5740,9 +5806,11 @@ public struct TextDocumentEditorView: View {
             if insertion.slash != nil { updated = try TextBlockRTF.saving(target.rich, into: updated) }
             switch result {
             case .designation: updated.isContentTemplate = updated.isContentTemplate == true ? nil : true
-            case .collection(let id, let view):
+            case .collection(let ticket):
                 var links = updated.collectionReferences
-                links.append(.init(collectionID: id, viewID: view, placement: .init(.text(caret))))
+                guard ticket.noteID == updated.id, !links.contains(where: { $0.id == ticket.id }),
+                      [.collection, .gallery, .kanban].contains(request.option.kind) else { throw CollectionPlacementError.stale }
+                links.append(ticket.reference(at: caret))
                 try updated.setCollectionReferences(links)
             case .table(let template):
                 let object = newTextTable(atY: insertion.y, rows: template.rows, columns: template.columns,
@@ -5844,6 +5912,7 @@ public struct TextDocumentEditorView: View {
             document = updated
             if insertion.slash != nil { reloadStructuredText(at: caret, prepared: prepared) }
             if let table { activateTable(table) }
+            if case .collection(let ticket) = result { revealCollectionID = ticket.id }
             onSaveDocument(updated)
             if [.image, .file, .scan, .excerpt].contains(request.option.kind) {
                 ocrIndexer.syncImagesImmediately(document: updated)

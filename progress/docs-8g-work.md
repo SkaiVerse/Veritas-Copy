@@ -184,6 +184,8 @@ Reference clips [V15](docs-8g-recordings.md#v15) [V17](docs-8g-recordings.md#v17
 
 ## L1 · Create or place a Collection from Docs
 
+[8L.1 implementation, recovery, verification and rollback](docs-8l1.md) · CL-96 through CL-98. Apple execution and device comparison remain open.
+
 Reference clips [V21](docs-8g-recordings.md#v21) [V22](docs-8g-recordings.md#v22) [V28](docs-8g-recordings.md#v28) [V52](docs-8g-recordings.md#v52)
 
 **After H2 and I1.** DI-05, DT-08, CL-01–09, CL-16–24, CL-39–43, CL-62–71 and CL-94. Trace DocsInsertPicker’s savedViews path, CollectionPlacementSheet, CollectionPreviewView, CollectionStore, CollectionEditing and CollectionPlacement. Compare [Craft on iOS](https://support.craft.do/en/organize-and-find/collections/ios-guide).

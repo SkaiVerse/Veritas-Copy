@@ -1,5 +1,7 @@
 # Veritas team activity
 
+**codex/craft-tables 8L.1** · [Docs Collection changes](docs-8l1.md) follow the build 286 test repair. Owner checks CircleCI. Keep Apple execution and physical review open. Preserve the opt-in preview path and local recovery files when continuing.
+
 **codex/craft-tables** · Build 286 follow-up on `fbedccd9d04c9093a554bb76dd1dce534f3ba5ac` changes only the Docs formula regression and documentation. The owner monitors CircleCI. No 8L.1 work.
 
 **codex/craft-tables** · Published and verified the build 284 repair at `f2017c98d043f1428e770d39da6fb1cfedecfc54` before [8K.4](docs-8k4.md). Owner monitors CircleCI. No work on 8L.1 or WIP branch.

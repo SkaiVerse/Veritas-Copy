@@ -1,5 +1,7 @@
 # Veritas project context
 
+**Docs 8L.1** · [Create or place Collections](docs-8l1.md) maps DocsInsertPicker, DocsCollectionStart, DocsCollectionPlacement, TextDocumentEditorView and DocsCollectionCard. Only modern Docs ask CollectionPreview for inline targets. Library, canvas and export callers retain ordinary samples.
+
 **Docs 8K.4** · [Ordinary cell pages](docs-8k4.md) use optional cell and block metadata, DocsCellPages, DocsCellPageEdit, DocsPageFlow, the Docs table controls and existing text history. The body owns each page and the cell caches its literal title.
 
 [Docs 8K.3](docs-8k3.md) routes modern table menus through DocsTableInspector and DocsTableFormat. DocsTableEdit returns a grid and selection for one pane history operation. DocsTableTypography uses optional Docs cell overrides in layout, editing and Docs PDF export.

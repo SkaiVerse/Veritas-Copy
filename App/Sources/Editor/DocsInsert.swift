@@ -54,9 +54,9 @@ public struct TextDocSlashOption: Identifiable {
         TextDocSlashOption(id: "equation", kind: .equation, title: "Equation", subtitle: "Write mathematical notation", badge: "function", section: "Structure & content", keywords: "equation formula latex math"),
         TextDocSlashOption(id: "pageBreak", kind: .pageBreak, title: "Page Break", subtitle: "Start a new printed page", badge: "rectangle.split.1x2", section: "Structure & content", keywords: "break pagebreak"),
         TextDocSlashOption(id: "whiteboard", kind: .whiteboard, title: "Whiteboard", subtitle: "Embed a new or existing drawing", badge: "scribble.variable", section: "Structure & content", keywords: "whiteboard board drawing sketch"),
-        TextDocSlashOption(id: "collection", kind: .collection, title: "Collection", subtitle: "Place a shared saved view", badge: "rectangle.stack.badge.plus", section: "Collections", keywords: "collection database"),
-        TextDocSlashOption(id: "gallery", kind: .gallery, title: "Gallery", subtitle: "Choose a saved Gallery view", badge: "square.grid.2x2", section: "Collections", keywords: "gallery cards"),
-        TextDocSlashOption(id: "kanban", kind: .kanban, title: "Kanban", subtitle: "Choose a saved Kanban view", badge: "rectangle.split.3x1", section: "Collections", keywords: "kanban board columns"),
+        TextDocSlashOption(id: "collection", kind: .collection, title: "Collection", subtitle: "Create a Table or link a saved view", badge: "rectangle.stack.badge.plus", section: "Collections", keywords: "collection database"),
+        TextDocSlashOption(id: "gallery", kind: .gallery, title: "Gallery", subtitle: "Create or link a Gallery", badge: "square.grid.2x2", section: "Collections", keywords: "gallery cards"),
+        TextDocSlashOption(id: "kanban", kind: .kanban, title: "Kanban", subtitle: "Create or link a Kanban board", badge: "rectangle.split.3x1", section: "Collections", keywords: "kanban board columns"),
         TextDocSlashOption(id: "manage", kind: .manage, title: "Manage Collections", subtitle: "Review placements in this note", badge: "rectangle.stack", section: "Collections", keywords: "manage placements"),
         TextDocSlashOption(id: "bold", kind: .bold, title: "Bold", subtitle: "Toggle bold text", badge: "bold", section: "Decoration", keywords: "bold strong"),
         TextDocSlashOption(id: "italic", kind: .italic, title: "Italic", subtitle: "Toggle italic text", badge: "italic", section: "Decoration", keywords: "italic emphasis"),
@@ -512,7 +512,23 @@ struct DocsInsertPanel: View {
         }
     }
 
-    private func row(_ option: TextDocSlashOption, selected: Bool) -> some View {
+    @ViewBuilder private func row(_ option: TextDocSlashOption, selected: Bool) -> some View {
+        if [.collection, .gallery, .kanban].contains(option.kind) {
+            let layout = option.layout ?? .table
+            Button { choose(option) } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: layout.symbol).frame(width: 24).foregroundStyle(.secondary)
+                    Text("Insert \(layout.rawValue.capitalized) Collection").font(.subheadline)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .background(Color.secondary.opacity(selected ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 10))
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+        } else { regularRow(option, selected: selected) }
+    }
+
+    private func regularRow(_ option: TextDocSlashOption, selected: Bool) -> some View {
         Button { choose(option) } label: {
             HStack(spacing: 12) {
                 Group {

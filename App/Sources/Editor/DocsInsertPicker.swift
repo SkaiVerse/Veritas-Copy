@@ -35,7 +35,7 @@ struct DocsInsertRequest: Identifiable {
 
 enum DocsInsertResult {
     case table(VeritasTableObject)
-    case collection(UUID, UUID)
+    case collection(DocsCollectionPlacement)
     case images([UIImage])
     case source(VeritasDocument)
     case task(TextTaskDraft, Bool)
@@ -50,6 +50,8 @@ struct DocsInsertPicker: View {
     let store: VeritasLibraryStore
     let summaries: [NoteCardSummary]
     let designated: Bool
+    var placed: Set<UUID> = []
+    var checkCollection: () throws -> Void = {}
     let commit: (DocsInsertResult) throws -> Void
     let report: (String) -> Void
     let cancel: () -> Void
@@ -91,9 +93,7 @@ struct DocsInsertPicker: View {
         case .whiteboard:
             TextBoardPicker(summaries: summaries, store: store, existing: nil) { try commit(.board($0, $1)) }
         case .collection, .gallery, .kanban:
-            CollectionChooser(store: store.collections, title: "Insert " + request.option.title) { item in
-                savedViews(item)
-            }
+            DocsCollectionStart(picker: self).id(request.id)
         case .page, .toggle, .card, .group:
             if request.inlineTitle { titleRow } else { groupForm }
         case .date:
@@ -226,35 +226,12 @@ struct DocsInsertPicker: View {
         item.views.filter { request.option.layout == nil || $0.layout == request.option.layout }
     }
 
-    func insertView(_ view: CollectionSavedView, from id: UUID) async throws {
+    @MainActor
+    func insertView(_ view: CollectionSavedView, from id: UUID, revision: UUID? = nil) async throws {
         let current = try await store.collections.load(id: id)
-        guard current.deletedAt == nil, compatibleViews(in: current).contains(view) else {
-            throw CollectionPlacementError.stale
-        }
-        try commit(.collection(id, view.id))
-    }
-
-    private func savedViews(_ item: VeritasCollection) -> some View {
-        let views = compatibleViews(in: item)
-        return List {
-            Section("Saved views") {
-                if views.isEmpty { Text("No matching saved views. Choose another Collection.") }
-                ForEach(views) { view in
-                    Button {
-                        guard !choosing else { return }
-                        choosing = true
-                        Task { @MainActor in
-                            defer { choosing = false }
-                            do {
-                                try await insertView(view, from: item.id)
-                            } catch { self.error = error.localizedDescription }
-                        }
-                    } label: { Label(view.name, systemImage: view.layout.symbol) }
-                    .disabled(choosing)
-                }
-            }
-            Text("This note shares the selected view. Record edits appear in every note that uses this Collection.")
-            if let error { Text(error).foregroundStyle(.red) }
-        }
+        try Task.checkCancellation()
+        guard current.deletedAt == nil, revision == nil || current.revision == revision,
+              compatibleViews(in: current).contains(view) else { throw CollectionPlacementError.stale }
+        try commit(.collection(DocsCollectionPlacement(note: request.target.noteID, item: current, view: view)))
     }
 }

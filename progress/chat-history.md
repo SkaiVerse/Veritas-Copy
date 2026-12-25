@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+**8L.1** · Continue the [Docs-only Collection plan](docs-8l1.md) using the recorded UI, interactions and animations. Run regression checks and publish with exact remote verification. Owner handles CircleCI.
+
 **8K.4** · Owner requested the build 284 repair and push before ordinary Docs cell pages. Confirmed SUM skips page titles, COUNTA counts them, and occupied Paste or Link asks before replacing with Outline recovery and undo. Export fallback delegated. [Decisions](docs-8k4.md).
 
 Owner requested a separate build 284 repair and push, followed by Docs 8K.4. Keep independent copies and explicit links.
