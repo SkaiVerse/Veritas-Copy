@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables build 293 PaperThemeColor | DS-13, DS-14
+
+Local base `355426a2c523e33712f7c94f387e284739aab73a`. No explicit SHA inside the supplied step log. [Diagnosis, fix and rollback](docs-8m1.md#build-293-repair). Replaced invalid `PaperThemeColor.obsidian` with `.dark` in all 3 reported `DocsStyleGallery.swift` lines and 2 additional `DocsPageStyleDock.swift` lines. Zero `.obsidian` references remain. No model or data change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied 293 step 107, Xcode 26.6 | DS-13, DS-14 | Debug simulator `xcodebuild test` (`EmitSwiftModule`) | Failed | Exit 65 before tests. 3 occurrences of `type 'PaperThemeColor' has no member 'obsidian'` at `DocsStyleGallery.swift:27,67,75`. One unrelated pre-existing `NSLayoutManagerDelegate` warning at `TextDocumentEditorView.swift:7591`. |
+| Windows Python 3.15 | DS-13, DS-14 | `python3 Regression/check.py`, zero-`.obsidian` scan, `git diff --check` | Passed | 10 portable tests passed (`0.335s`). 477 catalogue entries and 205 hosted methods verified. 0 `.obsidian` references remain across `App/`, `Packages/` and `Regression/`. 422 Markdown links checked, 0 broken. All 9 Swift files passed static checks. `git diff --check HEAD` clean. Static checks do not compile Swift. |
+| Apple package, simulator & device | DS-13, DS-14, DS-03–08, WD-01–03 | `python3 Regression/check.py --full`, CircleCI Debug/Release + iPad walkthrough | Unverified | Windows lacks Swift, XcodeGen, Xcode, simulator and iPad. Owner checks CircleCI rerun. |
+
+Revert only this repair commit to restore the `.obsidian` compile error. Keep `8M.2` separate.
+
 ### codex/craft-tables 8M.1 Docs page style, layout and Focus | DS-13, DS-14, DS-03, DS-04, DS-05, DS-06, DS-07, DS-08, WD-01, WD-02, WD-03, AC-10, AC-11
 
 Base `7646f35aefe0adb47861c372374ab872a39aece8`. [Implementation, V07/V08/V31/V35/V36/V51 video evidence, IPA default.css check, tests, limitations and rollback](docs-8m1.md). Modern Docs (`!classicToolbars`) now hosts a floating Craft V07 Page Style Bento Dock (`DocsPageStyleDock`) live-previewing directly onto the Doc with zero writes or undo steps until `Apply`. Extended `TextPageStyle` with optional default-`nil` fields (`Face.rounded`, text/document hex colors, backdrop kind/colors/asset/blur/effect, 8 native vector `SeparatorStyle`s, `presetID`), 16 original searchable presets (`DocsStyleGallerySheet`), Craft V35 minimal Focus chrome (`modernFocusBar` + transient `Focus Mode On` banner), and V51 overflow menu hierarchy. Tracked/remapped `backdropFilename` across store/archive/export. Classic toolbars keep `DocsPageInspector` and `focusBar`; Whiteboard and Pages Notes are untouched. Ghidra 12.2 + JDK 27 + REA 6.10.1 verified healthy locally. Stop before 8M.2.

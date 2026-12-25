@@ -706,7 +706,7 @@ struct DocsPageStyleDock: View {
     private var documentColorFace: some View {
         let presets: [(String, PaperThemeColor, String?)] = [
             ("Lilac", .white, "#EAEAFD"), ("White", .white, "#FFFFFF"),
-            ("Ink", .obsidian, "#1B1B1F"), ("Orchid", .white, "#F7E6FA"),
+            ("Ink", .dark, "#1B1B1F"), ("Orchid", .white, "#F7E6FA"),
             ("Sky", .white, "#DCEBFF"), ("Aqua", .white, "#C9F6F5"),
             ("Mint", .white, "#CCF7E5"), ("Sage", .white, "#D4F5DC"),
             ("Butter", .cream, "#FFF8C2"), ("Blush", .white, "#FDE0DC"),
@@ -743,7 +743,7 @@ struct DocsPageStyleDock: View {
                         guard let hex = DocsPageLayout.hexString(from: color) else { return }
                         draft.style.documentColorHex = hex
                         if let ui = DocsPageLayout.uiColor(hex: hex) {
-                            draft.paper = DocsPageLayout.isDarkColor(ui) ? .obsidian : .white
+                            draft.paper = DocsPageLayout.isDarkColor(ui) ? .dark : .white
                         }
                         draft.style.presetID = nil
                     }

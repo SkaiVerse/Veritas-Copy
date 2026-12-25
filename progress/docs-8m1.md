@@ -42,6 +42,16 @@ Rollback by reverting the 8M.1 commit after native backup. Older writers may ign
 
 Per owner confirmation during 8M.1 kickoff: proceed phase by phase through Phase 8 first, and once all Phase 8 milestones are implemented, perform a dedicated **full parity check across every Docs feature** (including work predating 8M.1 such as 8L.3 pinned `#` left gutter, animations, spacing, popovers) and fill any remaining gaps before final release acceptance (`8N.1`).
 
+## Build 293 repair
+
+Supplied CircleCI step 107 log (`Debug-iphonesimulator`, Xcode `26.6`, base `355426a2c523e33712f7c94f387e284739aab73a`) failed in `EmitSwiftModule` with exit 65 on one distinct error reported 3 times:
+
+- `App/Sources/Editor/DocsStyleGallery.swift:27, 67, 75`: `type 'PaperThemeColor' has no member 'obsidian'`.
+
+Valid dark cases in `PaperThemeColor` are `.dark`, `.charcoal`, and `.chalkboard`. Replaced all 5 `.obsidian` references — the 3 reported sites in `DocsStyleGallery.swift` (`midnight`, `forest`, `blueprint`) plus 2 additional uncompiled sites in `DocsPageStyleDock.swift` (`Ink` swatch and custom dark-paper picker fallback) — with `.dark`. Zero `.obsidian` references remain across `App/`, `Packages/`, and `Regression/`.
+
+Rollback by reverting this repair commit to reproduce the compile failure. No model, schema, or data changes.
+
 ## Known gaps and next steps
 
 1. **Apple & device verification open:** Windows lacks `swift`, `xcodegen`, `xcodebuild`, Apple simulator, and physical iPad. Run `python3 Regression/check.py --full`, `swift test --package-path Packages/VeritasKit` (Debug/Release), and physical iPad checks for `DS-03`–`DS-08`, `DS-13`, `DS-14`, `WD-01`–`WD-03`, `AC-10`–`AC-11`.
