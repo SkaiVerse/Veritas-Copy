@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables build 299 TextBlockIndex.offsets access | TK-19, WD-11
+
+Local base `711f30d5dfb4a5028c3068f9ccfe2985a4d21f77`. No explicit SHA inside the supplied step log. [Diagnosis, fix and rollback](docs-8m3.md#build-299-repair). Replaced internal `TextBlockIndex.offsets(existingPlain)` at `DocsTasksAndDaily.swift:241` with public `TextBlockIndex(existingPlain, saved: destination.textBlocks).blocks` (which also validates `TextBlockIndex.valid`). Zero other references exist in `App/` or `Regression/iOS/`. No schema or data change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied 299 step 107, Xcode 26.6 | TK-19, WD-11 | Debug simulator `xcodebuild test` (`SwiftCompile`) | Failed | Exit 65 before tests. One error: `'offsets' is inaccessible due to 'internal' protection level` at `DocsTasksAndDaily.swift:241:63`. |
+| Windows Python 3.15 | TK-19, WD-11 | `python3 Regression/check.py`, `verify_8m3.py`, `TextBlockIndex.offsets` scan, `git diff --check` | Passed | 10 portable tests passed. 481 catalogue entries and 214 hosted methods verified. 0 remaining `TextBlockIndex.offsets` calls across `App/Sources` and `Regression/iOS`. Static checks do not compile Swift. |
+| Apple package, simulator & device | TK-07–19, WD-04–11 | `python3 Regression/check.py --full`, CircleCI Debug/Release + iPad walkthrough | Unverified | Windows lacks Swift, XcodeGen, Xcode, simulator and iPad. Owner checks CircleCI rerun. |
+
+Revert only this repair commit to restore the access-level error. Keep `8M.4` separate.
+
 ### codex/craft-tables build 298 TextBlock task init | TK-19, WD-11
 
 Local base `0455bded8f168813475f1db3b7444be403990a23`. No explicit SHA inside the supplied step log. [Diagnosis, fix and rollback](docs-8m3.md#build-298-repair). `TextBlock.init` only accepts `(kind:depth:content:)` (`task` must be assigned after init). Fixed all 3 reported sites in `Regression/iOS/DocsTasksAndDailyTests.swift` (plus 3 cascading errors) and proactively fixed 2 identical sites in `App/Sources/Editor/DocsTasksAndDaily.swift`. Full single-line and multiline repo scan confirmed zero remaining invalid `TextBlock(...)` initializers. No schema or data change.

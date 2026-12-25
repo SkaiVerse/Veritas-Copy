@@ -237,12 +237,7 @@ enum DocsTaskMutation {
         }
         var updated = destination
         let existingPlain = destination.richBodyPlainText
-        let existingBlocks: [TextBlock]
-        if let saved = destination.textBlocks, TextBlockIndex.offsets(existingPlain).count == saved.count {
-            existingBlocks = saved
-        } else {
-            existingBlocks = TextBlockIndex(existingPlain).blocks
-        }
+        let existingBlocks = TextBlockIndex(existingPlain, saved: destination.textBlocks).blocks
         let rich = NSMutableAttributedString()
         if let rtf = destination.richBodyRTFData,
            let decoded = try? NSAttributedString(

@@ -58,3 +58,11 @@ CircleCI build 298 (`xcodebuild test` Debug simulator, Xcode 26.6) failed in `Sw
 - Proactively fixed 2 identical sites in [DocsTasksAndDaily.swift](../App/Sources/Editor/DocsTasksAndDaily.swift) (lines 144, 267).
 - Full repo scan confirmed zero remaining `TextBlock(` calls with invalid `task:`/`id:`/`focusRule:`/`card:`/`isCellPage:` arguments.
 - Rollback: revert only this repair commit to restore the `extra argument 'task'` compile errors.
+
+## Build 299 repair
+
+CircleCI build 299 (`xcodebuild test` Debug simulator, Xcode 26.6) confirmed the build 298 fix and failed on a single error: `TextBlockIndex.offsets` is `internal` to `DocumentModel` (`DocsTasksAndDaily.swift:241:63`).
+
+- Replaced the manual `offsets` check with `TextBlockIndex(existingPlain, saved: destination.textBlocks).blocks`, which uses the `public` initializer and also enforces `TextBlockIndex.valid(_:)`.
+- Repo scan across `App/Sources` and `Regression/iOS` confirmed zero remaining `TextBlockIndex.offsets` references.
+- Rollback: revert only this repair commit to restore the `internal` access error.
