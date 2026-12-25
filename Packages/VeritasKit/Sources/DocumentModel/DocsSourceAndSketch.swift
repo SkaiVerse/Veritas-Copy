@@ -1,0 +1,170 @@
+import Foundation
+
+/// Single-page Sketch background option inside modern Docs (`!classicToolbars`). Craft V41.
+/// Distinct from Veritas's unbounded native Whiteboard (`TextBoardViews`).
+public enum DocsSketchBackground: String, Codable, CaseIterable, Sendable {
+    case blank
+    case grid
+    case lined
+    case dark
+
+    public var label: String {
+        switch self {
+        case .blank: return "Blank"
+        case .grid: return "Grid"
+        case .lined: return "Lined"
+        case .dark: return "Dark"
+        }
+    }
+}
+
+/// Bounded single-page Sketch stored separately from unbounded Whiteboards (8M.6, V41).
+/// `drawingFilename` ends in `Filename` so `VeritasLibraryStore.collectAssetNames` automatically preserves it.
+public struct DocsSketchObject: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    public var title: String
+    public var drawingFilename: String
+    public var canvasWidth: Double
+    public var canvasHeight: Double
+    public var background: DocsSketchBackground
+    public var createdAt: Date
+    public var modifiedAt: Date
+    public var blockID: UUID?
+
+    public init(
+        id: UUID = UUID(),
+        title: String = "Sketch",
+        drawingFilename: String,
+        canvasWidth: Double = 768,
+        canvasHeight: Double = 512,
+        background: DocsSketchBackground = .blank,
+        createdAt: Date = Date(),
+        modifiedAt: Date = Date(),
+        blockID: UUID? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.drawingFilename = drawingFilename
+        self.canvasWidth = max(200, min(2048, canvasWidth))
+        self.canvasHeight = max(160, min(2048, canvasHeight))
+        self.background = background
+        self.createdAt = createdAt
+        self.modifiedAt = modifiedAt
+        self.blockID = blockID
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, drawingFilename, canvasWidth, canvasHeight, background, createdAt, modifiedAt, blockID
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Sketch"
+        drawingFilename = try c.decode(String.self, forKey: .drawingFilename)
+        canvasWidth = max(200, min(2048, try c.decodeIfPresent(Double.self, forKey: .canvasWidth) ?? 768))
+        canvasHeight = max(160, min(2048, try c.decodeIfPresent(Double.self, forKey: .canvasHeight) ?? 512))
+        background = try c.decodeIfPresent(DocsSketchBackground.self, forKey: .background) ?? .blank
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt) ?? Date()
+        blockID = try c.decodeIfPresent(UUID.self, forKey: .blockID)
+    }
+}
+
+/// Template gallery categories for modern Docs (`!classicToolbars`). Craft V52.
+public enum DocsTemplateCategory: String, CaseIterable, Sendable {
+    case planning = "Planning"
+    case study = "Study & Notes"
+    case finance = "Trackers"
+}
+
+/// Pure Foundation descriptor for searchable built-in Docs templates.
+public struct DocsTemplateCardDescriptor: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let title: String
+    public let category: DocsTemplateCategory
+    public let summary: String
+    public let previewLines: [String]
+    public let accentHex: String
+    public let includesTable: Bool
+
+    public init(
+        id: String,
+        title: String,
+        category: DocsTemplateCategory,
+        summary: String,
+        previewLines: [String],
+        accentHex: String,
+        includesTable: Bool = false
+    ) {
+        self.id = id
+        self.title = title
+        self.category = category
+        self.summary = summary
+        self.previewLines = previewLines
+        self.accentHex = accentHex
+        self.includesTable = includesTable
+    }
+
+    public static let builtIns: [DocsTemplateCardDescriptor] = [
+        DocsTemplateCardDescriptor(
+            id: "lab-report",
+            title: "Lab Report",
+            category: .study,
+            summary: "Structured science report with question, hypothesis, method and results.",
+            previewLines: ["Question", "Hypothesis", "Method", "Results", "Conclusion"],
+            accentHex: "#2E6BE6"
+        ),
+        DocsTemplateCardDescriptor(
+            id: "revision-schedule",
+            title: "Revision Schedule",
+            category: .study,
+            summary: "Checklist template for exam prep and active recall sessions.",
+            previewLines: ["○ Review notes", "○ Practice questions", "○ Check answers"],
+            accentHex: "#1F8A70"
+        ),
+        DocsTemplateCardDescriptor(
+            id: "expense-tracker",
+            title: "Expense Tracker",
+            category: .finance,
+            summary: "Ready-to-edit 5×2 table with a live SUM total formula.",
+            previewLines: ["Item | Amount", "Total =SUM(B2:B4)"],
+            accentHex: "#C77D20",
+            includesTable: true
+        ),
+        DocsTemplateCardDescriptor(
+            id: "meeting-notes",
+            title: "Meeting Notes",
+            category: .planning,
+            summary: "Capture agenda, decisions, and action items with checkboxes.",
+            previewLines: ["Agenda", "Discussion", "Decisions", "○ Follow up"],
+            accentHex: "#7A5AF8"
+        ),
+        DocsTemplateCardDescriptor(
+            id: "weekly-review",
+            title: "Weekly Review",
+            category: .planning,
+            summary: "Reflect on wins, open loops, and next week's priorities.",
+            previewLines: ["Wins", "Lessons Learned", "○ Top priority 1", "○ Top priority 2"],
+            accentHex: "#E05263"
+        ),
+        DocsTemplateCardDescriptor(
+            id: "reading-log",
+            title: "Reading Log",
+            category: .study,
+            summary: "Summarize chapters, key quotes, and open questions.",
+            previewLines: ["Summary", "Key Quotes", "Questions"],
+            accentHex: "#3C8DAD"
+        )
+    ]
+
+    public static func filter(_ items: [DocsTemplateCardDescriptor], query: String) -> [DocsTemplateCardDescriptor] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return items }
+        return items.filter {
+            $0.title.lowercased().contains(q) ||
+            $0.summary.lowercased().contains(q) ||
+            $0.category.rawValue.lowercased().contains(q)
+        }
+    }
+}

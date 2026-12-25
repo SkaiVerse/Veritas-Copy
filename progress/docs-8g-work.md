@@ -301,6 +301,8 @@ Reference clips [V28](docs-8g-recordings.md#v28) [V29](docs-8g-recordings.md#v29
 
 ## M6 · Source blocks, native drawing and templates
 
+[8M.6 implementation, V40/V41/V46/V47/V52 evidence, Mermaid gate, tests and rollback](docs-8m6.md) · AC-13, TK-20. M6d Mermaid remains gated pending populated example. Apple execution and device comparison remain open.
+
 Reference clips [V40](docs-8g-recordings.md#v40) [V41](docs-8g-recordings.md#v41) [V46](docs-8g-recordings.md#v46) [V47](docs-8g-recordings.md#v47) [V52](docs-8g-recordings.md#v52)
 
 **After H2 and I1.** Take each row separately. Depend on J2 for child navigation, M4 for asset handling and L1 for Collection templates. Use TextBlockContent, AdvancedTextContent, TextContentRenderer, TextBoardViews, TextContentTemplates and TextBlockTemplate.

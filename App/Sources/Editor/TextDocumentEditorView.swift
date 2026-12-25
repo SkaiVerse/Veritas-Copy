@@ -319,6 +319,8 @@ public struct TextDocumentEditorView: View {
     @State private var quickLookTarget: DocsFileAttachment?
     @State private var reloadingLinkCardIDs = Set<UUID>()
     @State private var showDocsExportSheet = false
+    @State private var showNewSketchSheet = false
+    @State private var editingSketch: DocsSketchObject?
     @State private var fontSearchQuery = ""
     @State private var customQuickColors: [ColorRGBA]? = Self.loadPersistedQuickColors()
     @State private var editingQuickSwatchIndex: Int?
@@ -1049,8 +1051,18 @@ public struct TextDocumentEditorView: View {
                     try embedBoard(board, title: title, request: request)
                 }
                 .tint(palette.accentBlue)
-            } else {
+            } else if classicToolbars {
                 AdvancedTextSheet(request: request, readOnly: docViewMode.isReadOnly) { content in
+                    try commitAdvancedContent(content, request: request)
+                }
+                .tint(palette.accentBlue)
+            } else if case .code = request.content {
+                DocsCodeEditorSheet(request: request, readOnly: docViewMode.isReadOnly) { content in
+                    try commitAdvancedContent(content, request: request)
+                }
+                .tint(palette.accentBlue)
+            } else {
+                DocsEquationEditorSheet(request: request, readOnly: docViewMode.isReadOnly) { content in
                     try commitAdvancedContent(content, request: request)
                 }
                 .tint(palette.accentBlue)
@@ -1129,17 +1141,31 @@ public struct TextDocumentEditorView: View {
             .tint(palette.accentBlue)
         }
         .sheet(item: $templateTarget) { target in
-            TextTemplateSheet(store: store, summaries: textSummaries, currentID: target.noteID,
-                              designated: document.isContentTemplate == true, toggle: {
-                try checkSnapshot(target)
-                guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
-                pushDocUndo()
-                document.isContentTemplate = document.isContentTemplate == true ? nil : true
-                document.modifiedAt = Date()
-                onSaveDocument(document)
-                templateTarget = nil
-            }, insert: { source in try insertTemplate(source, at: target) })
-            .tint(palette.accentBlue)
+            if classicToolbars {
+                TextTemplateSheet(store: store, summaries: textSummaries, currentID: target.noteID,
+                                  designated: document.isContentTemplate == true, toggle: {
+                    try checkSnapshot(target)
+                    guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
+                    pushDocUndo()
+                    document.isContentTemplate = document.isContentTemplate == true ? nil : true
+                    document.modifiedAt = Date()
+                    onSaveDocument(document)
+                    templateTarget = nil
+                }, insert: { source in try insertTemplate(source, at: target) })
+                .tint(palette.accentBlue)
+            } else {
+                DocsTemplateGallerySheet(store: store, summaries: textSummaries, currentID: target.noteID,
+                                         designated: document.isContentTemplate == true, toggle: {
+                    try checkSnapshot(target)
+                    guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
+                    pushDocUndo()
+                    document.isContentTemplate = document.isContentTemplate == true ? nil : true
+                    document.modifiedAt = Date()
+                    onSaveDocument(document)
+                    templateTarget = nil
+                }, insert: { source in try insertTemplate(source, at: target) })
+                .tint(palette.accentBlue)
+            }
         }
         .sheet(item: $blockBrowser) { snapshot in
             TextBlockBrowser(snapshot: snapshot, readOnly: docViewMode.isReadOnly,
@@ -1241,6 +1267,18 @@ public struct TextDocumentEditorView: View {
                     assetDirectory: assetDirectory,
                     onExportVeritas: onExportVeritas
                 )
+            }
+            .sheet(isPresented: $showNewSketchSheet) {
+                DocsSketchSheet { title, background, data in
+                    saveSketch(existingID: nil, title: title, background: background, data: data)
+                }
+            }
+            .sheet(item: $editingSketch) { sketch in
+                let url = PDFAndExportManager.resolveAssetURL(filename: sketch.drawingFilename, assetDirectory: assetDirectory)
+                let existing = try? Data(contentsOf: url)
+                DocsSketchSheet(title: sketch.title, background: sketch.background, existingData: existing) { title, background, data in
+                    saveSketch(existingID: sketch.id, title: title, background: background, data: data)
+                }
             }
             .fileImporter(isPresented: $showAttachFileImporter, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
                 handleAttachFileResult(result)
@@ -3337,6 +3375,7 @@ public struct TextDocumentEditorView: View {
             if !docViewMode.isReadOnly {
                 Button("Page Style", systemImage: "paintbrush", action: openPageStyle)
                 Button("Attach File", systemImage: "paperclip") { showAttachFileImporter = true }
+                Button("New Sketch", systemImage: "scribble.variable") { showNewSketchSheet = true }
                 Menu("Text Size", systemImage: "textformat.size") {
                     Button("Zoom Out", systemImage: "minus.magnifyingglass") { adjustZoom(by: -TextDocZoom.step) }
                         .disabled(resolvedZoom <= TextDocZoom.minZoom + 0.001)
@@ -6804,8 +6843,19 @@ public struct TextDocumentEditorView: View {
     private var docsMediaSection: some View {
         let files = document.docsFiles ?? []
         let links = document.docsLinkCards ?? []
-        if !files.isEmpty || !links.isEmpty {
+        let sketches = document.docsSketches ?? []
+        if !files.isEmpty || !links.isEmpty || !sketches.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
+                ForEach(sketches) { sketch in
+                    DocsSketchCardView(
+                        sketch: sketch,
+                        assetDirectory: assetDirectory,
+                        palette: palette,
+                        readOnly: docViewMode.isReadOnly,
+                        edit: { editingSketch = sketch },
+                        remove: { removeSketch(id: sketch.id) }
+                    )
+                }
                 ForEach(files) { file in
                     let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
                     let exists = FileManager.default.fileExists(atPath: url.path)
@@ -7002,6 +7052,39 @@ public struct TextDocumentEditorView: View {
         UIPasteboard.general.string = card.urlString
         removeLinkCard(id: id)
         showToast("URL copied & card removed")
+    }
+
+    private func saveSketch(existingID: UUID?, title: String, background: DocsSketchBackground, data: Data) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        do {
+            let filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
+            pushDocUndo()
+            var list = document.docsSketches ?? []
+            if let existingID, let idx = list.firstIndex(where: { $0.id == existingID }) {
+                list[idx].title = title
+                list[idx].background = background
+                list[idx].drawingFilename = filename
+                list[idx].modifiedAt = Date()
+            } else {
+                list.append(DocsSketchObject(title: title, drawingFilename: filename, background: background))
+            }
+            document.docsSketches = list
+            document.modifiedAt = Date()
+            onSaveDocument(document)
+            showToast(existingID == nil ? "Sketch added" : "Sketch updated")
+        } catch {
+            showToast("Could not save sketch: \(error.localizedDescription)")
+        }
+    }
+
+    private func removeSketch(id: UUID) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        guard var list = document.docsSketches, let idx = list.firstIndex(where: { $0.id == id }) else { return }
+        pushDocUndo()
+        list.remove(at: idx)
+        document.docsSketches = list.isEmpty ? nil : list
+        document.modifiedAt = Date()
+        onSaveDocument(document)
     }
 
     private func removeLinkCard(id: UUID) {

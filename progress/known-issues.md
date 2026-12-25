@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**AC-13, TK-20, AC-01–07, TK-01–06** · [8M.6 Source blocks, native drawing and templates](docs-8m6.md) await Apple compilation, Debug/Release package & hosted tests (`DocsSourceAndSketchTests`, `DocsSourceAndSketchHostedTests`), `table_tests.py`, and physical iPad verification against V40, V41, V46, V47, V52. M6d Mermaid stays gated pending a populated example.
+
 **IT-07, IT-03–06, DS-07, AC-05, AC-11** · [8M.5 Selection and page export](docs-8m5.md) await Apple compilation, Debug/Release package & hosted tests (`DocsExportTests`, `DocsExportHostedTests`), `table_tests.py`, and physical iPad verification against V28, V29, V43 (independent PDF/HTML/Markdown reader inspection, `Print` sheet, dark mode, wide table wrapping, and Cancel safety).
 
 **DS-15, DI-12 · [Build 301](docs-8m4.md#build-301-repair)** passed all `262/262` `VeritasKit` package tests (`0.820s`) and failed only in `Regression/table_tests.py` because `DocsMediaAndLinks.swift` was missing from the symlink list. Added `DocsMediaAndLinks.swift` and `DocsMediaAndLinksTests.swift`; awaiting CircleCI rerun.

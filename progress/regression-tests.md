@@ -461,6 +461,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | TK-17 | Test a large queue, interrupted scan, disabled notifications and missing files. | Bound pending alerts, report limitations and keep all task dates visible offline. |
 | TK-18 | Verify LiveContainer with local notification support available and unavailable. | Keep scheduling, due dates and completion usable regardless of host authorization. No entitlement dependency. |
 | TK-19 | In modern Docs add a task via Quick Composer, rename it in Details, toggle completion from the Tasks sidebar or Daily card, and set distinct Schedule, Deadline and Remind Me dates while alerts are off. | Native `"○ "`/`"☑ "` markers sync immediately with one undo step and unchanged block ID. Blank task lines stay excluded. Offline reminders persist even when device alerts are off or denied. Classic `TextTaskSheet` stays unchanged. |
+| TK-20 | In modern Docs search the Template Gallery by title/category, preview a built-in (including table formula) and a user template, and insert twice at the cursor (V52). | Each insertion yields independent block IDs while preserving intentional shared Collection references. Classic `TextTemplateSheet` stays unchanged. |
 
 ## AC Advanced Text Note content
 
@@ -478,6 +479,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | AC-10 | Insert page breaks around text and nested pages. Rotate, zoom and change layouts. | Pages reserves the next sheet. Continuous and Reading show a marker. Removing a break preserves surrounding text. |
 | AC-11 | Export multiple breaks, formatted code, equations and anchored tables to PDF, Markdown and RTF. | PDF starts a new sheet at each boundary. Text formats preserve explicit break markers and source. |
 | AC-12 | Mix block insertions with typing and history, save and restore, compare prior notes. | No new break for plain marker-like text. IDs, undo order and relative anchor positions survive. |
+| AC-13 | In modern Docs create, edit, erase, undo, save, reopen and remove a bounded single-page Sketch (`Blank`/`Grid`/`Lined`/`Dark`), and verify native Whiteboard stays separate and unchanged (V40, V41). | Drawing saves deduplicated `.pkdrawing` data via `importDeduplicatedAssetDataOrThrow`, stays strictly one page with clamped dimensions, and preserves backup/restore compatibility. |
 
 ## WD Writing and Daily Notes
 

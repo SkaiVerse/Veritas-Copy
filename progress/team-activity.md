@@ -1,5 +1,7 @@
 # Veritas team activity
 
+**codex/craft-tables · [8M.6 Source blocks, native drawing and templates](docs-8m6.md)** Implemented over verified 8M.5 `5f61c58` (`AC-13`, `TK-20`). M6d Mermaid gated. Owner checks CircleCI. Stop before `8M.7`.
+
 **codex/craft-tables · [8M.5 Selection and page export](docs-8m5.md)** Implemented over verified build 301 `d5df382` (`IT-07`). Owner checks CircleCI. Stop before `8M.6`.
 
 **codex/craft-tables · [8M.4 Media, files, rich links and markup](docs-8m4.md)** Implemented over verified build 299 `0cb5c90` (`DS-15`, `DI-12`). Owner checks CircleCI. Stop before `8M.5`.

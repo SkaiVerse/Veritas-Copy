@@ -2494,6 +2494,8 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
     /// Optional modern Docs (`!classicToolbars`) file attachments and rich link cards (8M.4).
     public var docsFiles: [DocsFileAttachment]? = nil
     public var docsLinkCards: [DocsRichLinkCard]? = nil
+    /// Optional modern Docs (`!classicToolbars`) bounded single-page sketches (8M.6, V41).
+    public var docsSketches: [DocsSketchObject]? = nil
 
     // Omit the key entirely for notes without placements, including pre-Collections notes.
     private var storedCollectionReferences: [CollectionReference]?
@@ -2645,7 +2647,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         case textPageStyle
         case tables, mindMaps, pins, richBodyRTFData, richBodyPlainText, textBlocks, isContentTemplate, dailyDate
         case storedCollectionReferences = "collectionReferences"
-        case docsFiles, docsLinkCards
+        case docsFiles, docsLinkCards, docsSketches
         case coverSpec, inkZOrder, lastViewportX, lastViewportY, lastViewportZoom
         case pageLayoutVersion
     }
@@ -2696,6 +2698,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         pageLayoutVersion = try c.decodeIfPresent(Int.self, forKey: .pageLayoutVersion)
         docsFiles = try c.decodeIfPresent([DocsFileAttachment].self, forKey: .docsFiles)
         docsLinkCards = try c.decodeIfPresent([DocsRichLinkCard].self, forKey: .docsLinkCards)
+        docsSketches = try c.decodeIfPresent([DocsSketchObject].self, forKey: .docsSketches)
         if let references = try c.decodeIfPresent([CollectionReference].self, forKey: .storedCollectionReferences) {
             try setCollectionReferences(references)
         }
