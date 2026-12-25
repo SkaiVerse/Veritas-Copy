@@ -140,7 +140,7 @@ public struct CollectionStore: Sendable {
         try await save(draft, checkingLinksOf: nil)
     }
 
-    func save(_ draft: VeritasCollection, checkingLinksOf rowID: UUID?) async throws -> VeritasCollection {
+    func save(_ draft: VeritasCollection, checkingLinksOf rowID: UUID?, allowNewSelf: Bool = false) async throws -> VeritasCollection {
         try await perform {
             let current = try checked(draft.id, revision: draft.revision)
             guard current.deletedAt == nil, draft.deletedAt == nil else {
@@ -160,6 +160,9 @@ public struct CollectionStore: Sendable {
                     if case .relation(let existing) = old?.values[field] { fresh.subtract(existing) }
                     additions.formUnion(fresh)
                 }
+                // An inserted row may refer to itself. Its identity is part of this
+                // same atomic replacement, so it cannot exist in the pre-write file.
+                if allowNewSelf, old == nil { additions.remove(CollectionRelation(collectionID: draft.id, recordID: rowID)) }
                 for (id, links) in Dictionary(grouping: additions, by: \.collectionID) {
                     guard let target = try? read(id), target.deletedAt == nil,
                           Set(target.records.map(\.id)).isSuperset(of: links.map(\.recordID)) else {

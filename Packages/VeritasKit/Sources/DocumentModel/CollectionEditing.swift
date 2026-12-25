@@ -6,6 +6,8 @@ public enum CollectionEdit: Sendable {
     case changeField(CollectionField)
     case deleteField(UUID)
     case addRecord(CollectionRecord)
+    /// A Docs page can edit its properties while the row is still a draft.
+    case docsPage(CollectionRecord, isNew: Bool, fields: [CollectionField])
     case changeRecord(CollectionRecord)
     case deleteRecord(UUID)
     case moveCard(CollectionCardSource, to: UUID?, confirmClear: Bool)
@@ -105,10 +107,14 @@ public struct CollectionEditingSession: Sendable {
         }
         let editedID: UUID?
         switch edit {
-        case .addRecord(let row), .changeRecord(let row): editedID = row.id
+        case .addRecord(let row), .changeRecord(let row), .docsPage(let row, _, _): editedID = row.id
         default: editedID = nil
         }
-        next.item = try await store.save(next.item, checkingLinksOf: verifyNewRelations ? editedID : nil)
+        if case .docsPage(_, let isNew, _) = edit {
+            next.item = try await store.save(next.item, checkingLinksOf: editedID, allowNewSelf: isNew)
+        } else {
+            next.item = try await store.save(next.item, checkingLinksOf: verifyNewRelations ? editedID : nil)
+        }
         return next
     }
 
@@ -164,6 +170,22 @@ public struct CollectionEditingSession: Sendable {
             for row in item.records.indices { item.records[row].values.removeValue(forKey: id) }
         case let .moveCard(source, destination, confirmClear):
             try item.moveCard(source, to: destination, confirmClear: confirmClear)
+        case let .docsPage(record, isNew, fields):
+            var ids = Set<UUID>()
+            for field in fields where !ids.insert(field.id).inserted {
+                throw CollectionValidationError.duplicateID(field.id)
+            }
+            var original = [UUID: CollectionField]()
+            for field in item.fields {
+                guard original.updateValue(field, forKey: field.id) == nil else {
+                    throw CollectionValidationError.duplicateID(field.id)
+                }
+            }
+            for field in item.fields where !ids.contains(field.id) { try apply(.deleteField(field.id)) }
+            for field in fields where original[field.id] != field {
+                try apply(original[field.id] == nil ? .addField(field) : .changeField(field))
+            }
+            try apply(isNew ? .addRecord(record) : .changeRecord(record))
         case .addRecord(let record):
             item.records.append(record)
         case .changeRecord(let record):

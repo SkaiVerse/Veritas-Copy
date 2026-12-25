@@ -1,0 +1,125 @@
+import XCTest
+@testable import DocumentModel
+
+final class CollectionDocsRecordTests: XCTestCase {
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private var store: CollectionStore { CollectionStore(libraryRoot: root) }
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: root)
+        super.tearDown()
+    }
+
+    func testCompoundEditAndInterruptedWriteKeepOneHistoryStep() async throws {
+        let title = CollectionField(name: "Title", kind: .text)
+        let row = CollectionRecord()
+        let item = try await store.create(VeritasCollection(name: "Drafts", fields: [title], records: [row]))
+        XCTAssertEqual(item.schemaVersion, 1)
+        let session = CollectionEditingSession(item)
+        var phone = CollectionField(name: "Contact", kind: .text)
+        phone.docsFormat = .phone
+        phone.docsIcon = "phone"
+        var email = CollectionField(name: "Contacts", kind: .text)
+        email.docsFormat = .email
+        var option = CollectionChoice(name: "Blue")
+        option.docsColor = 4
+        let choices = CollectionField(name: "Tags", kind: .multipleChoice, choices: [option, .init(name: "Green")])
+        var edited = row
+        edited.values[phone.id] = .text("0012 345")
+        edited.values[email.id] = .text("name@example.org")
+        edited.values[choices.id] = .multipleChoice(choices.choices.map(\.id))
+        edited.pageText = "Standalone\nbody"
+        let command = CollectionEdit.docsPage(edited, isNew: false, fields: [title, phone, email, choices])
+        let interrupted = CollectionStore(libraryRoot: root, writeAtomically: { _, _ in throw CocoaError(.fileWriteUnknown) })
+        do {
+            _ = try await session.committing(command, to: interrupted)
+            XCTFail("Interrupted write succeeded")
+        } catch let error as CocoaError { XCTAssertEqual(error.code, .fileWriteUnknown) }
+        let untouched = try await store.load(id: item.id)
+        XCTAssertEqual(untouched, item)
+        let saved = try await session.committing(command, to: store)
+        XCTAssertEqual(saved.item.schemaVersion, 5)
+        XCTAssertEqual(saved.item.records, [edited])
+        let index = CollectionSearchIndex(store: store)
+        for term in ["0012 345", "Standalone", "name@example.org"] {
+            let hits = try await index.search(term)
+            XCTAssertEqual(hits.hits.compactMap(\.recordID), [row.id])
+        }
+        let restored = try await saved.committing(.undo, to: store)
+        XCTAssertEqual(restored.item.fields, [title])
+        XCTAssertEqual(restored.item.records, [row])
+        XCTAssertFalse(restored.canUndo)
+        let replay = try await restored.committing(.redo, to: store)
+        XCTAssertEqual(replay.item.fields, saved.item.fields)
+        XCTAssertEqual(replay.item.records, [edited])
+        let copy = try replay.item.duplicate(named: "Copy")
+        XCTAssertEqual(copy.fields[1].docsFormat, .phone)
+        XCTAssertEqual(copy.fields[1].docsIcon, "phone")
+        XCTAssertEqual(copy.fields[3].choices.first?.docsColor, 4)
+        XCTAssertNotEqual(copy.fields[3].choices.first?.id, option.id)
+        do {
+            _ = try await session.committing(command, to: store)
+            XCTFail("Stale edit replaced newer data")
+        } catch CollectionStoreError.staleRevision {}
+    }
+
+    func testDirectedCycleMissingTargetAndNewSelfReference() async throws {
+        let field = CollectionField(name: "Links", kind: .relation)
+        var item = VeritasCollection(name: "Links", fields: [field])
+        var a = CollectionRecord(), b = CollectionRecord()
+        let missing = CollectionRelation(collectionID: UUID(), recordID: UUID())
+        let first = CollectionRelation(collectionID: item.id, recordID: a.id)
+        let second = CollectionRelation(collectionID: item.id, recordID: b.id)
+        a.values[field.id] = .relation([first, second, missing])
+        b.values[field.id] = .relation([first])
+        item.records = [a, b]
+        let stored = try await store.create(item)
+        a.pageText = "Preserve unresolved links"
+        let session = try await CollectionEditingSession(stored).committing(
+            .docsPage(a, isNew: false, fields: [field]), to: store)
+        XCTAssertEqual(session.item.records, [a, b])
+        var fresh = CollectionRecord()
+        fresh.values[field.id] = .relation([.init(collectionID: item.id, recordID: fresh.id), second])
+        let inserted = try await session.committing(.docsPage(fresh, isNew: true, fields: [field]), to: store)
+        XCTAssertEqual(inserted.item.records.last, fresh)
+        fresh.values[field.id] = .relation([missing])
+        do {
+            _ = try await inserted.committing(.docsPage(fresh, isNew: false, fields: [field]), to: store)
+            XCTFail("New unresolved link accepted")
+        } catch CollectionLinkError.unavailable {}
+    }
+
+    func testRemoveGroupingFieldAndUndoRestoresBoard() async throws {
+        let field = CollectionField(name: "Status", kind: .singleChoice, choices: [.init(name: "Ready")])
+        var board = CollectionSavedView(name: "Board", layout: .kanban)
+        board.configuration.grouping = CollectionSort(field.id)
+        let row = CollectionRecord(values: [field.id: .singleChoice(field.choices[0].id)])
+        let item = try await store.create(VeritasCollection(name: "Test", fields: [field], records: [row],
+                                                             views: [.init(), board]))
+        var updated = row
+        updated.values[field.id] = nil
+        let result = try await CollectionEditingSession(item).committing(.docsPage(updated, isNew: false, fields: []), to: store)
+        XCTAssertEqual(result.item.views[1].layout, .table)
+        XCTAssertFalse(result.item.views[1].configuration.references(field.id))
+        let restored = try await result.committing(.undo, to: store)
+        XCTAssertEqual(restored.item.views, item.views)
+        XCTAssertEqual(restored.item.records, item.records)
+    }
+
+    func testLegacyAndInvalidPresentation() throws {
+        var field = CollectionField(name: "Phone", kind: .number)
+        field.docsFormat = .phone
+        var item = VeritasCollection(name: "Contacts", fields: [field])
+        XCTAssertThrowsError(try item.validate())
+        item.fields[0].kind = .text
+        let bytes = try JSONEncoder().encode(item)
+        XCTAssertEqual(try JSONDecoder().decode(VeritasCollection.self, from: bytes), item)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        object["schemaVersion"] = 4
+        XCTAssertThrowsError(try JSONDecoder().decode(VeritasCollection.self, from: JSONSerialization.data(withJSONObject: object)))
+        item.fields[0].docsFormat = nil
+        XCTAssertEqual(item.schemaVersion, 1)
+        item.records = [CollectionRecord()]
+        item.records[0].docsCoverJPEG = Data(repeating: 1, count: CollectionRecord.coverLimit + 1)
+        XCTAssertThrowsError(try item.validate())
+    }
+}

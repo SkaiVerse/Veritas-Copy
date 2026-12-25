@@ -1,0 +1,237 @@
+import SwiftUI
+import DocumentModel
+
+extension CollectionField {
+    var docsSymbol: String {
+        if let docsIcon { return docsIcon }
+        switch docsFormat {
+        case .email: return "envelope"
+        case .phone: return "phone"
+        case .block: return "link"
+        case nil: return kind.symbol
+        }
+    }
+
+    var docsLabel: String {
+        switch docsFormat {
+        case .email: return "Email"
+        case .phone: return "Phone"
+        case .block: return "Link to Block"
+        case nil:
+            switch kind {
+            case .singleChoice: return "Single Select"
+            case .multipleChoice: return "Multi Select"
+            default: return kind.label
+            }
+        }
+    }
+}
+
+enum DocsChip {
+    static let colors: [Color] = [.red, .orange, .yellow, .green, .blue, .indigo, .purple, .gray, .teal]
+    static let names = ["Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Purple", "Gray", "Teal"]
+
+    static func label(_ choice: CollectionChoice, fallback: Int) -> some View {
+        let tint = colors[max(0, choice.docsColor ?? fallback) % colors.count]
+        return Text(choice.name).font(.subheadline).padding(.horizontal, 6).padding(.vertical, 3)
+            .background(tint.opacity(0.25), in: RoundedRectangle(cornerRadius: 5))
+    }
+}
+
+struct DocsFieldEditor: View {
+    let item: VeritasCollection
+    let isNew: Bool
+    let commit: @MainActor (CollectionEdit) async throws -> Void
+    @State private var field: CollectionField
+    @State private var option: CollectionChoice?
+    @State private var icons = false
+    @State private var deleting = false
+    @State private var busy = false
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    init(item: VeritasCollection, field: CollectionField?, commit: @escaping @MainActor (CollectionEdit) async throws -> Void) {
+        self.item = item
+        isNew = field == nil
+        self.commit = commit
+        _field = State(initialValue: field ?? CollectionField(name: "", kind: .text))
+    }
+
+    private var usesOptions: Bool { field.kind == .singleChoice || field.kind == .multipleChoice }
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            form
+            ScrollView { form }
+        }
+        .frame(idealWidth: 340, maxWidth: 450, maxHeight: 560)
+        .disabled(busy)
+        .interactiveDismissDisabled(busy)
+        .collectionError($error)
+        .confirmationDialog("Delete \(field.name) and its values?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete Field and Values", role: .destructive) { submit(.deleteField(field.id)) }
+        } message: {
+            let count = item.views.filter { $0.configuration.references(field.id) }.count
+            Text("This affects every record and \(count) configured view(s). Boards grouped by this field switch to Table.")
+        }
+    }
+
+    private var form: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(isNew ? "Add Field" : "Edit Field").font(.headline)
+                Spacer()
+                Button { dismiss() } label: { Image(systemName: "xmark.circle.fill") }
+                    .foregroundStyle(.secondary).accessibilityLabel("Close")
+            }
+            HStack {
+                Button { icons = true } label: { Image(systemName: field.docsSymbol).frame(width: 36, height: 40) }
+                    .accessibilityLabel("Field icon").popover(isPresented: $icons) { iconPicker }
+                TextField("Field Name", text: $field.name).textFieldStyle(.roundedBorder)
+            }
+            Text("Type").font(.subheadline.weight(.medium))
+            Menu {
+                ForEach([CollectionField.Kind.text, .number, .checkbox, .date, .url], id: \.self) { type in
+                    typeButton(type)
+                }
+                typeButton(.url, .block)
+                typeButton(.text, .email)
+                typeButton(.text, .phone)
+                Divider()
+                typeButton(.singleChoice)
+                typeButton(.multipleChoice)
+                Divider()
+                typeButton(.relation)
+            } label: {
+                HStack {
+                    Label(field.docsLabel, systemImage: field.docsSymbol)
+                    Spacer()
+                    Image(systemName: "chevron.down").font(.caption)
+                }.padding(11).background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+            }.disabled(!isNew)
+            if usesOptions { options }
+            if field.kind == .relation {
+                Toggle("Separate Directions", isOn: Binding(
+                    get: { field.docsIncomingName != nil },
+                    set: { field.docsIncomingName = $0 ? "Linked from" : nil }
+                ))
+                if field.docsIncomingName != nil {
+                    TextField("Related Field", text: Binding(get: { field.docsIncomingName ?? "" },
+                                                           set: { field.docsIncomingName = $0 }))
+                        .textFieldStyle(.roundedBorder)
+                }
+                Text("Show incoming links within this Collection as a read-only field. External links stay one-way.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if !isNew { Button("Delete Field", role: .destructive) { deleting = true } }
+            HStack {
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    .frame(maxWidth: .infinity).buttonStyle(.bordered)
+                Button(isNew ? "Add" : "Save") {
+                    var value = field
+                    value.name = value.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !usesOptions { value.choices = [] }
+                    if value.kind != .relation { value.docsIncomingName = nil }
+                    submit(isNew ? .addField(value) : .changeField(value))
+                }
+                .keyboardShortcut(.defaultAction).frame(maxWidth: .infinity).buttonStyle(.borderedProminent)
+                .disabled(field.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (usesOptions && field.choices.isEmpty)
+                          || (field.kind == .relation && field.docsIncomingName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true))
+            }.buttonBorderShape(.capsule)
+        }
+        .padding(18).animation(reduce ? nil : .easeInOut(duration: 0.2), value: field.kind)
+        .popover(item: $option) { value in
+            DocsChoiceEditor(choice: value, field: field) { updated in
+                if let i = field.choices.firstIndex(where: { $0.id == value.id }) {
+                    if let updated { field.choices[i] = updated } else { field.choices.remove(at: i) }
+                } else if let updated { field.choices.append(updated) }
+            }
+        }
+    }
+
+    private var iconPicker: some View {
+        VStack {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5)) {
+                ForEach(["textformat", "number", "calendar", "checkmark.square", "link", "envelope", "phone",
+                         "person", "star", "flag", "tag", "circle", "bookmark", "clock", "folder",
+                         "globe", "heart", "house", "briefcase", "graduationcap"], id: \.self) { icon in
+                    Button { field.docsIcon = icon; icons = false } label: {
+                        Image(systemName: icon).frame(width: 40, height: 40)
+                    }.accessibilityLabel(icon)
+                }
+            }
+            Button("Use default") { field.docsIcon = nil; icons = false }
+        }.padding().frame(width: 270).presentationCompactAdaptation(.popover)
+    }
+
+    private var options: some View {
+        VStack(alignment: .leading) {
+            Text("Possible Values").font(.subheadline.weight(.medium))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 78))], alignment: .leading) {
+                ForEach(field.choices) { choice in
+                    Button { option = choice } label: { DocsChip.label(choice, fallback: 4) }
+                }
+            }
+            Button("Add Value", systemImage: "plus") { option = CollectionChoice(name: "") }
+                .buttonStyle(.bordered)
+        }
+    }
+
+    private func typeButton(_ kind: CollectionField.Kind, _ format: DocsPropertyFormat? = nil) -> some View {
+        var target = CollectionField(name: "", kind: kind)
+        target.docsFormat = format
+        return Button {
+            field.kind = kind
+            field.docsFormat = format
+        } label: { Label(target.docsLabel, systemImage: target.docsSymbol) }
+    }
+
+    private func submit(_ edit: CollectionEdit) {
+        guard !busy else { return }
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do { try await commit(edit); dismiss() }
+            catch { self.error = collectionErrorMessage(error) }
+        }
+    }
+}
+
+private struct DocsChoiceEditor: View {
+    @State var choice: CollectionChoice
+    let field: CollectionField
+    let update: (CollectionChoice?) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let existing = field.choices.contains { $0.id == choice.id }
+        let name = choice.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        VStack(alignment: .leading, spacing: 14) {
+            Text(existing ? "Edit Option" : "Add Option").font(.headline)
+            TextField("Name", text: $choice.name).textFieldStyle(.roundedBorder)
+            HStack(spacing: 4) {
+                ForEach(DocsChip.colors.indices, id: \.self) { i in
+                    Button { choice.docsColor = i } label: {
+                        RoundedRectangle(cornerRadius: 6).fill(DocsChip.colors[i])
+                            .overlay { if choice.docsColor == i { Image(systemName: "checkmark").foregroundStyle(.white) } }
+                            .frame(width: 26, height: 28)
+                    }.accessibilityLabel(DocsChip.names[i])
+                }
+            }
+            HStack {
+                if existing { Button("Remove", role: .destructive) { update(nil); dismiss() } }
+                Spacer()
+                Button("Cancel") { dismiss() }
+                Button(existing ? "Save" : "Add") {
+                    choice.name = name
+                    update(choice)
+                    dismiss()
+                }.buttonStyle(.borderedProminent)
+                    .disabled(name.isEmpty || field.choices.contains {
+                        $0.id != choice.id && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame
+                    })
+            }
+        }.padding().frame(width: 314).presentationCompactAdaptation(.popover)
+    }
+}

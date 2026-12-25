@@ -1,9 +1,14 @@
 import SwiftUI
 import DocumentModel
 
-private struct DocsCollectionRoute: Identifiable {
+struct DocsRecordDestination {
+    let link: CollectionReference
+    let route: DocsCollectionRoute
+}
+
+struct DocsCollectionRoute: Identifiable {
     enum Action {
-        case record(UUID), add(UUID?), field(UUID?), configure, rename, search
+        case record(UUID), add(UUID?), duplicate(UUID), field(UUID?), configure, rename, search
     }
     let id = UUID()
     let action: Action
@@ -23,6 +28,9 @@ struct DocsCollectionCard: View {
     let change: (CollectionPlacementChange) throws -> Void
     let noteID: UUID
     let writeBelow: () -> Void
+    let context: DocsRecordContext
+    let presentPage: (DocsRecordDestination) -> Void
+    let selectedRecord: UUID?
 
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -30,6 +38,7 @@ struct DocsCollectionCard: View {
     @State private var expanded = false
     @State private var failure: String?
     @State private var working = false
+    @State private var removal: (id: UUID, revision: UUID)?
     @EnvironmentObject private var backup: FilesFolderBackupManager
 
     var body: some View {
@@ -65,19 +74,30 @@ struct DocsCollectionCard: View {
         }
         .animation(reduce ? nil : .easeOut(duration: 0.18), value: link.viewID)
         .sheet(item: $route) { target in
-            DocsCollectionTool(link: link, route: target, store: store, history: $history)
+            DocsCollectionTool(link: link, route: target, context: context, history: $history)
                 .tint(palette.accentBlue).preferredColorScheme(palette.isDark ? .dark : .light)
         }
         .fullScreenCover(isPresented: $expanded) {
-            DocsCollectionExpanded(link: link, store: store, palette: palette)
+            DocsCollectionExpanded(link: link, store: store, palette: palette, context: context)
         }
         .onChange(of: readOnly) { _, value in if value { route = nil; expanded = false } }
         .collectionError($failure)
+        .confirmationDialog("Delete this item from every view?", isPresented: Binding(
+            get: { removal != nil }, set: { if !$0 { removal = nil } }
+        ), titleVisibility: .visible, presenting: removal) { target in
+            Button("Delete Item", role: .destructive) { delete(target.id, revision: target.revision) }
+        } message: { _ in
+            Text("This removes the page, cover and values. Links to it become unavailable.")
+        }
     }
 
     private func open(_ action: DocsCollectionRoute.Action, _ targets: DocsCollectionTargets) {
         guard !readOnly, !working else { return }
-        route = .init(action: action, revision: targets.revision)
+        let request = DocsCollectionRoute(action: action, revision: targets.revision)
+        switch action {
+        case .record, .add, .duplicate: presentPage(.init(link: link, route: request))
+        default: route = request
+        }
     }
 
     private func header(_ sample: Sample, _ targets: DocsCollectionTargets, compact: Bool) -> some View {
@@ -141,7 +161,7 @@ struct DocsCollectionCard: View {
                 Text("#").frame(width: 26)
                 ForEach(sample.headings.indices, id: \.self) { i in
                     Button { open(.field(targets.fields[i]), targets) } label: {
-                        Label(sample.headings[i], systemImage: i == 0 ? "textformat" : "list.bullet")
+                        Label(sample.headings[i], systemImage: targets.icons[i] ?? (i == 0 ? "textformat" : "list.bullet"))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -161,7 +181,9 @@ struct DocsCollectionCard: View {
                             Color.clear.frame(width: 28)
                         }
                         .frame(maxHeight: .infinity).contentShape(Rectangle())
-                    }.accessibilityLabel("Open record \(i + 1), " + sample.rows[i].joined(separator: ", "))
+                    }.background(selectedRecord == id ? Color.cyan.opacity(0.12) : Color.clear)
+                    .contextMenu { itemActions(id, targets) }
+                    .accessibilityLabel("Open record \(i + 1), " + sample.rows[i].joined(separator: ", "))
                 }
             }
             Divider()
@@ -179,45 +201,84 @@ struct DocsCollectionCard: View {
     }
 
     private func cards(_ sample: Sample, _ targets: DocsCollectionTargets, board: Bool) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 9) {
-                ForEach(sample.rows.indices, id: \.self) { i in
-                    let tint = [Color.red, .yellow, .green][i % 3]
-                    VStack(alignment: .leading, spacing: 6) {
-                        if board {
-                            HStack {
-                                Text(sample.columns[i]).font(.caption.weight(.medium))
-                                Spacer()
-                                Button { open(.add(targets.columns[i]), targets) } label: {
-                                    Image(systemName: "plus").frame(width: 28, height: 28)
-                                }.accessibilityLabel("Add to \(sample.columns[i])")
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 9) {
+                    ForEach(sample.rows.indices, id: \.self) { i in
+                        let tint = [Color.red, .yellow, .green][i % 3]
+                        VStack(alignment: .leading, spacing: 6) {
+                            if board {
+                                HStack {
+                                    Text(sample.columns[i]).font(.caption.weight(.medium))
+                                    Spacer()
+                                    Button { open(.add(targets.columns[i]), targets) } label: {
+                                        Image(systemName: "plus").frame(width: 28, height: 28)
+                                    }.accessibilityLabel("Add to \(sample.columns[i])")
+                                }
                             }
-                        }
-                        if let id = targets.recordIDs[i] {
-                            Button { open(.record(id), targets) } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    if !board {
-                                        RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.08))
-                                            .frame(maxHeight: 90)
-                                    }
-                                    let title = sample.rows[i].first ?? "—"
-                                    Text(title == "—" ? "Title" : title).font(.subheadline.weight(.medium))
-                                    if let detail = sample.rows[i].dropFirst().first, detail != "—" {
-                                        Text(detail).font(.caption).padding(.horizontal, 5)
-                                            .background(tint.opacity(0.2), in: RoundedRectangle(cornerRadius: 4))
-                                    }
-                                }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 7))
-                                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(palette.cardBorder))
-                            }.accessibilityHint("Open record page")
-                        }
-                        Spacer(minLength: 0)
-                    }.padding(board ? 7 : 1).frame(width: board ? 176 : 148)
-                        .background(board ? tint.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                            if let id = targets.recordIDs[i] {
+                                Button { open(.record(id), targets) } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        if !board {
+                                            if let bytes = targets.covers[id] {
+                                                DocsCoverView(data: bytes, pixels: 340).frame(height: 86)
+                                            } else {
+                                                RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.08))
+                                                    .frame(maxHeight: 90)
+                                            }
+                                        }
+                                        let title = sample.rows[i].first ?? "—"
+                                        Text(title == "—" ? "Title" : title).font(.subheadline.weight(.medium))
+                                        if let detail = sample.rows[i].dropFirst().first, detail != "—" {
+                                            Text(detail).font(.caption).padding(.horizontal, 5)
+                                                .background(tint.opacity(0.2), in: RoundedRectangle(cornerRadius: 4))
+                                        }
+                                    }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 7))
+                                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(selectedRecord == id ? Color.cyan : palette.cardBorder))
+                                }.accessibilityHint("Open record page")
+                                    .contextMenu { itemActions(id, targets) }
+                            }
+                            Spacer(minLength: 0)
+                        }.padding(board ? 7 : 1).frame(width: board ? 176 : 148)
+                            .background(board ? tint.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                            .id(i)
+                    }
+                    Button { open(.add(nil), targets) } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
+                        .accessibilityLabel("Add record")
                 }
-                Button { open(.add(nil), targets) } label: { Image(systemName: "plus").frame(width: 44, height: 44) }
-                    .accessibilityLabel("Add record")
             }
+            .onChange(of: selectedRecord, initial: true) { _, id in
+                if let id, let index = targets.recordIDs.firstIndex(of: id) {
+                    withAnimation(reduce ? nil : .easeOut(duration: 0.24)) { proxy.scrollTo(index, anchor: .center) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func itemActions(_ id: UUID, _ targets: DocsCollectionTargets) -> some View {
+        Button("Edit Properties", systemImage: "slider.horizontal.3") { open(.record(id), targets) }
+        Button("Duplicate Item", systemImage: "doc.on.doc") { open(.duplicate(id), targets) }
+        Button(role: .destructive) { removal = (id, targets.revision) } label: { Label("Delete Item", systemImage: "trash") }
+    }
+
+    private func delete(_ id: UUID, revision: UUID) {
+        guard !readOnly, !working else { return }
+        working = true
+        Task { @MainActor in
+            defer { working = false }
+            do {
+                let current = try await store.collections.load(id: link.collectionID)
+                guard current.revision == revision, current.deletedAt == nil else { throw CollectionPlacementError.stale }
+                let session: CollectionEditingSession
+                if let existing = history, existing.item.id == current.id && existing.item.revision == revision {
+                    session = existing
+                } else {
+                    session = CollectionEditingSession(current, limit: veritasUndoHistoryLimit, budget: veritasUndoMemoryBudgetBytes)
+                }
+                history = try await session.committing(.deleteRecord(id), to: store.collections)
+                backup.scheduleAutoSync(store: store)
+            } catch { failure = collectionErrorMessage(error); retry() }
         }
     }
 
@@ -255,13 +316,14 @@ private struct DocsCollectionExpanded: View {
     let link: CollectionReference
     let store: VeritasLibraryStore
     let palette: VeritasThemePalette
+    let context: DocsRecordContext
     @EnvironmentObject private var backup: FilesFolderBackupManager
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             CollectionEditor(id: link.collectionID, store: store.collections, palette: palette,
-                             didSave: { backup.scheduleAutoSync(store: store) }, initialViewID: link.viewID)
+                             didSave: { backup.scheduleAutoSync(store: store) }, initialViewID: link.viewID, docsContext: context)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -271,11 +333,15 @@ private struct DocsCollectionExpanded: View {
     }
 }
 
-private struct DocsCollectionTool: View {
+struct DocsCollectionTool: View {
     let link: CollectionReference
     let route: DocsCollectionRoute
-    let store: VeritasLibraryStore
+    let context: DocsRecordContext
+    private var store: VeritasLibraryStore { context.store }
     @Binding var history: CollectionEditingSession?
+    var close: ((TextBlockAddress?) -> Void)? = nil
+    var saved: ((UUID, String?) -> Void)? = nil
+    var canSave: () -> Bool = { true }
     @EnvironmentObject private var backup: FilesFolderBackupManager
     @Environment(\.dismiss) private var dismiss
     @State private var item: VeritasCollection?
@@ -290,7 +356,7 @@ private struct DocsCollectionTool: View {
             if let failure {
                 ContentUnavailableView {
                     Label("Reopen this Collection", systemImage: "arrow.clockwise")
-                } description: { Text(failure) } actions: { Button("Close") { dismiss() } }
+                } description: { Text(failure) } actions: { Button("Close") { if let close { close(nil) } else { dismiss() } } }
             } else if let item, let view = item.views.first(where: { $0.id == link.viewID }) {
                 content(item, view)
             } else {
@@ -315,6 +381,9 @@ private struct DocsCollectionTool: View {
                     else { throw CollectionPlacementError.stale }
                     page = target
                 } else { snapshot = result }
+            case .duplicate(let id):
+                guard let row = current.records.first(where: { $0.id == id }) else { throw CollectionPlacementError.stale }
+                page = CollectionRecordPage(item: current, new: DocsRecordDraft.duplicate(row, in: current))
             case .add(let column):
                 let row = view.layout == .kanban
                     ? try view.newCard(in: current.fields, column: column) : CollectionRecord()
@@ -336,11 +405,10 @@ private struct DocsCollectionTool: View {
         case .rename:
             CollectionDraftView(draft: .rename, item: item, store: store.collections) { try await save($0, in: item) }
         case .field(let id):
-            let field = item.fields.first { $0.id == id } ?? CollectionField(name: "", kind: .text)
-            CollectionDraftView(draft: .field(field, isNew: id == nil), item: item, store: store.collections) {
+            DocsFieldEditor(item: item, field: item.fields.first { $0.id == id }) {
                 try await save($0, in: item)
-            }
-        case .record, .add:
+            }.presentationDetents([.medium, .large])
+        case .record, .add, .duplicate:
             if let page { record(page) }
         case .search:
             if let snapshot { search(item, snapshot) }
@@ -348,8 +416,7 @@ private struct DocsCollectionTool: View {
     }
 
     private func record(_ target: CollectionRecordPage) -> some View {
-        CollectionDraftView(draft: .record(target.initial, isNew: target.isNew), item: target.item,
-                            store: store.collections, page: target) { try await save($0, in: target.item) }
+        DocsRecordPage(target, context: context, close: close) { try await save($0, in: target.item) }
     }
 
     private func search(_ item: VeritasCollection, _ snapshot: CollectionTablePresentation) -> some View {
@@ -366,19 +433,32 @@ private struct DocsCollectionTool: View {
             .navigationTitle(item.name).navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: "Search visible fields")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .sheet(item: $page, onDismiss: { if changed { dismiss() } }) { record($0) }
+            .fullScreenCover(item: $page, onDismiss: { if changed { dismiss() } }) { record($0) }
         }
     }
 
     @MainActor private func save(_ edit: CollectionEdit, in item: VeritasCollection) async throws {
+        guard canSave() else { throw CollectionPlacementError.stale }
         let session: CollectionEditingSession
         if let history, history.item.id == item.id, history.item.revision == item.revision {
             session = history
         } else {
             session = CollectionEditingSession(item, limit: veritasUndoHistoryLimit, budget: veritasUndoMemoryBudgetBytes)
         }
-        history = try await session.committing(edit, to: store.collections, verifyNewRelations: true)
+        let committed = try await session.committing(edit, to: store.collections, verifyNewRelations: true)
+        history = committed
         changed = true
         backup.scheduleAutoSync(store: store)
+        if case .docsPage(let row, _, _) = edit, let saved,
+           let view = committed.item.views.first(where: { $0.id == link.viewID }) {
+            let result = try? await CollectionTablePresentation.make(committed.item, view: view, savedRecord: row.id)
+            let message: String?
+            if result?.filteredOut == true { message = "Saved. This view’s filters hide the record." }
+            else if let result, !DocsCollectionTargets(committed.item, view, result.result)
+                .shown(in: view.layout, size: link.placement?.size ?? .standard).contains(row.id) {
+                message = "Saved outside the preview. Expand the Collection to see this record."
+            } else { message = nil }
+            saved(row.id, message)
+        }
     }
 }

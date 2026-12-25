@@ -199,6 +199,8 @@ Reference clips [V21](docs-8g-recordings.md#v21) [V22](docs-8g-recordings.md#v22
 
 ## L2 · Record pages and fields
 
+[8L.2 record page implementation, storage, checks and rollback](docs-8l2.md) · CL-99 through CL-101. Apple execution and device comparison remain open.
+
 Reference clips [V22](docs-8g-recordings.md#v22) [V25](docs-8g-recordings.md#v25) [V26](docs-8g-recordings.md#v26) [V42](docs-8g-recordings.md#v42)
 
 **After L1 and J2.** CL-01–20, CL-39, CL-46–54, CL-78–90 and IT-03–06. Inspect [CollectionModel](../Packages/VeritasKit/Sources/DocumentModel/CollectionModel.swift), CollectionRelations, CollectionEditing, CollectionSearch and LibraryCollectionBackup. Use [Collection terminology](https://support.craft.do/en/organize-and-find/collections).

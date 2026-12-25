@@ -15,6 +15,7 @@ struct CollectionTableView: View {
     let editRecord: (CollectionRecord, CollectionTablePresentation) -> Void
     let newCard: (CollectionRecord) -> Void
     let moveCard: (CollectionCardSource, UUID?, Bool) -> Void
+    var docsGallery = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 224
     @ScaledMetric(relativeTo: .body) private var cellWidth: CGFloat = 176.0
@@ -194,7 +195,7 @@ struct CollectionTableView: View {
                                   spacing: 12) {
                             ForEach(group.rows) { row in
                                 let record = item.records[row.index]
-                                CollectionCard(record: record, fields: result.fields, palette: palette) {
+                                CollectionCard(record: record, fields: result.fields, palette: palette, docsGallery: docsGallery) {
                                     editRecord(record, presentation)
                                 }
                             }

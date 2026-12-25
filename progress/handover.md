@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables 8L.2 Docs record pages and fields | CL-99, CL-100, CL-101, CL-94, DT-08
+
+Base `aad004091ade47ef972c6d1cb12f02174616f5f6`. [Record pages, video evidence, schema 5 compatibility, rollback and device checks](docs-8l2.md). Opt-in Docs presentation, typed edits, bounded covers and one checked Collection save. Keep note history separate.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | CL-99 through CL-101, DI-05, DT-08 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, changed links, Swift syntax and simulator inventory | Passed | 10 portable tests passed. Inventory found 471 cases and 194 hosted tests. All 23 changed local links resolved. Seventeen Swift files parsed without syntax errors. Staged whitespace passed. |
+| Apple and device | CL-01–20, CL-39, CL-46–54, CL-78–90, CL-94, CL-96 through CL-101, IT-03–06 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full`, complete suites, V22, V25, V26 and V42 walkthrough | Unverified | Full command stopped at missing Swift after portable tests. This Windows host has no XcodeGen, Xcode, simulator or physical iPad. Owner checks CircleCI. Compare both panes, archive paths, interrupted writes, Whiteboard and Pages Notes. |
+
+Back up before rollback. Restore the old Docs form first and keep schema 5 readers for Collections with new metadata. Preserve existing 8L.1 placements. Stop before 8L.3.
+
 ### codex/craft-tables 8L.1 Docs Collections | DI-05, DT-08, CL-96, CL-97, CL-98
 
 Base `8ef033406fab970a8728c9178e307de3c1b736be`. [Implementation, recordings, recovery, device rows and rollback](docs-8l1.md). Create, link or independently copy from a Doc. Keep live record identities and placement recovery separate from note history. Preserve build 286 DT-04 and DT-16.

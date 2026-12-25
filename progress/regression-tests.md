@@ -409,6 +409,9 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | CL-96 | Use /collection, /gallery, /kanban, + and a blank block in a Doc with no saved Collections. Cancel, then name fields, create, edit, close and reopen. | Right layout and captured boundary, three entries, working first detail and Write below. Undo and Redo change the placement only. Check both panes and [8L.1](docs-8l1.md). |
 | CL-97 | Link a view in two Docs. Make an independent copy. Sort, open, edit, undo, trash, restore, delete a view and relink. | Stable record IDs, live shared refresh, independent remapped copy and clear recovery. Reading stays read-only. No new targets in canvas previews or exports. |
 | CL-98 | Interrupt after the Collection write and before note save. Restart, mix damaged and valid reminders, retry or dismiss. Repeat with a changed revision and after a successful note write. | Revalidate both owners. Retry one existing payload at the confirmed boundary. Already placed IDs do not replay. Never delete shared data. |
+| CL-99 | Open a record from Table, Kanban, Gallery and a second Doc. Navigate repeated groups, edit all types and body, filter it out and return. | One record identity, one save, visible result or clear feedback, keyboard and discard protection, separate note history. |
+| CL-100 | Add, cancel, rename and delete properties with similar names, multiple choices, opaque contacts, missing links, self and cyclic relations. | Stable IDs, guarded deletes, reversible view cleanup and no implicit numeric conversion or reciprocal write. |
+| CL-101 | Exercise record presentation across shared edits, duplication, interruption, cleanup, search, scoped export, backup and restore. | Preserve supported record-owned data across writers. Reject stale or incompatible writes. Verify privacy and [8L.2](docs-8l2.md). |
 
 ## BL Text Note blocks and navigation
 

@@ -270,6 +270,14 @@ struct DocsCollectionTargets: Equatable, Sendable {
     let recordIDs: [UUID?]
     let columns: [UUID?]
     let fields: [UUID]
+    let covers: [UUID: Data]
+    let icons: [String?]
+
+    func shown(in layout: CollectionSavedView.Layout, size: CollectionPlacement.Size) -> [UUID] {
+        if size == .compact { return [] }
+        let limit = layout == .table ? (size == .large ? 3 : 1) : recordIDs.count
+        return recordIDs.prefix(limit).compactMap { $0 }
+    }
 
     init(_ item: VeritasCollection, _ view: CollectionSavedView, _ result: CollectionViewResult) {
         revision = item.revision
@@ -277,6 +285,7 @@ struct DocsCollectionTargets: Equatable, Sendable {
             ViewChoice(id: $0.id, name: String($0.name.prefix(80)), layout: $0.layout)
         }
         fields = result.fields.prefix(3).map(\.id)
+        icons = result.fields.prefix(3).map(\.docsIcon)
         if view.layout == .kanban {
             recordIDs = result.groups.prefix(3).map { $0.rows.first?.id }
             columns = result.groups.prefix(3).map { group in
@@ -292,6 +301,12 @@ struct DocsCollectionTargets: Equatable, Sendable {
             recordIDs = ids
             columns = []
         }
+        var images = [UUID: Data]()
+        if view.layout == .gallery {
+            let visible = Set(recordIDs.compactMap { $0 })
+            for row in item.records where visible.contains(row.id) { images[row.id] = row.docsCoverJPEG }
+        }
+        covers = images
     }
 }
 

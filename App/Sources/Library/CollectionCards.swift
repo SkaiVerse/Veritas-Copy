@@ -18,11 +18,15 @@ struct CollectionCard: View {
     let record: CollectionRecord
     let fields: [CollectionField]
     let palette: VeritasThemePalette
+    var docsGallery = false
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 10) {
+                if docsGallery, let data = record.docsCoverJPEG {
+                    DocsCoverView(data: data, pixels: 540).frame(height: 136)
+                }
                 if let first = fields.first {
                     Label(first.display(record.values[first.id]) ?? "Untitled record", systemImage: first.kind.symbol)
                         .font(.headline)

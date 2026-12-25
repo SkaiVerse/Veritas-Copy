@@ -25,7 +25,11 @@ public struct CollectionRelation: Codable, Hashable, Sendable {
     }
 }
 
+/// Presentation only. Library and canvas continue to use the ordinary typed values.
+public enum DocsPropertyFormat: String, Codable, Sendable { case email, phone, block }
+
 public struct CollectionChoice: Identifiable, Codable, Hashable, Sendable {
+    public var docsColor: Int?
     public let id: UUID
     public var name: String
 
@@ -36,6 +40,10 @@ public struct CollectionChoice: Identifiable, Codable, Hashable, Sendable {
 }
 
 public struct CollectionField: Identifiable, Codable, Hashable, Sendable {
+    public var docsIcon: String?
+    public var docsFormat: DocsPropertyFormat?
+    /// Optional name for the reverse projection of this field inside the same Collection.
+    public var docsIncomingName: String?
     public enum Kind: String, Codable, Sendable {
         case text, number, date, checkbox, url, singleChoice, multipleChoice, relation
     }
@@ -100,6 +108,9 @@ public struct CollectionRecord: Identifiable, Codable, Hashable, Sendable {
     public var values: [UUID: CollectionValue]
     /// Owned by this record. Never create a note, asset or separate undo timeline.
     public var pageText: String?
+    /// Portable, bounded rendition. Restores do not require the originating note or cache.
+    public static let coverLimit = 384 * 1024
+    public var docsCoverJPEG: Data?
 
     public init(id: UUID = UUID(), values: [UUID: CollectionValue] = [:], pageText: String? = nil) {
         self.id = id
@@ -109,7 +120,7 @@ public struct CollectionRecord: Identifiable, Codable, Hashable, Sendable {
 
     // Keep duplicate field keys observable on disk. A Dictionary decoder can silently
     // overwrite one value with another before schema validation sees the record.
-    private enum CodingKeys: CodingKey { case id, values, pageText }
+    private enum CodingKeys: CodingKey { case id, values, pageText, docsCoverJPEG }
     private struct Entry: Codable {
         let fieldID: UUID
         let value: CollectionValue
@@ -119,6 +130,7 @@ public struct CollectionRecord: Identifiable, Codable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         pageText = try c.decodeIfPresent(String.self, forKey: .pageText)
+        docsCoverJPEG = try c.decodeIfPresent(Data.self, forKey: .docsCoverJPEG)
         var entries = try c.nestedUnkeyedContainer(forKey: .values)
         values = [:]
         while !entries.isAtEnd {
@@ -132,6 +144,7 @@ public struct CollectionRecord: Identifiable, Codable, Hashable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
         try c.encodeIfPresent(pageText, forKey: .pageText)
+        try c.encodeIfPresent(docsCoverJPEG, forKey: .docsCoverJPEG)
         var entries = c.nestedUnkeyedContainer(forKey: .values)
         for (key, value) in values {
             try entries.encode(Entry(fieldID: key, value: value))
@@ -172,10 +185,12 @@ public enum CollectionValidationError: Error, Equatable, Sendable {
 }
 
 public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
-    public static let currentSchemaVersion = 4
+    public static let currentSchemaVersion = 5
     // Derive at serialization boundaries. A per-record observer would turn field
     // deletion into repeated scans of a potentially large collection.
     public var schemaVersion: Int {
+        if fields.contains(where: { $0.docsIcon != nil || $0.docsFormat != nil || $0.docsIncomingName != nil || $0.choices.contains { $0.docsColor != nil } })
+            || records.contains(where: { $0.docsCoverJPEG != nil }) { return 5 }
         if views.contains(where: { !$0.configuration.summaries.isEmpty }) { return 4 }
         if views.contains(where: { $0.layout != .table }) || records.contains(where: { $0.pageText != nil }) {
             return 3
@@ -257,7 +272,19 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
             if !field.choices.isEmpty && field.kind != .singleChoice && field.kind != .multipleChoice {
                 throw CollectionValidationError.unexpectedChoices(field: field.id)
             }
-            for choice in field.choices { try register(choice.id) }
+            if let icon = field.docsIcon, icon.isEmpty || icon.utf8.count > 80 {
+                throw CollectionValidationError.invalidMetadata
+            }
+            if let name = field.docsIncomingName, field.kind != .relation || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                throw CollectionValidationError.invalidMetadata
+            }
+            if let format = field.docsFormat, field.kind != (format == .block ? .url : .text) {
+                throw CollectionValidationError.invalidMetadata
+            }
+            for choice in field.choices {
+                if let color = choice.docsColor, !(0...8).contains(color) { throw CollectionValidationError.invalidMetadata }
+                try register(choice.id)
+            }
             schema[field.id] = (field.kind, Set(field.choices.map(\.id)))
         }
         for view in views {
@@ -266,6 +293,10 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
         }
         for record in records {
             try register(record.id)
+            if let cover = record.docsCoverJPEG {
+                guard cover.count <= CollectionRecord.coverLimit, cover.starts(with: [0xff, 0xd8]),
+                      cover.suffix(2).elementsEqual([0xff, 0xd9]) else { throw CollectionValidationError.invalidMetadata }
+            }
             for (key, value) in record.values {
                 guard let (kind, choices) = schema[key], value.matches(kind, choices: choices) else {
                     throw CollectionValidationError.invalidValue(record: record.id, field: key)
@@ -290,12 +321,21 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
             CollectionSavedView(name: $0.name, layout: $0.layout, configuration: $0.configuration.remapped(freshID))
         }
         copy.fields = fields.map { field in
-            CollectionField(id: freshID(field.id), name: field.name, kind: field.kind,
-                            choices: field.choices.map { CollectionChoice(id: freshID($0.id), name: $0.name) })
+            var result = CollectionField(id: freshID(field.id), name: field.name, kind: field.kind)
+            result.docsFormat = field.docsFormat
+            result.docsIncomingName = field.docsIncomingName
+            result.docsIcon = field.docsIcon
+            result.choices = field.choices.map { choice in
+                var option = CollectionChoice(id: freshID(choice.id), name: choice.name)
+                option.docsColor = choice.docsColor
+                return option
+            }
+            return result
         }
         let copyID = copy.id
         copy.records = records.map { record in
             var new = CollectionRecord(id: freshID(record.id), pageText: record.pageText)
+            new.docsCoverJPEG = record.docsCoverJPEG
             for (fieldID, value) in record.values {
                 let key = freshID(fieldID)
                 switch value {

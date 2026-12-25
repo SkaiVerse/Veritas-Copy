@@ -1,5 +1,7 @@
 # Veritas team activity
 
+**codex/craft-tables 8L.2** · [Record pages and fields](docs-8l2.md) follow aad0040. Only modern Docs opts into the UI. Preserve optional Collection metadata, atomic page edits, the other editors and 8L.1 recovery. Owner checks CircleCI. Keep 8L.3 separate.
+
 **codex/craft-tables 8L.1** · [Docs Collection changes](docs-8l1.md) follow the build 286 test repair. Owner checks CircleCI. Keep Apple execution and physical review open. Preserve the opt-in preview path and local recovery files when continuing.
 
 **codex/craft-tables** · Build 286 follow-up on `fbedccd9d04c9093a554bb76dd1dce534f3ba5ac` changes only the Docs formula regression and documentation. The owner monitors CircleCI. No 8L.1 work.

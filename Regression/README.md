@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For CL-99 through CL-101 run [8L.2 record pages and fields](../progress/docs-8l2.md) with CollectionDocsRecordTests, DocsRecordPageTests and the full suites. Include the shared Library edit, archive restore, interrupted save, cover cleanup and existing Whiteboard and Pages Notes checks.
+
 For DI-05, DT-08 and CL-96 through CL-98 run [8L.1 Docs Collection creation and recovery](../progress/docs-8l1.md) with DocsCollectionStartTests, DocsInsertionWorkflowTests, DocsInsertTests, CollectionPresentationTests, CollectionPlacementTests and the full suites. Check interruption, separate note and Collection history, two panes and the four reference clips on iPad.
 
 For DT-20 through DT-23 use [8K.4 cell pages](../progress/docs-8k4.md). Include TableCellPageTests and DocsCellPageTests, BL-05 through BL-10, table operations and formula suites, archive and export coverage. On iPad compare V15 and V17 and keep DT-04 and DT-16 open until the build 284 repair passes.
@@ -194,7 +196,7 @@ Use [the permanent catalogue](../progress/regression-tests.md) for individual ac
 | AR-01–13, NV-01–13, EL-01–12 | CanvasRendering and VeritasPageLayout cover selected placement, navigation and reader cases | Repeat hover, squeeze, gestures, orientation, page changes and object transforms in both panes. |
 | UN-01–12, BK-01–12 | TextKeyboardHistory, TextStress, TextStorageIntegration, LibraryCollectionBackupMatrix and CollectionBackupIntegration | Interleave keyboard, gesture and table history past 250 steps. Interrupt Files-provider operations, reopen old notes and compare after updating LiveContainer. |
 | PF-01–29 | Portable failure-path tests, native baseline, canvas and optimized build | Keep PF-12, PF-16 and historical hardware reports open. Use the [iPad checklist](../progress/ipad-checklist.md) with Instruments and recordings. |
-| TB-01–21, CL-01–98 | Focused Debug and Release runner, TableEditor, CollectionPlacementEditor, CollectionPresentation, CollectionExportIntegration and backup tests | Repeat conversions, editing, resize, archived links, accessibility and dense interactions on the device. |
+| TB-01–21, CL-01–101 | Focused Debug and Release runner, TableEditor, CollectionPlacementEditor, CollectionPresentation, CollectionExportIntegration and backup tests | Repeat conversions, editing, resize, archived links, accessibility and dense interactions on the device. |
 | BL-01–12, TK-01–18 | TextBlock, TextBlockTemplate, TextBlockTask, TextBlockReminder, TextTaskEditor, TextTemplateEditor and TextTaskAlert | Check dictation, keyboard focus, selections, task navigation, permission and local alert delivery. |
 | AC-01–12, WD-01–10, IX-01–07 | AdvancedText, TextBreak, TextBlockDay, DailyNote, TextNoteSearch and TextBacklink | Verify rendered equations, anchored print spacing, drawing returns, restored dates and fresh results across panes. |
 | IT-01–06, KA-01–07, ST-01–07 | TextBlockIntegration, TextStorageIntegration, TextKeyboardHistory, TextBlockStress and TextStress | Repeat with VoiceOver, large type, composition, cold start, pending saves and real provider backups. |

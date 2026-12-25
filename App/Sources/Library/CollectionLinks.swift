@@ -140,7 +140,7 @@ private extension CollectionLinkLabel {
 }
 
 /// Read without abandoning the source draft or creating a second writer.
-private struct RelatedPage: View {
+struct RelatedPage: View {
     let store: CollectionStore
     @State var path: CollectionLinkPath
     @Environment(\.dismiss) private var dismiss

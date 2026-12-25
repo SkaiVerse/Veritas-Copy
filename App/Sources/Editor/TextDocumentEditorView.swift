@@ -300,6 +300,8 @@ public struct TextDocumentEditorView: View {
     @State private var collectionRequest: CollectionPlacementRequest?
     @State private var revealCollectionID: UUID?
     @State private var collectionHistory: CollectionEditingSession?
+    @State private var recordDestination: DocsRecordDestination?
+    @State private var lastRecord: (placement: UUID, record: UUID)?
     @State private var selectedTableID: UUID?
     @State private var formulaDraft: TableFormulaDraft?
     @State private var docsFormula: DocsFormulaSession?
@@ -1069,6 +1071,9 @@ public struct TextDocumentEditorView: View {
 
     public var body: some View {
         LazyTypeErasedNode { presentedEditor }
+        .disabled(recordDestination != nil)
+        .accessibilityHidden(recordDestination != nil)
+        .overlay { LazyTypeErasedNode { docsRecordOverlay } }
         .alert(item: $editWarning) { warning in
             Alert(title: Text("Change selected content?"), message: Text(warning.message),
                   primaryButton: .destructive(Text("Continue"), action: warning.apply),
@@ -1118,6 +1123,8 @@ public struct TextDocumentEditorView: View {
             cellOrigins.removeAll()
             revealCollectionID = nil
             collectionHistory = nil
+            recordDestination = nil
+            lastRecord = nil
             gridPositions = DocsGridPositions()
             closeDirect()
             editWarning = nil
@@ -1725,6 +1732,50 @@ public struct TextDocumentEditorView: View {
         } catch { showToast(error.localizedDescription) }
     }
 
+    private var recordMotion: Animation? {
+        reduceSelectionMotion ? nil : .easeInOut(duration: 0.28)
+    }
+
+    private func presentRecord(_ target: DocsRecordDestination) {
+        guard recordDestination == nil, !docViewMode.isReadOnly, document.id == textDocSessionID,
+              document.collectionReferences.contains(target.link), docsFormula == nil else { return }
+        textFlushBox.flush?()
+        if textFlushBox.activeView?.isFirstResponder == true && textFlushBox.endBodyEditing?() != true { return }
+        store.flushPendingSaves(for: document.id)
+        onOrganizeBlocks()
+        if case .record(let id) = target.route.action { lastRecord = (target.link.id, id) }
+        withAnimation(recordMotion) { recordDestination = target }
+    }
+
+    @ViewBuilder private var docsRecordOverlay: some View {
+        ZStack {
+            if let target = recordDestination {
+                DocsCollectionTool(link: target.link, route: target.route,
+                                   context: DocsRecordContext(store: store, summaries: textSummaries, openBlock: openBlock),
+                                   history: $collectionHistory, close: { address in
+                    guard recordDestination?.route.id == target.route.id else { return }
+                    withAnimation(recordMotion) { recordDestination = nil }
+                    if let address { openBlock?(address) }
+                }, saved: { id, message in
+                    guard recordDestination?.route.id == target.route.id else { return }
+                    lastRecord = (target.link.id, id)
+                    if let message { showToast(message) }
+                }, canSave: {
+                    recordDestination?.route.id == target.route.id && !docViewMode.isReadOnly &&
+                        document.id == textDocSessionID && document.collectionReferences.contains(target.link)
+                })
+                .id(target.route.id)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(uiColor: .systemBackground))
+                .environment(\.colorScheme, palette.isDark ? .dark : .light)
+                .transition(reduceSelectionMotion ? .identity : .move(edge: .trailing))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .allowsHitTesting(recordDestination != nil)
+    }
+
     private var collectionPreviews: some View {
         CollectionPreviewProvider(store: store.collections, references: document.collectionReferences, docs: !classicToolbars) { previews, retry in
             ZStack(alignment: .topLeading) {
@@ -1742,7 +1793,10 @@ public struct TextDocumentEditorView: View {
                                                    store: store, history: $collectionHistory,
                                                    readOnly: docViewMode.isReadOnly, present: presentCollection,
                                                    retry: { retry(link.collectionID) }, change: commitCollection,
-                                                   noteID: document.id, writeBelow: { writeAfterCollection(link) })
+                                                   noteID: document.id, writeBelow: { writeAfterCollection(link) },
+                                                   context: DocsRecordContext(store: store, summaries: textSummaries),
+                                                   presentPage: presentRecord,
+                                                   selectedRecord: lastRecord?.placement == link.id ? lastRecord?.record : nil)
                             }
                         }
                         .frame(width: width, height: CGFloat(size.height))

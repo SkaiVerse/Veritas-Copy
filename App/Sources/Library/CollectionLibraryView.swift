@@ -171,6 +171,7 @@ struct CollectionEditor: View {
 
     var initialViewID: UUID?
     var initialRecordID: UUID?
+    var docsContext: DocsRecordContext?
     @State private var session: CollectionEditingSession?
     @State private var loading = false
     @State private var saving = false
@@ -211,7 +212,7 @@ struct CollectionEditor: View {
                     moveCard: { source, destination, confirmed in
                         guard source.viewID == selection.selectedID else { return }
                         history(.moveCard(source, to: destination, confirmClear: confirmed), revision: source.revision)
-                    }
+                    }, docsGallery: docsContext != nil
                 )
                     .safeAreaInset(edge: .top, spacing: 0) {
                         if let changedRevision, changedRevision != current.item.revision, !saving {
@@ -251,12 +252,23 @@ struct CollectionEditor: View {
                         }
                     }
                     .fullScreenCover(item: $page) { route in
-                        CollectionDraftView(draft: .record(route.initial, isNew: route.isNew),
-                                            item: route.item, store: store, page: route) { edit in
-                            guard session?.item.revision == route.item.revision else {
-                                throw CollectionStoreError.staleRevision(id)
+                        Group {
+                            if let docsContext {
+                                DocsRecordPage(route, context: docsContext) { edit in
+                                    guard session?.item.revision == route.item.revision else {
+                                        throw CollectionStoreError.staleRevision(id)
+                                    }
+                                    try await commit(edit)
+                                }
+                            } else {
+                                CollectionDraftView(draft: .record(route.initial, isNew: route.isNew),
+                                                    item: route.item, store: store, page: route) { edit in
+                                    guard session?.item.revision == route.item.revision else {
+                                        throw CollectionStoreError.staleRevision(id)
+                                    }
+                                    try await commit(edit)
+                                }
                             }
-                            try await commit(edit)
                         }
                         .tint(palette.accentBlue)
                         .preferredColorScheme(palette.isDark ? .dark : .light)
@@ -273,11 +285,20 @@ struct CollectionEditor: View {
                         }
                     }
                     .sheet(item: $editor) { draft in
-                        CollectionDraftView(draft: draft, item: current.item, store: store) { edit in
-                            guard session?.item.revision == current.item.revision else {
-                                throw CollectionStoreError.staleRevision(id)
+                        if docsContext != nil, case let .field(field, isNew) = draft {
+                            DocsFieldEditor(item: current.item, field: isNew ? nil : field) { edit in
+                                guard session?.item.revision == current.item.revision else {
+                                    throw CollectionStoreError.staleRevision(id)
+                                }
+                                try await commit(edit)
                             }
-                            try await commit(edit)
+                        } else {
+                            CollectionDraftView(draft: draft, item: current.item, store: store) { edit in
+                                guard session?.item.revision == current.item.revision else {
+                                    throw CollectionStoreError.staleRevision(id)
+                                }
+                                try await commit(edit)
+                            }
                         }
                     }
             } else if loading {
@@ -378,7 +399,7 @@ struct CollectionEditor: View {
         switch edit {
         case .addView(let view): select(view.id, in: updated.item)
         case .moveCard(let source, _, _): savedRecord = source.recordID
-        case .addRecord(let record), .changeRecord(let record): savedRecord = record.id
+        case .addRecord(let record), .changeRecord(let record), .docsPage(let record, _, _): savedRecord = record.id
         default:
             if !updated.item.views.contains(where: { $0.id == selection.selectedID }) {
                 select(nil, in: updated.item)
