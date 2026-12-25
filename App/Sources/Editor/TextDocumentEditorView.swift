@@ -1255,7 +1255,9 @@ public struct TextDocumentEditorView: View {
                         return (nil, nil)
                     }
                     let end = snap.index.end(of: row)
-                    let lines = (row..<end).map { snap.titles[$0] }
+                    // G26: children only — never duplicate `activePageTitle` inside body.
+                    let childStart = min(row + 1, end)
+                    let lines = (childStart..<end).map { snap.titles[$0] }
                     return (snap.titles[row], lines.joined(separator: "\n"))
                 }()
                 DocsExportSheet(
@@ -1264,6 +1266,7 @@ public struct TextDocumentEditorView: View {
                     activePageTitle: pagePair.title,
                     activePageBody: pagePair.body,
                     selectedText: selectedText,
+                    selectedBlockLines: nil,
                     assetDirectory: assetDirectory,
                     onExportVeritas: onExportVeritas
                 )

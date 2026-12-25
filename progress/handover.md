@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables 8O.1 Backup integrity & export correctness | BK-01, BK-07, IT-07, CL-82, DS-15, AC-13
+
+Base `ccf13e859e92aa67c1fe429b7c6ee6b00650d848`. [Root causes, fixes, tests and rollback](docs-8o1.md). Fixed audit items **G1** (pack & remap `markupFilename`, `docsFiles`, `docsSketches`, `docsLinkCards.thumbnailFilename` in `.veritas` portable archives), **G2** (fail-closed `DocsExportScopedContent`, explicit full-note backup confirmation), **G26** (children-only `activePageBody` prevents title duplication/leak), **G3** (line-by-line PDF paragraph pagination, actual table grids, Markdown/HTML tables, PNG `2200 pt` clamp removed with explicit truncation banner), **G4** (honest `includeCollectionPreviews` output), and **G25** (Craft V29 `Fit Document`/`Portrait`/`Landscape`/`Square` + `Small`/`Regular`/`Large` + `Show Cover`). Pre-commit caught non-optional `VeritasTableObject.cell(row:col:)`. Zero schema changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.15 | BK-01, IT-07, DS-15, AC-13 | `python3 Regression/check.py`, static Swift audit, `git diff --check` | Passed | 10 portable tests passed, 487 catalogue entries, `git diff --check HEAD` clean. Static checks do not compile Swift. |
+| Apple & clean-restore device check | BK-01–12, IT-07, CL-82–86, DS-15, AC-13 | `swift test`, `table_tests.py`, hosted `DocsExportHostedTests` + offline empty-library restore | Unverified | Windows lacks Swift/Xcode/simulator/iPad. Owner checks CircleCI. |
+
+Next milestone: **8O.2** (Unified document blocks & margin-bound placement).
+
 ### codex/craft-tables 8M.7 & 8N.1 Docs scope matrix & retrospective Craft parity | DS-16, CL-102, CL-103, PF-30, DA-01, ST-07
 
 Base `d9047f259939d95ae8ea25a27b02609314cb54f3`. [Full 8M.7 scope decision matrix, 8N.1 retrospective Craft 3.7.3 IPA + V01–V52 audit, fixes, release gates and rollback](docs-8m7-and-8n1.md). Audited every Docs feature (`8B`–`8M.6`) against Craft 3.7.3 IPA (`default.css`, `comment.content.css`, `fileRendererIcons.json`, bundle inventory), supplied recordings (`V01`–`V52`), and official Craft docs (no new tools downloaded; `rea` 6.10.1 + Ghidra 12.2 + JDK 27 confirmed healthy locally). Fixed two concrete 1:1 Craft parity gaps strictly inside modern Docs (`!classicToolbars`): (1) **Dynamic page-title scaling** (`DocsPageLayout.dynamicTitleFontSize` / `dynamicTitleWeight` matching Craft `default.css` `< 50` / `50...100` / `> 100` char tiers) and (2) **Pinned `#`/`1..N`/`+` left gutter** in `DocsCollectionTable` inside ONE shared vertical `ScrollView` alongside ONE shared horizontal `ScrollView` for header/rows/footer (`0.0 pt` vertical and horizontal drift). Documented explicit gates for local comments/reactions, `Move Out`, `M6d` Mermaid, `.docx` writer, and online/paid services. Zero schema changes.

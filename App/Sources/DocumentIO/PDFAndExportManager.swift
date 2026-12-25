@@ -521,13 +521,19 @@ public enum PDFAndExportManager {
             if let value, !value.isEmpty { names.insert(value) }
         }
         for page in document.pages { add(page.pdfAssetFilename) }
-        for image in document.images { add(image.assetFilename) }
+        for image in document.images {
+            add(image.assetFilename)
+            add(image.markupFilename)
+        }
         for sticker in document.stickers { add(sticker.customAssetFilename) }
         for embed in document.mediaEmbeds {
             add(embed.assetFilename)
             add(embed.thumbnailFilename)
         }
         for track in document.audioTracks { add(track.filename) }
+        for file in document.docsFiles ?? [] { add(file.assetFilename) }
+        for sketch in document.docsSketches ?? [] { add(sketch.drawingFilename) }
+        for card in document.docsLinkCards ?? [] { add(card.thumbnailFilename) }
         add(document.textPageStyle?.coverFilename)
         add(document.textPageStyle?.backdropFilename)
         if document.layoutMode == .textDocument {
@@ -624,6 +630,9 @@ public enum PDFAndExportManager {
             if let new = remap[old] {
                 document.images[idx].assetFilename = new
             }
+            if let oldMarkup = document.images[idx].markupFilename, let newMarkup = remap[oldMarkup] {
+                document.images[idx].markupFilename = newMarkup
+            }
         }
         for idx in document.stickers.indices {
             if let old = document.stickers[idx].customAssetFilename, let new = remap[old] {
@@ -643,6 +652,26 @@ public enum PDFAndExportManager {
             if let new = remap[old] {
                 document.audioTracks[idx].filename = new
             }
+        }
+        if var files = document.docsFiles {
+            for idx in files.indices {
+                if let new = remap[files[idx].assetFilename] { files[idx].assetFilename = new }
+            }
+            document.docsFiles = files
+        }
+        if var sketches = document.docsSketches {
+            for idx in sketches.indices {
+                if let new = remap[sketches[idx].drawingFilename] { sketches[idx].drawingFilename = new }
+            }
+            document.docsSketches = sketches
+        }
+        if var cards = document.docsLinkCards {
+            for idx in cards.indices {
+                if let oldThumb = cards[idx].thumbnailFilename, let newThumb = remap[oldThumb] {
+                    cards[idx].thumbnailFilename = newThumb
+                }
+            }
+            document.docsLinkCards = cards
         }
         document.remapTextCover(remap)
         if var cover = document.coverSpec, let oldCover = cover.customImageFilename, let newCover = remap[oldCover] {

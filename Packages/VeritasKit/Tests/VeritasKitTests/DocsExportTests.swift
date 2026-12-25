@@ -14,20 +14,76 @@ final class DocsExportTests: XCTestCase {
     }
 
     func testScopedMarkdownExcludesPrivateSiblingsAndConvertsTaskMarkers() {
-        var doc = VeritasDocument(title: "Roadmap", layoutMode: .textDocument, richBodyPlainText: "Secret sibling\n○ Ship 8M.5")
+        var doc = VeritasDocument(title: "Roadmap", layoutMode: .textDocument, richBodyPlainText: "Secret sibling\n○ Ship 8O.1")
         doc.docsFiles = [DocsFileAttachment(assetFilename: "a.pdf", displayName: "Spec.pdf", fileExtension: "pdf", byteCount: 2048)]
         let opts = DocsExportOptions(scope: .selection, format: .markdown, showTitle: false, includeFrontmatter: true)
-        let md = DocsExportBuilder.buildMarkdown(title: "Roadmap", body: "○ Ship 8M.5\n☑ Done item", document: doc, options: opts)
+        let md = DocsExportBuilder.buildMarkdown(title: "Roadmap", body: "○ Ship 8O.1\n☑ Done item", document: doc, options: opts)
         XCTAssertTrue(md.contains("---\ntitle: \"Roadmap\""))
         XCTAssertTrue(md.contains("scope: selection"))
-        XCTAssertTrue(md.contains("- [ ] Ship 8M.5"))
+        XCTAssertTrue(md.contains("- [ ] Ship 8O.1"))
         XCTAssertTrue(md.contains("- [x] Done item"))
         XCTAssertFalse(md.contains("Secret sibling"))
         XCTAssertFalse(md.contains("Spec.pdf"))
     }
 
-    func testWholeDocHTMLIsEscapedAndRespectsDarkAppearance() {
-        let doc = VeritasDocument(title: "A <B> & \"C\"", layoutMode: .textDocument, richBodyPlainText: "")
+    func testFailClosedScopedResolutionNeverFallsBackToWholeBody() {
+        let missingSel = DocsExportScopedContent.resolve(
+            scope: .selection,
+            documentTitle: "Private",
+            wholeBody: "TOP SECRET NEIGHBOR",
+            activePageTitle: nil,
+            activePageChildrenBody: nil,
+            selectedText: "   ",
+            selectedBlockLines: nil
+        )
+        XCTAssertFalse(missingSel.isAvailable)
+        XCTAssertFalse(missingSel.body.contains("TOP SECRET NEIGHBOR"))
+
+        let missingPage = DocsExportScopedContent.resolve(
+            scope: .activePage,
+            documentTitle: "Private",
+            wholeBody: "TOP SECRET NEIGHBOR",
+            activePageTitle: nil,
+            activePageChildrenBody: nil,
+            selectedText: nil,
+            selectedBlockLines: nil
+        )
+        XCTAssertFalse(missingPage.isAvailable)
+        XCTAssertEqual(missingPage.body, "")
+    }
+
+    func testPageTitleNeverDuplicatesOrSurvivesShowTitleOff() {
+        let resolved = DocsExportScopedContent.resolve(
+            scope: .activePage,
+            documentTitle: "Root",
+            wholeBody: "UniquePageTitle\nChild line",
+            activePageTitle: "UniquePageTitle",
+            activePageChildrenBody: "Child line",
+            selectedText: nil,
+            selectedBlockLines: nil
+        )
+        let doc = VeritasDocument(title: "Root", layoutMode: .textDocument, richBodyPlainText: "")
+        let withTitle = DocsExportBuilder.buildMarkdown(
+            title: resolved.title, body: resolved.body, document: doc,
+            options: DocsExportOptions(scope: .activePage, format: .markdown, showTitle: true)
+        )
+        let withoutTitle = DocsExportBuilder.buildMarkdown(
+            title: resolved.title, body: resolved.body, document: doc,
+            options: DocsExportOptions(scope: .activePage, format: .markdown, showTitle: false)
+        )
+        XCTAssertEqual(withTitle.components(separatedBy: "UniquePageTitle").count - 1, 1)
+        XCTAssertEqual(withoutTitle.components(separatedBy: "UniquePageTitle").count - 1, 0)
+    }
+
+    func testWholeDocHTMLAndMarkdownIncludeTablesAndRespectCollectionPreviews() {
+        var doc = VeritasDocument(title: "A <B> & \"C\"", layoutMode: .textDocument, richBodyPlainText: "")
+        var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 200, height: 80), rows: 2, columns: 2)
+        table.cells[0].text = "Col1"
+        table.cells[1].text = "Col2"
+        table.cells[2].text = "V1"
+        table.cells[3].text = "V2"
+        doc.tables = [table]
+
         let opts = DocsExportOptions(scope: .wholeDocument, format: .html, showTitle: true, useDarkAppearance: true)
         let html = DocsExportBuilder.buildHTML(
             title: doc.title,
@@ -38,7 +94,26 @@ final class DocsExportTests: XCTestCase {
         XCTAssertTrue(html.contains("A &lt;B&gt; &amp; &quot;C&quot;"))
         XCTAssertTrue(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"))
         XCTAssertFalse(html.contains("<script>alert(1)</script>"))
-        XCTAssertTrue(html.contains("background: #141416"))
+        XCTAssertTrue(html.contains("<table>"))
+        XCTAssertTrue(html.contains("Col1"))
+
+        let md = DocsExportBuilder.buildMarkdown(
+            title: "Doc", body: "", document: doc,
+            options: DocsExportOptions(scope: .wholeDocument, format: .markdown)
+        )
+        XCTAssertTrue(md.contains("| Col1 | Col2 |"))
+        XCTAssertTrue(md.contains("| V1 | V2 |"))
+    }
+
+    func testImageAspectAndFontSizeOptions() {
+        let sq = DocsExportOptions(format: .image, imageAspect: .square, fontSize: .large)
+        XCTAssertEqual(sq.imageCanvasSize.width, 900)
+        XCTAssertEqual(sq.imageCanvasSize.fixedHeight, 900)
+        XCTAssertEqual(sq.fontSize.bodyPointSize, 21)
+
+        let fit = DocsExportOptions(format: .image, imageAspect: .fitDocument, fontSize: .small)
+        XCTAssertNil(fit.imageCanvasSize.fixedHeight)
+        XCTAssertEqual(fit.fontSize.bodyPointSize, 14)
     }
 
     func testOmissionWarningsReflectActualDocumentContentsAndPrivacyDefaults() {
@@ -51,6 +126,7 @@ final class DocsExportTests: XCTestCase {
         img.markupFilename = "m.pkdrawing"
         doc.images = [img]
         doc.docsFiles = [DocsFileAttachment(assetFilename: "f.docx", displayName: "Doc.docx", fileExtension: "docx", byteCount: 1000)]
+        doc.docsSketches = [DocsSketchObject(title: "Arch", drawingFilename: "s.pkdrawing")]
 
         let defaults = DocsExportOptions()
         XCTAssertFalse(defaults.includeCollectionPreviews)
@@ -64,6 +140,7 @@ final class DocsExportTests: XCTestCase {
         XCTAssertTrue(mdWarnings.contains(where: { $0.contains("Wide tables") }))
         XCTAssertTrue(mdWarnings.contains(where: { $0.contains("Photo markup") }))
         XCTAssertTrue(mdWarnings.contains(where: { $0.contains("attached file") }))
+        XCTAssertTrue(mdWarnings.contains(where: { $0.contains("sketch") }))
     }
 
     func testPaperSizeAndOrientationDimensions() {

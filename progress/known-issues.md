@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**BK-01, IT-07, DS-15, AC-13 · [8O.1 Backup integrity & export correctness](docs-8o1.md)** implemented fixes for `G1`, `G2`, `G26`, `G3`, `G4`, and `G25`. Awaiting Apple compilation, Debug/Release package/focused/hosted suites, and empty-library clean-restore verification on iPad.
+
 **DS-16, PF-30, DA-01–05, KA-01–07, ST-01–07** · [8M.7 & 8N.1 scope decisions & retrospective Craft parity audit](docs-8m7-and-8n1.md) fixed dynamic title scaling (`default.css` tiers) and pinned `#`/`1..N`/`+` gutter in `DocsCollectionTable`. Full CircleCI Debug/Release (`226` hosted methods) and physical iPad matrix (starting with `-O` `PF-30` launch) remain open before release sign-off. Local comments/reactions, `Move Out`, `M6d` Mermaid, and `.docx` writer stay explicitly gated.
 
 **AC-13, TK-20, AC-01–07, TK-01–06** · [8M.6 Source blocks, native drawing and templates](docs-8m6.md) await Apple compilation, Debug/Release package & hosted tests (`DocsSourceAndSketchTests`, `DocsSourceAndSketchHostedTests`), `table_tests.py`, and physical iPad verification against V40, V41, V46, V47, V52. M6d Mermaid stays gated pending a populated example.

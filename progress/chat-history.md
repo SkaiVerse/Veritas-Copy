@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+**8O** · Owner supplied updated `CraftHandoff/` Phase 8O audit & remediation plan (`G1`–`G26`), directed continuing sequentially through `8O.1` → `8O.9` with margin-bound Docs image/table blocks (`G5`), Docs-only UI, regression coverage, pushed verified SHAs, and minimal manual iPad requests. Stop after `8O.9`.
+
 **8M.7 & 8N.1** · Owner directed continuing with the next planned phase (`8M.7` + `8N.1`), evaluating all Docs features against Craft videos, Craft 3.7.3 IPA (read-only via local REA/Ghidra; nothing newly installed), and official documentation, implementing parity improvements strictly inside Docs, running regression checks, documenting, pushing, and verifying exact SHA. Owner checks CircleCI.
 
 **8M.6** · Owner directed continuing with the next planned phase (`8M.6` — Source blocks, native drawing and templates), Docs only, regression checks, docs update, push and exact SHA verification. Owner checks CircleCI. M6d Mermaid kept gated pending populated example. Stop before `8M.7`.

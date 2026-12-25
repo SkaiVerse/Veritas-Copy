@@ -1,5 +1,7 @@
 # Veritas team activity
 
+**codex/craft-tables · [8O.1 Backup integrity & export correctness](docs-8o1.md)** Implemented `G1`, `G2`, `G26`, `G3`, `G4`, `G25` over `ccf13e8`. Owner checks CircleCI. Proceeding to `8O.2`.
+
 **codex/craft-tables · [8M.7 & 8N.1 Scope decisions & retrospective Craft parity audit](docs-8m7-and-8n1.md)** Implemented over verified 8M.6 `d9047f2` (`DS-16`). All Phase 8 implementation milestones complete; awaiting CircleCI + physical iPad release acceptance.
 
 **codex/craft-tables · [8M.6 Source blocks, native drawing and templates](docs-8m6.md)** Implemented over verified 8M.5 `5f61c58` (`AC-13`, `TK-20`). M6d Mermaid gated. Owner checks CircleCI. Stop before `8M.7`.
