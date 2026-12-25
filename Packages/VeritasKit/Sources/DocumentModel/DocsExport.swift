@@ -533,3 +533,71 @@ public enum DocsExportBuilder {
             .replacingOccurrences(of: "'", with: "&#39;")
     }
 }
+
+/// Offline portable TextBundle v2 payload descriptor (`info.json`, `text.md`, collision-safe `assets/` map) (8O.7 / G20).
+/// `.docx` writing remains explicitly gated pending owner approval.
+public struct DocsTextBundleManifest: Equatable, Sendable {
+    public struct AssetEntry: Equatable, Sendable {
+        public let sourceFilename: String
+        public let bundleRelativePath: String
+    }
+
+    public let infoJSON: String
+    public let markdown: String
+    public let assets: [AssetEntry]
+
+    public static func build(
+        title: String,
+        body: String,
+        document: VeritasDocument,
+        options: DocsExportOptions
+    ) -> DocsTextBundleManifest {
+        var usedNames = Set<String>()
+        var assets = [AssetEntry]()
+
+        func register(source: String, preferredName: String) -> String {
+            let trimmed = preferredName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>")
+            let raw = (trimmed.isEmpty ? source : trimmed).components(separatedBy: invalid).joined(separator: "-")
+            let ns = raw as NSString
+            let stem = ns.deletingPathExtension.isEmpty ? "asset" : ns.deletingPathExtension
+            let ext = ns.pathExtension
+            var candidate = ext.isEmpty ? stem : "\(stem).\(ext)"
+            var suffix = 2
+            while !usedNames.insert(candidate.lowercased()).inserted {
+                candidate = ext.isEmpty ? "\(stem)-\(suffix)" : "\(stem)-\(suffix).\(ext)"
+                suffix += 1
+            }
+            let relative = "assets/\(candidate)"
+            assets.append(AssetEntry(sourceFilename: source, bundleRelativePath: relative))
+            return relative
+        }
+
+        var md = DocsExportBuilder.buildMarkdown(title: title, body: body, document: document, options: options)
+        if options.scope == .wholeDocument {
+            var assetLines = [String]()
+            for img in document.images {
+                let rel = register(source: img.assetFilename, preferredName: img.assetFilename)
+                let alt = (img.caption ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                assetLines.append("![\(alt.isEmpty ? "Image" : alt)](\(rel))")
+            }
+            for file in document.docsFiles ?? [] {
+                let rel = register(source: file.assetFilename, preferredName: file.displayName)
+                assetLines.append("- [\(file.displayName)](\(rel))")
+            }
+            if !assetLines.isEmpty {
+                md += "\n\n" + assetLines.joined(separator: "\n")
+            }
+        }
+
+        let info = """
+        {
+          "version": 2,
+          "type": "net.daringfireball.markdown",
+          "transient": false,
+          "creatorIdentifier": "com.veritas.notes"
+        }
+        """
+        return DocsTextBundleManifest(infoJSON: info, markdown: md, assets: assets)
+    }
+}

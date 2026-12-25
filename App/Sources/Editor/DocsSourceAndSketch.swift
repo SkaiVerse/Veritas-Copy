@@ -820,12 +820,66 @@ struct DocsTemplateGallerySheet: View {
         case "lab-report": return TextTemplatePreset.lab.document
         case "revision-schedule": return TextTemplatePreset.revision.document
         case "expense-tracker": return TextTemplatePreset.expenses.document
+        case "meeting-notes":
+            return Self.structuredTemplate(
+                title: "Meeting Notes",
+                sections: [
+                    ("Agenda", ["Topic 1", "Topic 2"], false),
+                    ("Discussion", ["Key point", "Context"], false),
+                    ("Decisions", ["Decision 1"], false),
+                    ("Action Items", ["○ Follow up on next steps", "○ Share summary with team"], true)
+                ]
+            )
+        case "weekly-review":
+            return Self.structuredTemplate(
+                title: "Weekly Review",
+                sections: [
+                    ("Wins", ["Highlight from this week"], false),
+                    ("Lessons Learned", ["What to keep or adjust"], false),
+                    ("Open Loops", ["○ Review pending items"], true),
+                    ("Next Week's Priorities", ["○ Top priority 1", "○ Top priority 2"], true)
+                ]
+            )
+        case "reading-log":
+            return Self.structuredTemplate(
+                title: "Reading Log",
+                sections: [
+                    ("Summary", ["Main idea in 2–3 sentences"], false),
+                    ("Key Quotes", ["\"Memorable quote\""], false),
+                    ("Questions", ["○ Follow-up question to explore"], true)
+                ]
+            )
         default:
-            let lines = [item.title] + item.previewLines
-            var doc = VeritasDocument(title: item.title, layoutMode: .textDocument,
-                                      richBodyPlainText: lines.joined(separator: "\n"))
-            doc.textBlocks = [TextBlock(kind: .section)] + lines.dropFirst().map { _ in TextBlock(depth: 1) }
-            return doc
+            return Self.structuredTemplate(
+                title: item.title,
+                sections: [(item.title, item.previewLines, false)]
+            )
         }
+    }
+
+    /// 8O.7 / G13: Builds a real structured template document with fresh block UUIDs,
+    /// collapsible section headers, nested child paragraphs, and actual `TextBlockTask` metadata.
+    static func structuredTemplate(
+        title: String,
+        sections: [(heading: String, items: [String], areTasks: Bool)]
+    ) -> VeritasDocument {
+        var lines = [String]()
+        var blocks = [TextBlock]()
+        for section in sections {
+            lines.append(section.heading)
+            blocks.append(TextBlock(kind: .section, depth: 0))
+            for item in section.items {
+                lines.append(item)
+                var child = TextBlock(kind: .paragraph, depth: 1)
+                if section.areTasks || item.hasPrefix("○ ") || item.hasPrefix("☑ ") {
+                    child.task = TextBlockTask()
+                }
+                blocks.append(child)
+            }
+        }
+        var doc = VeritasDocument(title: title, layoutMode: .textDocument,
+                                  richBodyPlainText: lines.joined(separator: "\n"))
+        doc.textBlocks = blocks
+        return doc
     }
 }

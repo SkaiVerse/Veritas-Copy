@@ -155,4 +155,19 @@ final class DocsExportTests: XCTestCase {
         XCTAssertEqual(a4.width, 595.2, accuracy: 0.1)
         XCTAssertEqual(a4.height, 841.8, accuracy: 0.1)
     }
+
+    func testTextBundleManifestDeduplicatesCollidingFilenames() {
+        var doc = VeritasDocument(title: "Bundle Note", layoutMode: .textDocument, richBodyPlainText: "Café ☕")
+        doc.docsFiles = [
+            DocsFileAttachment(assetFilename: "sha1.pdf", displayName: "Report.pdf", fileExtension: "pdf", byteCount: 10),
+            DocsFileAttachment(assetFilename: "sha2.pdf", displayName: "Report.pdf", fileExtension: "pdf", byteCount: 20)
+        ]
+        let opts = DocsExportOptions(scope: .wholeDocument, format: .markdown)
+        let bundle = DocsTextBundleManifest.build(title: doc.title, body: doc.richBodyPlainText, document: doc, options: opts)
+        XCTAssertTrue(bundle.infoJSON.contains("\"version\": 2"))
+        XCTAssertTrue(bundle.markdown.contains("Café ☕"))
+        XCTAssertEqual(bundle.assets.map(\.bundleRelativePath), ["assets/Report.pdf", "assets/Report-2.pdf"])
+        XCTAssertTrue(bundle.markdown.contains("(assets/Report.pdf)"))
+        XCTAssertTrue(bundle.markdown.contains("(assets/Report-2.pdf)"))
+    }
 }

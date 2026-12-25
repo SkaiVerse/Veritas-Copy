@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables 8O.7 Structured built-in templates & TextBundle v2 manifest | TK-01, TK-02, TK-20, CL-96, IT-03, IT-07, BK-01
+
+Base `bb4e6408e5d3a184c8e2441db0f8c88814c9a01b`. [Implementation, G20 gate and rollback](docs-8o7.md). Fixed **G13** (`Meeting Notes`, `Weekly Review`, `Reading Log` now build structured `.section` headings, nested children, real `TextBlockTask()` metadata, and fresh UUIDs per insert via `structuredTemplate(title:sections:)`) and **G20** (added pure-Foundation `DocsTextBundleManifest` with TextBundle v2 `info.json`, Markdown, Unicode support, and collision-safe relative `assets/` deduplication; `.docx` writer remains explicitly gated). Added `testTextBundleManifestDeduplicatesCollidingFilenames`. Zero schema changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.15 | TK-01, TK-02, TK-20, IT-03, IT-07, BK-01 | `python3 Regression/check.py`, static Swift audit, `git diff --check` | Passed | 10 portable tests passed, 487 catalogue entries, `git diff --check HEAD` clean. Static checks do not compile Swift. |
+| Apple & iPad check | TK-01–06, TK-20, CL-96–101, IT-03–07 | `swift test`, `table_tests.py`, `DocsExportTests` + repeated V52 template insert | Unverified | Windows lacks Swift/Xcode/simulator/iPad. Owner checks CircleCI. |
+
+Next milestone: **8O.8** (Visual & interaction comparison audit: `G19` + `V01`–`V52`) and **8O.9** (Integration & final regression review).
+
 ### codex/craft-tables 8O.6 Preserve rich runs, conflict guard & alerts on Move to Daily | TK-07, TK-19, WD-01, WD-11, KA-01, BL-07
 
 Base `39ee6ba03b5c26ce1fd5b707507338968a61c9f0`. [Implementation, G21 boundary and rollback](docs-8o6.md). Fixed **G12** (`DocsTaskMutation.extractBlock`/`appendingMovedItem` preserve rich attributed runs; `moveBlockToDaily` rejects same-day move, verifies destination `modifiedAt` against concurrent edits before write, and reconciles alerts on both source and destination). Documented **G21** (recurrence & global Inbox/Calendar) as gated pending separate scope approval. Zero schema changes.
