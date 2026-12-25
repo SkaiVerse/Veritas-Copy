@@ -1,5 +1,7 @@
 # Veritas known issues
 
+Build 275 Debug showed both Page history journeys passing and one DI-09 failure for the Page card title. [Search repair and 8I.2 device matrix](docs-8i2.md) await Apple verification. BM-09 through BM-11 remain open for physical handles, double taps, protected replacements, focus, layout and interrupted drags. Check rich paste and input that bypasses delegate preflight.
+
 DI-09 through DI-11 track 8I.1 menu placement, block entry and command effects. Verify the [device matrix](docs-8i1.md) and pending 8H.2 Page history run. Keyboard occlusion, real provider outcomes and complete visual and per-command parity remain open.
 
 Build 273 Debug passed both Insert keyboard routes. DI-06 and KA-07 are open for mixed Page and typing history. A save expectation received queued and reload. [Follow-up tests](docs-8h2.md#build-273-follow-up) distinguish a recovered first edit from a normal snapshot. Release and iPad results are outstanding.

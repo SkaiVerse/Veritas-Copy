@@ -88,6 +88,18 @@ final class DocsInsertTests: XCTestCase {
         XCTAssertEqual(TextDocSlashOption.filtered(query: "reminder").first?.kind, .task)
     }
 
+    func testPagePrefixAndCardAliasStayDistinct() throws {
+        for query in ["/PaG", "/page"] {
+            let ids = TextDocSlashOption.filtered(query: query).filter { $0.category == "Structure" }.map(\.id)
+            XCTAssertEqual(ids, ["page", "pageBreak"])
+        }
+        for query in ["/card", "/PAGE c", "/Page Card"] {
+            let state = try XCTUnwrap(TextDocSlashState.detect(query as NSString,
+                selection: NSRange(location: query.utf16.count, length: 0)))
+            XCTAssertEqual(TextDocSlashOption.filtered(query: state.query).first?.id, "card")
+        }
+    }
+
     func testCategoryReturnAndCaretPlacement() {
         let choices = TextDocSlashOption.filtered(query: "pag")
         var menu = DocsInsertNavigation()

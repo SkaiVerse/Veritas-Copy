@@ -100,11 +100,16 @@ public struct TextDocSlashOption: Identifiable {
                             badge: "stop.circle", section: item.section, keywords: item.keywords + " audio stop")
             }
             if q.isEmpty { matches.append(item); continue }
-            let label = item.title.lowercased()
+            // “Page card” is the display title and multiword alias. A
+            // single-word Page search owns Page and Page Break only.
+            let label = item.kind == .card && !q.contains(" ") ? "card" : item.title.lowercased()
             let terms = item.keywords.split(separator: " ")
             if item.id.lowercased() == q || label == q || terms.contains(Substring(q)) {
                 exact.append(item)
-            } else if label.contains(q) || item.keywords.contains(q) {
+            } else if label.contains(q) ||
+                        (q.contains(" ") ? (" " + item.keywords).contains(" " + q) : item.keywords.contains(q)) {
+                // Match multiword aliases at a word boundary. “subpage child”
+                // must not put Page ahead of Page card for “page c”.
                 matches.append(item)
             }
         }

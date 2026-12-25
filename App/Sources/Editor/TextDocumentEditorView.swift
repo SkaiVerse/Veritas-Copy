@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 import UniformTypeIdentifiers
 import DocumentModel
 
@@ -212,10 +213,12 @@ public struct TextDocumentEditorView: View {
     private let openBlock: ((TextBlockAddress) -> Void)?
     @State private var blockBrowser: TextBlockSnapshot?
     @State private var blockSession: DocsBlockSession?
+    @State private var editWarning: DocsEditWarning?
     @State private var foldedBlocks: Set<UUID> = []
     @State private var bodyFocused = false
     @State private var blockScrollY: CGFloat = 0
     @State private var blockScrollToken = UUID()
+    @State private var gapJump: UUID?
     public var onOpenDeepLink: ((VeritasDeepLinkSource) -> Void)? = nil
     public var onSendLinkedExcerptToOtherPane: ((VeritasEditorClipboard.LinkedExcerptPayload) -> Void)? = nil
 
@@ -322,7 +325,8 @@ public struct TextDocumentEditorView: View {
     @State private var activeExportTask: Task<Void, Never>? = nil
 
     // Drag tracking for free-moving images & tables inside document space
-    @State private var dragBaseRectByID: [UUID: RectD] = [:]
+    @State private var imagePreview: DocsImageDraft?
+    @GestureState private var imageTransformActive = false
 
     @FocusState private var isTitleFocused: Bool
 
@@ -939,12 +943,25 @@ public struct TextDocumentEditorView: View {
 
     public var body: some View {
         LazyTypeErasedNode { presentedEditor }
+        .alert(item: $editWarning) { warning in
+            Alert(title: Text("Change selected content?"), message: Text(warning.message),
+                  primaryButton: .destructive(Text("Continue"), action: warning.apply),
+                  secondaryButton: .cancel())
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            editWarning = nil
+            clearImagePreview()
+            clearTablePreview()
+            endRangeDrag()
+        }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
             textDocSessionID = document.id
             restoreSessionUndoFromCommandBus(for: document.id)
         }
         .onDisappear {
+            editWarning = nil
+            clearImagePreview()
             textFlushBox.flush?()
             let ownerDocID = textDocSessionID ?? document.id
             persistSessionUndoToCommandBus(for: ownerDocID)
@@ -961,6 +978,9 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: document.id) { _, _ in
+            editWarning = nil
+            clearImagePreview()
+            clearTablePreview()
             resetInsert()
             blockMenuTarget = nil
             blockSession = nil
@@ -970,10 +990,16 @@ public struct TextDocumentEditorView: View {
             if token != nil, blockJump?.address.noteID == document.id { blockSession = nil }
         }
         .onChange(of: externalDocumentUndoNonce) { _, _ in
+            editWarning = nil
+            clearImagePreview()
+            clearTablePreview()
             blockSession = nil
             resetInsert()
         }
         .onChange(of: docViewMode) { _, mode in
+            editWarning = nil
+            clearImagePreview()
+            clearTablePreview()
             blockSession = nil
             if mode.isReadOnly { resetInsert() }
         }
@@ -993,6 +1019,9 @@ public struct TextDocumentEditorView: View {
         }
         .onChange(of: isTextDocRangeDragActive) { _, active in
             if !active { endRangeDrag() }
+        }
+        .onChange(of: imageTransformActive) { _, active in
+            if !active { clearImagePreview() }
         }
         .onChange(of: tableTransformActive) { _, active in
             if !active { clearTablePreview() }
@@ -1157,8 +1186,11 @@ public struct TextDocumentEditorView: View {
                     if inserted, let body = textFlushBox.activeView {
                         _ = resumeBody(body, at: body.selectedRange)
                     }
-                    blockScrollY = y
-                    blockScrollToken = token
+                    if token != gapJump {
+                        blockScrollY = y
+                        blockScrollToken = token
+                    }
+                    gapJump = nil
                     if let menu, menu.id == target {
                         openBlockCommands(id: menu.id, blank: menu.blank)
                     }
@@ -1171,6 +1203,10 @@ public struct TextDocumentEditorView: View {
                 searchQuery: searchQuery,
                 columnWidth: effectiveColumnWidth,
                 isReadOnly: docViewMode.isReadOnly,
+                spaceParagraphs: docViewMode == .pageless && !classicToolbars,
+                folded: foldedBlocks,
+                warn: { if editWarning == nil { editWarning = $0 } },
+                insertBlank: insertBlank,
                 exclusionRects: computeTextExclusionRects(),
                 anchoredObjects: anchoredObjectSpecs,
                 collectionOffsets: collectionOffsets,
@@ -1255,6 +1291,18 @@ public struct TextDocumentEditorView: View {
                     activeTappedLinkCharIndex = charIdx
                 },
                 onTapBackground: {
+                    if let original = insertMenu, original.reservedBlock != nil {
+                        // A background tap dismisses this chooser. Native focus may
+                        // already have moved, so verify the slot before restoring it.
+                        if original.source.noteID == document.id, original.revision == externalDocumentUndoNonce,
+                           let body = textFlushBox.activeView, body.markedTextRange == nil,
+                           original.source.rich.isEqual(to: body.textStorage),
+                           original.source.index.blocks == textFlushBox.blocks?() {
+                            body.selectedRange = original.selection
+                        }
+                        cancelInsert()
+                        return true
+                    }
                     if insertMenu != nil { closeInsert() }
                     selectedImageID = nil
                     selectedTableID = nil
@@ -1264,6 +1312,7 @@ public struct TextDocumentEditorView: View {
                     activeTappedLinkURL = nil
                     activeTappedLinkCharIndex = nil
                     showHeadingOutlineCard = false
+                    return false
                 },
                 onCommitEdit: commitBody
             )
@@ -1534,9 +1583,9 @@ public struct TextDocumentEditorView: View {
     }
 
     private var canSelectBlock: Bool {
-        blockSession == nil && !writingFocus && !isTitleFocused && !insertVisible &&
+        editWarning == nil && blockSession == nil && !writingFocus && !isTitleFocused && !insertVisible &&
             selectedTableID == nil && selectedImageID == nil && editingTableCell == nil &&
-            !isTextDocRangeDragActive && !tableTransformActive && dragBaseRectByID.isEmpty &&
+            !isTextDocRangeDragActive && !tableTransformActive && imagePreview == nil &&
             anchorResolutionRequests.isEmpty && resolvedAnchorIndices.isEmpty
     }
 
@@ -1634,19 +1683,47 @@ public struct TextDocumentEditorView: View {
         UIPasteboard.general.string = TextBlockAddress(noteID: document.id, blockID: id).url.absoluteString
     }
 
-    private func applyBlockPlan(_ plan: TextBlockPlan, from snapshot: TextBlockSnapshot, openChooser: Bool = false) throws {
+    private func insertBlank(_ gap: DocsTextBoundaries.Gap?, chooser: Bool) -> Bool {
+        guard canInsert, canSelectBlock, insertRequest == nil, presentedInsertionID == nil,
+              let body = textFlushBox.activeView, body.window != nil, body.markedTextRange == nil else { return false }
+        textFlushBox.flush?()
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return false }
+        let index = snapshot.index
+        let plan: TextBlockPlan
+        do {
+            if let gap {
+                guard gap.matches(index) else { return false }
+                plan = try TextBlockPlan(index, first: gap.right, action: .emptyBefore)
+            } else {
+                let range = body.selectedRange
+                guard DocsTextBoundaries.complete(range, in: snapshot.rich.string as NSString) else { return false }
+                let row = index.index(at: range.location + max(0, range.length - 1))
+                plan = try TextBlockPlan(index, first: index.blocks[row].id, action: .emptySibling)
+            }
+            onOrganizeBlocks()
+            try applyBlockPlan(plan, from: snapshot, openChooser: chooser, immediate: true)
+            if gap != nil { gapJump = blockJump?.id }
+            return true
+        } catch {
+            showToast("Couldn’t insert a block. Check the document and try again.")
+            return false
+        }
+    }
+
+    private func applyBlockPlan(_ plan: TextBlockPlan, from snapshot: TextBlockSnapshot,
+                                openChooser: Bool = false, immediate: Bool = false) throws {
         guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
-        try checkSnapshot(snapshot)
+        try checkSnapshot(snapshot, immediate: immediate)
         var before = document
         if before.textBlocks?.count != snapshot.index.blocks.count { before.textBlocks = snapshot.index.blocks }
         let color = isPaperDark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
         let updated = try TextBlockRTF.applying(plan, rich: snapshot.rich, to: before, foreground: color)
-        if openChooser {
+        if openChooser || immediate {
             let body = try DocsInsertionBody(updated, focus: plan.destinationID, caret: 0, dark: isPaperDark,
                                              width: max(220, effectiveColumnWidth - 4))
             try persistInsertion(updated)
             commitStructuredEdit(updated, focus: plan.destinationID, prepared: body)
-            blockMenuTarget = (plan.destinationID, true)
+            if openChooser { blockMenuTarget = (plan.destinationID, true) }
         } else {
             commitStructuredEdit(updated, focus: plan.destinationID)
         }
@@ -1764,7 +1841,7 @@ public struct TextDocumentEditorView: View {
             specs.append(TextDocAnchoredObject(
                 id: img.id,
                 charIndex: img.anchorCharIndex ?? 0,
-                height: CGFloat(max(40, img.rect.height)),
+                height: CGFloat(max(40, displayedRect(img).height)),
                 gap: CGFloat(Self.imageTextGap)
             ))
         }
@@ -1794,7 +1871,7 @@ public struct TextDocumentEditorView: View {
 
     /// On-screen top Y for an object: live rect while dragging, resolved flowing Y when anchored.
     private func displayTopY(id: UUID, modelY: Double, isAnchored: Bool) -> CGFloat {
-        if dragBaseRectByID[id] != nil { return CGFloat(modelY) }
+        if let draft = imagePreview, draft.original.id == id, !draft.resize { return CGFloat(draft.rect.y) }
         if isAnchored { return anchoredYById[id] ?? CGFloat(modelY) }
         return CGFloat(modelY)
     }
@@ -1803,7 +1880,9 @@ public struct TextDocumentEditorView: View {
         var rects: [CGRect] = []
         let colW = effectiveColumnWidth
 
-        for img in document.images where !img.isAnchored {
+        for original in document.images where !original.isAnchored {
+            var img = original
+            img.rect = displayedRect(original)
             switch img.textWrapMode {
             case .wrapSquare:
                 rects.append(CGRect(x: max(0, img.rect.x - 8), y: max(0, img.rect.y - 6), width: img.rect.width + 16, height: img.rect.height + 12))
@@ -2105,7 +2184,14 @@ public struct TextDocumentEditorView: View {
                     .disabled(!canSelectBlock)
             }
             if !selectedTextForLink.isEmpty {
-                if !compact {
+                if compact {
+                    Menu {
+                        Button("Bold") { dispatchCommand(.toggleBold) }
+                        Button("Italic") { dispatchCommand(.toggleItalic) }
+                        Button("Underline") { dispatchCommand(.toggleUnderline) }
+                    } label: { docsGlyph("bold.italic.underline") }
+                    .accessibilityLabel("Format selection")
+                } else {
                     formatToggle(icon: "bold", active: activeStyleSnapshot.isBold) { dispatchCommand(.toggleBold) }
                     formatToggle(icon: "italic", active: activeStyleSnapshot.isItalic) { dispatchCommand(.toggleItalic) }
                     formatToggle(icon: "underline", active: activeStyleSnapshot.isUnderline) { dispatchCommand(.toggleUnderline) }
@@ -3031,13 +3117,58 @@ public struct TextDocumentEditorView: View {
 
     // MARK: - Movable & Text-Wrapping Photos
 
+    private func displayedRect(_ image: VeritasImageObject) -> RectD {
+        if let draft = imagePreview, draft.original.id == image.id { return draft.rect }
+        return image.rect
+    }
+
+    private func clearImagePreview() {
+        guard imagePreview != nil else { return }
+        imagePreview = nil
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+    }
+
+    private func imageGesture(_ image: VeritasImageObject, resize: Bool) -> some Gesture {
+        DragGesture(minimumDistance: resize ? 2 : 3, coordinateSpace: .named("TextDocStageSpace"))
+            .updating($imageTransformActive) { _, active, _ in active = true }
+            .onChanged { value in
+                guard !image.isLocked, !docViewMode.isReadOnly, !tableTransformActive, !isTextDocRangeDragActive,
+                      blockSession == nil, !insertVisible else { return }
+                if imagePreview == nil {
+                    guard textFlushBox.endBodyEditing?() == true else { return }
+                    selectedTableID = nil
+                    editingTableCell = nil
+                    selectedImageID = image.id
+                }
+                var draft = imagePreview ?? DocsImageDraft(note: document.id, image: image, resize: resize,
+                    startY: Double(displayTopY(id: image.id, modelY: image.rect.y, isAnchored: image.isAnchored)))
+                guard draft.original.id == image.id, draft.resize == resize else { return }
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                draft.update(value.translation, width: Double(effectiveColumnWidth))
+                imagePreview = draft
+            }
+            .onEnded { _ in
+                guard let draft = imagePreview, draft.original.id == image.id, draft.resize == resize else { return }
+                defer { clearImagePreview() }
+                guard !docViewMode.isReadOnly, let i = draft.destination(in: document) else { return }
+                pushDocUndo()
+                document.images[i].rect = draft.rect
+                if !resize && image.isAnchored {
+                    anchorResolutionRequests.append(TextDocAnchorRequest(objectID: image.id, y: CGFloat(draft.rect.y)))
+                }
+                document.modifiedAt = Date()
+                onSaveDocument(document)
+            }
+    }
+
     @ViewBuilder
     private func movableImageObjectView(_ imgObj: VeritasImageObject) -> some View {
         let url = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
         let isSel = (selectedImageID == imgObj.id)
-        let w = max(90, min(effectiveColumnWidth, CGFloat(imgObj.rect.width)))
-        let h = max(70, CGFloat(imgObj.rect.height))
-        let cx = CGFloat(imgObj.rect.x) + w * 0.5
+        let rect = displayedRect(imgObj)
+        let w = max(90, min(effectiveColumnWidth, CGFloat(rect.width)))
+        let h = max(70, CGFloat(rect.height))
+        let cx = CGFloat(rect.x) + w * 0.5
         let cy = displayTopY(id: imgObj.id, modelY: imgObj.rect.y, isAnchored: imgObj.isAnchored) + h * 0.5
 
         ZStack(alignment: .topLeading) {
@@ -3066,36 +3197,7 @@ public struct TextDocumentEditorView: View {
                 selectedTableRange = nil
                 selectedImageID = isSel ? nil : imgObj.id
             }
-            .gesture(
-                DragGesture(minimumDistance: 3, coordinateSpace: .named("TextDocStageSpace"))
-                    .onChanged { val in
-                        selectedImageID = imgObj.id
-                        if dragBaseRectByID[imgObj.id] == nil {
-                            pushDocUndo()
-                            dragBaseRectByID[imgObj.id] = imgObj.rect
-                        }
-                        if let base = dragBaseRectByID[imgObj.id],
-                           let idx = document.images.firstIndex(where: { $0.id == imgObj.id }) {
-                            let nextX = max(0, min(Double(effectiveColumnWidth) - base.width, base.x + Double(val.translation.width)))
-                            let nextY = max(4, base.y + Double(val.translation.height))
-                            var tx = Transaction()
-                            tx.disablesAnimations = true
-                            withTransaction(tx) {
-                                document.images[idx].rect.x = nextX
-                                document.images[idx].rect.y = nextY
-                            }
-                        }
-                    }
-                    .onEnded { _ in
-                        dragBaseRectByID.removeValue(forKey: imgObj.id)
-                        if let idx = document.images.firstIndex(where: { $0.id == imgObj.id }),
-                           document.images[idx].isAnchored {
-                            anchorResolutionRequests.append(TextDocAnchorRequest(objectID: imgObj.id, y: CGFloat(document.images[idx].rect.y)))
-                        }
-                        document.modifiedAt = Date()
-                        onSaveDocument(document)
-                    }
-            )
+            .gesture(imageGesture(imgObj, resize: false))
 
             if let link = imgObj.deepLinkSource, let onOpenDeepLink {
                 Button {
@@ -3118,7 +3220,7 @@ public struct TextDocumentEditorView: View {
                 .frame(width: w, height: h, alignment: .topTrailing)
             }
 
-            if isSel {
+            if isSel && !imgObj.isLocked {
                 // Bottom-right Resize Handle
                 Circle()
                     .fill(palette.accentBlue)
@@ -3126,32 +3228,7 @@ public struct TextDocumentEditorView: View {
                     .overlay(Circle().stroke(.white, lineWidth: 2))
                     .shadow(radius: 3)
                     .position(x: w, y: h)
-                    .gesture(
-                        DragGesture(minimumDistance: 2, coordinateSpace: .named("TextDocStageSpace"))
-                            .onChanged { val in
-                                if dragBaseRectByID[imgObj.id] == nil {
-                                    pushDocUndo()
-                                    dragBaseRectByID[imgObj.id] = imgObj.rect
-                                }
-                                if let base = dragBaseRectByID[imgObj.id],
-                                   let idx = document.images.firstIndex(where: { $0.id == imgObj.id }) {
-                                    let aspect = max(0.25, base.height / max(base.width, 1))
-                                    let maxAllowedW = Double(effectiveColumnWidth) - base.x
-                                    let nextW = max(90, min(maxAllowedW, base.width + Double(val.translation.width)))
-                                    var tx = Transaction()
-                                    tx.disablesAnimations = true
-                                    withTransaction(tx) {
-                                        document.images[idx].rect.width = nextW
-                                        document.images[idx].rect.height = max(65, nextW * aspect)
-                                    }
-                                }
-                            }
-                            .onEnded { _ in
-                                dragBaseRectByID.removeValue(forKey: imgObj.id)
-                                document.modifiedAt = Date()
-                                onSaveDocument(document)
-                            }
-                    )
+                    .gesture(imageGesture(imgObj, resize: true))
             }
         }
         .frame(width: w, height: h)
@@ -3300,7 +3377,9 @@ public struct TextDocumentEditorView: View {
         DragGesture(minimumDistance: 2, coordinateSpace: .named("TextDocStageSpace"))
             .updating($tableTransformActive) { _, active, _ in active = true }
             .onChanged { value in
-                guard !table.isLocked else { return }
+                guard !table.isLocked, imagePreview == nil, !isTextDocRangeDragActive,
+                      !docViewMode.isReadOnly, !insertVisible, blockSession == nil else { return }
+                if tablePreview == nil && textFlushBox.endBodyEditing?() != true { return }
                 var draft = tablePreview ?? TableTransformDraft(documentID: document.id, table: table)
                 guard draft.id == table.id else { return }
                 if tablePreview == nil {
@@ -3427,8 +3506,13 @@ public struct TextDocumentEditorView: View {
 
                 if table.columns > 1 {
                     TableColumnHandles(table: table, width: w, height: gridH, tint: palette.accentBlue,
-                                       begin: {}) { original, updated in
-                        guard document.tables.first(where: { $0.id == original.id }) == original else { return }
+                                       begin: {
+                        _ = textFlushBox.endBodyEditing?()
+                        editingTableCell = nil
+                    }) { original, updated in
+                        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+                              imagePreview == nil, tablePreview == nil, !isTextDocRangeDragActive,
+                              document.tables.first(where: { $0.id == original.id }) == original else { return }
                         modifyTable(id: original.id) { $0.applyGrid(from: updated) }
                     }
                     .offset(y: gridTopY)
@@ -3486,6 +3570,7 @@ public struct TextDocumentEditorView: View {
                                     state = true
                                 }
                                 .onChanged { val in
+                                    guard imagePreview == nil, tablePreview == nil else { return }
                                     VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
                                     if textDocRangeAnchorCell == nil {
                                         textDocRangeAnchorCell = (activeRange.anchorRow, activeRange.anchorCol)
@@ -4196,7 +4281,7 @@ public struct TextDocumentEditorView: View {
     private var canInsert: Bool {
         document.layoutMode == .textDocument && document.id == textDocSessionID && !docViewMode.isReadOnly &&
             blockSession == nil && !isTitleFocused && editingTableCell == nil && !tableTransformActive &&
-            !isTextDocRangeDragActive && dragBaseRectByID.isEmpty && blockJump?.address.noteID != document.id
+            !isTextDocRangeDragActive && imagePreview == nil && blockJump?.address.noteID != document.id
     }
 
     private var insertVisible: Bool { canInsert && (insertMenu != nil || slashMenuState != nil) }
@@ -5195,6 +5280,7 @@ enum TextNoteShortcut: String, CaseIterable {
 }
 
 final class WordUndoTextView: UITextView {
+    var onBodyAction: ((DocsBodyAction) -> Bool)?
     var onShortcut: ((TextNoteShortcut) -> Void)?
     var writingFocus = false
     var onHardwareUndo: (() -> Void)?
@@ -5482,8 +5568,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let columnWidth: CGFloat
     /// Reading view mode: read-only, but selection/copy stay enabled.
     let isReadOnly: Bool
-    /// Exclusion rects for **floating** objects only. Text-anchored objects are laid out by the
-    /// coordinator itself (see `syncAnchoredObjects`).
+    let spaceParagraphs: Bool
+    let folded: Set<UUID>
+    let warn: (DocsEditWarning) -> Void
+    let insertBlank: (DocsTextBoundaries.Gap?, Bool) -> Bool
+    /// Floating exclusions. The coordinator lays out anchored objects separately.
     let exclusionRects: [CGRect]
     let anchoredObjects: [TextDocAnchoredObject]
     let collectionOffsets: [UUID: Int]
@@ -5529,7 +5618,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let onSendTextExcerptToSplit: (String) -> Void
     let onRequestAddLinkFromMenu: (String) -> Void
     let onTapLinkURL: (URL, Int) -> Void
-    let onTapBackground: () -> Void
+    let onTapBackground: () -> Bool
     let onCommitEdit: (String, Data?, [TextBlock], [UUID: Int]?) -> Void
 
     private var defaultForeground: UIColor {
@@ -5544,6 +5633,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
         let tv = WordUndoTextView()
         flushBox.activeView = tv
         tv.delegate = context.coordinator
+        tv.layoutManager.delegate = context.coordinator
+        tv.onBodyAction = { [weak coordinator = context.coordinator] in coordinator?.bodyAction($0) ?? false }
+        context.coordinator.installBodyActions(on: tv)
         tv.isScrollEnabled = false
         tv.isEditable = !isReadOnly
         tv.isReadOnly = isReadOnly
@@ -5585,6 +5677,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
         tap.cancelsTouchesInView = false
         tap.delegate = context.coordinator
         tv.addGestureRecognizer(tap)
+
+        let gapTap = DocsGapTap(target: context.coordinator, action: #selector(Coordinator.insertAtGap(_:)))
+        gapTap.numberOfTapsRequired = 2
+        gapTap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue),
+                                    NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+        gapTap.delaysTouchesEnded = false
+        gapTap.cancelsTouchesInView = false
+        gapTap.resolve = { [weak coordinator = context.coordinator] in coordinator?.gapTarget(at: $0) }
+        gapTap.delegate = context.coordinator
+        NotificationCenter.default.addObserver(gapTap, selector: #selector(DocsGapTap.interrupt),
+                                               name: UIApplication.willResignActiveNotification, object: nil)
+        tv.addGestureRecognizer(gapTap)
 
         let blockSwipe = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.swipeBlock(_:)))
         blockSwipe.maximumNumberOfTouches = 1
@@ -5659,11 +5763,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
     func updateUIView(_ tv: UITextView, context: Context) {
         let changedNote = context.coordinator.parent.noteID != noteID
+        let spacingChanged = context.coordinator.parent.spaceParagraphs != spaceParagraphs
+        let actionsChanged = context.coordinator.parent.allowBlockSwipe != allowBlockSwipe
         let widthChanged = context.coordinator.parent.columnWidth != columnWidth
         let styleChanged = context.coordinator.parent.pageStyle != pageStyle
         context.coordinator.parent = self
         context.coordinator.attachedTextView = tv
         let coordinatorRef = context.coordinator
+        if actionsChanged { coordinatorRef.installBodyActions(on: tv) }
+        if spacingChanged {
+            tv.layoutManager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: tv.textStorage.length),
+                                              actualCharacterRange: nil)
+        }
         flushBox.flush = { [weak coordinatorRef, weak tv] in
             guard let coordinatorRef, let tv else { return }
             coordinatorRef.flushPendingCommitIfNeeded(from: tv)
@@ -5709,7 +5820,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
         }
 
-        if widthChanged || context.coordinator.lastExclusionRects != exclusionRects || context.coordinator.lastAnchoredObjects != anchoredObjects {
+        if spacingChanged || widthChanged || context.coordinator.lastExclusionRects != exclusionRects || context.coordinator.lastAnchoredObjects != anchoredObjects {
             context.coordinator.lastExclusionRects = exclusionRects
             context.coordinator.lastAnchoredObjects = anchoredObjects
             context.coordinator.recomputeHeightAndHeadings(for: tv)
@@ -5818,7 +5929,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate, NSLayoutManagerDelegate {
         private enum ActiveEditGroup {
             case none
             case typingWord
@@ -5875,6 +5986,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         @objc func trackTextEdit(_ notification: Notification) {
             guard !loadingText, let storage = notification.object as? NSTextStorage,
                   storage.editedMask.contains(.editedCharacters) else { return }
+            bodyEdit &+= 1
             let edited = storage.editedRange
             guard edited.location != NSNotFound, NSMaxRange(edited) <= storage.length else { return }
             let original = NSRange(location: edited.location, length: edited.length - storage.changeInLength)
@@ -5929,6 +6041,54 @@ private struct TextDocRichTextView: UIViewRepresentable {
             self.parent = parent
         }
 
+        private var bodyEdit = 0
+
+        // Layout only. Existing RTF, print layout and export retain their own spacing.
+        func layoutManager(_ layoutManager: NSLayoutManager, paragraphSpacingAfterGlyphAt glyphIndex: Int,
+                           withProposedLineFragmentRect rect: CGRect) -> CGFloat {
+            guard let storage = layoutManager.textStorage, storage.length > 0,
+                  glyphIndex < layoutManager.numberOfGlyphs else { return 0 }
+            let offset = layoutManager.characterIndexForGlyph(at: glyphIndex)
+            guard offset < storage.length else { return 0 }
+            let style = storage.attribute(.paragraphStyle, at: offset, effectiveRange: nil) as? NSParagraphStyle
+            return max(parent.spaceParagraphs ? DocsTextBoundaries.spacing : 0, style?.paragraphSpacing ?? 0)
+        }
+
+        func installBodyActions(on view: UITextView) {
+            view.accessibilityCustomActions = parent.allowBlockSwipe ? DocsBodyAction.allCases.map { action in
+                UIAccessibilityCustomAction(name: action.rawValue) { [weak self] _ in
+                    self?.bodyAction(action) ?? false
+                }
+            } : nil
+        }
+
+        func bodyAction(_ action: DocsBodyAction) -> Bool {
+            guard let tv = attachedTextView, tv.isEditable, tv.window != nil,
+                  tv.markedTextRange == nil, parent.allowBlockSwipe, !parent.isSlashMenuOpen,
+                  owns(tv, parent.noteID, parent.externalDocumentUndoNonce) else { return false }
+            if action == .select {
+                parent.selectBlock(tv.selectedRange.location)
+                return true
+            }
+            return parent.insertBlank(nil, action == .choose)
+        }
+
+        func gapTarget(at point: CGPoint) -> DocsGapTap.Target? {
+            guard let tv = attachedTextView, tv.window != nil, tv.isEditable, tv.selectedRange.length == 0,
+                  tv.markedTextRange == nil, parent.spaceParagraphs, parent.allowBlockSwipe,
+                  !parent.isSlashMenuOpen, owns(tv, parent.noteID, parent.externalDocumentUndoNonce),
+                  let gap = DocsTextBoundaries(blockIndex).gap(at: point, in: tv) else { return nil }
+            return .init(gap: gap, owner: parent.noteID, revision: parent.externalDocumentUndoNonce,
+                         width: tv.bounds.width, edit: bodyEdit)
+        }
+
+        @objc func insertAtGap(_ gesture: DocsGapTap) {
+            guard gesture.state == .ended, let target = gesture.first, let tv = attachedTextView,
+                  gapTarget(at: gesture.location(in: tv)) == target else { return }
+            consecutiveTapCount = 0
+            _ = parent.insertBlank(target.gap, false)
+        }
+
         weak var blockSwipe: UIPanGestureRecognizer?
         private var swipeStart: (offset: Int, note: UUID, revision: Int, id: UUID)?
 
@@ -5945,7 +6105,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                   let position = tv.closestPosition(to: start) else { return false }
             let caret = tv.caretRect(for: position)
             let offset = tv.offset(from: tv.beginningOfDocument, to: position)
-            guard !caret.isNull, caret.minY - 6 <= start.y, start.y <= caret.maxY + 6,
+            guard !caret.isNull, caret.minY <= start.y, start.y <= caret.maxY,
                   offset >= 0, offset <= tv.textStorage.length else { return false }
             if offset < tv.textStorage.length {
                 let attrs = tv.textStorage.attributes(at: offset, effectiveRange: nil)
@@ -5968,8 +6128,21 @@ private struct TextDocRichTextView: UIViewRepresentable {
             parent.selectBlock(start.offset)
         }
 
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            // Word selection only waits on touches that actually begin in
+            // a valid gap. DocsGapTap fails on the first touch everywhere else.
+            guard gestureRecognizer is DocsGapTap, let tap = otherGestureRecognizer as? UITapGestureRecognizer else { return false }
+            return tap.view === attachedTextView && tap.numberOfTapsRequired == 2 && tap.numberOfTouchesRequired == 1
+        }
+
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            true
+            if gestureRecognizer is DocsGapTap || otherGestureRecognizer is DocsGapTap {
+                let other = gestureRecognizer is DocsGapTap ? otherGestureRecognizer : gestureRecognizer
+                guard let tap = other as? UITapGestureRecognizer else { return false }
+                return tap.numberOfTapsRequired == 1 && tap.numberOfTouchesRequired == 1
+            }
+            return true
         }
 
         @objc func handleTwoFingerUndo() {
@@ -6053,7 +6226,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
             } else {
                 selectedSnippet = ""
             }
-            DispatchQueue.main.async {
+            let owner = parent.noteID, version = parent.externalDocumentUndoNonce
+            DispatchQueue.main.async { [weak self, weak tv] in
+                guard let self, let tv, self.owns(tv, owner, version), tv.selectedRange == clamped else { return }
                 if self.parent.selectedTextForLink != selectedSnippet {
                     self.parent.selectedTextForLink = selectedSnippet
                 }
@@ -6121,6 +6296,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 customActions.append(removeLinkAction)
             }
 
+            if parent.allowBlockSwipe, textView.markedTextRange == nil {
+                let owner = parent.noteID, revision = parent.externalDocumentUndoNonce
+                let edit = bodyEdit
+                let actions = DocsBodyAction.allCases.map { action in
+                    UIAction(title: action.rawValue) { [weak self, weak textView] _ in
+                        guard let self, let textView, textView.selectedRange == safeRange,
+                              self.owns(textView, owner, revision), self.bodyEdit == edit else { return }
+                        _ = self.bodyAction(action)
+                    }
+                }
+                customActions.append(UIMenu(title: "Blocks", children: actions))
+            }
             return UIMenu(children: customActions + suggestedActions)
         }
 
@@ -6171,6 +6358,38 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 let left = blockIndex.index(at: range.location)
                 let right = blockIndex.index(at: NSMaxRange(range))
                 if left != right, blockIndex.blocks[left].content != nil, blockIndex.blocks[right].content != nil {
+                    return false
+                }
+            }
+
+            if range.length > 0, textView.markedTextRange == nil {
+                guard blockIndex.length == ns.length, DocsTextBoundaries.complete(range, in: ns) else { return false }
+                let offsets = pendingOffsets ?? parent.collectionOffsets
+                let rows: [Int]?
+                if !parent.folded.isEmpty, blockIndex.index(at: range.location) != blockIndex.index(at: NSMaxRange(range)) {
+                    let snapshot = TextBlockSnapshot(noteID: parent.noteID, index: blockIndex,
+                                                     rich: textView.textStorage, caret: range.location)
+                    rows = snapshot.rows(page: nil, folded: parent.folded)
+                } else { rows = nil }
+                let map = DocsTextBoundaries(blockIndex, rows: rows)
+                if let message = map.impact(range, in: textView.textStorage, anchors: offsets, folded: parent.folded) {
+                    let owner = parent.noteID, revision = parent.externalDocumentUndoNonce
+                    let original = NSAttributedString(attributedString: textView.textStorage)
+                    let selection = textView.selectedRange
+                    var attributes = textView.typingAttributes
+                    attributes.removeValue(forKey: .attachment)
+                    stripLinkFormatting(from: &attributes)
+                    let replacement = NSAttributedString(string: text, attributes: attributes)
+                    let detail = text.isEmpty ? message : message + " Replacement text will use the current typing style."
+                    parent.warn(DocsEditWarning(message: detail) { [weak self, weak textView] in
+                        guard let self, let textView, textView.window != nil, textView.isEditable,
+                              self.owns(textView, owner, revision), textView.markedTextRange == nil,
+                              textView.selectedRange == selection, original.isEqual(to: textView.textStorage),
+                              self.blockIndex.blocks == map.index.blocks,
+                              (self.pendingOffsets ?? self.parent.collectionOffsets) == offsets else { return }
+                        self.replaceWithUndo(in: textView, range: range, replacement: replacement)
+                        textView.selectedRange = NSRange(location: range.location + replacement.length, length: 0)
+                    })
                     return false
                 }
             }
@@ -6313,8 +6532,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         @objc func handleTextTap(_ recognizer: UITapGestureRecognizer) {
             guard recognizer.state == .ended, let tv = attachedTextView else { return }
-            parent.onTapBackground()
+            guard !parent.onTapBackground() else { return }
             let pt = recognizer.location(in: tv)
+            // A seam is neither a link nor a checklist hit. UIKit still owns
+            // the first tap, word selection and every handle drag.
+            if gapTarget(at: pt) != nil {
+                consecutiveTapCount = 0
+                return
+            }
+            guard tv.markedTextRange == nil else { return }
 
             let now = ProcessInfo.processInfo.systemUptime
             if (now - lastTapTimestamp) <= 0.45,
@@ -6331,8 +6557,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
             // if the indirect pointer multi-click did not populate a range.
             if consecutiveTapCount >= 2 {
                 let tapCount = consecutiveTapCount
+                let owner = parent.noteID, revision = parent.externalDocumentUndoNonce
+                let edit = bodyEdit
                 DispatchQueue.main.async { [weak self, weak tv] in
-                    guard let self, let tv else { return }
+                    guard let self, let tv, self.owns(tv, owner, revision), self.bodyEdit == edit,
+                          tv.window != nil, tv.markedTextRange == nil else { return }
                     if !tv.isFirstResponder {
                         tv.becomeFirstResponder()
                     }

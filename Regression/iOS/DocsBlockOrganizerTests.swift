@@ -24,6 +24,73 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testVisibleGapsRejectFoldsPageBreaksAndStaleNeighbors() throws {
+        let (_, session) = example()
+        let snapshot = session.snapshot
+        let index = snapshot.index
+        let root = DocsTextBoundaries(index, rows: snapshot.rows(page: nil, folded: [index.blocks[0].id]))
+        XCTAssertNil(root.gap(before: 1))
+        XCTAssertNil(root.gap(before: 5))
+        let child = DocsTextBoundaries(index, rows: snapshot.rows(page: 2, folded: []))
+        XCTAssertNil(child.gap(before: 4))
+        XCTAssertNil(child.gap(before: 5))
+        let body = DocsTextBoundaries(index)
+        XCTAssertNil(body.gap(before: 3))
+        XCTAssertNil(body.gap(before: 4))
+        let gap = try XCTUnwrap(body.gap(before: 1))
+        XCTAssertTrue(gap.matches(index))
+        XCTAssertFalse(gap.matches(TextBlockIndex(snapshot.rich.string)))
+        var changed = index
+        changed.replace(NSRange(location: 0, length: 0), with: "X")
+        XCTAssertFalse(gap.matches(changed))
+        let range = NSRange(location: 2, length: index.starts[5] - 2)
+        let message = try XCTUnwrap(root.impact(range, in: snapshot.rich, anchors: [UUID(): index.starts[4]],
+                                               folded: [index.blocks[0].id]))
+        XCTAssertTrue(message.contains("folded"))
+        XCTAssertTrue(message.contains("Anchored"))
+        XCTAssertTrue(message.contains("page breaks"))
+    }
+
+    @MainActor
+    func testNativeRangePreservesComposedTextAndRecognizesForeignAttachments() {
+        let text = "First\ne\u{301}\u{1F30A} שלום\nThird"
+        let rich = NSMutableAttributedString(string: text)
+        let index = TextBlockIndex(text)
+        let body = DocsTextBoundaries(index)
+        let range = NSRange(location: 2, length: index.starts[2])
+        XCTAssertTrue(DocsTextBoundaries.complete(range, in: text as NSString))
+        for split in [1, 3] {
+            let half = NSRange(location: index.starts[1] + split, length: 1)
+            XCTAssertFalse(DocsTextBoundaries.complete(half, in: text as NSString))
+        }
+        XCTAssertNil(body.impact(range, in: rich, anchors: [:], folded: []))
+        rich.addAttribute(.attachment, value: NSTextAttachment(), range: NSRange(location: 3, length: 1))
+        XCTAssertNotNil(body.impact(range, in: rich, anchors: [:], folded: []))
+    }
+
+    func testImagePreviewTracksFlowAndRejectsStaleOwners() {
+        let image = VeritasImageObject(assetFilename: "preview", rect: RectD(x: 30, y: 5, width: 120, height: 90),
+                                       placement: .anchored, anchorCharIndex: 0)
+        var note = VeritasDocument(layoutMode: .textDocument)
+        note.images = [image]
+        var move = DocsImageDraft(note: note.id, image: image, resize: false, startY: 150)
+        XCTAssertNil(move.destination(in: note))
+        move.update(CGSize(width: 500, height: 10), width: 300)
+        XCTAssertEqual(move.rect.x, 180)
+        XCTAssertEqual(move.rect.y, 160)
+        XCTAssertEqual(move.destination(in: note), 0)
+        var size = DocsImageDraft(note: note.id, image: image, resize: true, startY: 150)
+        size.update(CGSize(width: 40, height: 300), width: 300)
+        XCTAssertEqual(size.rect.height, 120)
+        XCTAssertEqual(note.images, [image])
+        note.images[0].isLocked = true
+        XCTAssertNil(size.destination(in: note))
+        note.images = [image]
+        note.renewIdentityForCopy()
+        XCTAssertNil(move.destination(in: note))
+    }
+
+    @MainActor
     func testSwipeEligibility() {
         func eligible(_ x: CGFloat = 120, _ y: CGFloat = 20, selected: Int = 0,
                       marked: Bool = false, editing: Bool = false, enabled: Bool = true) -> Bool {

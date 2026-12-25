@@ -323,6 +323,125 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testPagelessGapAndAccessibleInsertBelowKeepSeparateUndo() async throws {
+        let initial = try seed()
+        try await mounted(initial, secondary: true) { run, body in
+            let index = TextBlockIndex(initial.richBodyPlainText, saved: initial.textBlocks)
+            body.selectedRange = NSRange(location: 2, length: 0)
+            body.layoutManager.ensureLayout(for: body.textContainer)
+            let recognizer = try XCTUnwrap(body.gestureRecognizers?.compactMap { $0 as? DocsGapTap }.first)
+            XCTAssertEqual(recognizer.numberOfTapsRequired, 2)
+            let resolve = try XCTUnwrap(recognizer.resolve)
+            let header = body.caretRect(for: body.beginningOfDocument)
+            let next = try XCTUnwrap(body.position(from: body.beginningOfDocument, offset: index.starts[1]))
+            let second = body.caretRect(for: next)
+            XCTAssertNil(resolve(CGPoint(x: 12, y: header.midY)))
+            let points = stride(from: header.maxY, to: second.minY, by: 1).map { CGPoint(x: 12, y: $0) }
+            let point = try XCTUnwrap(points.first(where: { resolve($0) != nil }))
+            XCTAssertEqual(try XCTUnwrap(resolve(point)).gap.right, index.blocks[1].id)
+            body.selectedRange = NSRange(location: 2, length: 3)
+            XCTAssertNil(resolve(point))
+            body.selectedRange = NSRange(location: 2, length: 0)
+            let actions = body.accessibilityCustomActions?.map { $0.name } ?? []
+            XCTAssertTrue(actions.contains(DocsBodyAction.below.rawValue))
+            XCTAssertTrue(actions.contains(DocsBodyAction.choose.rawValue))
+            let start = run.events.count
+            XCTAssertTrue(body.onBodyAction?(.below) == true)
+            try await run.waitFor(["jump", "missingTarget"], since: start)
+            let blank = "Heading\n\n" + String(initial.richBodyPlainText.dropFirst("Heading\n".count))
+            XCTAssertEqual(body.textStorage.string, blank)
+            XCTAssertEqual(body.selectedRange, NSRange(location: index.starts[1], length: 0))
+            XCTAssertTrue(body.isFirstResponder)
+            var blocks = try XCTUnwrap(try run.reopen().textBlocks)
+            XCTAssertEqual(blocks.count, index.blocks.count + 1)
+            blocks.remove(at: 1)
+            XCTAssertEqual(blocks, index.blocks)
+            let typed = run.events.count
+            body.insertText("New")
+            XCTAssertTrue(body.resignFirstResponder())
+            try await run.waitFor(["saved"], since: typed)
+            XCTAssertTrue(try decoded(run.reopen()).hasPrefix("Heading\nNew\n"))
+            let undo = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["saved"], since: undo)
+            XCTAssertEqual(try decoded(run.reopen()), blank)
+            let remove = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["reload"], since: remove)
+            XCTAssertEqual(try run.reopen().textBlocks, initial.textBlocks)
+            XCTAssertEqual(body.textStorage.string, initial.richBodyPlainText)
+        }
+    }
+
+    @MainActor
+    func testNewCellChooserEscapeFocusesTheReservedBlank() async throws {
+        let initial = try seed()
+        try await mounted(initial) { run, body in
+            body.selectedRange = NSRange(location: 1, length: 0)
+            let start = run.events.count
+            XCTAssertTrue(body.onBodyAction?(.choose) == true)
+            try await run.waitFor(["menu"], since: start)
+            let window = try XCTUnwrap(body.window)
+            let field = try XCTUnwrap(descendants(UITextField.self, in: window).first {
+                $0.accessibilityLabel == "Search insert commands" && $0.isFirstResponder
+            })
+            let escape = try XCTUnwrap(field.keyCommands?.first { $0.input == UIKeyCommand.inputEscape })
+            let reserved = try XCTUnwrap(run.note.textBlocks)
+            XCTAssertEqual(reserved.count, (initial.textBlocks?.count ?? 0) + 1)
+            XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(escape.action), to: field, from: escape, for: nil))
+            XCTAssertTrue(body.isFirstResponder)
+            XCTAssertEqual(body.selectedRange, NSRange(location: "Heading\n".utf16.count, length: 0))
+            let typed = run.events.count
+            body.insertText("Kept")
+            XCTAssertTrue(body.resignFirstResponder())
+            try await run.waitFor(["saved"], since: typed)
+            let saved = try run.reopen()
+            XCTAssertTrue(saved.richBodyPlainText.hasPrefix("Heading\nKept\nRepeat"))
+            XCTAssertEqual(saved.textBlocks, reserved)
+        }
+    }
+
+    @MainActor
+    func testThreeParagraphRangeMenuDeleteUndoAndReopen() async throws {
+        let text = "First\nשלום e\u{301} \u{1F30A}\nThird"
+        let rich = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 16)])
+        let index = TextBlockIndex(text)
+        let url = try XCTUnwrap(URL(string: "https://example.org"))
+        rich.addAttribute(.link, value: url, range: NSRange(location: index.starts[1], length: 4))
+        var initial = VeritasDocument(layoutMode: .textDocument)
+        initial.textBlocks = index.blocks
+        initial = try TextBlockRTF.saving(rich, into: initial)
+        try await mounted(initial) { run, body in
+            let range = NSRange(location: 2, length: index.starts[2])
+            body.selectedRange = range
+            let pick = body.textStorage.attributedSubstring(from: range)
+            XCTAssertEqual(pick.string, "rst\nשלום e\u{301} \u{1F30A}\nTh")
+            XCTAssertNotNil(pick.attribute(.link, at: index.starts[1] - 2, effectiveRange: nil))
+            let native = UIAction(title: "Copy") { _ in }
+            let menu = body.delegate?.textView?(body, editMenuForTextIn: range, suggestedActions: [native])
+            XCTAssertTrue(menu?.children.contains(where: { $0 === native }) == true)
+            XCTAssertEqual(body.selectedRange, range)
+            let start = run.events.count
+            guard body.delegate?.textView?(body, shouldChangeTextIn: range, replacementText: "") == true
+            else { return XCTFail("Ordinary paragraph selection was blocked") }
+            body.textStorage.replaceCharacters(in: range, with: "")
+            body.selectedRange = NSRange(location: 2, length: 0)
+            body.delegate?.textViewDidChange?(body)
+            XCTAssertTrue(body.resignFirstResponder())
+            try await run.waitFor(["saved"], since: start)
+            XCTAssertEqual(try decoded(run.reopen()), "Fiird")
+            let undo = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["saved"], since: undo)
+            XCTAssertEqual(body.selectedRange, range)
+            XCTAssertNotNil(body.textStorage.attribute(.link, at: index.starts[1], effectiveRange: nil))
+            let reopened = try run.reopen()
+            XCTAssertEqual(try decoded(reopened), text)
+            XCTAssertEqual(reopened.textBlocks, initial.textBlocks)
+        }
+    }
+
+    @MainActor
     func testPageTwiceWithChildTypingAndReopen() async throws {
         var source = try seed()
         for attempt in 1...2 {

@@ -619,6 +619,9 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | BM-06 | Fold headings and sections around a table, a page break and a child page. Enter a child, go Back, search and follow a block link. | Show hidden count, restore parent context and reveal targets. Full text, export, print, search and offsets are unchanged. |
 | BM-07 | Use group, child, lift, indent, duplicate, copy link, ungroup and delete. Mix typing, table changes, undo and redo. | One chronological history step per structure change. Reopen with rich text, metadata, references and placement ownership intact. |
 | BM-08 | Repeat in both split roles, orientations, light and dark, large text, Reading, recording, Classic and Pages. Swap notes mid-action. | Isolate pane state. Keep recording stop reachable. Preserve the prior browser and keyboard shortcuts. No late mutation or interference with native canvas. |
+| BM-09 | Drag native handles from mid-word in the first of three paragraphs to mid-word in the third and back. Include a link, RTL and emoji. Copy, format, cut, undo and reopen. Repeat across a page, folded section, attachment and anchored table. | Keep the native menu, UTF-16 range, surviving rich runs, IDs and undo order. Warn before destructive edits to protected content. Cancel and stale confirmation leave the body intact. |
+| BM-10 | Double tap a Pageless gap before a child, between siblings and after a subtree. Try a word, wrap, single tap, interrupted pair, scroll, marked input, print separator and object. Repeat with Insert Below and New Cell Block, then Escape. | Only a genuine pair in one eligible gap adds one focused blank there. VoiceOver provides insertion and the chooser without timing. Keep a dismissed slot ready to type. Undo typing and insertion separately. |
+| BM-11 | Drag and resize a floating and an anchored photo in Docs. Try locked, interrupted, disappearing and stale targets. Repeat with table grips, divider and range dot. | One live preview from displayed geometry. Only a valid release creates a history step. Cancel leaves the document unchanged and releases gesture ownership. |
 
 ## DI — Docs insertion
 
@@ -635,6 +638,10 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | DI-09 | Open slash near all edges, scroll, drill into a category, go Back, filter, use arrows and Escape. Repeat with docked and floating keyboards in narrow panes. | The menu stays in the receiving pane, avoids the keyboard when there is room and returns to the same query, row and scroll. Unknown input, paths, ordinary prose and IME text remain intact. |
 | DI-10 | Choose Block Commands, apply a style or group the selected block. Use New Cell Block after a folded subtree, cancel or choose a type. Undo and reopen. | The selected text survives. The empty sibling stays focused after cancellation. Filling it preserves its identity without an additional placeholder or changed neighbor IDs. |
 | DI-11 | Check every stable action ID, date cancellation and insertion, Today, Focus, Block and Callout, font, decoration and color. Repeat near emoji and links. | The expected route handles each leaf, disabled capabilities explain how to proceed, and committed edits preserve adjacent rich text and undo in order. |
+
+### DI-09 · Build 275 Page results
+
+The original category return test saw Page card in Structure for `pag`. Removing the Page keyword alone left the title substring match active. Keep the exact assertion. Repeat `/PaG`, `/page`, `/card` and `/Page Card` and check Back restores the prior highlight and scroll. The [8I.2 implementation and verification](docs-8i2.md) cover the search repair and BM-09 through BM-11. Apple rerun pending.
 
 ### DI-03, DI-04, DI-05 and DI-06 · recurrence after 8F
 

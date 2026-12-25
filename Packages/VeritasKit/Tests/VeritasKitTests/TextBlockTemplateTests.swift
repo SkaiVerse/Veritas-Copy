@@ -32,6 +32,38 @@ final class TextBlockTemplateTests: XCTestCase {
         XCTAssertThrowsError(try insert(note, source: deleted, caret: 0))
     }
 
+    func testGapBeforeFirstChildAndOutsidePagePreservesRunsAndAnchors() throws {
+        let text = "Title\r\n\u{1F30A} שלום\nEnd"
+        let blocks = [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock()]
+        let index = TextBlockIndex(text, saved: blocks)
+        let rich = NSMutableAttributedString(string: text)
+        rich.addAttribute(key, value: "linked", range: NSRange(location: index.starts[1], length: 2))
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: text)
+        note.textBlocks = blocks
+        note.tables = [.init(rect: RectD(x: 0, y: 0, width: 240, height: 80),
+                             placement: .anchored, anchorCharIndex: index.starts[1] + 2)]
+        note.images = [.init(assetFilename: "floating", rect: RectD(x: 8, y: 8, width: 120, height: 90))]
+        for row in [1, 2] {
+            let plan = try TextBlockPlan(index, first: blocks[row].id, action: .emptyBefore)
+            let result = try plan.render(rich) { string, _ in NSAttributedString(string: string) }
+            let expected = (text as NSString).replacingCharacters(in: NSRange(location: index.starts[row], length: 0),
+                                                                  with: "\n")
+            XCTAssertEqual(result.string, expected)
+            let saved = try plan.applying(to: note, rendered: result.string)
+            var changed = try XCTUnwrap(saved.textBlocks)
+            let blank = changed.remove(at: row)
+            XCTAssertEqual(blank.id, plan.destinationID)
+            XCTAssertEqual(blank.depth, blocks[row].depth)
+            XCTAssertEqual(changed, blocks)
+            let link = index.starts[1] + (row == 1 ? 1 : 0)
+            XCTAssertEqual(result.attribute(key, at: link, effectiveRange: nil) as? String, "linked")
+            XCTAssertNil(result.attribute(key, at: index.starts[row], effectiveRange: nil))
+            XCTAssertEqual(saved.tables[0].anchorCharIndex, link + 2)
+            XCTAssertEqual(saved.images, note.images)
+        }
+        XCTAssertThrowsError(try TextBlockPlan(index, first: blocks[0].id, through: blocks[2].id, action: .emptyBefore))
+    }
+
     func testReservedSiblingAfterSubtreeIsFilledInPlace() throws {
         let text = "Header\nChild\nEnd"
         let blocks = [TextBlock(kind: .section), TextBlock(depth: 1), TextBlock()]

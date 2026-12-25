@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### codex/craft-tables 8I.2 Docs gaps and build 275 | DI-01, DI-09, DI-10, DS-01, DS-02, DS-03, BM-03, BM-04, BM-05, BM-09, BM-10, BM-11, BL-01, BL-02, BL-05, BL-10, DA-05, KA-07
+
+Base `07bdcf4b7cb314cb0db0745ec3314dba066fae6f`. [Implementation, parity, test map and rollback](docs-8i2.md). Preserved the category assertion and multiword alias. Added pane-local gap recognition, protected replacement review, accessible block actions, chooser focus coverage and cancellable photo drafts. No CI or other mode changes.
+
+| Build and scope | IDs | Command or procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Owner build 275, Debug simulator | DI-09, DI-06, KA-07 | Supplied log, SHA absent | Failed | 136 of 137 passed. Page history passed. Structure included Page card for pag. Recheck the original assertion and new alias case. |
+| Windows Python 3.11.9 | BM-09 through BM-11, DI-09, DI-10, DA-01 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, Swift syntax parse, staged diff and links | Passed | 10 portable tests passed. Inventory has 442 permanent IDs and 144 hosted methods. Swift syntax parse clean across 12 files, including all eight changed sources and tests. Checked 28 local links and six Page and Card queries against all 52 catalogue entries. An initial inspection caught page c matching subpage child. Multiword aliases now start on a keyword boundary. No type-check on Windows. |
+| Apple toolchain | DI-01, DI-09, DI-10, BM-03 through BM-05, BM-09 through BM-11, BL-01, BL-02, BL-05, BL-10 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` | Blocked | No Swift, Xcode, XcodeGen or xcrun here. Package and hosted Debug and Release verification outstanding. |
+| Physical iPad | DS-01 through DS-03, DA-05, BM-09 through BM-11, DI-10 | Device matrix in 8I.2 guide | Open | No attached iPad. Verify actual gestures, formatting, rich input, alert cancellation, chooser and undo before acceptance. |
+
+Owner checks CircleCI. Match the new result to the pushed SHA before closing cases. No 8I.3 work in this slice. Revert the phase commit together if needed. Preserve the prior history fixes and the DI-09 regression.
+
 ### codex/craft-tables 8I.1 Docs command catalogue | DI-01, DI-02, DI-04, DI-06, DI-08, DI-09, DI-10, DI-11, DS-02, DA-05, TB-01
 
 Base `2a13642392aaf70ad31a956f4a7c856c99932415`. The owner started this slice while the prior Apple run was pending. [Catalogue, parity, verification and rollback](docs-8i1.md). Unified command selection and table shortcuts, added category navigation and pane-local caret placement, connected selected blocks and new siblings. Added three permanent cases. No canvas or format migration.

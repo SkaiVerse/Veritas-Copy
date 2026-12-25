@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner requested the build 275 repair together with Phase 8I.2, limited to Docs, with regression, documentation and a verified branch push. The owner handles CircleCI. Keep the initial device check short.
+
 The owner requested starting Phase 8I.1 while the previous build was running. Keep Docs-only scope, regression, documentation and verified phase pushes. Leave CircleCI to the owner.
 
 The owner requested 8H.2 in Docs only, regression and documentation updates, one phase push and exact SHA verification. The owner checks CircleCI and wants minimal iPad testing. The supplied run identified the Insert shortcut as the failing workflow.

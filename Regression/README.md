@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For BM-09 through BM-11 and DI-09 through DI-10 run [Docs selection and gaps](../progress/docs-8i2.md). Keep the original build 275 category assertion. Run TextBlockTemplateTests and the hosted DocsInsertTests, DocsBlockOrganizerTests and DocsInsertionWorkflowTests. Verify actual touches, keyboard, alerts and cancellation separately.
+
 For DI-09 through DI-11 run the [Docs command catalogue checks](../progress/docs-8i1.md) with DocsInsertTests, DocsInsertionWorkflowTests, DocsBlockOrganizerTests and TextBlockTemplateTests. Verify pane placement, keyboard occlusion and services on device.
 
 For DI-02 through DI-06 and DA-03 see [Docs 8H.1 insertion workflows](../progress/docs-8h1.md). The hosted tests use disposable writable Docs panes. Compare each lifecycle attachment with the candidate, installed text and fresh store read. Complete the device procedures separately.

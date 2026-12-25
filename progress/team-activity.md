@@ -1,5 +1,7 @@
 # Veritas team activity
 
+8I.2 on codex/craft-tables starts at 07bdcf4. The owner supplied build 275 and monitors CircleCI. No SHA in that log. Keep the WIP checkpoint intact and leave 8I.3 separate. [Verification and device scope](docs-8i2.md).
+
 8I.1 follows 2a13642 on codex/craft-tables while the owner monitors the 8H.2 rerun. Compare each result with its own revision. No other mode or WIP checkpoint changes. [8I.1 verification](docs-8i1.md).
 
 Owner supplied the build 273 step log. Stay on codex/craft-tables for the Docs 8H.2 history follow-up. Owner checks the new CircleCI run. Await a passing build before requesting the single iPad check.
