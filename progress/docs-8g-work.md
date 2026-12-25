@@ -318,6 +318,8 @@ Reference clips [V40](docs-8g-recordings.md#v40) [V41](docs-8g-recordings.md#v41
 
 ## M7 · Explicit scope decisions
 
+[8M.7 scope decision matrix & 8N.1 retrospective audit](docs-8m7-and-8n1.md).
+
 Reference clips [V38](docs-8g-recordings.md#v38)
 
 V03, V08, V28, V29, V38 and V43 show service or collaboration entry points. Preserve the observed distinction between reactions, comment thread, edit/delete, resolution, share, publish and transfer. A potential **local** annotation thread needs stable block IDs, permissions, undo, export privacy, trash and restore tests. Do not implement it as network collaboration. Assistant, online image providers, secret/public sharing, external publishing, paid presets and remote history need separate product approval. Keep the local interaction plan unblocked.
@@ -325,6 +327,8 @@ V03, V08, V28, V29, V38 and V43 show service or collaboration entry points. Pres
 <a id="n1"></a>
 
 ## N1 · Integration and physical acceptance
+
+[8N.1 retrospective 1:1 Craft Docs parity audit, IPA default.css findings, pinned gutter fix and release gates](docs-8m7-and-8n1.md) · DS-16. Apple execution and physical iPad acceptance remain open.
 
 Use all 52 references and the earlier failures for final review. Before sign-off revisit every already completed Docs feature. Inventory omissions in the shell, blocks, Insert and slash menus, style and formatting, tables, formulas, cards and auxiliary popups. Include every earlier phase with a visible Docs interaction. For each missing UI state or animation, copy it from the corresponding reference, add regression coverage and repeat the comparison. Track clip and time, screen, gesture, remaining difference, fix SHA and device result. The retrospective includes work predating 8J.1.
 

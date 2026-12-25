@@ -1,5 +1,7 @@
 # Veritas decisions
 
+**8M.7 & 8N.1** · [Scope decisions & retrospective Craft parity audit](docs-8m7-and-8n1.md) keep local comments/reactions, Collection `Move Out`, `M6d` Mermaid, and `.docx` writer explicitly gated pending owner specs; exclude cloud AI, stock image search, public web publishing, and remote version history to preserve offline-first privacy; unlock all local presets/exports/Print with zero paywalls. Fixed dynamic page-title scaling (`default.css` tiers) and pinned `#`/`1..N`/`+` table gutter strictly inside modern Docs (`!classicToolbars`).
+
 **8M.6** · [Source blocks, native drawing and templates](docs-8m6.md) keep Veritas's unbounded native `Whiteboard` unchanged (`V40`), add a separate finite single-page `DocsSketchSheet` stored under deduplicated `drawingFilename` (`V41`), upgrade Docs code/equation editing (`V46`) and template gallery (`V52`) strictly under `!classicToolbars`, and keep **M6d (Mermaid)** gated pending a populated example and approved local rendering/export contract.
 
 **8M.5** · [Selection and page export](docs-8m5.md) keep `includeCollectionPreviews` off by default, never write temp files on Cancel, exclude unselected siblings from scoped output, unlock `US Letter`/`A4`/`Portrait`/`Landscape`/`Print` locally with zero paywalls, and honestly disclose omitted content and the absence of a `.docx` writer. Classic and existing export handlers remain unchanged.

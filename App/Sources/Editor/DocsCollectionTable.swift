@@ -64,16 +64,83 @@ struct DocsCollectionTable: View {
                 let minFill = max(0, proxy.size.width - gutterWidth - trailingPlusWidth)
                 let totalDataWidth = max(dataWidth, minFill)
                 let extraPerCol = dataWidth < minFill && !fields.isEmpty ? (minFill - dataWidth) / CGFloat(fields.count) : 0
+                let groupsWithRows = projection.result.groups.map { group in
+                    (group: group, rows: projection.matchingRows(in: group, query: searchQuery))
+                }
+                let totalMatched = groupsWithRows.reduce(0) { $0 + $1.rows.count }
 
-                ScrollView(.horizontal, showsIndicators: isExpanded) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        headerRow(fields, extra: extraPerCol)
+                // ONE single vertical ScrollView wraps both the pinned `#`/`1..N`/`+` gutter
+                // and ONE single horizontal ScrollView for header/rows/footer:
+                // 0.0 pt vertical drift AND 0.0 pt horizontal drift guaranteed.
+                ScrollView(.vertical, showsIndicators: isExpanded || totalMatched > 6) {
+                    HStack(alignment: .top, spacing: 0) {
+                        VStack(alignment: .center, spacing: 0) {
+                            Text("#")
+                                .font(.caption.weight(.medium)).monospacedDigit()
+                                .foregroundStyle(palette.secondaryText)
+                                .frame(width: gutterWidth, height: headerHeight)
+                                .background(Color.secondary.opacity(0.08))
+                            Divider().frame(width: gutterWidth)
+                            LazyVStack(spacing: 0) {
+                                if totalMatched == 0 {
+                                    Color.clear.frame(width: gutterWidth, height: 56)
+                                } else {
+                                    ForEach(groupsWithRows, id: \.group.id) { entry in
+                                        if isGrouped, groupedField != nil {
+                                            Color.secondary.opacity(0.10)
+                                                .frame(width: gutterWidth, height: 30)
+                                        }
+                                        if !isGrouped || !collapsedGroups.contains(entry.group.id) {
+                                            ForEach(Array(entry.rows.enumerated()), id: \.element.id) { localIndex, row in
+                                                let record = projection.item.records[row.index]
+                                                let isSelected = selectedRecord == record.id
+                                                Button {
+                                                    if !readOnly { onOpenRecord(record.id) }
+                                                } label: {
+                                                    Text("\(localIndex + 1)")
+                                                        .font(.caption.monospacedDigit())
+                                                        .foregroundStyle(palette.secondaryText)
+                                                        .frame(width: gutterWidth, height: rowHeight)
+                                                        .background(isSelected ? Color.cyan.opacity(palette.isDark ? 0.16 : 0.12) : Color.clear)
+                                                }
+                                                .buttonStyle(.plain)
+                                                .accessibilityHidden(true)
+                                                Divider().frame(width: gutterWidth).opacity(0.55)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Divider().frame(width: gutterWidth)
+                            Button {
+                                if !readOnly { onAddRecord(nil) }
+                            } label: {
+                                Image(systemName: "plus").font(.caption.weight(.medium))
+                                    .frame(width: gutterWidth, height: footerHeight)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(palette.secondaryText)
+                            .background(Color.secondary.opacity(0.04))
+                            .disabled(readOnly)
+                            .accessibilityLabel("Add row")
+                        }
+                        .frame(width: gutterWidth)
+                        .background(Color.secondary.opacity(0.03))
+
                         Divider()
-                        rowsArea(fields, extra: extraPerCol, availableHeight: max(60, proxy.size.height - headerHeight - footerHeight - 2))
-                        Divider()
-                        footerRow(fields, extra: extraPerCol)
+
+                        ScrollView(.horizontal, showsIndicators: isExpanded) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                headerRow(fields, extra: extraPerCol)
+                                Divider()
+                                rowsArea(fields, extra: extraPerCol, availableHeight: max(60, proxy.size.height - headerHeight - footerHeight - 2))
+                                Divider()
+                                footerRow(fields, extra: extraPerCol)
+                            }
+                            .frame(minWidth: totalDataWidth + trailingPlusWidth, alignment: .leading)
+                        }
                     }
-                    .frame(minWidth: gutterWidth + totalDataWidth + trailingPlusWidth, alignment: .leading)
                 }
             }
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.cardBorder.opacity(0.85)).allowsHitTesting(false))
@@ -83,12 +150,6 @@ struct DocsCollectionTable: View {
 
     private func headerRow(_ fields: [CollectionField], extra: CGFloat) -> some View {
         HStack(spacing: 0) {
-            Text("#")
-                .font(.caption.weight(.medium)).monospacedDigit()
-                .foregroundStyle(palette.secondaryText)
-                .frame(width: gutterWidth, height: headerHeight)
-                .background(Color.secondary.opacity(0.08))
-            Divider().frame(height: headerHeight)
             ForEach(Array(fields.enumerated()), id: \.element.id) { index, field in
                 Button {
                     if !readOnly { onEditField(field) }
@@ -128,26 +189,23 @@ struct DocsCollectionTable: View {
             (group: group, rows: projection.matchingRows(in: group, query: searchQuery))
         }
         let totalMatched = groupsWithRows.reduce(0) { $0 + $1.rows.count }
-        return ScrollView(.vertical, showsIndicators: isExpanded || totalMatched > 6) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                if totalMatched == 0 {
-                    emptyState(extra: extra, fields: fields)
-                } else {
-                    ForEach(groupsWithRows, id: \.group.id) { entry in
-                        if isGrouped, let gf = groupedField {
-                            groupHeader(entry.group, field: gf, visibleCount: entry.rows.count)
-                        }
-                        if !isGrouped || !collapsedGroups.contains(entry.group.id) {
-                            ForEach(Array(entry.rows.enumerated()), id: \.element.id) { localIndex, row in
-                                dataRow(row, displayNumber: localIndex + 1, fields: fields, extra: extra, groupID: entry.group.id)
-                                Divider().opacity(0.55)
-                            }
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            if totalMatched == 0 {
+                emptyState(extra: extra, fields: fields)
+            } else {
+                ForEach(groupsWithRows, id: \.group.id) { entry in
+                    if isGrouped, let gf = groupedField {
+                        groupHeader(entry.group, field: gf, visibleCount: entry.rows.count)
+                    }
+                    if !isGrouped || !collapsedGroups.contains(entry.group.id) {
+                        ForEach(Array(entry.rows.enumerated()), id: \.element.id) { localIndex, row in
+                            dataRow(row, displayNumber: localIndex + 1, fields: fields, extra: extra, groupID: entry.group.id)
+                            Divider().opacity(0.55)
                         }
                     }
                 }
             }
         }
-        .frame(height: availableHeight)
     }
 
     private func emptyState(extra: CGFloat, fields: [CollectionField]) -> some View {
@@ -199,11 +257,6 @@ struct DocsCollectionTable: View {
             if !readOnly { onOpenRecord(record.id) }
         } label: {
             HStack(spacing: 0) {
-                Text("\(displayNumber)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(palette.secondaryText)
-                    .frame(width: gutterWidth, height: rowHeight)
-                Divider().frame(height: rowHeight).opacity(0.45)
                 ForEach(Array(fields.enumerated()), id: \.element.id) { index, field in
                     cellContent(record, field: field, index: index, width: columnWidth(for: field, index: index) + extra)
                     Divider().frame(height: rowHeight).opacity(0.45)
@@ -280,20 +333,6 @@ struct DocsCollectionTable: View {
 
     private func footerRow(_ fields: [CollectionField], extra: CGFloat) -> some View {
         HStack(spacing: 0) {
-            Button {
-                if !readOnly { onAddRecord(nil) }
-            } label: {
-                Image(systemName: "plus").font(.caption.weight(.medium))
-                    .frame(width: gutterWidth, height: footerHeight)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(palette.secondaryText)
-            .disabled(readOnly)
-            .accessibilityLabel("Add row")
-
-            Divider().frame(height: footerHeight).opacity(0.4)
-
             ForEach(Array(fields.enumerated()), id: \.element.id) { index, field in
                 DocsSummaryFooterCell(
                     field: field,

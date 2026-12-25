@@ -4576,8 +4576,13 @@ public struct TextDocumentEditorView: View {
             axis: .vertical
         )
         .focused($isTitleFocused)
-        .font(Font(DocsPageLayout.font(activePageStyle?.face ?? .system,
-                                       size: documentAreaWidth < 560 ? 32 : 40, bold: true)))
+        .font(Font(DocsPageLayout.font(
+            activePageStyle?.face ?? .system,
+            size: classicToolbars
+                ? (documentAreaWidth < 560 ? 32 : 40)
+                : DocsPageLayout.dynamicTitleFontSize(for: document.title, compact: documentAreaWidth < 560),
+            bold: classicToolbars ? true : (document.title.count <= 100)
+        )))
         .foregroundStyle(paperForegroundColor)
         .lineLimit(1...4)
         .submitLabel(.next)

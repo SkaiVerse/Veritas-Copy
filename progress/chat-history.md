@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+**8M.7 & 8N.1** · Owner directed continuing with the next planned phase (`8M.7` + `8N.1`), evaluating all Docs features against Craft videos, Craft 3.7.3 IPA (read-only via local REA/Ghidra; nothing newly installed), and official documentation, implementing parity improvements strictly inside Docs, running regression checks, documenting, pushing, and verifying exact SHA. Owner checks CircleCI.
+
 **8M.6** · Owner directed continuing with the next planned phase (`8M.6` — Source blocks, native drawing and templates), Docs only, regression checks, docs update, push and exact SHA verification. Owner checks CircleCI. M6d Mermaid kept gated pending populated example. Stop before `8M.7`.
 
 **8M.5** · Owner directed continuing with the next planned phase (`8M.5` — Selection and page export), Docs only, regression checks, docs update, push and exact SHA verification. Owner checks CircleCI. Stop before `8M.6`.

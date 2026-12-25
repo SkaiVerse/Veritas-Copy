@@ -1,5 +1,7 @@
 # Veritas project context
 
+**Docs 8M.7 & 8N.1** · [Scope matrix & retrospective Craft parity audit](docs-8m7-and-8n1.md) complete the Phase 8 Docs audit against Craft 3.7.3 IPA (`default.css`, bundles), `V01`–`V52`, and official docs. Fixed dynamic page-title scaling (`DocsPageLayout.dynamicTitleFontSize` / `dynamicTitleWeight`) and genuinely pinned `#`/`1..N`/`+` left gutter in `DocsCollectionTable` (`DS-16`). Release sign-off remains gated on CircleCI and physical iPad matrix (`PF-30`, `DA-01–05`, `ST-01–07`).
+
 **Docs 8M.6** · [Source blocks, native drawing and templates](docs-8m6.md) add pure-Foundation `DocsSourceAndSketch.swift` (`DocsSketchBackground`, `DocsSketchObject`, `DocsTemplateCategory`, `DocsTemplateCardDescriptor`), optional `VeritasDocument.docsSketches`, Craft V46 `DocsCodeEditorSheet` + `DocsEquationEditorSheet`, V41 bounded single-page `DocsSketchSheet` + `DocsSketchCardView`, and V52 searchable `DocsTemplateGallerySheet`. Native `Whiteboard` stays intact; M6d Mermaid stays gated; Classic retains `AdvancedTextSheet` and `TextTemplateSheet`.
 
 **Docs 8M.5** · [Selection and page export](docs-8m5.md) add pure-Foundation `DocsExport.swift` (`DocsExportScope`, `DocsExportFormat`, `DocsExportPaperSize`, `DocsExportOrientation`, `DocsExportOptions`, `DocsExportBuilder`) and two-pane `DocsExportSheet.swift` (`DocsExportRenderer` with PDF + markup compositing, PNG, RTF, Markdown/HTML/plain text preview, unlocked `Print`, truthful omission disclosures, zero write on Cancel). Wired strictly under `!classicToolbars` via `Export & Preview…`.

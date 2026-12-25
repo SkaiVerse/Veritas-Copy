@@ -1,5 +1,7 @@
 # Veritas team activity
 
+**codex/craft-tables · [8M.7 & 8N.1 Scope decisions & retrospective Craft parity audit](docs-8m7-and-8n1.md)** Implemented over verified 8M.6 `d9047f2` (`DS-16`). All Phase 8 implementation milestones complete; awaiting CircleCI + physical iPad release acceptance.
+
 **codex/craft-tables · [8M.6 Source blocks, native drawing and templates](docs-8m6.md)** Implemented over verified 8M.5 `5f61c58` (`AC-13`, `TK-20`). M6d Mermaid gated. Owner checks CircleCI. Stop before `8M.7`.
 
 **codex/craft-tables · [8M.5 Selection and page export](docs-8m5.md)** Implemented over verified build 301 `d5df382` (`IT-07`). Owner checks CircleCI. Stop before `8M.6`.

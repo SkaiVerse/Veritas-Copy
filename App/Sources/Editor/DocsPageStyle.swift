@@ -59,6 +59,27 @@ enum DocsPageLayout {
         return kind != .none
     }
 
+    /// Craft 3.7.3 `PageStyles/default.css` iOS dynamic page-title tiers:
+    /// `< 50` chars = full title, `50...100` = medium, `> 100` = small.
+    static func dynamicTitleFontSize(for title: String, compact: Bool) -> CGFloat {
+        let count = title.count
+        if compact {
+            if count > 100 { return 21 }
+            if count > 50 { return 26 }
+            return 32
+        }
+        if count > 100 { return 24 }
+        if count > 50 { return 30 }
+        return 40
+    }
+
+    static func dynamicTitleWeight(for title: String) -> Font.Weight {
+        let count = title.count
+        if count > 100 { return .medium }
+        if count > 50 { return .semibold }
+        return .bold
+    }
+
     static func effectivePaperUIColor(paper: PaperThemeColor, style: TextPageStyle?) -> UIColor {
         if let custom = style?.documentColorHex.flatMap({ uiColor(hex: $0) }) { return custom }
         return UIColor(rgba: paper.lightColor)
