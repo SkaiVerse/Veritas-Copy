@@ -12,8 +12,8 @@ struct TextBlockBacklink: Identifiable, Sendable {
     let title: String
     let excerpt: String
 
-    static func rows(in note: VeritasDocument, to destination: UUID) throws -> [Self] {
-        guard note.id != destination, note.layoutMode == .textDocument, note.deletedAt == nil,
+    static func rows(in note: VeritasDocument, to destination: UUID, page: UUID? = nil) throws -> [Self] {
+        guard page != nil || note.id != destination, note.layoutMode == .textDocument, note.deletedAt == nil,
               let saved = note.textBlocks, let data = note.richBodyRTFData else { return [] }
         let rich = try NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf],
                                           documentAttributes: nil)
@@ -24,7 +24,7 @@ struct TextBlockBacklink: Identifiable, Sendable {
         var result = [Self]()
         rich.enumerateAttribute(.link, in: NSRange(location: 0, length: rich.length)) { value, range, _ in
             guard let url = (value as? URL) ?? (value as? String).flatMap(URL.init(string:)),
-                  let target = TextBlockAddress(url: url), target.noteID == destination else { return }
+                  let target = TextBlockAddress(url: url), target.noteID == destination, page == nil || page == target.blockID else { return }
             let first = index.index(at: range.location)
             let last = index.index(at: NSMaxRange(range) - 1)
             for i in first...last {
@@ -32,7 +32,12 @@ struct TextBlockBacklink: Identifiable, Sendable {
                 let id = ID(source: source, target: target)
                 guard seen.insert(id).inserted else { continue }
                 let line = text.substring(with: index.range(i)).trimmingCharacters(in: .whitespacesAndNewlines)
-                result.append(Self(id: id, title: note.title, excerpt: String(line.prefix(160))))
+                let ancestors = DocsPageRoute.ancestors(of: i, in: index).compactMap { row -> String? in
+                    guard saved[row].kind == .page else { return nil }
+                    return text.substring(with: index.range(row)).trimmingCharacters(in: .newlines)
+                }
+                let title = page == nil ? note.title : ([note.title] + ancestors).joined(separator: " › ")
+                result.append(Self(id: id, title: title, excerpt: String(line.prefix(160))))
             }
         }
         return result
@@ -44,6 +49,7 @@ struct TextBlockBacklinks: View {
     let summaries: [NoteCardSummary]
     let destination: UUID
     let targets: Set<UUID>
+    var page: UUID? = nil
     let open: (TextBlockAddress) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var results: [TextBlockBacklink]?
@@ -79,14 +85,14 @@ struct TextBlockBacklinks: View {
                 } else { ProgressView("Finding links…") }
             }
             .disabled(selected != nil)
-            .navigationTitle("Block Backlinks")
+            .navigationTitle(page == nil ? "Block Backlinks" : "Links to This Page · \(results?.count ?? 0)")
             .searchable(text: $query, prompt: "Note or paragraph")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .alert("This link is no longer available.", isPresented: $stale) { Button("OK") {} }
             .task(id: destination) {
-                let target = destination
+                let target = destination, pageID = page
                 let (found, skipped) = await TextNoteLibrary.scan(store, summaries: summaries) { note in
-                    try TextBlockBacklink.rows(in: note, to: target)
+                    try TextBlockBacklink.rows(in: note, to: target, page: pageID)
                 }
                 guard !Task.isCancelled else { return }
                 results = found.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
@@ -95,10 +101,10 @@ struct TextBlockBacklinks: View {
             .task(id: selected) {
                 guard let id = selected else { return }
                 defer { selected = nil }
-                let library = store
+                let library = store, pageID = page
                 let valid = await Task.detached(priority: .userInitiated) {
                     guard let source = try? library.loadDocument(id: id.source.noteID),
-                          let rows = try? TextBlockBacklink.rows(in: source, to: id.target.noteID) else { return false }
+                          let rows = try? TextBlockBacklink.rows(in: source, to: id.target.noteID, page: pageID) else { return false }
                     return rows.contains { $0.id == id }
                 }.value
                 guard !Task.isCancelled else { return }

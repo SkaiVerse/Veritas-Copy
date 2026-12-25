@@ -1,5 +1,7 @@
 # Veritas team activity
 
+codex/craft-tables · [8J.2 Docs](docs-8j2.md) follows a3ffe68 with build 278 repairs. Owner checks CircleCI. No WIP branch, pipeline or other editor changes. Preserve Apple and physical checks for BM-09, BM-10 and BL-13 through BL-15. K1 is next in the [queue](docs-8g-work.md).
+
 8J.1 on codex/craft-tables follows c15b111. Owner monitors CircleCI. Keep the WIP checkpoint untouched. Next unit is J2. [Evidence and remaining work](docs-8j1.md).
 
 8I.3 follows 93618c3 on codex/craft-tables. Owner checks both CircleCI revisions. No WIP branch, library UI, handwriting or canvas changes. Keep J1 separate. [Current verification](docs-8i3.md).

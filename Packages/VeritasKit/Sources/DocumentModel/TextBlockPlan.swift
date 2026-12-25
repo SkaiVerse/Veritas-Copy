@@ -28,6 +28,7 @@ public enum TextBlockDestination: Equatable, Sendable {
 /// the runs, paragraph identities, embedded objects and shared placements.
 public struct TextBlockPlan: Sendable {
     public enum Action: Sendable {
+        case presentation(TextPageCard?)
         case up, down, duplicate, wrap(TextBlock.Kind, String), childPage(String), convert(TextBlock.Kind)
         case ungroup, indent, lift, move(TextBlockDestination), delete, emptySibling, emptyBefore
     }
@@ -110,6 +111,7 @@ public struct TextBlockPlan: Sendable {
             let copies = order[range].map { part in
                 var copy = TextBlock(kind: part.block.kind, depth: part.block.depth, content: part.block.content)
                 copy.focusRule = part.block.focusRule
+                copy.card = part.block.card
                 return Part(copy, source: part.source, copy: true)
             }
             target = copies[0].block.id
@@ -120,10 +122,14 @@ public struct TextBlockPlan: Sendable {
             target = header.block.id
             for k in range { order[k].block.depth += 1 }
             order.insert(header, at: i)
+        case .presentation(let style):
+            guard i == j, blocks[i].kind == .page else { throw TextBlockError.invalidSelection }
+            order[i].block.card = style
         case .convert(let kind):
             guard i == j, kind != .paragraph, blocks[i].content == nil, blocks[i].kind != kind
             else { throw TextBlockError.invalidSelection }
             order[i].block.kind = kind
+            if kind != .page { order[i].block.card = nil }
             if end == i + 1 {
                 let child = Part(TextBlock(depth: depth + 1), inserted: "")
                 order.insert(child, at: end)
@@ -150,6 +156,7 @@ public struct TextBlockPlan: Sendable {
         case .ungroup:
             guard i == j, blocks[i].kind != .paragraph else { throw TextBlockError.invalidSelection }
             order[i].block.kind = .paragraph
+            order[i].block.card = nil
             for k in (i + 1)..<end { order[k].block.depth -= 1 }
         case .indent:
             guard let previous, blocks[previous].depth == depth, blocks[previous].kind != .paragraph else {
@@ -249,6 +256,7 @@ public struct TextBlockPlan: Sendable {
                     if copying {
                         var copy = TextBlock(kind: source.kind, depth: source.depth, content: source.content)
                         copy.focusRule = source.focusRule
+                        copy.card = source.card
                         part = Part(copy, source: row, copy: true)
                     }
                     if starts.contains(row) { base = source.depth }
@@ -276,12 +284,17 @@ public struct TextBlockPlan: Sendable {
 
     /// Newline attributes travel with their paragraph. A final unterminated
     /// paragraph moved into the middle needs a new, unlinked separator.
-    public func render(_ text: NSAttributedString, inserted: (String, TextBlock.Kind) -> NSAttributedString) throws -> NSAttributedString {
+    public func render(_ text: NSAttributedString, noteID: UUID? = nil,
+                       linkKey: NSAttributedString.Key? = nil, inserted: (String, TextBlock.Kind) -> NSAttributedString) throws -> NSAttributedString {
         let source = text.string as NSString
         guard text.length == original.length, TextBlockIndex.offsets(text.string) == original.starts else {
             throw TextBlockError.stale
         }
         let result = NSMutableAttributedString(string: "")
+        var copies = [UUID: UUID]()
+        for part in parts where part.copy {
+            if let source = part.source { copies[original.blocks[source].id] = part.block.id }
+        }
         for (offset, part) in parts.enumerated() {
             var terminated = false
             if let i = part.source {
@@ -292,7 +305,18 @@ public struct TextBlockPlan: Sendable {
                     if range.length > 0, source.character(at: NSMaxRange(range)) == 10,
                        source.character(at: NSMaxRange(range) - 1) == 13 { range.length -= 1 }
                 }
+                let start = result.length
                 result.append(text.attributedSubstring(from: range))
+                if part.copy, let noteID, let linkKey {
+                    text.enumerateAttribute(linkKey, in: range) { value, run, _ in
+                        guard let url = (value as? URL) ?? (value as? String).flatMap(URL.init(string:)),
+                              let address = TextBlockAddress(url: url), address.noteID == noteID,
+                              let replacement = copies[address.blockID] else { return }
+                        let local = NSRange(location: start + run.location - range.location, length: run.length)
+                        result.addAttribute(linkKey, value: TextBlockAddress(noteID: noteID, blockID: replacement).url,
+                                            range: local)
+                    }
+                }
             } else {
                 result.append(inserted(part.inserted ?? "", part.block.kind))
             }

@@ -219,6 +219,17 @@ public struct TextDocumentEditorView: View {
     @State private var blockSession: DocsBlockSession?
     @State private var editWarning: DocsEditWarning?
     @State private var foldedBlocks: Set<UUID> = []
+    @State private var route = DocsPageRoute()
+    @State private var pageRows = [DocsPageRow]()
+    @State private var parentNames = [UUID: String]()
+    @State private var hiddenObjects = Set<UUID>()
+    @State private var parentPositions = [UUID: DocsPagePosition]()
+    @State private var cardRequest: DocsCardRequest?
+    @State private var pageReturn: DocsPagePosition?
+    @State private var pageAdvance: UUID?
+    @State private var pageLanding: UUID?
+    private var projectsPages: Bool { !classicToolbars }
+    private var openedPage: UUID? { projectsPages ? route.current : nil }
     @State private var bodyFocused = false
     @State private var blockScrollY: CGFloat = 0
     @State private var blockScrollToken = UUID()
@@ -566,9 +577,11 @@ public struct TextDocumentEditorView: View {
                         ScrollViewReader { scrollProxy in
                             ScrollView(.vertical, showsIndicators: true) {
                                 VStack(alignment: .leading, spacing: 14) {
-                                    titleHeadingSection
-                                        .allowsHitTesting(directLayout == nil)
-                                        .id("TextDocTopAnchor")
+                                    if openedPage == nil {
+                                        titleHeadingSection
+                                            .allowsHitTesting(directLayout == nil)
+                                            .id("TextDocTopAnchor")
+                                    }
 
                                     LazyTypeErasedNode { documentCanvasStage(scrollProxy: scrollProxy) }
 
@@ -636,6 +649,17 @@ public struct TextDocumentEditorView: View {
                                         .padding(.top, 8)
                                     }
 
+                                    if openedPage != nil && openBlock != nil {
+                                        Divider()
+                                        Button { showBlockBacklinks = true } label: {
+                                            HStack {
+                                                Text("@Links to This Page").foregroundStyle(.secondary)
+                                                Spacer()
+                                                Text("Show").padding(.horizontal, 12).padding(.vertical, 5)
+                                                    .background(.quaternary, in: Capsule())
+                                            }.font(.caption)
+                                        }.buttonStyle(.plain)
+                                    }
                                     Spacer(minLength: 180)
                                 }
                                 .frame(width: scrollContentWidth(areaWidth: areaGeo.size.width), alignment: .leading)
@@ -675,10 +699,7 @@ public struct TextDocumentEditorView: View {
                                         isPaperDark: isPaperDark,
                                         onSelectHeading: { item in
                                             showHeadingOutlineCard = false
-                                            dispatchCommand(.scrollToCharLocation(item.charLocation))
-                                            withAnimation(.easeInOut(duration: 0.22)) {
-                                                scrollProxy.scrollTo(item.id, anchor: .top)
-                                            }
+                                            showHeading(item, proxy: scrollProxy)
                                         }
                                     )
                                     .padding(.trailing, 8)
@@ -686,7 +707,13 @@ public struct TextDocumentEditorView: View {
                                 }
                             }
                             .overlayPreferenceValue(DocsCaretAnchor.self) { anchor in
-                                if insertVisible, let anchor {
+                                if let request = insertRequest, request.inlineTitle, let anchor {
+                                    GeometryReader { pane in
+                                        LazyTypeErasedNode {
+                                            inlineTitle(request, caret: pane[anchor], pane: pane.size)
+                                        }
+                                    }
+                                } else if insertVisible, let anchor {
                                     GeometryReader { pane in
                                         let origin = pane.frame(in: .named(docsPaneSpace)).origin
                                         let rect = pane[anchor]
@@ -900,13 +927,19 @@ public struct TextDocumentEditorView: View {
 
     private var editorWithCalendar: some View {
         LazyTypeErasedNode { editorWithBlocks }
+            .sheet(item: $cardRequest) { request in
+                DocsCardEditor(row: request.row, directory: assetDirectory) { style, photo in
+                    try applyCard(request, style, photo: photo)
+                }
+            }
             .sheet(isPresented: $showBlockBacklinks) {
                 TextBlockBacklinks(store: store, summaries: textSummaries, destination: document.id,
-                                   targets: Set((document.textBlocks ?? []).map(\.id))) { address in
+                                   targets: Set((document.textBlocks ?? []).map(\.id)), page: openedPage) { address in
                     guard textDocSessionID == document.id else { return }
                     textFlushBox.flush?()
                     textFlushBox.endEditGroup?()
-                    openBlock?(address)
+                    if address.noteID == document.id { revealBlock(address.blockID) }
+                    else { openBlock?(address) }
                 }
                 .tint(palette.accentBlue)
             }
@@ -989,7 +1022,10 @@ public struct TextDocumentEditorView: View {
         }
         .onChange(of: resolvedZoom) { _, _ in closeDirect() }
         .onChange(of: writingFocus) { _, _ in closeDirect() }
-        .onChange(of: classicToolbars) { _, _ in closeDirect() }
+        .onChange(of: classicToolbars) { _, _ in
+            closeDirect()
+            route = DocsPageRoute()
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             closeDirect()
             editWarning = nil
@@ -1033,9 +1069,22 @@ public struct TextDocumentEditorView: View {
             blockMenuTarget = nil
             blockSession = nil
             foldedBlocks.removeAll()
+            route = DocsPageRoute()
+            pageRows = []
+            hiddenObjects = []
+            parentPositions = [:]
+            parentNames = [:]
+            pageAdvance = nil
+            pageReturn = nil
+            pageLanding = nil
+            cardRequest = nil
         }
         .onChange(of: blockJump?.id) { _, token in
-            if token != nil, blockJump?.address.noteID == document.id {
+            if let token, let jump = blockJump, jump.address.noteID == document.id {
+                if projectsPages, token != pageLanding, token != gapJump, let blocks = document.textBlocks {
+                    let index = TextBlockIndex(document.richBodyPlainText, saved: blocks)
+                    route.reveal(jump.address.blockID, in: index, enter: true)
+                }
                 closeDirect()
                 blockSession = nil
             }
@@ -1062,7 +1111,17 @@ public struct TextDocumentEditorView: View {
             blockSession = nil
             if mode.isReadOnly { resetInsert() }
         }
-        .onChange(of: document.textBlocks) { _, _ in TextTaskAlerts.shared.changed(document) }
+        .onChange(of: pageRows) { _, rows in
+            for row in rows where row.block.kind == .page && parentNames[row.id] != row.title {
+                parentNames[row.id] = row.title
+            }
+        }
+        .onChange(of: document.textBlocks) { _, blocks in
+            TextTaskAlerts.shared.changed(document)
+            if route.current != nil, route.reconcile(TextBlockIndex(document.richBodyPlainText, saved: blocks)) {
+                showToast("Page unavailable. Returned to its parent.")
+            }
+        }
         .onChange(of: document.richBodyPlainText) { _, _ in TextTaskAlerts.shared.changed(document) }
         .onChange(of: document.isContentTemplate) { _, _ in TextTaskAlerts.shared.changed(document) }
         .onChange(of: selectedTableID) { _, newID in
@@ -1124,10 +1183,7 @@ public struct TextDocumentEditorView: View {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(detectedHeadings) { item in
                             Button {
-                                dispatchCommand(.scrollToCharLocation(item.charLocation))
-                                withAnimation(.easeInOut(duration: 0.22)) {
-                                    scrollProxy.scrollTo(item.id, anchor: .top)
-                                }
+                                showHeading(item, proxy: scrollProxy)
                             } label: {
                                 Text(item.title)
                                     .font(.system(
@@ -1190,7 +1246,7 @@ public struct TextDocumentEditorView: View {
 
     @ViewBuilder
     private func documentCanvasStage(scrollProxy: ScrollViewProxy) -> some View {
-        let collectionBottom = document.collectionReferences.map { link in
+        let collectionBottom = document.collectionReferences.filter { !hiddenObjects.contains($0.id) }.map { link in
             (anchoredYById[link.id] ?? 0) + CGFloat(link.position(in: document).size.height)
         }.max() ?? 0
         let advancedBottom = (document.textBlocks ?? []).reduce(CGFloat.zero) { bottom, block in
@@ -1199,8 +1255,12 @@ public struct TextDocumentEditorView: View {
         }
         let maxObjBottom = max(
             max(collectionBottom, advancedBottom),
-            document.images.map { CGFloat($0.rect.maxY) }.max() ?? 0,
-            document.tables.map { CGFloat($0.rect.maxY) }.max() ?? 0
+            document.images.filter { showsObject($0.id, anchored: $0.isAnchored) }.map {
+                (anchoredYById[$0.id] ?? CGFloat($0.rect.y)) + CGFloat($0.rect.height)
+            }.max() ?? 0,
+            document.tables.filter { showsObject($0.id, anchored: $0.isAnchored) }.map {
+                (anchoredYById[$0.id] ?? CGFloat($0.rect.y)) + CGFloat($0.rect.height)
+            }.max() ?? 0
         )
         let stageHeight = max(max(460, measuredTextHeight + 80), maxObjBottom + 120)
 
@@ -1216,7 +1276,7 @@ public struct TextDocumentEditorView: View {
             Color.clear.frame(width: 1, height: 1).allowsHitTesting(false)
                 .position(x: 1, y: max(1, blockScrollY)).id("TextDocBlockAnchor")
 
-            let caret = insertMenu == nil ? (slashMenuState?.caretRect ?? .zero) : menuCaret
+            let caret = insertRequest?.insertion.slash?.caretRect ?? (insertMenu == nil ? (slashMenuState?.caretRect ?? .zero) : menuCaret)
             Color.clear.frame(width: 1, height: max(1, caret.height)).allowsHitTesting(false)
                 .anchorPreference(key: DocsCaretAnchor.self, value: .bounds) { $0 }
                 .position(x: max(1, caret.minX), y: caret == .zero ? max(1, activeCursorY) : caret.midY)
@@ -1243,13 +1303,24 @@ public struct TextDocumentEditorView: View {
                         return
                     }
                     if inserted, let body = textFlushBox.activeView {
-                        _ = resumeBody(body, at: body.selectedRange)
+                        var caret = body.selectedRange
+                        if let child = pageAdvance, let offset = textFlushBox.snapshot?()?.index.location(of: child) {
+                            caret = NSRange(location: offset, length: 0)
+                            body.selectedRange = caret
+                        }
+                        _ = resumeBody(body, at: caret)
                     }
-                    if token != gapJump {
+                    pageAdvance = nil
+                    if pageLanding == token, let position = pageReturn, let body = textFlushBox.activeView,
+                       position.note == document.id && position.block == target {
+                        position.restore(body, index: textFlushBox.snapshot?()?.index, route: route)
+                    } else if token != gapJump {
                         blockScrollY = y
                         blockScrollToken = token
                     }
                     gapJump = nil
+                    pageLanding = nil
+                    pageReturn = nil
                     if let menu, menu.id == target {
                         openBlockCommands(id: menu.id, blank: menu.blank)
                     }
@@ -1263,7 +1334,10 @@ public struct TextDocumentEditorView: View {
                 columnWidth: effectiveColumnWidth,
                 isReadOnly: docViewMode.isReadOnly,
                 spaceParagraphs: docViewMode == .pageless && !classicToolbars,
-                folded: foldedBlocks,
+                folded: foldedBlocks.union(route.folded),
+                route: route, projectsPages: projectsPages, pageRows: $pageRows, hiddenObjects: $hiddenObjects,
+                pageImages: Dictionary(uniqueKeysWithValues: document.images.filter(\.isAnchored).map { ($0.id, $0.assetFilename) }),
+                revealBlock: revealBlock,
                 warn: { if editWarning == nil { editWarning = $0 } },
                 insertBlank: insertBlank,
                 exclusionRects: computeTextExclusionRects(),
@@ -1378,7 +1452,7 @@ public struct TextDocumentEditorView: View {
             )
             .frame(width: effectiveColumnWidth, height: stageHeight, alignment: .topLeading)
 
-            .allowsHitTesting(directLayout == nil)
+            .allowsHitTesting(directLayout == nil && insertRequest?.inlineTitle != true)
 
             if bodyFocused && !classicToolbars && canSelectBlock && !docViewMode.isReadOnly &&
                 selectedTextForLink.isEmpty && documentAreaWidth - effectiveColumnWidth * resolvedZoom >= 96 {
@@ -1395,14 +1469,14 @@ public struct TextDocumentEditorView: View {
             }
 
             // Word / Notion-style movable & text-wrapping Photos
-            ForEach(document.images, id: \.id) { imgObj in
+            ForEach(document.images.filter { showsObject($0.id, anchored: $0.isAnchored) }, id: \.id) { imgObj in
                 LazyTypeErasedNode { movableImageObjectView(imgObj) }
             }
             // Reading mode is read-only: photos/tables stay visible but stop taking drags.
             .allowsHitTesting(!docViewMode.isReadOnly)
 
             // Movable & text-wrapping Interactive Tables
-            ForEach(document.tables, id: \.id) { table in
+            ForEach(document.tables.filter { showsObject($0.id, anchored: $0.isAnchored) }, id: \.id) { table in
                 LazyTypeErasedNode { movableTableObjectView(table) }
             }
             .allowsHitTesting(!docViewMode.isReadOnly)
@@ -1412,6 +1486,10 @@ public struct TextDocumentEditorView: View {
             }
 
             LazyTypeErasedNode { advancedPreviews }
+            if projectsPages {
+                LazyTypeErasedNode { pageControls }
+                    .animation(selectionMotion, value: pageRows.map(\.id))
+            }
 
             if !classicToolbars && !docViewMode.isReadOnly && !writingFocus {
                 DocsDirectSurface(layout: directLayout, selection: $directSelection, lifting: $directLift,
@@ -1518,7 +1596,8 @@ public struct TextDocumentEditorView: View {
         }
         .onChange(of: anchoredYById) { _, map in
             if directLayout != nil { closeDirect() }
-            guard document.id == textDocSessionID,
+            guard openedPage == nil, route.folded.isEmpty, document.textBlocks?.contains(where: { $0.kind == .page }) != true,
+                  document.id == textDocSessionID,
                   let updated = TextDocAnchoredObject.applying(map, to: document) else { return }
             document = updated
             store.scheduleSaveDocument(updated, debounce: 0.5)
@@ -1659,6 +1738,151 @@ public struct TextDocumentEditorView: View {
         }
     }
 
+    private func inlineTitle(_ request: DocsInsertRequest, caret: CGRect, pane: CGSize) -> some View {
+        let picker = DocsInsertPicker(request: request, store: store, summaries: textSummaries,
+                                      designated: document.isContentTemplate == true,
+                                      commit: { try finishInsertion($0, request: request) }, report: showToast, cancel: {
+            if insertRequest?.id == request.id { insertRequest = nil }
+        })
+        let width = max(1, min(effectiveColumnWidth * resolvedZoom, pane.width - 16))
+        return picker.frame(width: width)
+            .position(x: pane.width / 2, y: max(36, min(caret.midY, pane.height - 36)))
+            .id(request.id)
+            .onAppear { insertionObserver?.presented(picker) }
+            .onDisappear {
+                guard presentedInsertionID == request.id else { return }
+                presentedInsertionID = nil
+                insertionObserver?.dismissed()
+                if insertionJumpID == nil && document.id == request.target.noteID {
+                    restoreCancelledSlash(request.insertion)
+                }
+            }
+    }
+
+    private func rememberParent(_ id: UUID) {
+        guard let body = textFlushBox.activeView else { return }
+        parentNames[id] = pageName(id)
+        parentPositions[id] = DocsPagePosition(note: document.id, block: id, body: body, index: textFlushBox.snapshot?()?.index)
+    }
+
+    private func revealBlock(_ id: UUID) {
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
+              snapshot.index.location(of: id) != nil, blockJump == nil else { return }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        if let row = snapshot.index.blocks.firstIndex(where: { $0.id == id }),
+           snapshot.index.blocks[row].kind == .page, id != route.current {
+            rememberParent(id)
+        }
+        withAnimation(selectionMotion) { route.reveal(id, in: snapshot.index, enter: true) }
+        blockJump = TextBlockJump(address: .init(noteID: document.id, blockID: id))
+    }
+
+    private func enterPage(_ id: UUID) {
+        guard directLayout == nil, insertRequest == nil, !insertVisible,
+              textFlushBox.endBodyEditing?() == true else { return }
+        onOrganizeBlocks()
+        dismissTableSelection()
+        selectedImageID = nil
+        revealBlock(id)
+    }
+
+    private func returnToPage(_ id: UUID?) {
+        guard route.current != nil, textFlushBox.endBodyEditing?() == true,
+              blockJump == nil, insertRequest == nil else { return }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        let count = id.flatMap { route.path.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+        guard count < route.path.count else { return }
+        let row = route.path[count]
+        pageReturn = parentPositions[row]
+        for old in route.path.dropFirst(count) { parentPositions[old] = nil }
+        withAnimation(selectionMotion) { route.path = Array(route.path.prefix(count)) }
+        let jump = TextBlockJump(address: .init(noteID: document.id, blockID: row))
+        pageLanding = jump.id
+        blockJump = jump
+    }
+
+    private func toggleSection(_ row: DocsPageRow) {
+        guard directLayout == nil, insertRequest == nil, let body = textFlushBox.activeView,
+              let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
+              let i = snapshot.index.blocks.firstIndex(where: { $0.id == row.id }) else { return }
+        if !route.folded.contains(row.id), snapshot.caret > i && snapshot.caret < snapshot.index.end(of: i) {
+            guard textFlushBox.endBodyEditing?() == true else { return }
+            body.selectedRange = NSRange(location: snapshot.index.starts[i], length: 0)
+        }
+        textFlushBox.flush?()
+        dismissTableSelection()
+        selectedImageID = nil
+        closeInsert()
+        withAnimation(selectionMotion) {
+            if !route.folded.insert(row.id).inserted { route.folded.remove(row.id) }
+        }
+    }
+
+    private var pageNavigation: some View {
+        HStack(spacing: 4) {
+            docsButton("Outline", "sidebar.left") { showOutlinePanel.toggle() }
+            docsButton("Back", "chevron.left") { returnToPage(route.path.dropLast().last) }
+            Menu {
+                Button(document.title.isEmpty ? "Untitled" : document.title) { returnToPage(nil) }
+                ForEach(route.path.dropLast().map { $0 }, id: \.self) { id in
+                    Button(pageName(id)) { returnToPage(id) }
+                }
+                Button("Pages & Blocks") { presentBlocks() }
+                Button("Links to This Page") { showBlockBacklinks = true }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(route.current.map(pageName) ?? "Page").font(.subheadline.weight(.medium))
+                    Text(([document.title] + route.path.dropLast().map(pageName)).joined(separator: "  ›  "))
+                        .font(.caption2).foregroundStyle(.secondary).truncationMode(.head)
+                }.lineLimit(1).frame(minHeight: 44)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func pageName(_ id: UUID) -> String {
+        let name = pageRows.first(where: { $0.id == id })?.title ?? parentNames[id]
+        return name?.isEmpty == false ? (name ?? "Page") : "Page Title"
+    }
+
+    private var pageControls: some View {
+        ForEach(pageRows) { row in
+            if row.block.kind == .page && row.id != openedPage {
+                let width = row.block.card?.wide == false ? min(row.rect.width, 252) : row.rect.width
+                Button { enterPage(row.id) } label: {
+                    DocsPageTile(row: row, card: row.block.card, directory: assetDirectory)
+                        .frame(width: width, height: row.rect.height - 4)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open \(row.title)")
+                .contextMenu {
+                    Button("Open Page") { enterPage(row.id) }
+                    if !docViewMode.isReadOnly {
+                        Button("Style", systemImage: "textformat") { configureCard(row) }
+                        Button("Select Block", systemImage: "checkmark.circle") {
+                            if let offset = textFlushBox.snapshot?()?.index.location(of: row.id) { selectInline(at: offset) }
+                        }
+                    }
+                }
+                .position(x: row.rect.minX + width / 2, y: row.rect.midY)
+                .transition(.scale(scale: 0.96).combined(with: .opacity))
+            } else if row.block.kind == .section {
+                let closed = route.folded.contains(row.id)
+                Button { toggleSection(row) } label: {
+                    Image(systemName: "play.fill").font(.system(size: 11, weight: .bold))
+                        .rotationEffect(.degrees(closed ? 0 : 90))
+                        .foregroundStyle(paperSecondaryText)
+                        .frame(width: 28, height: 30).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityLabel((closed ? "Expand " : "Collapse ") + row.title)
+                    .accessibilityValue(closed ? "Collapsed" : "Expanded")
+                    .position(x: max(8, row.rect.minX - 12), y: row.rect.minY + 11)
+            }
+        }
+    }
+
     private var selectionMotion: Animation? {
         reduceSelectionMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86)
     }
@@ -1673,12 +1897,12 @@ public struct TextDocumentEditorView: View {
         guard canSelectBlock, !UIAccessibility.isVoiceOverRunning, !bodyFocused,
               !showOutlinePanel, !showHeadingOutlineCard, !showCalculator,
               textFlushBox.activeView?.selectedRange.length == 0 else { return nil }
-        for table in document.tables.reversed() where table.isAnchored && !table.isLocked {
+        for table in document.tables.reversed() where table.isAnchored && !table.isLocked && !hiddenObjects.contains(table.id) {
             guard let y = anchoredYById[table.id] else { continue }
             let header = CGRect(x: CGFloat(table.rect.x), y: y, width: CGFloat(table.rect.width), height: 22)
             if header.contains(point) { return table.id }
         }
-        for image in document.images.reversed() where image.isAnchored && !image.isLocked {
+        for image in document.images.reversed() where image.isAnchored && !image.isLocked && !hiddenObjects.contains(image.id) {
             guard let y = anchoredYById[image.id] else { continue }
             let box = CGRect(x: CGFloat(image.rect.x), y: y, width: CGFloat(image.rect.width),
                              height: CGFloat(image.rect.height))
@@ -1711,10 +1935,11 @@ public struct TextDocumentEditorView: View {
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return }
         do {
             let session = DocsBlockSession(snapshot, note: document, revision: externalDocumentUndoNonce, offset: offset)
-            let frames = try DocsDirectLayout.measure(body, index: snapshot.index, width: effectiveColumnWidth)
+            let flow = DocsPageFlow(snapshot.index, route: route)
+            let frames = try DocsDirectLayout.measure(body, index: snapshot.index, width: effectiveColumnWidth, flow: flow)
             let layout = try DocsDirectLayout(session: session, note: document, text: frames,
                                               placements: anchoredObjectSpecs, tops: anchoredYById,
-                                              zoom: resolvedZoom, requested: object)
+                                              zoom: resolvedZoom, requested: object, flow: flow)
             if object != nil && layout.blocked(layout.pick([layout.initial])) {
                 throw TextBlockError.lockedAttachment
             }
@@ -1740,10 +1965,21 @@ public struct TextDocumentEditorView: View {
                 try applyBlockPlan(plan, from: layout.session.snapshot, openChooser: true, immediate: true)
             } else {
                 guard !layout.blocked(pick) else { throw TextBlockError.lockedAttachment }
-                let plan = try TextBlockPlan(layout.index, selected: pick.roots, objects: pick.objects, action: action)
+                let plan: TextBlockPlan
+                switch action {
+                case .presentation, .ungroup:
+                    guard pick.count == 1, let root = pick.roots.first else { throw TextBlockError.invalidSelection }
+                    plan = try TextBlockPlan(layout.index, first: root, action: action)
+                default:
+                    plan = try TextBlockPlan(layout.index, selected: pick.roots, objects: pick.objects, action: action)
+                }
                 try applyBlockPlan(plan, from: layout.session.snapshot, immediate: true)
                 insertionJumpID = nil
                 if case .move = action { gapJump = blockJump?.id }
+                if case .presentation = action {
+                    pageLanding = blockJump?.id
+                    gapJump = blockJump?.id
+                }
             }
             closeDirect()
         } catch { showToast(error.localizedDescription) }
@@ -1753,12 +1989,25 @@ public struct TextDocumentEditorView: View {
         let ids = directSelection
         let pick = layout.pick(ids)
         let selection = directRange(layout, pick: pick)
-        return DocsDirectBar(count: pick.count, canStyle: selection != nil, locked: layout.blocked(pick),
+        let grouped = selection.map { $0.count == 1 && layout.index.blocks[$0.first].kind != .paragraph } ?? false
+        let pageCard = selection.flatMap { range -> Bool? in
+            let block = layout.index.blocks[range.first]
+            guard range.count == 1, block.kind == .page else { return nil }
+            return block.card != nil
+        }
+        return DocsDirectBar(count: pick.count, canStyle: selection != nil, canUngroup: grouped,
+                             pageCard: pageCard, locked: layout.blocked(pick),
                              apply: { runDirect(layout, ids: ids, action: $0) }, style: {
             do {
                 guard let selection, let body = textFlushBox.activeView, directLayout?.id == layout.id,
                       layout.accepts(document, revision: externalDocumentUndoNonce) else { throw TextBlockError.stale }
                 try checkSnapshot(layout.session.snapshot, immediate: true)
+                if selection.count == 1, let row = pageRows.first(where: {
+                    $0.id == layout.index.blocks[selection.first].id && $0.block.kind == .page
+                }) {
+                    configureCard(row)
+                    return
+                }
                 closeDirect()
                 body.selectedRange = DocsLists.contentRange(selection, in: layout.session.snapshot)
                 openStyle()
@@ -2104,7 +2353,12 @@ public struct TextDocumentEditorView: View {
         return CGFloat(modelY)
     }
 
+    private func showsObject(_ id: UUID, anchored: Bool) -> Bool {
+        anchored ? !hiddenObjects.contains(id) : openedPage == nil
+    }
+
     private func computeTextExclusionRects() -> [CGRect] {
+        guard openedPage == nil else { return [] }
         var rects: [CGRect] = []
         let colW = effectiveColumnWidth
 
@@ -2373,7 +2627,7 @@ public struct TextDocumentEditorView: View {
 
     private var docsHeader: some View {
         HStack(spacing: 0) {
-            docsNavigation
+            if openedPage != nil { pageNavigation } else { docsNavigation }
             if documentAreaWidth >= 620 {
                 docsHistory
                 Divider().frame(height: 20).padding(.horizontal, 6)
@@ -2578,6 +2832,46 @@ public struct TextDocumentEditorView: View {
     private func openInline(_ mode: DocsInlineRequest.Mode) {
         guard let target = try? captureInsertion(nil), target.selection.length > 0 else { return }
         inlineRequest = DocsInlineRequest(target: target, mode: mode)
+    }
+
+    private func configureCard(_ row: DocsPageRow) {
+        guard !docViewMode.isReadOnly, textFlushBox.endBodyEditing?() == true else { return }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
+              snapshot.index.blocks.contains(row.block) else { return }
+        closeDirect()
+        styleTarget = nil
+        cardRequest = DocsCardRequest(row: row, session: DocsBlockSession(snapshot, note: document,
+                                      revision: externalDocumentUndoNonce, offset: snapshot.index.location(of: row.id)))
+    }
+
+    private func applyCard(_ request: DocsCardRequest, _ card: TextPageCard?, photo: UIImage?) throws {
+        let snapshot = request.session.snapshot
+        guard cardRequest?.id == request.id, !docViewMode.isReadOnly, blockJump == nil,
+              request.session.accepts(document, revision: externalDocumentUndoNonce) else { throw TextBlockError.stale }
+        try checkSnapshot(snapshot, immediate: true)
+        var style = card
+        if let photo, style != nil {
+            guard let asset = PDFAndExportManager.preparedImageAssetData(from: photo) else { throw TextBlockError.cannotSave }
+            style?.backgroundFilename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
+        }
+        guard request.row.block.card != style else { return }
+        let plan = try TextBlockPlan(snapshot.index, first: request.row.id, action: .presentation(style))
+        try applyBlockPlan(plan, from: snapshot, immediate: true)
+        insertionJumpID = nil
+        pageLanding = blockJump?.id
+        gapJump = blockJump?.id
+    }
+
+    private func showHeading(_ item: TextDocHeadingItem, proxy: ScrollViewProxy) {
+        if projectsPages, let id = UUID(uuidString: item.id),
+           pageRows.contains(where: { $0.id == id && $0.block.kind == .page }) {
+            enterPage(id)
+        } else {
+            dispatchCommand(.scrollToCharLocation(item.charLocation))
+            withAnimation(selectionMotion) { proxy.scrollTo(item.id, anchor: .top) }
+        }
     }
 
     private func openPageStyle() {
@@ -2945,17 +3239,27 @@ public struct TextDocumentEditorView: View {
             activeBodyMatchIndex = match.bodyIndex
             activeSearchCell = nil
             if bodySearchMatches.indices.contains(match.bodyIndex) {
-                searchActiveY = bodySearchMatches[match.bodyIndex].y
+                let hit = bodySearchMatches[match.bodyIndex]
+                revealSearchLocation(hit.range.location)
+                searchActiveY = hit.y
             } else {
                 searchActiveY = match.y
             }
         } else {
             activeBodyMatchIndex = -1
             if let tableID = match.tableID {
+                if let offset = collectionOffsets[tableID] { revealSearchLocation(offset) }
                 activeSearchCell = TextDocSearchCellHighlight(tableID: tableID, row: match.row, col: match.col)
             }
             searchActiveY = match.y
         }
+    }
+
+    private func revealSearchLocation(_ offset: Int) {
+        guard projectsPages, let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
+              !DocsPageFlow(snapshot.index, route: route).allows(NSRange(location: offset, length: 0), in: snapshot.index)
+        else { return }
+        revealBlock(snapshot.index.blocks[snapshot.index.index(at: offset)].id)
     }
 
     private func searchStep(_ delta: Int) {
@@ -4728,6 +5032,10 @@ public struct TextDocumentEditorView: View {
         textFlushBox.endEditGroup?()
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
               let selection = textFlushBox.currentSelection?() else { throw TextBlockError.stale }
+        if projectsPages {
+            let visible = DocsPageFlow(snapshot.index, route: route)
+            guard visible.allows(selection, in: snapshot.index) else { throw TextBlockError.invalidSelection }
+        }
         let insertion = DocsInsertion(source: snapshot, selection: selection, slash: slash,
                                       revision: externalDocumentUndoNonce, y: Double(activeCursorY + 24), anchors: collectionOffsets,
                                       originalBody: (document.richBodyPlainText, document.richBodyRTFData))
@@ -4872,7 +5180,9 @@ public struct TextDocumentEditorView: View {
                 presentCollection(.manage(nil))
             case .picker, .insert:
                 let (_, target) = try insertion.prepared(document)
-                let request = DocsInsertRequest(insertion: insertion, option: option, target: target)
+                let inline = !classicToolbars && [.page, .card, .toggle].contains(option.kind)
+                if inline && textFlushBox.endBodyEditing?() != true { throw TextBlockError.stale }
+                let request = DocsInsertRequest(insertion: insertion, option: option, target: target, inlineTitle: inline)
                 insertionObserver?.prepared(request)
                 insertRequest = request
                 if case .insert(let result) = route {
@@ -4882,7 +5192,7 @@ public struct TextDocumentEditorView: View {
                     }
                 } else {
                     presentedInsertionID = request.id
-                    showingInsertPicker = true
+                    showingInsertPicker = !request.inlineTitle
                 }
             }
         } catch {
@@ -4902,7 +5212,7 @@ public struct TextDocumentEditorView: View {
 
     private func finishInsertion(_ result: DocsInsertResult, request: DocsInsertRequest) throws {
         guard insertRequest?.id == request.id, !textFlushBox.submitting,
-              presentedInsertionID == nil || (presentedInsertionID == request.id && showingInsertPicker)
+              presentedInsertionID == nil || (presentedInsertionID == request.id && (showingInsertPicker || request.inlineTitle))
         else { throw TextBlockError.stale }
         textFlushBox.submitting = true
         defer { textFlushBox.submitting = false }
@@ -4942,6 +5252,9 @@ public struct TextDocumentEditorView: View {
                 updated = try TextBlockRTF.applying(plan, rich: target.rich, to: updated,
                                                      foreground: isPaperDark ? .white : .black)
                 focus = plan.destinationID
+                if kind == .page, let i = updated.textBlocks?.firstIndex(where: { $0.id == plan.destinationID }) {
+                    updated.textBlocks?[i].card = TextPageCard()
+                }
             } else {
                 try addSource(source)
             }
@@ -5052,6 +5365,14 @@ public struct TextDocumentEditorView: View {
         insertRequest = nil
         showingInsertPicker = false
         if let focus {
+            if request.inlineTitle, let blocks = updated.textBlocks, let i = blocks.firstIndex(where: { $0.id == focus }) {
+                let index = TextBlockIndex(prepared?.rich.string ?? updated.richBodyPlainText, saved: blocks)
+                if blocks[i].kind == .page { rememberParent(focus) }
+                withAnimation(selectionMotion) { route.reveal(focus, in: index, enter: true) }
+                if i + 1 < index.end(of: i), blocks[i + 1].kind == .paragraph {
+                    pageAdvance = blocks[i + 1].id
+                }
+            }
             commitStructuredEdit(updated, focus: focus, prepared: prepared)
         } else {
             pushDocUndo()
@@ -5687,6 +6008,7 @@ enum TextNoteShortcut: String, CaseIterable {
 }
 
 final class WordUndoTextView: UITextView {
+    var flowStorage: NSTextStorage?
     var onBodyAction: ((DocsBodyAction) -> Bool)?
     var onStyle: ((TextDocFormatCommand, DocsFormat?) -> Void)?
     let focusLines = CAShapeLayer()
@@ -5882,7 +6204,7 @@ enum TextBlockRTF {
 
     static func applying(_ plan: TextBlockPlan, rich: NSAttributedString, to note: VeritasDocument,
                          foreground: UIColor) throws -> VeritasDocument {
-        let rendered = try plan.render(rich) { string, kind in
+        let rendered = try plan.render(rich, noteID: note.id, linkKey: .link) { string, kind in
             let font = kind == .paragraph ? UIFont.systemFont(ofSize: 15.5) : UIFont.boldSystemFont(ofSize: 22)
             return NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: foreground])
         }
@@ -5991,6 +6313,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let isReadOnly: Bool
     let spaceParagraphs: Bool
     let folded: Set<UUID>
+    let route: DocsPageRoute
+    let projectsPages: Bool
+    @Binding var pageRows: [DocsPageRow]
+    @Binding var hiddenObjects: Set<UUID>
+    let pageImages: [UUID: String]
+    let revealBlock: (UUID) -> Void
     let warn: (DocsEditWarning) -> Void
     let insertBlank: (DocsTextBoundaries.Gap?, Bool) -> Bool
     /// Floating exclusions. The coordinator lays out anchored objects separately.
@@ -6051,7 +6379,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> UITextView {
-        let tv = WordUndoTextView()
+        let storage = NSTextStorage()
+        let manager = DocsFlowManager()
+        storage.addLayoutManager(manager)
+        let container = NSTextContainer(size: CGSize(width: columnWidth, height: .greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        manager.addTextContainer(container)
+        let tv = WordUndoTextView(frame: .zero, textContainer: container)
+        tv.flowStorage = storage
         flushBox.activeView = tv
         tv.delegate = context.coordinator
         tv.layoutManager.delegate = context.coordinator
@@ -6059,7 +6394,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         tv.layer.addSublayer(tv.focusLines)
         tv.onStyle = { [weak tv, weak coordinator = context.coordinator] command, copied in
             guard let tv, let coordinator, tv.markedTextRange == nil, tv.isEditable,
-                  !coordinator.parent.isReadOnly,
+                  !coordinator.parent.isReadOnly, coordinator.canEditVisibleSelection(tv.selectedRange),
                   coordinator.owns(tv, coordinator.parent.noteID, coordinator.parent.externalDocumentUndoNonce) else { return }
             coordinator.execute(command, on: tv, copied: copied)
         }
@@ -6191,7 +6526,20 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
     func updateUIView(_ tv: UITextView, context: Context) {
         let changedNote = context.coordinator.parent.noteID != noteID
-        let spacingChanged = context.coordinator.parent.spaceParagraphs != spaceParagraphs
+        let previous = context.coordinator.parent.route
+        let projectionChanged = previous != route || context.coordinator.parent.projectsPages != projectsPages
+        if previous != route && !UIAccessibility.isReduceMotionEnabled && tv.window != nil {
+            let transition = CATransition()
+            if route.current == previous.current { transition.type = .fade }
+            else {
+                transition.type = .push
+                transition.subtype = route.path.count < previous.path.count ? .fromLeft : .fromRight
+            }
+            transition.duration = 0.24
+            transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            tv.layer.add(transition, forKey: "pageNavigation")
+        }
+        let spacingChanged = context.coordinator.parent.spaceParagraphs != spaceParagraphs || projectionChanged
         let actionsChanged = context.coordinator.parent.allowBlockSwipe != allowBlockSwipe
         let widthChanged = context.coordinator.parent.columnWidth != columnWidth
         let styleChanged = context.coordinator.parent.pageStyle != pageStyle
@@ -6471,6 +6819,109 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         private var bodyEdit = 0
 
+        private var flow = DocsPageFlow()
+        func canEditVisibleSelection(_ range: NSRange) -> Bool {
+            flow.allows(range, in: blockIndex)
+        }
+        private var flowVersion = 0
+
+        private func updateFlow(in tv: UITextView) {
+            let enabled = parent.projectsPages && blockIndex.blocks.contains { $0.kind != .paragraph }
+            let next = DocsPageFlow(blockIndex, route: parent.route, enabled: enabled)
+            // TextKit already invalidates changed paragraphs. Shift the drawing
+            // mask on ordinary typing without laying out the entire document.
+            let reflow = next.hidden != flow.hidden || next.previews != flow.previews ||
+                next.heights != flow.heights || next.insets != flow.insets || next.current != flow.current
+            flow = next
+            let manager = tv.layoutManager
+            (manager as? DocsFlowManager)?.suppressed = next.suppressed
+            guard reflow else { return }
+            let range = NSRange(location: 0, length: tv.textStorage.length)
+            manager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+            manager.invalidateDisplay(forCharacterRange: range)
+        }
+
+        func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<CGRect>,
+                           lineFragmentUsedRect used: UnsafeMutablePointer<CGRect>,
+                           baselineOffset baseline: UnsafeMutablePointer<CGFloat>, in container: NSTextContainer,
+                           forGlyphRange glyphs: NSRange) -> Bool {
+            guard glyphs.length > 0, let storage = manager.textStorage, storage.length > 0 else { return false }
+            let start = manager.characterIndexForGlyph(at: glyphs.location)
+            guard start < storage.length else { return false }
+            let row = blockIndex.index(at: start)
+            if flow.hidden.contains(row) || flow.previews.contains(row) {
+                let height = start == blockIndex.starts[row] ? (flow.heights[row] ?? 0) : 0
+                rect.pointee.size.height = height
+                used.pointee.size.height = height
+                baseline.pointee = 0
+                return true
+            }
+            var changed = false
+            if let inset = flow.insets[row] {
+                let dx = min(inset, max(0, rect.pointee.width - used.pointee.width))
+                used.pointee.origin.x += dx
+                rect.pointee.origin.x += dx
+                rect.pointee.size.width -= dx
+                changed = dx > 0
+            }
+            if parent.spaceParagraphs {
+                let last = manager.characterIndexForGlyph(at: NSMaxRange(glyphs) - 1)
+                if last < storage.length, [10, 13, 0x2029].contains(Int((storage.string as NSString).character(at: last))) {
+                    // Reserve real leading below the final line. Keep the used
+                    // rect and baseline tied to the ink for caret hit testing.
+                    rect.pointee.size.height = max(rect.pointee.height, used.pointee.height + DocsTextBoundaries.spacing)
+                    changed = true
+                }
+            }
+            return changed
+        }
+
+        private func publishRows(in tv: UITextView) {
+            flowVersion &+= 1
+            let version = flowVersion
+            let owner = parent.noteID, revision = parent.externalDocumentUndoNonce
+            guard !flow.visible.isEmpty || !parent.pageRows.isEmpty || !parent.hiddenObjects.isEmpty else { return }
+            let index = blockIndex
+            let string = tv.textStorage.string as NSString
+            guard index.length == string.length else { return }
+            let offsets = pendingOffsets ?? parent.collectionOffsets
+            var hidden = Set<UUID>()
+            var photos = [(Int, String)]()
+            for (id, offset) in offsets {
+                let row = index.index(at: offset)
+                if flow.hidden.contains(row) || flow.previews.contains(row) { hidden.insert(id) }
+                if let name = parent.pageImages[id] { photos.append((row, name)) }
+            }
+            photos.sort { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 < $1.0 }
+            func title(_ row: Int) -> String {
+                let range = index.range(row)
+                return string.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            var rows = [DocsPageRow]()
+            for i in flow.visible where index.blocks[i].kind != .paragraph {
+                let block = index.blocks[i]
+                let end = index.end(of: i)
+                let height = flow.heights[i] ?? 28
+                let y: CGFloat
+                if index.starts[i] < string.length {
+                    let glyph = tv.layoutManager.glyphIndexForCharacter(at: index.starts[i])
+                    y = tv.layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
+                } else { y = tv.layoutManager.extraLineFragmentRect.minY }
+                let left = flow.insets[i] ?? 0
+                let box = CGRect(x: left, y: y + tv.textContainerInset.top,
+                                 width: max(44, parent.columnWidth - left), height: height)
+                let names = photos.lazy.filter { $0.0 >= i && $0.0 < end }.prefix(6).map { $0.1 }
+                let sample = ((i + 1)..<min(end, i + 5)).map(title).filter { !$0.isEmpty }
+                rows.append(DocsPageRow(block: block, title: title(i), excerpt: String(sample.joined(separator: " · ").prefix(180)),
+                                        rect: box, images: Array(names)))
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.flowVersion == version, self.parent.isCurrent(owner, revision) else { return }
+                if self.parent.pageRows != rows { self.parent.pageRows = rows }
+                if self.parent.hiddenObjects != hidden { self.parent.hiddenObjects = hidden }
+            }
+        }
+
         // Layout only. Existing RTF, print layout and export retain their own spacing.
         func layoutManager(_ layoutManager: NSLayoutManager, paragraphSpacingAfterGlyphAt glyphIndex: Int,
                            withProposedLineFragmentRect rect: CGRect) -> CGFloat {
@@ -6479,7 +6930,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let offset = layoutManager.characterIndexForGlyph(at: glyphIndex)
             guard offset < storage.length else { return 0 }
             let style = storage.attribute(.paragraphStyle, at: offset, effectiveRange: nil) as? NSParagraphStyle
-            return max(parent.spaceParagraphs ? DocsTextBoundaries.spacing : 0, style?.paragraphSpacing ?? 0)
+            let row = blockIndex.index(at: offset)
+            if flow.hidden.contains(row) || flow.previews.contains(row) { return 0 }
+            return style?.paragraphSpacing ?? 0
         }
 
         func installBodyActions(on view: UITextView) {
@@ -6505,7 +6958,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard let tv = attachedTextView, tv.window != nil, tv.isEditable, tv.selectedRange.length == 0,
                   tv.markedTextRange == nil, parent.spaceParagraphs, parent.allowBlockSwipe,
                   !parent.isSlashMenuOpen, owns(tv, parent.noteID, parent.externalDocumentUndoNonce),
-                  let gap = DocsTextBoundaries(blockIndex).gap(at: point, in: tv) else { return nil }
+                  let gap = DocsTextBoundaries(blockIndex, rows: flow.visible.isEmpty ? nil :
+                    flow.visible.filter { !flow.previews.contains($0) }).gap(at: point, in: tv) else { return nil }
             return .init(gap: gap, owner: parent.noteID, revision: parent.externalDocumentUndoNonce,
                          width: tv.bounds.width, edit: bodyEdit)
         }
@@ -6777,6 +7231,21 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 return false
             }
             let ns = (textView.text ?? "") as NSString
+
+            if parent.projectsPages && blockIndex.length == ns.length && textView.markedTextRange == nil {
+                let row = blockIndex.index(at: range.location)
+                guard flow.allows(range, in: blockIndex) else { return false }
+                if (text == "\n" || text == "\r"), range.length == 0,
+                   blockIndex.blocks[row].kind != .paragraph, row + 1 < blockIndex.end(of: row) {
+                    if flow.hidden.contains(row + 1) || flow.previews.contains(row + 1) {
+                        parent.revealBlock(blockIndex.blocks[row + 1].id)
+                    } else {
+                        textView.selectedRange = NSRange(location: blockIndex.starts[row + 1], length: 0)
+                        textView.typingAttributes = DocsPageLayout.body(parent.pageStyle, color: parent.defaultForeground)
+                    }
+                    return false
+                }
+            }
 
             // A single paragraph cannot own two cards. Reject a separator-only
             // join between cards. Larger intentional selections remain deletable.
@@ -7114,11 +7583,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
             }
             let live = objects.compactMap { object -> TextDocAnchoredObject? in
+                let offset = object.charIndex < 0 ? positions[object.id] : (pendingOffsets?[object.id] ?? object.charIndex)
+                guard let offset else { return nil }
+                let row = blockIndex.index(at: offset)
+                guard !flow.hidden.contains(row), !flow.previews.contains(row) else { return nil }
                 if object.charIndex < 0 {
                     guard let position = positions[object.id] else { return nil }
                     return TextDocAnchoredObject(id: object.id, charIndex: position, height: object.height, gap: object.gap, sheetStride: object.sheetStride)
                 }
-                guard let offset = pendingOffsets?[object.id] else { return object }
+                guard offset != object.charIndex else { return object }
                 return TextDocAnchoredObject(id: object.id, charIndex: offset, height: object.height, gap: object.gap)
             }
             let resolved = TextDocAnchoredObject.resolve(live, width: max(40, parent.columnWidth), lineBottom: {
@@ -8398,13 +8871,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
         private func recomputeMeasuredHeightOnly(for tv: UITextView) {
             let lm = tv.layoutManager
             let tc = tv.textContainer
+            updateFlow(in: tv)
             // Re-resolve text-anchored objects against the current text so they flow with edits.
             syncAnchoredObjects(parent.anchoredObjects, floatingRects: parent.exclusionRects, in: tv)
             tc.size = CGSize(width: max(260, parent.columnWidth), height: .greatestFiniteMagnitude)
             lm.ensureLayout(for: tc)
+            publishRows(in: tv)
             if let body = tv as? WordUndoTextView {
                 let lines = UIBezierPath()
-                for (i, block) in blockIndex.blocks.enumerated() where block.focusRule == true {
+                for (i, block) in blockIndex.blocks.enumerated() where block.focusRule == true && !flow.hidden.contains(i) && !flow.previews.contains(i) {
                     let range = blockIndex.range(i)
                     guard range.length > 0, NSMaxRange(range) <= tv.textStorage.length else { continue }
                     let glyphs = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
@@ -8441,16 +8916,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
             var cursor = 0
             while cursor < ns.length {
                 let lineRange = ns.lineRange(for: NSRange(location: cursor, length: 0))
-                if lineRange.location < tv.textStorage.length,
-                   let f = tv.textStorage.attribute(.font, at: lineRange.location, effectiveRange: nil) as? UIFont,
-                   let lvl = TextBlockSnapshot.headingLevel(f) {
+                let row = blockIndex.index(at: cursor)
+                if !flow.hidden.contains(row), lineRange.location < tv.textStorage.length,
+                   let lvl = blockIndex.blocks[row].kind == .paragraph
+                    ? (tv.textStorage.attribute(.font, at: lineRange.location, effectiveRange: nil) as? UIFont).flatMap({ TextBlockSnapshot.headingLevel($0) })
+                    : min(4, blockIndex.blocks[row].depth + 1) {
                     let rawLine = ns.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
                     if !rawLine.isEmpty {
                         let glyphRng = lm.glyphRange(forCharacterRange: lineRange, actualCharacterRange: nil)
                         let lineRect = lm.boundingRect(forGlyphRange: glyphRng, in: tc)
                         let yPos = max(1, lineRect.minY + tv.textContainerInset.top)
                         foundHeadings.append(TextDocHeadingItem(
-                            id: "\(lineRange.location)-\(lvl)",
+                            id: blockIndex.blocks[row].id.uuidString,
                             level: lvl,
                             title: rawLine,
                             charLocation: lineRange.location,

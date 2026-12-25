@@ -7,6 +7,7 @@ public struct TextBlock: Identifiable, Codable, Hashable, Sendable {
     public let id: UUID
     /// A margin rule belongs to the paragraph, independent of its text and ink.
     public var focusRule: Bool? = nil
+    public var card: TextPageCard? = nil
     public var task: TextBlockTask? = nil
     public var content: TextBlockContent? = nil
     public internal(set) var kind: Kind

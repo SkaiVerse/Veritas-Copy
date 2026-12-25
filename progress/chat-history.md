@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+[8J.2](docs-8j2.md) covers the supplied build 278 failures and Craft reference behavior for pages, cards and toggles in Docs only. The owner requested regression testing, documentation, push and exact remote SHA verification and handles CircleCI. Keep visual and motion review open through N1.
+
 The owner authorized Docs-only 8J.1, regression tests, documentation and a verified phase push. Copy Craft’s UI, interactions and animations from the recordings going forward. At the end revisit earlier Docs features and implement missing UI and motion. Leave CircleCI to the owner.
 
 The owner authorized Docs-only Phase 8I.3 with regression, documentation, a phase push and verified SHA while 93618c3 was running. The owner clarified that Craft’s visible Docs UI should be copied. Use the actual references as the visual target. Keep the existing Veritas-specific additions.

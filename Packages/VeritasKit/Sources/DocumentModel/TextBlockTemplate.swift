@@ -27,6 +27,7 @@ public struct TextBlockTemplate {
         var copies = template.blocks.map { original -> TextBlock in
             var block = TextBlock(kind: original.kind, depth: depth + original.depth, content: original.content)
             block.focusRule = original.focusRule
+            block.card = original.card
             return block
         }
         if let replacingBlank {
@@ -36,6 +37,7 @@ public struct TextBlockTemplate {
             var slot = owner
             slot.kind = copies[0].kind
             slot.content = copies[0].content
+            slot.card = copies[0].card
             slot.focusRule = copies[0].focusRule ?? owner.focusRule
             copies[0] = slot
         }

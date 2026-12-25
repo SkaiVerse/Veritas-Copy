@@ -11,6 +11,51 @@ final class TextBlockTemplateTests: XCTestCase {
                               separator: NSAttributedString(string: "\n"), linkKey: key)
     }
 
+    func testCardPresentationIdentityArchiveAndDuplicateLinkScope() throws {
+        let text = "Root\nInside\nOutside"
+        let blocks = [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock()]
+        let original = TextBlockIndex(text, saved: blocks)
+        let old = try JSONEncoder().encode(blocks[0])
+        XCTAssertNil(try JSONDecoder().decode(TextBlock.self, from: old).card)
+        var style = TextPageCard()
+        style.shape = .wide
+        style.preview = .stack
+        style.backgroundFilename = "photo.jpg"
+        let plan = try TextBlockPlan(original, first: blocks[0].id, action: .presentation(style))
+        XCTAssertThrowsError(try TextBlockPlan(original, first: blocks[1].id, action: .presentation(style)))
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: text)
+        note.textBlocks = blocks
+        note = try plan.applying(to: note, rendered: text)
+        XCTAssertEqual(note.textBlocks?.map(\.id), blocks.map(\.id))
+        XCTAssertEqual(note.textBlocks?.first?.card, style)
+        let archive = try JSONEncoder().encode(note)
+        note = try JSONDecoder().decode(VeritasDocument.self, from: archive)
+        note.remapTextCover(["photo.jpg": "mapped.jpg"])
+        XCTAssertEqual(note.textBlocks?.first?.card?.imageName, "mapped.jpg")
+        let index = TextBlockIndex(text, saved: note.textBlocks)
+        let rich = NSMutableAttributedString(string: text)
+        let internalURL = TextBlockAddress(noteID: note.id, blockID: blocks[0].id).url
+        let externalURL = TextBlockAddress(noteID: UUID(), blockID: blocks[0].id).url
+        rich.addAttribute(key, value: internalURL, range: NSRange(location: 5, length: 1))
+        rich.addAttribute(key, value: externalURL, range: NSRange(location: 6, length: 1))
+        let copy = try TextBlockPlan(index, selected: [blocks[0].id], action: .duplicate)
+        let rendered = try copy.render(rich, noteID: note.id, linkKey: key) { value, _ in
+            NSAttributedString(string: value)
+        }
+        let copied = TextBlockIndex(rendered.string, saved: copy.parts.map(\.block))
+        XCTAssertEqual(copied.blocks[2].card, index.blocks[0].card)
+        XCTAssertNotEqual(copied.blocks[2].id, blocks[0].id)
+        let offset = copied.starts[3]
+        XCTAssertEqual(rendered.attribute(key, at: 5, effectiveRange: nil) as? URL, internalURL)
+        XCTAssertEqual(rendered.attribute(key, at: offset, effectiveRange: nil) as? URL,
+                       TextBlockAddress(noteID: note.id, blockID: copied.blocks[2].id).url)
+        XCTAssertEqual(rendered.attribute(key, at: offset + 1, effectiveRange: nil) as? URL, externalURL)
+        let reset = try TextBlockPlan(index, first: blocks[0].id, action: .presentation(nil))
+        XCTAssertEqual(reset.parts.map(\.block), blocks)
+        style.backgroundFilename = "../invalid.jpg"
+        XCTAssertNil(style.imageName)
+    }
+
     func testFocusRuleLegacyConversionAndDuplicate() throws {
         let old = TextBlock()
         let legacy = try JSONEncoder().encode(old)

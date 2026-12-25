@@ -423,6 +423,9 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | BL-10 | Mix typing, table changes, grouping, lifting, moves, undo and redo. | Each structure action takes one step, including metadata-only edits. No late callback changes the restored note. |
 | BL-11 | Combine links, emoji, styled text and dividers with anchored content. Move, duplicate, reload, undo and replace all. | RTF runs, targets and anchor ownership survive. Boundaries and stale snapshots do not mutate content. |
 | BL-12 | Read and navigate pages on light and dark paper, in print layout and Reading. | No edit actions in Reading. Selection, zoom, heading and page navigation work in both orientations. |
+| BL-13 | Use /page through three nested levels, repeated titles, Return, Back, breadcrumb, outline, link, undo and reopen. Cancel a blank draft, retry a failed save and remove an ancestor. | No invalid node. Preserve one insertion step, child focus, parent scroll and stable IDs. Reveal surviving targets and explain unavailable ones. |
+| BL-14 | Insert and convert a Page card. Swipe previews, change size, image and background, cancel, apply, reset, duplicate and restore. | Same Page ID on style changes. Copies remap links within the copied subtree only. Previews track current content. Older notes load safely. |
+| BL-15 | Fold nested toggles with hidden photos, tables and placements. Move a group inside, select, undo and follow a child link. | Hide descendants and their reserved space together. Preserve RTF and offsets. Avoid hidden edits or drops. Support accessible disclosure, split isolation and Reduce Motion. |
 
 ## TK Templates and tasks
 
@@ -628,6 +631,8 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | BM-12 | In Docs swipe a paragraph, tap separated rows and sweep the circles in both directions. Include parent and child. Lift and cancel. | Cyan selection stays in the document. Count each selected root once. Restore the original selection on cancellation. Keep keyboard and accessible organizer paths. |
 | BM-13 | Lift a mixed selection near both edges, across page breaks and onto Page, Section, self, locked and outside targets. Try both panes, zoom, rotation and interruption. | One local preview and count. Show a rule or container highlight only at legal targets. Edge scroll tracks the finger. No stale writes or stuck gesture lock. |
 | BM-14 | Move independent anchored media, a table and a Collection from populated text, and move five mixed blocks inside a page. Group, duplicate, cancel then confirm deletion, undo and reopen. | Preserve unselected text, order, rich attributes, IDs and assets. Copies get new identities. Each successful command uses one history step. Check native PDF cards when M4 provides them. |
+
+Build 278 reopened BM-09 and BM-10. The Debug hosted run selected one extra UTF-16 unit after RTF installation and found no eligible Pageless gap. Keep exact selection and deletion assertions using live offsets. Verify real fragment spacing and both line centers before gap insertion. The [8J.2 evidence and retest steps](docs-8j2.md) describe the failed approaches, changes and pending Apple rerun.
 
 ## DI — Docs insertion
 

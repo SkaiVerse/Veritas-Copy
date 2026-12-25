@@ -58,9 +58,15 @@ struct DocsTextBoundaries {
             guard upper.height > 0, lower.height > 0, local.y < lower.minY else { continue }
             // Some typesetters include the spacing in the upper fragment.
             // Bound the usable band by both the caret and the reserved space.
-            guard let end = view.position(from: view.beginningOfDocument, offset: pair.offset - 1) else { continue }
-            let bottom = view.caretRect(for: end).maxY - view.textContainerInset.top
-            let edge = max(bottom, min(upper.maxY, lower.minY - Self.spacing))
+            // The newline caret can inherit the next paragraph's font and
+            // baseline. Measure the last drawn run on the upper line instead.
+            var line = NSRange()
+            let glyph = layout.glyphIndexForCharacter(at: pair.offset - 1)
+            _ = layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: &line)
+            let start = layout.characterIndexForGlyph(at: line.location)
+            guard let position = view.position(from: view.beginningOfDocument, offset: start) else { continue }
+            let bottom = view.caretRect(for: position).maxY - view.textContainerInset.top
+            let edge = max(bottom, lower.minY - Self.spacing)
             guard local.y >= edge, !container.exclusionPaths.contains(where: {
                 let rect = $0.bounds
                 return local.x >= rect.minX && local.x <= rect.maxX && rect.maxY > edge && rect.minY < lower.minY

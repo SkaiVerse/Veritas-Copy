@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[8J.2](docs-8j2.md) keeps one Docs body, full UTF-16 coordinates, local page routes and folds. Page and Card share one identity. Duplicate remaps only internal targets. Stage local backgrounds until Apply. Use the installed RTF text for native selection tests. Verify visual and motion parity separately on iPad.
+
 For 8J.1 modern Docs, swipe and Select Block enter inline selection. Keep Organize Blocks for precise movement, folding and accessible navigation. Honor the owner's requirement to copy the recorded UI and animations for each subsequent Docs unit and implement missing earlier states during [final review](docs-8g-work.md#n1). [Scope and rollback](docs-8j1.md).
 
 8I.3 follows the owner's direction to copy the Craft Docs UI in the supplied recordings. Keep native selection, Veritas additions and one live body. List depth uses RTF indentation, structural Toggle and Page use child blocks. Copy Format cannot transfer a source URL, task or attachment. [Details](docs-8i3.md).

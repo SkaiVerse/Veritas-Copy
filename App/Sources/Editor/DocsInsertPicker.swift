@@ -28,6 +28,7 @@ struct DocsInsertRequest: Identifiable {
     let insertion: DocsInsertion
     let option: TextDocSlashOption
     let target: TextBlockSnapshot
+    var inlineTitle = false
     var id: UUID { insertion.id }
 }
 
@@ -51,6 +52,7 @@ struct DocsInsertPicker: View {
     let commit: (DocsInsertResult) throws -> Void
     let report: (String) -> Void
     let cancel: () -> Void
+    @FocusState private var focusTitle: Bool
     @State private var title = ""
     @State private var error: String?
     @State private var choosing = false
@@ -91,7 +93,8 @@ struct DocsInsertPicker: View {
             CollectionChooser(store: store.collections, title: "Insert " + request.option.title) { item in
                 savedViews(item)
             }
-        case .page, .toggle, .card, .group: groupForm
+        case .page, .toggle, .card, .group:
+            if request.inlineTitle { titleRow } else { groupForm }
         case .date:
             NavigationStack {
                 Form {
@@ -140,6 +143,42 @@ struct DocsInsertPicker: View {
         }
     }
 
+    private func confirmTitle() {
+        guard !choosing else { return }
+        choosing = true
+        do { try insertGroup(named: title) }
+        catch { choosing = false; self.error = error.localizedDescription }
+    }
+
+    private var titleRow: some View {
+        let toggle = request.option.kind == .toggle
+        return HStack(spacing: 10) {
+            Image(systemName: toggle ? "chevron.down" : "doc.text.fill")
+                .font(.title2).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 3) {
+                TextField(toggle ? "Toggle Title" : "Page Title", text: $title)
+                    .accessibilityIdentifier("DocsInlineTitle")
+                    .focused($focusTitle).font(.body.weight(.medium))
+                    .submitLabel(.next).onSubmit(confirmTitle)
+                if let error { Text(error).font(.caption).foregroundStyle(.red) }
+                else if !toggle {
+                    Text("Preview of the page will be displayed here. Tap to add content.")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .onTapGesture { focusTitle = true }
+                }
+            }
+            Button(action: cancel) { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                .accessibilityLabel("Cancel").keyboardShortcut(.cancelAction)
+            Button(action: confirmTitle) { Image(systemName: "checkmark.circle.fill").font(.title).frame(width: 44, height: 44) }
+                .accessibilityLabel("Insert").foregroundStyle(.cyan)
+                .disabled(choosing || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .buttonStyle(.plain).padding(.horizontal, 10).padding(.vertical, 6)
+        .background(.background, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.cyan.opacity(0.35)))
+        .onAppear { focusTitle = true }
+    }
+
     private var groupForm: some View {
         NavigationStack {
             Form {
@@ -172,6 +211,14 @@ struct DocsInsertPicker: View {
         var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: name + "\n")
         source.textBlocks = [TextBlock(kind: [.page, .card].contains(request.option.kind) ? .page : .section),
                              TextBlock(depth: 1)]
+        if request.option.kind == .card { source.textBlocks?[0].card = TextPageCard() }
+        if request.inlineTitle {
+            let body = NSMutableAttributedString(string: name + "\n", attributes: [.font: UIFont.systemFont(ofSize: 16)])
+            if request.option.kind != .toggle {
+                body.addAttribute(.font, value: UIFont.boldSystemFont(ofSize: 25), range: NSRange(location: 0, length: name.utf16.count))
+            }
+            source = try TextBlockRTF.saving(body, into: source)
+        }
         try commit(.source(source))
     }
 

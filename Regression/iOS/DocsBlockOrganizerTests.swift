@@ -24,6 +24,121 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testPageRouteResolvesThreeLevelsByIdentityAndRecoversParent() throws {
+        var blocks = [TextBlock(kind: .page), TextBlock(kind: .page, depth: 1),
+                      TextBlock(kind: .page, depth: 2), TextBlock(depth: 3), TextBlock()]
+        blocks[1].card = TextPageCard()
+        let index = TextBlockIndex("Same\nSame\nSame\nBody\nEnd", saved: blocks)
+        var path = DocsPageRoute()
+        let root = DocsPageFlow(index, route: path)
+        XCTAssertEqual(root.visible, [0, 4])
+        XCTAssertFalse(root.allows(index.range(2), in: index))
+        path.reveal(blocks[0].id, in: index, enter: true)
+        let first = DocsPageFlow(index, route: path)
+        XCTAssertEqual(first.visible, [0, 1])
+        XCTAssertEqual(first.heights[1], 144)
+        path.reveal(blocks[3].id, in: index, enter: false)
+        XCTAssertEqual(path.path, blocks.prefix(3).map(\.id))
+        let child = DocsPageFlow(index, route: path)
+        XCTAssertEqual(child.visible, [2, 3])
+        XCTAssertTrue(child.allows(NSRange(location: index.starts[3], length: 1), in: index))
+        let removed = TextBlockIndex("Same\nSame\nEnd", saved: [blocks[0], blocks[1], blocks[4]])
+        XCTAssertTrue(path.reconcile(removed))
+        XCTAssertEqual(path.current, blocks[1].id)
+        XCTAssertFalse(path.reconcile(removed))
+        XCTAssertTrue(path.reconcile(TextBlockIndex("End", saved: [blocks[4]])))
+        XCTAssertNil(path.current)
+        XCTAssertTrue(DocsPageFlow(index, route: path, enabled: false).suppressed.isEmpty)
+    }
+
+    @MainActor
+    func testBackRestoresParentSelectionAfterChildGrows() {
+        let rows = [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock()]
+        let body = UITextView()
+        body.text = "Page\nShort\nAfter"
+        let original = TextBlockIndex(body.text, saved: rows)
+        body.selectedRange = NSRange(location: original.starts[2] + 1, length: 3)
+        let saved = DocsPagePosition(note: UUID(), block: rows[0].id, body: body, index: original)
+        body.text = "Page\nA much longer child\nAfter"
+        let next = TextBlockIndex(body.text, saved: rows)
+        saved.restore(body, index: next, route: DocsPageRoute())
+        XCTAssertEqual(body.selectedRange, NSRange(location: next.starts[2] + 1, length: 3))
+    }
+
+    @MainActor
+    func testFoldHidesAnchorsAndRejectsDropsUntilReveal() throws {
+        let (note, session) = example()
+        let index = session.snapshot.index
+        let ids = index.blocks.map(\.id)
+        var route = DocsPageRoute()
+        route.folded.insert(ids[0])
+        let flow = DocsPageFlow(index, route: route)
+        XCTAssertEqual(flow.visible, [0, 5])
+        XCTAssertTrue(flow.hidden.contains(4))
+        XCTAssertTrue(flow.suppressed.contains(index.starts[3]))
+        let frames = index.blocks.indices.map { CGRect(x: 0, y: CGFloat($0) * 60, width: 300, height: 32) }
+        let spec = TextDocAnchoredObject(id: note.tables[0].id, charIndex: index.starts[4], height: 72, gap: 10)
+        let layout = try DocsDirectLayout(session: session, note: note, text: frames,
+                                          placements: [spec], tops: [:], zoom: 1, flow: flow)
+        XCTAssertEqual(layout.rows.map(\.id), [ids[0], ids[5]])
+        XCTAssertNil(layout.drop(CGPoint(x: 20, y: 125), pick: layout.pick([ids[5]])))
+        XCTAssertEqual(layout.drop(CGPoint(x: 20, y: 16), pick: layout.pick([ids[5]]))?.destination, .inside(ids[0]))
+        route.reveal(ids[4], in: index, enter: false)
+        XCTAssertTrue(route.folded.isEmpty)
+        XCTAssertEqual(route.path, [ids[2]])
+        XCTAssertEqual(DocsPageFlow(index, route: route).visible, [2, 3, 4])
+    }
+
+    @MainActor
+    func testLinksToPageIncludeLocalNestedSourceAndExcludeOtherPages() throws {
+        var note = VeritasDocument(title: "Doc", layoutMode: .textDocument)
+        let pages = [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock(kind: .page)]
+        note.textBlocks = pages
+        let text = NSMutableAttributedString(string: "From\nLink\nTo")
+        let url = TextBlockAddress(noteID: note.id, blockID: pages[2].id).url
+        text.addAttribute(.link, value: url, range: NSRange(location: 5, length: 4))
+        note = try TextBlockRTF.saving(text, into: note)
+        let rows = try TextBlockBacklink.rows(in: note, to: note.id, page: pages[2].id)
+        XCTAssertEqual(rows.map(\.title), ["Doc › From"])
+        XCTAssertEqual(rows.map(\.id.source.blockID), [pages[1].id])
+        XCTAssertTrue(try TextBlockBacklink.rows(in: note, to: note.id, page: pages[0].id).isEmpty)
+        XCTAssertTrue(try TextBlockBacklink.rows(in: note, to: note.id).isEmpty)
+    }
+
+    @MainActor
+    func testCardAssetsAndNativeArchiveKeepPageIdentity() throws {
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Page\nBody")
+        var page = TextBlock(kind: .page)
+        var style = TextPageCard()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = VeritasLibraryStore(rootDirectory: folder)
+        let bytes = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 24)).pngData { context in
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 32, height: 24))
+        }
+        let name = try store.importDeduplicatedAssetDataOrThrow(bytes, fileExtension: "png")
+        style.backgroundFilename = name
+        page.card = style
+        note.textBlocks = [page, TextBlock(depth: 1)]
+        XCTAssertTrue(PDFAndExportManager.referencedAssetNames(in: note).contains(name))
+        try store.saveDocument(note)
+        _ = store.cleanUpUnusedAssets()
+        let bundled = try PDFAndExportManager.exportVeritasArchive(document: note, assetDirectory: store.assetDirectory(for: note.id))
+        let restored = try PDFAndExportManager.importVeritasArchive(from: bundled)
+        XCTAssertEqual(restored.assets[name], bytes)
+        XCTAssertEqual(restored.document.textBlocks, note.textBlocks)
+        page.card = nil
+        note.textBlocks?[0] = page
+        XCTAssertFalse(PDFAndExportManager.referencedAssetNames(in: note).contains(name))
+        style.backgroundFilename = nil
+        note.textBlocks?[0].card = style
+        let archive = try PDFAndExportManager.exportVeritasArchive(document: note)
+        let decoded = try PDFAndExportManager.importVeritasArchive(from: archive).document
+        XCTAssertEqual(decoded.textBlocks, note.textBlocks)
+    }
+
+    @MainActor
     func testDirectSweepPickAndLegalIndicators() throws {
         let (note, session) = example()
         let index = session.snapshot.index

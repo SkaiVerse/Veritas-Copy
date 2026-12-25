@@ -30,6 +30,7 @@ struct DocsDirectLayout: Identifiable {
     private let hitOrder: [Int]
     let outlined: Set<UUID>
     let locked: IndexSet
+    let flow: DocsPageFlow
     let images: [VeritasImageObject]
     let tables: [VeritasTableObject]
     let links: [CollectionReference]
@@ -40,7 +41,8 @@ struct DocsDirectLayout: Identifiable {
 
     init(session: DocsBlockSession, note: VeritasDocument, text: [CGRect],
          placements: [TextDocAnchoredObject], tops: [UUID: CGFloat], zoom: CGFloat,
-         requested: UUID? = nil) throws {
+         requested: UUID? = nil, flow: DocsPageFlow = DocsPageFlow()) throws {
+        self.flow = flow
         self.session = session
         self.zoom = zoom
         images = note.images
@@ -61,6 +63,8 @@ struct DocsDirectLayout: Identifiable {
         var start = source.blocks[session.initial].id
         for i in source.blocks.indices {
             let block = source.blocks[i]
+            if owners[i]?.contains(where: { locks.contains($0.id) }) == true { blocked.insert(i) }
+            if flow.hidden.contains(i) { continue }
             var rect = text[i]
             guard rect.height > 0, rect.maxY.isFinite else { throw TextBlockError.stale }
             if let card = cards[block.id]?.first, let top = tops[card.id] {
@@ -70,7 +74,7 @@ struct DocsDirectLayout: Identifiable {
             let sole = items.count == 1 && snapshot.titles[i].isEmpty && block.kind == .paragraph &&
                 block.content == nil && block.task == nil
             var extra = [Row]()
-            for item in items {
+            for item in items where !flow.previews.contains(i) {
                 guard let top = tops[item.id], top.isFinite else { throw TextBlockError.stale }
                 if locks.contains(item.id) { blocked.insert(i) }
                 if grids.contains(item.id) { outlines.insert(sole ? block.id : item.id) }
@@ -87,15 +91,24 @@ struct DocsDirectLayout: Identifiable {
         hitOrder = list.indices.sorted { list[$0].rect.minY < list[$1].rect.minY }
         outlined = outlines
         locked = blocked
-        initial = start
+        guard let first = list.first else { throw TextBlockError.invalidSelection }
+        initial = list.contains(where: { $0.id == start }) ? start : first.id
     }
 
-    @MainActor static func measure(_ body: UITextView, index: TextBlockIndex, width: CGFloat) throws -> [CGRect] {
+    @MainActor static func measure(_ body: UITextView, index: TextBlockIndex, width: CGFloat,
+                                   flow: DocsPageFlow = DocsPageFlow()) throws -> [CGRect] {
         let manager = body.layoutManager
         let container = body.textContainer
         manager.ensureLayout(for: container)
         return try index.blocks.indices.map { i in
+            if flow.hidden.contains(i) { return CGRect.null }
             let range = index.range(i)
+            if let height = flow.heights[i], range.location < body.textStorage.length {
+                let glyph = manager.glyphIndexForCharacter(at: range.location)
+                let y = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
+                let width = index.blocks[i].card?.wide == false ? min(252, width) : width
+                return CGRect(x: flow.insets[i] ?? 0, y: y + body.textContainerInset.top, width: width, height: height)
+            }
             guard NSMaxRange(range) <= body.textStorage.length,
                   let pos = body.position(from: body.beginningOfDocument, offset: range.location)
             else { throw TextBlockError.stale }
@@ -165,13 +178,14 @@ struct DocsDirectLayout: Identifiable {
     }
 
     func drop(_ point: CGPoint, pick: Pick) -> Drop? {
-        guard pick.count > 0, !blocked(pick), let first = rows.first,
-              point.x >= 0, point.x <= first.rect.width else { return nil }
+        guard pick.count > 0, !blocked(pick), !rows.isEmpty,
+              point.x >= 0 else { return nil }
         guard let hitIndex = nearest(point) else { return nil }
         let row = rows[hitIndex]
         let i = row.owner
         let rect = row.rect
-        guard !pick.contains(row), !pick.covered.contains(i), !locked.contains(i),
+        guard point.x >= rect.minX, point.x <= rect.maxX,
+              !pick.contains(row), !pick.covered.contains(i), !locked.contains(i),
               point.y >= rect.minY - 16 / zoom, point.y <= rect.maxY + 16 / zoom else { return nil }
         let block = index.blocks[i]
         let fraction = (point.y - rect.minY) / rect.height
@@ -180,7 +194,8 @@ struct DocsDirectLayout: Identifiable {
         var destination: TextBlockDestination
         var line = below ? rect.maxY : rect.minY
         if nest { destination = .inside(block.id) }
-        else if below && !row.object && i + 1 < index.blocks.count && index.blocks[i + 1].depth > block.depth {
+        else if below && !row.object && i + 1 < index.blocks.count && !flow.hidden.contains(i + 1) &&
+                    index.blocks[i + 1].depth > block.depth {
             guard !pick.covered.contains(i + 1), !locked.contains(i + 1) else { return nil }
             destination = .before(index.blocks[i + 1].id)
         } else {
@@ -189,11 +204,11 @@ struct DocsDirectLayout: Identifiable {
             if row.object && !below { return nil }
             if below, hitIndex + 1 < rows.count, rows[hitIndex + 1].owner == i { return nil }
             destination = below ? .after(block.id) : .before(block.id)
-            if below, index.end(of: i) > i + 1 { return nil }
+            if below, index.end(of: i) > i + 1, !flow.hidden.contains(i + 1) { return nil }
         }
         if pick.objects.isEmpty, let start = pick.covered.first, let end = pick.covered.last,
            pick.covered.count == end - start + 1, index.blocks[start].depth == block.depth + (nest ? 1 : 0) {
-            let slot = nest ? index.end(of: i) : (below ? i + 1 : i)
+            let slot = nest || destination == .after(block.id) ? index.end(of: i) : (below ? i + 1 : i)
             if slot == start || slot == end + 1 { return nil }
         }
         if pick.roots.isEmpty, let firstObject = pick.objects.first,
@@ -614,10 +629,13 @@ struct DocsDirectSurface: UIViewRepresentable {
 struct DocsDirectBar: View {
     let count: Int
     let canStyle: Bool
+    let canUngroup: Bool
+    let pageCard: Bool?
     let locked: Bool
     let apply: (TextBlockPlan.Action) -> Void
     let style: () -> Void
     let organize: () -> Void
+    @State private var pageStyle = false
     @State private var deleting = false
     @State private var kind: TextBlock.Kind?
     @State private var title = ""
@@ -634,10 +652,30 @@ struct DocsDirectBar: View {
 
     private var tools: some View {
         HStack(spacing: 6) {
-            if canStyle {
+            if let pageCard {
+                Button { pageStyle = true } label: { item("Style", "textformat", .purple) }
+                    .popover(isPresented: $pageStyle) {
+                        HStack(spacing: 12) {
+                            Button {
+                                pageStyle = false
+                                if pageCard { apply(.presentation(nil)) }
+                            } label: {
+                                item("Page", "doc.text", pageCard ? .primary : .cyan)
+                            }.accessibilityAddTraits(pageCard ? [] : .isSelected)
+                            Button {
+                                pageStyle = false
+                                style()
+                            } label: {
+                                item("Card", "rectangle.stack", pageCard ? .cyan : .primary)
+                            }.accessibilityAddTraits(pageCard ? .isSelected : [])
+                        }
+                        .buttonStyle(.plain).padding(12).presentationCompactAdaptation(.popover)
+                    }
+            } else if canStyle {
                 Button(action: style) { item("Style", "textformat", .purple) }
             }
             Menu {
+                if canUngroup { Button("Ungroup") { apply(.ungroup) } }
                 Button("Group as Section") { title = ""; kind = .section }
                 Button("Group as Page") { title = ""; kind = .page }
             } label: { item("Group", "wand.and.stars", .mint) }.disabled(locked)

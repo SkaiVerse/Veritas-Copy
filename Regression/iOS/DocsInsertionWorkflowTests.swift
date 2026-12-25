@@ -75,7 +75,10 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
         XCTAssertEqual(request.target.index.blocks, request.insertion.source.index.blocks)
     }
 
+    private(set) var inlineTitle = false
+
     func presented(_ picker: DocsInsertPicker) {
+        inlineTitle = picker.request.inlineTitle
         self.picker = picker
         mark("picker")
     }
@@ -172,6 +175,13 @@ final class DocsInsertionWorkflowTests: XCTestCase {
 
     @MainActor
     private func sheet(in body: WordUndoTextView, run: InsertionRun) async throws -> UIView {
+        if run.picker?.request.inlineTitle == true {
+            let host = try XCTUnwrap(body.window?.rootViewController?.view)
+            host.layoutIfNeeded()
+            return try XCTUnwrap(descendants(UITextField.self, in: host).first {
+                $0.accessibilityIdentifier == "DocsInlineTitle" || $0.placeholder == "Page Title" || $0.placeholder == "Toggle Title"
+            })
+        }
         let controller = try XCTUnwrap(body.window?.rootViewController?.presentedViewController)
         if let transition = controller.transitionCoordinator {
             let start = run.events.count
@@ -305,7 +315,12 @@ final class DocsInsertionWorkflowTests: XCTestCase {
         if let target = run.target {
             try await run.waitFor(["jump", "missingTarget"], since: start)
             let offset = try XCTUnwrap(index.location(of: target))
-            XCTAssertEqual(body.selectedRange.location, offset, "Jump into the published revision")
+            let row = index.index(at: offset)
+            if run.inlineTitle && blocks[row].kind != .paragraph && row + 1 < index.end(of: row) {
+                XCTAssertEqual(body.selectedRange.location, index.starts[row + 1], "Title accepted, first child focused")
+            } else {
+                XCTAssertEqual(body.selectedRange.location, offset, "Jump into the published revision")
+            }
         }
         let events = run.events.dropFirst(start)
         for once in ["candidate", "published"] { XCTAssertEqual(events.filter { $0 == once }.count, 1) }
@@ -335,7 +350,10 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             let header = body.caretRect(for: body.beginningOfDocument)
             let next = try XCTUnwrap(body.position(from: body.beginningOfDocument, offset: index.starts[1]))
             let second = body.caretRect(for: next)
+            XCTAssertTrue(body.layoutManager is DocsFlowManager)
+            XCTAssertGreaterThan(second.minY, header.maxY, "Pageless paragraphs need real layout space")
             XCTAssertNil(resolve(CGPoint(x: 12, y: header.midY)))
+            XCTAssertNil(resolve(CGPoint(x: 12, y: second.midY)))
             let points = stride(from: header.maxY, to: second.minY, by: 1).map { CGPoint(x: 12, y: $0) }
             let point = try XCTUnwrap(points.first(where: { resolve($0) != nil }))
             XCTAssertEqual(try XCTUnwrap(resolve(point)).gap.right, index.blocks[1].id)
@@ -412,11 +430,16 @@ final class DocsInsertionWorkflowTests: XCTestCase {
         initial.textBlocks = index.blocks
         initial = try TextBlockRTF.saving(rich, into: initial)
         try await mounted(initial) { run, body in
-            let range = NSRange(location: 2, length: index.starts[2])
+            // RTF can compose e + combining acute. UIKit offsets address
+            // the installed string, even when both strings compare equal.
+            let live = TextBlockIndex(body.textStorage.string, saved: index.blocks)
+            XCTAssertEqual(live.blocks, index.blocks)
+            XCTAssertEqual(body.textStorage.string, text)
+            let range = NSRange(location: 2, length: live.starts[2])
             body.selectedRange = range
             let pick = body.textStorage.attributedSubstring(from: range)
             XCTAssertEqual(pick.string, "rst\nשלום e\u{301} \u{1F30A}\nTh")
-            XCTAssertNotNil(pick.attribute(.link, at: index.starts[1] - 2, effectiveRange: nil))
+            XCTAssertNotNil(pick.attribute(.link, at: live.starts[1] - 2, effectiveRange: nil))
             let native = UIAction(title: "Copy") { _ in }
             let menu = body.delegate?.textView?(body, editMenuForTextIn: range, suggestedActions: [native])
             XCTAssertTrue(menu?.children.contains(where: { $0 === native }) == true)
@@ -434,7 +457,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             try key("z", in: body, modifiers: .command)
             try await run.waitFor(["saved"], since: undo)
             XCTAssertEqual(body.selectedRange, range)
-            XCTAssertNotNil(body.textStorage.attribute(.link, at: index.starts[1], effectiveRange: nil))
+            XCTAssertNotNil(body.textStorage.attribute(.link, at: live.starts[1], effectiveRange: nil))
             let reopened = try run.reopen()
             XCTAssertEqual(try decoded(reopened), text)
             XCTAssertEqual(reopened.textBlocks, initial.textBlocks)
@@ -528,12 +551,47 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testThreeNestedPagesUseLiveChildAndDistinctIDs() async throws {
+        try await mounted(try seed(), secondary: true) { run, body in
+            var location = prefix.utf16.count
+            var expected = run.note.richBodyPlainText
+            var pages = [UUID]()
+            for depth in 0...2 {
+                let slot = NSRange(location: location, length: 0)
+                let picker = try await open("/page", run: run, body: body, replacement: slot)
+                XCTAssertTrue(picker.request.inlineTitle)
+                let start = run.events.count
+                try picker.insertGroup(named: "Same")
+                expected = (expected as NSString).replacingCharacters(in: slot, with: "Same\n\n")
+                let saved = try await verify(run, body, since: start, expected: expected)
+                let index = TextBlockIndex(expected, saved: saved.textBlocks)
+                let page = try XCTUnwrap(run.target)
+                let row = try XCTUnwrap(index.blocks.firstIndex { $0.id == page })
+                XCTAssertEqual(index.blocks[row].depth, depth)
+                XCTAssertEqual(DocsPageRoute.ancestors(of: row, in: index).map { index.blocks[$0].id }, pages)
+                pages.append(page)
+                location = index.starts[row + 1]
+                XCTAssertEqual(body.selectedRange, NSRange(location: location, length: 0))
+                XCTAssertTrue(body.isFirstResponder)
+            }
+            XCTAssertEqual(Set(pages).count, 3)
+            XCTAssertEqual(try run.reopen().textBlocks?.filter { $0.kind == .page }.map(\.id), pages)
+        }
+    }
+
+    @MainActor
     func testPageTwiceWithChildTypingAndReopen() async throws {
         var source = try seed()
         for attempt in 1...2 {
             try await mounted(source) { run, body in
-                let picker = try await open("/page", run: run, body: body)
+                // The earlier page is now a preview in the parent. Start the
+                // second command on the visible blank immediately after it.
+                let slot = attempt == 1 ? prefix.utf16.count : source.richBodyPlainText.utf16.count - suffix.utf16.count
+                let picker = try await open("/page", run: run, body: body,
+                                            replacement: NSRange(location: slot, length: 0))
                 XCTAssertEqual(picker.request.option.kind, .page)
+                XCTAssertTrue(picker.request.inlineTitle)
+                XCTAssertThrowsError(try picker.insertGroup(named: "  "))
                 let before = run.note
                 let old = try XCTUnwrap(before.textBlocks)
                 let title = "Page \(attempt)"
@@ -550,7 +608,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                     XCTAssertEqual(early.textBlocks, run.candidateNote?.textBlocks)
                 }
                 let expected = (source.richBodyPlainText as NSString).replacingCharacters(
-                    in: NSRange(location: prefix.utf16.count, length: 0), with: title + "\n\n")
+                    in: NSRange(location: slot, length: 0), with: title + "\n\n")
                 let inserted = try await verify(run, body, since: start, expected: expected)
                 XCTAssertThrowsError(try picker.insertGroup(named: title), "Duplicate completion must be stale")
                 let blocks = try XCTUnwrap(inserted.textBlocks)
@@ -699,6 +757,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 let note = try await verify(run, body, since: start, expected: prefix + "Named\n\n" + suffix)
                 let target = try XCTUnwrap(note.textBlocks?.first(where: { $0.id == run.target }))
                 XCTAssertEqual(target.kind, command == "/card" ? .page : .section)
+                XCTAssertEqual(target.card != nil, command == "/card")
             }
         }
     }

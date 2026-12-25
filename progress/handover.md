@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### codex/craft-tables 8J.2 Docs pages and build 278 | BM-09, BM-10, BL-13, BL-14, BL-15, BL-03, BL-04, BL-05, BL-06, BL-07, BL-08, BL-09, BL-10, BL-11, BL-12, BM-06, BM-07, BM-08, BM-12, BM-13, BM-14, DI-06, KA-07, PF-30
+
+Base `a3ffe681171b05c7ef4bf9b4e0b57a713502de1e`. [Reference moments, parity, code and tests](docs-8j2.md). Inline Page, Page card and Toggle drafts, child focus, per-pane paths, fold layout, parent selection, live previews, scoped links, card styling and copy/backup behavior. Optional Docs metadata. No WIP branch, pipeline or canvas changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied build 278 Debug log | BM-09, BM-10 | DocsInsertionWorkflowTests three-paragraph range and Pageless gap | Failed | 154 hosted tests, three failed assertions in two tests. Reopened both cases. Use live RTF offsets and reserve a terminal fragment gap. Need Apple rerun. |
+| Windows Python 3.11.9 | BL-13 through BL-15, BM-09, BM-10, DA-01 | `& D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --cached --check`, changed Markdown links and Swift syntax | Passed | All 10 portable tests passed before and after. The initial gate required this handover. 452 cases and 160 hosted tests inventoried. Checked 34 changed links, staged whitespace and all 15 touched Swift files with the local ast-grep Swift parser. Syntax only. |
+| Apple tooling | BL-01 through BL-15, BM-03 through BM-14, DI-06, DI-09, DI-10, KA-07, TK-09 | `& D:/Softwares/Python/python.exe -B Regression/check.py --full` | Unverified | Full run stopped at missing Swift after portable passes. Xcode, XcodeGen and xcrun unavailable on Windows. Package, hosted Debug and Release and app build require Apple tooling. Owner monitors CircleCI. |
+| Physical iPad | BL-03 through BL-15, BM-09 through BM-14, DS-09, DA-05, PF-30 | Both journeys in the 8J.2 guide | Unverified | No attached iPad. Check selection, anchors, motion, links, scroll, split focus, export and archive recovery. |
+
+Next planned unit is K1. Preserve unresolved checks for N1. Back up native notes and assets before reverting the complete 8J.2 unit to the 8J.1 base. Older builds can discard new card metadata on save.
+
 ### codex/craft-tables 8J.1 Docs inline selection and movement | BM-03, BM-04, BM-05, BM-12, BM-13, BM-14, BL-04, BL-05, BL-10, CL-63, DT-07, DT-08, DS-09, DI-10, TK-09, DA-05, PF-30
 
 Base `c15b111cc28e1b3ddf220873eca894619a6d48c5`. [References, parity, paths, tests and rollback](docs-8j1.md). Added in-place selection, media holds, counted lift, legal drop indicators and ordered edits. Kept the organizer, native text and placement tools. [Queue and final retrospective](docs-8g-work.md#n1) record the owner's UI and animation requirement. No CI, schema, WIP or canvas changes.

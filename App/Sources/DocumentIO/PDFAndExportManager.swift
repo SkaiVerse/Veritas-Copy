@@ -529,6 +529,9 @@ public enum PDFAndExportManager {
         }
         for track in document.audioTracks { add(track.filename) }
         add(document.textPageStyle?.coverFilename)
+        if document.layoutMode == .textDocument {
+            for block in document.textBlocks ?? [] { add(block.card?.imageName) }
+        }
         add(document.coverSpec?.customImageFilename)
         return names
     }

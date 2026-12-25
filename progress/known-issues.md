@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Build 278 and 8J.2](docs-8j2.md) · BM-09 and BM-10 remain open after three Debug assertions in two tests. Live UTF-16 offsets and terminal line spacing changes await Apple execution. BL-13 through BL-15 need real navigation, keyboard, fold, image, archive, backlink and motion checks. Remote backdrop browsing and interactive card appearance in flat exports are outside this implementation.
+
 BM-03 through BM-05 and BM-12 through BM-14 await Apple builds and physical iPad verification. Check press arbitration, native text, edges, zoom, rotation, long notes, pane changes and one-step undo. The complete mixed PDF drop depends on M4 file cards. [Device checks](docs-8j1.md).
 
 8I.3 DS-09 through DS-12 await Apple execution and a recorded keyboard comparison. Verify native RTF, typed Return, paste representations, applied ranges and nested dismissal. Focus lines are editor decoration. Formula inserts editable source and Mention targets this Doc. Older builds may show the new divider markers. [Device scope](docs-8i3.md).
