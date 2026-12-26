@@ -1291,22 +1291,23 @@ public struct TextDocumentEditorView: View {
                     saveSketch(existingID: sketch.id, title: title, background: background, data: data)
                 }
             }
-            .fileImporter(isPresented: Binding(
-                get: { showAttachFileImporter },
-                set: { next in
-                    showAttachFileImporter = next
-                    if !next, let pending = pendingMediaRequest, pending.option.kind == .file {
-                        // Allow onCompletion to consume pendingMediaRequest on the same dismissal turn.
-                        DispatchQueue.main.async {
-                            guard let stillPending = pendingMediaRequest, stillPending.id == pending.id else { return }
-                            pendingMediaRequest = nil
-                            restoreCancelledSlash(stillPending.insertion)
-                            insertionObserver?.dismissed()
-                        }
-                    }
+            .sheet(isPresented: $showAttachFileImporter, onDismiss: {
+                if let pending = pendingMediaRequest, pending.option.kind == .file {
+                    pendingMediaRequest = nil
+                    restoreCancelledSlash(pending.insertion)
+                    insertionObserver?.dismissed()
                 }
-            ), allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
-                handleAttachFileResult(result)
+            }) {
+                DocsAttachFilePicker(
+                    onPick: { url in
+                        showAttachFileImporter = false
+                        handleAttachFileResult(.success([url]))
+                    },
+                    onCancel: {
+                        showAttachFileImporter = false
+                        handleAttachFileResult(.failure(CocoaError(.userCancelled)))
+                    }
+                )
             }
             .alert("Image Caption", isPresented: Binding(
                 get: { captionImageTarget != nil },
@@ -10976,5 +10977,42 @@ private struct TextDocRecordingClockLabel: View {
     var body: some View {
         Text("Recording  \(formatClock(clock.currentTimeSeconds))")
             .font(.caption.monospacedDigit().weight(.semibold))
+    }
+}
+
+/// Docs-only UIDocumentPickerViewController wrapper matching `ImageFileDocumentPicker`
+/// so `.sheet(onDismiss:)` deterministically restores pending `/file` slash requests on
+/// cancel, swipe-down, or programmatic dismissal without SwiftUI `.fileImporter` teardown errors.
+private struct DocsAttachFilePicker: UIViewControllerRepresentable {
+    let onPick: (URL) -> Void
+    let onCancel: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick, onCancel: onCancel) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
+        picker.allowsMultipleSelection = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL) -> Void
+        let onCancel: () -> Void
+
+        init(onPick: @escaping (URL) -> Void, onCancel: @escaping () -> Void) {
+            self.onPick = onPick
+            self.onCancel = onCancel
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            if let first = urls.first { onPick(first) } else { onCancel() }
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onCancel()
+        }
     }
 }

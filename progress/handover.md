@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables Build 316 repair — Use DocsAttachFilePicker sheet for /file dismissal | DI-02, DI-03, DI-04, DI-06, DS-15, AC-13
+
+Base `795b9003a74a906a2d8bdf3972dca00d9a112189`. CircleCI **Build 316** step 107 (Xcode 26.6 Debug simulator) had **0 compiler errors** and passed **233/235** hosted tests (`129.956 s`), confirming Build 313 (`testCodeAndFormulaAtEndOfBlankDoc`), `testSketchSlashCancelPreservesQueryAndNoDiskWrite` (both panes), and `testPendingMediaRequestPreservesImmutableContext` **all PASSED**. The sole failure was `testFileSlashCancelPreservesQueryAndNoDiskWrite` (`Missing ["dismiss"]` + SwiftUI `.fileImporter` `InvalidTransition { phase: idle, targetPhase: failed(removedFromContainer) }` on teardown), because SwiftUI's `.fileImporter` does not update `isPresented` or invoke cancellation callbacks when its remote picker VC is dismissed externally. Replaced the Docs-only `.fileImporter` with `.sheet(isPresented: $showAttachFileImporter, onDismiss: ...)` wrapping `private struct DocsAttachFilePicker: UIViewControllerRepresentable` (`UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)`, matching `ImageFileDocumentPicker`). Zero Handwritten Notes, `NoteEditorView`, or schema changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied Build 316 step 107 (Xcode 26.6 Debug Simulator) | DI-02, DI-03, DI-04, DI-06, AC-13, DS-15 | `xcodebuild test` | Failed (233/235) | 0 compile errors; Build 313 + `/sketch` cancel (both panes) + `DocsInsertRequest` passed; only `/file` cancel `.fileImporter` dismissal failed. |
+| Windows Python 3.11.9 | DI-02, DI-03, DI-04, DI-06, DS-15, AC-13 | `audit_8p1.py`, `D:\Softwares\Python\python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 10/10 portable tests, 487 catalogue entries, delimiters balanced, clean diff. Awaiting CircleCI rerun. |
+
+Next step: Owner verifies CircleCI rerun on `codex/craft-tables`. Stop after Phase 8P.1; do NOT start Phase 8P.2.
+
 ### codex/craft-tables Build 315 repair — Qualify self.route.path in runInsert | DI-02, DI-03, DI-04, DI-06, AC-13, DS-15
 
 Base `6284d28f25fc3940aad2c35a60ab7678040765de`. CircleCI **Build 315** step 107 (Xcode 26.6 Debug simulator) compiled all of `VeritasKit` and `VeritasRegressionTests` (including all 3 new 8P.1 tests) with **1 compiler error**: local `let route = option.route` shadowed `self.route: DocsPageRoute` at `TextDocumentEditorView.swift:6590:100` (`value of type 'TextDocSlashOption.Route' has no member 'path'`). Fixed by qualifying `self.route.path`. `validatePendingMediaInsertion` has no shadowing. Zero Handwritten Notes or schema changes.

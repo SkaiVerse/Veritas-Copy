@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**DI-02, DI-03, DI-04, DI-06, DS-15, AC-13 · Build 316** (Xcode 26.6 Debug simulator, step 107) compiled with **0 errors** and passed **233/235** hosted tests (`129.956 s`), confirming Build 313 (`testCodeAndFormulaAtEndOfBlankDoc`) and `testSketchSlashCancelPreservesQueryAndNoDiskWrite` (both panes). Sole failure: `testFileSlashCancelPreservesQueryAndNoDiskWrite` (`Missing ["dismiss"]` + SwiftUI `.fileImporter` `InvalidTransition`). Replaced Docs-only `.fileImporter` with `.sheet` + `DocsAttachFilePicker` (`UIDocumentPickerViewController`); awaiting CircleCI rerun.
+
 **DI-02, DI-03, DI-04, DI-06, AC-13, DS-15 · Build 315** (Xcode 26.6 Debug simulator, step 107) compiled all of `VeritasKit` and `VeritasRegressionTests` with 1 error (`TextDocumentEditorView.swift:6590:100`: local `let route` shadowed `self.route` when reading `route.path`). Fixed with `self.route.path`; awaiting CircleCI rerun.
 
 **AC-13, DI-02, DI-04, TK-20 · Build 313** compiled cleanly with **0 compiler errors** and passed **231/232** hosted simulator tests (`100.899 s`). The sole failure (`DocsInsertionWorkflowTests.testCodeAndFormulaAtEndOfBlankDoc` looking for `UITextView` with `accessibilityLabel == "Source"`) is fixed in `DocsCodeInputRepresentable` (along with `adaptiveTextColor: true` for Light Mode TeX input in `DocsEquationEditorSheet`); awaiting CircleCI rerun.
