@@ -218,4 +218,43 @@ final class DocsParityTests: XCTestCase {
         XCTAssertEqual(sketch.createdAt, created)
         XCTAssertEqual(sketch.drawingFilename, "abc123.pkdrawing")
     }
+
+    // 8P.3 / P01 / R04: Inactive paragraph B may be swiped while paragraph A has focus.
+    func testPerBlockSwipeAllowsInactiveParagraphWhileEditingAnother() {
+        XCTAssertTrue(DocsBlockSession.maySwipeBlock(
+            start: 120, width: 320, velocity: CGPoint(x: -100, y: 10),
+            selected: NSRange(location: 0, length: 0), marked: false,
+            bodyFocused: true, touchedRow: 1, caretRow: 0, enabled: true
+        ))
+        XCTAssertFalse(DocsBlockSession.maySwipeBlock(
+            start: 120, width: 320, velocity: CGPoint(x: -100, y: 10),
+            selected: NSRange(location: 0, length: 0), marked: false,
+            bodyFocused: true, touchedRow: 0, caretRow: 0, enabled: true
+        ))
+        XCTAssertFalse(DocsBlockSession.maySwipeBlock(
+            start: 120, width: 320, velocity: CGPoint(x: -100, y: 10),
+            selected: NSRange(location: 0, length: 2), marked: false,
+            bodyFocused: true, touchedRow: 1, caretRow: 0, enabled: true
+        ))
+        XCTAssertFalse(DocsBlockSession.maySwipeBlock(
+            start: 120, width: 320, velocity: CGPoint(x: -100, y: 10),
+            selected: NSRange(location: 0, length: 0), marked: true,
+            bodyFocused: true, touchedRow: 1, caretRow: 0, enabled: true
+        ))
+    }
+
+    // 8P.3 / P05: Select Block handle stays strictly inside the usable left gutter across zoom & sidebar.
+    func testSelectBlockGutterHandleNeverClipsAcrossZoomAndSidebar() {
+        for zoom in [CGFloat(0.5), 1.0, 2.0] {
+            if let placement = DocsBlockGutterLayout.selectBlockHandle(paneWidth: 1024, columnWidth: 380, zoom: zoom, sidebarInset: 0) {
+                let singleSide = (1024 - 380 * zoom) * 0.5
+                let onScreenLeft = singleSide + (placement.centerX - placement.width * 0.5) * zoom
+                let onScreenRight = singleSide + (placement.centerX + placement.width * 0.5) * zoom
+                XCTAssertGreaterThanOrEqual(onScreenLeft, 0)
+                XCTAssertLessThanOrEqual(onScreenRight, singleSide)
+            }
+        }
+        // Narrow gutter (sidebar open leaving < 48 pt per side) omits clipped handle.
+        XCTAssertNil(DocsBlockGutterLayout.selectBlockHandle(paneWidth: 800, columnWidth: 460, zoom: 1.0, sidebarInset: 276))
+    }
 }

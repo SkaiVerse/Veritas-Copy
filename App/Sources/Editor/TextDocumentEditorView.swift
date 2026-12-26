@@ -1447,6 +1447,9 @@ public struct TextDocumentEditorView: View {
             persistSessionUndoToCommandBus(for: ownerDocID)
             endRangeDrag()
             clearTablePreview()
+            if imageTransformActive || tableTransformActive || isTextDocRangeDragActive {
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+            }
             isMultiSelectCellMode = false
             if !settings.keepScreenAwake {
                 UIApplication.shared.isIdleTimerDisabled = false
@@ -1964,18 +1967,25 @@ public struct TextDocumentEditorView: View {
 
             .allowsHitTesting(directLayout == nil && docsFormula == nil && insertRequest?.inlineTitle != true)
 
+            let sidebarInset: CGFloat = (!classicToolbars && showOutlinePanel && !writingFocus && !insertVisible && documentAreaWidth >= 780) ? 276 : 0
             if bodyFocused && !classicToolbars && canSelectBlock && !docViewMode.isReadOnly &&
-                selectedTextForLink.isEmpty && documentAreaWidth - effectiveColumnWidth * resolvedZoom >= 96 {
+                selectedTextForLink.isEmpty,
+               let handle = DocsBlockGutterLayout.selectBlockHandle(
+                   paneWidth: documentAreaWidth,
+                   columnWidth: effectiveColumnWidth,
+                   zoom: resolvedZoom,
+                   sidebarInset: sidebarInset
+               ) {
                 Button { selectInline() } label: {
                     Image(systemName: "line.3.horizontal")
                         .font(.system(size: 17 / resolvedZoom, weight: .semibold))
                         .foregroundStyle(paperSecondaryText)
-                        .frame(width: 44 / resolvedZoom, height: 44 / resolvedZoom)
+                        .frame(width: handle.width, height: handle.height)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Select Block")
-                .position(x: -24 / resolvedZoom, y: max(10, activeCursorY - 10))
+                .position(x: handle.centerX, y: max(10, activeCursorY - 10))
             }
 
             // Word / Notion-style movable & text-wrapping Photos
@@ -4727,11 +4737,13 @@ public struct TextDocumentEditorView: View {
             .onChanged { value in
                 guard directLayout == nil, !image.isLocked, !docViewMode.isReadOnly, !tableTransformActive, !isTextDocRangeDragActive,
                       blockSession == nil, !insertVisible else { return }
+                // 8P.3 / P08 / R04: Modern Docs requires prior selection before moving an image.
+                if !classicToolbars && imagePreview == nil && selectedImageID != image.id { return }
                 if imagePreview == nil {
                     guard textFlushBox.endBodyEditing?() == true else { return }
                     selectedTableID = nil
                     editingTableCell = nil
-                    selectedImageID = image.id
+                    if classicToolbars { selectedImageID = image.id }
                 }
                 var draft = imagePreview ?? DocsImageDraft(note: document.id, image: image, resize: resize,
                     startY: Double(displayTopY(id: image.id, modelY: image.rect.y, isAnchored: image.isAnchored)),
@@ -4814,7 +4826,8 @@ public struct TextDocumentEditorView: View {
                 selectedTableRange = nil
                 selectedImageID = isSel ? nil : imgObj.id
             }
-            .gesture(imageGesture(imgObj, resize: false))
+            .gesture(imageGesture(imgObj, resize: false),
+                     including: (classicToolbars || (isSel && !imgObj.isLocked)) ? .all : .none)
 
             if !classicToolbars, let cap = imgObj.caption, !cap.isEmpty {
                 Text(cap)
@@ -9081,20 +9094,23 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let point = pan.location(in: tv)
             let delta = pan.translation(in: tv)
             let start = CGPoint(x: point.x - delta.x, y: point.y - delta.y)
-            guard DocsBlockSession.maySwipe(start: start.x, width: tv.bounds.width, velocity: pan.velocity(in: tv),
-                                            selected: tv.selectedRange, marked: tv.markedTextRange != nil,
-                                            editing: tv.isFirstResponder, enabled: parent.allowBlockSwipe),
-                  let position = tv.closestPosition(to: start) else { return false }
+            guard let position = tv.closestPosition(to: start) else { return false }
             let caret = tv.caretRect(for: position)
             let offset = tv.offset(from: tv.beginningOfDocument, to: position)
             guard !caret.isNull, caret.minY <= start.y, start.y <= caret.maxY,
                   offset >= 0, offset <= tv.textStorage.length else { return false }
+            let touchedRow = blockIndex.index(at: offset)
+            let caretRow = blockIndex.index(at: min(max(0, tv.selectedRange.location), blockIndex.length))
+            guard DocsBlockSession.maySwipeBlock(start: start.x, width: tv.bounds.width, velocity: pan.velocity(in: tv),
+                                                 selected: tv.selectedRange, marked: tv.markedTextRange != nil,
+                                                 bodyFocused: tv.isFirstResponder, touchedRow: touchedRow, caretRow: caretRow,
+                                                 enabled: parent.allowBlockSwipe) else { return false }
             if offset < tv.textStorage.length {
                 let attrs = tv.textStorage.attributes(at: offset, effectiveRange: nil)
                 if attrs[.link] != nil || attrs[.attachment] != nil { return false }
             }
             swipeStart = (offset, parent.noteID, parent.externalDocumentUndoNonce,
-                          blockIndex.blocks[blockIndex.index(at: offset)].id)
+                          blockIndex.blocks[touchedRow].id)
             return true
         }
 
@@ -9102,11 +9118,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard pan.state == .ended || pan.state == .cancelled || pan.state == .failed else { return }
             defer { swipeStart = nil }
             guard pan.state == .ended, let start = swipeStart, let tv = attachedTextView,
-                  parent.allowBlockSwipe, !parent.isReadOnly, !tv.isFirstResponder, tv.markedTextRange == nil,
-                  tv.selectedRange.length == 0, parent.isCurrent(start.note, start.revision),
-                  blockIndex.blocks[blockIndex.index(at: start.offset)].id == start.id else { return }
+                  parent.allowBlockSwipe, !parent.isReadOnly, tv.markedTextRange == nil,
+                  tv.selectedRange.length == 0, parent.isCurrent(start.note, start.revision) else { return }
+            let touchedRow = blockIndex.index(at: start.offset)
+            let caretRow = blockIndex.index(at: min(max(0, tv.selectedRange.location), blockIndex.length))
+            guard blockIndex.blocks[touchedRow].id == start.id,
+                  (!tv.isFirstResponder || touchedRow != caretRow) else { return }
             let delta = pan.translation(in: tv)
             guard abs(delta.x) >= 36 && abs(delta.x) > abs(delta.y) * 1.6 else { return }
+            if tv.isFirstResponder { tv.resignFirstResponder() }
             parent.selectBlock(start.offset)
         }
 

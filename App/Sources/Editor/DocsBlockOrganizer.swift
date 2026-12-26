@@ -83,6 +83,40 @@ struct DocsBlockSession: Identifiable {
         enabled && !marked && !editing && selected.length == 0 && start >= 28 && start < width - 28 &&
             abs(velocity.x) > abs(velocity.y) * 1.6
     }
+
+    /// 8P.3 / P01 / R04: Classify swipe eligibility against the *touched* block rather than
+    /// the whole document's first-responder state. Swiping inactive paragraph B while A has
+    /// the caret is allowed; swiping the actively edited block A stays reserved for editing.
+    static func maySwipeBlock(start: CGFloat, width: CGFloat, velocity: CGPoint, selected: NSRange,
+                              marked: Bool, bodyFocused: Bool, touchedRow: Int, caretRow: Int,
+                              enabled: Bool) -> Bool {
+        let editingTouchedBlock = bodyFocused && touchedRow == caretRow
+        return maySwipe(start: start, width: width, velocity: velocity, selected: selected,
+                        marked: marked, editing: editingTouchedBlock, enabled: enabled)
+    }
+}
+
+/// 8P.3 / P05: Pure geometry for the left-gutter `Select Block` handle in modern Docs.
+/// Guarantees the 44 pt on-screen hit target stays completely inside the single-side left
+/// gutter without clipping past the pane edge or overlapping the text column at any zoom.
+enum DocsBlockGutterLayout {
+    struct Placement: Equatable {
+        let centerX: CGFloat
+        let width: CGFloat
+        let height: CGFloat
+    }
+
+    static func selectBlockHandle(paneWidth: CGFloat, columnWidth: CGFloat, zoom: CGFloat,
+                                  sidebarInset: CGFloat = 0) -> Placement? {
+        guard zoom > 0, paneWidth.isFinite, columnWidth.isFinite, sidebarInset.isFinite else { return nil }
+        let usableWidth = max(0, paneWidth - sidebarInset)
+        let singleSideGutter = (usableWidth - columnWidth * zoom) * 0.5
+        let onScreenSize: CGFloat = 44
+        guard singleSideGutter >= onScreenSize + 4 else { return nil }
+        let halfCenter = min(28, singleSideGutter - onScreenSize * 0.5 - 2)
+        let unzoomedSize = onScreenSize / zoom
+        return Placement(centerX: -halfCenter / zoom, width: unzoomedSize, height: unzoomedSize)
+    }
 }
 
 struct DocsBlockDrop: Equatable {

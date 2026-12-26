@@ -2,6 +2,30 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8P.3 (LOCAL ONLY — DO NOT PUSH) — Selection-first images, per-block swipe & clamped gutter handle | BM-03, BM-04, BM-10, BM-12, BM-13, DS-15, DS-16
+
+Base `1b7c087bc338004b862866688c91e392e00bf7c6`. **Owner directive:** commit locally ONLY and **do NOT push** for Phase 8P.3 and all coming phases until further notice. Fixed **P08**, **P01**, and **P05** (**R04**) strictly inside modern Docs (`!classicToolbars`). Zero Handwritten Notes, `DocumentModel`, `NoteEditorView`, `SplitPaneCommandBus`, `TableCellTextEditorView`, or schema changes.
+
+**Changes:**
+- `App/Sources/Editor/DocsBlockOrganizer.swift`:
+  - Added `DocsBlockSession.maySwipeBlock(...)` classifying swipe eligibility against the *touched* block (`bodyFocused && touchedRow == caretRow`) while preserving existing `maySwipe(...)` and `DocsBlockOrganizerTests.testSwipeEligibility`.
+  - Added `DocsBlockGutterLayout.selectBlockHandle(paneWidth:columnWidth:zoom:sidebarInset:)` ensuring the `44 pt` on-screen `Select Block` handle stays inside the single-side left gutter at any zoom (`>= 48 pt` single-side margin required; omitted when too narrow).
+- `App/Sources/Editor/TextDocumentEditorView.swift`:
+  - **P08:** `movableImageObjectView` now disables `imageGesture` at touch-down via `.gesture(..., including: (classicToolbars || (isSel && !imgObj.isLocked)) ? .all : .none)` and guards `imageGesture.onChanged` on `selectedImageID == image.id` in modern Docs (removing auto-select-and-move in one gesture; Classic unchanged). Added `VeritasFingerModifierTracker.shared.isActivelyResizingElement = false` reset guard inside `.onDisappear` when a gesture was active.
+  - **P01:** `gestureRecognizerShouldBegin` and `swipeBlock` now check `touchedRow` vs `caretRow` via `maySwipeBlock`, allowing horizontal swipe-to-select on inactive paragraph B while A has the caret (and safely resigning first responder before selecting B).
+  - **P05:** Replaced the inline `-24 / resolvedZoom` formula with `DocsBlockGutterLayout.selectBlockHandle` accounting for docked inspector `sidebarInset` (`276 pt` when `>= 780 pt`).
+- `Regression/iOS/DocsParityTests.swift`: added `testPerBlockSwipeAllowsInactiveParagraphWhileEditingAnother` and `testSelectBlockGutterHandleNeverClipsAcrossZoomAndSidebar`.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | BM-03, BM-04, BM-10, BM-12, BM-13, DS-15, DS-16 | `audit_8p1.py`, `D:\Softwares\Python\python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 10/10 portable tests, 487 catalogue entries, delimiters balanced, clean diff. Static audit does not compile Swift. |
+| Apple CI & Simulator | BM-03, BM-04, BM-10, DS-15, DS-16 | Local/CI Debug & Release (`DocsParityTests`, `DocsBlockOrganizerTests`) | Unverified | Windows lacks Swift/Xcode/simulator; commit is local only per owner instruction. |
+| Physical iPad | P01, P05, P08, R04 | Edit A swipe B, scroll over idle image, select & move image, check Select Block at 50/100/200% zoom & split widths | Unverified | No attached device. |
+
+**Next step:** Stop after Phase 8P.3; do NOT push and do NOT start Phase 8P.4 until explicitly authorized.
+
+**Rollback:** `git revert HEAD` locally on `codex/craft-tables`. Zero schema or data format changes.
+
 ### codex/craft-tables Phase 8P.2 — P11 page/fold/orphan media isolation & P07 paragraph move | AC-13, BM-06, BM-12, BM-13, BL-05, DS-15, DI-12
 
 Base `404029bb8cfb7ae17c60343510f398a78bad3264`. Fixed **P11** cross-page/fold leakage, orphan leakage, and stale sketch edit duplication, plus **P07** lone-sketch/file/link movement across paragraphs without rewriting timestamps or drawing bytes (**R03**). Zero schema changes; zero Handwritten Notes, `DocumentModel`, `VeritasLibraryStore`, `PDFAndExportManager`, or `NoteEditorView` changes.
