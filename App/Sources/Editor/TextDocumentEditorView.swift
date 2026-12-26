@@ -364,6 +364,7 @@ public struct TextDocumentEditorView: View {
     @State private var insertQuery = ""
     @State private var insertExpanded = false
     @State private var insertRequest: DocsInsertRequest?
+    @State private var pendingMediaRequest: DocsInsertRequest?
     @State private var presentedInsertionID: UUID?
     @State private var showingInsertPicker = false
     @State private var insertLinkTarget: DocsInsertion?
@@ -1272,7 +1273,13 @@ public struct TextDocumentEditorView: View {
                     onExportVeritas: onExportVeritas
                 )
             }
-            .sheet(isPresented: $showNewSketchSheet) {
+            .sheet(isPresented: $showNewSketchSheet, onDismiss: {
+                if let pending = pendingMediaRequest, pending.option.kind == .sketch {
+                    pendingMediaRequest = nil
+                    restoreCancelledSlash(pending.insertion)
+                    insertionObserver?.dismissed()
+                }
+            }) {
                 DocsSketchSheet { title, background, data in
                     saveSketch(existingID: nil, title: title, background: background, data: data)
                 }
@@ -1284,7 +1291,21 @@ public struct TextDocumentEditorView: View {
                     saveSketch(existingID: sketch.id, title: title, background: background, data: data)
                 }
             }
-            .fileImporter(isPresented: $showAttachFileImporter, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
+            .fileImporter(isPresented: Binding(
+                get: { showAttachFileImporter },
+                set: { next in
+                    showAttachFileImporter = next
+                    if !next, let pending = pendingMediaRequest, pending.option.kind == .file {
+                        // Allow onCompletion to consume pendingMediaRequest on the same dismissal turn.
+                        DispatchQueue.main.async {
+                            guard let stillPending = pendingMediaRequest, stillPending.id == pending.id else { return }
+                            pendingMediaRequest = nil
+                            restoreCancelledSlash(stillPending.insertion)
+                            insertionObserver?.dismissed()
+                        }
+                    }
+                }
+            ), allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
                 handleAttachFileResult(result)
             }
             .alert("Image Caption", isPresented: Binding(
@@ -1855,7 +1876,7 @@ public struct TextDocumentEditorView: View {
                 twoFingerUndoEnabled: settings.twoFingerTapUndoEnabled,
                 threeFingerRedoEnabled: settings.threeFingerTapRedoEnabled,
                 isSlashMenuOpen: insertVisible,
-                slashEnabled: canInsert && insertMenu == nil && insertRequest == nil && !showAddLinkSheet,
+                slashEnabled: canInsert && insertMenu == nil && insertRequest == nil && pendingMediaRequest == nil && !showAddLinkSheet,
                 writingFocus: writingFocus,
                 allowBlockSwipe: canSelectBlock && !classicToolbars && !docViewMode.isReadOnly,
                 bodyFocused: $bodyFocused,
@@ -2943,7 +2964,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func insertBlank(_ gap: DocsTextBoundaries.Gap?, chooser: Bool) -> Bool {
-        guard canInsert, canSelectBlock, insertRequest == nil, presentedInsertionID == nil,
+        guard canInsert, canSelectBlock, insertRequest == nil, presentedInsertionID == nil, pendingMediaRequest == nil,
               let body = textFlushBox.activeView, body.window != nil, body.markedTextRange == nil else { return false }
         textFlushBox.flush?()
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return false }
@@ -6401,10 +6422,15 @@ public struct TextDocumentEditorView: View {
         insertLinkTarget = nil
         showingInsertPicker = false
         insertRequest = nil
+        if pendingMediaRequest != nil {
+            pendingMediaRequest = nil
+            showAttachFileImporter = false
+            showNewSketchSheet = false
+        }
     }
 
     private func captureInsertion(_ slash: TextDocSlashState?) throws -> DocsInsertion {
-        guard canInsert, insertRequest == nil, presentedInsertionID == nil, insertLinkTarget == nil,
+        guard canInsert, insertRequest == nil, presentedInsertionID == nil, pendingMediaRequest == nil, insertLinkTarget == nil,
               textFlushBox.pendingBody == nil, textFlushBox.currentSelection?() != nil else { throw TextBlockError.stale }
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
@@ -6560,7 +6586,8 @@ public struct TextDocumentEditorView: View {
                 let (_, target) = try insertion.prepared(document)
                 let inline = !classicToolbars && [.page, .card, .toggle].contains(option.kind)
                 if inline && textFlushBox.endBodyEditing?() != true { throw TextBlockError.stale }
-                let request = DocsInsertRequest(insertion: insertion, option: option, target: target, inlineTitle: inline)
+                let request = DocsInsertRequest(insertion: insertion, option: option, target: target, inlineTitle: inline,
+                                                blockID: capturedActiveBlockID(), routePath: route.path)
                 insertionObserver?.prepared(request)
                 insertRequest = request
                 if case .insert(let result) = route {
@@ -6596,6 +6623,20 @@ public struct TextDocumentEditorView: View {
         defer { textFlushBox.submitting = false }
         let insertion = request.insertion
         try validateInsertion(insertion)
+        // 8P.1 / P03 / R02: Keep /file and /sketch pending through the secondary picker.
+        // Never delete the slash query or write to disk until the user actually commits.
+        if case .attachFile = result {
+            pendingMediaRequest = request
+            insertRequest = nil
+            showAttachFileImporter = true
+            return
+        }
+        if case .sketch = result {
+            pendingMediaRequest = request
+            insertRequest = nil
+            showNewSketchSheet = true
+            return
+        }
         if case .date(let date) = result {
             try performInline(.insertText(date.formatted(date: .abbreviated, time: .omitted)), insertion: insertion)
             insertRequest = nil
@@ -6677,7 +6718,7 @@ public struct TextDocumentEditorView: View {
                                                 pageIndex: 0, textWrapMode: .wrapSquare, placement: .anchored, anchorCharIndex: caret))
                 }
             case .excerpt: try appendExcerpt(to: &updated, caret: caret)
-            case .audio, .calculator, .attachFile, .sketch: break
+            case .audio, .calculator: break
             default: throw TextBlockError.stale
             }
         }
@@ -6707,16 +6748,6 @@ public struct TextDocumentEditorView: View {
         if case .calculator = result, insertion.slash == nil {
             showCalculator = true
             insertRequest = nil
-            return
-        }
-        if case .attachFile = result, insertion.slash == nil {
-            insertRequest = nil
-            showAttachFileImporter = true
-            return
-        }
-        if case .sketch = result, insertion.slash == nil {
-            insertRequest = nil
-            showNewSketchSheet = true
             return
         }
         insertionObserver?.candidate(updated, focus: focus)
@@ -6751,8 +6782,6 @@ public struct TextDocumentEditorView: View {
             throw TextBlockError.cannotSave
         }
         if case .calculator = result { showCalculator = true }
-        if case .attachFile = result { showAttachFileImporter = true }
-        if case .sketch = result { showNewSketchSheet = true }
         if let board = boardToSave { publishBoard?(board) }
         request.titleFocus.releaseField()
         insertRequest = nil
@@ -7153,27 +7182,49 @@ public struct TextDocumentEditorView: View {
         onSaveDocument(document)
     }
 
+    private func validatePendingMediaInsertion(_ pending: DocsInsertRequest) throws {
+        guard route.path == pending.routePath else { throw TextBlockError.stale }
+        try validateInsertion(pending.insertion)
+    }
+
     private func handleAttachFileResult(_ result: Result<[URL], Error>) {
+        let pending = pendingMediaRequest?.option.kind == .file ? pendingMediaRequest : nil
+        if pending != nil { pendingMediaRequest = nil }
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
         switch result {
         case .failure(let error):
-            showToast("Could not attach file: \(error.localizedDescription)")
+            let nsErr = error as NSError
+            if let pending { restoreCancelledSlash(pending.insertion) }
+            if !(nsErr.domain == NSCocoaErrorDomain && nsErr.code == NSUserCancelledError) {
+                showToast("Could not attach file: \(error.localizedDescription)")
+            }
+            if pending != nil { insertionObserver?.dismissed() }
         case .success(let urls):
-            guard let url = urls.first else { return }
+            guard let url = urls.first else {
+                if let pending {
+                    restoreCancelledSlash(pending.insertion)
+                    insertionObserver?.dismissed()
+                }
+                return
+            }
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             do {
+                if let pending { try validatePendingMediaInsertion(pending) }
                 let values = try url.resourceValues(forKeys: [.fileSizeKey, .nameKey])
                 let byteCount = Int64(values.fileSize ?? 0)
                 if let sizeError = DocsMediaValidation.validateAttachmentSize(bytes: byteCount) {
+                    if let pending { restoreCancelledSlash(pending.insertion) }
                     showToast(sizeError)
                     return
                 }
                 let data = try Data(contentsOf: url, options: .mappedIfSafe)
                 if let dataSizeError = DocsMediaValidation.validateAttachmentSize(bytes: Int64(data.count)) {
+                    if let pending { restoreCancelledSlash(pending.insertion) }
                     showToast(dataSizeError)
                     return
                 }
+                if let pending { try validatePendingMediaInsertion(pending) }
                 let ext = url.pathExtension.isEmpty ? "bin" : url.pathExtension.lowercased()
                 let assetName = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: ext)
                 let attachment = DocsFileAttachment(
@@ -7181,16 +7232,40 @@ public struct TextDocumentEditorView: View {
                     displayName: values.name ?? url.lastPathComponent,
                     fileExtension: ext,
                     byteCount: Int64(data.count),
-                    blockID: capturedActiveBlockID()
+                    blockID: pending?.blockID ?? capturedActiveBlockID()
                 )
-                pushDocUndo()
-                var list = document.docsFiles ?? []
-                list.append(attachment)
-                document.docsFiles = list
-                document.modifiedAt = Date()
-                onSaveDocument(document)
+                if let pending {
+                    let (base, target) = try pending.insertion.prepared(document)
+                    var updated = base
+                    if pending.insertion.slash != nil { updated = try TextBlockRTF.saving(target.rich, into: updated) }
+                    var list = updated.docsFiles ?? []
+                    list.append(attachment)
+                    updated.docsFiles = list
+                    updated.modifiedAt = Date()
+                    let prepared: DocsInsertionBody? = pending.insertion.slash != nil
+                        ? try DocsInsertionBody(updated, focus: nil, caret: target.offset, dark: isPaperDark,
+                                                width: max(220, effectiveColumnWidth - 4))
+                        : nil
+                    try validatePendingMediaInsertion(pending)
+                    insertionObserver?.candidate(updated, focus: nil)
+                    try persistInsertion(updated)
+                    pushDocUndo()
+                    document = updated
+                    if pending.insertion.slash != nil { reloadStructuredText(at: target.offset, prepared: prepared) }
+                    onSaveDocument(updated)
+                    ocrIndexer.syncImagesImmediately(document: updated)
+                    insertionObserver?.published(document, revision: externalDocumentUndoNonce, undoDepth: docUndoTimeline.count)
+                } else {
+                    pushDocUndo()
+                    var list = document.docsFiles ?? []
+                    list.append(attachment)
+                    document.docsFiles = list
+                    document.modifiedAt = Date()
+                    onSaveDocument(document)
+                }
                 showToast("Attached \(attachment.displayName)")
             } catch {
+                if let pending { restoreCancelledSlash(pending.insertion) }
                 showToast("Could not attach file: \(error.localizedDescription)")
             }
         }
@@ -7315,8 +7390,35 @@ public struct TextDocumentEditorView: View {
     }
 
     private func saveSketch(existingID: UUID?, title: String, background: DocsSketchBackground, data: Data) {
+        let pending = (existingID == nil && pendingMediaRequest?.option.kind == .sketch) ? pendingMediaRequest : nil
+        if pending != nil { pendingMediaRequest = nil }
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
         do {
+            if let pending {
+                try validatePendingMediaInsertion(pending)
+                let filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
+                let (base, target) = try pending.insertion.prepared(document)
+                var updated = base
+                if pending.insertion.slash != nil { updated = try TextBlockRTF.saving(target.rich, into: updated) }
+                var list = updated.docsSketches ?? []
+                list.append(DocsSketchObject(title: title, drawingFilename: filename, background: background, blockID: pending.blockID))
+                updated.docsSketches = list
+                updated.modifiedAt = Date()
+                let prepared: DocsInsertionBody? = pending.insertion.slash != nil
+                    ? try DocsInsertionBody(updated, focus: nil, caret: target.offset, dark: isPaperDark,
+                                            width: max(220, effectiveColumnWidth - 4))
+                    : nil
+                try validatePendingMediaInsertion(pending)
+                insertionObserver?.candidate(updated, focus: nil)
+                try persistInsertion(updated)
+                pushDocUndo()
+                document = updated
+                if pending.insertion.slash != nil { reloadStructuredText(at: target.offset, prepared: prepared) }
+                onSaveDocument(updated)
+                insertionObserver?.published(document, revision: externalDocumentUndoNonce, undoDepth: docUndoTimeline.count)
+                showToast("Sketch added")
+                return
+            }
             let filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
             pushDocUndo()
             var list = document.docsSketches ?? []
@@ -7333,6 +7435,7 @@ public struct TextDocumentEditorView: View {
             onSaveDocument(document)
             showToast(existingID == nil ? "Sketch added" : "Sketch updated")
         } catch {
+            if let pending { restoreCancelledSlash(pending.insertion) }
             showToast("Could not save sketch: \(error.localizedDescription)")
         }
     }

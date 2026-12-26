@@ -28,9 +28,21 @@ struct DocsInsertRequest: Identifiable {
     let insertion: DocsInsertion
     let option: TextDocSlashOption
     let target: TextBlockSnapshot
-    var inlineTitle = false
+    let inlineTitle: Bool
     let titleFocus = DocsInsertPanel.TitleFocus()
+    let blockID: UUID?
+    let routePath: [UUID]
     var id: UUID { insertion.id }
+
+    init(insertion: DocsInsertion, option: TextDocSlashOption, target: TextBlockSnapshot,
+         inlineTitle: Bool = false, blockID: UUID? = nil, routePath: [UUID] = []) {
+        self.insertion = insertion
+        self.option = option
+        self.target = target
+        self.inlineTitle = inlineTitle
+        self.blockID = blockID
+        self.routePath = routePath
+    }
 }
 
 enum DocsInsertResult {

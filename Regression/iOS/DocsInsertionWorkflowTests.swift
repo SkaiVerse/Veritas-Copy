@@ -15,6 +15,7 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
     let audio = AudioSyncManager()
     let indexer = VisionOCRIndexer()
     var picker: DocsInsertPicker?
+    var lastRequest: DocsInsertRequest?
     var candidateNote: VeritasDocument?
     var target: UUID?
     var liveIndex: TextBlockIndex?
@@ -65,6 +66,7 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
     }
 
     func prepared(_ request: DocsInsertRequest) {
+        lastRequest = request
         XCTAssertEqual(request.id, operation)
         var expected = request.insertion.source.rich.string as NSString
         if let range = request.insertion.slash?.range {
@@ -1232,5 +1234,102 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             XCTAssertEqual(disk.tables.count, 1)
             XCTAssertEqual(disk.tables.first?.anchorCharIndex, prefix.utf16.count)
         }
+    }
+
+    // 8P.1 / P03 / R02: Cancelling /sketch must preserve the slash query, caret, and disk bytes.
+    @MainActor
+    func testSketchSlashCancelPreservesQueryAndNoDiskWrite() async throws {
+        for secondary in [false, true] {
+            try await mounted(try seed(), secondary: secondary) { run, body in
+                let start = run.events.count
+                try await select("/sketch", run: run, body: body)
+                try await run.waitFor(["prepared"], since: start)
+                let req = try XCTUnwrap(run.lastRequest)
+                XCTAssertEqual(req.option.kind, .sketch)
+                XCTAssertEqual(req.insertion.slash?.query, "sketch")
+                XCTAssertNotNil(req.blockID)
+                XCTAssertTrue(req.routePath.isEmpty)
+                XCTAssertEqual(body.textStorage.string, prefix + "/sketch" + suffix)
+                XCTAssertEqual(try run.reopen().richBodyPlainText, prefix + "/sketch" + suffix)
+                XCTAssertTrue((try run.reopen().docsSketches ?? []).isEmpty)
+                XCTAssertFalse(run.events.dropFirst(start).contains("candidate"))
+                XCTAssertFalse(run.events.dropFirst(start).contains("published"))
+
+                let host = try XCTUnwrap(body.window?.rootViewController)
+                let deadline = Date().addingTimeInterval(15)
+                while host.presentedViewController == nil && Date() < deadline {
+                    await Task.yield()
+                }
+                let presented = try XCTUnwrap(host.presentedViewController, "DocsSketchSheet did not present")
+                let dismissStart = run.events.count
+                presented.dismiss(animated: true)
+                try await run.waitFor(["dismiss"], since: dismissStart)
+                let after = try run.reopen()
+                XCTAssertEqual(body.textStorage.string, prefix + "/sketch" + suffix)
+                XCTAssertEqual(try decoded(after), prefix + "/sketch" + suffix)
+                XCTAssertEqual(body.selectedRange, req.insertion.selection)
+                XCTAssertTrue((after.docsSketches ?? []).isEmpty)
+                XCTAssertFalse(run.events.dropFirst(start).contains("published"))
+            }
+        }
+    }
+
+    // 8P.1 / P03 / R02: Cancelling /file must preserve the slash query, caret, and disk bytes.
+    @MainActor
+    func testFileSlashCancelPreservesQueryAndNoDiskWrite() async throws {
+        for secondary in [false, true] {
+            try await mounted(try seed(), secondary: secondary) { run, body in
+                let start = run.events.count
+                try await select("/file", run: run, body: body)
+                try await run.waitFor(["prepared"], since: start)
+                let req = try XCTUnwrap(run.lastRequest)
+                XCTAssertEqual(req.option.kind, .file)
+                XCTAssertEqual(req.insertion.slash?.query, "file")
+                XCTAssertNotNil(req.blockID)
+                XCTAssertTrue(req.routePath.isEmpty)
+                XCTAssertEqual(body.textStorage.string, prefix + "/file" + suffix)
+                XCTAssertEqual(try run.reopen().richBodyPlainText, prefix + "/file" + suffix)
+                XCTAssertTrue((try run.reopen().docsFiles ?? []).isEmpty)
+                XCTAssertFalse(run.events.dropFirst(start).contains("candidate"))
+                XCTAssertFalse(run.events.dropFirst(start).contains("published"))
+
+                let host = try XCTUnwrap(body.window?.rootViewController)
+                let deadline = Date().addingTimeInterval(15)
+                while host.presentedViewController == nil && Date() < deadline {
+                    await Task.yield()
+                }
+                let presented = try XCTUnwrap(host.presentedViewController, "fileImporter did not present")
+                let dismissStart = run.events.count
+                presented.dismiss(animated: true)
+                try await run.waitFor(["dismiss"], since: dismissStart)
+                let after = try run.reopen()
+                XCTAssertEqual(body.textStorage.string, prefix + "/file" + suffix)
+                XCTAssertEqual(try decoded(after), prefix + "/file" + suffix)
+                XCTAssertEqual(body.selectedRange, req.insertion.selection)
+                XCTAssertTrue((after.docsFiles ?? []).isEmpty)
+                XCTAssertFalse(run.events.dropFirst(start).contains("published"))
+            }
+        }
+    }
+
+    // 8P.1 / P02 / R02: Pending DocsInsertRequest preserves immutable ownership context without mutating state.
+    @MainActor
+    func testPendingMediaRequestPreservesImmutableContext() throws {
+        let note = try seed()
+        let rich = NSMutableAttributedString(string: note.richBodyPlainText)
+        let index = TextBlockIndex(note.richBodyPlainText, saved: note.textBlocks)
+        let snapshot = TextBlockSnapshot(noteID: note.id, index: index, rich: rich, caret: prefix.utf16.count)
+        let blockID = try XCTUnwrap(index.blocks.last?.id)
+        let childID = UUID()
+        let insertion = DocsInsertion(source: snapshot, selection: NSRange(location: prefix.utf16.count, length: 0),
+                                      slash: nil, revision: 7, y: 120, anchors: [:],
+                                      originalBody: (note.richBodyPlainText, note.richBodyRTFData))
+        let option = try XCTUnwrap(TextDocSlashOption.allOptions.first { $0.kind == .sketch })
+        let request = DocsInsertRequest(insertion: insertion, option: option, target: snapshot,
+                                        inlineTitle: false, blockID: blockID, routePath: [childID])
+        XCTAssertEqual(request.blockID, blockID)
+        XCTAssertEqual(request.routePath, [childID])
+        XCTAssertEqual(request.insertion.revision, 7)
+        XCTAssertFalse(request.inlineTitle)
     }
 }

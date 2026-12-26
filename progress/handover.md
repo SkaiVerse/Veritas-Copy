@@ -2,6 +2,25 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8P.1-A — Transaction-safe pending /file and /sketch requests | DI-02, DI-03, DI-04, DI-06, AC-13, DS-15
+
+Base `abb2dc64b3bcf88036bb35b82e21fcd4896e3f36`. Fixed **P03** premature slash deletion & disk write on `/file` and `/sketch` secondary pickers (and captured invocation-time `blockID` / `routePath` for **P02 / P11 / R02**). Kept Handwritten Notes (Pages, Single Page, Whiteboard/Infinite Canvas, PencilKit, Metal, `TableCellTextEditorView`, `VeritasFingerModifierTracker`, `NoteEditorView`, `SplitPaneCommandBus`, `DocumentModel`, `PDFAndExportManager`, `LibraryRootView`) completely untouched. Build 313 fix (`DocsCodeInputRepresentable.accessibilityLabel = "Source"` and `adaptiveTextColor: true`) preserved.
+
+**Changes:**
+- `App/Sources/Editor/DocsInsertPicker.swift`: added immutable `let blockID: UUID?` and `let routePath: [UUID]` (with backwards-compatible default `init`) on `DocsInsertRequest`.
+- `App/Sources/Editor/TextDocumentEditorView.swift`: added `@State private var pendingMediaRequest: DocsInsertRequest?` and `validatePendingMediaInsertion(_:)`. In `finishInsertion`, `case .attachFile` and `case .sketch` now validate freshness, retain `pendingMediaRequest`, and open `fileImporter` / `DocsSketchSheet` **without** deleting the slash token, mutating RTF, or writing to disk. Added `onDismiss` cleanup on `showNewSketchSheet` and dismissal-turn fallback on `fileImporter` binding (ignoring `NSUserCancelledError` toast). `handleAttachFileResult` and `saveSketch(existingID: nil, ...)` now revalidate note/revision/route/body/selection/slash, use invocation-time `pending.blockID`, emit `DocsInsertionObserver` `candidate`/`published`/`dismissed`, persist durably via `persistInsertion` before `pushDocUndo()` + publish + `reloadStructuredText`. Direct `More` menu paths (`pending == nil`) and sketch editing (`existingID != nil`) retain prior behavior. Guarded `captureInsertion`, `insertBlank`, `slashEnabled`, and `resetInsert` against concurrent pending media requests.
+- `Regression/iOS/DocsInsertionWorkflowTests.swift`: recorded `lastRequest` in `InsertionRun.prepared` and added 3 hosted tests: `testSketchSlashCancelPreservesQueryAndNoDiskWrite` (both panes), `testFileSlashCancelPreservesQueryAndNoDiskWrite` (both panes), and `testPendingMediaRequestPreservesImmutableContext`.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DI-02, DI-03, DI-04, DI-06, AC-13, DS-15 | `D:\Softwares\Python\python.exe -B Regression/check.py`, `audit_8p1.py`, `git diff --check HEAD` | Passed | 10/10 portable tests, 487 catalogue entries, delimiters balanced, clean diff. Static audit does not compile Swift. |
+| Apple CI & Simulator | DI-02–06, AC-13, DS-15, Build 313 repair | CircleCI Debug/Release (`swift test`, `table_tests.py`, `DocsInsertionWorkflowTests`) | Unverified | Windows lacks Swift/Xcode/simulator. Owner checks CircleCI. |
+| Physical iPad | P02, P03, R02 | Cancel/commit `/file` & `/sketch`, `/page` x2, `/table`, 5-stage trace, Undo & reopen in both panes | Unverified | No attached device. |
+
+**Next step:** Owner verifies CircleCI rerun on `codex/craft-tables` (incl. Build 313 fix + 3 new 8P.1 tests). Stop after Phase 8P.1; do NOT start Phase 8P.2 (`P11`/`P07`) until explicitly authorized.
+
+**Rollback:** Revert this single commit on `codex/craft-tables`. Zero schema or data format changes.
+
 ### codex/craft-tables Build 313 repair — Source accessibility label & adaptive TeX color | AC-13, DI-02, DI-04, TK-20
 
 Base `92c9bdb053a36e56fd870706ecaeea5261766ee3`. CircleCI **Build 313** compiled ALL of `VeritasKit` and `Veritas` with **zero compiler errors** and passed **231/232** hosted simulator tests (`100.899 s`). The sole failure was `DocsInsertionWorkflowTests.testCodeAndFormulaAtEndOfBlankDoc` (`DocsInsertionWorkflowTests.swift:832`: `XCTUnwrap failed: expected non-nil value of type "UITextView"` for `accessibilityLabel == "Source"`), because Phase `8O.3` (`G9`) routed `/code` and `/formula` through `DocsCodeEditorSheet` / `DocsEquationEditorSheet`, whose shared `DocsCodeInputRepresentable` lacked `accessibilityLabel = "Source"`. Fixed by setting `view.accessibilityLabel = "Source"` and also passing `adaptiveTextColor: true` (`UIColor.label`) in `DocsEquationEditorSheet` so TeX source is legible in Light Mode (preserving `.white` on the dark code editor).
