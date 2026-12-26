@@ -646,7 +646,7 @@ public struct LibraryRootView: View {
             openDaily: openDailyNote,
             openTaskSource: { note, jump in
                 pendingSearchJump = nil
-                pendingTaskJump = jump
+                pendingTaskJump = TextBlockJump(address: jump)
                 activeDocument = note
             }
         )
