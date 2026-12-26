@@ -1,5 +1,6 @@
 from contextlib import redirect_stdout, redirect_stderr
 import io
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -150,6 +151,18 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(error=error), patch("check.read", return_value=edited):
                 with self.assertRaisesRegex(SystemExit, error):
                     catalogue()
+
+    def test_docs_insertion_workflows_keep_main_actor_isolation(self):
+        # Build 326: inserting a test between an annotation and its method
+        # silently moved the annotation to the new test.
+        folder = Path(__file__).parent / "iOS"
+        source = (folder / "DocsInsertionWorkflowTests.swift").read_text(encoding="utf-8")
+        methods = {name for suite, name in test_inventory(folder) if suite == "DocsInsertionWorkflowTests"}
+        self.assertIn("testThreeParagraphRangeMenuDeleteUndoAndReopen", methods)
+        self.assertIn("testQ6BracketWrapAcrossParagraphsPreservesLinkIdentityAndSingleUndo", methods)
+        if not re.search(r"(?m)^\s*@MainActor\s+final class DocsInsertionWorkflowTests\b", source):
+            isolated = set(re.findall(r"(?m)^\s*@MainActor\s+func\s+(test\w+)\(\)", source))
+            self.assertFalse(methods - isolated, f"Missing @MainActor on {sorted(methods - isolated)}")
 
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")

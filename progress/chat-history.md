@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner supplied [Build 326](docs-q9.md#build-326) and explicitly requested a fix and push. Keep earlier protections and verify the exact remote commit.
+
 The owner supplied [Build 325](docs-q9.md#build-325) step 107 after Q9. Continue local build repair with the protected editors and Library unchanged. No new publication instruction.
 
 The owner requested [Q9](docs-q9.md) regression and integrated acceptance work, documentation and progress records with a local commit only. Preserve Handwritten Notes and the existing Library. Defer build review and iPad testing until after all phases.

@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### codex/craft-tables Build 326 | BM-09, BM-15, DA-01, IT-10
+
+Repair over 08bd5d2c9002281a9964dd1b56d33e29acff7d3c. Step 107 did not include the build SHA. [Build 326 diagnosis](docs-q9.md#build-326) and [permanent cases](regression-tests.md) cover the misplaced test annotation. No app, package, Library or handwriting edits. Owner requested push to codex/craft-tables and remote SHA verification.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Build 326, Xcode 26.6 Debug arm64 simulator | BM-09, BM-15, DA-01, IT-10 | Supplied step 107 | Failed | No Build 325 PDF errors. Compilation reached hosted tests. Eleven errors in one unisolated method at lines 654 through 685. Exit 65 before execution. |
+| Windows Python 3.11.9 | BM-09, BM-15 | D:/Softwares/Python/python.exe -B -m unittest discover -s Regression -p test_portable.py -k test_docs_insertion_workflows_keep_main_actor_isolation -v | Passed after repair | Reproduced exactly one missing annotation, then checked all 40 workflows. No changed assertions or skipped methods. |
+| Windows local | DA-01, BM-09, BM-15 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check HEAD | Passed | 17 portable tests, 523 catalogue entries inventoried. 316 hosted declarations retained. |
+| Apple and iPad | BM-09, BM-15, IT-10, DA-01 | python3 Regression/check.py --full and both table_tests.py configurations | Unverified | No Swift, XcodeGen, Xcode or simulator here. Require matching Debug and Release bundles and retain Q9 device checks. |
+
+Revert this test-only repair in isolation for rollback. Preserve the Build 325 renderer change. Owner monitors CI.
+
 ### codex/craft-tables Build 325 | IT-10, IT-08, IT-07, BM-16, BM-17, DA-01
 
 Local repair over 1b8b0904082c554093abe6bb3e076ffe3dd876b8. Both local refs pointed there. Step 107 contains no checkout SHA, so build provenance is unconfirmed. [Q9 follow-up](docs-q9.md#build-325) and [regression case](regression-tests.md) track the three isolated PDF drawing helpers. No change to rendering order, pagination, asset checks, handwritten modes or Library. No push or polling.

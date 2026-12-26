@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Build 326](docs-q9.md#build-326) reached hosted compilation without the Build 325 PDF errors. BM-09 lost its main actor annotation during Q6. Restored and guarded locally. Require both BM-09 and BM-15 in each configuration. No simulator result yet.
+
 [Build 325](docs-q9.md#build-325) failed before simulator tests. IT-10 PDF helper isolation repaired locally, Apple rerun required with 316 hosted tests. The separate Swift 6 conformance warning for TextDocRichTextView.Coordinator and NSLayoutManagerDelegate remains open.
 
 [Q9](docs-q9.md) corrected the DA-01 inline actor inventory gap and missing IX-25 requirement locally. Verify all 315 hosted methods per configuration. DA-06, Build 323 rerun, Apple compilation, real relaunch, profiles, 328 protected controls and the combined walkthrough remain unverified. Home still hosts shared Daily and Calendar screens. Check their behavior when returning to Library.

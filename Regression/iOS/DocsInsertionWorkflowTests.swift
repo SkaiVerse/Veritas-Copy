@@ -643,6 +643,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testThreeParagraphRangeMenuDeleteUndoAndReopen() async throws {
         let text = "First\nשלום e\u{301} \u{1F30A}\nThird"
         let rich = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 16)])

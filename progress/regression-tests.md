@@ -688,6 +688,8 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | BM-16 | Q7-04. Pair, swap and split photos. Resize, edit captions, replace, undo and reopen. | One exclusion per wide pair. Stack in narrow panes. Preserve IDs, links, markup safeguards and select before drag. |
 | BM-17 | Q7-04. Move drawings, files and links between paragraphs. Fold, enter sibling, remove owner and recover at root. | One measured slot per visible item. No duplicate, hidden leak, stale drawing or board change. |
 
+[Build 326](docs-q9.md#build-326) reopened BM-09 at hosted compilation. The BM-15 insertion displaced the earlier test's @MainActor annotation. Require actor isolation for both tests, retain every live selection and undo assertion and verify both names in each Apple result bundle.
+
 Build 278 reopened BM-09 and BM-10. The Debug hosted run selected one extra UTF-16 unit after RTF installation and found no eligible Pageless gap. Keep exact selection and deletion assertions using live offsets. Verify real fragment spacing and both line centers before gap insertion. The [8J.2 evidence and retest steps](docs-8j2.md) describe the failed approaches, changes and pending Apple rerun.
 
 Build 279 passed BM-09 in Debug. Reopen BM-10 and DI-03, DI-06, DI-09, BL-13. The new paragraph padding alone still allowed overlapping carets. Verify both the distance between fragments and caret bounds, line centers, insertion and undo. Cancel dismissed the inline title without restoring the slash menu. Require the receiving title to relinquish focus, test Escape, retry, Return, stale completion and cancellation with the other pane focused. [Build 279 follow-up](docs-8j2.md#build-279-follow-up).
