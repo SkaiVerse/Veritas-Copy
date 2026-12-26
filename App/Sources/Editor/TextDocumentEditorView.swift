@@ -200,6 +200,8 @@ public struct TextDocumentEditorView: View {
     private let publishBoard: ((VeritasDocument) -> Void)?
     private let openDaily: ((VeritasDocument, Bool) throws -> Void)?
     @State private var showDailyNotes = false
+    @State private var selectedDailyDay: TextNoteDay?
+    @State private var calculatorInsertion: DocsInsertion?
     @State private var showQuickTaskComposer = false
     @State private var moveToDailyTarget: TextBlockSnapshot?
     @State private var showBlockBacklinks = false
@@ -954,7 +956,18 @@ public struct TextDocumentEditorView: View {
                     isPresented: $showCalculator,
                     palette: palette,
                     onInsertResult: { result in
-                        dispatchCommand(.insertText(result))
+                        if let pending = calculatorInsertion {
+                            do {
+                                try validateInsertion(pending)
+                                try performInline(.insertText(result), insertion: pending)
+                                calculatorInsertion = nil
+                            } catch {
+                                showToast("The calculator destination changed. Reopen it to insert.")
+                                return
+                            }
+                        } else {
+                            dispatchCommand(.insertText(result))
+                        }
                         showToast("Inserted \(result)")
                     }
                 )
@@ -1202,9 +1215,9 @@ public struct TextDocumentEditorView: View {
             DocsMoveToDailyNoteSheet(
                 summaries: textSummaries,
                 currentDay: document.dailyDate,
-                itemTitle: itemTitle
-            ) { targetDay in
-                try moveBlockToDaily(snapshot: snapshot, day: targetDay)
+                itemTitle: itemTitle, store: store
+            ) { targetDay, id, source in
+                try moveBlockToDaily(snapshot: snapshot, day: targetDay, selected: id, template: source)
             }
             .tint(palette.accentBlue)
         }
@@ -1289,10 +1302,10 @@ public struct TextDocumentEditorView: View {
             } message: { _ in
                 Text("Change this occurrence only.")
             }
-            .sheet(isPresented: $showDailyNotes) {
+            .sheet(isPresented: $showDailyNotes, onDismiss: { selectedDailyDay = nil }) {
                 DailyNoteSheet(store: store, summaries: textSummaries, subject: document.subjectId,
                                paper: document.paperColor, narrow: settings.narrowMargins,
-                               current: document.dailyDate, canCreate: !docViewMode.isReadOnly) { note, creating in
+                               current: selectedDailyDay ?? document.dailyDate, canCreate: !docViewMode.isReadOnly) { note, creating in
                     guard let openDaily, showDailyNotes, document.id == textDocSessionID,
                           !creating || !docViewMode.isReadOnly else { throw TextBlockError.stale }
                     textFlushBox.flush?()
@@ -1498,7 +1511,12 @@ public struct TextDocumentEditorView: View {
             guard !Task.isCancelled else { return }
             withAnimation(selectionMotion) { showFocusBanner = false }
         }
+        .onChange(of: showCalculator) { _, visible in
+            if !visible { calculatorInsertion = nil }
+        }
         .onChange(of: classicToolbars) { _, _ in
+            showCalculator = false
+            calculatorInsertion = nil
             tagEdit = nil
             registerRailEditor()
             closeFormula()
@@ -1524,6 +1542,10 @@ public struct TextDocumentEditorView: View {
             restoreRailTab()
             if !classicToolbars, let session = railBridge?.session {
                 session.visited(.root(document.id))
+                if let task = session.pendingTask, task.noteID == document.id {
+                    session.pendingTask = nil
+                    do { try preparePlannedTask(task)() } catch { showToast(error.localizedDescription) }
+                }
                 if let tag = session.pendingTag, tag.note == document.id {
                     session.pendingTag = nil
                     do { try prepareTag(tag)() } catch { showToast(error.localizedDescription) }
@@ -1726,6 +1748,14 @@ public struct TextDocumentEditorView: View {
             id: root, hasDraft: railHasDraft, sidebar: classicToolbars ? nil : sidebar, lease: bridge.lease,
             location: { [weak box] in
                 (page.wrappedValue.path, revision.wrappedValue, box?.navigationEdit?() ?? 0)
+            },
+            prepareTask: { task in try preparePlannedTask(task) },
+            planningNote: {
+                guard let snap = box.snapshot?(), snap.noteID == root else { return nil }
+                var note = document
+                note.richBodyPlainText = snap.rich.string
+                note.textBlocks = snap.index.blocks
+                return note
             },
             quickIndex: { folder in liveQuickIndex(folder: folder) },
             prepareTag: { location in try prepareTag(location) },
@@ -2082,12 +2112,17 @@ public struct TextDocumentEditorView: View {
     private func presentFolder(_ sheet: DocsFolderSheet) {
         guard folderSheet == nil, !classicToolbars else { return }
         switch sheet {
-        case .quick, .tag:
+        case .quick, .tag, .entry:
             guard quickEligible else { return }
+            if case .entry = sheet {
+                guard !docViewMode.isReadOnly, textFlushBox.flushForNavigation?() == true else { return }
+            }
             if let body = textFlushBox.activeView {
                 quickReturn = (body.selectedRange, body.isFirstResponder)
             }
             tagEdit = nil
+            refreshRailNotes(preparingQuick: true)
+        case .calendar:
             refreshRailNotes(preparingQuick: true)
         default: break
         }
@@ -2120,23 +2155,26 @@ public struct TextDocumentEditorView: View {
                 try bridge.perform(.create(bridge.role, request))
                 closeRail()
             }
+        case .entry:
+            DocsQuickEntry(folders: railFolders, store: store, current: document.id, startPage: openedPage,
+                           currentPages: { liveQuickIndex(folder: "").rows }) { target, payload, template in
+                try captureEntry(target, payload, template, operation: operation)
+            }
         case .calendar:
             DocsCalendarView(store: store, summaries: railFolders.docs, subject: document.subjectId,
                              paper: document.paperColor, narrow: settings.narrowMargins,
                              openDaily: { note, creating in
-                                 guard !creating else { throw DocsNavigationError.changed }
                                  try checkFolderOperation(operation)
-                                 try openRailDocument(note.id)
+                                 if creating {
+                                     guard !docViewMode.isReadOnly, let openDaily,
+                                           textFlushBox.flushForNavigation?() == true else { throw DocsNavigationError.changed }
+                                     try openDaily(note, true)
+                                 } else { try openRailDocument(note.id) }
                              }, openTaskSource: { _, _ in }, browseTask: { row in
                                  guard blockJump == nil else { throw DocsNavigationError.pending }
                                  try checkFolderOperation(operation)
-                                 if let id = row.blockID, let bridge = railBridge {
-                                     try bridge.perform(.block(bridge.role, .init(noteID: row.noteID, blockID: id)))
-                                     closeRail()
-                                 } else {
-                                     try openRailDocument(row.noteID)
-                                 }
-                             })
+                                 try openPlannedTask(row)
+                             }, capture: calendarCapture(operation), live: planningOwners)
         case .quick:
             quickPalette(tag: nil, operation: operation)
         case .tag(let name) where DocsInlineTags.valid(name):
@@ -2302,7 +2340,10 @@ public struct TextDocumentEditorView: View {
                 if !docked {
                     withAnimation(selectionMotion) { showOutlinePanel = false }
                 }
-                if let address = TextBlockAddress(url: url) {
+                if let day = DocsDayLink.day(url) {
+                    selectedDailyDay = day
+                    showDailyNotes = true
+                } else if let address = TextBlockAddress(url: url) {
                     if address.noteID == document.id { revealBlock(address.blockID, fromInspector: true) }
                     else { openBlock?(address) }
                 } else {
@@ -2552,7 +2593,7 @@ public struct TextDocumentEditorView: View {
                 twoFingerUndoEnabled: settings.twoFingerTapUndoEnabled,
                 threeFingerRedoEnabled: settings.threeFingerTapRedoEnabled,
                 isSlashMenuOpen: insertVisible,
-                slashEnabled: canInsert && insertMenu == nil && insertRequest == nil && pendingMediaRequest == nil && !showAddLinkSheet,
+                slashEnabled: canInsert && calculatorInsertion == nil && insertMenu == nil && insertRequest == nil && pendingMediaRequest == nil && !showAddLinkSheet,
                 writingFocus: writingFocus,
                 closeFloatingRail: !classicToolbars && showOutlinePanel && !writingFocus &&
                     !DocsRailLayout(paneWidth: documentAreaWidth).docked ? closeRail : nil,
@@ -2563,6 +2604,7 @@ public struct TextDocumentEditorView: View {
                 quickEligible: quickEligible,
                 activeQuickPane: { railBridge?.focus() == railBridge?.role },
                 onQuickOpen: { presentFolder(.quick) },
+                onQuickEntry: { presentFolder(.entry) },
                 onTag: { edit in
                     guard !classicToolbars, railBridge?.lease.retired != true else { return }
                     tagEdit = edit
@@ -2614,6 +2656,11 @@ public struct TextDocumentEditorView: View {
                     showAddLinkSheet = true
                 },
                 onTapLinkURL: { url, charIdx in
+                    if !classicToolbars, let day = DocsDayLink.day(url) {
+                        selectedDailyDay = day
+                        showDailyNotes = true
+                        return
+                    }
                     activeTappedLinkURL = url
                     activeTappedLinkCharIndex = charIdx
                 },
@@ -3579,8 +3626,8 @@ public struct TextDocumentEditorView: View {
     }
 
     private func appendQuickTask(title: String, details: TextBlockTask, targetParentPageID: UUID? = nil) throws {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { throw TextBlockError.stale }
-        textFlushBox.flush?()
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              textFlushBox.flushForNavigation?() == true else { throw TextBlockError.stale }
         textFlushBox.endEditGroup?()
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { throw TextBlockError.stale }
         let result = try DocsTaskMutation.appendTask(
@@ -3590,33 +3637,155 @@ public struct TextDocumentEditorView: View {
             snapshot: snapshot,
             parentPageID: targetParentPageID
         )
+        try persistInsertion(result.note)
         commitStructuredEdit(result.note, focus: result.blockID)
+        TextTaskAlerts.shared.changed(result.note)
+    }
+
+    private func preparePlannedTask(_ row: TextTaskRow) throws -> () -> Void {
+        guard !railHasDraft, document.id == row.noteID, let snapshot = textFlushBox.snapshot?(),
+              snapshot.noteID == row.noteID else { throw DocsPlanningError.changed }
+        var current = document
+        if row.blockID != nil {
+            current.richBodyPlainText = snapshot.rich.string
+            current.textBlocks = snapshot.index.blocks
+        }
+        let address = try row.resolve(in: &current)
+        guard row.blockID != nil || snapshot.index.blocks.indices.contains(row.ordinal) else {
+            throw DocsPlanningError.changed
+        }
+        let block = row.blockID == nil ? snapshot.index.blocks[row.ordinal].id : address.blockID
+        return {
+            textFlushBox.restorePosition = nil
+            revealBlock(block, fromInspector: true)
+        }
+    }
+
+    private func openPlannedTask(_ row: TextTaskRow) throws {
+        guard let bridge = railBridge else { throw DocsPlanningError.changed }
+        if let (side, editor) = bridge.session.editors.first(where: { $0.value.id == row.noteID }) {
+            guard let prepare = editor.prepareTask, !editor.hasDraft else { throw DocsNavigationError.pending }
+            let reveal = try prepare(row)
+            try bridge.perform(.focus(side))
+            reveal()
+            closeRail()
+        } else {
+            var saved = try store.loadDocument(id: row.noteID)
+            _ = try row.resolve(in: &saved)
+            // Legacy rows get a transient block in TextKit after mounting.
+            // Do not persist metadata just to browse a Calendar result.
+            bridge.session.pendingTask = row
+            do { try openRailDocument(row.noteID) }
+            catch { bridge.session.pendingTask = nil; throw error }
+        }
+    }
+
+    private var planningOwners: [UUID: VeritasDocument] {
+        guard let session = railBridge?.session else { return [:] }
+        var owners = [UUID: VeritasDocument]()
+        for editor in session.editors.values where !editor.lease.retired {
+            owners[editor.id] = editor.planningNote?()
+        }
+        return owners
+    }
+
+    private func calendarCapture(_ operation: UUID) -> ((DocsCaptureTarget, DocsCapture, VeritasDocument?) throws -> Void)? {
+        guard !docViewMode.isReadOnly else { return nil }
+        return { target, payload, template in
+            try captureEntry(target, payload, template, operation: operation)
+        }
+    }
+
+    private func captureEntry(_ target: DocsCaptureTarget, _ payload: DocsCapture, _ template: VeritasDocument?,
+                              operation: UUID) throws {
+        try checkFolderOperation(operation)
+        guard !docViewMode.isReadOnly, !classicToolbars, !railHasDraft,
+              document.id == textDocSessionID, let bridge = railBridge else { throw TextBlockError.stale }
+        let days = DailyNoteIndex(railFolders.docs)
+        if case .daily(let day, let id) = target {
+            _ = try DocsDailyPlan.choice(day, id: id, in: days)
+        }
+        if let id = target.owner {
+            guard railFolders.byID[id] != nil else { throw DocsPlanningError.changed }
+            if id == document.id {
+                guard textFlushBox.flushForNavigation?() == true,
+                      let snapshot = textFlushBox.snapshot?() else { throw TextBlockError.stale }
+                if case .daily(let day, _) = target, document.dailyDate != day { throw DocsPlanningError.changed }
+                let result = try payload.append(to: document, snapshot: snapshot, page: target.page, store: store)
+                try checkFolderOperation(operation)
+                try persistInsertion(result.note)
+                route.reveal(result.blockID, in: TextBlockIndex(result.note.richBodyPlainText,
+                                                               saved: result.note.textBlocks), enter: false)
+                commitStructuredEdit(result.note, focus: result.blockID)
+                TextTaskAlerts.shared.changed(result.note)
+            } else {
+                guard id != bridge.primary, id != bridge.secondary else { throw DocsPlanningError.peer }
+                let note = try store.loadDocument(id: id)
+                guard note.id == id, note.isContentTemplate != true else { throw DocsPlanningError.changed }
+                if case .daily(let day, _) = target, note.dailyDate != day { throw DocsPlanningError.changed }
+                let result = try payload.append(to: note, snapshot: DocsCapture.snapshot(note), page: target.page, store: store)
+                try checkFolderOperation(operation)
+                try saveExternalCapture(result.note, expected: note)
+            }
+        } else if case .daily(let day, nil) = target {
+            let note = try DailyNoteWorkflow.make(day: day, subject: document.subjectId, paper: document.paperColor,
+                                                 narrow: settings.narrowMargins, template: template)
+            let result = try payload.append(to: note, snapshot: DocsCapture.snapshot(note), page: nil, store: store)
+            try checkFolderOperation(operation)
+            try saveExternalCapture(result.note, expected: nil)
+        } else { throw DocsPlanningError.changed }
+        quickReturn = nil
+        closeRail()
+        showToast("Entry saved")
+    }
+
+    private func saveExternalCapture(_ note: VeritasDocument, expected: VeritasDocument?) throws {
+        // The host's existing publication callback forwards to saveUpdatedDocument
+        // for an external owner. The pane-local save closure refuses other IDs.
+        guard let publish = publishBoard, note.layoutMode == .textDocument, note.deletedAt == nil,
+              note.id != document.id, note.id != railBridge?.primary, note.id != railBridge?.secondary,
+              railBridge?.lease.retired != true else { throw DocsPlanningError.changed }
+        if let expected {
+            guard note.id == expected.id, try store.loadDocument(id: note.id) == expected else {
+                throw DocsPlanningError.changed
+            }
+        } else {
+            guard DailyNoteIndex(textSummaries).accepts(note, creating: true) else { throw DocsPlanningError.changed }
+        }
+        try store.saveDocument(note)
+        publish(note)
+        TextTaskAlerts.shared.changed(note)
+        ocrIndexer.syncTypedContentImmediately(document: note)
+        ocrIndexer.syncImagesImmediately(document: note)
     }
 
     private func openExistingDailyDay(_ day: TextNoteDay, summary: NoteCardSummary?) {
         guard let openDaily, document.id == textDocSessionID else { return }
         guard let summary else {
+            selectedDailyDay = day
             showDailyNotes = true
             return
         }
-        textFlushBox.flush?()
-        textFlushBox.endEditGroup?()
-        Task {
+        guard textFlushBox.flushForNavigation?() == true else { showToast("Finish editing first"); return }
+        let owner = document.id
+        let version = externalDocumentUndoNonce
+        let edit = textFlushBox.navigationEdit?()
+        Task { @MainActor in
             do {
                 let target = try await DailyNoteWorkflow.load(summary.id, day: day, store: store)
-                await MainActor.run {
-                    guard document.id == textDocSessionID else { return }
-                    try? openDaily(target, false)
-                }
-            } catch {
-                await MainActor.run { showToast(error.localizedDescription) }
-            }
+                guard document.id == owner, textDocSessionID == owner, railBridge?.lease.retired != true,
+                      version == externalDocumentUndoNonce, edit == textFlushBox.navigationEdit?(),
+                      !railHasDraft else { throw DocsPlanningError.changed }
+                try openDaily(target, false)
+            } catch { showToast(error.localizedDescription) }
         }
     }
 
-    private func moveBlockToDaily(snapshot: TextBlockSnapshot, day: TextNoteDay) throws {
+    private func moveBlockToDaily(snapshot: TextBlockSnapshot, day: TextNoteDay,
+                                  selected: UUID?, template: VeritasDocument?) throws {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID,
               snapshot.noteID == document.id, openDaily != nil else { throw TextBlockError.stale }
+        try checkSnapshot(snapshot, immediate: true)
         // 8O.6 / G12: Reject same-day move onto the active Daily Note.
         guard document.dailyDate != day else {
             showToast("Already on \(day.key)")
@@ -3630,21 +3799,21 @@ public struct TextDocumentEditorView: View {
                                                           from: document, snapshot: snapshot)
 
         // Resolve or create destination Daily Note FIRST so source is never removed on write failure.
-        let creating: Bool
         var destination: VeritasDocument
-        let expectedDestinationModifiedAt: Date?
-        if let existing = index.entries[day]?.first {
-            creating = false
+        let expectedDestination: VeritasDocument?
+        if let existing = try DocsDailyPlan.choice(day, id: selected, in: index) {
+            guard existing.id != railBridge?.primary, existing.id != railBridge?.secondary else {
+                throw DocsPlanningError.peer
+            }
             destination = try store.loadDocument(id: existing.id)
-            guard destination.deletedAt == nil, destination.layoutMode == .textDocument,
-                  destination.dailyDate == day else { throw TextBlockError.stale }
-            expectedDestinationModifiedAt = destination.modifiedAt
+            guard destination.id == existing.id, destination.deletedAt == nil, destination.layoutMode == .textDocument,
+                  destination.isContentTemplate != true, destination.dailyDate == day else { throw TextBlockError.stale }
+            expectedDestination = destination
         } else {
-            creating = true
             destination = try DailyNoteWorkflow.make(day: day, subject: document.subjectId,
                                                      paper: document.paperColor, narrow: settings.narrowMargins,
-                                                     template: nil)
-            expectedDestinationModifiedAt = nil
+                                                     template: template)
+            expectedDestination = nil
         }
         destination = try DocsTaskMutation.appendingMovedItem(
             title: extracted.plainTitle,
@@ -3654,24 +3823,12 @@ public struct TextDocumentEditorView: View {
             richContent: extracted.richContent,
             to: destination
         )
-        // Guard against concurrent modification of an existing destination note before writing.
-        if !creating, let expected = expectedDestinationModifiedAt,
-           let latest = try? store.loadDocument(id: destination.id),
-           latest.modifiedAt != expected {
-            throw TextBlockError.stale
-        }
-        try store.saveDocument(destination)
-        store.flushPendingSaves(for: destination.id)
+        try saveExternalCapture(destination, expected: expectedDestination)
 
         let focusID = extracted.sourceAfterRemoval.textBlocks?.first?.id ?? UUID()
         commitStructuredEdit(extracted.sourceAfterRemoval, focus: focusID)
         TextTaskAlerts.shared.changed(extracted.sourceAfterRemoval)
-        TextTaskAlerts.shared.changed(destination)
         showToast("Moved to \(day.key)")
-        if !creating {
-            // Existing note is already in summaries; keep user in source note with Undo available.
-            return
-        }
     }
 
     private func presentBlocks(template: Bool = false, task: Bool = false) {
@@ -4212,6 +4369,10 @@ public struct TextDocumentEditorView: View {
         Menu {
             Button("Quick Open", systemImage: "magnifyingglass") { presentFolder(.quick) }
                 .disabled(!quickEligible)
+            if !docViewMode.isReadOnly {
+                Button("Quick Entry", systemImage: "square.and.pencil") { presentFolder(.entry) }
+                    .disabled(!quickEligible)
+            }
             if documentAreaWidth < 620 {
                 ControlGroup {
                     Button("Undo", systemImage: "arrow.uturn.backward", action: performUndo)
@@ -7378,7 +7539,8 @@ public struct TextDocumentEditorView: View {
             onOrganizeBlocks()
             switch route {
             case .format(let command):
-                try performInline(command, insertion: insertion)
+                let useDay = !classicToolbars && option.kind == .today
+                try performInline(useDay ? DocsDayLink.command(Date()) : command, insertion: insertion)
             case .focus:
                 if insertion.slash != nil { try performInline(.insertText(""), insertion: insertion) }
                 focusRequested.toggle()
@@ -7448,8 +7610,16 @@ public struct TextDocumentEditorView: View {
             showNewSketchSheet = true
             return
         }
+        if case .calculator = result, !classicToolbars {
+            calculatorInsertion = insertion.slash == nil ? nil : insertion
+            showCalculator = true
+            insertRequest = nil
+            return
+        }
         if case .date(let date) = result {
-            try performInline(.insertText(date.formatted(date: .abbreviated, time: .omitted)), insertion: insertion)
+            let command: TextDocFormatCommand = classicToolbars
+                ? .insertText(date.formatted(date: .abbreviated, time: .omitted)) : DocsDayLink.command(date)
+            try performInline(command, insertion: insertion)
             insertRequest = nil
             showingInsertPicker = false
             return
@@ -8932,6 +9102,7 @@ final class WordUndoTextView: UITextView {
     let focusLines = CAShapeLayer()
     var onShortcut: ((TextNoteShortcut) -> Void)?
     var onQuickOpen: (() -> Void)?
+    var onQuickEntry: (() -> Void)?
     var replaceTag: ((DocsTagEdit, String) -> Bool)?
     var writingFocus = false
     var closeFloatingRail: (() -> Void)?
@@ -8960,6 +9131,11 @@ final class WordUndoTextView: UITextView {
                 let open = UIKeyCommand(input: "o", modifierFlags: .command, action: #selector(openQuickPalette))
                 open.discoverabilityTitle = "Quick Open"
                 commands.append(open)
+                if !isReadOnly, onQuickEntry != nil {
+                    let entry = UIKeyCommand(input: "e", modifierFlags: [.command, .shift], action: #selector(openQuickEntry))
+                    entry.discoverabilityTitle = "Quick Entry"
+                    commands.append(entry)
+                }
             }
             for item in TextNoteShortcut.allCases where item.allowed(readOnly: isReadOnly) {
                 let key = UIKeyCommand(input: item.rawValue, modifierFlags: [.control, .command],
@@ -9010,6 +9186,11 @@ final class WordUndoTextView: UITextView {
         guard markedTextRange == nil, !isSlashMenuOpen, let input = key.input,
               let item = TextNoteShortcut(rawValue: input), item.allowed(readOnly: isReadOnly) else { return }
         onShortcut?(item)
+    }
+
+    @objc private func openQuickEntry() {
+        guard isFirstResponder, !isReadOnly, markedTextRange == nil, !isSlashMenuOpen else { return }
+        onQuickEntry?()
     }
 
     @objc private func openQuickPalette() {
@@ -9317,6 +9498,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let quickEligible: Bool
     let activeQuickPane: () -> Bool
     let onQuickOpen: () -> Void
+    let onQuickEntry: () -> Void
     let onTag: (DocsTagEdit?) -> Void
     let hasOppositeSplitPane: Bool
     let onTextUndoPushed: () -> Void
@@ -9565,8 +9747,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
             if projectsPages && quickEligible {
                 wtv.onQuickOpen = { [weak coordinatorRef] in coordinatorRef?.openQuick() }
+                wtv.onQuickEntry = { [weak coordinatorRef] in
+                    guard let coordinatorRef, coordinatorRef.canOpenQuick else { return }
+                    coordinatorRef.parent.onQuickEntry()
+                }
             } else {
                 wtv.onQuickOpen = nil
+                wtv.onQuickEntry = nil
             }
             wtv.isSlashMenuOpen = isSlashMenuOpen
             wtv.isReadOnly = isReadOnly
@@ -11073,6 +11260,23 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 tv.selectedRange = NSRange(location: loc + snippet.utf16.count, length: 0)
 
             case .insertLink(let linkText, let url):
+                if parent.projectsPages, DocsDayLink.day(url) != nil {
+                    var attributes = tv.typingAttributes
+                    stripLinkFormatting(from: &attributes)
+                    attributes[.link] = url
+                    attributes[.backgroundColor] = UIColor.systemBlue.withAlphaComponent(0.12)
+                    attributes[.foregroundColor] = UIColor.systemBlue
+                    let value = NSAttributedString(string: linkText, attributes: attributes)
+                    let position = min(NSMaxRange(sel), storage.length)
+                    replaceWithUndo(in: tv, range: NSRange(location: position, length: 0), replacement: value)
+                    tv.selectedRange = NSRange(location: position + value.length, length: 0)
+                    savedSelectionRange = tv.selectedRange
+                    var typing = tv.typingAttributes
+                    typing.removeValue(forKey: .backgroundColor)
+                    stripLinkFormatting(from: &typing)
+                    tv.typingAttributes = typing
+                    break
+                }
                 activeEditGroup = .none
                 lastEditEndLocation = nil
                 var useSel: NSRange

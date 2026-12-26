@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables Q5 | TK-21, TK-22, WD-12, WD-13, DI-13, TK-07, TK-10, TK-19, WD-06, WD-11, IX-18, DS-15, ST-06, BK-01, PF-30
+
+Local work over b48992d8fe59909911ddabf09a052eb17d7f403b. [Q5 handoff](docs-q5.md) and [permanent cases](regression-tests.md) cover Quick Entry, Daily Note disambiguation and defaults, Calendar reads and event badges, civil links, safe paragraph moves and pending calculator queries. Library Home routing, handwriting, shared models and global filters unchanged. Q5-01 and Q5-02 stay partial due to protected Home actions. Q5-06 is design only.
+
+| Environment | IDs | Command or procedure | Result | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | TK-21, TK-22, WD-12, WD-13, DI-13 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check HEAD | Passed | 10 portable tests, 507 catalogue entries inventoried. Initial handover check requested this entry. Reviewed Swift deltas, protected boundaries and links. |
+| Apple | TK-01 through TK-22, WD-01 through WD-13, DI-01 through DI-13 | python3 Regression/check.py --full | Deferred | Nine DocsPlanningTests and one mounted workflow added. Strengthened the date picker test. No Swift, XcodeGen or Xcode on this host. |
+| iPad | Q5-01 through Q5-05, IX-18, BK-01, ST-06, PF-30 | Q5 walkthrough and protected matrix | Deferred | Confirm actual focus, split safety, date links, reminders, templates, retry, scale, restore and exports after all phases. |
+
+Revert only Q5 to restore Q4. No migration. Keep earlier gates open. Q6 awaits authorization. No push or CI polling.
+
 ### codex/craft-tables Q4 | IX-20, IX-21, IX-22, IX-23, IX-01, IX-03, IX-08, IX-15, IX-18, KA-01, KA-05, WD-09, DS-15, DS-16, BK-01, PF-30
 
 Local milestone over b27b260ab5c65d00a85f4de0088c4125e192b795. See [Q4 walkthrough](docs-q4.md) and [permanent cases](regression-tests.md). Added body-local four-finger Quick Open, keyboard and visible routes, checked destination and tag search, inline suggestions, badges and single-occurrence swap. Reused Q3 navigation and text undo. No Library, handwritten editor, shared tag, search, document format or backup changes.

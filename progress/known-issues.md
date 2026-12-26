@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Q5](docs-q5.md) leaves Library Home New Task, Search Notes and Today routing open. Verify Swift compilation, iPad coverage, gesture and keyboard focus, civil links in exports, reminder delivery, template failures and scan timing. Cross-Doc writes do not share one Undo or atomic transaction. Inbox and recurrence await decisions.
+
 [Q4](docs-q4.md) awaits Apple and device checks for gesture competition, focus, native selection, accessibility, tag rendering, large-library scan cost and restored exports. Identical repeated tags use ordinal position. Refresh after reordering them.
 
 [Q3](docs-q3.md) awaits Apple compilation, hosted tests, history and position restoration, focus, mixed Split and large-note checks. Original canvas flush cannot surface all internal errors. Checked navigation validates separate writes without multi-file atomicity.

@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For TK-21, TK-22, WD-12, WD-13 and DI-13 use the [Q5 walkthrough](../progress/docs-q5.md). Include DocsPlanningTests, DocsInsertionWorkflowTests, DocsTasksAndDailyTests, TextBlockTaskTests and all earlier controls. Record Calendar cold and incremental reads, partial failures and device timings. Keep Home Quick Actions and OQ-05 separate.
+
 For IX-20 through IX-23 follow the [Q4 walkthrough](../progress/docs-q4.md), DocsQuickOpenTests and DocsInsertionWorkflowTests with DocsFoldersTests and the Q1 through Q3 matrix. Verify system gestures, native selection, mixed Split, shared spellings, backup and export on the integrated iPad build.
 
 For IX-16 through IX-19 use the [Q3 walkthrough](../progress/docs-q3.md), DocsNavigationStateTests, DocsInsertionWorkflowTests and the full Apple suite. Check both mixed pane directions, the original drawer, Classic, owner changes, canceled work and injected read and save failures.

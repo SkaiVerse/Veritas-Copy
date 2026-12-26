@@ -2,10 +2,11 @@ import SwiftUI
 import DocumentModel
 
 enum DocsFolderSheet: Identifiable {
-    case chooser, all, recentlyClosed, customize, create(DocsFolders.Row?), tag(String), calendar, quick
+    case chooser, all, recentlyClosed, customize, create(DocsFolders.Row?), tag(String), calendar, quick, entry
     var id: String {
         switch self {
         case .quick: return "Quick Open"
+        case .entry: return "Quick Entry"
         case .chooser: return "New Tab"
         case .all: return "All Docs"
         case .recentlyClosed: return "Recently Closed"
@@ -47,6 +48,9 @@ struct DocsFolderBrowser: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 1) {
                 shortcut("Quick Open", "magnifyingglass") { present(.quick) }.id("quick")
+                if writable {
+                    shortcut("Quick Entry", "square.and.pencil") { present(.entry) }.id("entry")
+                }
                 heading("Tabs")
                 ForEach(tabs.open, id: \.self) { id in
                     if let note = folders.byID[id] {

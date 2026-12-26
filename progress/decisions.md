@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[Q5](docs-q5.md) uses explicit capture destinations, combined Calendar event labels and separate strict task filters. Keep unused calculator queries, local default templates and duplicate-day choice. OQ-05 remains design only. Library Home Quick Actions stay protected.
+
 [Q4](docs-q4.md) confines four-finger Quick Open to the active modern Docs body. Keep two and three fingers for history. Tags remain ordinary text. Derive occurrences from Docs only and never rename shared Library tags.
 
 [Q3](docs-q3.md) bounds transient navigation to 12 roots and 32 page returns per root. Only Q2 identifiers survive scene restoration. Checkpoint before replacement, avoid repeated swap and close flushes, confirm a right-hand Doc replacing handwriting on the left.

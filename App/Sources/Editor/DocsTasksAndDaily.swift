@@ -114,92 +114,8 @@ enum DocsTaskMutation {
         snapshot: TextBlockSnapshot,
         parentPageID: UUID? = nil
     ) throws -> (note: VeritasDocument, blockID: UUID) {
-        let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty, cleaned.rangeOfCharacter(from: .newlines) == nil else {
-            throw TextBlockError.invalidSelection
-        }
-        guard snapshot.noteID == note.id, note.deletedAt == nil, note.layoutMode == .textDocument,
-              note.textBlocks == nil || note.textBlocks == snapshot.index.blocks else {
-            throw TextBlockError.stale
-        }
-        var updated = note
-        var blocks = snapshot.index.blocks
-        let rich = NSMutableAttributedString(attributedString: snapshot.rich)
-
-        let existingText = rich.string
-        let baseAttrs: [NSAttributedString.Key: Any] = {
-            if rich.length > 0 {
-                let source = rich.attributes(at: rich.length - 1, effectiveRange: nil)
-                var out: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15.5)]
-                for key in [NSAttributedString.Key.font, .foregroundColor, .paragraphStyle] {
-                    if let val = source[key] { out[key] = val }
-                }
-                return out
-            }
-            return [.font: UIFont.systemFont(ofSize: 15.5)]
-        }()
-
-        // Child-page scoped insertion: keeps task owned by the active subpage and shifts downstream anchors.
-        if let parentPageID,
-           let parentRow = blocks.firstIndex(where: { $0.id == parentPageID && $0.kind == .page }) {
-            let endRow = snapshot.index.end(of: parentRow)
-            let targetDepth = blocks[parentRow].depth + 1
-            var newBlock = TextBlock(kind: .paragraph, depth: targetDepth)
-            newBlock.task = details == TextBlockTask() ? nil : details
-
-            let insertOffset: Int
-            let insertString: String
-            if endRow < blocks.count {
-                insertOffset = snapshot.index.starts[endRow]
-                insertString = "○ " + cleaned + "\n"
-            } else {
-                insertOffset = rich.length
-                let needsLeadingNewline = !existingText.isEmpty && !existingText.hasSuffix("\n")
-                insertString = (needsLeadingNewline ? "\n" : "") + "○ " + cleaned
-            }
-            rich.insert(NSAttributedString(string: insertString, attributes: baseAttrs), at: insertOffset)
-            blocks.insert(newBlock, at: endRow)
-
-            let delta = insertString.utf16.count
-            let replaced = NSRange(location: insertOffset, length: 0)
-            func shift(_ n: Int) -> Int {
-                CollectionPlacement.shiftedTextIndex(n, replacing: replaced, withLength: delta)
-            }
-            for (j, image) in note.images.enumerated() where image.isAnchored {
-                updated.images[j].anchorCharIndex = image.anchorCharIndex.map(shift)
-            }
-            for (j, table) in note.tables.enumerated() where table.isAnchored {
-                updated.tables[j].anchorCharIndex = table.anchorCharIndex.map(shift)
-            }
-            updated.updateCollectionTextOffsets(Dictionary(uniqueKeysWithValues: note.collectionReferences.map {
-                ($0.id, shift($0.position(in: note).textIndex))
-            }))
-            updated.textBlocks = blocks
-            guard TextBlockIndex(rich.string, saved: blocks).blocks == blocks else {
-                throw TextBlockError.cannotSave
-            }
-            updated = try TextBlockRTF.saving(rich, into: updated)
-            return (updated, newBlock.id)
-        }
-
-        let needsLeadingNewline = !existingText.isEmpty && !existingText.hasSuffix("\n")
-        let prefix = needsLeadingNewline ? "\n" : ""
-        let lineString = prefix + "○ " + cleaned
-        rich.append(NSAttributedString(string: lineString, attributes: baseAttrs))
-
-        var newBlock = TextBlock(kind: .paragraph, depth: 0)
-        newBlock.task = details == TextBlockTask() ? nil : details
-        if existingText.isEmpty {
-            blocks = [newBlock]
-        } else {
-            blocks.append(newBlock)
-        }
-        updated.textBlocks = blocks
-        guard TextBlockIndex(rich.string, saved: blocks).blocks == blocks else {
-            throw TextBlockError.cannotSave
-        }
-        updated = try TextBlockRTF.saving(rich, into: updated)
-        return (updated, newBlock.id)
+        try DocsCapture(kind: .task, text: title, details: details)
+            .append(to: note, snapshot: snapshot, page: parentPageID)
     }
 
     /// Removes a single task/paragraph block from the source note while preserving anchors and block identity integrity.
@@ -231,14 +147,15 @@ enum DocsTaskMutation {
         // 8O.6 / G12: Preserve original attributed runs (bold/italic/colors/links) for move destination.
         let extractedRich = rich.attributedSubstring(from: range)
 
-        // Include trailing newline if present, otherwise leading newline if not the first block.
+        // TextBlockIndex ranges already include their trailing separator.
+        // Only a final paragraph needs the preceding separator removed.
         var deleteRange = range
-        let ns = rich.string as NSString
-        if NSMaxRange(range) < ns.length && ns.character(at: NSMaxRange(range)) == 0x0A {
-            deleteRange.length += 1
-        } else if range.location > 0 && ns.character(at: range.location - 1) == 0x0A {
-            deleteRange.location -= 1
-            deleteRange.length += 1
+        if row == snapshot.index.blocks.count - 1, row > 0 {
+            let ns = rich.string as NSString
+            let previous = range.location - 1
+            let width = previous > 0 && ns.character(at: previous) == 10 &&
+                ns.character(at: previous - 1) == 13 ? 2 : 1
+            deleteRange = NSRange(location: range.location - width, length: range.length + width)
         }
         rich.deleteCharacters(in: deleteRange)
 
@@ -285,26 +202,17 @@ enum DocsTaskMutation {
             throw TextBlockError.invalidSelection
         }
         var updated = destination
+        let snapshot = try DocsCapture.snapshot(destination)
         let existingPlain = destination.richBodyPlainText
-        let existingBlocks = TextBlockIndex(existingPlain, saved: destination.textBlocks).blocks
-        let rich = NSMutableAttributedString()
-        if let rtf = destination.richBodyRTFData,
-           let decoded = try? NSAttributedString(
-               data: rtf,
-               options: [.documentType: NSAttributedString.DocumentType.rtf],
-               documentAttributes: nil
-           ) {
-            rich.append(decoded)
-        } else if !existingPlain.isEmpty {
-            rich.append(NSAttributedString(string: existingPlain, attributes: [.font: UIFont.systemFont(ofSize: 15.5)]))
-        }
-        let needsNewline = !rich.string.isEmpty && !rich.string.hasSuffix("\n")
-        if needsNewline {
+        let existingBlocks = snapshot.index.blocks
+        let rich = NSMutableAttributedString(attributedString: snapshot.rich)
+        if !rich.string.isEmpty {
             rich.append(NSAttributedString(string: "\n", attributes: [.font: UIFont.systemFont(ofSize: 15.5)]))
         }
         if let richContent, richContent.length > 0 {
             let trimmedRich = NSMutableAttributedString(attributedString: richContent)
-            while trimmedRich.string.hasSuffix("\n") {
+            while trimmedRich.length > 0,
+                  [10, 13, 0x2029].contains(Int((trimmedRich.string as NSString).character(at: trimmedRich.length - 1))) {
                 trimmedRich.deleteCharacters(in: NSRange(location: trimmedRich.length - 1, length: 1))
             }
             if trimmedRich.length > 0 {
@@ -332,6 +240,7 @@ enum DocsTaskMutation {
         } else {
             nextBlocks.append(newBlock)
         }
+        guard TextBlockIndex(rich.string, saved: nextBlocks).blocks == nextBlocks else { throw TextBlockError.cannotSave }
         updated.textBlocks = nextBlocks
         updated.modifiedAt = Date()
         return try TextBlockRTF.saving(rich, into: updated)
@@ -348,6 +257,11 @@ struct DocsDailyNoteHeaderBar: View {
     let openPicker: () -> Void
 
     private var index: DailyNoteIndex { DailyNoteIndex(summaries) }
+    private func onlyNote(on date: TextNoteDay) -> NoteCardSummary? {
+        guard let matches = index.entries[date], matches.count == 1 else { return nil }
+        return matches[0]
+    }
+
     private var header: DocsTaskMutation.RelativeDayHeader {
         DocsTaskMutation.formatRelativeDayHeader(day)
     }
@@ -372,7 +286,7 @@ struct DocsDailyNoteHeaderBar: View {
             HStack(spacing: 0) {
                 Button {
                     if let prev {
-                        openDay(prev, index.entries[prev]?.first)
+                        openDay(prev, onlyNote(on: prev))
                     }
                 } label: {
                     Image(systemName: "chevron.left")
@@ -388,18 +302,18 @@ struct DocsDailyNoteHeaderBar: View {
                 Menu {
                     if let prevCivil = day.adding(days: -1) {
                         Button("Previous Day (\(prevCivil.key))", systemImage: "chevron.left") {
-                            openDay(prevCivil, index.entries[prevCivil]?.first)
+                            openDay(prevCivil, onlyNote(on: prevCivil))
                         }
                     }
                     if let nextCivil = day.adding(days: 1) {
                         Button("Next Day (\(nextCivil.key))", systemImage: "chevron.right") {
-                            openDay(nextCivil, index.entries[nextCivil]?.first)
+                            openDay(nextCivil, onlyNote(on: nextCivil))
                         }
                     }
                     let today = TextNoteDay(Date())
                     if day != today {
                         Button("Today (\(today.key))", systemImage: "calendar") {
-                            openDay(today, index.entries[today]?.first)
+                            openDay(today, onlyNote(on: today))
                         }
                     }
                     Divider()
@@ -416,7 +330,7 @@ struct DocsDailyNoteHeaderBar: View {
 
                 Button {
                     if let next {
-                        openDay(next, index.entries[next]?.first)
+                        openDay(next, onlyNote(on: next))
                     }
                 } label: {
                     Image(systemName: "chevron.right")
@@ -917,7 +831,13 @@ struct DocsMoveToDailyNoteSheet: View {
     let summaries: [NoteCardSummary]
     let currentDay: TextNoteDay?
     let itemTitle: String
-    let move: (TextNoteDay) throws -> Void
+    let store: VeritasLibraryStore
+    let move: (TextNoteDay, UUID?, VeritasDocument?) throws -> Void
+    @Environment(\.docsFolderSource) private var folderSource
+    @AppStorage(DocsDailyPlan.preference) private var template = ""
+    @State private var resolving: TextNoteDay?
+    @State private var pending: TextNoteDay?
+    @State private var blank = false
 
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -983,6 +903,9 @@ struct DocsMoveToDailyNoteSheet: View {
                     }
                 }
 
+                if !template.isEmpty {
+                    Toggle("Use blank for a new Daily Note", isOn: $blank)
+                }
                 Section("Other Date") {
                     DatePicker("Choose date", selection: $pickedDate, displayedComponents: .date)
                     Button("Move to Selected Date") {
@@ -997,6 +920,25 @@ struct DocsMoveToDailyNoteSheet: View {
             }
             .searchable(text: $query, prompt: "Search daily notes…")
             .navigationTitle("Move to Daily Note")
+            .disabled(pending != nil)
+            .confirmationDialog("Choose Daily Note", isPresented: Binding(
+                get: { resolving != nil }, set: { if !$0 { resolving = nil } }), presenting: resolving) { day in
+                ForEach(index.entries[day] ?? []) { card in
+                    Button(DocsDailyPlan.label(card, folders: DocsFolders(folderSource, notes: summaries))) {
+                        commit(day, id: card.id, source: nil)
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+            .task(id: pending) {
+                guard let day = pending else { return }
+                defer { pending = nil }
+                do {
+                    let source = try await DocsDailyPlan.template(blank ? "" : template, store: store)
+                    try Task.checkCancellation()
+                    commit(day, id: nil, source: source)
+                } catch { failure = error.localizedDescription }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -1005,11 +947,16 @@ struct DocsMoveToDailyNoteSheet: View {
     }
 
     private func performMove(_ day: TextNoteDay) {
+        let matches = index.entries[day] ?? []
+        if matches.count > 1 { resolving = day }
+        else if matches.isEmpty { pending = day }
+        else { commit(day, id: matches[0].id, source: nil) }
+    }
+
+    private func commit(_ day: TextNoteDay, id: UUID?, source: VeritasDocument?) {
         do {
-            try move(day)
+            try move(day, id, source)
             dismiss()
-        } catch {
-            failure = error.localizedDescription
-        }
+        } catch { failure = error.localizedDescription }
     }
 }

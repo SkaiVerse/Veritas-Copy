@@ -1,0 +1,190 @@
+import XCTest
+import UIKit
+import DocumentModel
+@testable import Veritas
+
+final class DocsPlanningTests: XCTestCase {
+    private func dated(_ day: TextNoteDay) -> VeritasDocument {
+        var note = VeritasDocument(title: "Restored", layoutMode: .textDocument, richBodyPlainText: "○ First")
+        note.dailyDate = day
+        note.textBlocks = [TextBlock()]
+        return note
+    }
+
+    func testDuplicateDayRequiresSelectedIdentityEvenAfterRestoreOrTrash() throws {
+        let day = TextNoteDay(Date())
+        let first = dated(day), second = dated(day)
+        let a = NoteCardSummary(from: first), b = NoteCardSummary(from: second)
+        let index = DailyNoteIndex([a, a, b])
+        XCTAssertThrowsError(try DocsDailyPlan.choice(day, id: nil, in: index))
+        XCTAssertThrowsError(try DocsDailyPlan.choice(day, id: UUID(), in: index))
+        XCTAssertEqual(try DocsDailyPlan.choice(day, id: second.id, in: index), b)
+        XCTAssertThrowsError(try DocsDailyPlan.choice(day, id: second.id, in: DailyNoteIndex([a])))
+        XCTAssertThrowsError(try DocsDailyPlan.choice(day, id: nil, in: DailyNoteIndex([b])))
+        XCTAssertNil(try DocsDailyPlan.choice(day, id: nil, in: DailyNoteIndex([])))
+    }
+
+    func testIndependentCivilDaysAndCombinedBadgesKeepOneTask() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let monday = try JSONDecoder().decode(TextNoteDay.self, from: Data("\"2026-03-02\"".utf8))
+        let tuesday = try XCTUnwrap(monday.adding(days: 1, zone: zone))
+        let friday = try XCTUnwrap(monday.adding(days: 4, zone: zone))
+        var note = dated(monday)
+        var block = TextBlock()
+        block.task = .init(scheduled: monday.date(in: zone), due: friday.date(in: zone), reminder: tuesday.date(in: zone))
+        note.textBlocks = [block]
+        let rows = TextTaskRow.rows(in: note)
+        for (day, badges) in [(monday, ["Daily", "Scheduled"]), (tuesday, ["Reminder"]), (friday, ["Due"])] {
+            let items = DocsPlannedTask.on(day, rows: rows + rows, zone: zone)
+            XCTAssertEqual(items.count, 1)
+            XCTAssertEqual(items.first?.badges, badges)
+            XCTAssertEqual(items.first?.row.blockID, block.id)
+        }
+        block.task = .init(scheduled: monday.date(in: zone), due: monday.date(in: zone), reminder: monday.date(in: zone))
+        note.textBlocks = [block]
+        XCTAssertEqual(DocsPlannedTask.on(monday, rows: TextTaskRow.rows(in: note), zone: zone).first?.badges,
+                       ["Daily", "Scheduled", "Due", "Reminder"])
+        note.richBodyPlainText = "☑ First"
+        XCTAssertTrue(DocsPlannedTask.on(monday, rows: TextTaskRow.rows(in: note), zone: zone).isEmpty)
+    }
+
+    func testIncrementalScanRetriesFailuresAndNeverReusesRetiredLiveBody() throws {
+        let day = TextNoteDay(Date())
+        let a = dated(day), b = dated(day)
+        let board = VeritasDocument(layoutMode: .whiteboard)
+        let cards = [a, b, a, board].map { NoteCardSummary(from: $0) }
+        let partial = try DocsTaskScan.scan(cards, previous: .init(), live: [:]) { id in
+            if id == a.id { return a }
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+        XCTAssertEqual(partial.failed, 1)
+        XCTAssertEqual(partial.reads, 2)
+        let retry = try DocsTaskScan.scan(cards, previous: partial, live: [:]) { id in
+            XCTAssertEqual(id, b.id)
+            return b
+        }
+        XCTAssertEqual(retry.reads, 1)
+        XCTAssertEqual(retry.failed, 0)
+        var live = a
+        live.richBodyPlainText = "○ Changed"
+        let mounted = try DocsTaskScan.scan(cards, previous: retry, live: [a.id: live]) { _ in XCTFail(); return b }
+        XCTAssertEqual(mounted.entries[a.id]?.rows.first?.title, "Changed")
+        let reopened = try DocsTaskScan.scan([cards[0]], previous: mounted, live: [:]) { _ in a }
+        XCTAssertEqual(reopened.reads, 1)
+        XCTAssertEqual(reopened.entries[a.id]?.rows.first?.title, "First")
+        XCTAssertNil(reopened.entries[b.id])
+    }
+
+    @MainActor
+    func testChildCaptureKeepsSiblingAnchorsStylesAndTrailingBlank() async throws {
+        let parent = TextBlock(kind: .page), child = TextBlock(depth: 1), next = TextBlock(kind: .page)
+        let body = "A\nChild\nB"
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: body)
+        note.textBlocks = [parent, child, next]
+        note.images = [.init(assetFilename: "test.jpg", rect: RectD(x: 0, y: 0, width: 50, height: 50),
+                             pageIndex: 0, textWrapMode: .breakText, placement: .anchored, anchorCharIndex: 8)]
+        let snapshot = try DocsCapture.snapshot(note)
+        let payload = DocsCapture(text: "One\nTwo")
+        XCTAssertThrowsError(try payload.append(to: note, snapshot: snapshot, page: UUID()))
+        let result = try payload.append(to: note, snapshot: snapshot, page: parent.id)
+        XCTAssertEqual(result.note.richBodyPlainText, "A\nChild\nOne\nTwo\nB")
+        XCTAssertEqual(result.note.textBlocks?.map(\.depth), [0, 1, 1, 1, 0])
+        XCTAssertEqual(result.note.textBlocks?.last?.id, next.id)
+        XCTAssertEqual(result.note.images.first?.anchorCharIndex, 16)
+        let blank = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Intro\n")
+        let task = try DocsTaskMutation.appendTask(title: "Call", details: .init(priority: .high),
+                                                  to: blank, snapshot: DocsCapture.snapshot(blank))
+        XCTAssertEqual(task.note.richBodyPlainText, "Intro\n\n○ Call")
+        XCTAssertEqual(TextTaskRow.rows(in: task.note).first?.details.priority, .high)
+    }
+
+    @MainActor
+    func testWebLinkRoundTripAndInvalidCaptureGuards() async throws {
+        let note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Intro")
+        let snapshot = try DocsCapture.snapshot(note)
+        let draft = DocsCapture(kind: .link, text: "https://example.org/path")
+        let result = try draft.append(to: note, snapshot: snapshot, page: nil)
+        let loaded = try DocsCapture.snapshot(result.note)
+        XCTAssertNotNil(loaded.rich.attribute(.link, at: 6, effectiveRange: nil))
+        XCTAssertThrowsError(try DocsCapture(kind: .link, text: "file:///test").append(to: note, snapshot: snapshot, page: nil))
+        XCTAssertThrowsError(try DocsCapture(kind: .image).append(to: note, snapshot: snapshot, page: nil))
+        var corrupt = note
+        corrupt.textBlocks = [TextBlock(), TextBlock()]
+        XCTAssertThrowsError(try DocsCapture.snapshot(corrupt))
+        var board = note
+        board.layoutMode = .whiteboard
+        XCTAssertThrowsError(try draft.append(to: board, snapshot: snapshot, page: nil))
+    }
+
+    @MainActor
+    func testMovingMiddleTaskPreservesBothNeighborsAndDetails() async throws {
+        var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Before\n○ Move\nAfter")
+        var task = TextBlock()
+        task.task = .init(priority: .high)
+        source.textBlocks = [TextBlock(), task, TextBlock()]
+        let result = try DocsTaskMutation.extractBlock(blockID: task.id, from: source, snapshot: DocsCapture.snapshot(source))
+        XCTAssertEqual(result.sourceAfterRemoval.richBodyPlainText, "Before\nAfter")
+        XCTAssertEqual(result.taskDetails.priority, .high)
+        XCTAssertEqual(result.sourceAfterRemoval.textBlocks?.last?.id, source.textBlocks?.last?.id)
+    }
+
+    @MainActor
+    func testCivilLinkSurvivesRTFAndDSTWithoutRewritingProse() async throws {
+        let day = try JSONDecoder().decode(TextNoteDay.self, from: Data("\"2026-03-08\"".utf8))
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        XCTAssertEqual(day.adding(days: 1, zone: zone)?.key, "2026-03-09")
+        let body = NSMutableAttributedString(string: "March 8 / March 8")
+        body.addAttribute(.link, value: DocsDayLink.url(day), range: NSRange(location: 10, length: 7))
+        let note = try TextBlockRTF.saving(body, into: VeritasDocument(layoutMode: .textDocument))
+        let rich = try DocsCapture.snapshot(note).rich
+        XCTAssertNil(rich.attribute(.link, at: 0, effectiveRange: nil))
+        let value = rich.attribute(.link, at: 10, effectiveRange: nil)
+        let link = try XCTUnwrap((value as? URL) ?? (value as? String).flatMap(URL.init(string:)))
+        XCTAssertEqual(DocsDayLink.day(link), day)
+        XCTAssertNil(DocsDayLink.day(try XCTUnwrap(URL(string: "https://daily/2026-03-08"))))
+        XCTAssertEqual(note.richBodyPlainText, body.string)
+    }
+
+    @MainActor
+    func testPhotoCaptureDeduplicatesAndAnchorsOnChildLine() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let page = TextBlock(kind: .page)
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Page")
+        note.textBlocks = [page]
+        try store.saveDocument(note)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 30, height: 20)).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 30, height: 20))
+        }
+        let draft = DocsCapture(kind: .image, photo: image)
+        let snap = try DocsCapture.snapshot(note)
+        let first = try draft.append(to: note, snapshot: snap, page: page.id, store: store)
+        let second = try draft.append(to: note, snapshot: snap, page: page.id, store: store)
+        let asset = try XCTUnwrap(first.note.images.first)
+        XCTAssertTrue(asset.isAnchored)
+        XCTAssertEqual(asset.anchorCharIndex, 5)
+        XCTAssertEqual(first.note.textBlocks?.last?.depth, 1)
+        XCTAssertEqual(second.note.images.first?.assetFilename, asset.assetFilename)
+        XCTAssertTrue(try store.loadDocument(id: note.id).images.isEmpty)
+    }
+
+    @MainActor
+    func testDefaultTemplateBlankOverrideAndMissingSource() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let day = TextNoteDay(Date())
+        let template = try await DocsDailyPlan.template(TextTemplatePreset.revision.rawValue, store: store)
+        let note = try DailyNoteWorkflow.make(day: day, subject: nil, paper: .white, narrow: false, template: template)
+        XCTAssertEqual(note.dailyDate, day)
+        XCTAssertTrue(note.richBodyPlainText.contains("Revision"))
+        let blank = try await DocsDailyPlan.template("", store: store)
+        XCTAssertNil(blank)
+        do {
+            _ = try await DocsDailyPlan.template(UUID().uuidString, store: store)
+            XCTFail("Missing template must not silently create a blank note")
+        } catch { XCTAssertTrue(error is DocsPlanningError) }
+    }
+}

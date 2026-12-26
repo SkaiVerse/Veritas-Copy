@@ -9,6 +9,8 @@ final class DocsRailSession {
         let sidebar: Binding<DocsRailMode?>?
         let lease: DocsPaneLease
         let location: @MainActor () -> (path: [UUID], revision: Int, edit: Int)
+        var prepareTask: (@MainActor (TextTaskRow) throws -> () -> Void)? = nil
+        var planningNote: (@MainActor () -> VeritasDocument?)? = nil
         var quickIndex: (@MainActor (String) -> DocsQuickIndex)? = nil
         var prepareTag: (@MainActor (DocsTagLocation) throws -> () -> Void)? = nil
         let checkpoint: @MainActor () -> Void
@@ -19,6 +21,7 @@ final class DocsRailSession {
     var modes: [SplitPaneRole: DocsRailMode] = [:]
     var cache = DocsNavigationCache()
     var pendingTag: DocsTagLocation?
+    var pendingTask: TextTaskRow?
     private(set) var recentTargets = [DocsQuickTarget]()
     func visited(_ target: DocsQuickTarget) {
         recentTargets.removeAll { $0 == target }

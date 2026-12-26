@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Q5 Docs planning](docs-q5.md) adds Quick Entry, civil-day links, Daily defaults and a Calendar projection over saved and live task owners. TK-21, TK-22, WD-12, WD-13 and DI-13 cover these routes.
+
 [Q4 Quick Open and inline tags](docs-q4.md) adds Docs destination search, local tag badges and checked occurrence navigation. IX-20 through IX-23 cover gestures, keyboard, tag swaps and rebuilds.
 
 [Q3 Documents and Split](docs-q3.md) adds a per-window inspector cache, checked link navigation, pane ownership and explicit return handling. IX-16 through IX-19 cover these changes.

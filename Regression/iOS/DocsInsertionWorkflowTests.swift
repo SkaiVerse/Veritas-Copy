@@ -916,6 +916,21 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testQ5EntryKeyboardRouteAndUnusedCalculatorKeepSlashInEitherRole() async throws {
+        for secondary in [false, true] {
+            try await mounted(seed(), secondary: secondary, railSession: DocsRailSession()) { run, body in
+                XCTAssertTrue(body.keyCommands?.contains {
+                    $0.input == "e" && $0.modifierFlags == [.command, .shift] && $0.discoverabilityTitle == "Quick Entry"
+                } == true)
+                try await select("/calc", run: run, body: body, singleInput: true)
+                XCTAssertEqual(body.textStorage.string, prefix + "/calc" + suffix)
+                if body.isFirstResponder { XCTAssertTrue(body.resignFirstResponder()) }
+                XCTAssertEqual(try decoded(run.reopen()), prefix + "/calc" + suffix)
+            }
+        }
+    }
+
+    @MainActor
     func testDatePickerCancelAndInsertAtCapturedGap() async throws {
         try await mounted(try seed()) { run, body in
             let picker = try await open("/date", run: run, body: body)
@@ -936,6 +951,10 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             try await run.waitFor(["saved"], since: insert)
             let expected = prefix + date.formatted(date: .abbreviated, time: .omitted) + suffix
             XCTAssertEqual(try decoded(run.reopen()), expected)
+            let saved = try DocsCapture.snapshot(run.reopen())
+            let value = saved.rich.attribute(.link, at: prefix.utf16.count, effectiveRange: nil)
+            let url = try XCTUnwrap((value as? URL) ?? (value as? String).flatMap(URL.init(string:)))
+            XCTAssertEqual(DocsDayLink.day(url), TextNoteDay(date))
             XCTAssertThrowsError(try current.commit(.date(date)))
         }
     }

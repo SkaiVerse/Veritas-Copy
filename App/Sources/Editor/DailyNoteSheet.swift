@@ -32,6 +32,8 @@ struct DailyNoteSheet: View {
     let canCreate: Bool
     let open: (VeritasDocument, Bool) throws -> Void
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(DocsDailyPlan.preference) private var defaultTemplate = ""
+    @Environment(\.docsFolderSource) private var source
     @State private var day: TextNoteDay
     @State private var templates: [NoteCardSummary]?
     @State private var skipped = 0
@@ -40,7 +42,7 @@ struct DailyNoteSheet: View {
     @State private var failure: String?
 
     private enum Request: Equatable {
-        case existing(UUID), blank, preset(TextTemplatePreset), custom(UUID)
+        case existing(UUID), blank, preferred(String), preset(TextTemplatePreset), custom(UUID)
     }
 
     init(store: VeritasLibraryStore, summaries: [NoteCardSummary], subject: UUID?, paper: PaperThemeColor,
@@ -58,6 +60,7 @@ struct DailyNoteSheet: View {
 
     var body: some View {
         let index = DailyNoteIndex(summaries)
+        let folders = DocsFolders(source, notes: summaries)
         NavigationStack {
             List {
                 Section {
@@ -87,12 +90,17 @@ struct DailyNoteSheet: View {
                             Button { request = .existing(card.id) } label: {
                                 VStack(alignment: .leading) {
                                     Label("Open \(card.title)", systemImage: "doc.text")
-                                    Text(card.modifiedAt, format: .dateTime.year().month().day().hour().minute())
+                                    Text(DocsDailyPlan.label(card, folders: folders))
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
                     } else if canCreate {
+                        if !defaultTemplate.isEmpty {
+                            Button("Create with Default Template", systemImage: "doc.badge.plus") {
+                                request = .preferred(defaultTemplate)
+                            }
+                        }
                         Button("Create Blank Note", systemImage: "plus") { request = .blank }
                         DisclosureGroup("Create from Template", isExpanded: $choosing) {
                             ForEach(TextTemplatePreset.allCases, id: \.rawValue) { preset in
@@ -109,6 +117,12 @@ struct DailyNoteSheet: View {
                         Text("No daily note. Leave Reading to create one.")
                     }
                 }
+                if canCreate {
+                    DocsDailyDefaults(templates: templates)
+                    if templates == nil {
+                        Button("Load Saved Templates") { choosing = true }
+                    }
+                }
                 if let failure { Text(failure).foregroundStyle(.red) }
                 if !index.days.isEmpty {
                     Section("All Daily Notes") {
@@ -120,7 +134,10 @@ struct DailyNoteSheet: View {
                                 } label: {
                                     HStack {
                                         Text(date.key)
-                                        if card.title != date.key {
+                                        if (index.entries[date]?.count ?? 0) > 1 {
+                                            Text(DocsDailyPlan.label(card, folders: folders))
+                                                .foregroundStyle(.secondary).lineLimit(3)
+                                        } else if card.title != date.key {
                                             Text(card.title).foregroundStyle(.secondary).lineLimit(1)
                                         }
                                         Spacer()
@@ -168,6 +185,7 @@ struct DailyNoteSheet: View {
             let source: VeritasDocument?
             switch action {
             case .blank: source = nil
+            case .preferred(let key): source = try await DocsDailyPlan.template(key, store: store)
             case .preset(let preset): source = preset.document
             case .custom(let id): source = try await TextNoteLibrary.template(id, store: store)
             case .existing: throw TextBlockError.stale
@@ -177,6 +195,7 @@ struct DailyNoteSheet: View {
         }
         try Task.checkCancellation()
         guard request == action, day == date else { throw TextBlockError.stale }
+        guard DailyNoteIndex(summaries).accepts(note, creating: creating) else { throw DocsPlanningError.changed }
         try open(note, creating)
         dismiss()
     }

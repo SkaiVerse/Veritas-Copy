@@ -462,6 +462,8 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | TK-18 | Verify LiveContainer with local notification support available and unavailable. | Keep scheduling, due dates and completion usable regardless of host authorization. No entitlement dependency. |
 | TK-19 | In modern Docs add a task via Quick Composer, rename it in Details, toggle completion from the Tasks sidebar or Daily card, and set distinct Schedule, Deadline and Remind Me dates while alerts are off. | Native `"○ "`/`"☑ "` markers sync immediately with one undo step and unchanged block ID. Blank task lines stay excluded. Offline reminders persist even when device alerts are off or denied. Classic `TextTaskSheet` stays unchanged. |
 | TK-20 | In modern Docs search the Template Gallery by title/category, preview a built-in (including table formula) and a user template, and insert twice at the cursor (V52). | Each insertion yields independent block IDs while preserving intentional shared Collection references. Classic `TextTemplateSheet` stays unchanged. |
+| TK-21 | Q5-01. Open Quick Entry via keyboard and menu, capture text, link, task or image into a Doc, nested page or day. Cancel, remove a page, switch pane and inject a failed save. | Focused editable draft, explicit destination, no fallback write. Preserve live owners, adjacent anchors, undo and retry. |
+| TK-22 | Q5-03 and Q5-04. Schedule Monday, remind Tuesday, set deadline Friday, combine all on one day and complete in source. Fail one read, change ownership mid-scan, retry. | One task per day with appropriate badges. No stale result, duplicate alert or redundant save on open. Partial failures are visible. |
 
 ## AC Advanced Text Note content
 
@@ -496,6 +498,8 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | WD-09 | Switch dates in both panes including a day already open. | Flush edits, avoid duplicate writers, preserve each history and restore focus. |
 | WD-10 | Reopen a dated note from disk and backup and read older manifests. | Calendar identity survives. Legacy documents stay undated. Verify export and task visibility. |
 | WD-11 | In modern Docs open a dated note, use the `< date >` header pill, toggle tasks in the inline Daily Tasks card, and run Move to Daily Note across DST/leap-day dates. | Relative header and civil date survive Page Style edits and reopen. Destination note writes succeed before source removal, keeping Undo on source. No new global Calendar or Tasks UI. |
+| WD-12 | Q5-02. Restore two notes for one day, open the header, date link, Calendar, Add Task, Move and Quick Entry. Cancel, choose second and simulate read failure. | No implicit first match, duplicate creation or writing into a stale pane. |
+| WD-13 | Q5-05. Insert Today and a picked date, undo, redo, reopen across DST, change zone, export. Create with default, blank and missing template. | Civil day preserved, no relinking prose, explicit creation only. Existing days never receive a template on open. |
 
 ## IX Text Note integration
 
@@ -688,6 +692,7 @@ Build 279 passed BM-09 in Debug. Reopen BM-10 and DI-03, DI-06, DI-09, BL-13. Th
 | DI-10 | Choose Block Commands, apply a style or group the selected block. Use New Cell Block after a folded subtree, cancel or choose a type. Undo and reopen. | The selected text survives. The empty sibling stays focused after cancellation. Filling it preserves its identity without an additional placeholder or changed neighbor IDs. |
 | DI-11 | Check every stable action ID, date cancellation and insertion, Today, Focus, Block and Callout, font, decoration and color. Repeat near emoji and links. | The expected route handles each leaf, disabled capabilities explain how to proceed, and committed edits preserve adjacent rich text and undo in order. |
 | DI-12 | In modern Docs attach an immutable file (within and above the 250 MB safety cap), preview via QuickLook, convert a tapped URL to a rich card, switch `Small`/`Regular`/`Card`, and trigger explicit `Reload Link Info` online, offline and after deleting the card (V12, V44, V45). | Validated attachments deduplicate via `importDeduplicatedAssetDataOrThrow`, index in Inspector/Find and return from QuickLook. Link cards work offline with no silent auto-fetch; stale metadata arriving after deletion or note switch is discarded. |
+| DI-13 | Launch /calc and dismiss unused. Retry and insert once, undo, then change owner or query before insertion. | Unused query survives. A committed result replaces only the captured query and stale work fails safely. |
 
 ### DI-09 · Build 275 Page results
 
