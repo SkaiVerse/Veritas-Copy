@@ -72,6 +72,9 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
     public enum Filter: String, CaseIterable, Sendable {
         case open = "Open", today = "Today", onDate = "On Date", overdue = "Overdue", scheduled = "Scheduled"
         case reminders = "Reminders", completed = "Completed", all = "All"
+        // 8P.7 / R11–R13: Separated planning predicates (legacy `.today` remains unchanged).
+        case scheduledToday = "Scheduled Today", rollover = "Rollover", upcoming = "Upcoming"
+        case dueOnly = "Due Only", reminderOnly = "Reminder Only"
     }
     public enum Order: String, CaseIterable, Sendable {
         case due = "Due date", scheduled = "Schedule", priority = "Priority", note = "Note", reminder = "Reminder"
@@ -81,6 +84,8 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
                               now: Date = Date(), calendar: Calendar = .current, selectedDate: Date? = nil) -> [Self] {
         let day = selectedDate ?? now
         let key = filter == .onDate ? TextNoteDay(day, zone: calendar.timeZone) : nil
+        let startOfToday = calendar.startOfDay(for: now)
+        let startOfTomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now
         let matching = rows.filter { row in
             guard query.isEmpty || row.title.localizedCaseInsensitiveContains(query) ||
                   row.noteTitle.localizedCaseInsensitiveContains(query) else { return false }
@@ -92,6 +97,17 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
                 if let key, row.dailyDate == key { return true }
                 return [row.details.scheduled, row.details.due, row.details.reminder].compactMap { $0 }
                     .contains { calendar.isDate($0, inSameDayAs: filter == .today ? now : day) }
+            case .scheduledToday:
+                return row.details.scheduled.map { calendar.isDate($0, inSameDayAs: now) } ?? false
+            case .rollover:
+                // Open task scheduled on a previous civil day — keeps original schedule intact.
+                return row.details.scheduled.map { $0 < startOfToday } ?? false
+            case .upcoming:
+                return row.details.scheduled.map { $0 >= startOfTomorrow } ?? false
+            case .dueOnly:
+                return row.details.due != nil && row.details.scheduled == nil
+            case .reminderOnly:
+                return row.details.reminder != nil && row.details.scheduled == nil && row.details.due == nil
             case .overdue: return row.details.due.map { $0 < now } ?? false
             case .scheduled: return row.details.scheduled != nil
             case .reminders: return row.details.reminder != nil

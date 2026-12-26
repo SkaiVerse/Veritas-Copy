@@ -103,13 +103,16 @@ enum DocsTaskMutation {
         return try draft.applying(to: note, snapshot: rowSnap, remove: false)
     }
 
-    /// Appends a new real `○ <title>` task block with optional metadata to the end of the Doc in one mutation.
+    /// Appends a new real `○ <title>` task block with optional metadata in one mutation.
+    /// When `parentPageID` resolves to a `.page` block, inserts at the end of that page's subtree
+    /// with `depth = parent.depth + 1` instead of silently appending at depth 0 of Root (8P.7 / R13 / A04).
     @MainActor
     static func appendTask(
         title: String,
         details: TextBlockTask,
         to note: VeritasDocument,
-        snapshot: TextBlockSnapshot
+        snapshot: TextBlockSnapshot,
+        parentPageID: UUID? = nil
     ) throws -> (note: VeritasDocument, blockID: UUID) {
         let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty, cleaned.rangeOfCharacter(from: .newlines) == nil else {
@@ -124,7 +127,6 @@ enum DocsTaskMutation {
         let rich = NSMutableAttributedString(attributedString: snapshot.rich)
 
         let existingText = rich.string
-        let needsLeadingNewline = !existingText.isEmpty && !existingText.hasSuffix("\n")
         let baseAttrs: [NSAttributedString.Key: Any] = {
             if rich.length > 0 {
                 let source = rich.attributes(at: rich.length - 1, effectiveRange: nil)
@@ -137,6 +139,50 @@ enum DocsTaskMutation {
             return [.font: UIFont.systemFont(ofSize: 15.5)]
         }()
 
+        // Child-page scoped insertion: keeps task owned by the active subpage and shifts downstream anchors.
+        if let parentPageID,
+           let parentRow = blocks.firstIndex(where: { $0.id == parentPageID && $0.kind == .page }) {
+            let endRow = snapshot.index.end(of: parentRow)
+            let targetDepth = blocks[parentRow].depth + 1
+            var newBlock = TextBlock(kind: .paragraph, depth: targetDepth)
+            newBlock.task = details == TextBlockTask() ? nil : details
+
+            let insertOffset: Int
+            let insertString: String
+            if endRow < blocks.count {
+                insertOffset = snapshot.index.starts[endRow]
+                insertString = "○ " + cleaned + "\n"
+            } else {
+                insertOffset = rich.length
+                let needsLeadingNewline = !existingText.isEmpty && !existingText.hasSuffix("\n")
+                insertString = (needsLeadingNewline ? "\n" : "") + "○ " + cleaned
+            }
+            rich.insert(NSAttributedString(string: insertString, attributes: baseAttrs), at: insertOffset)
+            blocks.insert(newBlock, at: endRow)
+
+            let delta = insertString.utf16.count
+            let replaced = NSRange(location: insertOffset, length: 0)
+            func shift(_ n: Int) -> Int {
+                CollectionPlacement.shiftedTextIndex(n, replacing: replaced, withLength: delta)
+            }
+            for (j, image) in note.images.enumerated() where image.isAnchored {
+                updated.images[j].anchorCharIndex = image.anchorCharIndex.map(shift)
+            }
+            for (j, table) in note.tables.enumerated() where table.isAnchored {
+                updated.tables[j].anchorCharIndex = table.anchorCharIndex.map(shift)
+            }
+            updated.updateCollectionTextOffsets(Dictionary(uniqueKeysWithValues: note.collectionReferences.map {
+                ($0.id, shift($0.position(in: note).textIndex))
+            }))
+            updated.textBlocks = blocks
+            guard TextBlockIndex(rich.string, saved: blocks).blocks == blocks else {
+                throw TextBlockError.cannotSave
+            }
+            updated = try TextBlockRTF.saving(rich, into: updated)
+            return (updated, newBlock.id)
+        }
+
+        let needsLeadingNewline = !existingText.isEmpty && !existingText.hasSuffix("\n")
         let prefix = needsLeadingNewline ? "\n" : ""
         let lineString = prefix + "○ " + cleaned
         rich.append(NSAttributedString(string: lineString, attributes: baseAttrs))
@@ -339,7 +385,26 @@ struct DocsDailyNoteHeaderBar: View {
                 .disabled(prev == nil)
                 .accessibilityLabel("Previous daily note")
 
-                Button(action: openPicker) {
+                Menu {
+                    if let prevCivil = day.adding(days: -1) {
+                        Button("Previous Day (\(prevCivil.key))", systemImage: "chevron.left") {
+                            openDay(prevCivil, index.entries[prevCivil]?.first)
+                        }
+                    }
+                    if let nextCivil = day.adding(days: 1) {
+                        Button("Next Day (\(nextCivil.key))", systemImage: "chevron.right") {
+                            openDay(nextCivil, index.entries[nextCivil]?.first)
+                        }
+                    }
+                    let today = TextNoteDay(Date())
+                    if day != today {
+                        Button("Today (\(today.key))", systemImage: "calendar") {
+                            openDay(today, index.entries[today]?.first)
+                        }
+                    }
+                    Divider()
+                    Button("Open Date Picker…", systemImage: "calendar.badge.clock", action: openPicker)
+                } label: {
                     Text(header.pillDate)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(palette.primaryText)
@@ -347,8 +412,7 @@ struct DocsDailyNoteHeaderBar: View {
                         .padding(.horizontal, 6)
                         .frame(height: 30)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Open daily note picker for \(day.key)")
+                .accessibilityLabel("Daily note date options for \(day.key)")
 
                 Button {
                     if let next {
@@ -744,12 +808,43 @@ struct DocsQuickTaskComposer: View {
     @FocusState private var titleFocused: Bool
     @State private var title = ""
     @State private var details = TextBlockTask()
+    @State private var useAlternate = false
     @State private var failure: String?
+    var destinationLabel: String? = nil
+    var alternateDestinationLabel: String? = nil
+    var commitWithTarget: ((String, TextBlockTask, Bool) throws -> Void)? = nil
     let commit: (String, TextBlockTask) throws -> Void
+
+    init(
+        destinationLabel: String? = nil,
+        alternateDestinationLabel: String? = nil,
+        commitWithTarget: ((String, TextBlockTask, Bool) throws -> Void)? = nil,
+        commit: @escaping (String, TextBlockTask) throws -> Void
+    ) {
+        self.destinationLabel = destinationLabel
+        self.alternateDestinationLabel = alternateDestinationLabel
+        self.commitWithTarget = commitWithTarget
+        self.commit = commit
+    }
 
     var body: some View {
         NavigationStack {
             Form {
+                if let destinationLabel {
+                    Section("Destination") {
+                        if let alternateDestinationLabel {
+                            Picker("Save In", selection: $useAlternate) {
+                                Text(destinationLabel).tag(false)
+                                Text(alternateDestinationLabel).tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                        } else {
+                            Label(destinationLabel, systemImage: "folder")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Section {
                     HStack(spacing: 10) {
                         Image(systemName: "square")
@@ -782,7 +877,11 @@ struct DocsQuickTaskComposer: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
                         do {
-                            try commit(title, details)
+                            if let commitWithTarget {
+                                try commitWithTarget(title, details, useAlternate)
+                            } else {
+                                try commit(title, details)
+                            }
                             dismiss()
                         } catch {
                             failure = error.localizedDescription

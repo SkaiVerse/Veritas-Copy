@@ -26,6 +26,14 @@ public struct TextNoteDay: Codable, Hashable, Comparable, Sendable {
 
     public static func < (lhs: Self, rhs: Self) -> Bool { lhs.key < rhs.key }
 
+    /// Advances by civil calendar days (DST/leap/month/year safe — never adds 86,400 seconds).
+    public func adding(days: Int, zone: TimeZone = .current) -> TextNoteDay? {
+        let cal = Self.calendar(zone)
+        guard let anchor = date(in: zone),
+              let shifted = cal.date(byAdding: .day, value: days, to: anchor) else { return nil }
+        return TextNoteDay(shifted, zone: zone)
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
         key = try c.decode(String.self)

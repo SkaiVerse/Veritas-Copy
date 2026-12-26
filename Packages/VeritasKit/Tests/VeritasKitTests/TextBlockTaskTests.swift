@@ -50,4 +50,38 @@ final class TextBlockTaskTests: XCTestCase {
         XCTAssertEqual(plan.parts[1].block.task, blocks[1].task)
         XCTAssertNil(plan.parts[2].block.task?.scheduled)
     }
+
+    // 8P.7 / R11-R13: Isolated date predicates + DST/leap/year-end civil-day arithmetic.
+    func testSeparatedPlanningFiltersAndCivilDayArithmetic() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/New_York") ?? TimeZone(secondsFromGMT: 0)!
+        let now = cal.date(from: DateComponents(year: 2028, month: 2, day: 28, hour: 12))!
+        let yesterday = cal.date(byAdding: .day, value: -1, to: now)!
+        let tomorrow = cal.date(byAdding: .day, value: 1, to: now)!
+
+        let todayDay = TextNoteDay(now, zone: cal.timeZone)
+        XCTAssertEqual(todayDay.adding(days: 1, zone: cal.timeZone)?.key, "2028-02-29")
+        XCTAssertEqual(todayDay.adding(days: 2, zone: cal.timeZone)?.key, "2028-03-01")
+        XCTAssertEqual(TextNoteDay(cal.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 12))!, zone: cal.timeZone)
+            .adding(days: 1, zone: cal.timeZone)?.key, "2027-01-01")
+
+        let text = "○ SchedToday\n○ Rollover\n○ Upcoming\n○ DueOnly\n○ RemindOnly"
+        var note = VeritasDocument(title: "Plan", layoutMode: .textDocument, richBodyPlainText: text)
+        var blocks = TextBlockIndex(text).blocks
+        blocks[0].task = .init(scheduled: now)
+        blocks[1].task = .init(scheduled: yesterday)
+        blocks[2].task = .init(scheduled: tomorrow)
+        blocks[3].task = .init(due: tomorrow)
+        blocks[4].task = .init(reminder: now)
+        note.textBlocks = blocks
+        let rows = TextTaskRow.rows(in: note)
+
+        XCTAssertEqual(TextTaskRow.select(rows, filter: .scheduledToday, order: .scheduled, now: now, calendar: cal).map(\.title), ["SchedToday"])
+        XCTAssertEqual(TextTaskRow.select(rows, filter: .rollover, order: .scheduled, now: now, calendar: cal).map(\.title), ["Rollover"])
+        XCTAssertEqual(TextTaskRow.select(rows, filter: .upcoming, order: .scheduled, now: now, calendar: cal).map(\.title), ["Upcoming"])
+        XCTAssertEqual(TextTaskRow.select(rows, filter: .dueOnly, order: .due, now: now, calendar: cal).map(\.title), ["DueOnly"])
+        XCTAssertEqual(TextTaskRow.select(rows, filter: .reminderOnly, order: .reminder, now: now, calendar: cal).map(\.title), ["RemindOnly"])
+        // Rollover task keeps original schedule & is not falsely marked overdue.
+        XCTAssertTrue(TextTaskRow.select(rows, filter: .overdue, order: .due, now: now, calendar: cal).isEmpty)
+    }
 }

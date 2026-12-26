@@ -567,6 +567,35 @@ enum DocsExportRenderer {
         try data.write(to: url, options: .atomic)
         return url
     }
+
+    /// Writes an offline TextBundle v2 directory (`info.json`, `text.md`, collision-safe `assets/`) (8P.7 / G20).
+    static func writeTextBundle(
+        title: String,
+        body: String,
+        document: VeritasDocument,
+        options: DocsExportOptions,
+        assetDirectory: URL
+    ) throws -> URL {
+        let manifest = DocsTextBundleManifest.build(title: title, body: body, document: document, options: options)
+        let stem = DocsExportBuilder.sanitizedFilename(title: title, format: .markdown)
+            .replacingOccurrences(of: ".md", with: "")
+        let bundleURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathComponent("\(stem).textbundle", isDirectory: true)
+        let assetsURL = bundleURL.appendingPathComponent("assets", isDirectory: true)
+        try FileManager.default.createDirectory(at: assetsURL, withIntermediateDirectories: true)
+        try Data(manifest.infoJSON.utf8).write(to: bundleURL.appendingPathComponent("info.json"), options: .atomic)
+        try Data(manifest.markdown.utf8).write(to: bundleURL.appendingPathComponent("text.md"), options: .atomic)
+        for entry in manifest.assets {
+            let src = PDFAndExportManager.resolveAssetURL(filename: entry.sourceFilename, assetDirectory: assetDirectory)
+            let name = (entry.bundleRelativePath as NSString).lastPathComponent
+            let dst = assetsURL.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: src.path) {
+                try? FileManager.default.copyItem(at: src, to: dst)
+            }
+        }
+        return bundleURL
+    }
 }
 
 /// Craft V29 / V43 unified two-pane Scoped Export & Preview sheet for modern Docs (`!classicToolbars`).
@@ -873,6 +902,16 @@ struct DocsExportSheet: View {
                     .disabled(!scoped.isAvailable)
                 }
 
+                if options.format == .markdown {
+                    Button {
+                        performTextBundleExport()
+                    } label: {
+                        Label("Export TextBundle (.textbundle)", systemImage: "shippingbox")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .disabled(!scoped.isAvailable)
+                }
+
                 if options.format == .pdf {
                     Button {
                         printCurrentPDF()
@@ -942,6 +981,25 @@ struct DocsExportSheet: View {
             let filename = DocsExportBuilder.sanitizedFilename(title: scoped.title, format: options.format)
             let data = buildPayloadData()
             shareURL = try DocsExportRenderer.writeTemporaryFile(data: data, filename: filename)
+            exportError = nil
+        } catch {
+            exportError = error.localizedDescription
+        }
+    }
+
+    private func performTextBundleExport() {
+        guard scoped.isAvailable else {
+            exportError = scoped.unavailableReason ?? "Selected scope unavailable."
+            return
+        }
+        do {
+            shareURL = try DocsExportRenderer.writeTextBundle(
+                title: scoped.title,
+                body: scoped.body,
+                document: document,
+                options: options,
+                assetDirectory: assetDirectory
+            )
             exportError = nil
         } catch {
             exportError = error.localizedDescription

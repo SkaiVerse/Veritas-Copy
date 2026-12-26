@@ -159,4 +159,30 @@ final class DocsTasksAndDailyTests: XCTestCase {
         let window = DocsTaskMutation.civilDateWindow(around: leap, pastDays: 1, futureDays: 2, calendar: cal)
         XCTAssertEqual(window.map(\.key), ["2028-02-27", "2028-02-28", "2028-02-29", "2028-03-01"])
     }
+
+    // 8P.7 / R13 / A04: Tasks created inside a child page stay inside that page's subtree.
+    @MainActor
+    func testAppendTaskIntoChildPagePreservesSubtreeDepthAndAnchors() throws {
+        let rootIntro = TextBlock(kind: .paragraph, depth: 0)
+        let pageA = TextBlock(kind: .page, depth: 0)
+        let aChild = TextBlock(kind: .paragraph, depth: 1)
+        let pageB = TextBlock(kind: .page, depth: 0)
+        let text = "Intro\nPage A\nExisting A item\nPage B"
+        var doc = VeritasDocument(title: "Root", layoutMode: .textDocument, richBodyPlainText: text)
+        doc.textBlocks = [rootIntro, pageA, aChild, pageB]
+        let snap = makeSnapshot(text: text, blocks: doc.textBlocks!, noteID: doc.id)
+
+        let res = try DocsTaskMutation.appendTask(
+            title: "Child Task",
+            details: TextBlockTask(priority: .high),
+            to: doc,
+            snapshot: snap,
+            parentPageID: pageA.id
+        )
+        let updatedLines = res.note.richBodyPlainText.components(separatedBy: "\n")
+        XCTAssertEqual(updatedLines, ["Intro", "Page A", "Existing A item", "○ Child Task", "Page B"])
+        XCTAssertEqual(res.note.textBlocks?[3].id, res.blockID)
+        XCTAssertEqual(res.note.textBlocks?[3].depth, 1)
+        XCTAssertEqual(res.note.textBlocks?[3].task?.priority, .high)
+    }
 }

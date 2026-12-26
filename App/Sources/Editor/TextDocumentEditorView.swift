@@ -1148,8 +1148,20 @@ public struct TextDocumentEditorView: View {
             .tint(palette.accentBlue)
         }
         .sheet(isPresented: $showQuickTaskComposer) {
-            DocsQuickTaskComposer { title, details in
-                try appendQuickTask(title: title, details: details)
+            let activePageTitle: String? = {
+                guard let pid = openedPage, let snap = textFlushBox.snapshot?(),
+                      let row = snap.index.blocks.firstIndex(where: { $0.id == pid }) else { return nil }
+                let raw = snap.titles[row].trimmingCharacters(in: .whitespacesAndNewlines)
+                return raw.isEmpty ? "Untitled Page" : raw
+            }()
+            DocsQuickTaskComposer(
+                destinationLabel: activePageTitle.map { "Page: \($0)" } ?? "Doc: \(document.title.isEmpty ? "Untitled" : document.title)",
+                alternateDestinationLabel: activePageTitle != nil ? "Root of Doc" : nil,
+                commitWithTarget: { title, details, toRoot in
+                    try appendQuickTask(title: title, details: details, targetParentPageID: toRoot ? nil : openedPage)
+                }
+            ) { title, details in
+                try appendQuickTask(title: title, details: details, targetParentPageID: openedPage)
             }
             .tint(palette.accentBlue)
         }
@@ -2877,12 +2889,18 @@ public struct TextDocumentEditorView: View {
         }
     }
 
-    private func appendQuickTask(title: String, details: TextBlockTask) throws {
+    private func appendQuickTask(title: String, details: TextBlockTask, targetParentPageID: UUID? = nil) throws {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { throw TextBlockError.stale }
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { throw TextBlockError.stale }
-        let result = try DocsTaskMutation.appendTask(title: title, details: details, to: document, snapshot: snapshot)
+        let result = try DocsTaskMutation.appendTask(
+            title: title,
+            details: details,
+            to: document,
+            snapshot: snapshot,
+            parentPageID: targetParentPageID
+        )
         commitStructuredEdit(result.note, focus: result.blockID)
     }
 

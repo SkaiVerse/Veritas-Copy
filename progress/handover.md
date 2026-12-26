@@ -2,6 +2,34 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8P.7 (LOCAL ONLY — DO NOT PUSH) — Home Calendar, separated planning filters, civil-day navigation, child-aware quick task, A01–A04 & TextBundle v2 | WD-02, WD-04, WD-05, WD-06, WD-07, WD-08, WD-09, WD-10, WD-11, TK-07, TK-10, TK-19, KA-01, BK-01
+
+Base `32076bc4221aa6bce808521a0643e2ca4400736e` (local only; `origin/codex/craft-tables` remains `1b7c087`). **Owner directive:** commit locally ONLY and **do NOT push** for Phase 8P.7 and all coming phases until further notice. Implemented owner-approved Phase 8P.7 scope (`G14` plain text retained; `G20` offline `.textbundle` v2 hookup, `.docx` deferred; `G21` local Home Calendar + civil/existing arrows + separate planning filters + child-aware quick task + `A01`–`A04`, recurrence deferred; `G22`–`G24` deferred/Out of Scope). Zero Handwritten Notes, `VeritasCanvasPaneView`, `InkEngine`, `TableCellTextEditorView`, or schema changes.
+
+**Changes:**
+- **`Packages/VeritasKit/Sources/DocumentModel/TextBlockDay.swift`:** Added civil-day `adding(days:zone:)` using Gregorian `Calendar` day component arithmetic (DST/leap/month/year safe — never adds `86,400` s).
+- **`Packages/VeritasKit/Sources/DocumentModel/TextBlockTask.swift`:** Preserved all existing `Filter` cases and legacy `.today` inclusive behavior (`TextBlockTaskTests.testOfflineFiltersAndIdentity` untouched); added separated planning filters `.scheduledToday`, `.rollover` (keeps original schedule, not falsely overdue), `.upcoming`, `.dueOnly`, and `.reminderOnly`.
+- **`App/Sources/Editor/DocsCalendarView.swift` (new):** Offline-first Home Calendar navigator (zero EventKit/Reminders). Browsing dates never creates empty files; duplicate restored Daily Notes are listed explicitly for owner choice (zero auto-merge); separated Scheduled / Deadlines / Reminders projections across Docs (excluding trash & templates); explicit `Create Daily Note` and `Add Task for <day>` actions preserving RTF formatting when appending to an existing Daily Note.
+- **`App/Sources/Editor/DocsTasksAndDaily.swift` & `App/Sources/Editor/TextDocumentEditorView.swift`:**
+  - `DocsDailyNoteHeaderBar`: kept existing prev/next saved-note arrows and added a calm civil-day menu (`Previous Day`, `Next Day`, `Today`, `Open Date Picker…`) on the date pill.
+  - `DocsTaskMutation.appendTask(..., parentPageID:)`: when launched from a child `.page`, inserts the task at the end of that page's subtree (`depth = parent.depth + 1`) and shifts downstream anchored offsets cleanly instead of appending silently at depth 0 of Root.
+  - `DocsQuickTaskComposer`: added optional `destinationLabel` / `alternateDestinationLabel` / `commitWithTarget` displaying the exact target before commit (defaulting to the active child page when inside one, with a segmented switch to `Root of Doc`).
+- **`App/Sources/Library/LibraryRootView.swift`:** Added `"Calendar"` sidebar entry beside `"Daily Notes"` / `"Tasks"` and one compact `"Quick Actions"` menu (`A01` Today's Daily Note, `A02` Search Notes preserving global handwriting search, `A03` New Doc, `A04` New Task — no permanent 4-button clutter strip).
+- **`App/Sources/Editor/DocsExportSheet.swift` (`G20`):** Added `DocsExportRenderer.writeTextBundle(...)` wiring the existing `DocsTextBundleManifest.build(...)` into a `"Export TextBundle (.textbundle)"` button under Markdown (writes `info.json`, `text.md`, and collision-safe copied `assets/`; `.docx` remains disclosed as deferred).
+- **Tests:**
+  - `Packages/VeritasKit/Tests/VeritasKitTests/TextBlockTaskTests.swift`: kept existing tests untouched; added `testSeparatedPlanningFiltersAndCivilDayArithmetic`.
+  - `Regression/iOS/DocsTasksAndDailyTests.swift`: added `testAppendTaskIntoChildPagePreservesSubtreeDepthAndAnchors`.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | WD-02, WD-04–WD-11, TK-07, TK-10, TK-19, KA-01, BK-01 | `audit_8p1.py`, `D:\Softwares\Python\python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 10/10 portable tests, 487 catalogue entries, delimiters balanced across 29 Swift files, Build 313 intact, clean diff. Pre-commit review caught & fixed duplicate TextBundle button in `DocsExportSheet` Options section and `selectedDestination` → `sidebarDestination` in `LibraryRootView`. |
+| Apple CI & Simulator | WD-02, WD-04–WD-11, TK-07, TK-10, TK-19, BK-01 | `swift test --package-path Packages/VeritasKit` (`TextBlockTaskTests`), hosted `DocsTasksAndDailyTests`, `DocsExportHostedTests` | Unverified | Windows lacks Swift/Xcode/simulator; commit is local only per owner instruction. |
+| Physical iPad | R11–R13, A01–A04, G20 | Home Calendar browsing (no empty notes created), duplicate day choice, civil vs existing arrows, child-page quick task destination, Quick Actions menu, `.textbundle` share into Files | Unverified | No attached device. |
+
+**Next step:** Stop after Phase 8P.7; do NOT push and do NOT start Phase 8P.8 until explicitly authorized.
+
+**Rollback:** `git revert HEAD` locally on `codex/craft-tables`. Zero schema or data format changes.
+
 ### codex/craft-tables Phase 8P.6 (LOCAL ONLY — DO NOT PUSH) — `docsInput`-gated cell slash C01–C13, pinned Collection footer & optional ordinary-table summary footer | CL-96, CL-103, DT-04, DT-08, DT-14, DT-16, DT-17, DT-18, DT-19, KA-04, KA-05, DI-01
 
 Base `bdaf49b777bba5f6d0df209690bae9bb8858bd0c` (local only; `origin/codex/craft-tables` remains `1b7c087`). **Owner directive:** commit locally ONLY and **do NOT push** for Phase 8P.6 and all coming phases until further notice. Implemented **P13** (cell slash C01–C13, `/ins` = 5, strictly gated on `docsInput == true` + `!classicToolbars`) and **P12 / R10** (viewport-pinned Collection footer + optional stable-column-ID ordinary-table summary footer outside `rows`/`cells`). **Handwritten Notes protection:** `CanvasTablesAndMindMapViews` keeps `docsInput: false`, receives zero cell slash callbacks/key commands, and renders zero summary footer (`docsColumnSummaries == nil`).
