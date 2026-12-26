@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Q6](docs-q6.md) awaits Apple and iPad checks for selection, marked text, history, page-scoped replacement, record refresh, Split, title weights and style presentation. Local child layouts do not travel with exports. Additional renderers and Markdown reimport remain proposals.
+
 [Q5](docs-q5.md) leaves Library Home New Task, Search Notes and Today routing open. Verify Swift compilation, iPad coverage, gesture and keyboard focus, civil links in exports, reminder delivery, template failures and scan timing. Cross-Doc writes do not share one Undo or atomic transaction. Inbox and recurrence await decisions.
 
 [Q4](docs-q4.md) awaits Apple and device checks for gesture competition, focus, native selection, accessibility, tag rendering, large-library scan cost and restored exports. Identical repeated tags use ordinal position. Refresh after reordering them.

@@ -110,6 +110,7 @@ struct DocsInspectorFindHit: Identifiable, Hashable, Sendable {
     let snippet: String
     let ancestorLabel: String
     let source: Source
+    var blockID: UUID? = nil
 }
 
 struct DocsDocumentStats: Equatable, Sendable {
@@ -317,7 +318,7 @@ enum DocsInspectorProjection {
             rich.enumerateAttribute(.link, in: NSRange(location: 0, length: rich.length)) { value, range, _ in
                 guard let url = (value as? URL) ?? (value as? String).flatMap(URL.init(string:)) else { return }
                 let label = ns.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
-                let key = "\(url.absoluteString)|\(label)"
+                let key = "\(url.absoluteString)|\(label)|\(snapshot.index.index(at: range.location))"
                 guard seen.insert(key).inserted else { return }
                 let row = snapshot.index.index(at: range.location)
                 let blockID = row < snapshot.index.blocks.count ? snapshot.index.blocks[row].id : nil
@@ -414,82 +415,69 @@ enum DocsInspectorProjection {
         document: VeritasDocument,
         snapshot: TextBlockSnapshot?,
         attachments: [DocsInspectorAttachmentItem],
-        limit: Int
+        limit: Int, options: DocsFindOptions = .init(), page: UUID? = nil
     ) -> FindResult {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return FindResult(hits: [], isTruncated: false, limit: limit) }
         let safeLimit = max(1, limit)
-        let options: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-        var hits: [DocsInspectorFindHit] = []
-        var isTruncated = false
+        let raw = snapshot?.rich.string ?? document.richBodyPlainText
+        let text = raw as NSString
+        let index = snapshot?.index ?? TextBlockIndex(raw, saved: document.textBlocks ?? [])
+        let allowed = options.rows(in: index, page: page)
         let docTitle = document.title.isEmpty ? "Document" : document.title
-
-        if let snapshot {
-            let text = snapshot.rich.string as NSString
-            var searchStart = 0
-            while searchStart < text.length {
-                let remaining = NSRange(location: searchStart, length: text.length - searchStart)
-                let found = text.range(of: trimmed, options: options, range: remaining)
-                guard found.location != NSNotFound else { break }
-                if hits.count >= safeLimit {
-                    isTruncated = true
-                    break
-                }
-                let row = snapshot.index.index(at: found.location)
-                let rowRange = snapshot.index.range(row)
-                let rawLine = text.substring(with: rowRange)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .replacingOccurrences(of: "\u{FFFC}", with: "")
-                let ancestors = DocsPageRoute.ancestors(of: row, in: snapshot.index).compactMap { idx -> String? in
-                    let t = snapshot.titles[idx].trimmingCharacters(in: .whitespacesAndNewlines)
-                    return t.isEmpty ? nil : t
-                }
-                hits.append(DocsInspectorFindHit(
-                    id: "txt-\(found.location)-\(found.length)",
-                    title: String(rawLine.prefix(120)),
-                    snippet: trimmed,
-                    ancestorLabel: ancestors.isEmpty ? docTitle : ancestors.joined(separator: " › "),
-                    source: .text(charLocation: found.location, matchLength: found.length)
-                ))
-                searchStart = max(searchStart + 1, NSMaxRange(found))
-            }
-        } else {
-            let plain = document.richBodyPlainText as NSString
-            var searchStart = 0
-            while searchStart < plain.length {
-                let remaining = NSRange(location: searchStart, length: plain.length - searchStart)
-                let found = plain.range(of: trimmed, options: options, range: remaining)
-                guard found.location != NSNotFound else { break }
-                if hits.count >= safeLimit {
-                    isTruncated = true
-                    break
-                }
-                let lineRange = plain.lineRange(for: found)
-                let line = plain.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
-                hits.append(DocsInspectorFindHit(
-                    id: "pln-\(found.location)-\(found.length)",
-                    title: String(line.prefix(120)),
-                    snippet: trimmed,
-                    ancestorLabel: docTitle,
-                    source: .text(charLocation: found.location, matchLength: found.length)
-                ))
-                searchStart = max(searchStart + 1, NSMaxRange(found))
-            }
+        func line(_ row: Int) -> String {
+            text.substring(with: index.range(row)).trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "\u{FFFC}", with: "")
         }
-
+        func path(_ row: Int?) -> String {
+            guard let row else { return docTitle }
+            let names = DocsPageRoute.ancestors(of: row, in: index).map { i in
+                let name = String(line(i).prefix(60))
+                return "\(name.isEmpty ? "Untitled" : name) (#\(i + 1))"
+            }
+            return ([docTitle] + names).joined(separator: " \u{203A} ")
+        }
+        var hits = [DocsInspectorFindHit]()
+        let ranges = options.ranges(in: raw, query: trimmed, limit: safeLimit == Int.max ? safeLimit : safeLimit + 1,
+                                    index: index, page: page)
+        var previousRow: Int?
+        var label = "", breadcrumb = ""
+        for found in ranges.prefix(safeLimit) {
+            let row = index.index(at: found.location)
+            if previousRow != row {
+                let prefix = index.blocks[row].kind == .page ? "Page #\(row + 1) \u{00B7} " : ""
+                label = prefix + String(line(row).prefix(120))
+                breadcrumb = path(row)
+                previousRow = row
+            }
+            hits.append(.init(id: "txt-\(found.location)-\(found.length)", title: label,
+                              snippet: trimmed, ancestorLabel: breadcrumb,
+                              source: .text(charLocation: found.location, matchLength: found.length),
+                              blockID: index.blocks[row].id))
+        }
+        if (!options.pageOnly || page == nil), options.contains(trimmed, in: document.title) {
+            hits.append(.init(id: "doc-title", title: document.title, snippet: "Document title",
+                              ancestorLabel: docTitle, source: .text(charLocation: 0, matchLength: 0)))
+        }
+        for (row, block) in index.blocks.enumerated() where allowed?.contains(row) != false {
+            guard let source = block.content?.source, options.contains(trimmed, in: source),
+                  !options.contains(trimmed, in: line(row)) else { continue }
+            hits.append(.init(id: "source-\(block.id)", title: String(source.prefix(120)), snippet: "Source",
+                              ancestorLabel: path(row), source: .text(charLocation: index.starts[row], matchLength: 0),
+                              blockID: block.id))
+        }
+        let positions = Dictionary(index.blocks.enumerated().map { ($0.element.id, $0.offset) },
+                                   uniquingKeysWith: { first, _ in first })
         for att in attachments where att.kind != .link || att.url?.scheme != "veritas" {
-            if att.title.localizedCaseInsensitiveContains(trimmed) ||
-                att.subtitle.localizedCaseInsensitiveContains(trimmed) {
-                hits.append(DocsInspectorFindHit(
-                    id: "att-\(att.id)",
-                    title: att.title,
-                    snippet: att.subtitle,
-                    ancestorLabel: att.kind.rawValue,
-                    source: .attachment(att.kind, objectID: att.objectID)
-                ))
+            let row = att.blockID.flatMap { positions[$0] }
+            if let allowed, !(row.map(allowed.contains) ?? (page == nil)) { continue }
+            if [att.title, att.subtitle, att.assetFilename ?? ""].contains(where: { options.contains(trimmed, in: $0) }) {
+                hits.append(.init(id: "att-\(att.id)", title: att.title, snippet: att.subtitle,
+                                  ancestorLabel: path(row), source: .attachment(att.kind, objectID: att.objectID),
+                                  blockID: att.blockID))
             }
         }
-        return FindResult(hits: hits, isTruncated: isTruncated, limit: safeLimit)
+        return FindResult(hits: hits, isTruncated: ranges.count > safeLimit, limit: safeLimit)
     }
 
     static func stats(

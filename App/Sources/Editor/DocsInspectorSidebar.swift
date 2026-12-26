@@ -11,6 +11,15 @@ struct DocsInspectorSidebar: View {
     let readOnly: Bool
     @Binding var activeTab: DocsInspectorTab
     @Binding var searchQuery: String
+    @Binding var options: DocsFindOptions
+    let page: UUID?
+    let store: VeritasLibraryStore
+    let libraryAvailable: Bool
+    let librarySearch: () -> Void
+    let backlinkSearch: () -> Void
+    let activateMatch: (UUID, NSRange) -> Void
+    let showTitle: () -> Void
+    let openRecord: (UUID, DocsRecordDestination) -> Void
     @Binding var replaceQuery: String
     @Binding var activeSearchMatch: Int
     let searchMatchCount: Int
@@ -54,10 +63,9 @@ struct DocsInspectorSidebar: View {
         }
         return DocsInspectorProjection.findWithLimit(query: searchQuery, document: document,
                                                      snapshot: snapshot, attachments: attachmentItems,
-                                                     limit: memory.findBodyLimit)
+                                                     limit: memory.findBodyLimit, options: options, page: page)
     }
 
-    private var findHits: [DocsInspectorFindHit] { findResult.hits }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -455,7 +463,8 @@ struct DocsInspectorSidebar: View {
     // MARK: - Find in Page (V14 0:11, 0:25, 0:42)
 
     private var findTab: some View {
-        let grouped = Dictionary(grouping: findHits, by: \.ancestorLabel)
+        let result = findResult
+        let grouped = Dictionary(grouping: result.hits, by: \.ancestorLabel)
         let keys = grouped.keys.sorted()
 
         return VStack(alignment: .leading, spacing: 8) {
@@ -464,6 +473,20 @@ struct DocsInspectorSidebar: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.primaryText)
                 Spacer()
+                Menu {
+                    Toggle("Match Case", isOn: $options.matchCase)
+                    Toggle("Match Accents", isOn: $options.matchAccents)
+                    Toggle("Whole Words", isOn: $options.wholeWords)
+                    Divider()
+                    Button("Search Backlinks", systemImage: "link", action: backlinkSearch)
+                    Button("Library Quick Open", systemImage: "books.vertical", action: librarySearch)
+                        .disabled(!libraryAvailable)
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                        .foregroundStyle(options.matchCase || options.matchAccents || options.wholeWords
+                                         ? palette.accentBlue : palette.secondaryText)
+                }
+                .accessibilityLabel("Match options, Backlinks and Library Quick Open")
                 if !readOnly {
                     Button {
                         memory.showReplace.toggle()
@@ -480,11 +503,19 @@ struct DocsInspectorSidebar: View {
             .padding(.horizontal, 12)
             .padding(.top, 10)
 
+            Picker("Find scope", selection: $options.pageOnly) {
+                Text("This Page").tag(true)
+                Text("Whole Doc").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 12)
+            .onChange(of: options) { _, _ in memory.findBodyLimit = 250 }
+
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .font(.caption)
                     .foregroundStyle(palette.secondaryText)
-                TextField("Find in doc", text: $searchQuery)
+                TextField(options.pageOnly ? "Find on this page" : "Find in doc", text: $searchQuery)
                     .textFieldStyle(.plain)
                     .font(.subheadline)
                     .autocorrectionDisabled()
@@ -533,8 +564,7 @@ struct DocsInspectorSidebar: View {
 
             if !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 HStack(spacing: 6) {
-                    let count = searchMatchCount > 0 ? searchMatchCount : findHits.count
-                    Text(count == 0 ? "No results" : (count == 1 ? "1 result in doc" : "\(count) results in doc"))
+                    Text("\(searchMatchCount) in body & tables")
                         .font(.caption2)
                         .foregroundStyle(palette.secondaryText)
                         .monospacedDigit()
@@ -562,9 +592,9 @@ struct DocsInspectorSidebar: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     if searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        emptyCopy("Type to search text, code, math and attachments inside this document.")
-                    } else if findHits.isEmpty {
-                        emptyCopy("No matching text or attachments.")
+                        emptyCopy("Whole Doc includes child pages. Search text, code, math, attachments and records. Use the filter menu for backlinks or Library Quick Open.")
+                    } else if result.hits.isEmpty {
+                        emptyCopy("No matching paragraphs or attachments.")
                     } else {
                         ForEach(keys, id: \.self) { group in
                             Text(group)
@@ -576,9 +606,9 @@ struct DocsInspectorSidebar: View {
                                 findRow(hit).id(hit.id)
                             }
                         }
-                        if findResult.isTruncated {
+                        if result.isTruncated {
                             HStack(spacing: 8) {
-                                Text("Showing first \(findResult.limit) body matches.")
+                                Text("Showing first \(result.limit) body matches.")
                                     .font(.caption2)
                                     .foregroundStyle(palette.secondaryText)
                                 Spacer()
@@ -588,6 +618,10 @@ struct DocsInspectorSidebar: View {
                             .padding(.horizontal, 8)
                             .padding(.top, 8)
                         }
+                    }
+                    if !document.collectionReferences.isEmpty, !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        DocsFindRecords(store: store, document: document, snapshot: snapshot, page: page,
+                                        query: searchQuery, options: options, open: openRecord)
                     }
                 }
                 .scrollTargetLayout()
@@ -601,13 +635,9 @@ struct DocsInspectorSidebar: View {
     private func findRow(_ hit: DocsInspectorFindHit) -> some View {
         Button {
             switch hit.source {
-            case .text(let charLoc, _):
-                if let snapshot {
-                    let row = snapshot.index.index(at: charLoc)
-                    if row < snapshot.index.blocks.count {
-                        jumpToBlock(snapshot.index.blocks[row].id, false)
-                    }
-                }
+            case .text(let offset, let length):
+                if hit.id == "doc-title" { showTitle() }
+                else if let id = hit.blockID { activateMatch(id, NSRange(location: offset, length: length)) }
             case .attachment:
                 // Inline URLs have no object UUID. Resolve the exact same row as Attachments.
                 if let item = attachmentItems.first(where: { "att-" + $0.id == hit.id }) {
@@ -621,6 +651,9 @@ struct DocsInspectorSidebar: View {
                     .foregroundStyle(palette.primaryText)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
+                if case .attachment = hit.source, !hit.snippet.isEmpty {
+                    Text(hit.snippet).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)

@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Q6 writing, appearance and retrieval](docs-q6.md) connects DocsFindOptions, placed records and history to the modern inspector and editor. DocsSavedStyles stores device preferences. Only blank Folders Docs consume the default.
+
 [Q5 Docs planning](docs-q5.md) adds Quick Entry, civil-day links, Daily defaults and a Calendar projection over saved and live task owners. TK-21, TK-22, WD-12, WD-13 and DI-13 cover these routes.
 
 [Q4 Quick Open and inline tags](docs-q4.md) adds Docs destination search, local tag badges and checked occurrence navigation. IX-20 through IX-23 cover gestures, keyboard, tag swaps and rebuilds.

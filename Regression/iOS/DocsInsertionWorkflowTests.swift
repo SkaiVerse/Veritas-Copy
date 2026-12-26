@@ -613,6 +613,36 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testQ6BracketWrapAcrossParagraphsPreservesLinkIdentityAndSingleUndo() async throws {
+        let text = "First\nMiddle\nThird"
+        let rich = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 16)])
+        let index = TextBlockIndex(text)
+        rich.addAttribute(.link, value: try XCTUnwrap(URL(string: "https://example.org")),
+                          range: NSRange(location: index.starts[1], length: 6))
+        var initial = VeritasDocument(layoutMode: .textDocument)
+        initial.textBlocks = index.blocks
+        initial = try TextBlockRTF.saving(rich, into: initial)
+        for secondary in [false, true] {
+            try await mounted(initial, secondary: secondary) { run, body in
+                let range = NSRange(location: 2, length: index.starts[2])
+                body.selectedRange = range
+                let start = run.events.count
+                XCTAssertEqual(body.delegate?.textView?(body, shouldChangeTextIn: range, replacementText: "["), false)
+                XCTAssertEqual(body.selectedRange, NSRange(location: 3, length: range.length))
+                XCTAssertNotNil(body.textStorage.attribute(.link, at: index.starts[1] + 1, effectiveRange: nil))
+                try await run.waitFor(["saved"], since: start)
+                let wrapped = try run.reopen()
+                XCTAssertEqual(try decoded(wrapped), "Fi[rst\nMiddle\nTh]ird")
+                XCTAssertEqual(wrapped.textBlocks, initial.textBlocks)
+                let undo = run.events.count
+                try key("z", in: body, modifiers: .command)
+                try await run.waitFor(["saved"], since: undo)
+                XCTAssertEqual(try decoded(run.reopen()), text)
+                XCTAssertEqual(body.selectedRange, range)
+            }
+        }
+    }
+
     func testThreeParagraphRangeMenuDeleteUndoAndReopen() async throws {
         let text = "First\nשלום e\u{301} \u{1F30A}\nThird"
         let rich = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 16)])

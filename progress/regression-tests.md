@@ -482,6 +482,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | AC-11 | Export multiple breaks, formatted code, equations and anchored tables to PDF, Markdown and RTF. | PDF starts a new sheet at each boundary. Text formats preserve explicit break markers and source. |
 | AC-12 | Mix block insertions with typing and history, save and restore, compare prior notes. | No new break for plain marker-like text. IDs, undo order and relative anchor positions survive. |
 | AC-13 | In modern Docs create, edit, erase, undo, save, reopen and remove a bounded single-page Sketch (`Blank`/`Grid`/`Lined`/`Dark`), and verify native Whiteboard stays separate and unchanged (V40, V41). | Drawing saves deduplicated `.pkdrawing` data via `importDeduplicatedAssetDataOrThrow`, stays strictly one page with clamped dimensions, and preserves backup/restore compatibility. |
+| AC-14 | Q6-04. Save and reopen disposable code and equation samples with unsupported syntax. | Keep editable source and document exact renderer and export limitations. |
 
 ## WD Writing and Daily Notes
 
@@ -528,6 +529,8 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | IX-21 | Q4-02. Use Cmd+O and menu. Search duplicate names, nested paths, dates, folders and views. Use arrows, Return, Escape and a stale target. | Open in initiating pane or focus live owner. Cancel restores focus and selection. No file creation or stale result opening. |
 | IX-22 | Q4-03. Type a shared tag in two Docs, Pages and Whiteboard. Pin, open, swap one of two occurrences and undo and redo. | Only that occurrence changes. Preserve rich formatting, saved anchors, tag counts and global search. Reading never mutates. |
 | IX-23 | Q4-04. Use Unicode, headings, punctuation, links, fenced and inline code, equations and paste. Move tagged blocks, select through badges, export, back up and reopen. | Rebuild exact Doc and block hits from readable text. No false tags in excluded content, orphan badges, global tag edits or custom RTF dependencies. |
+| IX-24 | Q6-02. Search page and whole Doc for literal punctuation, case, accents and word boundaries in paragraphs and tables. Replace, undo and switch pages. | Highlights and edits agree. Exclude siblings in page scope, protected cells and stale matches. |
+| IX-25 | Q6-02. Find identical child names, moved and folded hits, attachments, record titles and backlinks. Try missing targets and Back. | Resolve owners by identity, show paths and failure, keep Library search separate and read-only. |
 
 ## IT Task and storage integration
 
@@ -585,6 +588,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | DS-14 | From modern Docs Outline context menu or View menu enable Focus Mode (V35). Verify transient `Focus Mode On` banner, minimal top-left Exit Focus chevron, compact Undo/Redo capsule, Escape exit, audio control visibility while recording/playing, and craft `...` overflow menu (`Page Style`, `Text Size`, `Wide Page`, `Find in Page`, `Table of Contents`, `View >`). Repeat in Reading mode. | Focus hides top chrome and sidebar without losing selection or creating undo steps. Exit restores controls cleanly. Reduce Motion suppresses banner slide/dock scale. Reading disallows Focus and mutations while keeping selection. |
 | DS-15 | In modern Docs toggle image `Fit`/`Fill` and `Auto`/`Large`, add a caption, and draw/save/clear PencilKit photo markup (V37, V38). | Original `assetFilename` remains immutable while markup saves separately as deduplicated `markupFilename`. Classic `photoActions` and canvas images stay unchanged. |
 | DS-16 | In modern Docs enter titles under 50, 50–100 and over 100 characters, and horizontally scroll a wide inline Collection table (Craft 3.7.3 `default.css`, V21, V23, V27). | Title steps down across Craft's three tiers without affecting Classic. `#`/`1..N`/`+` left gutter stays pinned with zero vertical or horizontal drift against data columns and summary footer. |
+| DS-17 | Q6-03. Name, reuse, rename, default, reset and delete a style. Inspect a child and template, photo crop, dark and large type at 49/50/51/99/100/101. | Opt-in defaults only on new blank Docs. Preserve existing notes and photos. Title thresholds stay inclusive at 50 and 100. |
 
 ## Incident history
 
@@ -671,6 +675,7 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | BM-12 | In Docs swipe a paragraph, tap separated rows and sweep the circles in both directions. Include parent and child. Lift and cancel. | Cyan selection stays in the document. Count each selected root once. Restore the original selection on cancellation. Keep keyboard and accessible organizer paths. |
 | BM-13 | Lift a mixed selection near both edges, across page breaks and onto Page, Section, self, locked and outside targets. Try both panes, zoom, rotation and interruption. | One local preview and count. Show a rule or container highlight only at legal targets. Edge scroll tracks the finger. No stale writes or stuck gesture lock. |
 | BM-14 | Move independent anchored media, a table and a Collection from populated text, and move five mixed blocks inside a page. Group, duplicate, cancel then confirm deletion, undo and reopen. | Preserve unselected text, order, rich attributes, IDs and assets. Copies get new identities. Each successful command uses one history step. Check native PDF cards when M4 provides them. |
+| BM-15 | Q6-01. Wrap styled text across ordinary paragraphs using paired brackets in each pane. Try composing IME, empty selection and structural markers. | Keep text selected, formatting and IDs intact, undo once. Preserve gap insertion, list depth and chooser dismissal. |
 
 Build 278 reopened BM-09 and BM-10. The Debug hosted run selected one extra UTF-16 unit after RTF installation and found no eligible Pageless gap. Keep exact selection and deletion assertions using live offsets. Verify real fragment spacing and both line centers before gap insertion. The [8J.2 evidence and retest steps](docs-8j2.md) describe the failed approaches, changes and pending Apple rerun.
 

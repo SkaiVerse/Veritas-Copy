@@ -8,6 +8,7 @@ struct DocsQuickOpen: View {
     let secondary: UUID?
     let recent: [DocsQuickTarget]
     let tag: String?
+    let seed: String
     let live: () -> [UUID: DocsQuickIndex]
     let choose: (DocsQuickTarget) throws -> Void
     @Environment(\.dismiss) private var dismiss
@@ -62,7 +63,7 @@ struct DocsQuickOpen: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .onAppear { focused = true }
+        .onAppear { if !seed.isEmpty && query.isEmpty { query = seed }; focused = true }
         .task(id: attempt) { await rebuild() }
     }
 

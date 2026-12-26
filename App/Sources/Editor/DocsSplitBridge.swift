@@ -77,9 +77,12 @@ struct DocsNewDocument: Equatable {
         guard let folder = DocsFolders(source, notes: []).row(key), folder.canCreate,
               folder.path == path else { throw DocsNavigationError.changed }
         let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return VeritasDocument(title: clean.isEmpty ? "Untitled Note" : clean, subjectId: subject,
+        var doc = VeritasDocument(title: clean.isEmpty ? "Untitled Note" : clean, subjectId: subject,
                                layoutMode: .textDocument, paperSize: .letter, paperPattern: .blank,
                                paperColor: paper, narrowMargins: narrow)
+        if let data = UserDefaults.standard.data(forKey: DocsSavedStyles.key),
+           let styles = DocsSavedStyles.read(data) { styles.applyDefault(to: &doc) }
+        return doc
     }
 }
 

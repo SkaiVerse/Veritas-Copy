@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables Q6 | BM-15, IX-24, IX-25, DS-17, AC-14, BM-10, IX-08, DS-15, DS-16, DI-13, ST-06, BK-01, PF-30
+
+Local work above 67d82e3dbf98e85b68b85fd87b6155d27cff2a43. [Q6 implementation and acceptance](docs-q6.md) and [permanent cases](regression-tests.md) cover bracket wrapping, scoped literal Find and Replace, recovery by block identity, records, backlinks, named designs, child layout preferences, title tiers and optional technical writing proposals. Library, handwriting and shared schemas untouched. No push.
+
+| Environment | IDs | Command or procedure | Result | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | BM-15, IX-24, IX-25, DS-17, AC-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check HEAD | Portable checks passed | 10 tests, 512 inventoried cases. First run flagged missing handover. Passed after this entry and again staged. Reviewed 24 paths, delimiter deltas and protected boundaries in 14 Swift files, and 28 new links. |
+| Apple | BM-15, IX-24, IX-25, DS-17, AC-14 | python3 Regression/check.py --full | Deferred | Eight DocsWritingRetrievalTests and one mounted workflow added. Swift, XcodeGen, Xcode and simulator unavailable here. |
+| iPad | BM-10, BM-15, IX-08, IX-24, IX-25, DS-15, DS-16, DS-17, AC-14, DI-13, ST-06, BK-01, PF-30 | Q6 walkthrough and protected matrix | Deferred by owner | Confirm real gestures, composition, both panes, undo, record refresh, title rendering, photos and accessibility after all phases. |
+
+Rollback only Q6 and ignore docs.savedStyles.v1. Applied styles remain standard document data. Q7 requires a new request. Keep Q5 Home and OQ-05 gaps open. Shared record changes require explicit approval.
+
 ### codex/craft-tables Q5 | TK-21, TK-22, WD-12, WD-13, DI-13, TK-07, TK-10, TK-19, WD-06, WD-11, IX-18, DS-15, ST-06, BK-01, PF-30
 
 Local work over b48992d8fe59909911ddabf09a052eb17d7f403b. [Q5 handoff](docs-q5.md) and [permanent cases](regression-tests.md) cover Quick Entry, Daily Note disambiguation and defaults, Calendar reads and event badges, civil links, safe paragraph moves and pending calculator queries. Library Home routing, handwriting, shared models and global filters unchanged. Q5-01 and Q5-02 stay partial due to protected Home actions. Q5-06 is design only.

@@ -60,7 +60,7 @@ enum DocsPageLayout {
     }
 
     /// Craft 3.7.3 `PageStyles/default.css` iOS dynamic page-title tiers:
-    /// `< 50` chars = full title, `50...100` = medium, `> 100` = small.
+    /// `<= 50` chars = full title, `51...100` = medium, `> 100` = small.
     static func dynamicTitleFontSize(for title: String, compact: Bool) -> CGFloat {
         let count = title.count
         if compact {

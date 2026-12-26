@@ -36,7 +36,7 @@ struct TextBlockBacklink: Identifiable, Sendable {
                     guard saved[row].kind == .page else { return nil }
                     return text.substring(with: index.range(row)).trimmingCharacters(in: .newlines)
                 }
-                let title = page == nil ? note.title : ([note.title] + ancestors).joined(separator: " › ")
+                let title = ([note.title] + ancestors).joined(separator: " › ")
                 result.append(Self(id: id, title: title, excerpt: String(line.prefix(160))))
             }
         }
@@ -50,6 +50,7 @@ struct TextBlockBacklinks: View {
     let destination: UUID
     let targets: Set<UUID>
     var page: UUID? = nil
+    var seed: DocsFindState? = nil
     let open: (TextBlockAddress) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var results: [TextBlockBacklink]?
@@ -62,9 +63,9 @@ struct TextBlockBacklinks: View {
         NavigationStack {
             List {
                 if let results {
+                    let options = seed?.options ?? DocsFindOptions()
                     let filtered = results.filter {
-                        query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
-                            || $0.excerpt.localizedCaseInsensitiveContains(query)
+                        query.isEmpty || options.contains(query, in: $0.title) || options.contains(query, in: $0.excerpt)
                     }
                     if filtered.isEmpty {
                         Text(query.isEmpty ? "No links from other Text Notes." : "No matching links.")
@@ -90,6 +91,7 @@ struct TextBlockBacklinks: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .alert("This link is no longer available.", isPresented: $stale) { Button("OK") {} }
             .task(id: destination) {
+                query = seed?.query ?? ""
                 let target = destination, pageID = page
                 let (found, skipped) = await TextNoteLibrary.scan(store, summaries: summaries) { note in
                     try TextBlockBacklink.rows(in: note, to: target, page: pageID)

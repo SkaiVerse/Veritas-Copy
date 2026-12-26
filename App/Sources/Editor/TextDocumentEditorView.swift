@@ -9,7 +9,7 @@ import DocumentModel
 /// crisp cursor placement on empty/existing lines, `/` Slash Command menu, Heading 1-4 right-edge tick minimap & outline,
 /// clickable Links, Word/Notion-style movable & text-wrapping Photos and Tables, Document (.rtf / .md / .pdf) export, and Calculator.
 private enum TextDocSearchCommand: Equatable {
-    case replaceBody(Int, String)
+    case replaceBody(Int, NSRange?, String)
     case replaceAllBody(String)
 }
 
@@ -205,12 +205,48 @@ public struct TextDocumentEditorView: View {
     @State private var showQuickTaskComposer = false
     @State private var moveToDailyTarget: TextBlockSnapshot?
     @State private var showBlockBacklinks = false
+    @State private var findLinks: DocsFindState?
+    @State private var quickSeed = ""
     @State private var focusRequested = false
     @State private var showFocusBanner = false
     private var writingFocus: Bool { docViewMode.showsFocus(focusRequested) }
+    @AppStorage(DocsSavedStyles.key) private var localStyles = Data()
+
+    private func setPageLayout(_ id: UUID?, page: UUID) {
+        guard page == openedPage, !docViewMode.isReadOnly, document.id == textDocSessionID,
+              var styles = DocsSavedStyles.read(localStyles) else { return }
+        styles.set(id, document: document.id, page: page)
+        do { localStyles = try JSONEncoder().encode(styles) }
+        catch { showToast("Could not save this page layout.") }
+    }
+
+    @ViewBuilder private var childLayoutMenu: some View {
+        if let page = openedPage, !docViewMode.isReadOnly,
+           let styles = DocsSavedStyles.read(localStyles), !styles.items.isEmpty {
+            Menu("Page Width & Backdrop") {
+                let current = styles.selected(document: document.id, path: [page])
+                Button("Inherit Parent", systemImage: current == nil ? "checkmark" : "arrow.turn.up.left") {
+                    setPageLayout(nil, page: page)
+                }
+                ForEach(styles.items) { item in
+                    Button(item.name, systemImage: item.id == current?.id ? "checkmark" : "paintpalette") {
+                        setPageLayout(item.id, page: page)
+                    }
+                }
+            }
+        }
+    }
+
     /// Live visual preview style when the modern Docs Bento Dock is open; never mutates document until Apply.
     private var activePageStyle: TextPageStyle? {
-        (!classicToolbars ? pageDraft?.style : nil) ?? document.textPageStyle
+        guard !classicToolbars else { return document.textPageStyle }
+        if let draft = pageDraft { return draft.style }
+        guard openedPage != nil, !localStyles.isEmpty,
+              let item = DocsSavedStyles.read(localStyles)?.selected(document: document.id, path: route.path)
+        else { return document.textPageStyle }
+        // The same TextKit store backs every page. Never recolor or restyle
+        // hidden siblings when navigating through a local layout preference.
+        return item.layout(over: document.textPageStyle)
     }
     private var activePaperColor: PaperThemeColor {
         (!classicToolbars ? pageDraft?.paper : nil) ?? document.paperColor
@@ -260,6 +296,7 @@ public struct TextDocumentEditorView: View {
 
     @State private var showCalculator = false
     @State private var showSearchBar = false
+    @State private var findOptions = DocsFindOptions()
     @State private var searchQuery = ""
     @State private var replaceQuery = ""
     @State private var searchMatchCount = 0
@@ -1270,9 +1307,9 @@ public struct TextDocumentEditorView: View {
                     try applyCard(request, style, photo: photo)
                 }
             }
-            .sheet(isPresented: $showBlockBacklinks) {
+            .sheet(isPresented: $showBlockBacklinks, onDismiss: { findLinks = nil }) {
                 TextBlockBacklinks(store: store, summaries: textSummaries, destination: document.id,
-                                   targets: Set((document.textBlocks ?? []).map(\.id)), page: openedPage) { address in
+                                   targets: Set((document.textBlocks ?? []).map(\.id)), page: findLinks?.options.pageOnly == false ? nil : openedPage, seed: findLinks) { address in
                     guard textDocSessionID == document.id else { return }
                     textFlushBox.flush?()
                     textFlushBox.endEditGroup?()
@@ -1804,11 +1841,12 @@ public struct TextDocumentEditorView: View {
     }
 
     private var currentFind: DocsFindState {
-        DocsFindState(query: searchQuery, replacement: replaceQuery, match: activeSearchMatch)
+        DocsFindState(query: searchQuery, replacement: replaceQuery, match: activeSearchMatch, options: findOptions)
     }
 
     private func reinstateFind(_ state: DocsFindState) {
         restoredFind = state.query.isEmpty ? nil : state
+        findOptions = state.options
         searchQuery = state.query
         replaceQuery = state.replacement
         activeSearchMatch = state.match
@@ -1969,7 +2007,7 @@ public struct TextDocumentEditorView: View {
     private func quickPalette(tag: String?, operation: UUID) -> some View {
         let session = railBridge?.session
         return DocsQuickOpen(folders: railFolders, store: store, primary: railBridge?.primary,
-                             secondary: railBridge?.secondary, recent: session?.recentTargets ?? [], tag: tag,
+                             secondary: railBridge?.secondary, recent: session?.recentTargets ?? [], tag: tag, seed: quickSeed,
                              live: {
             var result = [UUID: DocsQuickIndex]()
             guard let session else { return result }
@@ -2030,6 +2068,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func finishFolder() {
+        quickSeed = ""
         let origin = folderOrigin
         folderOrigin = nil
         let pending = quickView
@@ -2299,6 +2338,56 @@ public struct TextDocumentEditorView: View {
             readOnly: docViewMode.isReadOnly,
             activeTab: $inspectorTab,
             searchQuery: $searchQuery,
+            options: $findOptions, page: openedPage, store: store,
+            libraryAvailable: quickEligible,
+            librarySearch: {
+                guard quickEligible else { return }
+                quickSeed = searchQuery
+                presentFolder(.quick)
+            },
+            backlinkSearch: {
+                findLinks = currentFind
+                showBlockBacklinks = true
+            },
+            activateMatch: { id, range in
+                guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
+                      snapshot.index.location(of: id) != nil else {
+                    showToast("This block is no longer available.")
+                    return
+                }
+                if !docked { showOutlinePanel = false }
+                let matches = combinedSearchMatches
+                if range.length > 0, NSMaxRange(range) <= snapshot.rich.length,
+                   snapshot.index.blocks[snapshot.index.index(at: range.location)].id == id,
+                   let index = matches.firstIndex(where: { $0.bodyRange == range }) {
+                    restoredFind = nil
+                    activeSearchMatch = index
+                    applyActiveSearchMatch(matches, navigate: false)
+                }
+                revealBlock(id, fromInspector: true)
+            },
+            showTitle: {
+                if !docked { showOutlinePanel = false }
+                if let snapshot = textFlushBox.snapshot?(), let body = textFlushBox.activeView,
+                   snapshot.noteID == document.id, route.current != nil {
+                    let point = DocsPagePosition(note: document.id, block: snapshot.index.blocks[snapshot.caret].id,
+                                                 body: body, index: snapshot.index)
+                    inspectorHistory.append(.init(destination: [], route: route, position: point, find: currentFind))
+                    if inspectorHistory.count > 32 { inspectorHistory.removeFirst() }
+                    route.path = []
+                }
+                dispatchCommand(.scrollToCharLocation(0))
+            },
+            openRecord: { block, destination in
+                guard document.collectionReferences.contains(destination.link),
+                      textFlushBox.snapshot?()?.index.location(of: block) != nil else {
+                    showToast("Collection moved. Refresh Find.")
+                    return
+                }
+                if !docked { showOutlinePanel = false }
+                revealBlock(block, fromInspector: true)
+                if !docViewMode.isReadOnly { presentRecord(destination) }
+            },
             replaceQuery: $replaceQuery,
             activeSearchMatch: $activeSearchMatch,
             searchMatchCount: searchMatchCount,
@@ -2318,6 +2407,10 @@ public struct TextDocumentEditorView: View {
                 }
             },
             jumpToBlock: { id, editTask in
+                guard textFlushBox.snapshot?()?.index.location(of: id) != nil else {
+                    showToast("This block is no longer available.")
+                    return
+                }
                 if !docked {
                     withAnimation(selectionMotion) { showOutlinePanel = false }
                 }
@@ -2557,6 +2650,7 @@ public struct TextDocumentEditorView: View {
                 isPaperDark: isPaperDark,
                 pageStyle: activePageStyle,
                 searchQuery: searchQuery,
+                findOptions: findOptions,
                 columnWidth: effectiveColumnWidth,
                 isReadOnly: docViewMode.isReadOnly,
                 spaceParagraphs: docViewMode == .pageless && !classicToolbars,
@@ -2807,6 +2901,16 @@ public struct TextDocumentEditorView: View {
             withAnimation(.easeInOut(duration: 0.16)) {
                 scrollProxy.scrollTo("TextDocSearchMatchAnchor", anchor: .center)
             }
+        }
+        .onChange(of: findOptions) { _, options in
+            if restoredFind?.options != options {
+                restoredFind = nil
+                activeSearchMatch = 0
+            }
+            refreshSearchMatches()
+        }
+        .onChange(of: openedPage) { _, _ in
+            if findOptions.pageOnly { refreshSearchMatches() }
         }
         .onChange(of: searchQuery) { _, _ in
             if restoredFind?.query != searchQuery {
@@ -3245,6 +3349,7 @@ public struct TextDocumentEditorView: View {
                 }
                 Button("Pages & Blocks") { presentBlocks() }
                 Button("Links to This Page") { showBlockBacklinks = true }
+                childLayoutMenu
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(route.current.map(pageName) ?? "Page").font(.subheadline.weight(.medium))
@@ -4961,12 +5066,25 @@ public struct TextDocumentEditorView: View {
 
     // MARK: - Unified Find & Replace (rich-text body + table cells)
 
+    private func searchableTables() -> Set<UUID>? {
+        guard !classicToolbars, findOptions.pageOnly else { return nil }
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
+              let rows = findOptions.rows(in: snapshot.index, page: openedPage) else { return [] }
+        return Set(document.tables.compactMap { table -> UUID? in
+            guard let offset = table.anchorCharIndex else {
+                return openedPage == nil ? table.id : nil
+            }
+            return rows.contains(snapshot.index.index(at: offset)) ? table.id : nil
+        })
+    }
+
     /// Every table-cell match for the current query, with a flowing Y for document-order sorting.
     private var tableSearchMatches: [TextDocSearchMatch] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return [] }
         var matches: [TextDocSearchMatch] = []
-        for table in document.tables {
+        let allowed = searchableTables()
+        for table in document.tables where allowed?.contains(table.id) != false {
             let layout = classicToolbars ? nil : gridLayout(table)
             let headerHeight: CGFloat = 22
             let gridHeight = max(50, CGFloat(table.rect.height) - headerHeight)
@@ -5018,6 +5136,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func searchRanges(in text: String, query: String) -> [NSRange] {
+        if !classicToolbars { return findOptions.ranges(in: text, query: query) }
         guard !text.isEmpty,
               let regex = try? NSRegularExpression(pattern: NSRegularExpression.escapedPattern(for: query), options: .caseInsensitive) else { return [] }
         let ns = text as NSString
@@ -5043,16 +5162,16 @@ public struct TextDocumentEditorView: View {
             return
         }
         activeSearchMatch = max(0, min(restoredFind?.match ?? activeSearchMatch, matches.count - 1))
-        applyActiveSearchMatch(matches)
+        applyActiveSearchMatch(matches, navigate: classicToolbars)
     }
 
-    private func applyActiveSearchMatch(_ matches: [TextDocSearchMatch]) {
+    private func applyActiveSearchMatch(_ matches: [TextDocSearchMatch], navigate: Bool = true) {
         guard !matches.isEmpty else { return }
         let match = matches[max(0, min(activeSearchMatch, matches.count - 1))]
         if match.kind == .body {
             activeBodyMatchIndex = match.bodyIndex
             activeSearchCell = nil
-            guard restoredFind == nil else { return }
+            guard navigate, restoredFind == nil else { return }
             if bodySearchMatches.indices.contains(match.bodyIndex) {
                 let hit = bodySearchMatches[match.bodyIndex]
                 revealSearchLocation(hit.range.location)
@@ -5063,10 +5182,10 @@ public struct TextDocumentEditorView: View {
         } else {
             activeBodyMatchIndex = -1
             if let tableID = match.tableID {
-                if restoredFind == nil, let offset = collectionOffsets[tableID] { revealSearchLocation(offset) }
+                if navigate, restoredFind == nil, let offset = collectionOffsets[tableID] { revealSearchLocation(offset) }
                 activeSearchCell = TextDocSearchCellHighlight(tableID: tableID, row: match.row, col: match.col)
             }
-            if restoredFind == nil { searchActiveY = match.y }
+            if navigate, restoredFind == nil { searchActiveY = match.y }
         }
     }
 
@@ -5079,21 +5198,23 @@ public struct TextDocumentEditorView: View {
 
     private func searchStep(_ delta: Int) {
         restoredFind = nil
-        let count = combinedSearchMatches.count
+        let matches = combinedSearchMatches
+        let count = matches.count
         guard count > 0 else {
             refreshSearchMatches()
             return
         }
         activeSearchMatch = ((activeSearchMatch + delta) % count + count) % count
-        applyActiveSearchMatch(combinedSearchMatches)
+        applyActiveSearchMatch(matches)
     }
 
     private func searchReplaceCurrent() {
+        guard !docViewMode.isReadOnly, textFlushBox.activeView?.markedTextRange == nil else { return }
         let matches = combinedSearchMatches
         guard !matches.isEmpty else { return }
         let match = matches[max(0, min(activeSearchMatch, matches.count - 1))]
         if match.kind == .body {
-            dispatchSearch(.replaceBody(match.bodyIndex, replaceQuery))
+            dispatchSearch(.replaceBody(match.bodyIndex, match.bodyRange, replaceQuery))
         } else if let tableID = match.tableID, let cellRange = match.cellRange {
             replaceTableOccurrence(tableID: tableID, row: match.row, col: match.col, range: cellRange, replacement: replaceQuery)
         } else {
@@ -5102,6 +5223,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func searchReplaceAll() {
+        guard !docViewMode.isReadOnly, textFlushBox.activeView?.markedTextRange == nil else { return }
         guard !combinedSearchMatches.isEmpty else { return }
         // Body replacement runs through the rich-text coordinator (single text-undo step).
         dispatchSearch(.replaceAllBody(replaceQuery))
@@ -5133,22 +5255,21 @@ public struct TextDocumentEditorView: View {
 
     private func replaceAllInTables() {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty,
-              let regex = try? NSRegularExpression(pattern: NSRegularExpression.escapedPattern(for: q), options: .caseInsensitive) else { return }
+        guard !q.isEmpty else { return }
+        let allowed = searchableTables()
         var updates: [(table: Int, cell: Int, text: String)] = []
         for tableIndex in document.tables.indices where !document.tables[tableIndex].isLocked {
+            guard allowed?.contains(document.tables[tableIndex].id) != false else { continue }
             for cellIndex in document.tables[tableIndex].cells.indices {
                 guard document.tables[tableIndex].cells[cellIndex].docsPageID == nil,
                       document.tables[tableIndex].cells[cellIndex].isFormula != true else { continue }
                 let text = document.tables[tableIndex].cells[cellIndex].text
                 guard !text.isEmpty else { continue }
-                let ns = text as NSString
-                let replaced = regex.stringByReplacingMatches(
-                    in: text,
-                    options: [],
-                    range: NSRange(location: 0, length: ns.length),
-                    withTemplate: NSRegularExpression.escapedTemplate(for: replaceQuery)
-                )
+                let output = NSMutableString(string: text)
+                for range in searchRanges(in: text, query: q).reversed() {
+                    output.replaceCharacters(in: range, with: replaceQuery)
+                }
+                let replaced = output as String
                 if replaced != text {
                     updates.append((tableIndex, cellIndex, replaced))
                 }
@@ -5593,8 +5714,9 @@ public struct TextDocumentEditorView: View {
             size: classicToolbars
                 ? (documentAreaWidth < 560 ? 32 : 40)
                 : DocsPageLayout.dynamicTitleFontSize(for: document.title, compact: documentAreaWidth < 560),
-            bold: classicToolbars ? true : (document.title.count <= 100)
+            bold: classicToolbars
         )))
+        .fontWeight(classicToolbars ? .bold : DocsPageLayout.dynamicTitleWeight(for: document.title))
         .foregroundStyle(paperForegroundColor)
         .lineLimit(1...4)
         .submitLabel(.next)
@@ -9447,6 +9569,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let isPaperDark: Bool
     let pageStyle: TextPageStyle?
     let searchQuery: String
+    let findOptions: DocsFindOptions
     let columnWidth: CGFloat
     /// Reading view mode: read-only, but selection/copy stay enabled.
     let isReadOnly: Bool
@@ -9831,7 +9954,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
         }
 
-        if context.coordinator.lastSearchQuery != searchQuery {
+        if context.coordinator.lastSearchQuery != searchQuery || context.coordinator.lastFindOptions != findOptions ||
+            (projectionChanged && projectsPages && !searchQuery.isEmpty) {
+            context.coordinator.lastFindOptions = findOptions
             context.coordinator.lastSearchQuery = searchQuery
             context.coordinator.refreshSearch(in: tv)
         }
@@ -9925,6 +10050,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         var lastPaperDark: Bool?
         var lastSavedRTFData: Data?
         var lastSearchQuery: String = ""
+        var lastFindOptions = DocsFindOptions()
         var lastExclusionRects: [CGRect] = []
         var lastAnchoredObjects: [TextDocAnchoredObject] = []
         var loadingText = false
@@ -10516,6 +10642,26 @@ private struct TextDocRichTextView: UIViewRepresentable {
             if parent.projectsPages && blockIndex.length == ns.length && textView.markedTextRange == nil {
                 let row = blockIndex.index(at: range.location)
                 guard flow.allows(range, in: blockIndex) else { return false }
+                if range.length > 0, !parent.isReadOnly, range == textView.selectedRange,
+                   let close = ["(": ")", "[": "]", "{": "}"][text],
+                   DocsTextBoundaries.complete(range, in: ns) {
+                    let last = blockIndex.index(at: NSMaxRange(range))
+                    let marker = DocsMarker(ns.substring(with: blockIndex.range(row)))
+                    let endMarker = DocsMarker(ns.substring(with: blockIndex.range(last)))
+                    guard range.location >= blockIndex.starts[row] + marker.text.utf16.count,
+                          NSMaxRange(range) >= blockIndex.starts[last] + endMarker.text.utf16.count,
+                          (row...last).allSatisfy({ blockIndex.blocks[$0].kind == .paragraph &&
+                              blockIndex.blocks[$0].content == nil }),
+                          !ns.substring(with: range).contains("\u{FFFC}") else { return false }
+                    var attrs = textView.typingAttributes
+                    attrs.removeValue(forKey: .attachment)
+                    stripLinkFormatting(from: &attrs)
+                    editOccurrences(in: textView, edits: [
+                        (NSRange(location: NSMaxRange(range), length: 0), NSAttributedString(string: close, attributes: attrs)),
+                        (NSRange(location: range.location, length: 0), NSAttributedString(string: text, attributes: attrs))
+                    ], selection: NSRange(location: range.location + 1, length: range.length))
+                    return false
+                }
                 if (text == "\n" || text == "\r"), range.length == 0,
                    blockIndex.blocks[row].kind != .paragraph, row + 1 < blockIndex.end(of: row) {
                     if flow.hidden.contains(row + 1) || flow.previews.contains(row + 1) {
@@ -11790,6 +11936,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         private func matchRanges(in tv: UITextView) -> [NSRange] {
+            if parent.projectsPages {
+                return parent.findOptions.ranges(in: tv.textStorage.string, query: parent.searchQuery,
+                                                 index: blockIndex, page: parent.route.current)
+            }
             guard let regex = searchRegex() else { return [] }
             let ns = (tv.text ?? "") as NSString
             return regex.matches(in: tv.text ?? "", range: NSRange(location: 0, length: ns.length)).map(\.range)
@@ -11840,18 +11990,43 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let matches = searchMatchRanges.map { range in
                 TextDocBodyMatch(range: range, y: anchorTopOffset(charIndex: range.location, in: tv))
             }
-            DispatchQueue.main.async {
+            let owner = parent.noteID, revision = parent.externalDocumentUndoNonce, edit = bodyEdit
+            let options = parent.findOptions, query = parent.searchQuery, page = parent.route.current
+            DispatchQueue.main.async { [weak self, weak tv] in
+                guard let self, let tv, self.owns(tv, owner, revision), self.bodyEdit == edit,
+                      self.parent.findOptions == options, self.parent.searchQuery == query,
+                      self.parent.route.current == page else { return }
                 if self.parent.bodySearchMatches != matches {
                     self.parent.bodySearchMatches = matches
                 }
             }
         }
 
+        // Descending, disjoint edits. Let TextKit report each delta to block and anchor tracking.
+        private func editOccurrences(in tv: UITextView, edits: [(NSRange, NSAttributedString)], selection: NSRange) {
+            guard !edits.isEmpty, tv.markedTextRange == nil, !parent.isReadOnly,
+                  owns(tv, parent.noteID, parent.externalDocumentUndoNonce) else { return }
+            activeEditGroup = .none
+            lastEditEndLocation = nil
+            pushUndoSnapshot(for: tv)
+            isApplyingUndoRedo = true
+            for (range, value) in edits { tv.textStorage.replaceCharacters(in: range, with: value) }
+            tv.selectedRange = selection
+            isApplyingUndoRedo = false
+            captureSelection(from: tv)
+            saveAttributedText(from: tv)
+            recomputeHeightAndHeadings(for: tv)
+            syncUndoRedoState(from: tv)
+            refreshSearch(in: tv)
+        }
+
         func performSearchCommand(_ cmd: TextDocSearchCommand, on tv: UITextView) {
+            guard tv.markedTextRange == nil, !parent.isReadOnly,
+                  owns(tv, parent.noteID, parent.externalDocumentUndoNonce) else { return }
             switch cmd {
-            case .replaceBody(let index, let replacement):
+            case .replaceBody(let index, let expected, let replacement):
                 let ranges = matchRanges(in: tv)
-                guard ranges.indices.contains(index) else { refreshSearch(in: tv); return }
+                guard ranges.indices.contains(index), ranges[index] == expected else { refreshSearch(in: tv); return }
                 let range = ranges[index]
                 let attrs: [NSAttributedString.Key: Any]
                 if range.length > 0, range.location < tv.textStorage.length {
@@ -11865,6 +12040,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
             case .replaceAllBody(let replacement):
                 let ranges = matchRanges(in: tv)
                 guard !ranges.isEmpty else { refreshSearch(in: tv); return }
+                if parent.projectsPages {
+                    let edits = ranges.reversed().map { range in
+                        (range, NSAttributedString(string: replacement, attributes:
+                            tv.textStorage.attributes(at: range.location, effectiveRange: nil)))
+                    }
+                    editOccurrences(in: tv, edits: edits, selection: NSRange(location: ranges[0].location, length: 0))
+                    return
+                }
                 let base = NSAttributedString(attributedString: tv.attributedText ?? NSAttributedString(string: ""))
                 let updated = replacingMatches(in: base, ranges: ranges, with: replacement)
                 // TextKit sees one full-document replacement. Apply the real

@@ -235,11 +235,12 @@ struct DocsStyleGallerySheet: View {
     @State private var query = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
+    private let columns = [GridItem(.adaptive(minimum: 112), spacing: 12)]
 
     var body: some View {
         NavigationStack {
             ScrollView {
+                DocsSavedStylesPanel(draft: $draft, query: query, close: onDismiss)
                 LazyVGrid(columns: columns, spacing: 16) {
                     ForEach(DocsPagePreset.matching(query)) { preset in
                         presetTile(preset)

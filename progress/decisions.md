@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[Q6](docs-q6.md) retains inclusive 50 and 100 title tiers and literal search. Child overrides affect width and backdrop only to protect shared rich text. Keep media document-owned and technical renderer proposals separate.
+
 [Q5](docs-q5.md) uses explicit capture destinations, combined Calendar event labels and separate strict task filters. Keep unused calculator queries, local default templates and duplicate-day choice. OQ-05 remains design only. Library Home Quick Actions stay protected.
 
 [Q4](docs-q4.md) confines four-finger Quick Open to the active modern Docs body. Keep two and three fingers for history. Tags remain ordinary text. Derive occurrences from Docs only and never rename shared Library tags.

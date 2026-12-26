@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For BM-15, IX-24, IX-25, DS-17 and AC-14 see the [Q6 walkthrough](../progress/docs-q6.md). Include DocsWritingRetrievalTests, DocsInsertionWorkflowTests, DocsInspectorTests, DocsParityTests and the full existing Apple suite. Recheck both panes and protected surfaces.
+
 For TK-21, TK-22, WD-12, WD-13 and DI-13 use the [Q5 walkthrough](../progress/docs-q5.md). Include DocsPlanningTests, DocsInsertionWorkflowTests, DocsTasksAndDailyTests, TextBlockTaskTests and all earlier controls. Record Calendar cold and incremental reads, partial failures and device timings. Keep Home Quick Actions and OQ-05 separate.
 
 For IX-20 through IX-23 follow the [Q4 walkthrough](../progress/docs-q4.md), DocsQuickOpenTests and DocsInsertionWorkflowTests with DocsFoldersTests and the Q1 through Q3 matrix. Verify system gestures, native selection, mixed Split, shared spellings, backup and export on the integrated iPad build.

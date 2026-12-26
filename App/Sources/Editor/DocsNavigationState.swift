@@ -35,6 +35,7 @@ struct DocsFindState: Equatable {
     var query = ""
     var replacement = ""
     var match = 0
+    var options = DocsFindOptions()
 }
 
 struct DocsInspectorReturn {
