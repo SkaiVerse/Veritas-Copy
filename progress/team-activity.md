@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Local [Q7](docs-q7.md) follows 0ec12b6 on codex/craft-tables. Preserve Q5 and OQ-06 gates. No push. Q8 awaits authorization.
+
 Local [Q6](docs-q6.md) follows 67d82e3 on codex/craft-tables. Docs, regression and progress files only. No push. Preserve Q5 Home and storage gates. Q7 awaits authorization.
 
 Local [Q5](docs-q5.md) follows b48992d on codex/craft-tables. Keep Home Quick Actions, OQ-05 and Apple gates open. No push. Q6 writing and retrieval awaits authorization.

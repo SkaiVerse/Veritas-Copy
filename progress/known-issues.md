@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Q7](docs-q7.md) awaits Apple compilation, hosted tests, Split and iPad checks, large Collection profiles and real export comparisons. Separate alt text and rich record storage remain open. Flat exports can stack grouped photos. No change to the 2048 px policy.
+
 [Q6](docs-q6.md) awaits Apple and iPad checks for selection, marked text, history, page-scoped replacement, record refresh, Split, title weights and style presentation. Local child layouts do not travel with exports. Additional renderers and Markdown reimport remain proposals.
 
 [Q5](docs-q5.md) leaves Library Home New Task, Search Notes and Today routing open. Verify Swift compilation, iPad coverage, gesture and keyboard focus, civil links in exports, reminder delivery, template failures and scan timing. Cross-Doc writes do not share one Undo or atomic transaction. Inbox and recurrence await decisions.

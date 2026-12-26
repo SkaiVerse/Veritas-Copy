@@ -56,6 +56,9 @@ struct TextDocAnchoredObject: Equatable {
     /// Vertical breathing room above and below the object, matching the floating object's text gap.
     let gap: CGFloat
     var sheetStride: CGFloat = 0
+    var mediaOwner: UUID? = nil
+    var rowLeader: UUID? = nil
+    var horizontalFrame: CGRect? = nil
 
     /// Look up each placed object once. Other entries in the layout map
     /// (including content cards and Collections) are presentation only.
@@ -78,11 +81,41 @@ struct TextDocAnchoredObject: Equatable {
         return changed ? updated : nil
     }
 
+    static func visible(_ objects: [Self], blockIndex: TextBlockIndex, flow: DocsPageFlow,
+                        pendingOffsets: [UUID: Int]?) -> [Self] {
+        var positions = [UUID: Int]()
+        let owners = Set(objects.compactMap { $0.mediaOwner })
+        if objects.contains(where: { $0.charIndex < 0 }) {
+            for (i, block) in blockIndex.blocks.enumerated() where block.content != nil || owners.contains(block.id) {
+                let range = blockIndex.range(i)
+                positions[block.id] = max(range.location, NSMaxRange(range) - 1)
+            }
+        }
+        return objects.compactMap { object -> TextDocAnchoredObject? in
+            let offset = object.charIndex < 0 ? positions[object.mediaOwner ?? object.id] : (pendingOffsets?[object.id] ?? object.charIndex)
+            guard let offset else { return nil }
+            let row = blockIndex.index(at: offset)
+            guard !flow.hidden.contains(row), !flow.previews.contains(row) else { return nil }
+            guard offset != object.charIndex else { return object }
+            return TextDocAnchoredObject(id: object.id, charIndex: offset, height: object.height,
+                                         gap: object.gap, sheetStride: object.sheetStride,
+                                         mediaOwner: object.mediaOwner, rowLeader: object.rowLeader,
+                                         horizontalFrame: object.horizontalFrame)
+        }
+    }
+
     static func resolve(_ objects: [Self], width: CGFloat, lineBottom: (Int) -> CGFloat,
                         exclude: (CGRect) -> Void) -> [UUID: CGFloat] {
         var bottom: CGFloat = 0
         var resolved = [UUID: CGFloat]()
+        var leaderOffsets = [UUID: Int]()
         for object in objects.sorted(by: { $0.charIndex < $1.charIndex }) {
+            if let leader = object.rowLeader, leaderOffsets[leader] == object.charIndex,
+               let y = resolved[leader] {
+                resolved[object.id] = y
+                continue
+            }
+            leaderOffsets[object.id] = object.charIndex
             let top = max(bottom, lineBottom(object.charIndex))
             let gap = max(0, object.gap)
             var height = max(0, object.height) + 2 * gap
@@ -309,6 +342,9 @@ public struct TextDocumentEditorView: View {
     @State private var pendingSearchCommand: TextDocSearchCommand?
     @State private var searchCommandNonce: Int = 0
     @State private var activeCaretLocation: Int = 0
+    @State private var mediaHeights = [UUID: CGFloat]()
+    @State private var replacementPhoto: VeritasImageObject?
+    @State private var captionHeights = [UUID: CGFloat]()
     @State private var anchoredYById: [UUID: CGFloat] = [:]
     @State private var anchorResolutionRequests: [TextDocAnchorRequest] = []
     @State private var resolvedAnchorIndices: [UUID: Int] = [:]
@@ -1351,6 +1387,14 @@ public struct TextDocumentEditorView: View {
                 }
                 .tint(palette.accentBlue)
             }
+            .sheet(item: $replacementPhoto) { target in
+                let owner = document.id
+                let path = route.path
+                let revision = externalDocumentUndoNonce
+                ImageFileDocumentPicker { url in
+                    replacePhoto(target, url: url, owner: owner, path: path, revision: revision)
+                }
+            }
             .sheet(item: $markupImageTarget) { target in
                 let imgURL = PDFAndExportManager.resolveAssetURL(filename: target.assetFilename, assetDirectory: assetDirectory)
                 let existingData: Data? = target.markupFilename.flatMap { name in
@@ -1660,6 +1704,9 @@ public struct TextDocumentEditorView: View {
             route = DocsPageRoute()
             pageRows = []
             hiddenObjects = []
+            mediaHeights = [:]
+            captionHeights = [:]
+            replacementPhoto = nil
             parentPositions = [:]
             parentNames = [:]
             pageAdvance = nil
@@ -2563,6 +2610,12 @@ public struct TextDocumentEditorView: View {
 
     @ViewBuilder
     private func documentCanvasStage(scrollProxy: ScrollViewProxy, viewportHeight: CGFloat) -> some View {
+        let slots = photoSlots
+        let media = docsMediaProjection
+        let mediaBottom = media.owned.reduce(CGFloat.zero) { bottom, item in
+            guard let y = anchoredYById[item.placementID] else { return bottom }
+            return max(bottom, y + mediaHeight(item))
+        }
         let collectionBottom = document.collectionReferences.filter { !hiddenObjects.contains($0.id) }.map { link in
             (anchoredYById[link.id] ?? 0) + collectionDisplayHeight(for: link)
         }.max() ?? 0
@@ -2571,9 +2624,9 @@ public struct TextDocumentEditorView: View {
             return max(bottom, y + content.previewHeight)
         }
         let maxObjBottom = max(
-            max(collectionBottom, advancedBottom),
+            max(mediaBottom, max(collectionBottom, advancedBottom)),
             document.images.filter { showsObject($0.id, anchored: $0.isAnchored) }.map {
-                (anchoredYById[$0.id] ?? CGFloat($0.rect.y)) + CGFloat($0.rect.height)
+                (anchoredYById[$0.id] ?? CGFloat($0.rect.y)) + photoHeight($0, slot: slots[$0.id])
             }.max() ?? 0,
             document.tables.filter { showsObject($0.id, anchored: $0.isAnchored) }.map {
                 (anchoredYById[$0.id] ?? CGFloat($0.rect.y)) + gridHeight($0)
@@ -2810,9 +2863,14 @@ public struct TextDocumentEditorView: View {
                 .position(x: handle.centerX, y: max(10, activeCursorY - 10))
             }
 
+            if !media.owned.isEmpty {
+                LazyTypeErasedNode { inlineMedia(media.owned) }
+                    .allowsHitTesting(directLayout == nil && docsFormula == nil)
+            }
+
             // Word / Notion-style movable & text-wrapping Photos
             ForEach(document.images.filter { showsObject($0.id, anchored: $0.isAnchored) }, id: \.id) { imgObj in
-                LazyTypeErasedNode { movableImageObjectView(imgObj) }
+                LazyTypeErasedNode { movableImageObjectView(imgObj, slot: slots[imgObj.id]) }
             }
             // Reading mode is read-only: photos/tables stay visible but stop taking drags.
             .allowsHitTesting(!docViewMode.isReadOnly && docsFormula == nil)
@@ -2963,7 +3021,7 @@ public struct TextDocumentEditorView: View {
             }
             if directLayout != nil { closeDirect() }
             guard openedPage == nil, route.folded.isEmpty, document.textBlocks?.contains(where: { $0.kind == .page }) != true,
-                  document.id == textDocSessionID,
+                  document.id == textDocSessionID, classicToolbars || imagePreview == nil,
                   let updated = TextDocAnchoredObject.applying(map, to: document) else { return }
             document = updated
             store.scheduleSaveDocument(updated, debounce: 0.5)
@@ -3424,10 +3482,12 @@ public struct TextDocumentEditorView: View {
             let header = CGRect(x: CGFloat(table.rect.x), y: y, width: CGFloat(table.rect.width), height: 22)
             if header.contains(point) { return table.id }
         }
+        let slots = photoSlots
         for image in document.images.reversed() where image.isAnchored && !image.isLocked && !hiddenObjects.contains(image.id) {
             guard let y = anchoredYById[image.id] else { continue }
-            let box = CGRect(x: CGFloat(image.rect.x), y: y, width: CGFloat(image.rect.width),
-                             height: CGFloat(image.rect.height))
+            let box = slots[image.id]?.frame.offsetBy(dx: 0, dy: y) ??
+                CGRect(x: CGFloat(image.rect.x), y: y, width: CGFloat(image.rect.width),
+                       height: CGFloat(image.rect.height))
             if box.contains(point), image.deepLinkSource == nil || point.y > y + 44 { return image.id }
         }
         for link in document.collectionReferences {
@@ -4146,12 +4206,14 @@ public struct TextDocumentEditorView: View {
     /// Full-width text exclusions are shared by images, tables and Collections.
     private var anchoredObjectSpecs: [TextDocAnchoredObject] {
         var specs: [TextDocAnchoredObject] = []
+        let slots = photoSlots
         for img in document.images where img.isAnchored {
+            let slot = slots[img.id]
             specs.append(TextDocAnchoredObject(
                 id: img.id,
                 charIndex: img.anchorCharIndex ?? 0,
-                height: CGFloat(max(40, displayedRect(img).height)),
-                gap: CGFloat(Self.imageTextGap)
+                height: photoHeight(img, slot: slot),
+                gap: CGFloat(Self.imageTextGap), rowLeader: slot?.leader, horizontalFrame: slot?.frame
             ))
         }
         for tbl in document.tables where tbl.isAnchored {
@@ -4166,6 +4228,11 @@ public struct TextDocumentEditorView: View {
             let placement = link.position(in: document)
             specs.append(.init(id: link.id, charIndex: placement.textIndex,
                                height: collectionDisplayHeight(for: link), gap: CGFloat(Self.tableTextGap)))
+        }
+        for item in docsMediaProjection.owned {
+            guard let owner = item.blockID else { continue }
+            specs.append(.init(id: item.placementID, charIndex: -1,
+                               height: mediaHeight(item), gap: 8, mediaOwner: owner))
         }
         for block in document.textBlocks ?? [] {
             if let content = block.content {
@@ -5745,6 +5812,23 @@ public struct TextDocumentEditorView: View {
 
     // MARK: - Movable & Text-Wrapping Photos
 
+    private var photoSlots: [UUID: DocsPhotoRows.Slot] {
+        guard !classicToolbars, document.images.count > 1 else { return [:] }
+        var images = document.images
+        if let draft = imagePreview, draft.resize,
+           let i = images.firstIndex(where: { $0.id == draft.original.id }) {
+            images[i].rect = draft.rect
+        }
+        return DocsPhotoRows(images, width: effectiveColumnWidth, captions: captionHeights).slots
+    }
+
+    private func photoHeight(_ image: VeritasImageObject, slot: DocsPhotoRows.Slot?) -> CGFloat {
+        if let slot { return slot.height }
+        let height = CGFloat(displayedRect(image).height)
+        if classicToolbars { return max(40, height) }
+        return max(70, height) + (image.caption?.isEmpty == false ? captionHeights[image.id] ?? 28 : 0)
+    }
+
     private func displayedRect(_ image: VeritasImageObject) -> RectD {
         if let draft = imagePreview, draft.original.id == image.id { return draft.rect }
         return image.rect
@@ -5785,6 +5869,7 @@ public struct TextDocumentEditorView: View {
                 pushDocUndo()
                 document.images[i].rect = draft.rect
                 if !resize && image.isAnchored {
+                    if !classicToolbars { detachPhotoPair(image.id) }
                     anchorResolutionRequests.append(TextDocAnchorRequest(objectID: image.id, y: CGFloat(draft.rect.y)))
                 }
                 document.modifiedAt = Date()
@@ -5793,16 +5878,16 @@ public struct TextDocumentEditorView: View {
     }
 
     @ViewBuilder
-    private func movableImageObjectView(_ imgObj: VeritasImageObject) -> some View {
+    private func movableImageObjectView(_ imgObj: VeritasImageObject, slot: DocsPhotoRows.Slot?) -> some View {
         let url = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
         let isSel = (selectedImageID == imgObj.id)
         let rect = displayedRect(imgObj)
         let isDocsLarge = !classicToolbars && imgObj.displaySize == .large
         let isDocsFit = !classicToolbars && imgObj.displayFit == .fit
-        let w = isDocsLarge ? max(90, effectiveColumnWidth) : max(90, min(effectiveColumnWidth, CGFloat(rect.width)))
-        let h = max(70, CGFloat(rect.height))
+        let w = slot?.frame.width ?? (isDocsLarge ? max(90, effectiveColumnWidth) : max(90, min(effectiveColumnWidth, CGFloat(rect.width))))
+        let h = slot?.frame.height ?? max(70, CGFloat(rect.height))
         // 8O.2 / G5: Modern Docs images center cleanly inside the writing column (no free X offset).
-        let cx = classicToolbars ? (CGFloat(rect.x) + w * 0.5) : (effectiveColumnWidth * 0.5)
+        let cx = classicToolbars ? (CGFloat(rect.x) + w * 0.5) : (slot?.frame.midX ?? effectiveColumnWidth * 0.5)
         let cy = displayTopY(id: imgObj.id, modelY: imgObj.rect.y, isAnchored: imgObj.isAnchored) + h * 0.5
 
         ZStack(alignment: .topLeading) {
@@ -5845,6 +5930,7 @@ public struct TextDocumentEditorView: View {
             )
             .shadow(color: .black.opacity(isSel ? 0.20 : 0.08), radius: 6, y: 2)
             .contentShape(Rectangle())
+            .accessibilityLabel(imgObj.caption?.isEmpty == false ? (imgObj.caption ?? "Photo") : "Photo")
             .onTapGesture {
                 selectedTableID = nil
                 editingTableCell = nil
@@ -5858,10 +5944,22 @@ public struct TextDocumentEditorView: View {
                 Text(cap)
                     .font(.caption2)
                     .foregroundStyle(palette.secondaryText)
-                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
-                    .frame(maxWidth: w, alignment: .center)
+                    .frame(width: w, alignment: .center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background {
+                        GeometryReader { proxy in
+                            Color.clear.onChange(of: proxy.size.height, initial: true) { _, height in
+                                let reserved = ceil(height) + 3
+                                if height.isFinite, height > 0, captionHeights[imgObj.id] != reserved {
+                                    captionHeights[imgObj.id] = reserved
+                                }
+                            }
+                        }
+                    }
+                    .accessibilityHidden(true)
                     .offset(y: h + 3)
             }
 
@@ -5897,7 +5995,7 @@ public struct TextDocumentEditorView: View {
                     .gesture(imageGesture(imgObj, resize: true))
             }
         }
-        .frame(width: w, height: h)
+        .frame(width: w, height: h, alignment: .topLeading)
         .position(x: cx, y: cy)
         .animation(nil, value: imgObj.rect)
         .zIndex(isSel ? 30 : 12)
@@ -5917,6 +6015,88 @@ public struct TextDocumentEditorView: View {
         .overlay(alignment: .top) { Divider() }
     }
 
+    private var visiblePhotoIDs: Set<UUID> {
+        let context = activeMediaBlockContext
+        return Set(document.images.compactMap { photo -> UUID? in
+            guard photo.isAnchored, let offset = photo.anchorCharIndex,
+                  !hiddenObjects.contains(photo.id), anchoredYById[photo.id] != nil else { return nil }
+            let row = context.index.index(at: offset)
+            return context.flow.hidden.contains(row) || context.flow.previews.contains(row) ? nil : photo.id
+        })
+    }
+
+    private func detachPhotoPair(_ id: UUID) {
+        if let images = DocsPhotoRows.edit(.separate, id: id, images: document.images, visible: visiblePhotoIDs) {
+            document.images = images
+        }
+    }
+
+    private func editPhotoRow(_ action: DocsPhotoRows.Action, photo: VeritasImageObject) {
+        guard !classicToolbars, document.id == textDocSessionID, !docViewMode.isReadOnly,
+              selectedImageID == photo.id, textFlushBox.endBodyEditing?() == true,
+              document.images.contains(photo),
+              let updated = DocsPhotoRows.edit(action, id: photo.id, images: document.images,
+                                              visible: visiblePhotoIDs) else {
+            showToast("Photo layout changed. Select the photo again.")
+            return
+        }
+        pushDocUndo()
+        document.images = updated
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
+    private func photoLayoutActions(_ photo: VeritasImageObject) -> some View {
+        Menu {
+            if photo.groupID == nil {
+                Button("Pair with Previous Photo", systemImage: "rectangle.split.2x1") {
+                    editPhotoRow(.join, photo: photo)
+                }.disabled(DocsPhotoRows.edit(.join, id: photo.id, images: document.images, visible: visiblePhotoIDs) == nil)
+            } else {
+                Button("Swap Photos", systemImage: "arrow.left.arrow.right") {
+                    editPhotoRow(.swap, photo: photo)
+                }.disabled(DocsPhotoRows.edit(.swap, id: photo.id, images: document.images, visible: visiblePhotoIDs) == nil)
+                Button("Separate Photos", systemImage: "rectangle.split.1x2") {
+                    editPhotoRow(.separate, photo: photo)
+                }
+            }
+            if photo.markupFilename == nil && photo.deepLinkSource == nil {
+                Button("Replace from Files", systemImage: "photo.on.rectangle") { replacementPhoto = photo }
+            }
+        } label: {
+            Label("Photo Layout", systemImage: "rectangle.split.2x1")
+        }
+    }
+
+    private func replacePhoto(_ target: VeritasImageObject, url: URL, owner: UUID, path: [UUID], revision: Int) {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessed { url.stopAccessingSecurityScopedResource() }
+            PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
+            replacementPhoto = nil
+        }
+        guard !classicToolbars, !docViewMode.isReadOnly, owner == textDocSessionID, owner == document.id,
+              revision == externalDocumentUndoNonce, path == route.path, selectedImageID == target.id,
+              !target.isLocked, target.markupFilename == nil, target.deepLinkSource == nil,
+              visiblePhotoIDs.contains(target.id), let i = document.images.firstIndex(of: target) else {
+            showToast("The photo changed. Select it again.")
+            return
+        }
+        do {
+            guard let image = PDFAndExportManager.downsampledImage(at: url, maxPixelEdge: 2048),
+                  let asset = PDFAndExportManager.preparedImageAssetData(from: image) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            let filename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
+            guard filename != target.assetFilename else { return }
+            pushDocUndo()
+            document.images[i].assetFilename = filename
+            document.modifiedAt = Date()
+            onSaveDocument(document)
+            ocrIndexer.syncImagesImmediately(document: document)
+        } catch { showToast(error.localizedDescription) }
+    }
+
     private func photoActions(_ imgObj: VeritasImageObject) -> some View {
         HStack(spacing: 12) {
             if imgObj.isAnchored && !classicToolbars && !imgObj.isLocked {
@@ -5926,6 +6106,9 @@ public struct TextDocumentEditorView: View {
                 }
             }
             if !classicToolbars {
+                if imgObj.isAnchored && !imgObj.isLocked {
+                    photoLayoutActions(imgObj)
+                }
                 Button {
                     showDocsImageStyleID = imgObj.id
                 } label: {
@@ -6050,6 +6233,7 @@ public struct TextDocumentEditorView: View {
                 guard !docViewMode.isReadOnly, document.id == textDocSessionID,
                       document.images.contains(where: { $0.id == imgObj.id }) else { return }
                 pushDocUndo()
+                if !classicToolbars { detachPhotoPair(imgObj.id) }
                 document.images.removeAll { $0.id == imgObj.id }
                 selectedImageID = nil
                 document.modifiedAt = Date()
@@ -7820,6 +8004,10 @@ public struct TextDocumentEditorView: View {
                                                 rect: RectD(x: 0, y: insertion.y, width: width, height: height),
                                                 pageIndex: 0, textWrapMode: .wrapSquare, placement: .anchored, anchorCharIndex: caret))
                 }
+                if !classicToolbars, request.option.kind == .image, images.count > 1 {
+                    let start = updated.images.count - images.count
+                    DocsPhotoRows.pairBatch(&updated.images, startingAt: start)
+                }
             case .excerpt: try appendExcerpt(to: &updated, caret: caret)
             case .audio, .calculator: break
             default: throw TextBlockError.stale
@@ -8066,19 +8254,16 @@ public struct TextDocumentEditorView: View {
     }
 
     private func applyCellSlash(_ command: DocsCellSlashCommand, session: DocsCellSlashSession) {
+        guard cellSlashSession == session else { return }
         cellSlashSession = nil
         guard !classicToolbars, !docViewMode.isReadOnly,
+              editingTableCell == VeritasTableCellSelection(tableID: session.tableID, row: session.row, col: session.col),
               document.id == session.documentID,
               externalDocumentUndoNonce == session.revision,
               let liveTable = document.tables.first(where: { $0.id == session.tableID }),
-              !liveTable.isLocked,
-              (0..<liveTable.rows).contains(session.row),
-              (0..<liveTable.columns).contains(session.col) else { return }
-        let liveCell = liveTable.cell(row: session.row, col: session.col)
-        guard liveCell.id == session.cellID, liveTable.canEditCell(liveCell) else { return }
+              session.accepts(command, in: liveTable) else { return }
         if command == .insertFormula {
-            // C05: Open one draft at the active cell with zero replacement until accepted.
-            formulaDraft = TableFormulaDraft(documentID: document.id, table: liveTable, cell: liveCell)
+            formulaDraft = session.formulaDraft(in: liveTable)
             return
         }
         var nextSelection: VeritasTableCellSelection?
@@ -8132,6 +8317,11 @@ public struct TextDocumentEditorView: View {
     }
 
     private var docsMediaProjection: DocsMediaProjection {
+        guard !classicToolbars,
+              document.docsFiles?.isEmpty == false || document.docsLinkCards?.isEmpty == false ||
+              document.docsSketches?.isEmpty == false else {
+            return DocsMediaProjection(owned: [], unassigned: [])
+        }
         let ctx = activeMediaBlockContext
         return DocsMediaFlowOrder.project(
             files: document.docsFiles ?? [],
@@ -8168,7 +8358,7 @@ public struct TextDocumentEditorView: View {
     }
 
     @ViewBuilder
-    private func docsMediaItemRow(_ item: DocsMediaFlowItem, index: Int, siblingItems: [DocsMediaFlowItem], isUnassigned: Bool) -> some View {
+    private func docsMediaItemRow(_ item: DocsMediaFlowItem, index: Int, siblingItems: [DocsMediaFlowItem], targets: [DocsMediaTarget], isUnassigned: Bool) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
             switch item {
             case .sketch(let sketch):
@@ -8206,61 +8396,62 @@ public struct TextDocumentEditorView: View {
                 )
             }
             if !docViewMode.isReadOnly {
-                let targets = visibleMediaTargetBlocks()
-                HStack(spacing: 10) {
-                    if !isUnassigned, let blockID = item.blockID {
-                        Button {
-                            revealBlock(blockID)
-                        } label: {
-                            Label("Reveal Block", systemImage: "arrow.up.left.square")
-                                .font(.caption2.weight(.medium))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        if !isUnassigned, let blockID = item.blockID {
+                            Button {
+                                revealBlock(blockID)
+                            } label: {
+                                Label("Reveal Block", systemImage: "arrow.up.left.square")
+                                    .font(.caption2.weight(.medium))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(palette.secondaryText)
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(palette.secondaryText)
-                    }
-                    if !targets.isEmpty {
-                        Menu {
-                            ForEach(targets) { target in
-                                Button {
-                                    moveDocsMediaItem(item, toBlockID: target.id)
-                                } label: {
-                                    if item.blockID == target.id {
-                                        Label(target.label, systemImage: "checkmark")
-                                    } else {
-                                        Text(target.label)
+                        if !targets.isEmpty {
+                            Menu {
+                                ForEach(targets) { target in
+                                    Button {
+                                        moveDocsMediaItem(item, toBlockID: target.id)
+                                    } label: {
+                                        if item.blockID == target.id {
+                                            Label(target.label, systemImage: "checkmark")
+                                        } else {
+                                            Text(target.label)
+                                        }
                                     }
                                 }
+                            } label: {
+                                Label(isUnassigned ? "Attach to Block" : "Move to Block",
+                                      systemImage: isUnassigned ? "link.badge.plus" : "arrow.up.arrow.down")
+                                    .font(.caption2.weight(.medium))
                             }
-                        } label: {
-                            Label(isUnassigned ? "Attach to Block" : "Move to Block",
-                                  systemImage: isUnassigned ? "link.badge.plus" : "arrow.up.arrow.down")
-                                .font(.caption2.weight(.medium))
+                            .buttonStyle(.plain)
+                            .foregroundStyle(palette.secondaryText)
+                            .accessibilityLabel("\(isUnassigned ? "Attach" : "Move") \(item.accessibilityKind) to block")
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(palette.secondaryText)
-                        .accessibilityLabel("\(isUnassigned ? "Attach" : "Move") \(item.accessibilityKind) to block")
-                    }
-                    if !isUnassigned && index > 0 {
-                        Button {
-                            swapDocsMediaOrder(siblingItems[index], siblingItems[index - 1])
-                        } label: {
-                            Label("Move Up", systemImage: "arrow.up")
-                                .font(.caption2.weight(.medium))
+                        if !isUnassigned && index > 0 {
+                            Button {
+                                swapDocsMediaOrder(siblingItems[index], siblingItems[index - 1])
+                            } label: {
+                                Label("Move Up", systemImage: "arrow.up")
+                                    .font(.caption2.weight(.medium))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(palette.secondaryText)
+                            .accessibilityLabel("Move \(item.accessibilityKind) up")
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(palette.secondaryText)
-                        .accessibilityLabel("Move \(item.accessibilityKind) up")
-                    }
-                    if !isUnassigned && index < siblingItems.count - 1 {
-                        Button {
-                            swapDocsMediaOrder(siblingItems[index], siblingItems[index + 1])
-                        } label: {
-                            Label("Move Down", systemImage: "arrow.down")
-                                .font(.caption2.weight(.medium))
+                        if !isUnassigned && index < siblingItems.count - 1 {
+                            Button {
+                                swapDocsMediaOrder(siblingItems[index], siblingItems[index + 1])
+                            } label: {
+                                Label("Move Down", systemImage: "arrow.down")
+                                    .font(.caption2.weight(.medium))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(palette.secondaryText)
+                            .accessibilityLabel("Move \(item.accessibilityKind) down")
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(palette.secondaryText)
-                        .accessibilityLabel("Move \(item.accessibilityKind) down")
                     }
                 }
                 .padding(.trailing, 4)
@@ -8268,22 +8459,45 @@ public struct TextDocumentEditorView: View {
         }
     }
 
+    private func mediaHeight(_ item: DocsMediaFlowItem) -> CGFloat {
+        if let measured = mediaHeights[item.placementID] { return measured }
+        if case .sketch = item { return 320 }
+        return 128
+    }
+
+    private func inlineMedia(_ items: [DocsMediaFlowItem]) -> some View {
+        let targets = visibleMediaTargetBlocks()
+        return ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+            if let y = anchoredYById[item.placementID] {
+                docsMediaItemRow(item, index: index, siblingItems: items, targets: targets, isUnassigned: false)
+                    .frame(width: effectiveColumnWidth)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background {
+                        GeometryReader { proxy in
+                            Color.clear.onChange(of: proxy.size.height, initial: true) { _, height in
+                                if height.isFinite, height > 0, mediaHeights[item.placementID] != ceil(height) {
+                                    mediaHeights[item.placementID] = ceil(height)
+                                }
+                            }
+                        }
+                    }
+                    .offset(y: y)
+            }
+        }
+    }
+
     @ViewBuilder
     private var docsMediaSection: some View {
-        let projection = docsMediaProjection
-        if !projection.isEmpty {
+        let items = docsMediaProjection.unassigned
+        if !items.isEmpty {
+            let targets = visibleMediaTargetBlocks()
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(projection.owned.enumerated()), id: \.element.id) { index, item in
-                    docsMediaItemRow(item, index: index, siblingItems: projection.owned, isUnassigned: false)
-                }
-                if !projection.unassigned.isEmpty {
-                    Divider().opacity(0.45)
-                    Text("Unassigned Media")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(palette.secondaryText)
-                    ForEach(Array(projection.unassigned.enumerated()), id: \.element.id) { index, item in
-                        docsMediaItemRow(item, index: index, siblingItems: projection.unassigned, isUnassigned: true)
-                    }
+                Divider().opacity(0.45)
+                Text("Unassigned Media")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.secondaryText)
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    docsMediaItemRow(item, index: index, siblingItems: items, targets: targets, isUnassigned: true)
                 }
             }
             .padding(.top, 8)
@@ -8528,7 +8742,9 @@ public struct TextDocumentEditorView: View {
               let card = document.docsLinkCards?.first(where: { $0.id == id }),
               let url = card.validURL else { return }
         let expectedNoteID = document.id
-        reloadingLinkCardIDs.insert(id)
+        let expectedRevision = externalDocumentUndoNonce
+        let expectedPath = route.path
+        guard reloadingLinkCardIDs.insert(id).inserted else { return }
         Task {
             defer {
                 Task { @MainActor in
@@ -8541,8 +8757,11 @@ public struct TextDocumentEditorView: View {
                     // Discard stale metadata arriving after note switch or card deletion.
                     guard document.id == expectedNoteID,
                           document.id == textDocSessionID,
+                          expectedRevision == externalDocumentUndoNonce, expectedPath == route.path,
+                          !classicToolbars, !docViewMode.isReadOnly,
                           var list = document.docsLinkCards,
-                          let idx = list.firstIndex(where: { $0.id == id }) else { return }
+                          let idx = list.firstIndex(of: card) else { return }
+                    pushDocUndo()
                     list[idx].title = meta.title
                     list[idx].snippet = meta.snippet
                     list[idx].lastFetchedAt = Date()
@@ -11008,25 +11227,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
             tc.exclusionPaths = floatingRects.map { exclusionPath(for: $0, inset: tv.textContainerInset) }
             lm.ensureLayout(for: tc)
 
-            var positions = [UUID: Int]()
-            if objects.contains(where: { $0.charIndex < 0 }) {
-                for (i, block) in blockIndex.blocks.enumerated() where block.content != nil {
-                    let range = blockIndex.range(i)
-                    positions[block.id] = max(range.location, NSMaxRange(range) - 1)
-                }
-            }
-            let live = objects.compactMap { object -> TextDocAnchoredObject? in
-                let offset = object.charIndex < 0 ? positions[object.id] : (pendingOffsets?[object.id] ?? object.charIndex)
-                guard let offset else { return nil }
-                let row = blockIndex.index(at: offset)
-                guard !flow.hidden.contains(row), !flow.previews.contains(row) else { return nil }
-                if object.charIndex < 0 {
-                    guard let position = positions[object.id] else { return nil }
-                    return TextDocAnchoredObject(id: object.id, charIndex: position, height: object.height, gap: object.gap, sheetStride: object.sheetStride)
-                }
-                guard offset != object.charIndex else { return object }
-                return TextDocAnchoredObject(id: object.id, charIndex: offset, height: object.height, gap: object.gap)
-            }
+            let live = TextDocAnchoredObject.visible(objects, blockIndex: blockIndex, flow: flow,
+                                                     pendingOffsets: pendingOffsets)
             let resolved = TextDocAnchoredObject.resolve(live, width: max(40, parent.columnWidth), lineBottom: {
                 anchorTopOffset(charIndex: $0, in: tv)
             }) { rect in
@@ -11050,6 +11252,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
         private func anchorTopOffset(charIndex: Int, in tv: UITextView) -> CGFloat {
             let storage = tv.textStorage
             guard storage.length > 0 else { return tv.textContainerInset.top }
+            if parent.projectsPages, charIndex == storage.length,
+               tv.layoutManager.extraLineFragmentTextContainer === tv.textContainer {
+                return tv.layoutManager.extraLineFragmentRect.maxY + tv.textContainerInset.top
+            }
             let clamped = max(0, min(charIndex, storage.length - 1))
             let glyphRange = tv.layoutManager.glyphRange(forCharacterRange: NSRange(location: clamped, length: 1), actualCharacterRange: nil)
             let rect = tv.layoutManager.boundingRect(forGlyphRange: glyphRange, in: tv.textContainer)

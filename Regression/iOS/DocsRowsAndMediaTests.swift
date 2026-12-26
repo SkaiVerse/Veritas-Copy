@@ -1,0 +1,205 @@
+import XCTest
+import UIKit
+import DocumentModel
+@testable import Veritas
+
+final class DocsRowsAndMediaTests: XCTestCase {
+    @MainActor func testCoverOnlyConsumesMatchingFinalLineFromSlash() {
+        XCTAssertEqual(DocsRecordPage.coverCommand(in: "Body\n/"), "/")
+        XCTAssertNil(DocsRecordPage.coverCommand(in: "Path /cover"))
+        XCTAssertNil(DocsRecordPage.coverCommand(in: "/cover\nBody"))
+        XCTAssertEqual(DocsRecordPage.afterCover("Body\n/Co", token: "/Co"), "Body\n")
+        XCTAssertEqual(DocsRecordPage.afterCover("/cover", token: "/co"), "/cover")
+        XCTAssertEqual(DocsRecordPage.afterCover("/", token: nil), "/")
+        XCTAssertNil(DocsRecordPage.afterCover("/cover", token: "/cover"))
+    }
+
+    @MainActor func testTabsKeepCompactAndAccessibilityMenu() {
+        XCTAssertFalse(DocsViewTabs.fits(count: 1, width: 900, accessibility: false))
+        XCTAssertFalse(DocsViewTabs.fits(count: 2, width: 499, accessibility: false))
+        XCTAssertTrue(DocsViewTabs.fits(count: 25, width: 500, accessibility: false))
+        XCTAssertFalse(DocsViewTabs.fits(count: 25, width: 900, accessibility: true))
+    }
+
+    func testSavedViewsSeparateSearchAndCalculationScope() async throws {
+        let title = CollectionField(name: "Title", kind: .text)
+        let cost = CollectionField(name: "Cost", kind: .number)
+        var records = (12...16).map { value in
+            CollectionRecord(values: [title.id: .text("Item \(value)"), cost.id: .number(Double(value))])
+        }
+        records.append(CollectionRecord(values: [title.id: .text("Empty")]))
+        var matching = CollectionSavedView(name: "Matching")
+        matching.configuration.filters = [.init(cost.id, .greaterOrEqual, .number(14))]
+        matching.configuration.summaries = [.init(cost.id, .sum)]
+        var all = CollectionSavedView(name: "All")
+        all.configuration.filters = matching.configuration.filters
+        all.configuration.summaries = [.init(cost.id, .sum, scope: .all)]
+        let item = VeritasCollection(name: "Costs", fields: [title, cost], records: records, views: [matching, all])
+        for view in item.views {
+            let projection = try await DocsCollectionInlineProjection.make(item, viewID: view.id)
+            XCTAssertEqual(projection.matchingCount, 3)
+            let rows = projection.result.groups.flatMap { projection.matchingRows(in: $0, query: "Item 15") }
+            XCTAssertEqual(rows.count, 1)
+            XCTAssertEqual(projection.result.summaries[cost.id], .number(view.id == matching.id ? 45 : 70))
+        }
+    }
+
+    private func grid(_ text: String) -> VeritasTableObject {
+        var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 360, height: 144), rows: 3, columns: 3)
+        var cell = table.cell(row: 1, col: 1)
+        cell.text = text
+        table.updateCell(cell)
+        return table
+    }
+
+    private func session(_ table: VeritasTableObject) throws -> DocsCellSlashSession {
+        let cell = table.cell(row: 1, col: 1)
+        let text = cell.text as NSString
+        let state = try XCTUnwrap(DocsCellSlashState.detect(text, selection: NSRange(location: text.length, length: 0)))
+        return DocsCellSlashSession(documentID: UUID(), tableID: table.id, cellID: cell.id,
+                                    row: 1, col: 1, revision: 4, state: state)
+    }
+
+    func testAllCellCommandsAndBoundaries() throws {
+        XCTAssertEqual(DocsCellSlashCommand.allCases.count, 13)
+        for command in DocsCellSlashCommand.allCases {
+            var table = grid("/" + command.code)
+            let active = try session(table)
+            XCTAssertTrue(active.accepts(command, in: table), command.code)
+            let result = DocsCellSlashState.apply(command, to: &table, row: 1, col: 1)
+            if command == .insertFormula {
+                XCTAssertNil(result)
+                continue
+            }
+            let selected = try XCTUnwrap(result)
+            XCTAssertTrue((0..<table.rows).contains(selected.row))
+            XCTAssertTrue((0..<table.columns).contains(selected.col))
+            XCTAssertEqual(table.rows, command == .deleteRow ? 2 : ([.insertRowsAbove, .insertRowsBelow].contains(command) ? 4 : 3))
+            XCTAssertEqual(table.columns, command == .deleteColumn ? 2 : ([.insertColumnsBefore, .insertColumnsAfter].contains(command) ? 4 : 3))
+        }
+    }
+
+    func testStaleCellMenuAndFormulaCancelLeaveSourceIntact() throws {
+        var table = grid("  /ins")
+        let active = try session(table)
+        let draft = try XCTUnwrap(active.formulaDraft(in: table))
+        XCTAssertEqual(draft.initialSource, "=")
+        XCTAssertEqual(draft.table.cell(row: 1, col: 1).text, "  /ins")
+        XCTAssertEqual(draft.editedCell("=SUM(A1:A3)").text, "=SUM(A1:A3)")
+        XCTAssertEqual(table.cell(row: 1, col: 1).text, "  /ins")
+        XCTAssertFalse(active.accepts(.deleteRow, in: table))
+        var cell = table.cell(row: 1, col: 1)
+        cell.text = "  /mov"
+        table.updateCell(cell)
+        XCTAssertNil(active.formulaDraft(in: table))
+        XCTAssertFalse(active.accepts(.insertRowsAbove, in: table))
+        let existing = grid("/insSUM(A1:A2)")
+        let live = existing.cell(row: 1, col: 1)
+        let prefix = try XCTUnwrap(DocsCellSlashState.detect(live.text as NSString, selection: NSRange(location: 4, length: 0)))
+        let partial = DocsCellSlashSession(documentID: UUID(), tableID: existing.id, cellID: live.id,
+                                           row: 1, col: 1, revision: 1, state: prefix)
+        XCTAssertEqual(partial.formulaDraft(in: existing)?.initialSource, "=SUM(A1:A2)")
+        var changed = existing
+        var later = live
+        later.text = "/insSUM(A1:A3)"
+        changed.updateCell(later)
+        XCTAssertFalse(partial.accepts(.insertFormula, in: changed))
+    }
+
+    func testSummaryFollowsSlashMoveAndSurvivesReload() throws {
+        var table = grid("/move")
+        table.setDocsColumnSummary(.count, column: 1)
+        let session = try self.session(table)
+        XCTAssertTrue(session.accepts(.moveColumnRight, in: table))
+        _ = DocsCellSlashState.apply(.moveColumnRight, to: &table, row: 1, col: 1)
+        let reopened = try JSONDecoder().decode(VeritasTableObject.self, from: JSONEncoder().encode(table))
+        XCTAssertNil(reopened.docsColumnSummary(forColumn: 1))
+        XCTAssertEqual(reopened.docsColumnSummary(forColumn: 2)?.operation, .count)
+        XCTAssertEqual(reopened.rows, 3)
+        XCTAssertEqual(reopened.columns, 3)
+    }
+
+    private func photo(_ at: Int, height: Double = 180) -> VeritasImageObject {
+        VeritasImageObject(assetFilename: "fixture.png", rect: RectD(x: 0, y: 0, width: 280, height: height),
+                           placement: .anchored, anchorCharIndex: at)
+    }
+
+    func testPairOnlyNewSimilarPhotosAndReflowAcrossPaneWidths() throws {
+        var photos = [photo(3), photo(3), photo(3), photo(3, height: 330), photo(3)]
+        photos[2].caption = "A tall caption"
+        DocsPhotoRows.pairBatch(&photos, startingAt: 1)
+        XCTAssertNil(photos[0].groupID)
+        XCTAssertNotNil(photos[1].groupID)
+        XCTAssertEqual(photos[1].groupID, photos[2].groupID)
+        XCTAssertNil(photos[3].groupID)
+        XCTAssertNil(photos[4].groupID)
+        let data = try JSONEncoder().encode(photos)
+        let saved = try JSONDecoder().decode([VeritasImageObject].self, from: data)
+        XCTAssertEqual(saved[2].groupID, photos[1].groupID)
+        XCTAssertTrue(DocsPhotoRows(saved, width: 280, captions: [:]).slots.isEmpty)
+        let slots = DocsPhotoRows(saved, width: 620, captions: [saved[2].id: 120]).slots
+        let a = try XCTUnwrap(slots[saved[1].id]), b = try XCTUnwrap(slots[saved[2].id])
+        XCTAssertEqual(a.height, 300)
+        XCTAssertEqual(b.height, a.height)
+        XCTAssertEqual(b.leader, saved[1].id)
+        XCTAssertLessThan(a.frame.maxX, b.frame.minX)
+        XCTAssertLessThanOrEqual(b.frame.maxX, 620)
+    }
+
+    func testPairSwapSplitAndVisibilityGuards() throws {
+        let images = [photo(4), photo(9)]
+        let a = images[0].id, b = images[1].id
+        XCTAssertNil(DocsPhotoRows.edit(.join, id: b, images: images, visible: [b]))
+        var locked = images
+        locked[0].isLocked = true
+        XCTAssertNil(DocsPhotoRows.edit(.join, id: b, images: locked, visible: [a, b]))
+        let pair = try XCTUnwrap(DocsPhotoRows.edit(.join, id: b, images: images, visible: [a, b]))
+        XCTAssertEqual(pair[1].anchorCharIndex, 4)
+        let swapped = try XCTUnwrap(DocsPhotoRows.edit(.swap, id: a, images: pair, visible: [a, b]))
+        XCTAssertEqual(swapped.map(\.id), [b, a])
+        let separate = try XCTUnwrap(DocsPhotoRows.edit(.separate, id: a, images: swapped, visible: [a, b]))
+        XCTAssertTrue(separate.allSatisfy { $0.groupID == nil })
+        var moved = pair
+        moved[0].anchorCharIndex = 7
+        XCTAssertTrue(DocsPhotoRows(moved, width: 600, captions: [:]).slots.isEmpty)
+    }
+
+    func testMediaResolvesByOwnerAfterTypingAndOnlyOnItsPage() throws {
+        let blocks = [TextBlock(kind: .paragraph), TextBlock(kind: .page),
+                      TextBlock(kind: .paragraph, depth: 1)]
+        let index = TextBlockIndex("Root\nChild\nSketch", saved: blocks)
+        let child = index.blocks[1].id, owner = index.blocks[2].id
+        let sketch = TextDocAnchoredObject(id: UUID(), charIndex: -1, height: 138, gap: 8, mediaOwner: owner)
+        let lost = TextDocAnchoredObject(id: UUID(), charIndex: -1, height: 125, gap: 8, mediaOwner: UUID())
+        func visible(_ index: TextBlockIndex, _ path: [UUID]) -> [TextDocAnchoredObject] {
+            let flow = DocsPageFlow(index, route: DocsPageRoute(path: path))
+            return TextDocAnchoredObject.visible([sketch, lost], blockIndex: index, flow: flow, pendingOffsets: nil)
+        }
+        XCTAssertTrue(visible(index, []).isEmpty)
+        let first = try XCTUnwrap(visible(index, [child]).first)
+        XCTAssertEqual(first.id, sketch.id)
+        let updated = TextBlockIndex("New Root\nChild\nSketch", saved: index.blocks)
+        let moved = visible(updated, [child])
+        XCTAssertEqual(moved.map(\.id), [sketch.id])
+        XCTAssertEqual(moved.first?.charIndex, first.charIndex + 4)
+    }
+
+    func testPhotoPairAndMixedMediaHaveSeparateExclusions() {
+        let a = UUID(), b = UUID(), owner = UUID()
+        let sketch = DocsSketchObject(title: "S", drawingFilename: "s.pkdrawing", blockID: owner)
+        let item = DocsMediaFlowItem.sketch(sketch)
+        XCTAssertEqual(item.placementID, sketch.id)
+        let objects = [
+            TextDocAnchoredObject(id: a, charIndex: 1, height: 300, gap: 8),
+            TextDocAnchoredObject(id: b, charIndex: 1, height: 300, gap: 8, rowLeader: a),
+            TextDocAnchoredObject(id: item.placementID, charIndex: 1, height: 134, gap: 8, mediaOwner: owner)
+        ]
+        var boxes = [CGRect]()
+        let tops = TextDocAnchoredObject.resolve(objects, width: 650, lineBottom: { _ in 20 }, exclude: { boxes.append($0) })
+        XCTAssertEqual(boxes.count, 2)
+        XCTAssertEqual(tops[a], 28)
+        XCTAssertEqual(tops[b], tops[a])
+        XCTAssertEqual(tops[sketch.id], 344)
+        XCTAssertEqual(boxes.last?.maxY, 486)
+    }
+}

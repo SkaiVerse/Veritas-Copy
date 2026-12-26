@@ -102,6 +102,7 @@ public struct DocsCellSlashItem: Identifiable, Equatable, Sendable {
 }
 
 public struct DocsCellSlashState: Equatable, Sendable {
+    private let source: String
     public let slashLocation: Int
     public let matchLength: Int
     public let query: String
@@ -136,7 +137,7 @@ public struct DocsCellSlashState: Equatable, Sendable {
             }
         }
         let slashLocation = end - query.utf16.count - 1
-        return DocsCellSlashState(slashLocation: slashLocation, matchLength: query.utf16.count + 1, query: query)
+        return DocsCellSlashState(source: text as String, slashLocation: slashLocation, matchLength: query.utf16.count + 1, query: query)
     }
 
     public static func filtered(
@@ -258,6 +259,28 @@ struct DocsCellSlashSession: Equatable {
     let revision: Int
     var state: DocsCellSlashState
     var highlight: Int = 0
+
+    func formulaDraft(in table: VeritasTableObject) -> TableFormulaDraft? {
+        guard accepts(.insertFormula, in: table) else { return nil }
+        // Only strip the live token from the seed. Preserve any suffix and keep the original grid for Cancel.
+        var seed = table.cell(row: row, col: col)
+        seed.text = DocsCellSlashState.strippedText(seed.text, state: state)
+            .trimmingCharacters(in: .whitespaces)
+        return TableFormulaDraft(documentID: documentID, table: table, cell: seed)
+    }
+
+    func accepts(_ command: DocsCellSlashCommand, in table: VeritasTableObject) -> Bool {
+        guard table.id == tableID, !table.isLocked,
+              (0..<table.rows).contains(row), (0..<table.columns).contains(col) else { return false }
+        let cell = table.cell(row: row, col: col)
+        let text = cell.text as NSString
+        guard cell.id == cellID, table.canEditCell(cell), cell.docsPageID == nil, cell.isFormula != true,
+              DocsCellSlashState.detect(text, selection: NSRange(location: NSMaxRange(state.range), length: 0)) == state
+        else { return false }
+        return DocsCellSlashState.filtered(query: state.query, row: row, col: col,
+                                           rows: table.rows, columns: table.columns)
+            .contains { $0.command == command && $0.isEnabled }
+    }
 }
 
 struct DocsCellSlashBar: View {

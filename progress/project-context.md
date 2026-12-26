@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Q7](docs-q7.md) connects DocsViewTabs, DocsRecordPage, DocsCellSlashSession and DocsPhotoRows to checked placements and live paragraph geometry. BM-16 and BM-17 cover the photo lanes and media owners.
+
 [Q6 writing, appearance and retrieval](docs-q6.md) connects DocsFindOptions, placed records and history to the modern inspector and editor. DocsSavedStyles stores device preferences. Only blank Folders Docs consume the default.
 
 [Q5 Docs planning](docs-q5.md) adds Quick Entry, civil-day links, Daily defaults and a Calendar projection over saved and live task owners. TK-21, TK-22, WD-12, WD-13 and DI-13 cover these routes.

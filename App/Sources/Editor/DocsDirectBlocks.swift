@@ -55,7 +55,7 @@ struct DocsDirectLayout: Identifiable {
         let owners = Dictionary(grouping: placements.filter { $0.charIndex >= 0 }) {
             source.index(at: $0.charIndex)
         }
-        let cards = Dictionary(grouping: placements.filter { $0.charIndex < 0 }, by: \.id)
+        let cards = Dictionary(grouping: placements.filter { $0.charIndex < 0 }, by: { $0.mediaOwner ?? $0.id })
         var list = [Row]()
         let grids = Set(tables.map(\.id))
         var outlines = Set<UUID>()
@@ -67,7 +67,8 @@ struct DocsDirectLayout: Identifiable {
             if flow.hidden.contains(i) { continue }
             var rect = text[i]
             guard rect.height > 0, rect.maxY.isFinite else { throw TextBlockError.stale }
-            if let card = cards[block.id]?.first, let top = tops[card.id] {
+            for card in cards[block.id] ?? [] {
+                guard let top = tops[card.id] else { continue }
                 rect = rect.union(CGRect(x: 0, y: top, width: rect.width, height: card.height))
             }
             let items = (owners[i] ?? []).sorted { (tops[$0.id] ?? 0) < (tops[$1.id] ?? 0) }
@@ -78,7 +79,8 @@ struct DocsDirectLayout: Identifiable {
                 guard let top = tops[item.id], top.isFinite else { throw TextBlockError.stale }
                 if locks.contains(item.id) { blocked.insert(i) }
                 if grids.contains(item.id) { outlines.insert(sole ? block.id : item.id) }
-                let box = CGRect(x: 0, y: top, width: rect.width, height: item.height)
+                let box = item.horizontalFrame?.offsetBy(dx: 0, dy: top) ??
+                    CGRect(x: 0, y: top, width: rect.width, height: item.height)
                 if sole { rect = rect.union(box) }
                 else { extra.append(Row(id: item.id, owner: i, rect: box, object: true)) }
                 if requested == item.id { start = sole ? block.id : item.id }
@@ -166,6 +168,11 @@ struct DocsDirectLayout: Identifiable {
         }
         guard lo > 0 else { return hitOrder.first }
         let above = hitOrder[lo - 1]
+        // Equal Y values belong to a photo pair. Use the touched lane.
+        if lo >= 2 {
+            let peer = hitOrder[lo - 2]
+            if rows[peer].rect.minY == rows[above].rect.minY, rows[peer].rect.contains(point) { return peer }
+        }
         if lo == hitOrder.count || point.y - rows[above].rect.maxY <= rows[hitOrder[lo]].rect.minY - point.y {
             return above
         }

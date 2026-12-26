@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For CL-106, CL-107, DT-24, BM-16 and BM-17 follow the [Q7 walkthrough](../progress/docs-q7.md). Include [DocsRowsAndMediaTests](iOS/DocsRowsAndMediaTests.swift), DocsRecordPageTests, DocsCollectionInlineTests, DocsParityTests, DocsCellPageTests, DocsFormulaTests, DocsInsertionWorkflowTests and all earlier suites. Compare 5k/10k/50k Collection profiles, media flow and protected surfaces on the integrated build.
+
 For BM-15, IX-24, IX-25, DS-17 and AC-14 see the [Q6 walkthrough](../progress/docs-q6.md). Include DocsWritingRetrievalTests, DocsInsertionWorkflowTests, DocsInspectorTests, DocsParityTests and the full existing Apple suite. Recheck both panes and protected surfaces.
 
 For TK-21, TK-22, WD-12, WD-13 and DI-13 use the [Q5 walkthrough](../progress/docs-q5.md). Include DocsPlanningTests, DocsInsertionWorkflowTests, DocsTasksAndDailyTests, TextBlockTaskTests and all earlier controls. Record Calendar cold and incremental reads, partial failures and device timings. Keep Home Quick Actions and OQ-05 separate.

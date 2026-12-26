@@ -15,6 +15,52 @@ struct DocsCollectionRoute: Identifiable {
     let revision: UUID
 }
 
+/// The placement stays the sole source of selection, including after Undo.
+struct DocsViewTabs: View {
+    let options: [DocsCollectionViewOption]
+    let selected: UUID
+    let choose: (UUID) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    static func fits(count: Int, width: CGFloat, accessibility: Bool) -> Bool {
+        count > 1 && width >= 500 && !accessibility
+    }
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(options) { option in
+                        let current = selected == option.id
+                        Button {
+                            if !current { choose(option.id) }
+                        } label: {
+                            Label(option.isFavorite ? "\(option.name) \u{2605}" : option.name,
+                                  systemImage: option.layout.symbol)
+                                .labelStyle(.titleAndIcon)
+                                .font(.subheadline.weight(current ? .semibold : .regular))
+                                .lineLimit(1).padding(.horizontal, 9).frame(minHeight: 32)
+                                .background(current ? Color.accentColor.opacity(0.14) : Color.clear,
+                                            in: RoundedRectangle(cornerRadius: 9))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(current ? .isSelected : [])
+                        .id(option.id)
+                    }
+                }
+            }
+            .onAppear { reader.scrollTo(selected, anchor: .center) }
+            .onChange(of: selected) { _, id in
+                withAnimation(reduce ? nil : .easeOut(duration: 0.18)) {
+                    reader.scrollTo(id, anchor: .center)
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// Modern Docs inline Collection surface (8L.3a–d, V21, V23, V25, V26, V27, V35).
 /// Renders real browsable Table, Gallery and Kanban layouts directly over
 /// `DocsCollectionInlineProjection` (never the truncated `CollectionPreview.Sample`).
@@ -46,6 +92,7 @@ struct DocsCollectionCard: View {
     @State private var popover: DocsCollectionPopover?
     @State private var pendingPopover: DocsCollectionPopover?
     @State private var expanded = false
+    @State private var showsViewTabs = false
     @State private var exporting = false
     @State private var failure: String?
     @State private var working = false
@@ -79,7 +126,7 @@ struct DocsCollectionCard: View {
         default:
             rowCount = projection.matchingCount
         }
-        return DocsCollectionSizing.height(
+        let height = DocsCollectionSizing.height(
             for: link.placement?.size ?? .large,
             layout: layout,
             rowCount: rowCount,
@@ -87,6 +134,7 @@ struct DocsCollectionCard: View {
             isGrouped: projection.view.configuration.grouping != nil && projection.groupedField != nil,
             isSearching: uiState.isSearching
         )
+        return height + (showsViewTabs ? 10 : 0)
     }
 
     var body: some View {
@@ -132,6 +180,7 @@ struct DocsCollectionCard: View {
                 expanded = false
                 exporting = false
                 uiState.isSearching = false
+                uiState.searchQuery = ""
             }
         }
         .animation(reduce ? nil : .easeOut(duration: 0.18), value: link.viewID)
@@ -235,8 +284,11 @@ struct DocsCollectionCard: View {
         let style = placementStyle
         return GeometryReader { proxy in
             let compact = proxy.size.width < 360 || typeSize.isAccessibilitySize
+            let tabs = DocsViewTabs.fits(count: projection.allViews.count, width: proxy.size.width,
+                                         accessibility: typeSize.isAccessibilitySize)
             VStack(alignment: .leading, spacing: 8) {
-                header(projection, compact: compact)
+                header(projection, compact: compact, tabs: tabs)
+                    .onChange(of: tabs, initial: true) { _, visible in showsViewTabs = visible }
                 if uiState.isSearching {
                     searchBar(projection)
                 }
@@ -264,7 +316,7 @@ struct DocsCollectionCard: View {
     }
 
     /// Craft V21 12s header: Title + view selector on left; standalone Search + grouped (+, sliders, expand) pill on right.
-    private func header(_ projection: DocsCollectionInlineProjection, compact: Bool) -> some View {
+    private func header(_ projection: DocsCollectionInlineProjection, compact: Bool, tabs: Bool) -> some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Button {
@@ -278,7 +330,17 @@ struct DocsCollectionCard: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Collection \(projection.item.name). Tap to rename")
 
-                viewSelectorMenu(projection)
+                if tabs {
+                    HStack(spacing: 2) {
+                        DocsViewTabs(options: projection.allViews, selected: link.viewID) { id in
+                            switchView(id, revision: projection.item.revision)
+                        }
+                        .disabled(readOnly)
+                        viewSelectorMenu(projection, iconOnly: true)
+                    }
+                } else {
+                    viewSelectorMenu(projection)
+                }
             }
 
             Spacer(minLength: 4)
@@ -348,7 +410,7 @@ struct DocsCollectionCard: View {
         }
     }
 
-    private func viewSelectorMenu(_ projection: DocsCollectionInlineProjection) -> some View {
+    private func viewSelectorMenu(_ projection: DocsCollectionInlineProjection, iconOnly: Bool = false) -> some View {
         Menu {
             ForEach(projection.allViews) { option in
                 Button {
@@ -368,11 +430,14 @@ struct DocsCollectionCard: View {
             }
         } label: {
             HStack(spacing: 4) {
-                if projection.view.docsFavorite == true {
-                    Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
+                if !iconOnly {
+                    if projection.view.docsFavorite == true {
+                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
+                    }
+                    Text(projection.view.name).font(.subheadline).lineLimit(1)
                 }
-                Text(projection.view.name).font(.subheadline).lineLimit(1)
                 Image(systemName: "chevron.down").font(.caption2)
+                    .frame(minWidth: iconOnly ? 32 : 12, minHeight: iconOnly ? 32 : 24)
             }
             .foregroundStyle(palette.secondaryText)
             .frame(minHeight: 24)
@@ -386,6 +451,7 @@ struct DocsCollectionCard: View {
         Menu {
             Button("Search", systemImage: "magnifyingglass") {
                 uiState.isSearching.toggle()
+                if !uiState.isSearching { uiState.searchQuery = "" }
             }
             if !readOnly {
                 Button("Add Record", systemImage: "plus.circle.fill") {
@@ -806,6 +872,8 @@ struct DocsCollectionExpanded: View {
     @Binding var history: CollectionEditingSession?
     @Binding var uiState: DocsCollectionUIState
     let noteID: UUID
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let changePlacement: (CollectionPlacementChange) throws -> Void
     let onWriteBelow: () -> Void
     let onManagePlacement: () -> Void
@@ -830,6 +898,11 @@ struct DocsCollectionExpanded: View {
             Group {
                 if case let .available(projection) = cache.states[previewKey] {
                     VStack(spacing: 10) {
+                        if projection.allViews.count > 1 && sizeClass == .regular && !typeSize.isAccessibilitySize {
+                            DocsViewTabs(options: projection.allViews, selected: link.viewID) { id in
+                                switchView(id, revision: projection.item.revision)
+                            }.disabled(working)
+                        }
                         if uiState.isSearching {
                             searchBar
                         }
@@ -1226,8 +1299,10 @@ struct DocsCollectionExpanded: View {
     }
 
     private func switchView(_ id: UUID, revision: UUID) {
-        guard id != link.viewID else { return }
+        guard !working, id != link.viewID else { return }
+        working = true
         Task { @MainActor in
+            defer { working = false }
             do {
                 let item = try await store.collections.load(id: link.collectionID)
                 guard item.revision == revision, item.deletedAt == nil,

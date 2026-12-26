@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables Q7 | CL-106, CL-107, DT-24, BM-16, BM-17, CL-99, CL-103, DT-04, DT-20, AC-13, DS-15, IX-24, BK-01, PF-30
+
+Local above 0ec12b6c14dd1f2d7203d265e44a82527fabc42b. [Q7 implementation, proposal and walkthrough](docs-q7.md) covers record cover commands, saved view tabs, slash guards and formula seed, photo pairs and replacement, caption space and inline media. OQ-06 rich record storage remains a separate approval. Library, handwriting, shared schemas and exporters untouched. No push.
+
+| Environment | IDs | Command or procedure | Result | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | CL-106, CL-107, DT-24, BM-16, BM-17 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check HEAD | Portable checks passed | Initial run flagged the pending handover. Passed after this entry and again staged. 10 tests, 517 cases inventoried. Reviewed 18 paths, Swift delimiter changes and boundaries in eight files, and 20 new links. |
+| Apple and device | CL-99, CL-103, CL-106, CL-107, DT-04, DT-20, DT-24, BM-16, BM-17, AC-13, IX-24, BK-01, PF-30 | python3 Regression/check.py --full, both table_tests.py configurations and Q7 matrix | Unverified | Windows lacks Swift, XcodeGen, Xcode and simulator. Owner defers build and iPad checks until after all phases. Ten new hosted tests. Check tabs, 5k/10k/50k profiles, stale saves, selection, mixed Split, media geometry, archives and exports. |
+
+Revert Q7 alone to restore Q6 presentation. Keep the existing models and assets. Next when authorized is Q8 scoped export, local history proposal and integration audit. Preserve Q5 Home, OQ-05 and OQ-06 decisions. No build polling.
+
 ### codex/craft-tables Q6 | BM-15, IX-24, IX-25, DS-17, AC-14, BM-10, IX-08, DS-15, DS-16, DI-13, ST-06, BK-01, PF-30
 
 Local work above 67d82e3dbf98e85b68b85fd87b6155d27cff2a43. [Q6 implementation and acceptance](docs-q6.md) and [permanent cases](regression-tests.md) cover bracket wrapping, scoped literal Find and Replace, recovery by block identity, records, backlinks, named designs, child layout preferences, title tiers and optional technical writing proposals. Library, handwriting and shared schemas untouched. No push.

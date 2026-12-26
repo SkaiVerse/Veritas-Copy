@@ -669,6 +669,14 @@ enum DocsMediaFlowItem: Identifiable, Equatable {
         }
     }
 
+    var placementID: UUID {
+        switch self {
+        case .file(let file): return file.id
+        case .link(let link): return link.id
+        case .sketch(let sketch): return sketch.id
+        }
+    }
+
     var blockID: UUID? { anchor.blockID }
 
     var anchor: Anchor {

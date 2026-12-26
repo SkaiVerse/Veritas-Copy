@@ -13,6 +13,7 @@ struct DocsRecordPage: View {
     @State private var adding = false
     @State private var editingTitle = false
     @State private var choosingFile = false
+    @State private var requestedCoverCommand: String?
     @State private var choosingPhoto = false
     @State private var photo: PhotosPickerItem?
     @State private var working = false
@@ -47,7 +48,7 @@ struct DocsRecordPage: View {
                     if let image = draft.record.docsCoverJPEG {
                         DocsCoverView(data: image, pixels: 1440).aspectRatio(1.64, contentMode: .fit)
                             .accessibilityLabel("Record cover").padding(.bottom, 18)
-                            .contextMenu { coverActions }
+                            .contextMenu { coverActions(token: nil) }
                     }
                     title
                     ForEach(draft.fields.filter { $0.id != draft.title?.id }) { field in
@@ -130,7 +131,7 @@ struct DocsRecordPage: View {
             }
             Menu {
                 if size.isAccessibilitySize && !draft.page.isNew { paging }
-                coverActions
+                coverActions(token: nil)
                 if draft.title != nil { Button("Edit Title Field") { editingTitle = true } }
                 Divider()
                 if !draft.page.isNew {
@@ -193,8 +194,12 @@ struct DocsRecordPage: View {
     }
 
     private var command: String? {
-        guard let line = draft.record.pageText?.components(separatedBy: .newlines).last,
-              line.count >= 2, "/cover".hasPrefix(line.lowercased()) else { return nil }
+        return Self.coverCommand(in: draft.record.pageText)
+    }
+
+    static func coverCommand(in body: String?) -> String? {
+        guard let line = body?.components(separatedBy: .newlines).last,
+              line.first == "/", "/cover".hasPrefix(line.lowercased()) else { return nil }
         return line
     }
 
@@ -205,36 +210,53 @@ struct DocsRecordPage: View {
             }), axis: .vertical)
             .lineLimit(3...).focused($focus, equals: .body)
             .accessibilityLabel("Record page text")
-            if command != nil {
-                VStack(alignment: .leading, spacing: 16) { coverActions }
+            if let command {
+                VStack(alignment: .leading, spacing: 16) { coverActions(token: command) }
                     .buttonStyle(.plain).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
                     .transition(reduce ? .identity : .scale(scale: 0.94, anchor: .topLeading).combined(with: .opacity))
             }
         }.animation(motion, value: command != nil)
     }
 
-    @ViewBuilder private var coverActions: some View {
-        Button("Cover Image from File", systemImage: "folder") { choosingFile = true }
-        Button("Cover Image from Photos", systemImage: "photo") { choosingPhoto = true }
+    @ViewBuilder private func coverActions(token: String?) -> some View {
+        Button("Cover Image from File", systemImage: "folder") {
+            requestedCoverCommand = token
+            choosingFile = true
+        }
+        Button("Cover Image from Photos", systemImage: "photo") {
+            requestedCoverCommand = token
+            choosingPhoto = true
+        }
         if draft.record.docsCoverJPEG != nil {
-            Button(role: .destructive) { draft.record.docsCoverJPEG = nil } label: { Label("Remove Cover", systemImage: "trash") }
+            Button(role: .destructive) {
+                draft.record.docsCoverJPEG = nil
+                consumeCoverCommand(token)
+            } label: { Label("Remove Cover", systemImage: "trash") }
         }
     }
 
     private func importCover(_ load: @escaping @MainActor () async throws -> Data) {
         guard !working else { return }
         working = true
-        let token = command
+        let token = requestedCoverCommand
+        requestedCoverCommand = nil
         Task { @MainActor in
             defer { working = false }
             do {
                 draft.record.docsCoverJPEG = try await load()
-                if let token, command == token, let body = draft.record.pageText {
-                    let text = String(body.dropLast(token.count))
-                    draft.record.pageText = text.isEmpty ? nil : text
-                }
+                consumeCoverCommand(token)
             } catch { failure = error.localizedDescription }
         }
+    }
+
+    private func consumeCoverCommand(_ token: String?) {
+        draft.record.pageText = Self.afterCover(draft.record.pageText, token: token)
+    }
+
+    static func afterCover(_ body: String?, token: String?) -> String? {
+        guard let body, let token, coverCommand(in: body) == token else { return body }
+        let text = String(body.dropLast(token.count))
+        return text.isEmpty ? nil : text
     }
 
     private func request(_ action: Exit) {

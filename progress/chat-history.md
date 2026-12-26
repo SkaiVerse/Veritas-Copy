@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner requested local [Q7](docs-q7.md), regression checks, documentation and progress updates. Protect Handwritten Notes and Library. Defer build errors and iPad verification until after all phases. No push.
+
 The owner requested local [Q6](docs-q6.md), regression checks, documentation and progress records. Keep Handwritten Notes and Library untouched. Defer build checks and iPad testing until all phases finish.
 
 The owner requested local [Q5](docs-q5.md), regression tests and progress records. Keep the Library and handwriting untouched. No push or build polling. Build and iPad reviews follow all phases.
