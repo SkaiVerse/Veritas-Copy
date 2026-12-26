@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs Q1](docs-q1.md) introduces a pane-local sidebar, inspector memory and checked note switching. The neutral shared drawer remains available to Classic and canvas. IX-09 through IX-12 cover the new paths.
+
 **Docs 8O.1** · [Backup integrity & export correctness](docs-8o1.md) pack/remap `markupFilename`, `docsFiles`, `docsSketches`, and `docsLinkCards.thumbnailFilename` in `.veritas` archives (`G1`), add fail-closed `DocsExportScopedContent` (`G2`), children-only `activePageBody` (`G26`), paginated PDF/table/untruncated PNG rendering (`G3`), honest `includeCollectionPreviews` (`G4`), and Craft V29 image aspect/font controls (`G25`).
 
 **Docs 8M.7 & 8N.1** · [Scope matrix & retrospective Craft parity audit](docs-8m7-and-8n1.md) complete the Phase 8 Docs audit against Craft 3.7.3 IPA (`default.css`, bundles), `V01`–`V52`, and official docs. Fixed dynamic page-title scaling (`DocsPageLayout.dynamicTitleFontSize` / `dynamicTitleWeight`) and genuinely pinned `#`/`1..N`/`+` left gutter in `DocsCollectionTable` (`DS-16`). Release sign-off remains gated on CircleCI and physical iPad matrix (`PF-30`, `DA-01–05`, `ST-01–07`).

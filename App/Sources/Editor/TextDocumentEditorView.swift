@@ -309,6 +309,11 @@ public struct TextDocumentEditorView: View {
     }()
     @State private var docZoom: CGFloat = TextDocZoom.persisted
     @State private var showOutlinePanel = false
+    private var railBridge: DocsSplitBridge?
+    @State private var railMode: DocsRailMode = .folders
+    @State private var railMemory = DocsRailMemory()
+    @State private var railNotes: [NoteCardSummary] = []
+    @AppStorage("veritas.docs.navigation.showStarred") private var showRailFavorites = true
     @State private var inspectorTab: DocsInspectorTab = .contents
     @State private var showPageInfo = false
     @State private var showDocsImageStyleID: UUID?
@@ -416,25 +421,29 @@ public struct TextDocumentEditorView: View {
         isPaperDark ? Color(white: 0.62) : Color(white: 0.45)
     }
 
+    private var writingAreaWidth: CGFloat {
+        documentAreaWidth - railInset(documentAreaWidth)
+    }
+
     /// Document-space width of the text column. Stays in unzoomed units so every element
     /// clamp, placeholder and anchor computation below is unaffected by the View menu zoom.
     private var effectiveColumnWidth: CGFloat {
         switch docViewMode {
         case .pageless:
-            return DocsPageLayout.columnWidth(pane: documentAreaWidth, wide: activePageStyle?.wide == true)
+            return DocsPageLayout.columnWidth(pane: writingAreaWidth, wide: activePageStyle?.wide == true)
         case .pages:
             // Print layout: the text block is ~82% of the page width (54 pt side margins on a
             // 612 pt page), so size the column to keep the whole page sheet inside the pane.
-            let maxText = (documentAreaWidth - 8) * (TextDocPageMetrics.textWidth / TextDocPageMetrics.pageWidth)
+            let maxText = (writingAreaWidth - 8) * (TextDocPageMetrics.textWidth / TextDocPageMetrics.pageWidth)
             return max(240, min(660, maxText))
         case .reading:
-            return max(280, min(880, documentAreaWidth - 56))
+            return max(280, min(880, writingAreaWidth - 56))
         }
     }
 
     /// Horizontal padding around the scroll content (Pages needs less room for the page sheet).
     private var scrollContentPadding: CGFloat {
-        docViewMode == .pages ? 4 : (docViewMode == .pageless ? (documentAreaWidth < 560 ? 16 : 32) : 28)
+        docViewMode == .pages ? 4 : (docViewMode == .pageless ? (writingAreaWidth < 560 ? 16 : 32) : 28)
     }
 
     /// Ratio of the stage's on-screen footprint to its text column, including the page sheet
@@ -455,7 +464,7 @@ public struct TextDocumentEditorView: View {
     /// The largest zoom that still fits the pane. The stage has no horizontal scrolling, so
     /// zooming in past this would clip the page instead of panning it.
     private var maxFittingZoom: CGFloat {
-        let available = max(240, documentAreaWidth - 16)
+        let available = max(240, writingAreaWidth - 16)
         let base = max(1, effectiveColumnWidth * stageFootprintRatio)
         return min(TextDocZoom.maxZoom, max(TextDocZoom.minZoom, available / base))
     }
@@ -768,7 +777,7 @@ public struct TextDocumentEditorView: View {
                                     }
                                     Spacer(minLength: 180)
                                 }
-                                .frame(width: scrollContentWidth(areaWidth: areaGeo.size.width), alignment: .leading)
+                                .frame(width: scrollContentWidth(areaWidth: areaGeo.size.width - railInset(areaGeo.size.width)), alignment: .leading)
                                 .padding(.horizontal, hasLiveBackdrop ? 26 : scrollContentPadding)
                                 .padding(.vertical, hasLiveBackdrop ? 20 : 0)
                                 .background {
@@ -799,15 +808,16 @@ public struct TextDocumentEditorView: View {
                             .onChange(of: activeCursorY) { _, newY in
                                 VeritasEditorClipboard.shared.lastTextDocCursorYByDocID[document.id] = Double(newY)
                             }
-                            .padding(.leading, !classicToolbars && showOutlinePanel && !writingFocus && !insertVisible && areaGeo.size.width >= 780 ? 276 : 0)
+                            .padding(.leading, railInset(areaGeo.size.width))
                             .overlay(alignment: .topLeading) {
-                                if showOutlinePanel && !writingFocus && !insertVisible {
-                                    if classicToolbars {
+                                if classicToolbars {
+                                    if showOutlinePanel && !writingFocus && !insertVisible {
                                         outlineDockPanel(scrollProxy: scrollProxy)
                                             .padding(.top, 8)
-                                    } else {
-                                        modernInspectorOverlay(areaWidth: areaGeo.size.width, scrollProxy: scrollProxy)
                                     }
+                                } else if DocsRailLayout(paneWidth: areaGeo.size.width)
+                                    .visible(open: showOutlinePanel, focus: writingFocus, inserting: insertVisible) {
+                                    modernInspectorOverlay(areaWidth: areaGeo.size.width)
                                 }
                             }
                             .overlay(alignment: .trailing) {
@@ -1456,6 +1466,7 @@ public struct TextDocumentEditorView: View {
             withAnimation(selectionMotion) { showFocusBanner = false }
         }
         .onChange(of: classicToolbars) { _, _ in
+            registerRailEditor()
             closeFormula()
             closeDirect()
             pageDraft = nil
@@ -1472,9 +1483,18 @@ public struct TextDocumentEditorView: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
             textDocSessionID = document.id
+            registerRailEditor()
             restoreSessionUndoFromCommandBus(for: document.id)
         }
+        .onChange(of: railHasDraft) { _, pending in
+            if let bridge = railBridge, bridge.session.editors[bridge.role]?.id == textDocSessionID {
+                bridge.session.editors[bridge.role]?.hasDraft = pending
+            }
+        }
         .onDisappear {
+            if let bridge = railBridge, bridge.session.editors[bridge.role]?.id == textDocSessionID {
+                bridge.session.editors[bridge.role] = nil
+            }
             closeDirect()
             editWarning = nil
             clearImagePreview()
@@ -1605,10 +1625,148 @@ public struct TextDocumentEditorView: View {
 
     // MARK: - View Modes (Pageless / Pages / Reading), Zoom & Outline
 
-    private func modernInspectorOverlay(areaWidth: CGFloat, scrollProxy: ScrollViewProxy) -> some View {
-        let docked = areaWidth >= 780
+    func docsNavigationBridge(_ bridge: DocsSplitBridge) -> Self {
+        var copy = self
+        copy.railBridge = bridge
+        return copy
+    }
+
+    private var railHasDraft: Bool {
+        pageDraft != nil || formulaDraft != nil || editingTableCell != nil ||
+        recordDestination != nil || insertRequest != nil || pendingMediaRequest != nil ||
+        imagePreview != nil || tablePreview != nil || blockSession != nil ||
+        advancedTarget != nil || cardRequest != nil || inlineRequest != nil ||
+        collectionRequest != nil || showQuickTaskComposer || isTextDocRangeDragActive ||
+        captionImageTarget != nil || showAddLinkSheet || insertVisible || docsFormula != nil
+    }
+
+    private func registerRailEditor() {
+        guard let bridge = railBridge else { return }
+        let box = textFlushBox
+        // Expose pane-local presentation only, never the editor or a document binding.
+        let visible = $showOutlinePanel
+        let selection = $railMode
+        let sidebar = Binding<DocsRailMode?>(
+            get: { visible.wrappedValue ? selection.wrappedValue : nil },
+            set: { mode in
+                if let mode { selection.wrappedValue = mode }
+                visible.wrappedValue = mode != nil
+            }
+        )
+        bridge.session.editors[bridge.role] = .init(id: document.id, hasDraft: railHasDraft,
+                                                    sidebar: classicToolbars ? nil : sidebar) { [weak box] in
+            guard let box, !box.submitting, box.pendingBody == nil else { return false }
+            return box.flushForNavigation?() == true
+        }
+        railMode = bridge.session.modes[bridge.role] ?? .folders
+    }
+
+    private func refreshRailNotes() {
+        var indexed = NoteCardSummary.latestByID(textSummaries)
+        for item in railBridge?.currentNotes ?? [] { indexed[item.id] = item }
+        indexed[document.id] = NoteCardSummary(from: document)
+        railNotes = indexed.values.filter { $0.deletedAt == nil }.sorted { $0.modifiedAt > $1.modifiedAt }
+    }
+
+    private func selectRail(_ mode: DocsRailMode) {
+        if let bridge = railBridge, let editor = bridge.session.editors[bridge.role],
+           editor.id == document.id, let sidebar = editor.sidebar {
+            bridge.session.modes[bridge.role] = mode
+            withAnimation(showOutlinePanel ? nil : selectionMotion) { sidebar.wrappedValue = mode }
+        } else {
+            railMode = mode
+            withAnimation(selectionMotion) { showOutlinePanel = true }
+        }
+    }
+
+    private func closeRail() {
+        withAnimation(selectionMotion) { showOutlinePanel = false }
+    }
+
+    private func navigateRail(_ action: DocsNavigationAction) {
+        guard let bridge = railBridge, document.id == textDocSessionID else { return }
+        do {
+            try bridge.perform(action)
+            closeRail()
+        } catch {
+            showToast(error.localizedDescription)
+        }
+    }
+
+    private var railMenu: some View {
+        DocsRailMenu(mode: railMode, select: selectRail,
+                     enableFocus: docViewMode.isReadOnly ? nil : { handleShortcut(.focus) },
+                     pages: { presentBlocks() }, showFavorites: $showRailFavorites)
+    }
+
+    private var railButton: some View {
+        HStack(spacing: 0) {
+            docsButton(showOutlinePanel ? "Hide sidebar" : "Show sidebar", "sidebar.left") {
+                if showOutlinePanel { closeRail() } else { selectRail(railMode) }
+            }
+            .foregroundStyle(showOutlinePanel ? palette.accentBlue : palette.primaryText)
+            .contextMenu { railMenu }
+            .accessibilityIdentifier("docs.sidebar.toggle")
+            .accessibilityAction(named: "Folders") { selectRail(.folders) }
+            .accessibilityAction(named: "Documents") { selectRail(.documents) }
+            .accessibilityAction(named: "Split") { selectRail(.split) }
+            if showOutlinePanel {
+                Menu { railMenu } label: {
+                    Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                        .frame(width: 30, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Sidebar modes")
+                .accessibilityValue(railMode.title)
+            }
+        }
+    }
+
+    private var outlineBinding: Binding<Bool> {
+        Binding(get: { showOutlinePanel && (classicToolbars || (railMode == .documents && inspectorTab == .contents)) },
+                set: { visible in
+                    if classicToolbars { showOutlinePanel = visible }
+                    else if visible { inspectorTab = .contents; selectRail(.documents) }
+                    else { closeRail() }
+                })
+    }
+
+    private func railInset(_ width: CGFloat) -> CGFloat {
+        guard !classicToolbars, showOutlinePanel, !writingFocus else { return 0 }
+        return DocsRailLayout(paneWidth: width).inset
+    }
+
+    private func modernInspectorOverlay(areaWidth: CGFloat) -> some View {
+        let layout = DocsRailLayout(paneWidth: areaWidth)
+        return ZStack(alignment: .leading) {
+            if !layout.docked {
+                Color.black.opacity(0.28)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: closeRail)
+            }
+            DocsNavigationRail(mode: railMode, select: selectRail, palette: palette,
+                               notes: railNotes, bridge: railBridge, currentID: document.id,
+                               showFavorites: showRailFavorites, navigate: navigateRail, close: closeRail,
+                               memory: $railMemory) {
+                railInspector(docked: layout.docked)
+            }
+            .frame(width: layout.width)
+            .frame(maxHeight: .infinity)
+            .shadow(color: .black.opacity(layout.docked ? 0 : 0.24), radius: 18, x: 4)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .onAppear { refreshRailNotes() }
+        .onChange(of: railBridge?.secondary) { _, _ in refreshRailNotes() }
+        .onChange(of: railBridge?.primary) { _, _ in refreshRailNotes() }
+        .onChange(of: railMode) { _, new in
+            if new != .documents { refreshRailNotes() }
+        }
+        .transition(reduceSelectionMotion ? .identity : .move(edge: .leading).combined(with: .opacity))
+        .zIndex(52)
+    }
+
+    private func railInspector(docked: Bool) -> some View {
         let cellList: [DocsCellPages.Entry] = cellPages?.entries ?? []
-        let panel = DocsInspectorSidebar(
+        return DocsInspectorSidebar(
             document: document,
             snapshot: textFlushBox.snapshot?(),
             headings: detectedHeadings,
@@ -1668,26 +1826,9 @@ public struct TextDocumentEditorView: View {
                 withAnimation(selectionMotion) { focusRequested = true }
             },
             openPageInfo: { showPageInfo = true },
-            close: {
-                withAnimation(selectionMotion) { showOutlinePanel = false }
-            }
+            close: closeRail,
+            memory: $railMemory
         )
-        .frame(width: min(276, max(240, areaWidth * 0.72)))
-        .frame(maxHeight: .infinity)
-        .shadow(color: .black.opacity(docked ? 0.0 : 0.24), radius: 18, x: 4)
-
-        return ZStack(alignment: .leading) {
-            if !docked {
-                Color.black.opacity(0.28)
-                    .ignoresSafeArea()
-                    .onTapGesture {
-                        withAnimation(selectionMotion) { showOutlinePanel = false }
-                    }
-            }
-            panel
-        }
-        .transition(reduceSelectionMotion ? .identity : .move(edge: .leading).combined(with: .opacity))
-        .zIndex(52)
     }
 
     /// Docked heading outline (Google-Docs style) built from the same heading data the
@@ -1920,6 +2061,8 @@ public struct TextDocumentEditorView: View {
                 isSlashMenuOpen: insertVisible,
                 slashEnabled: canInsert && insertMenu == nil && insertRequest == nil && pendingMediaRequest == nil && !showAddLinkSheet,
                 writingFocus: writingFocus,
+                closeFloatingRail: !classicToolbars && showOutlinePanel && !writingFocus &&
+                    !DocsRailLayout(paneWidth: documentAreaWidth).docked ? closeRail : nil,
                 allowBlockSwipe: canSelectBlock && !classicToolbars && !docViewMode.isReadOnly,
                 bodyFocused: $bodyFocused,
                 selectBlock: { offset in selectInline(at: offset) },
@@ -2005,7 +2148,7 @@ public struct TextDocumentEditorView: View {
 
             .allowsHitTesting(directLayout == nil && docsFormula == nil && insertRequest?.inlineTitle != true)
 
-            let sidebarInset: CGFloat = (!classicToolbars && showOutlinePanel && !writingFocus && !insertVisible && documentAreaWidth >= 780) ? 276 : 0
+            let sidebarInset: CGFloat = railInset(documentAreaWidth)
             if bodyFocused && !classicToolbars && canSelectBlock && !docViewMode.isReadOnly &&
                 selectedTextForLink.isEmpty,
                let handle = DocsBlockGutterLayout.selectBlockHandle(
@@ -2503,7 +2646,7 @@ public struct TextDocumentEditorView: View {
 
     private var pageNavigation: some View {
         HStack(spacing: 4) {
-            docsButton("Outline", "sidebar.left") { showOutlinePanel.toggle() }
+            railButton
             docsButton("Back", "chevron.left") { returnToPage(route.path.dropLast().last) }
             Menu {
                 Button(document.title.isEmpty ? "Untitled" : document.title) { returnToPage(nil) }
@@ -3354,7 +3497,7 @@ public struct TextDocumentEditorView: View {
                 dispatchCommand(.insertLink(text: label, url: address.url))
             }
         }
-        Toggle(isOn: $showOutlinePanel) {
+        Toggle(isOn: outlineBinding) {
             Label("Outline", systemImage: "list.bullet.indent")
         }
 
@@ -3464,7 +3607,7 @@ public struct TextDocumentEditorView: View {
                 activeSearchMatch = 0
             }
         } else {
-            if showOutlinePanel && inspectorTab == .find {
+            if showOutlinePanel && railMode == .documents && inspectorTab == .find {
                 withAnimation(selectionMotion) { showOutlinePanel = false }
                 searchQuery = ""
                 replaceQuery = ""
@@ -3472,35 +3615,28 @@ public struct TextDocumentEditorView: View {
                 activeSearchMatch = 0
             } else {
                 inspectorTab = .find
-                withAnimation(selectionMotion) { showOutlinePanel = true }
+                selectRail(.documents)
             }
         }
     }
 
     private var docsNavigation: some View {
         HStack(spacing: 0) {
+            railButton
             if isSplitSecondary {
-                if let onSwapSplit { docsButton("Swap panes", "arrow.left.arrow.right", onSwapSplit) }
-                if let onCloseSplit { docsButton("Close pane", "xmark", onCloseSplit) }
+                if let onSwapSplit {
+                    docsButton("Swap panes", "arrow.left.arrow.right") {
+                        if railBridge != nil { navigateRail(.swap) } else { onSwapSplit() }
+                    }
+                }
+                if let onCloseSplit {
+                    docsButton("Close pane", "xmark") {
+                        if railBridge != nil { navigateRail(.close) } else { onCloseSplit() }
+                    }
+                }
             } else {
                 docsButton("Back", "chevron.left", onBack)
-                if hasNoteSwitcherTarget { docsButton("Switch note", "rectangle.on.rectangle", onToggleSwitcher) }
             }
-            docsButton("Outline", "sidebar.left") { showOutlinePanel.toggle() }
-                .foregroundStyle(showOutlinePanel ? palette.accentBlue : palette.primaryText)
-                .contextMenu {
-                    if !docViewMode.isReadOnly {
-                        Button(writingFocus ? "Exit Focus Mode" : "Enable Focus Mode",
-                               systemImage: writingFocus ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
-                            handleShortcut(.focus)
-                        }
-                    }
-                    Divider()
-                    Button(showOutlinePanel ? "Hide Outline" : "Show Outline", systemImage: "list.bullet.indent") {
-                        showOutlinePanel.toggle()
-                    }
-                    Button("Pages & Blocks", systemImage: "rectangle.3.group") { presentBlocks() }
-                }
             if documentAreaWidth >= 740 {
                 Button("Pages & Blocks") { presentBlocks() }
                     .buttonStyle(.plain)
@@ -3557,18 +3693,18 @@ public struct TextDocumentEditorView: View {
             }
             Divider()
             Button("Find in Page", systemImage: "magnifyingglass", action: toggleFind)
-            Toggle(isOn: $showOutlinePanel) {
+            Toggle(isOn: outlineBinding) {
                 Label("Table of Contents", systemImage: "list.bullet.indent")
             }
             Menu("View", systemImage: "rectangle.grid.1x2") {
                 Button("Page Info & Stats", systemImage: "info.circle") { showPageInfo = true }
                 Button("Tasks", systemImage: "checkmark.circle") {
                     inspectorTab = .tasks
-                    withAnimation(selectionMotion) { showOutlinePanel = true }
+                    selectRail(.documents)
                 }
                 Button("Attachments", systemImage: "paperclip") {
                     inspectorTab = .attachments
-                    withAnimation(selectionMotion) { showOutlinePanel = true }
+                    selectRail(.documents)
                 }
                 Divider()
                 viewItems
@@ -8242,6 +8378,7 @@ final class WordUndoTextView: UITextView {
     let focusLines = CAShapeLayer()
     var onShortcut: ((TextNoteShortcut) -> Void)?
     var writingFocus = false
+    var closeFloatingRail: (() -> Void)?
     var onHardwareUndo: (() -> Void)?
     var onHardwareRedo: (() -> Void)?
     var isReadOnly: Bool = false
@@ -8276,7 +8413,11 @@ final class WordUndoTextView: UITextView {
                     commands.append(key)
                 }
             }
-            if writingFocus && !isReadOnly {
+            if closeFloatingRail != nil {
+                let exit = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(dismissFloatingRail))
+                exit.discoverabilityTitle = "Close Sidebar"
+                commands.append(exit)
+            } else if writingFocus && !isReadOnly {
                 let exit = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(exitFocus))
                 exit.discoverabilityTitle = "Exit Focus"
                 commands.append(exit)
@@ -8308,6 +8449,11 @@ final class WordUndoTextView: UITextView {
         guard markedTextRange == nil, !isSlashMenuOpen, let input = key.input,
               let item = TextNoteShortcut(rawValue: input), item.allowed(readOnly: isReadOnly) else { return }
         onShortcut?(item)
+    }
+
+    @objc private func dismissFloatingRail() {
+        guard !isSlashMenuOpen, markedTextRange == nil else { return }
+        closeFloatingRail?()
     }
 
     @objc private func exitFocus() {
@@ -8530,6 +8676,7 @@ private final class TextDocCoordinatorFlushBox {
     var blocks: (() -> [TextBlock]?)?
     var snapshot: (() -> TextBlockSnapshot?)?
     var flush: (() -> Void)?
+    var flushForNavigation: (() -> Bool)?
     var endEditGroup: (() -> Void)?
     var discardTextRedo: (() -> Void)?
     var initialTextUndoStack: [TextDocUndoSnapshot] = []
@@ -8593,6 +8740,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let isSlashMenuOpen: Bool
     let slashEnabled: Bool
     let writingFocus: Bool
+    let closeFloatingRail: (() -> Void)?
     let allowBlockSwipe: Bool
     @Binding var bodyFocused: Bool
     let selectBlock: (Int) -> Void
@@ -8662,6 +8810,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
         ]
         tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         tv.writingFocus = writingFocus
+        tv.closeFloatingRail = closeFloatingRail
+        flushBox.flushForNavigation = { [weak coordinatorRef = context.coordinator, weak tv] in
+            guard let coordinatorRef, let tv else { return false }
+            return coordinatorRef.flushForNavigation(tv)
+        }
         tv.onShortcut = { [weak coordinator = context.coordinator] command in
             coordinator?.parent.onShortcut(command)
         }
@@ -8817,6 +8970,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             wtv.isSlashMenuOpen = isSlashMenuOpen
             wtv.isReadOnly = isReadOnly
             wtv.writingFocus = writingFocus
+            wtv.closeFloatingRail = closeFloatingRail
         }
 
         // Install the requested revision before running layout, commands or jumps.
@@ -11037,6 +11191,20 @@ private struct TextDocRichTextView: UIViewRepresentable {
             lastEditEndLocation = nil
         }
 
+        private var lastSerializationFailed = false
+        private var flushingNavigation = false
+
+        func flushForNavigation(_ tv: UITextView) -> Bool {
+            let id = parent.noteID
+            let revision = parent.externalDocumentUndoNonce
+            guard !flushingNavigation, tv.markedTextRange == nil, owns(tv, id, revision) else { return false }
+            flushingNavigation = true
+            defer { flushingNavigation = false }
+            if lastSerializationFailed { hasPendingAsyncRTFCommit = true }
+            flushPendingCommitIfNeeded(from: tv)
+            return !lastSerializationFailed && !hasPendingAsyncRTFCommit && owns(tv, id, revision)
+        }
+
         func flushPendingCommitIfNeeded(from tv: UITextView) {
             let hadPendingSave = (pendingSaveWorkItem != nil) || hasPendingAsyncRTFCommit
             let hadPendingHeadings = (pendingHeadingSearchWorkItem != nil)
@@ -11110,6 +11278,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 guard let self, let tv else { return }
                 guard self.saveGeneration == generation, self.owns(tv, owner, revision) else {
                     self.observe(.rejectedSave, tv)
+                    return
+                }
+                self.lastSerializationFailed = data == nil
+                if self.flushingNavigation && data == nil {
+                    // Keep the unsaved buffer and offsets available for retry.
+                    self.hasPendingAsyncRTFCommit = true
                     return
                 }
                 self.hasPendingAsyncRTFCommit = false

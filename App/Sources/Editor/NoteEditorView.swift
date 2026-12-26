@@ -53,6 +53,7 @@ public struct NoteEditorView: View {
 
     // Split View State & Command Bus
     @State private var secondaryDocument: VeritasDocument?
+    @State private var docsRailSession = DocsRailSession()
     @State private var focusedPane: SplitPaneRole = .primary
     @State private var splitActionTargetRole: SplitPaneRole = .primary
     @StateObject private var commandBus = SplitPaneCommandBus()
@@ -797,6 +798,7 @@ public struct NoteEditorView: View {
                     _ = sendLinkedExcerptPayload(payload, from: role, dropCanvasPoint: nil)
                 }
             )
+            .docsNavigationBridge(docsNavigationBridge(for: role))
             .onAppear {
                 let f = geo.frame(in: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
                 commandBus.setPaneFrame(f, for: role)
@@ -818,6 +820,56 @@ public struct NoteEditorView: View {
                 }
             }
         )
+    }
+
+    /// Used only by the Docs host. The canvas switcher retains its own routes.
+    private func docsNavigationBridge(for role: SplitPaneRole) -> DocsSplitBridge {
+        let primary = document.id
+        let secondary = secondaryDocument?.id
+        var notes = [NoteCardSummary(from: document)]
+        if let other = secondaryDocument { notes.append(NoteCardSummary(from: other)) }
+        return DocsSplitBridge(session: docsRailSession, role: role, primary: primary,
+                               secondary: secondary, currentNotes: notes) { action in
+            guard !isClosingSecondaryPane, !isDraggingSplitDivider else { throw DocsNavigationError.changed }
+            guard !audioManager.isRecording else { throw DocsNavigationError.pending }
+            try DocsNavigationTransaction.run(
+                action, primary: primary, secondary: secondary,
+                current: { $0 == .primary ? document : secondaryDocument },
+                load: { try store.loadDocument(id: $0) },
+                flush: { side, note in
+                    if note.layoutMode == .textDocument {
+                        guard let editor = docsRailSession.editors[side], editor.id == note.id,
+                              !editor.hasDraft else { return false }
+                        return editor.flush()
+                    }
+                    // Only an explicit Split operation can displace a canvas.
+                    guard let flush = commandBus.handlers(for: side)?.syncAndFlushSave else { return false }
+                    flush()
+                    return true
+                },
+                save: { try store.saveDocument($0) }
+            ) { loaded in
+                switch action {
+                case .focus(let side):
+                    focusedPane = side
+                case .swap:
+                    swapPrimaryAndSecondaryDocuments()
+                case .close:
+                    closeSecondaryDocument()
+                case .replace(let side, _):
+                    guard let loaded else { return }
+                    if side == .primary {
+                        onSaveDocument(document)
+                        document = loaded
+                        onSaveDocument(loaded)
+                    } else {
+                        secondaryDocument = loaded
+                    }
+                    focusedPane = side
+                    ocrIndexer.indexEntireDocument(loaded)
+                }
+            }
+        }
     }
 
     // MARK: - Chrome Insets & Unified Root Chrome

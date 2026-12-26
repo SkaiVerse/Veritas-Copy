@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables Q1 · Modern Docs navigation | IX-08, IX-09, IX-10, IX-11, IX-12, KA-06, WD-03, DS-15, DS-16, PF-30
+
+Local milestone over a7c5133a829992ab27a5f9c6d92e321162801580. See the [Q1 walkthrough](docs-q1.md) and [permanent catalogue](regression-tests.md). Modern Docs gets one sidebar in either pane, direct inspector routing, three mode controls, responsive writing width and checked switching. Q1 Folders includes Starred and All Docs. Full tree and tabs remain Q2. No publication or CI request.
+
+| Build and scope | IDs | Command or procedure | Result | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | IX-09 to IX-12 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check HEAD | Passed on rerun | Initial check reported a missing handover. After this entry, 10/10 portable tests passed, 491 cases inventoried, no whitespace errors. |
+| Apple Debug and Release | IX-08 to IX-12, KA-06, WD-03 | swift test --package-path Packages/VeritasKit and python3 Regression/check.py --full | Open | No Swift, Xcode, simulator or XcodeGen on this host. Added five transaction, routing and width tests and two mounted editor tests. |
+| iPad | DS-15, DS-16, PF-30, KA-01 to KA-07, WD-01 to WD-03 | Q1 walkthrough and protected matrix | Open | Check panel movement, editor identity, focus, failed saves, VoiceOver, Classic, canvas, Library and both Split roles on a matched build. |
+
+Do not infer release readiness from portable checks. Keep the previous Build 323 rerun and existing 8P gates open. Rollback is the isolated Q1 change only, without schema changes. Next step is matched Apple verification and then Q2 when authorized.
+
 ### codex/craft-tables Build 323 fix — Handle PDFKit SFUI `_` baseline line split in `DocsExportHostedTests` | AC-10, DS-12, IT-05, IT-07, DT-20, DT-21, DT-22, DT-23
 
 CircleCI Build 323 (`step 107`) proved **every single page, hard `.pageBreak`, card, back-link, sentinel, and table cell rendered correctly** (`P0: Handbook Fixture / END-ROOT`, `P1: AFTER\nBREAK\nSENTINEL\n_\n_ / ‣ Page A / ‣ Page B`, `P2: ← Back to Handbook Fixture / Page A / Alpha inside A / ‣ Page A1`, `P3: ← Back to Page A / Page A1 / Nested A1 body`, `P4: ← Back to Handbook Fixture / Page B / FORBIDDEN-B`, plus `FINAL\nSENTINEL\n8O1\n_\n_ / Item Cost / Paper 12`).

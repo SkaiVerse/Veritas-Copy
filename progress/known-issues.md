@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Q1 · IX-09 through IX-12](docs-q1.md) awaits Apple compilation, hosted tests, device gestures, mixed Split saves, row restoration and performance checks. Empty summary feeds currently list only open Docs. Build 323 repair verification remains separate.
+
 **DI-02, DI-03, DI-04, DI-06, DS-15, AC-13 · Build 316** (Xcode 26.6 Debug simulator, step 107) compiled with **0 errors** and passed **233/235** hosted tests (`129.956 s`), confirming Build 313 (`testCodeAndFormulaAtEndOfBlankDoc`) and `testSketchSlashCancelPreservesQueryAndNoDiskWrite` (both panes). Sole failure: `testFileSlashCancelPreservesQueryAndNoDiskWrite` (`Missing ["dismiss"]` + SwiftUI `.fileImporter` `InvalidTransition`). Replaced Docs-only `.fileImporter` with `.sheet` + `DocsAttachFilePicker` (`UIDocumentPickerViewController`); awaiting CircleCI rerun.
 
 **DI-02, DI-03, DI-04, DI-06, AC-13, DS-15 · Build 315** (Xcode 26.6 Debug simulator, step 107) compiled all of `VeritasKit` and `VeritasRegressionTests` with 1 error (`TextDocumentEditorView.swift:6590:100`: local `let route` shadowed `self.route` when reading `route.path`). Fixed with `self.route.path`; awaiting CircleCI rerun.

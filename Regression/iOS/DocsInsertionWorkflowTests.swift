@@ -14,6 +14,7 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
     let secondary: Bool
     let audio = AudioSyncManager()
     let indexer = VisionOCRIndexer()
+    var railBridge: DocsSplitBridge?
     var picker: DocsInsertPicker?
     var lastRequest: DocsInsertRequest?
     var candidateNote: VeritasDocument?
@@ -141,7 +142,7 @@ private struct InsertionPane: View {
             ocrIndexer: run.indexer, audioManager: run.audio,
             palette: VeritasThemePalette.palette(for: .coreLight),
             assetDirectory: run.store.assetDirectory(for: run.note.id),
-            hasNoteSwitcherTarget: true, onBack: {}, onToggleSwitcher: {},
+            hasNoteSwitcherTarget: run.railBridge == nil, onBack: {}, onToggleSwitcher: {},
             onSaveDocument: { doc in
                 run.store.scheduleSaveDocument(doc, debounce: run.secondary ? 0.35 : 0.25)
                 run.mark("queued")
@@ -150,6 +151,7 @@ private struct InsertionPane: View {
             onExportPDF: {}, onExportVeritas: {}, isSplitSecondary: run.secondary,
             blockJump: $run.jump
         )
+        if let bridge = run.railBridge { editor = editor.docsNavigationBridge(bridge) }
         editor.insertionObserver = run
         return editor
     }
@@ -229,6 +231,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
 
     @MainActor
     private func mounted(_ initial: VeritasDocument, secondary: Bool = false, classic: Bool = false,
+                         railSession: DocsRailSession? = nil,
                          exercise: (InsertionRun, WordUndoTextView) async throws -> Void) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previous = scene.windows.first(where: { $0.isKeyWindow })
@@ -241,6 +244,12 @@ final class DocsInsertionWorkflowTests: XCTestCase {
         try store.saveDocument(other)
         let run = InsertionRun(initial, store: store, secondary: secondary)
         let control = InsertionRun(other, store: store, secondary: !secondary)
+        if let railSession {
+            run.railBridge = DocsSplitBridge(session: railSession, role: secondary ? .secondary : .primary,
+                                            primary: secondary ? other.id : initial.id,
+                                            secondary: secondary ? initial.id : other.id,
+                                            currentNotes: []) { _ in XCTFail("Browsing must not switch notes") }
+        }
         let defaults = UserDefaults.standard
         let keys = ["veritas.textDocViewMode", "veritas.docs.classicToolbars", "veritas.textDocZoom"]
         let saved = keys.map { defaults.object(forKey: $0) }
@@ -282,6 +291,42 @@ final class DocsInsertionWorkflowTests: XCTestCase {
         XCTAssertEqual(sentinel.text, other.richBodyPlainText)
         XCTAssertEqual(control.note, other)
         XCTAssertEqual(try control.reopen().richBodyPlainText, other.richBodyPlainText)
+    }
+
+    @MainActor
+    func testQ1SidebarPreservesMountedBodyAndSelectionInEitherRole() async throws {
+        for secondary in [false, true] {
+            let session = DocsRailSession()
+            let initial = try seed()
+            try await mounted(initial, secondary: secondary, railSession: session) { run, body in
+                let editor = try XCTUnwrap(session.editors[secondary ? .secondary : .primary])
+                let sidebar = try XCTUnwrap(editor.sidebar)
+                let window = try XCTUnwrap(body.window)
+                let selected = NSRange(location: 1, length: 3)
+                body.selectedRange = selected
+                let saves = run.events.filter { $0 == "queued" }.count
+                let modes: [DocsRailMode?] = [.folders, .documents, .split, .documents, nil]
+                for mode in modes {
+                    sidebar.wrappedValue = mode
+                    await Task.yield()
+                    window.layoutIfNeeded()
+                    XCTAssertEqual(sidebar.wrappedValue, mode)
+                    XCTAssertTrue(body.window === window)
+                    XCTAssertEqual(body.selectedRange, selected)
+                    XCTAssertEqual(run.note, initial)
+                    XCTAssertEqual(run.events.filter { $0 == "queued" }.count, saves)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testQ1ClassicKeepsOriginalNavigation() async throws {
+        let session = DocsRailSession()
+        try await mounted(seed(), classic: true, railSession: session) { _, _ in
+            let editor = try XCTUnwrap(session.editors[.primary])
+            XCTAssertNil(editor.sidebar)
+        }
     }
 
     @MainActor

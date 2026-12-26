@@ -1,5 +1,7 @@
 # Veritas team activity
 
+codex/craft-tables · [Q1 Docs navigation](docs-q1.md) follows a7c5133. Local only. Keep Library and handwriting routes isolated. Next engineering work after acceptance is the Q2 subject tree and tabs.
+
 **codex/craft-tables · [8O.1 Backup integrity & export correctness](docs-8o1.md)** Implemented `G1`, `G2`, `G26`, `G3`, `G4`, `G25` over `ccf13e8`. Owner checks CircleCI. Proceeding to `8O.2`.
 
 **codex/craft-tables · [8M.7 & 8N.1 Scope decisions & retrospective Craft parity audit](docs-8m7-and-8n1.md)** Implemented over verified 8M.6 `d9047f2` (`DS-16`). All Phase 8 implementation milestones complete; awaiting CircleCI + physical iPad release acceptance.

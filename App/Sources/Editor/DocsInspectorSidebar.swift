@@ -28,9 +28,7 @@ struct DocsInspectorSidebar: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
-    @State private var foldedIDs = Set<UUID>()
-    @State private var showReplace = false
-    @State private var findBodyLimit = DocsInspectorProjection.defaultBodyFindLimit
+    @Binding var memory: DocsRailMemory
     @FocusState private var findFocused: Bool
 
     private var surfaceBG: Color {
@@ -51,11 +49,11 @@ struct DocsInspectorSidebar: View {
 
     private var findResult: DocsInspectorProjection.FindResult {
         guard !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return .init(hits: [], isTruncated: false, limit: findBodyLimit)
+            return .init(hits: [], isTruncated: false, limit: memory.findBodyLimit)
         }
         return DocsInspectorProjection.findWithLimit(query: searchQuery, document: document,
                                                      snapshot: snapshot, attachments: attachmentItems,
-                                                     limit: findBodyLimit)
+                                                     limit: memory.findBodyLimit)
     }
 
     private var findHits: [DocsInspectorFindHit] { findResult.hits }
@@ -197,7 +195,7 @@ struct DocsInspectorSidebar: View {
                 hiddenDepth = nil
             }
             result.append(item)
-            if (item.isPage || item.isToggle) && foldedIDs.contains(item.id) {
+            if (item.isPage || item.isToggle) && memory.foldedIDs.contains(item.id) {
                 hiddenDepth = item.depth
             }
         }
@@ -212,22 +210,24 @@ struct DocsInspectorSidebar: View {
                     emptyCopy("Headings and nested pages inside this document will appear here.")
                 } else {
                     ForEach(visibleOutlineItems) { item in
-                        outlineRow(item)
+                        outlineRow(item).id(item.id)
                     }
                 }
             }
+            .scrollTargetLayout()
             .padding(.horizontal, 10)
             .padding(.vertical, 10)
         }
+        .scrollPosition(id: $memory.outlineRow)
     }
 
     private func outlineRow(_ item: DocsInspectorOutlineItem) -> some View {
-        let isFolded = foldedIDs.contains(item.id)
+        let isFolded = memory.foldedIDs.contains(item.id)
         return HStack(spacing: 4) {
             if item.isPage || item.isToggle {
                 Button {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
-                        if !foldedIDs.insert(item.id).inserted { foldedIDs.remove(item.id) }
+                        if !memory.foldedIDs.insert(item.id).inserted { memory.foldedIDs.remove(item.id) }
                     }
                 } label: {
                     Image(systemName: isFolded ? "chevron.right" : "chevron.down")
@@ -300,14 +300,16 @@ struct DocsInspectorSidebar: View {
                             .padding(.top, 6)
                         Divider().opacity(0.25).padding(.horizontal, 8)
                         ForEach(grouped[group] ?? []) { task in
-                            taskRow(task)
+                            taskRow(task).id(task.id)
                         }
                     }
                 }
             }
+            .scrollTargetLayout()
             .padding(.horizontal, 10)
             .padding(.vertical, 10)
         }
+        .scrollPosition(id: $memory.taskRow)
     }
 
     private func taskRow(_ task: DocsInspectorTaskItem) -> some View {
@@ -400,15 +402,17 @@ struct DocsInspectorSidebar: View {
                                 .padding(.horizontal, 8)
                                 .padding(.top, 4)
                             ForEach(rows) { item in
-                                attachmentRow(item)
+                                attachmentRow(item).id(item.id)
                             }
                         }
                     }
                 }
             }
+            .scrollTargetLayout()
             .padding(.horizontal, 10)
             .padding(.vertical, 10)
         }
+        .scrollPosition(id: $memory.attachmentRow)
     }
 
     private func attachmentRow(_ item: DocsInspectorAttachmentItem) -> some View {
@@ -461,11 +465,11 @@ struct DocsInspectorSidebar: View {
                 Spacer()
                 if !readOnly {
                     Button {
-                        showReplace.toggle()
+                        memory.showReplace.toggle()
                     } label: {
                         Image(systemName: "slider.horizontal.3")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(showReplace ? palette.accentBlue : palette.secondaryText)
+                            .foregroundStyle(memory.showReplace ? palette.accentBlue : palette.secondaryText)
                             .frame(width: 28, height: 28)
                     }
                     .buttonStyle(.plain)
@@ -485,6 +489,10 @@ struct DocsInspectorSidebar: View {
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .focused($findFocused)
+                    .onKeyPress(.escape) {
+                        findFocused = false
+                        return .handled
+                    }
                 if !searchQuery.isEmpty {
                     Button {
                         searchQuery = ""
@@ -504,7 +512,7 @@ struct DocsInspectorSidebar: View {
             .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .padding(.horizontal, 12)
 
-            if showReplace && !readOnly {
+            if memory.showReplace && !readOnly {
                 VStack(spacing: 6) {
                     TextField("Replace with…", text: $replaceQuery)
                         .textFieldStyle(.roundedBorder)
@@ -564,7 +572,7 @@ struct DocsInspectorSidebar: View {
                                 .padding(.horizontal, 8)
                                 .padding(.top, 6)
                             ForEach(grouped[group] ?? []) { hit in
-                                findRow(hit)
+                                findRow(hit).id(hit.id)
                             }
                         }
                         if findResult.isTruncated {
@@ -573,7 +581,7 @@ struct DocsInspectorSidebar: View {
                                     .font(.caption2)
                                     .foregroundStyle(palette.secondaryText)
                                 Spacer()
-                                Button("Show more") { findBodyLimit += 250 }
+                                Button("Show more") { memory.findBodyLimit += 250 }
                                     .font(.caption2.weight(.semibold))
                             }
                             .padding(.horizontal, 8)
@@ -581,9 +589,11 @@ struct DocsInspectorSidebar: View {
                         }
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal, 10)
                 .padding(.bottom, 12)
             }
+            .scrollPosition(id: $memory.findRow)
         }
     }
 
