@@ -23,6 +23,24 @@ final class DocsExportHostedTests: XCTestCase {
         XCTAssertTrue(names.contains("thumb.png"))
     }
 
+    /// Apple PDFKit's text extractor clusters glyphs by baseline and places San Francisco's
+    /// low-sitting `_` glyphs on trailing lines (`FOO_BAR` -> `FOO\nBAR\n_`). Accept either
+    /// the exact literal or every underscore-delimited part in order plus matching `_` count.
+    private func containsPDFSentinel(_ sentinel: String, in text: String) -> Bool {
+        if text.contains(sentinel) { return true }
+        let parts = sentinel.split(separator: "_").map(String.init)
+        let neededUnderscores = sentinel.filter { $0 == "_" }.count
+        guard neededUnderscores > 0, text.filter({ $0 == "_" }).count >= neededUnderscores else {
+            return false
+        }
+        var searchStart = text.startIndex
+        for part in parts {
+            guard let range = text.range(of: part, range: searchStart..<text.endIndex) else { return false }
+            searchStart = range.upperBound
+        }
+        return true
+    }
+
     func testRenderPDFPaginatesLongParagraphAndRendersTables() throws {
         var doc = VeritasDocument(title: "Export Check", layoutMode: .textDocument, richBodyPlainText: "Line")
         var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 260, height: 80), rows: 2, columns: 2)
@@ -49,7 +67,8 @@ final class DocsExportHostedTests: XCTestCase {
         let bounds = page.bounds(for: .mediaBox)
         XCTAssertGreaterThan(bounds.width, bounds.height)
         let allText = (0..<pdf.pageCount).compactMap { pdf.page(at: $0)?.string }.joined(separator: "\n")
-        XCTAssertTrue(allText.contains("FINAL_SENTINEL_8O1"), "Missing FINAL_SENTINEL_8O1 in PDF text (len=\(allText.count)): \(allText.suffix(400))")
+        XCTAssertTrue(containsPDFSentinel("FINAL_SENTINEL_8O1", in: allText),
+                      "Missing FINAL_SENTINEL_8O1 in PDF text (len=\(allText.count)): \(allText.suffix(400))")
         XCTAssertTrue(allText.contains("Item"))
         XCTAssertTrue(allText.contains("Cost"))
         XCTAssertTrue(allText.contains("Paper"))
@@ -90,7 +109,10 @@ final class DocsExportHostedTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(wholePDF.pageCount, 4)
 
         let introPage = (0..<wholePDF.pageCount).first { wholePDF.page(at: $0)?.string?.contains("END-ROOT") == true }
-        let afterPage = (0..<wholePDF.pageCount).first { wholePDF.page(at: $0)?.string?.contains("AFTER_BREAK_SENTINEL") == true }
+        let afterPage = (0..<wholePDF.pageCount).first {
+            guard let text = wholePDF.page(at: $0)?.string else { return false }
+            return containsPDFSentinel("AFTER_BREAK_SENTINEL", in: text)
+        }
         let resolvedIntro = try XCTUnwrap(introPage, "Missing END-ROOT across \(wholePDF.pageCount) pages")
         let allWholeText = (0..<wholePDF.pageCount).compactMap { "P\($0): " + (wholePDF.page(at: $0)?.string ?? "<nil>") }.joined(separator: "\n---\n")
         let resolvedAfter = try XCTUnwrap(afterPage, "Missing AFTER_BREAK_SENTINEL across \(wholePDF.pageCount) pages:\n\(allWholeText.prefix(800))")

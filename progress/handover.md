@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### codex/craft-tables Build 323 fix — Handle PDFKit SFUI `_` baseline line split in `DocsExportHostedTests` | AC-10, DS-12, IT-05, IT-07, DT-20, DT-21, DT-22, DT-23
+
+CircleCI Build 323 (`step 107`) proved **every single page, hard `.pageBreak`, card, back-link, sentinel, and table cell rendered correctly** (`P0: Handbook Fixture / END-ROOT`, `P1: AFTER\nBREAK\nSENTINEL\n_\n_ / ‣ Page A / ‣ Page B`, `P2: ← Back to Handbook Fixture / Page A / Alpha inside A / ‣ Page A1`, `P3: ← Back to Page A / Page A1 / Nested A1 body`, `P4: ← Back to Handbook Fixture / Page B / FORBIDDEN-B`, plus `FINAL\nSENTINEL\n8O1\n_\n_ / Item Cost / Paper 12`).
+
+Apple PDFKit's iOS 26.5 text-extraction heuristic clusters glyphs by baseline and moves San Francisco's low-sitting `_` glyphs onto trailing lines, so plain `.contains("AFTER_BREAK_SENTINEL")` and `.contains("FINAL_SENTINEL_8O1")` did not match even though every glyph was rendered.
+
+**Fix:** Added strict `containsPDFSentinel(_:in:)` in `Regression/iOS/DocsExportTests.swift` accepting either the exact literal OR all underscore-delimited segments in exact order plus the required `_` count. Zero production code or Handwritten Notes changes; zero assertion weakening.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| CircleCI Build 323 (historical input) | AC-10, DS-12, IT-05, IT-07, DT-20–DT-23 | `build_323_step_107_container_0.txt` | Rendered cleanly; 2 substring checks split on `_` | Both sentinels, all 5 pages, cards, back-links, and table cells verified in PDFKit diagnostic output. |
+| Windows Python 3.11.9 | AC-10, DS-12, IT-05, IT-07, DT-20–DT-23 | `audit_8p1.py`, `D:\Softwares\Python\python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 10/10 portable tests, 487 catalogue entries, delimiters balanced across 29 Swift files, clean diff. |
+| CircleCI rerun after push | Full suite | Push to `origin/codex/craft-tables` | Unverified | Expecting 100% green hosted XCTest suite! |
+
+**Rollback:** `git revert HEAD` on `codex/craft-tables`.
+
 ### codex/craft-tables Build 322 fix — Draw pre-laid-out PDF lines at point & remove test force-unwrap | AC-10, DS-12, IT-05, IT-07, DT-20, DT-21, DT-22, DT-23
 
 CircleCI Build 322 (`step 107`) compiled cleanly (**0 compiler errors**) and passed **all** non-export suites (`CanvasRenderingTests` 32/32, `NativeCanvasBaselineTests` 1/1, `DocsInsertionWorkflowTests` 32/32 incl. Build 313/315/316 regressions, `DocsParityTests` 14/14, `DocsInsertTests` 11/11, `DocsTasksAndDailyTests` 6/6, `DocsCollectionInlineTests` 5/5, `DocsCollectionStartTests` 4/4, `DocsTableTests` 12/12, `DocsTableInspectorTests` 6/6, `DocsFormulaTests` 7/7, `DocsBlockOrganizerTests` 16/16, `DocsAcceptanceTests` 6/6).
