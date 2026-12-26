@@ -2,6 +2,30 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8P.8 (LOCAL ONLY — DO NOT PUSH) — Integrated exit gate, Handwritten Notes isolation audit & grouped owner walkthrough | PF-30, DA-01, DA-02, DA-03, DA-04, DA-05, KA-01, KA-04, KA-05, KA-07, ST-01, ST-07, BM-03, DS-12, DT-04, TK-07, WD-04, CL-96, BK-01
+
+Base `e7fa81979c7bb002bd9ee710c9910bb67fc5f8eb` (local only; `origin/codex/craft-tables` remains `1b7c087`, `[ahead 5]` before this docs-only commit). **Owner directive:** commit locally ONLY and **do NOT push** for Phase 8P.8 and all coming phases until further notice. Zero application code edited during Phase 8P.8.
+
+**Completed locally (Windows Python 3.11.9):**
+- **Full cross-phase Git diff audit (`abb2dc6..HEAD`):** 31 changed paths (29 Swift source/test + 2 progress docs). **ZERO edits** to `InkEngine/*`, `VeritasCanvasPaneView`, `VeritasCanvasPaneActions`, `CanvasSelectionTransforms`, `ShapeEraseSplitter`, `PaperTemplateRenderer`, `PagesReaderOverlay`, `CanvasTablesAndMindMapViews`, `InkEngineMath/*`, `SearchCore/*`, `VeritasTheme.swift`, `PDFAndExportManager`, or `FilesFolderBackupManager`. Only 3 shared-path files touched, all strictly isolated (`NoteEditorView.swift` Docs-origin `boardReturn` wrapper only; `TableCellTextEditorView.swift` strictly `docsInput == true`; `VeritasDocument.swift`/`TableOperations.swift` optional `decodeIfPresent` `docsColumnIDs`/`docsColumnSummaries`).
+- **Static & portable verification:**
+  - `audit_8p1.py`: **29/29** modified Swift files have balanced delimiters, Build 313 `accessibilityLabel` & `adaptiveTextColor` intact, zero mixed `.frame(maxWidth:height:)`.
+  - `D:\Softwares\Python\python.exe -B Regression/check.py`: **10/10** portable tests passed, **487** catalogue entries intact, clean `git diff --check HEAD`.
+  - Test/matrix inventory (NOT execution): `278` XCTest methods in `Packages/VeritasKit/Tests`, `243` XCTest methods in `Regression/iOS`, `328` rows in `Veritas-8P/Protected rows.csv`, `487` rows in `Catalogue rows.csv`.
+- **Exit gate & single grouped owner walkthrough:** written to `CraftHandoff/Veritas-8P-Work/13 Phase 8P.8 Exit Gate and Owner Walkthrough.md` (not published to Git).
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | PF-30, DA-01–05, KA-01–07, ST-01–07, BM-03, DS-12, DT-04, TK-07, WD-04, CL-96, BK-01 | `git diff --name-only abb2dc6..HEAD`, `audit_8p1.py`, `Regression/check.py` | Passed | Zero protected Handwritten Notes modules modified; 29/29 Swift files balanced; 10/10 portable tests passed; 487 catalogue entries intact. Not a Swift compile or device pass. |
+| Apple CI & Simulator (Debug + Release) | All 8P.1–8P.8 suites + Build 316 rerun | `swift test --package-path Packages/VeritasKit` & `python3 Regression/check.py --full` | Unverified | Windows lacks Swift/Xcode/simulator; commits `a27b4ed`–HEAD are local only per owner directive. |
+| Physical iPad & Release profiling | `328` protected rows, `5k/10k/50k` Collections, grouped walkthrough | Run walkthrough in `13 Phase 8P.8 Exit Gate and Owner Walkthrough.md` after CI green | Unverified | No attached device; Build 314-to-SHA provenance also unverified. |
+
+**Release readiness:** **NOT release-ready until Apple CI Debug/Release suites, `5k/10k/50k` Release profiling, the `328` protected Handwritten Notes rows, and the grouped owner iPad walkthrough pass.**
+
+**Next step:** Stop after Phase 8P.8; do NOT push. Await owner authorization to push/run CircleCI Debug+Release and then execute the single grouped iPad walkthrough.
+
+**Rollback:** Revert any individual phase commit cleanly (`git revert <sha>`) on `codex/craft-tables`; zero schema-breaking changes.
+
 ### codex/craft-tables Phase 8P.7 (LOCAL ONLY — DO NOT PUSH) — Home Calendar, separated planning filters, civil-day navigation, child-aware quick task, A01–A04 & TextBundle v2 | WD-02, WD-04, WD-05, WD-06, WD-07, WD-08, WD-09, WD-10, WD-11, TK-07, TK-10, TK-19, KA-01, BK-01
 
 Base `32076bc4221aa6bce808521a0643e2ca4400736e` (local only; `origin/codex/craft-tables` remains `1b7c087`). **Owner directive:** commit locally ONLY and **do NOT push** for Phase 8P.7 and all coming phases until further notice. Implemented owner-approved Phase 8P.7 scope (`G14` plain text retained; `G20` offline `.textbundle` v2 hookup, `.docx` deferred; `G21` local Home Calendar + civil/existing arrows + separate planning filters + child-aware quick task + `A01`–`A04`, recurrence deferred; `G22`–`G24` deferred/Out of Scope). Zero Handwritten Notes, `VeritasCanvasPaneView`, `InkEngine`, `TableCellTextEditorView`, or schema changes.
