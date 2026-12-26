@@ -354,22 +354,7 @@ public struct LibraryRootView: View {
                            current: nil, canCreate: true, open: openDailyNote)
                 .tint(palette.accentBlue)
         }
-        .sheet(isPresented: $showCalendar) {
-            DocsCalendarView(
-                store: store,
-                summaries: manifest.summaries,
-                subject: nil,
-                paper: palette.isDark ? .dark : .white,
-                narrow: manifest.settings.narrowMargins,
-                openDaily: openDailyNote,
-                openTaskSource: { note, jump in
-                    pendingSearchJump = nil
-                    pendingTaskJump = jump
-                    activeDocument = note
-                }
-            )
-            .tint(palette.accentBlue)
-        }
+        .sheet(isPresented: $showCalendar) { calendarSheetContent }
         .sheet(isPresented: $showTasks) {
             TextTaskList(store: store, summaries: manifest.summaries) { note, jump in
                 showTasks = false
@@ -622,12 +607,7 @@ public struct LibraryRootView: View {
             // Background backfill of missing disk thumbnails. This task is cancelled
             // automatically when the library disappears (i.e. a note editor opens), so
             // it never competes with active canvas rendering.
-            let summaries = manifest.summaries.filter { $0.deletedAt == nil }
-            await VeritasLibraryThumbnailRenderer.backfill(
-                summaries: summaries,
-                store: store,
-                contentMatchesTheme: manifest.settings.contentMatchesTheme
-            )
+            await backfillLibraryThumbnails()
         }
         .onChange(of: manifest.summaries.count) { _, _ in
             refreshTaggedPages()
@@ -645,6 +625,69 @@ public struct LibraryRootView: View {
             guard !Task.isCancelled else { return }
             await runGlobalSearchAsync(trimmedQuery: trimmed)
         }
+    }
+
+    private func backfillLibraryThumbnails() async {
+        let summaries: [NoteCardSummary] = manifest.summaries.filter { $0.deletedAt == nil }
+        await VeritasLibraryThumbnailRenderer.backfill(
+            summaries: summaries,
+            store: store,
+            contentMatchesTheme: manifest.settings.contentMatchesTheme
+        )
+    }
+
+    private var calendarSheetContent: some View {
+        DocsCalendarView(
+            store: store,
+            summaries: manifest.summaries,
+            subject: nil,
+            paper: palette.isDark ? .dark : .white,
+            narrow: manifest.settings.narrowMargins,
+            openDaily: openDailyNote,
+            openTaskSource: { note, jump in
+                pendingSearchJump = nil
+                pendingTaskJump = jump
+                activeDocument = note
+            }
+        )
+        .tint(palette.accentBlue)
+    }
+
+    private var sidebarQuickActionsMenu: some View {
+        Menu {
+            Button("Today's Daily Note", systemImage: "sun.max") {
+                let today = TextNoteDay(Date())
+                if let existing = DailyNoteIndex(manifest.summaries).entries[today]?.first,
+                   let doc = try? store.loadDocument(id: existing.id) {
+                    try? openDailyNote(doc, creating: false)
+                } else {
+                    showDailyNotes = true
+                }
+            }
+            Button("New Doc", systemImage: "doc.badge.plus") {
+                createAndOpenNote(title: "Untitled Note", layout: .textDocument, size: .letter, pattern: .blank)
+            }
+            Button("New Task", systemImage: "plus.circle") {
+                showCalendar = true
+            }
+            Button("Search Notes", systemImage: "magnifyingglass") {
+                sidebarDestination = .allNotes
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "bolt.circle")
+                    .font(.system(size: 16, weight: .medium))
+                    .frame(width: 22)
+                Text("Quick Actions")
+                    .font(.system(size: 14, weight: .medium))
+                Spacer()
+            }
+            .foregroundStyle(palette.secondaryText)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Left Sidebar Hierarchy
@@ -728,40 +771,7 @@ public struct LibraryRootView: View {
                     sidebarButton(title: "Daily Notes", icon: "calendar") { showDailyNotes = true }
                     sidebarButton(title: "Tasks", icon: "checklist") { showTasks = true }
                     // A01-A04 compact quick actions (no permanent 4-button clutter strip).
-                    Menu {
-                        Button("Today's Daily Note", systemImage: "sun.max") {
-                            let today = TextNoteDay(Date())
-                            if let existing = DailyNoteIndex(manifest.summaries).entries[today]?.first,
-                               let doc = try? store.loadDocument(id: existing.id) {
-                                try? openDailyNote(doc, creating: false)
-                            } else {
-                                showDailyNotes = true
-                            }
-                        }
-                        Button("New Doc", systemImage: "doc.badge.plus") {
-                            createAndOpenNote(title: "Untitled Note", layout: .textDocument, size: .letter, pattern: .blank)
-                        }
-                        Button("New Task", systemImage: "plus.circle") {
-                            showCalendar = true
-                        }
-                        Button("Search Notes", systemImage: "magnifyingglass") {
-                            sidebarDestination = .allNotes
-                        }
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "bolt.circle")
-                                .font(.system(size: 16, weight: .medium))
-                                .frame(width: 22)
-                            Text("Quick Actions")
-                                .font(.system(size: 14, weight: .medium))
-                            Spacer()
-                        }
-                        .foregroundStyle(palette.secondaryText)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    sidebarQuickActionsMenu
                     sidebarButton(title: "Collections", icon: "tablecells") { showCollections = true }
                     sidebarNavRow(title: "Templates", icon: "square.grid.2x2", count: nil, dest: .templates)
 

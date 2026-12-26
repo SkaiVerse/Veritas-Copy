@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Build 320 fix — Break up `LibraryRootView.body` type-check chain | WD-04, WD-05, TK-07, KA-01
+
+CircleCI Build 320 (`step 107`, exit 65) fixed Build 319 (`DocsTableBar.swift` & `DocsTableGrid.swift` both compiled cleanly) and reported one remaining compiler timeout: `LibraryRootView.swift:625:29: the compiler is unable to type-check this expression in reasonable time`.
+
+**Fix:** Extracted `backfillLibraryThumbnails()`, `calendarSheetContent`, and `sidebarQuickActionsMenu` out of `LibraryRootView.body` / `sidebarColumn` (with explicit `[NoteCardSummary]` annotation) in `App/Sources/Library/LibraryRootView.swift`. Zero behavior or Handwritten Notes changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| CircleCI Build 320 (historical input) | WD-04, WD-05, TK-07, KA-01 | `build_320_step_107_container_0.txt` | Failed (exit 65) | Build 319 errors resolved; sole error: `LibraryRootView.swift:625` type-checker timeout after adding `.sheet($showCalendar)`. |
+| Windows Python 3.11.9 | WD-04, WD-05, TK-07, KA-01 | `audit_8p1.py`, `D:\Softwares\Python\python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 10/10 portable tests, 487 catalogue entries, delimiters balanced across 29 Swift files, clean diff. |
+| CircleCI rerun after push | All 8P.1–8P.8 suites | Push to `origin/codex/craft-tables` | Unverified | Awaiting CI rerun. |
+
+**Rollback:** `git revert HEAD` on `codex/craft-tables`.
+
 ### codex/craft-tables Build 319 fix — Expose `DocsSummaryOperation.label` as `public` | DT-04, DT-08, DT-14, DT-16, DT-17, DT-18, DT-19
 
 CircleCI Build 319 (`step 107`, exit 65) compiled every Phase 8P.1–8P.8 file cleanly except two identical access-control errors in `DocsTableBar.swift:482` and `DocsTableGrid.swift:507`: `DocsSummaryOperation.label` (nested enum inside `public extension VeritasTableObject`) defaulted to `internal`.
