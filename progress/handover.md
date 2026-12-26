@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### codex/craft-tables Phase R0 · Docs baseline | DI-03, DI-04, DI-05, DI-06, DI-08, BM-12, BM-13, DA-01
+
+Owner-confirmed Build 328 at base `78321ec55842d63758b0fcc87c3efb54bfac8088`. Local commit only. [R0 evidence, runbook and rollback](docs-r0.md) and [permanent cases](regression-tests.md). Added passive Docs observer checkpoints, a synthetic test probe, four mounted reproductions and a portable result inventory check. No functional repair, Library, shared model, backup, canvas, handwriting or CI change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Build 328, owner evidence | DI-04, DI-05, DI-06 | Table, Gallery, Collection, Whiteboard and Page Break replay | Failed | Query residue and a changed result after reopening. Installed build identified by owner. First internal divergence unknown. |
+| Windows, Python 3.11.9 | DA-01, DI-03, DI-04, DI-05, DI-06, DI-08 | `D:/Softwares/Python/python.exe -B Regression/check.py` and `git diff --check HEAD` | Passed | 17 baseline and 18 candidate portable tests. Checked all 523 original rows including 328 protected rows, new local links, four Swift file parses, 320 hosted names and the two-file production scope. |
+| Windows, Apple suite preflight | DA-01, DI-04, DI-05 | `D:/Softwares/Python/python.exe -B Regression/check.py --full` | Unverified | The portable portion passed and the runner stopped at missing Swift. Parsing does not establish compilation. |
+| Apple tests and physical iPad | DI-03, DI-04, DI-05, DI-06, DI-08, BM-12, BM-13, CL-96, DS-12, AC-07, PF-30 | `python3 Regression/check.py --full`, both table_tests.py configurations and R0 walkthrough | Unverified | Windows lacks the Apple toolchain and an attached iPad. Inspect 320 hosted methods in each configuration and preserve all protected checks. |
+
+Next compare the first below-table hit and live token before changing persistence. Address R2 first if input diverges before capture. Otherwise trace R1 publication and installation. Retain both baseline and post-repair results. Revert only this phase for rollback. No migration. No push.
+
 ### codex/craft-tables Build 327 | IX-16, IX-17, IX-18, IX-19, DA-02, PF-30, BM-09, IT-10
 
 Repair over 0d05e98ca8647556196698c3266d979b95bb5afd. The supplied step has no checkout SHA. [Diagnosis and procedures](docs-q9.md#build-327) and [cases](regression-tests.md) cover the editor lifecycle and both Split roles. Only Docs editor and hosted workflow source changed. No Library, handwritten editor, shared store or indexer edits.

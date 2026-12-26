@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[R0](docs-r0.md) records the Build 328 failure before changing editor policy. Distinguish tap position, ranking, committed token, visible result and delayed overwrites. A proven pre-commit boundary failure routes to R2 before R1. Preserve standalone handwritten notes, Library data and existing board links. Keep phase commits local.
+
 [Q9](docs-q9.md) requires matched SHA evidence for each configuration and device. Count registered cases in both directions. Separate portable results, Swift inventory, cold store reads, actual restart and physical acceptance. Keep the protected Home routes and storage decisions open.
 
 [Q8](docs-q8.md) uses explicit saved-view consent per scope and limits previews to 20 records, eight visible fields and 160 characters per value. OQ-07 remains proposed only. No production history, Word writer, permission or entitlement change.

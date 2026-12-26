@@ -164,6 +164,22 @@ class EvidenceTests(unittest.TestCase):
             isolated = set(re.findall(r"(?m)^\s*@MainActor\s+func\s+(test\w+)\(\)", source))
             self.assertFalse(methods - isolated, f"Missing @MainActor on {sorted(methods - isolated)}")
 
+    def test_r0_each_mounted_reproduction_needs_its_own_result(self):
+        # Aggregate counts cannot substitute a successful isolated picker test
+        # for the same-session table and Gallery reproduction (Build 328).
+        required = {("DocsInsertionWorkflowTests", method) for method in (
+            "testR0TableThenGalleryFromMeasuredGapInEmptyBody",
+            "testR0TableThenCollectionAmongStyledRepeatedRowsInSecondary",
+            "testR0WhiteboardCancelThenCreateInDisposableStore",
+            "testR0BreakInRepeatedChildPageBeforeReopening",
+        )}
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        self.assertFalse(required - inventory)
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for case in required:
+            with self.subTest(method=case[1]), self.assertRaisesRegex(SystemExit, case[1]):
+                verify_results(summary, inventory, inventory - {case})
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",

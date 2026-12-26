@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Build 328 · R0](docs-r0.md) reopens DI-03, DI-04, DI-05, DI-06 and DI-08. Retained commands and delayed content were reported on 78321ec. Placement, visual reveal, block gestures and page-break continuation need separate checks. The added traces have not run on Apple. No editor fix or board migration in R0.
+
 [Build 327](docs-q9.md#build-327) timed out checking the Docs editor body. Expression split verified structurally. Apple compilation, all hosted results and device acceptance remain open, including the prior BM-09 and IT-10 fixes.
 
 [Build 326](docs-q9.md#build-326) reached hosted compilation without the Build 325 PDF errors. BM-09 lost its main actor annotation during Q6. Restored and guarded locally. Require both BM-09 and BM-15 in each configuration. No simulator result yet.

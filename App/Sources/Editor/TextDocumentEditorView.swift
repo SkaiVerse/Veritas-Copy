@@ -3013,6 +3013,7 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: anchoredYById) { _, map in
+            observeInsertionLayout(map)
             if let id = revealCollectionID, map[id] != nil {
                 revealCollectionID = nil
                 withAnimation(reduceSelectionMotion ? nil : .easeOut(duration: 0.32)) {
@@ -3036,6 +3037,35 @@ public struct TextDocumentEditorView: View {
     private func collectionWidth(_ size: CollectionPlacement.Size) -> CGFloat {
         if !classicToolbars && size == .large { return effectiveColumnWidth }
         return min(effectiveColumnWidth, CGFloat(size.width))
+    }
+
+    /// Stage coordinates on the accepted layout pass, before any reveal scroll.
+    /// The observer distinguishes these targets from actual visible pixels.
+    private func observeInsertionLayout(_ tops: [UUID: CGFloat]) {
+        guard let observer = insertionObserver, let body = textFlushBox.activeView else { return }
+        var frames = [UUID: CGRect]()
+        for table in document.tables {
+            guard let y = tops[table.id] else { continue }
+            if classicToolbars {
+                let rect = displayedRect(table)
+                frames[table.id] = CGRect(x: CGFloat(rect.x), y: y, width: CGFloat(rect.width), height: gridHeight(table))
+            } else {
+                let grid = gridLayout(table)
+                frames[table.id] = CGRect(x: 0, y: y, width: grid.totalWidth, height: grid.totalHeight)
+            }
+        }
+        for link in document.collectionReferences {
+            guard let y = tops[link.id] else { continue }
+            let width = collectionWidth(link.position(in: document).size)
+            frames[link.id] = CGRect(x: (effectiveColumnWidth - width) / 2, y: y,
+                                     width: width, height: collectionDisplayHeight(for: link))
+        }
+        for block in document.textBlocks ?? [] {
+            guard let y = tops[block.id], let content = block.content else { continue }
+            frames[block.id] = CGRect(x: 0, y: y, width: effectiveColumnWidth, height: content.previewHeight)
+        }
+        observer.layout(owner: document.id, revision: externalDocumentUndoNonce, route: route.path,
+                        frames: frames, view: body)
     }
 
     private func writeAfterCollection(_ link: CollectionReference) {
@@ -3474,13 +3504,20 @@ public struct TextDocumentEditorView: View {
     }
 
     private func pickupTarget(_ point: CGPoint) -> UUID? {
+        func observed(_ id: UUID?, _ outcome: DocsInputOutcome) -> UUID? {
+            if let observer = insertionObserver, let view = textFlushBox.activeView {
+                observer.interaction(outcome, point: point, view: view, touched: id,
+                                     caret: capturedActiveBlockID(), inBand: nil)
+            }
+            return id
+        }
         guard canSelectBlock, !UIAccessibility.isVoiceOverRunning, !bodyFocused,
               !showOutlinePanel, !showHeadingOutlineCard, !showCalculator,
-              textFlushBox.activeView?.selectedRange.length == 0 else { return nil }
+              textFlushBox.activeView?.selectedRange.length == 0 else { return observed(nil, .pickupUnavailable) }
         for table in document.tables.reversed() where table.isAnchored && !table.isLocked && !hiddenObjects.contains(table.id) {
             guard let y = anchoredYById[table.id] else { continue }
             let header = CGRect(x: CGFloat(table.rect.x), y: y, width: CGFloat(table.rect.width), height: 22)
-            if header.contains(point) { return table.id }
+            if header.contains(point) { return observed(table.id, .pickupHit) }
         }
         let slots = photoSlots
         for image in document.images.reversed() where image.isAnchored && !image.isLocked && !hiddenObjects.contains(image.id) {
@@ -3488,7 +3525,7 @@ public struct TextDocumentEditorView: View {
             let box = slots[image.id]?.frame.offsetBy(dx: 0, dy: y) ??
                 CGRect(x: CGFloat(image.rect.x), y: y, width: CGFloat(image.rect.width),
                        height: CGFloat(image.rect.height))
-            if box.contains(point), image.deepLinkSource == nil || point.y > y + 44 { return image.id }
+            if box.contains(point), image.deepLinkSource == nil || point.y > y + 44 { return observed(image.id, .pickupHit) }
         }
         for link in document.collectionReferences {
             guard let y = anchoredYById[link.id] else { continue }
@@ -3496,9 +3533,9 @@ public struct TextDocumentEditorView: View {
             let width = collectionWidth(size)
             let box = CGRect(x: (effectiveColumnWidth - width) / 2, y: y,
                              width: width - 44, height: collectionDisplayHeight(for: link))
-            if box.contains(point) { return link.id }
+            if box.contains(point) { return observed(link.id, .pickupHit) }
         }
-        return nil
+        return observed(nil, .pickupMiss)
     }
 
     private func selectInline(at offset: Int? = nil, object: UUID? = nil) {
@@ -7846,6 +7883,7 @@ public struct TextDocumentEditorView: View {
         do {
             let insertion = try insertMenu ?? captureInsertion(slashMenuState)
             try validateInsertion(insertion)
+            insertionObserver?.validated(insertion.id, choice: option.id, results: insertOptions.map(\.id))
             let route = option.route
             closeInsert()
             onOrganizeBlocks()
@@ -8053,6 +8091,7 @@ public struct TextDocumentEditorView: View {
         // user action durable before consuming its request or recording history.
         do {
             try persistInsertion(updated)
+            insertionObserver?.persisted(updated, operation: insertion.id)
         } catch {
             if let stoppedTrack {
                 // Stopping the recorder is irreversible. Keep the track accessible
@@ -10209,9 +10248,16 @@ private struct TextDocRichTextView: UIViewRepresentable {
         coordinator.pendingOffsets = nil
         coordinator.loadingText = true
         var prepared: DocsInsertionBody?
+        var load = DocsBodyContext.Load.plain
+        var rejection: DocsBodyContext.Rejection?
         if let (owner, revision, body) = flushBox.pendingBody, owner == noteID,
            revision == externalDocumentUndoNonce, body.data == rtfData, body.index.blocks == textBlocks {
             prepared = body
+        } else if insertionObserver != nil, let (owner, revision, body) = flushBox.pendingBody {
+            if owner != noteID { rejection = .owner }
+            else if revision != externalDocumentUndoNonce { rejection = .revision }
+            else if body.data != rtfData { rejection = .data }
+            else { rejection = .blocks }
         }
         defer {
             if let prepared, prepared.rich.string == tv.textStorage.string {
@@ -10232,9 +10278,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
             coordinator.loadingText = false
             flushBox.insertedCaret = nil
             flushBox.pendingBody = nil
+            coordinator.observe(.installed, tv, load: load, rejection: rejection)
         }
         coordinator.installedBody = nil
         if let prepared {
+            load = .prepared
             let mutable = NSMutableAttributedString(attributedString: prepared.rich)
             coordinator.normalizeForegroundIfNeeded(mutable, isDark: isPaperDark)
             let installed = NSAttributedString(attributedString: mutable)
@@ -10246,6 +10294,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                options: [.documentType: NSAttributedString.DocumentType.rtf],
                documentAttributes: nil
            ) {
+            load = .decoded
             let mutable = NSMutableAttributedString(attributedString: attr)
             TextBlockRTF.restoreDividers(in: mutable, isDark: isPaperDark, width: max(220, columnWidth - 4))
             coordinator.normalizeForegroundIfNeeded(mutable, isDark: isPaperDark)
@@ -10291,9 +10340,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 parent.externalDocumentUndoNonce == revision && parent.isCurrent(owner, revision)
         }
 
-        func observe(_ stage: DocsBodyCheckpoint, _ view: UITextView) {
+        func observe(_ stage: DocsBodyCheckpoint, _ view: UITextView, load: DocsBodyContext.Load? = nil,
+                     rejection: DocsBodyContext.Rejection? = nil) {
             parent.insertionObserver?.body(stage, view: view, index: blockIndex, owner: parent.noteID,
-                                           revision: parent.externalDocumentUndoNonce, generation: saveGeneration)
+                                           revision: parent.externalDocumentUndoNonce, generation: saveGeneration,
+                                           context: DocsBodyContext(route: parent.route.path, query: parent.slashState?.range,
+                                                                    offsets: parent.collectionOffsets, pendingOffsets: pendingOffsets,
+                                                                    load: load, rejection: rejection))
         }
 
         func reconcileBlocks(_ text: String) {
@@ -10542,30 +10595,56 @@ private struct TextDocRichTextView: UIViewRepresentable {
         weak var blockSwipe: UIPanGestureRecognizer?
         private var swipeStart: (offset: Int, note: UUID, revision: Int, id: UUID)?
 
+        private func traceInput(_ outcome: DocsInputOutcome, at point: @autoclosure () -> CGPoint,
+                                offset: Int? = nil, band: Bool? = nil) {
+            guard let observer = parent.insertionObserver, let view = attachedTextView else { return }
+            let caret = blockIndex.index(at: min(view.selectedRange.location, blockIndex.length))
+            let touched = offset.map { blockIndex.blocks[blockIndex.index(at: $0)].id }
+            observer.interaction(outcome, point: point(), view: view, touched: touched,
+                                 caret: blockIndex.blocks[caret].id, inBand: band)
+        }
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = blockSwipe, gestureRecognizer === pan else { return true }
             swipeStart = nil
-            guard let tv = attachedTextView, !parent.isReadOnly, !parent.isSlashMenuOpen else { return false }
+            guard let tv = attachedTextView else { return false }
+            guard !parent.isReadOnly, !parent.isSlashMenuOpen else {
+                traceInput(.swipeUnavailable, at: pan.location(in: tv))
+                return false
+            }
             let point = pan.location(in: tv)
             let delta = pan.translation(in: tv)
             let start = CGPoint(x: point.x - delta.x, y: point.y - delta.y)
-            guard let position = tv.closestPosition(to: start) else { return false }
+            guard let position = tv.closestPosition(to: start) else {
+                traceInput(.noPosition, at: start)
+                return false
+            }
             let caret = tv.caretRect(for: position)
             let offset = tv.offset(from: tv.beginningOfDocument, to: position)
             guard !caret.isNull, caret.minY <= start.y, start.y <= caret.maxY,
-                  offset >= 0, offset <= tv.textStorage.length else { return false }
+                  offset >= 0, offset <= tv.textStorage.length else {
+                traceInput(.outsideLine, at: start, offset: offset, band: false)
+                return false
+            }
             let touchedRow = blockIndex.index(at: offset)
             let caretRow = blockIndex.index(at: min(max(0, tv.selectedRange.location), blockIndex.length))
             guard DocsBlockSession.maySwipeBlock(start: start.x, width: tv.bounds.width, velocity: pan.velocity(in: tv),
                                                  selected: tv.selectedRange, marked: tv.markedTextRange != nil,
                                                  bodyFocused: tv.isFirstResponder, touchedRow: touchedRow, caretRow: caretRow,
-                                                 enabled: parent.allowBlockSwipe) else { return false }
+                                                 enabled: parent.allowBlockSwipe) else {
+                traceInput(.ineligible, at: start, offset: offset, band: true)
+                return false
+            }
             if offset < tv.textStorage.length {
                 let attrs = tv.textStorage.attributes(at: offset, effectiveRange: nil)
-                if attrs[.link] != nil || attrs[.attachment] != nil { return false }
+                if attrs[.link] != nil || attrs[.attachment] != nil {
+                    traceInput(.linkOrAttachment, at: start, offset: offset, band: true)
+                    return false
+                }
             }
             swipeStart = (offset, parent.noteID, parent.externalDocumentUndoNonce,
                           blockIndex.blocks[touchedRow].id)
+            traceInput(.accepted, at: start, offset: offset, band: true)
             return true
         }
 
@@ -10574,13 +10653,24 @@ private struct TextDocRichTextView: UIViewRepresentable {
             defer { swipeStart = nil }
             guard pan.state == .ended, let start = swipeStart, let tv = attachedTextView,
                   parent.allowBlockSwipe, !parent.isReadOnly, tv.markedTextRange == nil,
-                  tv.selectedRange.length == 0, parent.isCurrent(start.note, start.revision) else { return }
+                  tv.selectedRange.length == 0, parent.isCurrent(start.note, start.revision) else {
+                traceInput(pan.state == .ended ? .stale : .cancelled, at: pan.location(in: attachedTextView),
+                           offset: swipeStart?.offset)
+                return
+            }
             let touchedRow = blockIndex.index(at: start.offset)
             let caretRow = blockIndex.index(at: min(max(0, tv.selectedRange.location), blockIndex.length))
             guard blockIndex.blocks[touchedRow].id == start.id,
-                  (!tv.isFirstResponder || touchedRow != caretRow) else { return }
+                  (!tv.isFirstResponder || touchedRow != caretRow) else {
+                traceInput(.rowChanged, at: pan.location(in: tv), offset: start.offset)
+                return
+            }
             let delta = pan.translation(in: tv)
-            guard abs(delta.x) >= 36 && abs(delta.x) > abs(delta.y) * 1.6 else { return }
+            guard abs(delta.x) >= 36 && abs(delta.x) > abs(delta.y) * 1.6 else {
+                traceInput(.shortOrVertical, at: pan.location(in: tv), offset: start.offset)
+                return
+            }
+            traceInput(.selected, at: pan.location(in: tv), offset: start.offset)
             if tv.isFirstResponder { tv.resignFirstResponder() }
             parent.selectBlock(start.offset)
         }
@@ -10660,6 +10750,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
+            observe(.beganEditing, textView)
             isLocallyEditing = true
             parent.bodyFocused = true
             captureSelection(from: textView)
@@ -10823,6 +10914,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            observe(.changed, textView)
             if let before = installedBody, !loadingText, !isApplyingUndoRedo, !parent.isReadOnly,
                owns(textView, parent.noteID, parent.externalDocumentUndoNonce),
                before.string != textView.textStorage.string {
@@ -11078,6 +11170,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         @objc func handleTextTap(_ recognizer: UITapGestureRecognizer) {
             guard recognizer.state == .ended, let tv = attachedTextView else { return }
+            if parent.insertionObserver != nil {
+                let point = recognizer.location(in: tv)
+                let position = tv.closestPosition(to: point)
+                let offset = position.map { tv.offset(from: tv.beginningOfDocument, to: $0) }
+                let band = position.map { tv.caretRect(for: $0) }.map { $0.minY <= point.y && point.y <= $0.maxY }
+                traceInput(.tap, at: point, offset: offset, band: band)
+            }
             guard !parent.onTapBackground() else { return }
             let pt = recognizer.location(in: tv)
             // A seam is neither a link nor a checklist hit. UIKit still owns

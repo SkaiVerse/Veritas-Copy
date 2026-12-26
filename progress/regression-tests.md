@@ -714,6 +714,12 @@ Build 279 passed BM-09 in Debug. Reopen BM-10 and DI-03, DI-06, DI-09, BL-13. Th
 | DI-12 | In modern Docs attach an immutable file (within and above the 250 MB safety cap), preview via QuickLook, convert a tapped URL to a rich card, switch `Small`/`Regular`/`Card`, and trigger explicit `Reload Link Info` online, offline and after deleting the card (V12, V44, V45). | Validated attachments deduplicate via `importDeduplicatedAssetDataOrThrow`, index in Inspector/Find and return from QuickLook. Link cards work offline with no silent auto-fetch; stale metadata arriving after deletion or note switch is discarded. |
 | DI-13 | Launch /calc and dismiss unused. Retry and insert once, undo, then change owner or query before insertion. | Unused query survives. A committed result replaces only the captured query and stale work fails safely. |
 
+### DI-03, DI-04, DI-05, DI-06 and DI-08 · Build 328 recurrence
+
+Keep the original rows and [R0 workflow](docs-r0.md). On a title-only Doc type /tabl, create a 3 × 3 grid, finish A1 and tap the first blank below. Type /ga and choose Gallery. Repeat with /coll among styled emoji and repeated blanks in the right pane. Both query and choice must stay at the intended boundary. Require one visible result, exact token removal, live text, RTF, IDs, anchor order, one Undo and Redo, next input, blur, fresh store and reopen. Cancel and retry /white in a disposable Doc. Test /brea in the correct one of two identically titled pages. Preserve the peer. Compare each result before leaving the editor.
+
+Build 328 at 78321ec showed a query above a grid and a new placement below. Reopening could change visibility. Earlier isolated picker and store tests could miss this sequence. R0 adds four checks and trace points. The first causal divergence and matching repair trace are unverified. Keep BM-12, BM-13, AC-07, DS-12 and CL-96 open separately.
+
 ### DI-09 · Build 275 Page results
 
 The original category return test saw Page card in Structure for `pag`. Removing the Page keyword alone left the title substring match active. Keep the exact assertion. Repeat `/PaG`, `/page`, `/card` and `/Page Card` and check Back restores the prior highlight and scroll. The [8I.2 implementation and verification](docs-8i2.md) cover the search repair and BM-09 through BM-11. Apple rerun pending.

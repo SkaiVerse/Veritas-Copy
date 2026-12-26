@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs R0](docs-r0.md) extends the optional insertion observer with validation, explicit write, mounted load source, anchors, layout and gesture checkpoints. Only the disposable hosted workflows install the observer. DocsInsertionProbe lives in the regression target.
+
 [Build 327](docs-q9.md#build-327) separates TextDocumentEditorView lifecycle work into editorDidAppear, editorDidDisappear and resetForDocumentChange. Keep the existing modifier order and one mounted editor.
 
 [Q9 integrated review](docs-q9.md) links DocsProjectWorkflowTests to capture, persisted tags, task scans, record editing, scoped exports and both pane roles. The simulator inventory includes inline @MainActor test declarations. No Q9 production changes.

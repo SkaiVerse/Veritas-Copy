@@ -10,18 +10,41 @@ import VisionKit
 @MainActor
 protocol DocsInsertionObserver: AnyObject {
     func captured(_ insertion: DocsInsertion, secondary: Bool, undoDepth: Int)
+    func validated(_ id: UUID, choice: String, results: [String])
     func prepared(_ request: DocsInsertRequest)
     func presented(_ picker: DocsInsertPicker)
     func dismissed()
     func candidate(_ note: VeritasDocument, focus: UUID?)
+    func persisted(_ note: VeritasDocument, operation: UUID)
     func published(_ note: VeritasDocument, revision: Int, undoDepth: Int)
     func body(_ stage: DocsBodyCheckpoint, view: UITextView, index: TextBlockIndex,
-              owner: UUID, revision: Int, generation: Int)
+              owner: UUID, revision: Int, generation: Int, context: DocsBodyContext)
+    func layout(owner: UUID, revision: Int, route: [UUID], frames: [UUID: CGRect], view: UITextView)
+    func interaction(_ outcome: DocsInputOutcome, point: CGPoint, view: UITextView,
+                     touched: UUID?, caret: UUID?, inBand: Bool?)
 }
 
 enum DocsBodyCheckpoint: String {
     case menu, endEditing, saved, rejectedSave, serializationFailed, reload, skippedReload, jump, missingTarget
-    case textUndoRecorded, firstEditRecovered
+    case textUndoRecorded, firstEditRecovered, installed, changed, beganEditing
+}
+
+/// Observed only by the disposable hosted fixture. Never store document text or keyboard input here.
+struct DocsBodyContext {
+    enum Load: String { case prepared, decoded, plain }
+    enum Rejection: String { case owner, revision, data, blocks }
+    let route: [UUID]
+    let query: NSRange?
+    let offsets: [UUID: Int]
+    let pendingOffsets: [UUID: Int]?
+    let load: Load?
+    let rejection: Rejection?
+}
+
+enum DocsInputOutcome: String {
+    case tap, swipeUnavailable, noPosition, outsideLine, ineligible, linkOrAttachment, accepted
+    case cancelled, stale, rowChanged, shortOrVertical, selected
+    case pickupUnavailable, pickupMiss, pickupHit
 }
 
 struct DocsInsertRequest: Identifiable {

@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For Build 328, DI-03, DI-04, DI-05, DI-06 and DI-08 follow the [R0 replay and trace guide](../progress/docs-r0.md). Require the four new methods in [DocsInsertionWorkflowTests](iOS/DocsInsertionWorkflowTests.swift) in both configurations. Inspect their lifecycle attachments before inferring a failure from a missing preview. Keep real touch, device restart and protected controls separate.
+
 For DA-01 through DA-06 and ST-07 use the [Q9 integrated review](../progress/docs-q9.md). Include [DocsProjectWorkflowTests](iOS/DocsProjectWorkflowTests.swift) in Debug and Release. Require both inline @MainActor methods in DocsRowsAndMediaTests in each result bundle. The portable suite checks inventory, including IX-25 and unregistered IDs. Fresh store instances exercise disk reads only. Keep actual offline relaunch, mixed Split, native Undo, protected rows and profiles separate.
 
 For IT-08, IT-09, IT-10, BK-13 and KA-08 see the [Q8 procedure](../progress/docs-q8.md). Portable discovery includes four [recovery simulations](test_docs_history.py) on disposable data. Run DocsExportTests and [DocsScopedExportTests](iOS/DocsScopedExportTests.swift) alongside all prior suites. Check both PDF readers, print, scoped assets, reimport and the offline iPad matrix separately. The simulations cover a proposal only.
