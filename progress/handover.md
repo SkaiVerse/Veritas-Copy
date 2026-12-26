@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables Q4 | IX-20, IX-21, IX-22, IX-23, IX-01, IX-03, IX-08, IX-15, IX-18, KA-01, KA-05, WD-09, DS-15, DS-16, BK-01, PF-30
+
+Local milestone over b27b260ab5c65d00a85f4de0088c4125e192b795. See [Q4 walkthrough](docs-q4.md) and [permanent cases](regression-tests.md). Added body-local four-finger Quick Open, keyboard and visible routes, checked destination and tag search, inline suggestions, badges and single-occurrence swap. Reused Q3 navigation and text undo. No Library, handwritten editor, shared tag, search, document format or backup changes.
+
+| Environment | IDs | Command or procedure | Result | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | IX-20 through IX-23 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check HEAD | Passed | 10 portable tests passed. 502 catalogue entries inventoried. Initial handover gate required this entry. Reviewed protected paths, Swift changes and new links. |
+| Apple | IX-01 through IX-23, KA-01 through KA-07, WD-09 | python3 Regression/check.py --full | Deferred | Seven DocsQuickOpenTests and two mounted DocsInsertionWorkflowTests added. No Swift, XcodeGen or Xcode here. |
+| iPad | IX-20 through IX-23, DS-15, DS-16, BK-01, PF-30 | Q4 walkthrough and protected matrix | Deferred | Verify gesture arbitration, both roles and mixed panes, keyboard return, native selection, tag isolation, restore, export and scale after all phases. |
+
+No push or CI polling. Earlier gates remain open. Revert only Q4 to return to Q3. Inline tags remain text and Q2 pins persist. Q5 capture, tasks and daily planning awaits authorization.
+
 ### codex/craft-tables Q3 | IX-16, IX-17, IX-18, IX-19, IX-07, IX-08, KA-05, KA-06, WD-09, NV-09, NV-12, BK-01, PF-30
 
 Local milestone over 8436dcb488966148765c1b4fd272a9bba7e7301b. See [Q3 walkthrough](docs-q3.md) and [cases](regression-tests.md). Added root-scoped inspector state, page return, outline deduplication, attachment activation, checked block routing and mount ownership. Reused swap and close publication after checked preflight. Original handwritten drawer and Library retain their existing routes.

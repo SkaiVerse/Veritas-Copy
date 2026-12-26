@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Q4 Quick Open and inline tags](docs-q4.md) adds Docs destination search, local tag badges and checked occurrence navigation. IX-20 through IX-23 cover gestures, keyboard, tag swaps and rebuilds.
+
 [Q3 Documents and Split](docs-q3.md) adds a per-window inspector cache, checked link navigation, pane ownership and explicit return handling. IX-16 through IX-19 cover these changes.
 
 [Docs Q2](docs-q2.md) adds a read-only folder projection, scene tab references, confirmed Doc creation and sidebar preferences to the modern Docs rail. IX-13 through IX-15 cover these paths.

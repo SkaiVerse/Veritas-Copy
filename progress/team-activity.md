@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Local [Q4](docs-q4.md) follows b27b260 on codex/craft-tables. No push. Retain all deferred verification. Q5 capture and planning awaits authorization.
+
 codex/craft-tables local [Q3](docs-q3.md) follows 8436dcb. Q4 awaits authorization. Defer integrated builds and iPad testing until all phases finish. No push.
 
 codex/craft-tables local [Q2](docs-q2.md) follows 93ab625. No push. Q3 is next when authorized. Consolidate builds and iPad verification after implementation.

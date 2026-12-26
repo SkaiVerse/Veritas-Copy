@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[Q4](docs-q4.md) confines four-finger Quick Open to the active modern Docs body. Keep two and three fingers for history. Tags remain ordinary text. Derive occurrences from Docs only and never rename shared Library tags.
+
 [Q3](docs-q3.md) bounds transient navigation to 12 roots and 32 page returns per root. Only Q2 identifiers survive scene restoration. Checkpoint before replacement, avoid repeated swap and close flushes, confirm a right-hand Doc replacing handwriting on the left.
 
 [Q2](docs-q2.md) counts active descendant Docs once per UUID. Virtual Unfiled and unresolved folders remain browse-only. Confirm creation in a real subject. Keep tab references per scene and pins in Docs preferences.

@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For IX-20 through IX-23 follow the [Q4 walkthrough](../progress/docs-q4.md), DocsQuickOpenTests and DocsInsertionWorkflowTests with DocsFoldersTests and the Q1 through Q3 matrix. Verify system gestures, native selection, mixed Split, shared spellings, backup and export on the integrated iPad build.
+
 For IX-16 through IX-19 use the [Q3 walkthrough](../progress/docs-q3.md), DocsNavigationStateTests, DocsInsertionWorkflowTests and the full Apple suite. Check both mixed pane directions, the original drawer, Classic, owner changes, canceled work and injected read and save failures.
 
 For IX-13 through IX-15 follow the [Q2 Folders walkthrough](../progress/docs-q2.md). Run DocsFoldersTests, DocsNavigationRailTests and DocsInsertionWorkflowTests. Compare both Split roles and the existing Library and handwriting controls on the final integrated build.

@@ -37,7 +37,7 @@ struct DocsFolderCustomize: View {
                             .onSubmit { pin() }
                         Button("Pin") { pin() }.disabled(tag.isEmpty)
                     }
-                    Text("Search saved Docs for a literal #tag. Library tags stay unchanged.")
+                    Text("Find #tags in Docs. Other pins search saved text literally. Library tags stay unchanged.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Button("Reset Sidebar") { preferences = DocsFolderPreferences(); tag = "" }

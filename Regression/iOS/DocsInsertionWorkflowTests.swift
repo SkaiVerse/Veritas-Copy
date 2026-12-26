@@ -376,6 +376,63 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testQ4QuickOpenShortcutsCoexistWithHistoryInEitherPane() async throws {
+        for secondary in [false, true] {
+            try await mounted(seed(), secondary: secondary, railSession: DocsRailSession()) { _, body in
+                let gestures = body.gestureRecognizers ?? []
+                XCTAssertEqual(gestures.compactMap { $0 as? DocsQuickTap }.filter(\.isEnabled).count, 1)
+                let taps = gestures.compactMap { $0 as? UITapGestureRecognizer }
+                for count in [2, 3] {
+                    XCTAssertTrue(taps.contains { $0.numberOfTouchesRequired == count })
+                }
+                XCTAssertTrue(body.keyCommands?.contains { $0.input == "o" && $0.modifierFlags == .command } == true)
+                body.isSlashMenuOpen = true
+                XCTAssertFalse(body.keyCommands?.contains { $0.input == "o" && $0.modifierFlags == .command } == true)
+                body.isSlashMenuOpen = false
+            }
+        }
+        try await mounted(seed(), classic: true, railSession: DocsRailSession()) { _, body in
+            XCTAssertNil(body.onQuickOpen)
+            XCTAssertFalse(body.gestureRecognizers?.contains { $0 is DocsQuickTap && $0.isEnabled } == true)
+        }
+    }
+
+    @MainActor
+    func testQ4SingleTagSwapReopenUndoAndRedoKeepSiblingAndPeer() async throws {
+        let session = DocsRailSession()
+        let text = "#one #one\nAnother #one"
+        let index = TextBlockIndex(text)
+        var note = VeritasDocument(layoutMode: .textDocument)
+        note.textBlocks = index.blocks
+        note = try TextBlockRTF.saving(NSAttributedString(string: text), into: note)
+        try await mounted(note, secondary: true, railSession: session) { run, body in
+            let editor = try XCTUnwrap(session.editors[.secondary])
+            let token = try XCTUnwrap(DocsInlineTags.scan(text, index: index).first { $0.ordinal == 1 })
+            let location = editor.location()
+            let edit = DocsTagEdit(owner: note.id, revision: location.revision, edit: location.edit,
+                                   token: token, tapped: true)
+            let replace = try XCTUnwrap(body.replaceTag)
+            let start = run.events.count
+            XCTAssertFalse(replace(edit, "two words"))
+            XCTAssertTrue(replace(edit, "two"))
+            XCTAssertFalse(replace(edit, "stale"))
+            try await run.waitFor(["saved"], since: start)
+            let expected = "#one #two\nAnother #one"
+            XCTAssertEqual(try decoded(run.reopen()), expected)
+            XCTAssertEqual(editor.quickIndex?("Desk").names, Set(["one", "two"]))
+            let undo = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["saved"], since: undo)
+            XCTAssertEqual(try decoded(run.reopen()), text)
+            let redo = run.events.count
+            try key("z", in: body, modifiers: [.command, .shift])
+            try await run.waitFor(["saved"], since: redo)
+            XCTAssertEqual(try decoded(run.reopen()), expected)
+            XCTAssertEqual(try run.reopen().textBlocks, index.blocks)
+        }
+    }
+
+    @MainActor
     func testQ1ClassicKeepsOriginalNavigation() async throws {
         let session = DocsRailSession()
         try await mounted(seed(), classic: true, railSession: session) { _, _ in

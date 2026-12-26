@@ -204,7 +204,7 @@ struct DocsFolderPreferences: Codable, Equatable {
         pins.append(String(tag))
     }
 
-    // Literal saved-text shortcuts until Q4 supplies the Docs occurrence index.
+    // Compatibility for saved-text pins outside the inline tag grammar.
     static func contains(_ tag: String, in body: String) -> Bool {
         let token = NSRegularExpression.escapedPattern(for: tag)
         let pattern = #"(?<![\p{L}\p{N}\p{M}_/#])#"# + token + #"(?![\p{L}\p{N}\p{M}_/-])"#

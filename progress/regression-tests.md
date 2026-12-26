@@ -520,6 +520,10 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | IX-17 | Q3-02. Open two Docs, jump by backlink, focus, explicitly swap, resize, close the drawer and then close Split. Repeat in Reading. | No duplicate writers or crossed histories. The correct page and inspector follow each Doc. Only explicit pane actions affect layout. |
 | IX-18 | Q3-03. Fail read, draft flush and each save. Replay a prior operation after role, focus, route or revision changes, including A to B to A. | Keep both bindings on failure. No double flush, late publication, stale save or history overwrite. The next valid attempt works. |
 | IX-19 | Q3-04. Put a Doc beside Pages or Whiteboard on each side. Switch sidebar modes and Doc tabs, rotate, draw, undo and relaunch. | Only explicit Split commands can replace a canvas. No ink, tool, tag, focus, keyboard or gesture leakage. Original drawer and Library still work. |
+| IX-20 | Q4-01. Stagger four fingertips, lift unevenly, repeat with Pencil, other pane, drift, pinch, long hold, interruption and VoiceOver. Exercise two and three fingers separately with preferences on and off. | One eligible Quick Open, no history action. Preserve Undo, Redo, native selection and system gestures. Never install on canvas. |
+| IX-21 | Q4-02. Use Cmd+O and menu. Search duplicate names, nested paths, dates, folders and views. Use arrows, Return, Escape and a stale target. | Open in initiating pane or focus live owner. Cancel restores focus and selection. No file creation or stale result opening. |
+| IX-22 | Q4-03. Type a shared tag in two Docs, Pages and Whiteboard. Pin, open, swap one of two occurrences and undo and redo. | Only that occurrence changes. Preserve rich formatting, saved anchors, tag counts and global search. Reading never mutates. |
+| IX-23 | Q4-04. Use Unicode, headings, punctuation, links, fenced and inline code, equations and paste. Move tagged blocks, select through badges, export, back up and reopen. | Rebuild exact Doc and block hits from readable text. No false tags in excluded content, orphan badges, global tag edits or custom RTF dependencies. |
 
 ## IT Task and storage integration
 

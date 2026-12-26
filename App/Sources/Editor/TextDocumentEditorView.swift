@@ -317,6 +317,13 @@ public struct TextDocumentEditorView: View {
     @State private var railFolders = DocsFolders(DocsFolderSource(), notes: [])
     @State private var folderState = DocsFolderState()
     @State private var folderSheet: DocsFolderSheet?
+    @State private var quickReturn: (selection: NSRange, keyboard: Bool)?
+    @State private var quickView: DocsQuickView?
+    @State private var tagEdit: DocsTagEdit?
+    @State private var swapTag: DocsTagEdit?
+    @State private var swapName = ""
+    @State private var tagNames = Set<String>()
+    @State private var loadedTagNames = false
     @State private var restoredTab: UUID?
     @State private var inspectorHistory: [DocsInspectorReturn] = []
     @State private var restoredFind: DocsFindState?
@@ -927,6 +934,10 @@ public struct TextDocumentEditorView: View {
                         }
                         .transition(reduceSelectionMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
                         .zIndex(62)
+                    } else if let edit = tagEdit, !classicToolbars, !insertVisible, directLayout == nil,
+                              blockSession == nil, selectedTableID == nil, editingTableCell == nil,
+                              selectedImageID == nil, edit.owner == document.id {
+                        LazyTypeErasedNode { inlineTagBar(edit) }
                     } else if directLayout == nil && !insertVisible && blockSession == nil && !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
                                 selectedTableID == nil && editingTableCell == nil && selectedImageID == nil {
                         LazyTypeErasedNode { docsContextBar }
@@ -1266,8 +1277,17 @@ public struct TextDocumentEditorView: View {
                                   openBacklinks: openBlock == nil ? nil : { handleShortcut(.backlinks) })
                     .tint(palette.accentBlue)
             }
-            .sheet(item: $folderSheet, onDismiss: { folderOrigin = nil }) { sheet in
+            .sheet(item: $folderSheet, onDismiss: finishFolder) { sheet in
                 folderPresentation(sheet, operation: folderOperation).tint(palette.accentBlue)
+            }
+            .alert("Swap Tag", isPresented: Binding(get: { swapTag != nil }, set: { if !$0 { swapTag = nil } }),
+                   presenting: swapTag) { edit in
+                TextField("Tag name", text: $swapName).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("Swap") { applyTag(edit, name: cleanSwapName) }
+                    .disabled(!DocsInlineTags.valid(cleanSwapName))
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("Change this occurrence only.")
             }
             .sheet(isPresented: $showDailyNotes) {
                 DailyNoteSheet(store: store, summaries: textSummaries, subject: document.subjectId,
@@ -1479,6 +1499,7 @@ public struct TextDocumentEditorView: View {
             withAnimation(selectionMotion) { showFocusBanner = false }
         }
         .onChange(of: classicToolbars) { _, _ in
+            tagEdit = nil
             registerRailEditor()
             closeFormula()
             closeDirect()
@@ -1501,12 +1522,21 @@ public struct TextDocumentEditorView: View {
             registerRailEditor()
             restoreSessionUndoFromCommandBus(for: document.id)
             restoreRailTab()
+            if !classicToolbars, let session = railBridge?.session {
+                session.visited(.root(document.id))
+                if let tag = session.pendingTag, tag.note == document.id {
+                    session.pendingTag = nil
+                    do { try prepareTag(tag)() } catch { showToast(error.localizedDescription) }
+                }
+            }
         }
         .onChange(of: railBridge?.focus()) { _, focus in
             if let origin = folderOrigin, origin.focus != focus { folderOrigin = nil }
+            if focus != railBridge?.role { tagEdit = nil }
         }
         .onChange(of: route.path) { _, path in
             if let origin = folderOrigin, origin.path != path { folderOrigin = nil }
+            tagEdit = nil
             guard !classicToolbars, let owner = textDocSessionID, owner == document.id else { return }
             updateTabs { $0.remember(owner, path: path) }
         }
@@ -1544,6 +1574,10 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: document.id) { _, _ in
+            tagEdit = nil
+            swapTag = nil
+            tagNames.removeAll()
+            loadedTagNames = false
             cellPages = DocsCellPages(document)
             cellOrigins.removeAll()
             revealCollectionID = nil
@@ -1585,6 +1619,8 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: externalDocumentUndoNonce) { _, _ in
+            tagEdit = nil
+            swapTag = nil
             setGridMode(.normal)
             closeDirect()
             editWarning = nil
@@ -1691,6 +1727,8 @@ public struct TextDocumentEditorView: View {
             location: { [weak box] in
                 (page.wrappedValue.path, revision.wrappedValue, box?.navigationEdit?() ?? 0)
             },
+            quickIndex: { folder in liveQuickIndex(folder: folder) },
+            prepareTag: { location in try prepareTag(location) },
             checkpoint: {
                 checkpointNavigation()
                 persistSessionUndoToCommandBus(for: root)
@@ -1703,14 +1741,14 @@ public struct TextDocumentEditorView: View {
         railMode = bridge.session.modes[bridge.role] ?? .folders
     }
 
-    private func refreshRailNotes() {
+    private func refreshRailNotes(preparingQuick: Bool = false) {
         var indexed = NoteCardSummary.latestByID(textSummaries)
         for item in railBridge?.currentNotes ?? [] where indexed[item.id]?.deletedAt == nil {
             indexed[item.id] = item
         }
         if indexed[document.id]?.deletedAt == nil { indexed[document.id] = NoteCardSummary(from: document) }
         railNotes = indexed.values.filter { $0.deletedAt == nil }.sorted { $0.modifiedAt > $1.modifiedAt }
-        if railMode == .folders || folderSheet != nil {
+        if railMode == .folders || folderSheet != nil || preparingQuick {
             railFolders = DocsFolders(folderSource, notes: railNotes)
             let valid = Set(railFolders.byID.keys)
             let removed = tabs.open.contains { !valid.contains($0) }
@@ -1874,7 +1912,185 @@ public struct TextDocumentEditorView: View {
         updateTabs { $0.close(id) }
     }
 
+    private var quickEligible: Bool {
+        !classicToolbars && railBridge != nil && railBridge?.lease.retired != true &&
+        document.id == textDocSessionID && !railHasDraft && directLayout == nil &&
+        !isTitleFocused && !showCalculator && !showDocsFormatting && !showPageInfo &&
+        !showDailyNotes && !showBlockBacklinks && !showNewSketchSheet && !showAttachFileImporter &&
+        folderSheet == nil && swapTag == nil && styleTarget == nil && taskTarget == nil &&
+        blockMenuTarget == nil && !showHeadingOutlineCard && activeTappedLinkURL == nil && !showFontPicker && !showMultiCellFillPopover &&
+        !showDocsExportSheet && !showingInsertPicker && !imageTransformActive &&
+        !tableTransformActive && textFlushBox.activeView?.markedTextRange == nil
+    }
+
+    private func liveQuickIndex(folder: String) -> DocsQuickIndex {
+        var result = DocsQuickIndex()
+        guard let snap = textFlushBox.snapshot?(), snap.noteID == document.id else {
+            result.skipped = 1
+            return result
+        }
+        var current = document
+        current.richBodyPlainText = snap.rich.string
+        current.textBlocks = snap.index.blocks
+        result.add(current, folder: folder, rich: snap.rich)
+        return result
+    }
+
+    private func quickPalette(tag: String?, operation: UUID) -> some View {
+        let session = railBridge?.session
+        return DocsQuickOpen(folders: railFolders, store: store, primary: railBridge?.primary,
+                             secondary: railBridge?.secondary, recent: session?.recentTargets ?? [], tag: tag,
+                             live: {
+            var result = [UUID: DocsQuickIndex]()
+            guard let session else { return result }
+            for editor in session.editors.values where !editor.lease.retired {
+                guard let note = railFolders.byID[editor.id] else { continue }
+                result[editor.id] = editor.quickIndex?(railFolders.path(note))
+            }
+            return result
+        }, choose: { target in
+            try checkFolderOperation(operation)
+            try chooseQuickTarget(target)
+            quickReturn = nil
+        })
+    }
+
+    private func chooseQuickTarget(_ target: DocsQuickTarget) throws {
+        guard let bridge = railBridge else { throw DocsNavigationError.changed }
+        switch target {
+        case .root(let id):
+            try openRailDocument(id)
+        case .page(let address):
+            guard railFolders.byID[address.noteID] != nil else { throw DocsNavigationError.unavailable }
+            if address.noteID == document.id {
+                guard textFlushBox.snapshot?()?.index.location(of: address.blockID) != nil else {
+                    throw DocsNavigationError.missingBlock
+                }
+                revealBlock(address.blockID, fromInspector: true)
+            } else {
+                try bridge.perform(.block(bridge.role, address))
+            }
+            closeRail()
+        case .tag(let location):
+            guard railFolders.byID[location.note] != nil else { throw DocsNavigationError.unavailable }
+            if let (side, editor) = bridge.session.editors.first(where: { $0.value.id == location.note }) {
+                guard !editor.hasDraft, let prepare = editor.prepareTag else { throw DocsNavigationError.pending }
+                let reveal = try prepare(location)
+                try bridge.perform(.focus(side))
+                reveal()
+            } else {
+                try bridge.perform(.tag(bridge.role, location))
+            }
+            closeRail()
+        case .folder(let id):
+            let key = DocsFolders.Location.subject(id)
+            guard let row = railFolders.row(key) else { throw DocsNavigationError.unavailable }
+            folderState.selected = key
+            var next: DocsFolders.Row? = row
+            while let item = next {
+                folderState.expanded.insert(item.id)
+                next = item.parent.flatMap { railFolders.row($0) }
+            }
+            railMemory.folderRow = "folder-\(key)"
+            quickView = .folders
+        case .view(let view):
+            quickView = view
+        }
+        bridge.session.visited(target)
+    }
+
+    private func finishFolder() {
+        let origin = folderOrigin
+        folderOrigin = nil
+        let pending = quickView
+        quickView = nil
+        let restore = quickReturn
+        quickReturn = nil
+        guard let bridge = railBridge, let origin,
+              origin == bridge.session.origin(bridge.role, focus: bridge.focus()) else { return }
+        if let pending {
+            if pending != .calendar { focusRequested = false }
+            switch pending {
+            case .folders: selectRail(.folders)
+            case .split: selectRail(.split)
+            case .calendar: presentFolder(.calendar)
+            case .contents, .tasks, .attachments, .find:
+                switch pending {
+                case .tasks: inspectorTab = .tasks
+                case .attachments: inspectorTab = .attachments
+                case .find: inspectorTab = .find
+                default: inspectorTab = .contents
+                }
+                selectRail(.documents)
+            }
+        } else if let restore, let body = textFlushBox.activeView,
+                  restore.selection.location != NSNotFound, NSMaxRange(restore.selection) <= body.textStorage.length {
+            if restore.keyboard { _ = resumeBody(body, at: restore.selection) }
+            else { body.selectedRange = restore.selection }
+        }
+    }
+
+    private func prepareTag(_ location: DocsTagLocation) throws -> () -> Void {
+        guard !railHasDraft, blockJump == nil, railBridge?.lease.retired != true,
+              let snap = textFlushBox.snapshot?(), snap.noteID == location.note,
+              let token = location.resolve(DocsInlineTags.scan(snap.rich.string, index: snap.index, rich: snap.rich),
+                                           text: snap.rich.string)
+        else { throw DocsNavigationError.missingBlock }
+        return {
+            textFlushBox.restorePosition = nil
+            textFlushBox.restoreTag = location
+            revealBlock(token.block, fromInspector: true)
+        }
+    }
+
+    private var cleanSwapName: String {
+        String(swapName.trimmingCharacters(in: .whitespacesAndNewlines).drop(while: { $0 == "#" }))
+    }
+
+    private func inlineTagBar(_ edit: DocsTagEdit) -> some View {
+        let names = tagNames.union(folderPreferences.wrappedValue.pins.filter(DocsInlineTags.valid))
+        let matches = names.filter { DocsTagToken.normalize($0).hasPrefix(edit.token.key) }.sorted()
+        return DocsTagBar(edit: edit, suggestions: Array(matches.prefix(12)), readOnly: docViewMode.isReadOnly,
+                          go: { presentFolder(.tag(edit.token.name)) },
+                          swap: { swapName = edit.token.name; swapTag = edit; tagEdit = nil },
+                          apply: { name in applyTag(edit, name: name) },
+                          close: { tagEdit = nil })
+            .task(id: edit.tapped) {
+                guard !edit.tapped else { return }
+                let existing = liveQuickIndex(folder: "").names
+                tagNames.formUnion(existing.filter { $0 != edit.token.name })
+                guard !loadedTagNames else { return }
+                let cards = Array(NoteCardSummary.latestByID(textSummaries).values)
+                let index = await DocsQuickIndex.build(cards: cards, paths: [:], store: store, excluding: [document.id])
+                guard !Task.isCancelled, document.id == edit.owner else { return }
+                tagNames.formUnion(index.names)
+                loadedTagNames = true
+            }
+    }
+
+    private func applyTag(_ edit: DocsTagEdit, name: String) {
+        tagEdit = nil
+        guard !docViewMode.isReadOnly, !classicToolbars, document.id == edit.owner,
+              let body = textFlushBox.activeView as? WordUndoTextView,
+              body.replaceTag?(edit, name) == true else {
+            showToast("This tag changed. Select it again.")
+            return
+        }
+        tagNames.insert(name)
+    }
+
     private func presentFolder(_ sheet: DocsFolderSheet) {
+        guard folderSheet == nil, !classicToolbars else { return }
+        switch sheet {
+        case .quick, .tag:
+            guard quickEligible else { return }
+            if let body = textFlushBox.activeView {
+                quickReturn = (body.selectedRange, body.isFirstResponder)
+            }
+            tagEdit = nil
+            refreshRailNotes(preparingQuick: true)
+        default: break
+        }
         if let bridge = railBridge {
             onOrganizeBlocks()
             folderOrigin = bridge.session.origin(bridge.role, focus: bridge.focus())
@@ -1921,7 +2137,11 @@ public struct TextDocumentEditorView: View {
                                      try openRailDocument(row.noteID)
                                  }
                              })
-        case .chooser, .all, .recentlyClosed, .tag:
+        case .quick:
+            quickPalette(tag: nil, operation: operation)
+        case .tag(let name) where DocsInlineTags.valid(name):
+            quickPalette(tag: name, operation: operation)
+        case .tag, .chooser, .all, .recentlyClosed:
             DocsFolderPicker(sheet: sheet, folders: railFolders, recent: tabs.closed, store: store,
                              open: { id in
                                  try checkFolderOperation(operation)
@@ -2340,6 +2560,13 @@ public struct TextDocumentEditorView: View {
                 bodyFocused: $bodyFocused,
                 selectBlock: { offset in selectInline(at: offset) },
                 onShortcut: handleShortcut,
+                quickEligible: quickEligible,
+                activeQuickPane: { railBridge?.focus() == railBridge?.role },
+                onQuickOpen: { presentFolder(.quick) },
+                onTag: { edit in
+                    guard !classicToolbars, railBridge?.lease.retired != true else { return }
+                    tagEdit = edit
+                },
                 hasOppositeSplitPane: onSendLinkedExcerptToOtherPane != nil,
                 onTextUndoPushed: {
                     canTextUndo = true
@@ -3983,6 +4210,8 @@ public struct TextDocumentEditorView: View {
 
     private var docsMore: some View {
         Menu {
+            Button("Quick Open", systemImage: "magnifyingglass") { presentFolder(.quick) }
+                .disabled(!quickEligible)
             if documentAreaWidth < 620 {
                 ControlGroup {
                     Button("Undo", systemImage: "arrow.uturn.backward", action: performUndo)
@@ -8702,6 +8931,8 @@ final class WordUndoTextView: UITextView {
     var onStyle: ((TextDocFormatCommand, DocsFormat?) -> Void)?
     let focusLines = CAShapeLayer()
     var onShortcut: ((TextNoteShortcut) -> Void)?
+    var onQuickOpen: (() -> Void)?
+    var replaceTag: ((DocsTagEdit, String) -> Bool)?
     var writingFocus = false
     var closeFloatingRail: (() -> Void)?
     var onHardwareUndo: (() -> Void)?
@@ -8725,6 +8956,11 @@ final class WordUndoTextView: UITextView {
         redoCmdY.wantsPriorityOverSystemBehavior = true
         var commands: [UIKeyCommand] = []
         if !isSlashMenuOpen && markedTextRange == nil {
+            if onQuickOpen != nil {
+                let open = UIKeyCommand(input: "o", modifierFlags: .command, action: #selector(openQuickPalette))
+                open.discoverabilityTitle = "Quick Open"
+                commands.append(open)
+            }
             for item in TextNoteShortcut.allCases where item.allowed(readOnly: isReadOnly) {
                 let key = UIKeyCommand(input: item.rawValue, modifierFlags: [.control, .command],
                                        action: #selector(handleShortcut(_:)))
@@ -8774,6 +9010,11 @@ final class WordUndoTextView: UITextView {
         guard markedTextRange == nil, !isSlashMenuOpen, let input = key.input,
               let item = TextNoteShortcut(rawValue: input), item.allowed(readOnly: isReadOnly) else { return }
         onShortcut?(item)
+    }
+
+    @objc private func openQuickPalette() {
+        guard isFirstResponder, markedTextRange == nil, !isSlashMenuOpen else { return }
+        onQuickOpen?()
     }
 
     @objc private func dismissFloatingRail() {
@@ -9003,6 +9244,7 @@ private final class TextDocCoordinatorFlushBox {
     var flush: (() -> Void)?
     var restorePosition: (DocsPagePosition, DocsPageRoute)?
     var navigationEdit: (() -> Int)?
+    var restoreTag: DocsTagLocation?
     var flushForNavigation: (() -> Bool)?
     var endEditGroup: (() -> Void)?
     var discardTextRedo: (() -> Void)?
@@ -9072,6 +9314,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
     @Binding var bodyFocused: Bool
     let selectBlock: (Int) -> Void
     let onShortcut: (TextNoteShortcut) -> Void
+    let quickEligible: Bool
+    let activeQuickPane: () -> Bool
+    let onQuickOpen: () -> Void
+    let onTag: (DocsTagEdit?) -> Void
     let hasOppositeSplitPane: Bool
     let onTextUndoPushed: () -> Void
     let onTextUndoTrimmed: (Int) -> Void
@@ -9197,6 +9443,25 @@ private struct TextDocRichTextView: UIViewRepresentable {
         redo3.cancelsTouchesInView = true
         tv.addGestureRecognizer(redo3)
 
+        let quick = DocsQuickTap(target: context.coordinator, action: #selector(Coordinator.openQuick))
+        quick.cancelsTouchesInView = false
+        quick.delaysTouchesEnded = false
+        quick.isEnabled = projectsPages
+        quick.eligible = { [weak coordinator = context.coordinator] in
+            guard let coordinator else { return false }
+            return coordinator.canOpenQuick && coordinator.parent.activeQuickPane()
+        }
+        NotificationCenter.default.addObserver(quick, selector: #selector(DocsQuickTap.interrupt),
+                                               name: UIApplication.willResignActiveNotification, object: nil)
+        tv.addGestureRecognizer(quick)
+        context.coordinator.quickTap = quick
+        undo2.require(toFail: quick)
+        redo3.require(toFail: quick)
+        tv.replaceTag = { [weak coordinator = context.coordinator, weak tv] edit, name in
+            guard let coordinator, let tv else { return false }
+            return coordinator.replaceTag(edit, name: name, in: tv)
+        }
+
         context.coordinator.attachedTextView = tv
         let coordinatorRef = context.coordinator
         flushBox.discardTextRedo = { [weak coordinatorRef] in coordinatorRef?.discardRedo() }
@@ -9295,6 +9560,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
             tv.isEditable = !isReadOnly
         }
         if let wtv = tv as? WordUndoTextView {
+            if coordinatorRef.quickTap?.isEnabled != projectsPages {
+                coordinatorRef.quickTap?.isEnabled = projectsPages
+            }
+            if projectsPages && quickEligible {
+                wtv.onQuickOpen = { [weak coordinatorRef] in coordinatorRef?.openQuick() }
+            } else {
+                wtv.onQuickOpen = nil
+            }
             wtv.isSlashMenuOpen = isSlashMenuOpen
             wtv.isReadOnly = isReadOnly
             wtv.writingFocus = writingFocus
@@ -9358,6 +9631,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 guard let tv, let coordinator, coordinator.parent.jump?.id == jump.id,
                       coordinator.owns(tv, self.noteID, self.externalDocumentUndoNonce) else { return }
                 let y = coordinator.jump(to: jump.address.blockID, in: tv)
+                if let location = self.flushBox.restoreTag {
+                    self.flushBox.restoreTag = nil
+                    if y != nil, let tag = location.resolve(DocsInlineTags.scan(tv.textStorage.string,
+                        index: coordinator.blockIndex, rich: tv.textStorage), text: tv.textStorage.string),
+                       tag.block == jump.address.blockID {
+                        tv.selectedRange = tag.range
+                    }
+                }
                 coordinator.observe(y == nil ? .missingTarget : .jump, tv)
                 coordinator.parent.didJump(jump.id, y)
             }
@@ -9783,12 +10064,59 @@ private struct TextDocRichTextView: UIViewRepresentable {
             return true
         }
 
+        weak var quickTap: DocsQuickTap?
+        private let tagDecoration = DocsTagDecoration()
+        private var tagSelection: NSRange?
+
+        var canOpenQuick: Bool {
+            guard parent.projectsPages, parent.quickEligible, !parent.isSlashMenuOpen,
+                  let tv = attachedTextView, tv.window != nil, tv.markedTextRange == nil else { return false }
+            return owns(tv, parent.noteID, parent.externalDocumentUndoNonce)
+        }
+
+        @objc func openQuick() {
+            guard canOpenQuick else { return }
+            parent.onQuickOpen()
+        }
+
+        private func offerTag(_ token: DocsTagToken?, in tv: UITextView, tapped: Bool) {
+            guard parent.projectsPages, owns(tv, parent.noteID, parent.externalDocumentUndoNonce) else { return }
+            guard let token, !parent.isSlashMenuOpen, tv.markedTextRange == nil,
+                  canEditVisibleSelection(token.range), tapped || !parent.isReadOnly else {
+                if tagSelection != nil { tagSelection = nil; parent.onTag(nil) }
+                return
+            }
+            tagSelection = tv.selectedRange
+            parent.onTag(.init(owner: parent.noteID, revision: parent.externalDocumentUndoNonce,
+                               edit: bodyEdit, token: token, tapped: tapped))
+        }
+
+        func replaceTag(_ edit: DocsTagEdit, name: String, in tv: UITextView) -> Bool {
+            let range = edit.token.range
+            guard parent.projectsPages, !parent.isReadOnly, tv.markedTextRange == nil,
+                  owns(tv, edit.owner, edit.revision), bodyEdit == edit.edit,
+                  DocsInlineTags.valid(name), canEditVisibleSelection(range),
+                  DocsInlineTags.scan(tv.textStorage.string, index: blockIndex, rich: tv.textStorage,
+                                      caret: NSMaxRange(range)).contains(edit.token) else { return false }
+            let attributes = tv.textStorage.attributes(at: range.location, effectiveRange: nil)
+            let replacement = NSAttributedString(string: "#" + name, attributes: attributes)
+            tagSelection = nil
+            if edit.token.name != name {
+                replaceWithUndo(in: tv, range: range, replacement: replacement)
+            }
+            tv.selectedRange = NSRange(location: range.location + replacement.length, length: 0)
+            captureSelection(from: tv)
+            return true
+        }
+
         @objc func handleTwoFingerUndo() {
+            guard !parent.projectsPages || quickTap?.historyCount == 2 else { return }
             guard !parent.isReadOnly, parent.twoFingerUndoEnabled else { return }
             parent.onTriggerTwoFingerUndo()
         }
 
         @objc func handleThreeFingerRedo() {
+            guard !parent.projectsPages || quickTap?.historyCount == 3 else { return }
             guard !parent.isReadOnly, parent.threeFingerRedoEnabled else { return }
             parent.onTriggerThreeFingerRedo()
         }
@@ -9821,6 +10149,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
+            if let selection = tagSelection, selection != textView.selectedRange {
+                tagSelection = nil
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.tagSelection == nil else { return }
+                    self.parent.onTag(nil)
+                }
+            }
             // Keep collapsed cursor off non-editable divider attachment lines
             let sel = textView.selectedRange
             if sel.length == 0, sel.location < textView.textStorage.length {
@@ -9975,6 +10310,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
             recomputeMeasuredHeightOnly(for: textView)
             scheduleDebouncedHeadingsAndSearch(for: textView)
             updateCursorAndSlashMenu(in: textView)
+            if parent.projectsPages && !isApplyingUndoRedo && !loadingText {
+                offerTag(tagDecoration.completion(in: textView, index: blockIndex), in: textView, tapped: false)
+            }
             syncUndoRedoState(from: textView)
         }
 
@@ -10221,6 +10559,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
                 return
             }
+
+            if parent.projectsPages, tv.selectedRange.length == 0, let tag = tagDecoration.hit(pt) {
+                offerTag(tag, in: tv, tapped: true)
+                return
+            }
+            if tagSelection != nil { offerTag(nil, in: tv, tapped: false) }
 
             let lm = tv.layoutManager
             let tc = tv.textContainer
@@ -11657,6 +12001,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
             tc.size = CGSize(width: max(260, parent.columnWidth), height: .greatestFiniteMagnitude)
             lm.ensureLayout(for: tc)
             publishRows(in: tv)
+            if parent.projectsPages { tagDecoration.refresh(tv, index: blockIndex, flow: flow) }
+            else { tagDecoration.clear() }
             if let body = tv as? WordUndoTextView {
                 let lines = UIBezierPath()
                 for (i, block) in blockIndex.blocks.enumerated() where block.focusRule == true && !flow.hidden.contains(i) && !flow.previews.contains(i) {

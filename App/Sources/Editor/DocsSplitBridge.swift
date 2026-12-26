@@ -9,6 +9,8 @@ final class DocsRailSession {
         let sidebar: Binding<DocsRailMode?>?
         let lease: DocsPaneLease
         let location: @MainActor () -> (path: [UUID], revision: Int, edit: Int)
+        var quickIndex: (@MainActor (String) -> DocsQuickIndex)? = nil
+        var prepareTag: (@MainActor (DocsTagLocation) throws -> () -> Void)? = nil
         let checkpoint: @MainActor () -> Void
         let flush: @MainActor () -> Bool
     }
@@ -16,6 +18,13 @@ final class DocsRailSession {
     var editors: [SplitPaneRole: Editor] = [:]
     var modes: [SplitPaneRole: DocsRailMode] = [:]
     var cache = DocsNavigationCache()
+    var pendingTag: DocsTagLocation?
+    private(set) var recentTargets = [DocsQuickTarget]()
+    func visited(_ target: DocsQuickTarget) {
+        recentTargets.removeAll { $0 == target }
+        recentTargets.insert(target, at: 0)
+        recentTargets = Array(recentTargets.prefix(12))
+    }
     let scene = UUID()
     private(set) var active: DocsNavigationTicket?
 
@@ -76,6 +85,7 @@ enum DocsNavigationAction: Equatable {
     case replace(SplitPaneRole, UUID)
     case openDoc(SplitPaneRole, UUID)
     case block(SplitPaneRole, TextBlockAddress)
+    case tag(SplitPaneRole, DocsTagLocation)
     case create(SplitPaneRole, DocsNewDocument)
     case swap
     case close
@@ -85,6 +95,7 @@ enum DocsNavigationAction: Equatable {
         var block: UUID?
         switch self {
         case .block(_, let address): target = address.noteID; block = address.blockID
+        case .tag(_, let location): target = location.note; block = location.block
         case .replace(_, let id), .openDoc(_, let id): target = id
         case .focus(let side): target = side == .primary ? primary : secondary
         case .swap: target = origin.role == .primary ? secondary : primary
@@ -140,6 +151,20 @@ enum DocsNavigationTransaction {
             guard current(role) != nil else { throw DocsNavigationError.changed }
             staged = nil
             outgoing = []
+        case .tag(let role, let location):
+            guard location.note != primary, location.note != secondary,
+                  current(role)?.layoutMode == .textDocument else { throw DocsNavigationError.changed }
+            let note = try load(location.note)
+            guard note.id == location.note, note.deletedAt == nil, note.layoutMode == .textDocument else {
+                throw DocsNavigationError.unavailable
+            }
+            let rich = DocsQuickIndex.richBody(note)
+            let text = rich?.string ?? note.richBodyPlainText
+            let index = TextBlockIndex(text, saved: note.textBlocks)
+            let tokens = DocsInlineTags.scan(text, index: index, rich: rich)
+            guard location.resolve(tokens, text: text) != nil else { throw DocsNavigationError.missingBlock }
+            staged = note
+            outgoing = [role]
         case .block(let role, let address):
             let peer: SplitPaneRole? = address.noteID == primary ? .primary :
                 (address.noteID == secondary ? .secondary : nil)

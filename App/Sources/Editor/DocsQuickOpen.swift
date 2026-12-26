@@ -1,0 +1,191 @@
+import SwiftUI
+import DocumentModel
+
+struct DocsQuickOpen: View {
+    let folders: DocsFolders
+    let store: VeritasLibraryStore
+    let primary: UUID?
+    let secondary: UUID?
+    let recent: [DocsQuickTarget]
+    let tag: String?
+    let live: () -> [UUID: DocsQuickIndex]
+    let choose: (DocsQuickTarget) throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    @State private var query = ""
+    @State private var rows = [DocsQuickRow]()
+    @State private var results = [DocsQuickRow]()
+    @State private var selected = 0
+    @State private var loading = true
+    @State private var skipped = 0
+    @State private var attempt = 0
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(tag.map { "Search #\($0)" } ?? "Quick Open", text: $query)
+                    .focused($focused).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .submitLabel(.go).onSubmit { confirmCurrent() }
+                    .onKeyPress(.upArrow) { move(-1); return .handled }
+                    .onKeyPress(.downArrow) { move(1); return .handled }
+                    .onKeyPress(.escape) { dismiss(); return .handled }
+                if loading { ProgressView().controlSize(.small) }
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            .padding()
+            Divider()
+            if let failure { Text(failure).font(.callout).foregroundStyle(.red).padding(8) }
+            if skipped > 0 { Button("Couldn’t read \(skipped) Docs. Retry") { attempt += 1 }.padding(8) }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 3) {
+                        Text(tag.map { "#\($0)" } ?? (query.isEmpty ? "Recent" : "Destinations"))
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 10)
+                        if results.isEmpty && !loading {
+                            Text("No matching destinations").foregroundStyle(.secondary).padding()
+                        }
+                        ForEach(results.indices, id: \.self) { index in
+                            let row = results[index]
+                            Button { activate(row) } label: { label(row, active: selected == index) }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(selected == index ? .isSelected : [])
+                                .id(index)
+                        }
+                    }
+                    .padding(10)
+                }
+                .onChange(of: selected) { _, index in proxy.scrollTo(index) }
+                .onChange(of: query) { _, _ in filter(); proxy.scrollTo(0) }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .onAppear { focused = true }
+        .task(id: attempt) { await rebuild() }
+    }
+
+    private func label(_ row: DocsQuickRow, active: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon(row.target)).frame(width: 24).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(row.title).lineLimit(1)
+                Text(row.path).lineLimit(2).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing) {
+                Text(row.kind).font(.caption)
+                if let root = row.root, root == primary || root == secondary {
+                    Text(root == primary ? "Left" : "Right").font(.caption2.bold())
+                }
+            }
+            .foregroundStyle(.secondary)
+        }
+        .padding(10)
+        .frame(minHeight: 48)
+        .background(active ? Color.accentColor.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+        .contentShape(Rectangle())
+    }
+
+    private func icon(_ target: DocsQuickTarget) -> String {
+        switch target {
+        case .root: return "doc.text"
+        case .page: return "doc"
+        case .folder: return "folder"
+        case .view: return "sidebar.left"
+        case .tag: return "number"
+        }
+    }
+
+    private func move(_ delta: Int) {
+        guard !results.isEmpty else { return }
+        selected = (selected + delta + results.count) % results.count
+    }
+
+    private func confirmCurrent() {
+        if results.indices.contains(selected) { activate(results[selected]) }
+    }
+
+    private func activate(_ row: DocsQuickRow) {
+        do { try choose(row.target); dismiss() }
+        catch { failure = error.localizedDescription }
+    }
+
+    private func filter(keepingSelection: Bool = false) {
+        let previous = keepingSelection && results.indices.contains(selected) ? results[selected].target : nil
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if term.isEmpty && tag == nil {
+            let roots = rows.filter { if case .root = $0.target { return true }; return false }
+            let known = Set(recent)
+            var lookup = [DocsQuickTarget: DocsQuickRow]()
+            for row in rows where known.contains(row.target) { lookup[row.target] = row }
+            let hits = recent.compactMap { lookup[$0] }
+            results = Array((hits + roots.filter { !known.contains($0.target) }).prefix(12))
+        } else {
+            results = rows.filter { row in
+                if let tag {
+                    guard case .tag(let location) = row.target, location.key == DocsTagToken.normalize(tag) else { return false }
+                }
+                return row.matches(term)
+            }
+        }
+        selected = previous.flatMap { target in results.firstIndex { $0.target == target } } ?? 0
+    }
+
+    private func rebuild() async {
+        loading = true
+        skipped = 0
+        failure = nil
+        var initial = DocsQuickIndex.destinations(folders, today: TextNoteDay(Date()))
+        let active = live()
+        for note in folders.docs {
+            if let index = active[note.id] { initial.append(contentsOf: index.rows) }
+        }
+        rows = DocsQuickIndex.distinguish(initial)
+        filter()
+        let paths = Dictionary(uniqueKeysWithValues: folders.docs.map { ($0.id, folders.path($0)) })
+        let saved = await DocsQuickIndex.build(cards: folders.docs, paths: paths, store: store,
+                                               excluding: Set(active.keys))
+        guard !Task.isCancelled else { return }
+        rows = DocsQuickIndex.distinguish(initial + saved.rows)
+        skipped = saved.skipped + active.values.reduce(0) { $0 + $1.skipped }
+        loading = false
+        filter(keepingSelection: true)
+    }
+}
+
+struct DocsTagBar: View {
+    let edit: DocsTagEdit
+    let suggestions: [String]
+    let readOnly: Bool
+    let go: () -> Void
+    let swap: () -> Void
+    let apply: (String) -> Void
+    let close: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    if edit.tapped {
+                        Button("Go to #\(edit.token.name)", systemImage: "number", action: go)
+                        if !readOnly { Button("Swap Tag", systemImage: "arrow.triangle.2.circlepath", action: swap) }
+                    } else {
+                        Text("Tags").font(.caption).foregroundStyle(.secondary)
+                        ForEach(suggestions, id: \.self) { name in
+                            Button("#" + name) { apply(name) }
+                                .buttonStyle(.bordered).clipShape(Capsule())
+                        }
+                        if suggestions.isEmpty { Text("Type a tag name").foregroundStyle(.secondary) }
+                    }
+                }.padding(.horizontal, 10).frame(minHeight: 44)
+            }
+            Button(action: close) { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                .accessibilityLabel("Dismiss tags")
+        }
+        .font(.subheadline)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, 10).padding(.vertical, 4)
+    }
+}

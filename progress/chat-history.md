@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner requested [Q4](docs-q4.md) locally with regression tests, documentation and progress records. Preserve Handwritten Notes and Library. Defer Apple build checks and iPad testing until all phases finish.
+
 The owner requested local [Q3](docs-q3.md) with regression checks, progress records and documentation. Continue to protect Handwritten Notes and Library, defer builds and device checks and keep all commits local.
 
 The owner requested local [Q2](docs-q2.md) implementation, regression checks and updated records. Keep Library and Handwritten Notes intact, with no push and Apple build and iPad testing deferred to the end of the phases.
