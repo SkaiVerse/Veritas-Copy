@@ -69,49 +69,65 @@ struct DocsCollectionTable: View {
                 }
                 let totalMatched = groupsWithRows.reduce(0) { $0 + $1.rows.count }
 
-                // ONE single vertical ScrollView wraps both the pinned `#`/`1..N`/`+` gutter
-                // and ONE single horizontal ScrollView for header/rows/footer:
-                // 0.0 pt vertical drift AND 0.0 pt horizontal drift guaranteed.
-                ScrollView(.vertical, showsIndicators: isExpanded || totalMatched > 6) {
-                    HStack(alignment: .top, spacing: 0) {
-                        VStack(alignment: .center, spacing: 0) {
+                // Outer horizontal ScrollView keeps header, rows and footer at 0.0 pt horizontal drift;
+                // inner vertical ScrollView pins header & summary footer to the viewport (8P.6 / P12 / R10).
+                ScrollView(.horizontal, showsIndicators: isExpanded) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 0) {
                             Text("#")
                                 .font(.caption.weight(.medium)).monospacedDigit()
                                 .foregroundStyle(palette.secondaryText)
                                 .frame(width: gutterWidth, height: headerHeight)
                                 .background(Color.secondary.opacity(0.08))
-                            Divider().frame(width: gutterWidth)
-                            LazyVStack(spacing: 0) {
+                            Divider().frame(height: headerHeight)
+                            headerRow(fields, extra: extraPerCol)
+                        }
+                        Divider()
+                        ScrollView(.vertical, showsIndicators: isExpanded || totalMatched > 6) {
+                            LazyVStack(alignment: .leading, spacing: 0) {
                                 if totalMatched == 0 {
-                                    Color.clear.frame(width: gutterWidth, height: 56)
+                                    HStack(spacing: 0) {
+                                        Color.clear.frame(width: gutterWidth, height: 56)
+                                        Divider().frame(height: 56)
+                                        emptyState(extra: extraPerCol, fields: fields)
+                                    }
                                 } else {
                                     ForEach(groupsWithRows, id: \.group.id) { entry in
-                                        if isGrouped, groupedField != nil {
-                                            Color.secondary.opacity(0.10)
-                                                .frame(width: gutterWidth, height: 30)
+                                        if isGrouped, let gf = groupedField {
+                                            HStack(spacing: 0) {
+                                                Color.secondary.opacity(0.10).frame(width: gutterWidth, height: 30)
+                                                Divider().frame(height: 30)
+                                                groupHeader(entry.group, field: gf, visibleCount: entry.rows.count)
+                                            }
                                         }
                                         if !isGrouped || !collapsedGroups.contains(entry.group.id) {
                                             ForEach(Array(entry.rows.enumerated()), id: \.element.id) { localIndex, row in
                                                 let record = projection.item.records[row.index]
                                                 let isSelected = selectedRecord == record.id
-                                                Button {
-                                                    if !readOnly { onOpenRecord(record.id) }
-                                                } label: {
-                                                    Text("\(localIndex + 1)")
-                                                        .font(.caption.monospacedDigit())
-                                                        .foregroundStyle(palette.secondaryText)
-                                                        .frame(width: gutterWidth, height: rowHeight)
-                                                        .background(isSelected ? Color.cyan.opacity(palette.isDark ? 0.16 : 0.12) : Color.clear)
+                                                HStack(spacing: 0) {
+                                                    Button {
+                                                        if !readOnly { onOpenRecord(record.id) }
+                                                    } label: {
+                                                        Text("\(localIndex + 1)")
+                                                            .font(.caption.monospacedDigit())
+                                                            .foregroundStyle(palette.secondaryText)
+                                                            .frame(width: gutterWidth, height: rowHeight)
+                                                            .background(isSelected ? Color.cyan.opacity(palette.isDark ? 0.16 : 0.12) : Color.clear)
+                                                    }
+                                                    .buttonStyle(.plain)
+                                                    .accessibilityHidden(true)
+                                                    Divider().frame(height: rowHeight).opacity(0.55)
+                                                    dataRow(row, displayNumber: localIndex + 1, fields: fields, extra: extraPerCol, groupID: entry.group.id)
                                                 }
-                                                .buttonStyle(.plain)
-                                                .accessibilityHidden(true)
-                                                Divider().frame(width: gutterWidth).opacity(0.55)
+                                                Divider().opacity(0.55)
                                             }
                                         }
                                     }
                                 }
                             }
-                            Divider().frame(width: gutterWidth)
+                        }
+                        Divider()
+                        HStack(spacing: 0) {
                             Button {
                                 if !readOnly { onAddRecord(nil) }
                             } label: {
@@ -124,24 +140,11 @@ struct DocsCollectionTable: View {
                             .background(Color.secondary.opacity(0.04))
                             .disabled(readOnly)
                             .accessibilityLabel("Add row")
-                        }
-                        .frame(width: gutterWidth)
-                        .background(Color.secondary.opacity(0.03))
-
-                        Divider()
-
-                        ScrollView(.horizontal, showsIndicators: isExpanded) {
-                            VStack(alignment: .leading, spacing: 0) {
-                                headerRow(fields, extra: extraPerCol)
-                                Divider()
-                                rowsArea(fields, groupsWithRows: groupsWithRows, totalMatched: totalMatched,
-                                         extra: extraPerCol, availableHeight: max(60, proxy.size.height - headerHeight - footerHeight - 2))
-                                Divider()
-                                footerRow(fields, extra: extraPerCol)
-                            }
-                            .frame(minWidth: totalDataWidth + trailingPlusWidth, alignment: .leading)
+                            Divider().frame(height: footerHeight)
+                            footerRow(fields, extra: extraPerCol)
                         }
                     }
+                    .frame(minWidth: gutterWidth + 1 + totalDataWidth + trailingPlusWidth, alignment: .leading)
                 }
             }
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.cardBorder.opacity(0.85)).allowsHitTesting(false))

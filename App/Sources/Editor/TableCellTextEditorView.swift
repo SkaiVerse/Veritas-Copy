@@ -85,6 +85,10 @@ public struct TableCellTextEditorView: UIViewRepresentable {
     public var onStartFormula: (() -> Void)?
     public var onBeginFirstEdit: (() -> Void)? = nil
     public var onCommit: (() -> Void)? = nil
+    public var onCellSlashState: ((DocsCellSlashState?) -> Void)? = nil
+    public var onCellSlashMove: ((Int) -> Void)? = nil
+    public var onCellSlashConfirm: (() -> Void)? = nil
+    public var onCellSlashDismiss: (() -> Void)? = nil
     public var onNavigate: (VeritasTableNavAction) -> Void
 
     public init(
@@ -107,6 +111,10 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         onStartFormula: (() -> Void)? = nil,
         onBeginFirstEdit: (() -> Void)? = nil,
         onCommit: (() -> Void)? = nil,
+        onCellSlashState: ((DocsCellSlashState?) -> Void)? = nil,
+        onCellSlashMove: ((Int) -> Void)? = nil,
+        onCellSlashConfirm: (() -> Void)? = nil,
+        onCellSlashDismiss: (() -> Void)? = nil,
         onNavigate: @escaping (VeritasTableNavAction) -> Void
     ) {
         self._text = text
@@ -128,6 +136,10 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         self.onStartFormula = onStartFormula
         self.onBeginFirstEdit = onBeginFirstEdit
         self.onCommit = onCommit
+        self.onCellSlashState = docsInput ? onCellSlashState : nil
+        self.onCellSlashMove = docsInput ? onCellSlashMove : nil
+        self.onCellSlashConfirm = docsInput ? onCellSlashConfirm : nil
+        self.onCellSlashDismiss = docsInput ? onCellSlashDismiss : nil
         self.onNavigate = onNavigate
     }
 
@@ -142,6 +154,9 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         tv.isCurrentEditor = isCurrent
         tv.docsInput = docsInput
         tv.startDocsFormula = docsInput ? onStartFormula : nil
+        tv.onCellSlashMove = docsInput ? onCellSlashMove : nil
+        tv.onCellSlashConfirm = docsInput ? onCellSlashConfirm : nil
+        tv.onCellSlashDismiss = docsInput ? onCellSlashDismiss : nil
         tv.onPasteFormula = onPasteFormula
         tv.backgroundColor = .clear
         tv.textContainer.lineFragmentPadding = 0
@@ -174,6 +189,9 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         uiView.isCurrentEditor = isCurrent
         uiView.docsInput = docsInput
         uiView.startDocsFormula = docsInput ? onStartFormula : nil
+        uiView.onCellSlashMove = docsInput ? onCellSlashMove : nil
+        uiView.onCellSlashConfirm = docsInput ? onCellSlashConfirm : nil
+        uiView.onCellSlashDismiss = docsInput ? onCellSlashDismiss : nil
         uiView.onPasteFormula = onPasteFormula
         uiView.onNavCommand = { [weak coordinator = context.coordinator, weak uiView] action in
             guard let uiView else { return }
@@ -386,6 +404,17 @@ public struct TableCellTextEditorView: UIViewRepresentable {
                 parent.onBeginFirstEdit?()
             }
             parent.text = latest
+            if parent.docsInput, let handler = parent.onCellSlashState {
+                let tv = textView as? TableCellUITextView
+                let state = DocsCellSlashState.detect(
+                    latest as NSString,
+                    selection: textView.selectedRange,
+                    marked: textView.markedTextRange != nil,
+                    readOnly: false
+                )
+                tv?.hasActiveCellSlash = (state != nil)
+                handler(state)
+            }
         }
 
         public func textView(
@@ -411,6 +440,10 @@ public struct TableCellTextEditorView: UIViewRepresentable {
                 if tv.activeKeyModifiers.contains(.shift) || tv.activeKeyModifiers.contains(.alternate) {
                     return true
                 }
+                if parent.docsInput && tv.hasActiveCellSlash {
+                    parent.onCellSlashConfirm?()
+                    return false
+                }
                 handleNavigation(.enter, from: tv)
                 return false
             }
@@ -430,6 +463,10 @@ public struct TableCellTextEditorView: UIViewRepresentable {
                 parent.text = latest
             }
             didPushUndoForSession = false
+            if parent.docsInput {
+                (textView as? TableCellUITextView)?.hasActiveCellSlash = false
+                parent.onCellSlashState?(nil)
+            }
             parent.onCommit?()
         }
 
@@ -457,6 +494,10 @@ public struct TableCellTextEditorView: UIViewRepresentable {
 
 public final class TableCellUITextView: UITextView {
     var docsInput = false
+    var hasActiveCellSlash = false
+    var onCellSlashMove: ((Int) -> Void)?
+    var onCellSlashConfirm: (() -> Void)?
+    var onCellSlashDismiss: (() -> Void)?
     private var composing: Bool { docsInput && markedTextRange != nil }
     fileprivate var isCurrentEditor: () -> Bool = { true }
     var onNavCommand: ((VeritasTableNavAction) -> Void)?
@@ -508,8 +549,19 @@ public final class TableCellUITextView: UITextView {
         return cmds
     }()
 
+    private lazy var slashKeyCommands: [UIKeyCommand] = {
+        let up = UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(handleSlashUpKey))
+        let down = UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(handleSlashDownKey))
+        let ret = UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(handleSlashConfirmKey))
+        let esc = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(handleSlashDismissKey))
+        for cmd in [up, down, ret, esc] { cmd.wantsPriorityOverSystemBehavior = true }
+        return [up, down, ret, esc]
+    }()
+
     public override var keyCommands: [UIKeyCommand]? {
-        composing ? super.keyCommands : navKeyCommands
+        if composing { return super.keyCommands }
+        if docsInput && hasActiveCellSlash { return slashKeyCommands }
+        return navKeyCommands
     }
 
     public override func didMoveToWindow() {
@@ -582,5 +634,26 @@ public final class TableCellUITextView: UITextView {
         isInsertingLiteralNewline = true
         insertText("\n")
         isInsertingLiteralNewline = false
+    }
+
+    @objc private func handleSlashUpKey() {
+        guard docsInput && hasActiveCellSlash && !composing else { return }
+        onCellSlashMove?(-1)
+    }
+
+    @objc private func handleSlashDownKey() {
+        guard docsInput && hasActiveCellSlash && !composing else { return }
+        onCellSlashMove?(1)
+    }
+
+    @objc private func handleSlashConfirmKey() {
+        guard docsInput && hasActiveCellSlash && !composing else { return }
+        onCellSlashConfirm?()
+    }
+
+    @objc private func handleSlashDismissKey() {
+        guard docsInput && hasActiveCellSlash && !composing else { return }
+        hasActiveCellSlash = false
+        onCellSlashDismiss?()
     }
 }

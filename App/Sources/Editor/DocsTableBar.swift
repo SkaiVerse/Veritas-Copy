@@ -465,6 +465,26 @@ struct DocsTableBar: View {
                     if range.colRange.upperBound + 1 < table.columns { direction("Right", .right) }
                 }
             }
+            if modern && range.colRange.count == 1 && !table.isLocked {
+                let col = range.colRange.lowerBound
+                let activeOp = table.docsColumnSummary(forColumn: col)?.operation
+                Menu("Column Summary Footer") {
+                    Button {
+                        change(keep: true) { $0.setDocsColumnSummary(nil, column: col) }
+                    } label: {
+                        if activeOp == nil { Label("None", systemImage: "checkmark") }
+                        else { Text("None") }
+                    }
+                    ForEach(VeritasTableObject.DocsSummaryOperation.allCases, id: \.rawValue) { op in
+                        Button {
+                            change(keep: true) { $0.setDocsColumnSummary(op, column: col) }
+                        } label: {
+                            if activeOp == op { Label(op.label, systemImage: "checkmark") }
+                            else { Text(op.label) }
+                        }
+                    }
+                }
+            }
         } label: { Label("Calculate", systemImage: "sum") }
     }
 

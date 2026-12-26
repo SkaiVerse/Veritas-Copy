@@ -284,4 +284,46 @@ final class DocsParityTests: XCTestCase {
         XCTAssertEqual(DocsCollectionSizing.height(for: .standard, layout: .table, rowCount: 20), 312)
         XCTAssertEqual(DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 3, classic: true), CGFloat(CollectionPlacement.Size.large.height))
     }
+
+    // 8P.6 / P13: Docs cell slash registry (C01-C13), /ins=5, non-hijack boundaries & edge disabling.
+    func testDocsCellSlashFiltersInsProtectsFormulasAndEnforcesEdges() {
+        let ins = DocsCellSlashState.filtered(query: "/ins", row: 1, col: 1, rows: 3, columns: 3)
+        XCTAssertEqual(ins.map(\.command.code), ["C01", "C02", "C03", "C04", "C05"])
+        XCTAssertTrue(ins.allSatisfy(\.isEnabled))
+
+        // Never hijacks formulas, fractions, dates, URLs, paths, double slash or marked text.
+        for literal in ["=A1/B1", "1/2", "12/25/2026", "https://example.com", "/tmp/test", "//", "a/b"] {
+            let ns = literal as NSString
+            XCTAssertNil(DocsCellSlashState.detect(ns, selection: NSRange(location: ns.length, length: 0)), literal)
+        }
+        XCTAssertNil(DocsCellSlashState.detect("/ins" as NSString, selection: NSRange(location: 4, length: 0), marked: true))
+        XCTAssertNil(DocsCellSlashState.detect("/ins" as NSString, selection: NSRange(location: 4, length: 0), readOnly: true))
+        let valid = DocsCellSlashState.detect("  /ins" as NSString, selection: NSRange(location: 6, length: 0))
+        XCTAssertEqual(valid?.query, "ins")
+        if let valid {
+            XCTAssertEqual(DocsCellSlashState.strippedText("  /ins", state: valid), "  ")
+        }
+
+        // Edge disabling on a 1x1 table: moves & deletes disabled.
+        let edgeItems = DocsCellSlashState.filtered(query: "", row: 0, col: 0, rows: 1, columns: 1)
+        let disabledCodes = Set(edgeItems.filter { !$0.isEnabled }.map(\.command.code))
+        XCTAssertEqual(disabledCodes, Set(["C06", "C07", "C08", "C09", "C10", "C11"]))
+
+        // C12 clears content preserving style; C13 clears styling preserving text & formula.
+        var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 240, height: 80), rows: 2, columns: 2)
+        var c0 = table.cell(row: 0, col: 0)
+        c0.text = "Hello"
+        c0.isBold = true
+        table.updateCell(c0)
+        _ = DocsCellSlashState.apply(.clearStyling, to: &table, row: 0, col: 0)
+        XCTAssertEqual(table.cell(row: 0, col: 0).text, "Hello")
+        XCTAssertFalse(table.cell(row: 0, col: 0).isBold)
+
+        c0 = table.cell(row: 0, col: 0)
+        c0.isBold = true
+        table.updateCell(c0)
+        _ = DocsCellSlashState.apply(.clearContent, to: &table, row: 0, col: 0)
+        XCTAssertEqual(table.cell(row: 0, col: 0).text, "")
+        XCTAssertTrue(table.cell(row: 0, col: 0).isBold)
+    }
 }

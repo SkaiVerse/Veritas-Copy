@@ -334,6 +334,7 @@ public struct TextDocumentEditorView: View {
     @State private var selectedTableID: UUID?
     @State private var formulaDraft: TableFormulaDraft?
     @State private var docsFormula: DocsFormulaSession?
+    @State private var cellSlashSession: DocsCellSlashSession?
     @State private var formulaResults: [UUID: TableCalculation] = [:]
     @State private var cellUndoGroup = 0
     @State private var editingTableCell: VeritasTableCellSelection?
@@ -863,6 +864,25 @@ public struct TextDocumentEditorView: View {
                         LazyTypeErasedNode { formulaPanel(session) }
                             .id(session.draft.id)
                             .transition(.scale(scale: 0.94, anchor: .bottom).combined(with: .opacity))
+                    } else if let slash = cellSlashSession, !classicToolbars, !docViewMode.isReadOnly,
+                              let liveTable = document.tables.first(where: { $0.id == slash.tableID }),
+                              slash.documentID == document.id, slash.revision == externalDocumentUndoNonce {
+                        let items = DocsCellSlashState.filtered(
+                            query: slash.state.query,
+                            row: slash.row,
+                            col: slash.col,
+                            rows: liveTable.rows,
+                            columns: liveTable.columns
+                        )
+                        LazyTypeErasedNode {
+                            DocsCellSlashBar(
+                                items: items,
+                                query: slash.state.query,
+                                highlight: slash.highlight,
+                                choose: { item in applyCellSlash(item.command, session: slash) },
+                                close: { cellSlashSession = nil }
+                            )
+                        }
                     } else if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
                               let id = selectedTableID, let table = document.tables.first(where: { $0.id == id }) {
                         LazyTypeErasedNode { tableControls(table) }
@@ -1472,6 +1492,7 @@ public struct TextDocumentEditorView: View {
             recordDestination = nil
             lastRecord = nil
             collectionMeasuredHeights.removeAll()
+            cellSlashSession = nil
             gridPositions = DocsGridPositions()
             closeDirect()
             editWarning = nil
@@ -5885,6 +5906,55 @@ public struct TextDocumentEditorView: View {
                         document.modifiedAt = Date()
                         onSaveDocument(document)
                     },
+                    onCellSlashState: classicToolbars ? nil : { state in
+                        guard let state, !docViewMode.isReadOnly, document.id == documentID,
+                              let liveTable = document.tables.first(where: { $0.id == table.id }),
+                              liveTable.canEditCell(cell) else {
+                            if cellSlashSession?.cellID == cell.id { cellSlashSession = nil }
+                            return
+                        }
+                        if var existing = cellSlashSession, existing.cellID == cell.id {
+                            if existing.state.query != state.query { existing.highlight = 0 }
+                            existing.state = state
+                            cellSlashSession = existing
+                        } else {
+                            cellSlashSession = DocsCellSlashSession(
+                                documentID: documentID,
+                                tableID: table.id,
+                                cellID: cell.id,
+                                row: row,
+                                col: col,
+                                revision: externalDocumentUndoNonce,
+                                state: state
+                            )
+                        }
+                    },
+                    onCellSlashMove: classicToolbars ? nil : { delta in
+                        guard var session = cellSlashSession, session.cellID == cell.id,
+                              let liveTable = document.tables.first(where: { $0.id == session.tableID }) else { return }
+                        let count = DocsCellSlashState.filtered(
+                            query: session.state.query, row: session.row, col: session.col,
+                            rows: liveTable.rows, columns: liveTable.columns
+                        ).count
+                        session.highlight = TextDocSlashOption.moved(session.highlight, by: delta, count: count)
+                        cellSlashSession = session
+                    },
+                    onCellSlashConfirm: classicToolbars ? nil : {
+                        guard let session = cellSlashSession, session.cellID == cell.id,
+                              let liveTable = document.tables.first(where: { $0.id == session.tableID }) else { return }
+                        let items = DocsCellSlashState.filtered(
+                            query: session.state.query, row: session.row, col: session.col,
+                            rows: liveTable.rows, columns: liveTable.columns
+                        )
+                        if items.indices.contains(session.highlight), items[session.highlight].isEnabled {
+                            applyCellSlash(items[session.highlight].command, session: session)
+                        } else {
+                            cellSlashSession = nil
+                        }
+                    },
+                    onCellSlashDismiss: classicToolbars ? nil : {
+                        if cellSlashSession?.cellID == cell.id { cellSlashSession = nil }
+                    },
                     onNavigate: { action in
                         guard !docViewMode.isReadOnly, document.id == documentID,
                               let liveTable = document.tables.first(where: { $0.id == table.id }), liveTable.canEditCell(cell) else { return }
@@ -6993,6 +7063,35 @@ public struct TextDocumentEditorView: View {
         setGridMode(.normal)
         selectedTableRange = VeritasTableCellRange(tableID: tbl.id, anchorRow: 0, anchorCol: 0)
         editingTableCell = tbl.cell(row: 0, col: 0).isFormula == true ? nil : VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
+    }
+
+    private func applyCellSlash(_ command: DocsCellSlashCommand, session: DocsCellSlashSession) {
+        cellSlashSession = nil
+        guard !classicToolbars, !docViewMode.isReadOnly,
+              document.id == session.documentID,
+              externalDocumentUndoNonce == session.revision,
+              let liveTable = document.tables.first(where: { $0.id == session.tableID }),
+              !liveTable.isLocked,
+              (0..<liveTable.rows).contains(session.row),
+              (0..<liveTable.columns).contains(session.col) else { return }
+        let liveCell = liveTable.cell(row: session.row, col: session.col)
+        guard liveCell.id == session.cellID, liveTable.canEditCell(liveCell) else { return }
+        if command == .insertFormula {
+            // C05: Open one draft at the active cell with zero replacement until accepted.
+            formulaDraft = TableFormulaDraft(documentID: document.id, table: liveTable, cell: liveCell)
+            return
+        }
+        var nextSelection: VeritasTableCellSelection?
+        modifyTable(id: session.tableID) { table in
+            var cleaned = table.cell(row: session.row, col: session.col)
+            cleaned.text = DocsCellSlashState.strippedText(cleaned.text, state: session.state)
+            table.updateCell(cleaned)
+            nextSelection = DocsCellSlashState.apply(command, to: &table, row: session.row, col: session.col)
+        }
+        editingTableCell = nil
+        if let nextSelection {
+            selectedTableRange = VeritasTableCellRange(tableID: nextSelection.tableID, anchorRow: nextSelection.row, anchorCol: nextSelection.col)
+        }
     }
 
     private func modifyTable(id: UUID, _ mutate: (inout VeritasTableObject) -> Void) {

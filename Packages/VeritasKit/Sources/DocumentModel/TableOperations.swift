@@ -130,9 +130,85 @@ public extension VeritasTableObject {
             widths.insert(moved, at: destination)
             columnWidths = widths
         }
+        if var colIDs = docsColumnIDs, colIDs.indices.contains(source), colIDs.indices.contains(destination) {
+            let movedID = colIDs.remove(at: source)
+            colIDs.insert(movedID, at: destination)
+            docsColumnIDs = colIDs
+        }
         for i in cells.indices where positions.indices.contains(cells[i].col) {
             cells[i].col = positions[cells[i].col]
         }
+    }
+
+    /// Supported ordinary-table summary footer operations keyed by stable column IDs (8P.6 / P12 / R10).
+    /// Computed strictly outside `rows`/`cells` so data ranges, formulas and `COUNT` are never affected.
+    enum DocsSummaryOperation: String, CaseIterable, Codable, Sendable {
+        case sum, average, min, max, count, populated
+
+        var label: String {
+            switch self {
+            case .sum: return "Sum"
+            case .average: return "Average"
+            case .min: return "Min"
+            case .max: return "Max"
+            case .count: return "Count"
+            case .populated: return "Populated"
+            }
+        }
+    }
+
+    var hasDocsSummaryFooter: Bool {
+        !(docsColumnSummaries?.isEmpty ?? true)
+    }
+
+    mutating func ensureDocsColumnIDs() -> [UUID] {
+        if let existing = docsColumnIDs, existing.count == columns { return existing }
+        var ids = docsColumnIDs ?? []
+        if ids.count > columns { ids = Array(ids.prefix(columns)) }
+        while ids.count < columns { ids.append(UUID()) }
+        docsColumnIDs = ids
+        return ids
+    }
+
+    mutating func setDocsColumnSummary(_ operation: DocsSummaryOperation?, column: Int) {
+        guard !isLocked, (0..<columns).contains(column) else { return }
+        let ids = ensureDocsColumnIDs()
+        let colID = ids[column]
+        if let operation {
+            var map = docsColumnSummaries ?? [:]
+            map[colID] = operation.rawValue
+            docsColumnSummaries = map
+        } else {
+            docsColumnSummaries?[colID] = nil
+            if docsColumnSummaries?.isEmpty == true { docsColumnSummaries = nil }
+        }
+    }
+
+    func docsColumnSummary(forColumn column: Int) -> (operation: DocsSummaryOperation, formatted: String)? {
+        guard let map = docsColumnSummaries, let ids = docsColumnIDs,
+              ids.indices.contains(column),
+              let raw = map[ids[column]],
+              let op = DocsSummaryOperation(rawValue: raw) else { return nil }
+        let firstDataRow = hasHeaderRow ? 1 : 0
+        let calculation = TableCalculation(self)
+        var values = [TableValue]()
+        if firstDataRow < rows {
+            for r in firstDataRow..<rows {
+                values.append(calculation.value(at: TableAddress(r, column)))
+            }
+        }
+        let summary = TableSelectionSummary(evaluated: values)
+        let format: (Decimal) -> String = { NSDecimalNumber(decimal: $0).stringValue }
+        let text: String
+        switch op {
+        case .sum: text = format(summary.sum)
+        case .average: text = summary.average.map(format) ?? "—"
+        case .min: text = summary.minimum.map(format) ?? "—"
+        case .max: text = summary.maximum.map(format) ?? "—"
+        case .count: text = "\(summary.count)"
+        case .populated: text = "\(summary.populated)"
+        }
+        return (op, text)
     }
 
     private static func movedIndex(_ index: Int, from source: Int, to destination: Int) -> Int {

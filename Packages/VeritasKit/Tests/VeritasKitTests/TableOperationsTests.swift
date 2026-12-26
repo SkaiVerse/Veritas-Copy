@@ -108,4 +108,42 @@ final class TableOperationsTests: XCTestCase {
         XCTAssertEqual(table.summary(fromRow: 2, column: 1, toward: .left).sum, 2)
         XCTAssertEqual(table.summary(fromRow: 2, column: 0, toward: .right).populated, 1)
     }
+
+    // 8P.6 / P12 / R10: Optional summary footer stays keyed by stable column IDs outside rows/cells.
+    func testDocsColumnSummaryFooterStableIDsAndLegacyDecode() throws {
+        var table = fixture()
+        XCTAssertFalse(table.hasDocsSummaryFooter)
+        let originalRows = table.rows
+        let originalCellCount = table.cells.count
+
+        table.setDocsColumnSummary(.sum, column: 0)
+        XCTAssertTrue(table.hasDocsSummaryFooter)
+        XCTAssertEqual(table.rows, originalRows)
+        XCTAssertEqual(table.cells.count, originalCellCount)
+        let initialSum = table.docsColumnSummary(forColumn: 0)
+        XCTAssertEqual(initialSum?.operation, .sum)
+
+        // Inserting a column before 0 shifts the summary to column 1 without losing its identity.
+        table.insertColumn(at: 0)
+        XCTAssertNil(table.docsColumnSummary(forColumn: 0))
+        XCTAssertEqual(table.docsColumnSummary(forColumn: 1)?.operation, .sum)
+        XCTAssertEqual(table.docsColumnSummary(forColumn: 1)?.formatted, initialSum?.formatted)
+
+        // Moving column 1 to 0 moves its summary with it.
+        table.moveColumn(from: 1, to: 0)
+        XCTAssertEqual(table.docsColumnSummary(forColumn: 0)?.operation, .sum)
+        XCTAssertNil(table.docsColumnSummary(forColumn: 1))
+
+        // Removing the summarized column clears the footer cleanly.
+        table.removeColumn(at: 0)
+        XCTAssertFalse(table.hasDocsSummaryFooter)
+        XCTAssertNil(table.docsColumnSummaries)
+
+        // Codable round-trip preserves summary settings.
+        table.setDocsColumnSummary(.count, column: 0)
+        let data = try JSONEncoder().encode(table)
+        let decoded = try JSONDecoder().decode(VeritasTableObject.self, from: data)
+        XCTAssertTrue(decoded.hasDocsSummaryFooter)
+        XCTAssertEqual(decoded.docsColumnSummary(forColumn: 0)?.operation, .count)
+    }
 }

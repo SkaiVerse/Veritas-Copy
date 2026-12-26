@@ -2,6 +2,43 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8P.6 (LOCAL ONLY — DO NOT PUSH) — `docsInput`-gated cell slash C01–C13, pinned Collection footer & optional ordinary-table summary footer | CL-96, CL-103, DT-04, DT-08, DT-14, DT-16, DT-17, DT-18, DT-19, KA-04, KA-05, DI-01
+
+Base `bdaf49b777bba5f6d0df209690bae9bb8858bd0c` (local only; `origin/codex/craft-tables` remains `1b7c087`). **Owner directive:** commit locally ONLY and **do NOT push** for Phase 8P.6 and all coming phases until further notice. Implemented **P13** (cell slash C01–C13, `/ins` = 5, strictly gated on `docsInput == true` + `!classicToolbars`) and **P12 / R10** (viewport-pinned Collection footer + optional stable-column-ID ordinary-table summary footer outside `rows`/`cells`). **Handwritten Notes protection:** `CanvasTablesAndMindMapViews` keeps `docsInput: false`, receives zero cell slash callbacks/key commands, and renders zero summary footer (`docsColumnSummaries == nil`).
+
+**Changes:**
+- **P13 — `App/Sources/Editor/DocsCellSlash.swift` (new):**
+  - Registry of all 13 documented table-cell operations (`C01`–`C13`); `/ins` yields exact `C01`–`C05`.
+  - Safe detection: start-of-cell or leading whitespace only; never hijacks `=A1/B1` formulas, `1/2` fractions, `12/25/2026` dates, URLs, paths, `//`, newlines, marked IME text, or read-only mode.
+  - Edge disabling (`moveRowUp`/`Down`, `moveColumnLeft`/`Right`, `deleteRow`/`Column` at minimum 1×1); `strippedText` removes the slash range only on commit (dismiss preserves literal text); `apply(...)` reuses existing `insertRow`/`insertColumn`/`moveRow`/`moveColumn`/`removeRow`/`removeColumn`/`VeritasTableRangeHelper.clearCells`/`clearFormatting`.
+  - Compact `DocsCellSlashBar` overlay.
+- **P13 — `App/Sources/Editor/TableCellTextEditorView.swift`:**
+  - Added optional `onCellSlashState`/`onCellSlashMove`/`onCellSlashConfirm`/`onCellSlashDismiss` callbacks and `slashKeyCommands` (Up/Down/Return/Escape), **all gated strictly on `docsInput == true`** (`nil`/inactive for Handwritten Notes).
+- **P13 — `App/Sources/Editor/TextDocumentEditorView.swift`:**
+  - Added `@State private var cellSlashSession` (reset on `document.id`), mounted `DocsCellSlashBar` inside the existing P04 bottom overlay, wired `!classicToolbars` callbacks into `inlineTableCell`, and implemented `applyCellSlash` with stale revision/cellID/lock validation. **`C05` (`insertFormula`) opens `TableFormulaDraft` directly without replacing or stripping cell text until accepted.**
+- **P12 / R10 — `App/Sources/Editor/DocsCollectionTable.swift`:**
+  - Inverted scroll nesting to outer `ScrollView(.horizontal)` + inner `ScrollView(.vertical)` over rows so both `#`/column headers **and** `+`/summary footer stay **pinned to the viewport** vertically while keeping **0.0 pt horizontal drift** across header, rows, and footer.
+- **P12 / R10 — `Packages/VeritasKit/Sources/DocumentModel/VeritasDocument.swift` & `TableOperations.swift`:**
+  - Added optional, backwards-compatible `docsColumnIDs: [UUID]?` and `docsColumnSummaries: [UUID: String]?` on `VeritasTableObject` (`decodeIfPresent`, kept `nil` for legacy and Handwritten Notes tables).
+  - Synced `docsColumnIDs` inside `insertColumn`, `removeColumn` (cleaning removed ID's summary and collapsing empty map to `nil`), and `moveColumn`.
+  - Added `DocsSummaryOperation` (`sum`, `average`, `min`, `max`, `count`, `populated`), `hasDocsSummaryFooter`, `ensureDocsColumnIDs()`, `setDocsColumnSummary(_:column:)`, and `docsColumnSummary(forColumn:)` computed strictly over `0..<rows` (skipping `hasHeaderRow` row 0), completely outside `rows`/`cells`/formulas/`COUNT`.
+- **P12 / R10 — `App/Sources/Editor/DocsTableGrid.swift` & `App/Sources/Editor/DocsTableBar.swift`:**
+  - Added optional `summaryFooter` row + `Σ` rail cell in `DocsTableGrid` (adding `32 pt` to `DocsGridLayout.totalHeight` only when `table.hasDocsSummaryFooter == true`).
+  - Added `"Column Summary Footer"` submenu inside `DocsTableBar.calculationMenu` (modern Docs only, when single column selected and unlocked).
+- **Tests:**
+  - `Packages/VeritasKit/Tests/VeritasKitTests/TableOperationsTests.swift`: added `testDocsColumnSummaryFooterStableIDsAndLegacyDecode` (insert/move/remove preserve stable column IDs, rows/cell counts untouched, Codable round-trip).
+  - `Regression/iOS/DocsParityTests.swift`: added `testDocsCellSlashFiltersInsProtectsFormulasAndEnforcesEdges` (`/ins` = `C01`–`C05`, non-hijack literals, IME/read-only guards, 1×1 edge disabling, `C12`/`C13` semantics).
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | CL-96, CL-103, DT-04, DT-08, DT-14, DT-16–DT-19, KA-04, KA-05, DI-01 | `audit_8p1.py`, `D:\Softwares\Python\python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 10/10 portable tests, 487 catalogue entries, delimiters balanced across 22 Swift files, Build 313 intact, clean diff. Pre-commit review caught & removed duplicate `summaryFooter` in `DocsFormulaPickLayer` and deferred `C05` text replacement. |
+| Apple CI & Simulator | DT-04, DT-08, DT-14, DT-16–DT-19, CL-96, CL-103 | `swift test --package-path Packages/VeritasKit` (`TableOperationsTests`), hosted `DocsParityTests`, `DocsCollectionInlineTests`, `DocsTable*` | Unverified | Windows lacks Swift/Xcode/simulator; commit is local only per owner instruction. |
+| Physical iPad | P13, P12, R10, Protected Handwritten Notes | Type `/ins` in Docs cell (verify C01–C05, C05 cancel keeps text, `=A1/B1` untouched), scroll 20+ row Collection (footer pinned), set/move/delete ordinary-table summary footer, verify Handwritten Notes table cell typing unchanged | Unverified | No attached device. |
+
+**Next step:** Stop after Phase 8P.6; do NOT push and do NOT start Phase 8P.7 until explicitly authorized.
+
+**Rollback:** `git revert HEAD` locally on `codex/craft-tables`. Optional `docsColumnIDs`/`docsColumnSummaries` decode cleanly as `nil` on older builds.
+
 ### codex/craft-tables Phase 8P.5 (LOCAL ONLY — DO NOT PUSH) — Ordered scoped export, hard pageBreak, PDFKit XYZ nested links & real PDF assertions | AC-10, DS-12, IT-05, IT-07, DT-20, DT-21, DT-22, DT-23, BK-01, CL-70
 
 Base `0dbf0db7b37d568cf342ef9b5876ba018383d222` (local only; `origin/codex/craft-tables` remains `1b7c087`). **Owner directive:** commit locally ONLY and **do NOT push** for Phase 8P.5 and all coming phases until further notice. Implemented **P06**, **X01**, **X02**, and **R07**–**R09** across `DocsExport.swift`, `DocsExportSheet.swift`, and the 1-line `activePageID` wire in `TextDocumentEditorView.swift`. Zero Handwritten Notes, `PDFAndExportManager`, `VeritasCanvasPaneView`, `InkEngine`, `TableCellTextEditorView`, or schema changes.

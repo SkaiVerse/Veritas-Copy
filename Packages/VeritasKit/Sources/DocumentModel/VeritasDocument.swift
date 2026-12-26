@@ -1945,6 +1945,11 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     public internal(set) var hasHeaderColumn = false
     /// Relative widths. A missing array uses the original equal-width grid.
     public internal(set) var columnWidths: [Double]?
+    /// Optional stable column IDs backing ordinary-table Docs summary footers (8P.6 / P12 / R10).
+    /// Nil for legacy and Handwritten Notes tables.
+    public var docsColumnIDs: [UUID]?
+    /// Optional ordinary-table summary footer operations keyed by stable column ID (outside `rows`/`cells`).
+    public var docsColumnSummaries: [UUID: String]?
     public var bandColor: ColorRGBA?
     public var headerColor: ColorRGBA?
     public var cells: [VeritasTableCell]
@@ -2012,7 +2017,7 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, rect, rows, columns, hasHeaderRow, hasHeaderColumn, columnWidths, bandColor, headerColor, cells, borderColor, borderWidth, pageIndex, zOrder, isLocked, textWrapMode, placement, anchorCharIndex, groupID, rotation
+        case id, rect, rows, columns, hasHeaderRow, hasHeaderColumn, columnWidths, docsColumnIDs, docsColumnSummaries, bandColor, headerColor, cells, borderColor, borderWidth, pageIndex, zOrder, isLocked, textWrapMode, placement, anchorCharIndex, groupID, rotation
     }
 
     public init(from decoder: Decoder) throws {
@@ -2029,6 +2034,10 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         hasHeaderColumn = try c.decodeIfPresent(Bool.self, forKey: .hasHeaderColumn) ?? false
         if let widths = try? c.decode([Double].self, forKey: .columnWidths),
            TableColumnLayout.valid(widths, count: columns) { columnWidths = widths }
+        if let colIDs = try? c.decode([UUID].self, forKey: .docsColumnIDs), colIDs.count == columns {
+            docsColumnIDs = colIDs
+        }
+        docsColumnSummaries = try? c.decode([UUID: String].self, forKey: .docsColumnSummaries)
         bandColor = try? c.decode(ColorRGBA.self, forKey: .bandColor)
         headerColor = try? c.decode(ColorRGBA.self, forKey: .headerColor)
         cells = try c.decode([VeritasTableCell].self, forKey: .cells)
@@ -2111,6 +2120,10 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         let colW = rect.width / Double(oldCols)
         var widths = columnWidths == nil ? nil : currentColumnWidths
         widths?.insert(preserveWidthPerCol ? max(64, colW) : colW, at: clamped)
+        if var colIDs = docsColumnIDs, colIDs.count == oldCols {
+            colIDs.insert(UUID(), at: clamped)
+            docsColumnIDs = colIDs
+        }
         for i in cells.indices where cells[i].col >= clamped {
             cells[i].col += 1
         }
@@ -2143,6 +2156,12 @@ public struct VeritasTableObject: Identifiable, Codable, Hashable, Sendable {
         remapFormulas(rows: false, edit: .remove(index))
         var widths = columnWidths == nil ? nil : currentColumnWidths
         let colW = widths?.remove(at: index) ?? rect.width / Double(columns)
+        if var colIDs = docsColumnIDs, colIDs.indices.contains(index) {
+            let removedID = colIDs.remove(at: index)
+            docsColumnIDs = colIDs
+            docsColumnSummaries?[removedID] = nil
+            if docsColumnSummaries?.isEmpty == true { docsColumnSummaries = nil }
+        }
         cells.removeAll { $0.col == index }
         for i in cells.indices where cells[i].col > index {
             cells[i].col -= 1

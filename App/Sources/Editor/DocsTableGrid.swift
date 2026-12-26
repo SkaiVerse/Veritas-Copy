@@ -6,16 +6,19 @@ import DocumentModel
 /// View coordinates are unscaled stage points. Rails never enter the saved grid.
 struct DocsGridLayout {
     static let rail: CGFloat = 32
+    static let footerHeight: CGFloat = 32
     let viewport: CGFloat
     let width: CGFloat
     let columns: TableColumnLayout
     let edges: [CGFloat]
+    let showsSummaryFooter: Bool
     var height: CGFloat { edges.last ?? 0 }
-    var totalHeight: CGFloat { height + Self.rail }
+    var totalHeight: CGFloat { height + Self.rail + (showsSummaryFooter ? Self.footerHeight : 0) }
     var totalWidth: CGFloat { viewport + Self.rail }
 
     init(_ table: VeritasTableObject, rect: RectD, available: CGFloat) {
         let n = max(1, table.columns), m = max(1, table.rows)
+        showsSummaryFooter = table.hasDocsSummaryFooter
         let window = max(128, min(available, CGFloat(rect.width)))
         viewport = window - Self.rail
         let nominal = max(window - Self.rail, CGFloat(n) * 128)
@@ -495,6 +498,34 @@ struct DocsTableGrid: View {
         .offset(y: offset)
     }
 
+    private var summaryFooter: some View {
+        HStack(spacing: 0) {
+            ForEach(0..<table.columns, id: \.self) { c in
+                let result = table.docsColumnSummary(forColumn: c)
+                HStack(spacing: 4) {
+                    if let result {
+                        Text(result.operation.label)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 2)
+                        Text(result.formatted)
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                    } else {
+                        Text("—")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                        Spacer(minLength: 0)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .frame(width: layout.columns.width(c), height: DocsGridLayout.footerHeight)
+                .overlay(alignment: .trailing) { Divider().opacity(0.45) }
+            }
+        }
+        .background(Color.secondary.opacity(0.06))
+        .overlay(alignment: .top) { Divider() }
+    }
+
     var body: some View {
         GeometryReader { geo in
             let frame = geo.frame(in: .named(pane))
@@ -508,6 +539,15 @@ struct DocsTableGrid: View {
                     ForEach(visible, id: \.self) { r in
                         axis(r, row: true).position(x: rail / 2, y: rail + layout.edges[r] + layout.rowHeight(r) / 2)
                     }
+                    if layout.showsSummaryFooter {
+                        Text("Σ")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: rail, height: DocsGridLayout.footerHeight)
+                            .background(Color.secondary.opacity(0.08))
+                            .position(x: rail / 2, y: rail + layout.height + DocsGridLayout.footerHeight / 2)
+                            .accessibilityLabel("Summary row")
+                    }
                 }
                 .frame(width: rail, height: layout.totalHeight)
                 .background(Color.secondary.opacity(0.06))
@@ -515,9 +555,14 @@ struct DocsTableGrid: View {
                     grip().allowsHitTesting(formula == nil).accessibilityHidden(formula != nil).frame(width: rail, height: rail).background(.regularMaterial).offset(y: sticky)
                 }
                 ScrollView(.horizontal) {
-                    grid(visible, top: top).padding(.top, rail)
-                        .overlay(alignment: .topLeading) { headers(sticky) }
-                        .coordinateSpace(name: table.id)
+                    VStack(alignment: .leading, spacing: 0) {
+                        grid(visible, top: top).padding(.top, rail)
+                            .overlay(alignment: .topLeading) { headers(sticky) }
+                            .coordinateSpace(name: table.id)
+                        if layout.showsSummaryFooter {
+                            summaryFooter
+                        }
+                    }
                 }
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .frame(width: layout.viewport, height: layout.totalHeight)
