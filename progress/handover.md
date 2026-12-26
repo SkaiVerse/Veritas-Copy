@@ -2,6 +2,24 @@
 
 ## Resume here
 
+### codex/craft-tables Build 322 fix — Draw pre-laid-out PDF lines at point & remove test force-unwrap | AC-10, DS-12, IT-05, IT-07, DT-20, DT-21, DT-22, DT-23
+
+CircleCI Build 322 (`step 107`) compiled cleanly (**0 compiler errors**) and passed **all** non-export suites (`CanvasRenderingTests` 32/32, `NativeCanvasBaselineTests` 1/1, `DocsInsertionWorkflowTests` 32/32 incl. Build 313/315/316 regressions, `DocsParityTests` 14/14, `DocsInsertTests` 11/11, `DocsTasksAndDailyTests` 6/6, `DocsCollectionInlineTests` 5/5, `DocsCollectionStartTests` 4/4, `DocsTableTests` 12/12, `DocsTableInspectorTests` 6/6, `DocsFormulaTests` 7/7, `DocsBlockOrganizerTests` 16/16, `DocsAcceptanceTests` 6/6).
+
+Only 2 failures remained, both in the new `DocsExportHostedTests` PDF assertions (`FINAL_SENTINEL_8O1` at line 52 and `AFTER_BREAK_SENTINEL` at line 95, where `afterPage!` also crashed the test host; `Item`/`Cost`/`Paper`/`12` and `END-ROOT` all passed).
+
+**Fix:**
+- `App/Sources/Editor/DocsExportSheet.swift`: In `drawPaginatedText`, switched `(lineText as NSString).draw(in: CGRect(..., height: lineH + 2), ...)` → `draw(at: CGPoint(x: margin + indent, y: cursorY), ...)` so pre-laid-out lines with `_` descenders are never re-wrapped or clipped.
+- `Regression/iOS/DocsExportTests.swift`: Replaced `afterPage!` with `try XCTUnwrap(afterPage, ...)` (eliminates host crash) and added diagnostic extracted-text context on failure without weakening any assertion.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| CircleCI Build 322 (historical input) | All 8P.1–8P.8 suites | `build_322_step_107_container_0.txt` | Compiled; 2 export assertions failed | Build 313/315/316 & all protected canvas suites PASSED; `DocsExportHostedTests` failed on `FINAL_SENTINEL_8O1` & `AFTER_BREAK_SENTINEL` (with `afterPage!` crash). |
+| Windows Python 3.11.9 | AC-10, DS-12, IT-05, IT-07, DT-20–DT-23 | `audit_8p1.py`, `D:\Softwares\Python\python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 10/10 portable tests, 487 catalogue entries, delimiters balanced across 29 Swift files, clean diff. |
+| CircleCI rerun after push | All 8P.1–8P.8 suites | Push to `origin/codex/craft-tables` | Unverified | Awaiting CI rerun. |
+
+**Rollback:** `git revert HEAD` on `codex/craft-tables`.
+
 ### codex/craft-tables Build 321 fix — Wrap `TextBlockAddress` in `TextBlockJump` | WD-04, WD-05, TK-07, KA-01
 
 CircleCI Build 321 (`step 107`, exit 65) resolved Build 320's type-check timeout cleanly and reported one type mismatch: `LibraryRootView.swift:649:35: cannot assign value of type 'TextBlockAddress' to type 'TextBlockJump'`.

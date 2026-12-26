@@ -130,7 +130,9 @@ enum DocsExportRenderer {
                     }
                     let charRange = layout.characterRange(forGlyphRange: lineRange, actualGlyphRange: nil)
                     let lineText = (attrString.string as NSString).substring(with: charRange)
-                    (lineText as NSString).draw(in: CGRect(x: margin + indent, y: cursorY, width: drawW, height: lineH + 2), withAttributes: attrs)
+                    // Draw each pre-laid-out line at a point (never `draw(in:)`) so tall descenders
+                    // such as `_` are never clipped or re-wrapped into a dropped fragment.
+                    (lineText as NSString).draw(at: CGPoint(x: margin + indent, y: cursorY), withAttributes: attrs)
                     cursorY += lineH
                     atFreshPage = false
                     glyphIndex = NSMaxRange(lineRange)

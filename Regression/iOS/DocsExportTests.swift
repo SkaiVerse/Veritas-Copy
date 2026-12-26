@@ -49,7 +49,7 @@ final class DocsExportHostedTests: XCTestCase {
         let bounds = page.bounds(for: .mediaBox)
         XCTAssertGreaterThan(bounds.width, bounds.height)
         let allText = (0..<pdf.pageCount).compactMap { pdf.page(at: $0)?.string }.joined(separator: "\n")
-        XCTAssertTrue(allText.contains("FINAL_SENTINEL_8O1"))
+        XCTAssertTrue(allText.contains("FINAL_SENTINEL_8O1"), "Missing FINAL_SENTINEL_8O1 in PDF text (len=\(allText.count)): \(allText.suffix(400))")
         XCTAssertTrue(allText.contains("Item"))
         XCTAssertTrue(allText.contains("Cost"))
         XCTAssertTrue(allText.contains("Paper"))
@@ -91,9 +91,10 @@ final class DocsExportHostedTests: XCTestCase {
 
         let introPage = (0..<wholePDF.pageCount).first { wholePDF.page(at: $0)?.string?.contains("END-ROOT") == true }
         let afterPage = (0..<wholePDF.pageCount).first { wholePDF.page(at: $0)?.string?.contains("AFTER_BREAK_SENTINEL") == true }
-        XCTAssertNotNil(introPage)
-        XCTAssertNotNil(afterPage)
-        XCTAssertGreaterThan(afterPage!, introPage!)
+        let resolvedIntro = try XCTUnwrap(introPage, "Missing END-ROOT across \(wholePDF.pageCount) pages")
+        let allWholeText = (0..<wholePDF.pageCount).compactMap { "P\($0): " + (wholePDF.page(at: $0)?.string ?? "<nil>") }.joined(separator: "\n---\n")
+        let resolvedAfter = try XCTUnwrap(afterPage, "Missing AFTER_BREAK_SENTINEL across \(wholePDF.pageCount) pages:\n\(allWholeText.prefix(800))")
+        XCTAssertGreaterThan(resolvedAfter, resolvedIntro)
 
         let goToPairs = (0..<wholePDF.pageCount).flatMap { pageIdx in
             (wholePDF.page(at: pageIdx)?.annotations ?? []).compactMap { ann -> (from: Int, to: Int, y: CGFloat)? in
