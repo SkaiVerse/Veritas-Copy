@@ -145,7 +145,7 @@ public extension VeritasTableObject {
     enum DocsSummaryOperation: String, CaseIterable, Codable, Sendable {
         case sum, average, min, max, count, populated
 
-        var label: String {
+        public var label: String {
             switch self {
             case .sum: return "Sum"
             case .average: return "Average"

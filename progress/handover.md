@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### codex/craft-tables Build 319 fix — Expose `DocsSummaryOperation.label` as `public` | DT-04, DT-08, DT-14, DT-16, DT-17, DT-18, DT-19
+
+CircleCI Build 319 (`step 107`, exit 65) compiled every Phase 8P.1–8P.8 file cleanly except two identical access-control errors in `DocsTableBar.swift:482` and `DocsTableGrid.swift:507`: `DocsSummaryOperation.label` (nested enum inside `public extension VeritasTableObject`) defaulted to `internal`.
+
+**Fix:** Changed `var label: String` → `public var label: String` in `Packages/VeritasKit/Sources/DocumentModel/TableOperations.swift`. Zero Handwritten Notes or behavior changes.
+
+**Publish:** Owner explicitly authorized `Fix commit push` for `codex/craft-tables` (includes local commits `a27b4ed`–`87061c2` + this fix).
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| CircleCI Build 319 (historical input) | DT-04, DT-08, DT-14, DT-16–DT-19 | `build_319_step_107_container_0.txt` | Failed (exit 65) | Sole errors: `DocsSummaryOperation.label` inaccessible (`internal`) at `DocsTableBar.swift:482` and `DocsTableGrid.swift:507`. |
+| Windows Python 3.11.9 | DT-04, DT-08, DT-14, DT-16–DT-19 | `audit_8p1.py`, `D:\Softwares\Python\python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 10/10 portable tests, 487 catalogue entries, delimiters balanced across 29 Swift files, clean diff. |
+| CircleCI rerun after push | All 8P.1–8P.8 suites | Push to `origin/codex/craft-tables` (Debug + Release) | Unverified | Awaiting CI rerun; physical iPad walkthrough remains Open. |
+
+**Rollback:** `git revert HEAD` on `codex/craft-tables`.
+
 ### codex/craft-tables Phase 8P.8 (LOCAL ONLY — DO NOT PUSH) — Integrated exit gate, Handwritten Notes isolation audit & grouped owner walkthrough | PF-30, DA-01, DA-02, DA-03, DA-04, DA-05, KA-01, KA-04, KA-05, KA-07, ST-01, ST-07, BM-03, DS-12, DT-04, TK-07, WD-04, CL-96, BK-01
 
 Base `e7fa81979c7bb002bd9ee710c9910bb67fc5f8eb` (local only; `origin/codex/craft-tables` remains `1b7c087`, `[ahead 5]` before this docs-only commit). **Owner directive:** commit locally ONLY and **do NOT push** for Phase 8P.8 and all coming phases until further notice. Zero application code edited during Phase 8P.8.
