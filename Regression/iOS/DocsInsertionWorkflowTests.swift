@@ -363,6 +363,9 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             try await mounted(initial, secondary: secondary, railSession: session) { run, _ in
                 let role: SplitPaneRole = secondary ? .secondary : .primary
                 let editor = try XCTUnwrap(session.editors[role])
+                XCTAssertEqual(editor.id, initial.id)
+                // Require a fresh checkpoint from the mounted editor, not the seed.
+                session.cache[initial.id] = nil
                 editor.checkpoint()
                 let restored = try XCTUnwrap(session.cache[initial.id])
                 XCTAssertEqual(restored.tab, .find)
@@ -370,6 +373,12 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 XCTAssertEqual(restored.find.replacement, "Changed")
                 XCTAssertEqual(restored.memory.findBodyLimit, 650)
                 XCTAssertTrue(restored.memory.showReplace)
+                session.retire(role)
+                XCTAssertTrue(editor.lease.retired)
+                XCTAssertNil(session.editors[role])
+                session.cache[initial.id] = nil
+                editor.checkpoint()
+                XCTAssertNil(session.cache[initial.id], "A retired editor must not restore stale navigation")
                 XCTAssertEqual(run.note, initial)
             }
         }

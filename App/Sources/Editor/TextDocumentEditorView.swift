@@ -1537,7 +1537,8 @@ public struct TextDocumentEditorView: View {
         }
     }
 
-    public var body: some View {
+    // Separate opaque return types keep the modifier chain tractable without adding view layers.
+    private var editorWithFocus: some View {
         LazyTypeErasedNode { presentedEditor }
         .disabled(recordDestination != nil)
         .accessibilityHidden(recordDestination != nil)
@@ -1578,6 +1579,10 @@ public struct TextDocumentEditorView: View {
             restoreRailTab()
             setGridMode(.normal)
         }
+    }
+
+    private var editorWithSession: some View {
+        editorWithFocus
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             closeDirect()
             editWarning = nil
@@ -1586,22 +1591,7 @@ public struct TextDocumentEditorView: View {
             endRangeDrag()
         }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
-            textDocSessionID = document.id
-            registerRailEditor()
-            restoreSessionUndoFromCommandBus(for: document.id)
-            restoreRailTab()
-            if !classicToolbars, let session = railBridge?.session {
-                session.visited(.root(document.id))
-                if let task = session.pendingTask, task.noteID == document.id {
-                    session.pendingTask = nil
-                    do { try preparePlannedTask(task)() } catch { showToast(error.localizedDescription) }
-                }
-                if let tag = session.pendingTag, tag.note == document.id {
-                    session.pendingTag = nil
-                    do { try prepareTag(tag)() } catch { showToast(error.localizedDescription) }
-                }
-            }
+            editorDidAppear()
         }
         .onChange(of: railBridge?.focus()) { _, focus in
             if let origin = folderOrigin, origin.focus != focus { folderOrigin = nil }
@@ -1619,71 +1609,14 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onDisappear {
-            let retired = railBridge?.lease.retired == true
-            if let bridge = railBridge, bridge.session.editors[bridge.role]?.lease === bridge.lease {
-                if !retired { checkpointNavigation() }
-                bridge.session.editors[bridge.role] = nil
-            }
-            closeDirect()
-            editWarning = nil
-            clearImagePreview()
-            if !retired {
-                textFlushBox.flush?()
-                persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
-            }
-            endRangeDrag()
-            clearTablePreview()
-            if imageTransformActive || tableTransformActive || isTextDocRangeDragActive {
-                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
-            }
-            isMultiSelectCellMode = false
-            if !settings.keepScreenAwake {
-                UIApplication.shared.isIdleTimerDisabled = false
-            }
-            if !retired && (textDocSessionID == nil || textDocSessionID == document.id) {
-                TextTaskAlerts.shared.changed(document)
-                onSaveDocument(document)
-                ocrIndexer.indexEntireDocument(document)
-            }
+            editorDidDisappear()
         }
+    }
+
+    private var editorWithDocumentChanges: some View {
+        editorWithSession
         .onChange(of: document.id) { _, _ in
-            exportSource = nil
-            tagEdit = nil
-            swapTag = nil
-            tagNames.removeAll()
-            loadedTagNames = false
-            cellPages = DocsCellPages(document)
-            cellOrigins.removeAll()
-            revealCollectionID = nil
-            collectionHistory = nil
-            recordDestination = nil
-            lastRecord = nil
-            collectionMeasuredHeights.removeAll()
-            cellSlashSession = nil
-            gridPositions = DocsGridPositions()
-            closeDirect()
-            editWarning = nil
-            styleTarget = nil
-            showDocsFormatting = false
-            inlineRequest = nil
-            clearImagePreview()
-            clearTablePreview()
-            resetInsert()
-            blockMenuTarget = nil
-            blockSession = nil
-            foldedBlocks.removeAll()
-            route = DocsPageRoute()
-            pageRows = []
-            hiddenObjects = []
-            mediaHeights = [:]
-            captionHeights = [:]
-            replacementPhoto = nil
-            parentPositions = [:]
-            parentNames = [:]
-            pageAdvance = nil
-            pageReturn = nil
-            pageLanding = nil
-            cardRequest = nil
+            resetForDocumentChange()
         }
         .onChange(of: blockJump?.id) { _, token in
             if let token, let jump = blockJump, jump.address.noteID == document.id {
@@ -1721,6 +1654,10 @@ public struct TextDocumentEditorView: View {
             blockSession = nil
             if mode.isReadOnly { resetInsert() }
         }
+    }
+
+    private var editorWithContentChanges: some View {
+        editorWithDocumentChanges
         .onChange(of: pageRows) { _, rows in
             for row in rows where row.block.kind == .page && parentNames[row.id] != row.title {
                 parentNames[row.id] = row.title
@@ -1738,6 +1675,10 @@ public struct TextDocumentEditorView: View {
             if old != new { TextTaskAlerts.shared.changed(document) }
         }
         .onChange(of: document.isContentTemplate) { _, _ in TextTaskAlerts.shared.changed(document) }
+    }
+
+    public var body: some View {
+        editorWithContentChanges
         .onChange(of: selectedTableID) { _, newID in
             if newID == nil || selectedTableRange?.tableID != newID {
                 selectedTableRange = nil
@@ -1761,6 +1702,94 @@ public struct TextDocumentEditorView: View {
         .onChange(of: tableTransformActive) { _, active in
             if !active { clearTablePreview() }
         }
+    }
+
+    private func editorDidAppear() {
+        UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
+        textDocSessionID = document.id
+        registerRailEditor()
+        restoreSessionUndoFromCommandBus(for: document.id)
+        restoreRailTab()
+        if !classicToolbars, let session = railBridge?.session {
+            session.visited(.root(document.id))
+            if let task = session.pendingTask, task.noteID == document.id {
+                session.pendingTask = nil
+                do { try preparePlannedTask(task)() } catch { showToast(error.localizedDescription) }
+            }
+            if let tag = session.pendingTag, tag.note == document.id {
+                session.pendingTag = nil
+                do { try prepareTag(tag)() } catch { showToast(error.localizedDescription) }
+            }
+        }
+    }
+
+    private func editorDidDisappear() {
+        let retired = railBridge?.lease.retired == true
+        if let bridge = railBridge, bridge.session.editors[bridge.role]?.lease === bridge.lease {
+            if !retired { checkpointNavigation() }
+            bridge.session.editors[bridge.role] = nil
+        }
+        closeDirect()
+        editWarning = nil
+        clearImagePreview()
+        if !retired {
+            textFlushBox.flush?()
+            persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
+        }
+        endRangeDrag()
+        clearTablePreview()
+        if imageTransformActive || tableTransformActive || isTextDocRangeDragActive {
+            VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        }
+        isMultiSelectCellMode = false
+        if !settings.keepScreenAwake {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        if !retired && (textDocSessionID == nil || textDocSessionID == document.id) {
+            TextTaskAlerts.shared.changed(document)
+            onSaveDocument(document)
+            ocrIndexer.indexEntireDocument(document)
+        }
+    }
+
+    private func resetForDocumentChange() {
+        exportSource = nil
+        tagEdit = nil
+        swapTag = nil
+        tagNames.removeAll()
+        loadedTagNames = false
+        cellPages = DocsCellPages(document)
+        cellOrigins.removeAll()
+        revealCollectionID = nil
+        collectionHistory = nil
+        recordDestination = nil
+        lastRecord = nil
+        collectionMeasuredHeights.removeAll()
+        cellSlashSession = nil
+        gridPositions = DocsGridPositions()
+        closeDirect()
+        editWarning = nil
+        styleTarget = nil
+        showDocsFormatting = false
+        inlineRequest = nil
+        clearImagePreview()
+        clearTablePreview()
+        resetInsert()
+        blockMenuTarget = nil
+        blockSession = nil
+        foldedBlocks.removeAll()
+        route = DocsPageRoute()
+        pageRows = []
+        hiddenObjects = []
+        mediaHeights = [:]
+        captionHeights = [:]
+        replacementPhoto = nil
+        parentPositions = [:]
+        parentNames = [:]
+        pageAdvance = nil
+        pageReturn = nil
+        pageLanding = nil
+        cardRequest = nil
     }
 
     // MARK: - View Modes (Pageless / Pages / Reading), Zoom & Outline
@@ -6295,7 +6324,6 @@ public struct TextDocumentEditorView: View {
             }
     }
 
-    @ViewBuilder
     private func gridLayout(_ table: VeritasTableObject) -> DocsGridLayout {
         let rect = displayedRect(table)
         let available = classicToolbars ? (effectiveColumnWidth - max(0, CGFloat(rect.x))) : effectiveColumnWidth

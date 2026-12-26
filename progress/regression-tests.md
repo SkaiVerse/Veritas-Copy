@@ -535,6 +535,8 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | IX-24 | Q6-02. Search page and whole Doc for literal punctuation, case, accents and word boundaries in paragraphs and tables. Replace, undo and switch pages. | Highlights and edits agree. Exclude siblings in page scope, protected cells and stale matches. |
 | IX-25 | Q6-02. Find identical child names, moved and folded hits, attachments, record titles and backlinks. Try missing targets and Back. | Resolve owners by identity, show paths and failure, keep Library search separate and read-only. |
 
+[Build 327](docs-q9.md#build-327) reopened IX-16 and IX-18 at app compilation. Verify the smaller editor expressions in both configurations. Clear seeded navigation before checkpointing and verify a retired pane cannot repopulate the cache in either role.
+
 ## IT Task and storage integration
 
 | ID | Action | Required result |

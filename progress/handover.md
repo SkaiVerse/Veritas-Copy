@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables Build 327 | IX-16, IX-17, IX-18, IX-19, DA-02, PF-30, BM-09, IT-10
+
+Repair over 0d05e98ca8647556196698c3266d979b95bb5afd. The supplied step has no checkout SHA. [Diagnosis and procedures](docs-q9.md#build-327) and [cases](regression-tests.md) cover the editor lifecycle and both Split roles. Only Docs editor and hosted workflow source changed. No Library, handwritten editor, shared store or indexer edits.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Xcode 26.6 Debug arm64 simulator | IX-16, IX-18, DA-02 | Build 327 step 107 | Failed | Exit 65. One type-check timeout in TextDocumentEditorView.swift at 1646. No hosted execution. |
+| Windows Python 3.11.9 | IX-16, IX-17, IX-18, IX-19, DA-02 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check HEAD | Passed | 17 portable tests and 523 cases inventoried. Reconstructed original modifier order and handler bodies, verified 20 change observers, existing test assertions and links. |
+| Apple and device | IX-16 through IX-19, PF-30, BM-09, IT-10, DA-02 | python3 Regression/check.py --full, both table_tests.py configurations and Q9 walkthrough | Unverified | Windows lacks Swift, XcodeGen, simulator and Xcode. Verify 316 hosted methods per configuration, including the strengthened inspector workflow. |
+
+Revert this repair alone for rollback. No migration. Verify the branch SHA after push. Owner monitors CI.
+
 ### codex/craft-tables Build 326 | BM-09, BM-15, DA-01, IT-10
 
 Repair over 08bd5d2c9002281a9964dd1b56d33e29acff7d3c. Step 107 did not include the build SHA. [Build 326 diagnosis](docs-q9.md#build-326) and [permanent cases](regression-tests.md) cover the misplaced test annotation. No app, package, Library or handwriting edits. Owner requested push to codex/craft-tables and remote SHA verification.

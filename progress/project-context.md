@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Build 327](docs-q9.md#build-327) separates TextDocumentEditorView lifecycle work into editorDidAppear, editorDidDisappear and resetForDocumentChange. Keep the existing modifier order and one mounted editor.
+
 [Q9 integrated review](docs-q9.md) links DocsProjectWorkflowTests to capture, persisted tags, task scans, record editing, scoped exports and both pane roles. The simulator inventory includes inline @MainActor test declarations. No Q9 production changes.
 
 [Q8](docs-q8.md) captures DocsExportSource per pane. DocsExportPlan scopes descendants and media. DocsExportRows evaluates saved views on explicit consent. DocsExportPayload feeds the sheet and DocsExportAssets writes scoped TextBundles. No shared store changes.

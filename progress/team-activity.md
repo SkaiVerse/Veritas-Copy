@@ -1,5 +1,7 @@
 # Veritas team activity
 
+[Build 327](docs-q9.md#build-327) follows 0d05e98 on codex/craft-tables. Docs editor compilation repair and mounted checkpoint coverage. Keep Library, handwriting and shared indexing unchanged. Owner checks CI.
+
 [Build 326](docs-q9.md#build-326) follows 08bd5d2 on codex/craft-tables. Hosted test isolation and portable guard only. Push requested for this repair. Owner checks CI.
 
 [Build 325](docs-q9.md#build-325) follows 1b8b090 on codex/craft-tables. Local Docs PDF isolation repair and scoped media test. The owner supplied step 107. No push or CI polling.

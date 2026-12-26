@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Build 327](docs-q9.md#build-327) timed out checking the Docs editor body. Expression split verified structurally. Apple compilation, all hosted results and device acceptance remain open, including the prior BM-09 and IT-10 fixes.
+
 [Build 326](docs-q9.md#build-326) reached hosted compilation without the Build 325 PDF errors. BM-09 lost its main actor annotation during Q6. Restored and guarded locally. Require both BM-09 and BM-15 in each configuration. No simulator result yet.
 
 [Build 325](docs-q9.md#build-325) failed before simulator tests. IT-10 PDF helper isolation repaired locally, Apple rerun required with 316 hosted tests. The separate Swift 6 conformance warning for TextDocRichTextView.Coordinator and NSLayoutManagerDelegate remains open.

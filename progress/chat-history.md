@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner supplied [Build 327](docs-q9.md#build-327) step 107 during the fix and push cycle. Continue the existing branch and protected scope.
+
 The owner supplied [Build 326](docs-q9.md#build-326) and explicitly requested a fix and push. Keep earlier protections and verify the exact remote commit.
 
 The owner supplied [Build 325](docs-q9.md#build-325) step 107 after Q9. Continue local build repair with the protected editors and Library unchanged. No new publication instruction.
