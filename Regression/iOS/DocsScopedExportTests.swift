@@ -1,0 +1,179 @@
+import XCTest
+import UIKit
+import PDFKit
+import DocumentModel
+@testable import Veritas
+
+@MainActor
+final class DocsScopedExportTests: XCTestCase {
+    private func fixture(range: NSRange? = nil) throws -> (DocsExportSource, CollectionReference, DocsExportRows) {
+        let title = CollectionField(name: "Title", kind: .text)
+        let privateField = CollectionField(name: "SECRET-FIELD", kind: .text)
+        let cost = CollectionField(name: "Price", kind: .number)
+        var view = CollectionSavedView(name: "Approved")
+        view.configuration.filters = [.init(cost.id, .greaterOrEqual, .number(12))]
+        view.configuration.presentation.hidden = [privateField.id]
+        let accepted = CollectionRecord(values: [title.id: .text("Public <Item>"), privateField.id: .text("SECRET-VALUE"),
+                                                 cost.id: .number(15)], pageText: "SECRET-BODY")
+        let rejected = CollectionRecord(values: [title.id: .text("FILTERED"), cost.id: .number(3)])
+        let item = VeritasCollection(name: "Expenses", fields: [title, privateField, cost],
+                                    records: [accepted, rejected], views: [view])
+        let body = "Root\nA\nAlpha\nA1\nNested\nB\nFORBIDDEN-B"
+        let blocks = [TextBlock(), TextBlock(kind: .page), TextBlock(depth: 1),
+                      TextBlock(kind: .page, depth: 1), TextBlock(depth: 2), TextBlock(kind: .page), TextBlock(depth: 1)]
+        var doc = VeritasDocument(title: "Handbook", layoutMode: .textDocument, richBodyPlainText: body)
+        doc.textBlocks = blocks
+        let index = TextBlockIndex(body, saved: blocks)
+        let active = CollectionReference(collectionID: item.id, viewID: view.id,
+                                         placement: CollectionPlacement(.text(index.starts[2])))
+        let sibling = CollectionReference(collectionID: UUID(), viewID: UUID(),
+                                          placement: CollectionPlacement(.text(index.starts[6])))
+        try doc.setCollectionReferences([sibling, active])
+        doc.docsFiles = [
+            DocsFileAttachment(assetFilename: "a.pdf", displayName: "A (1).pdf", fileExtension: "pdf",
+                               byteCount: 3, blockID: blocks[2].id),
+            DocsFileAttachment(assetFilename: "private.pdf", displayName: "FORBIDDEN-B", fileExtension: "pdf",
+                               byteCount: 4, blockID: blocks[6].id)
+        ]
+        let rich = NSMutableAttributedString(string: body)
+        rich.addAttribute(.font, value: UIFont.boldSystemFont(ofSize: 16), range: index.range(2))
+        let snap = TextBlockSnapshot(noteID: doc.id, index: index, rich: rich, caret: 0)
+        let source = try XCTUnwrap(DocsExportSource(document: doc, snapshot: snap,
+                                                    route: DocsPageRoute(path: [blocks[1].id]), range: range))
+        return (source, active, try DocsExportRows(item: item, viewID: view.id))
+    }
+
+    func testPreviewConsentAndScopeAcrossTextOutputs() throws {
+        let (source, link, rows) = try fixture()
+        XCTAssertEqual(source.initialScope, .activePage)
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(rows.headings, ["Title", "Price"])
+        var options = DocsExportOptions(scope: .activePage)
+        let off = DocsExportPayload(source: source, options: options, includeSubpages: true, previews: [link.id: rows])
+        XCTAssertFalse(off.text(.plain).contains("Expenses"))
+        options.includeCollectionPreviews = true
+        let output = DocsExportPayload(source: source, options: options, includeSubpages: true, previews: [link.id: rows])
+        let rich = output.richText()
+        for text in [output.text(.markdown), output.text(.html), output.text(.plain), rich.string] {
+            XCTAssertTrue(text.contains("Expenses"))
+            XCTAssertTrue(text.contains("Nested"))
+            XCTAssertTrue(text.contains("Public"))
+            for forbidden in ["FORBIDDEN-B", "SECRET-", "FILTERED", "unavailable", link.collectionID.uuidString] {
+                XCTAssertFalse(text.contains(forbidden), forbidden)
+            }
+        }
+        XCTAssertTrue(output.text(.html).contains("Public &lt;Item&gt;"))
+        XCTAssertTrue(output.text(.html).contains("href=\"#card-1\""))
+        let alpha = (rich.string as NSString).range(of: "Alpha")
+        guard alpha.location != NSNotFound else { return XCTFail("Missing emphasized text") }
+        let font = try XCTUnwrap(rich.attribute(.font, at: alpha.location, effectiveRange: nil) as? UIFont)
+        XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+        let missing = DocsExportPayload(source: source, options: options, includeSubpages: false, previews: [:])
+        XCTAssertTrue(missing.text(.plain).contains(DocsExportRows.unavailable))
+        XCTAssertFalse(missing.text(.plain).contains("Nested"))
+        XCTAssertFalse(missing.text(.plain).contains("A1"))
+    }
+
+    func testRootOnlyAndSelectionDoNotLeakOffPageRangesOrReferences() throws {
+        let (source, link, rows) = try fixture(range: NSRange(location: 0, length: ("Root\nA\nAlpha\nA1\nNested\nB\nFORBIDDEN-B" as NSString).length))
+        XCTAssertEqual(source.initialScope, .selection)
+        for scope in [DocsExportScope.selection, .wholeDocument] {
+            let options = DocsExportOptions(scope: scope, includeCollectionPreviews: true)
+            let output = DocsExportPayload(source: source, options: options, includeSubpages: false, previews: [link.id: rows])
+            let text = output.text(.plain)
+            XCTAssertEqual(text.contains("Alpha"), scope == .selection)
+            XCTAssertEqual(text.contains("Root"), scope == .wholeDocument)
+            XCTAssertFalse(text.contains("FORBIDDEN-B"))
+            XCTAssertFalse(text.contains("Expenses"))
+            XCTAssertFalse(text.contains("Nested"))
+        }
+    }
+
+    func testBlockSelectionIncludesItsPlacementButNeverChildOrSiblingData() throws {
+        let (source, link, rows) = try fixture()
+        var pick = DocsDirectLayout.Pick()
+        pick.covered = IndexSet(integersIn: 2..<5)
+        let child = try XCTUnwrap(source.pageID)
+        let selected = try XCTUnwrap(DocsExportSource(document: source.document, snapshot: source.snapshot,
+                                                      route: DocsPageRoute(path: [child]), pick: pick))
+        let output = DocsExportPayload(source: selected, options: .init(scope: .selection, includeCollectionPreviews: true),
+                                       includeSubpages: true, previews: [link.id: rows])
+        let text = output.text(.plain)
+        XCTAssertTrue(text.contains("Expenses"))
+        XCTAssertTrue(text.contains("A (1).pdf"))
+        XCTAssertFalse(text.contains("Nested"))
+        XCTAssertFalse(text.contains("FORBIDDEN"))
+        XCTAssertNil(DocsExportSource(document: source.document, snapshot: source.snapshot,
+                                      route: DocsPageRoute(path: [UUID()])))
+    }
+
+    func testScopedPDFAndPNGUseSameRows() throws {
+        let (source, link, rows) = try fixture()
+        let options = DocsExportOptions(scope: .activePage, includeCollectionPreviews: true)
+        let output = DocsExportPayload(source: source, options: options, includeSubpages: true, previews: [link.id: rows])
+        let folder = FileManager.default.temporaryDirectory
+        let pdf = try XCTUnwrap(PDFDocument(data: output.pdf(directory: folder)))
+        let text = try XCTUnwrap(pdf.string)
+        XCTAssertTrue(text.contains("Expenses"))
+        XCTAssertFalse(text.contains("SECRET"))
+        XCTAssertFalse(text.contains("FORBIDDEN"))
+        let image = try XCTUnwrap(output.png(directory: folder))
+        XCTAssertNotNil(image.image.pngData())
+
+        var fixed = options
+        fixed.orientation = .landscape
+        fixed.imageAspect = .portrait
+        fixed.newPagePerSubpage = true
+        let cropped = DocsExportPayload(source: source, options: fixed, includeSubpages: true, previews: [link.id: rows])
+        let portrait = try XCTUnwrap(cropped.png(directory: folder))
+        XCTAssertEqual(portrait.image.size, CGSize(width: 820, height: 1025))
+        XCTAssertTrue(portrait.wasTruncated)
+    }
+
+    func testPartialSelectionRetainsOnlyItsOwnEmphasis() throws {
+        let (source, _, _) = try fixture(range: NSRange(location: 8, length: 3))
+        let output = DocsExportPayload(source: source, options: .init(scope: .selection, showTitle: false),
+                                       includeSubpages: false, previews: [:])
+        let rich = output.richText()
+        XCTAssertEqual(rich.string, "lph\n")
+        guard rich.length == 4 else { return }
+        let font = try XCTUnwrap(rich.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+        XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+    }
+
+    func testTextBundleOnlyCopiesSelectedAssetsAndFailsOnMissingFile() throws {
+        let (source, _, _) = try fixture()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let assets = directory.appendingPathComponent("Assets")
+        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let output = DocsExportPayload(source: source, options: DocsExportOptions(scope: .activePage, format: .markdown),
+                                       includeSubpages: true, previews: [:])
+        XCTAssertThrowsError(try output.writeBundle(directory: assets))
+        XCTAssertNil(DocsExportPayload.localAsset("../private.pdf", directory: assets))
+        let bytes = Data([1, 2, 3])
+        try bytes.write(to: assets.appendingPathComponent("a.pdf"))
+        let bundle = try output.writeBundle(directory: assets)
+        defer { try? FileManager.default.removeItem(at: bundle.deletingLastPathComponent()) }
+        let text = try String(contentsOf: bundle.appendingPathComponent("text.md"), encoding: .utf8)
+        let files = try FileManager.default.contentsOfDirectory(atPath: bundle.appendingPathComponent("assets").path)
+        XCTAssertEqual(files.count, 1)
+        let relative = "assets/" + (try XCTUnwrap(files.first))
+        XCTAssertTrue(text.contains("(\(relative))"))
+        XCTAssertFalse(text.contains("FORBIDDEN"))
+        XCTAssertEqual(try Data(contentsOf: bundle.appendingPathComponent(relative)), bytes)
+    }
+
+    func testPreviewBoundsAndMissingView() throws {
+        let name = CollectionField(name: "Name", kind: .text)
+        let long = String(repeating: "x", count: 200)
+        let records = (0..<25).map { _ in CollectionRecord(values: [name.id: .text(long)]) }
+        let view = CollectionSavedView(name: "Items")
+        let item = VeritasCollection(name: "Work", fields: [name], records: records, views: [view])
+        let rows = try DocsExportRows(item: item, viewID: view.id)
+        XCTAssertEqual(rows.count, 25)
+        XCTAssertEqual(rows.records.count, 20)
+        XCTAssertTrue(rows.shortened)
+        XCTAssertThrowsError(try DocsExportRows(item: item, viewID: UUID()))
+    }
+}

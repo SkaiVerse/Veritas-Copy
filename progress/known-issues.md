@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Q8](docs-q8.md) awaits Apple tests, two PDF readers, print, large media and view performance, Split, import and iPad checks. Rich runs and thumbnail fidelity are partial. Fixed-aspect PNG is first-page only. External integrations, editable Word export and production history remain unverified or absent.
+
 [Q7](docs-q7.md) awaits Apple compilation, hosted tests, Split and iPad checks, large Collection profiles and real export comparisons. Separate alt text and rich record storage remain open. Flat exports can stack grouped photos. No change to the 2048 px policy.
 
 [Q6](docs-q6.md) awaits Apple and iPad checks for selection, marked text, history, page-scoped replacement, record refresh, Split, title weights and style presentation. Local child layouts do not travel with exports. Additional renderers and Markdown reimport remain proposals.

@@ -350,9 +350,7 @@ public enum DocsExportBuilder {
                 lines.append("")
                 lines.append("## Collections")
                 if collectionSummaries.isEmpty {
-                    for ref in document.collectionReferences {
-                        lines.append("- Linked Collection (\(ref.collectionID.uuidString.prefix(8))) — preview unavailable")
-                    }
+                    lines.append("- Linked Collection preview unavailable")
                 } else {
                     for summary in collectionSummaries {
                         lines.append(summary)
@@ -516,7 +514,7 @@ public enum DocsExportBuilder {
             if !options.includeCollectionPreviews {
                 warnings.append("\(document.collectionReferences.count) linked Collection\(document.collectionReferences.count == 1 ? "" : "s") omitted for privacy. Enable Collection Previews explicitly if needed.")
             } else if !collectionPreviewAvailable {
-                warnings.append("Collection previews were requested, but preview rows could not be loaded for this scope; references are listed by ID only.")
+                warnings.append("Collection previews were requested, but preview rows could not be loaded for this scope; unavailable previews are labeled.")
             }
         }
         if let files = document.docsFiles, !files.isEmpty, options.format != .pdf {
@@ -650,7 +648,7 @@ public struct DocsExportPlan: Equatable, Sendable {
     public let summary: Summary
 
     private static func cleanLine(_ raw: String) -> String {
-        raw.replacingOccurrences(of: "\u{FFFC}", with: "")
+        raw.replacingOccurrences(of: "\u{FFFC}", with: "---")
             .trimmingCharacters(in: .newlines)
     }
 
@@ -675,7 +673,8 @@ public struct DocsExportPlan: Equatable, Sendable {
         selectedText: String? = nil,
         selectedBlockLines: [String]? = nil,
         newPagePerSubpage: Bool = false,
-        includeCollectionPreviews: Bool = false
+        includeCollectionPreviews: Bool = false,
+        includeSubpages: Bool = true
     ) -> DocsExportPlan {
         // Selection scope fails closed: never attaches whole-doc media or sibling blocks.
         if scope == .selection {
@@ -705,8 +704,15 @@ public struct DocsExportPlan: Equatable, Sendable {
         let index = TextBlockIndex(body, saved: blocks.isEmpty ? nil : blocks)
         let hasAlignedTree = !blocks.isEmpty && blocks.count == index.starts.count && index.blocks == blocks
 
+        // No page or root-only export can safely use an unverified full-body fallback.
+        if !hasAlignedTree && (scope == .activePage || (!includeSubpages && !blocks.isEmpty)) {
+            return DocsExportPlan(fragments: [], summary: Summary(
+                allowedBlockIDs: [], includedPageIDs: [], hasNestedPages: false,
+                hardBreakCount: 0, excludedPageCount: blocks.filter { $0.kind == .page }.count))
+        }
+
         if !hasAlignedTree {
-            // Legacy flat document or active page without block tree: never leak whole-doc media into `.activePage`.
+            // Legacy flat whole document with no reliable paragraph ownership.
             var fragments = [Fragment]()
             appendFlatBody(body, into: &fragments)
             if scope == .wholeDocument {
@@ -740,12 +746,10 @@ public struct DocsExportPlan: Equatable, Sendable {
         let rootEnd: Int
         let activeRow: Int?
         if scope == .activePage {
-            guard let activePageID, let row = blocks.firstIndex(where: { $0.id == activePageID }) else {
+            guard let activePageID, let row = blocks.firstIndex(where: { $0.id == activePageID && $0.kind == .page }) else {
                 // Fail closed: unknown activePageID never leaks media or sibling pages.
-                var fragments = [Fragment]()
-                appendFlatBody(body, into: &fragments)
                 return DocsExportPlan(
-                    fragments: fragments,
+                    fragments: [],
                     summary: Summary(
                         allowedBlockIDs: [],
                         includedPageIDs: [],
@@ -766,7 +770,15 @@ public struct DocsExportPlan: Equatable, Sendable {
 
         var allowed = Set<UUID>()
         if let activeRow { allowed.insert(blocks[activeRow].id) }
-        for i in rootStart..<rootEnd { allowed.insert(blocks[i].id) }
+        var cursor = rootStart
+        while cursor < rootEnd {
+            if !includeSubpages && blocks[cursor].kind == .page {
+                cursor = index.end(of: cursor)
+            } else {
+                allowed.insert(blocks[cursor].id)
+                cursor += 1
+            }
+        }
 
         let nsBody = body as NSString
         func lineText(_ row: Int) -> String {
@@ -803,7 +815,7 @@ public struct DocsExportPlan: Equatable, Sendable {
         var orphanCollections = [(CollectionReference, Int)]()
         if includeCollectionPreviews {
             for (i, ref) in document.collectionReferences.enumerated() {
-                if let offset = ref.placement?.textIndex, let owner = ownerID(forAnchoredOffset: offset) {
+                if case .text(let offset) = ref.placement?.anchor, let owner = ownerID(forAnchoredOffset: offset) {
                     if allowed.contains(owner) { collectionsByBlock[owner, default: []].append((ref, i)) }
                 } else if scope == .wholeDocument {
                     orphanCollections.append((ref, i))
@@ -850,9 +862,13 @@ public struct DocsExportPlan: Equatable, Sendable {
             for table in tablesByBlock[blockID] ?? [] { fragments.append(.table(table)) }
             for img in imagesByBlock[blockID] ?? [] { fragments.append(.image(img)) }
             for (ref, idx) in collectionsByBlock[blockID] ?? [] { fragments.append(.collection(ref, index: idx)) }
-            for file in filesByBlock[blockID] ?? [] { fragments.append(.file(file)) }
-            for sketch in sketchesByBlock[blockID] ?? [] { fragments.append(.sketch(sketch)) }
-            for card in linksByBlock[blockID] ?? [] { fragments.append(.linkCard(card)) }
+            // Match the per-paragraph order of DocsMediaFlowOrder, even for equal timestamps.
+            var media = [(Date, String, Fragment)]()
+            for file in filesByBlock[blockID] ?? [] { media.append((file.addedAt, "file-\(file.id)", .file(file))) }
+            for sketch in sketchesByBlock[blockID] ?? [] { media.append((sketch.createdAt, "sketch-\(sketch.id)", .sketch(sketch))) }
+            for card in linksByBlock[blockID] ?? [] { media.append((card.addedAt, "link-\(card.id)", .linkCard(card))) }
+            media.sort { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 < $1.0 }
+            fragments.append(contentsOf: media.map { $0.2 })
         }
 
         func emitBlockContent(_ block: TextBlock, text: String, depth: Int) {
@@ -889,6 +905,10 @@ public struct DocsExportPlan: Equatable, Sendable {
                 let block = blocks[i]
                 let text = lineText(i)
                 if block.kind == .page {
+                    guard includeSubpages else {
+                        i = index.end(of: i)
+                        continue
+                    }
                     let pageTitle = text.isEmpty ? "Untitled Page" : text
                     fragments.append(.pageCard(pageID: block.id, title: pageTitle, depth: block.depth))
                     if !visitedPages.contains(block.id) {
@@ -950,7 +970,7 @@ public struct DocsExportPlan: Equatable, Sendable {
                 end: rootEnd,
                 parentTarget: .root,
                 parentTitle: title.isEmpty ? "Document" : title,
-                includeOrphans: true
+                includeOrphans: includeSubpages
             )
         }
 

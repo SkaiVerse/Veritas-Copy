@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Q8](docs-q8.md) captures DocsExportSource per pane. DocsExportPlan scopes descendants and media. DocsExportRows evaluates saved views on explicit consent. DocsExportPayload feeds the sheet and DocsExportAssets writes scoped TextBundles. No shared store changes.
+
 [Q7](docs-q7.md) connects DocsViewTabs, DocsRecordPage, DocsCellSlashSession and DocsPhotoRows to checked placements and live paragraph geometry. BM-16 and BM-17 cover the photo lanes and media owners.
 
 [Q6 writing, appearance and retrieval](docs-q6.md) connects DocsFindOptions, placed records and history to the modern inspector and editor. DocsSavedStyles stores device preferences. Only blank Folders Docs consume the default.

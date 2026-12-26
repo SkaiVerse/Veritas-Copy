@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For IT-08, IT-09, IT-10, BK-13 and KA-08 see the [Q8 procedure](../progress/docs-q8.md). Portable discovery includes four [recovery simulations](test_docs_history.py) on disposable data. Run DocsExportTests and [DocsScopedExportTests](iOS/DocsScopedExportTests.swift) alongside all prior suites. Check both PDF readers, print, scoped assets, reimport and the offline iPad matrix separately. The simulations cover a proposal only.
+
 For CL-106, CL-107, DT-24, BM-16 and BM-17 follow the [Q7 walkthrough](../progress/docs-q7.md). Include [DocsRowsAndMediaTests](iOS/DocsRowsAndMediaTests.swift), DocsRecordPageTests, DocsCollectionInlineTests, DocsParityTests, DocsCellPageTests, DocsFormulaTests, DocsInsertionWorkflowTests and all earlier suites. Compare 5k/10k/50k Collection profiles, media flow and protected surfaces on the integrated build.
 
 For BM-15, IX-24, IX-25, DS-17 and AC-14 see the [Q6 walkthrough](../progress/docs-q6.md). Include DocsWritingRetrievalTests, DocsInsertionWorkflowTests, DocsInspectorTests, DocsParityTests and the full existing Apple suite. Recheck both panes and protected surfaces.

@@ -415,8 +415,7 @@ public struct TextDocumentEditorView: View {
     @State private var showAttachFileImporter = false
     @State private var quickLookTarget: DocsFileAttachment?
     @State private var reloadingLinkCardIDs = Set<UUID>()
-    @State private var showDocsExportSheet = false
-    @State private var exportSelectedBlockLines: [String]? = nil
+    @State private var exportSource: DocsExportSource?
     @State private var showNewSketchSheet = false
     @State private var editingSketch: DocsSketchObject?
     @State private var fontSearchQuery = ""
@@ -1413,38 +1412,9 @@ public struct TextDocumentEditorView: View {
                 let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
                 DocsQuickLookSheet(url: url, title: file.displayName)
             }
-            .sheet(isPresented: $showDocsExportSheet, onDismiss: { exportSelectedBlockLines = nil }) {
-                let snap = textFlushBox.snapshot?()
-                let wholeBody = snap?.rich.string ?? document.richBodyPlainText
-                let selectedText: String? = {
-                    guard let view = textFlushBox.activeView,
-                          view.selectedRange.length > 0,
-                          let text = view.text as NSString?,
-                          NSMaxRange(view.selectedRange) <= text.length else { return nil }
-                    return text.substring(with: view.selectedRange)
-                }()
-                let pagePair: (title: String?, body: String?) = {
-                    guard let pageID = openedPage, let snap,
-                          let row = snap.index.blocks.firstIndex(where: { $0.id == pageID }) else {
-                        return (nil, nil)
-                    }
-                    let end = snap.index.end(of: row)
-                    // G26: children only — never duplicate `activePageTitle` inside body.
-                    let childStart = min(row + 1, end)
-                    let lines = (childStart..<end).map { snap.titles[$0] }
-                    return (snap.titles[row], lines.joined(separator: "\n"))
-                }()
-                DocsExportSheet(
-                    document: document,
-                    wholeBody: wholeBody,
-                    activePageTitle: pagePair.title,
-                    activePageBody: pagePair.body,
-                    activePageID: openedPage,
-                    selectedText: selectedText,
-                    selectedBlockLines: exportSelectedBlockLines,
-                    assetDirectory: assetDirectory,
-                    onExportVeritas: onExportVeritas
-                )
+            .sheet(item: $exportSource) { source in
+                DocsExportSheet(source: source, store: store.collections, assetDirectory: assetDirectory,
+                               onExportVeritas: onExportVeritas)
             }
             .sheet(isPresented: $showNewSketchSheet, onDismiss: {
                 if let pending = pendingMediaRequest, pending.option.kind == .sketch {
@@ -1677,6 +1647,7 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: document.id) { _, _ in
+            exportSource = nil
             tagEdit = nil
             swapTag = nil
             tagNames.removeAll()
@@ -2034,7 +2005,7 @@ public struct TextDocumentEditorView: View {
         !showDailyNotes && !showBlockBacklinks && !showNewSketchSheet && !showAttachFileImporter &&
         folderSheet == nil && swapTag == nil && styleTarget == nil && taskTarget == nil &&
         blockMenuTarget == nil && !showHeadingOutlineCard && activeTappedLinkURL == nil && !showFontPicker && !showMultiCellFillPopover &&
-        !showDocsExportSheet && !showingInsertPicker && !imageTransformActive &&
+        exportSource == nil && !showingInsertPicker && !imageTransformActive &&
         !tableTransformActive && textFlushBox.activeView?.markedTextRange == nil
     }
 
@@ -3608,14 +3579,14 @@ public struct TextDocumentEditorView: View {
                 showToast(error.localizedDescription)
             }
         }, exportSelection: {
-            let lines = selectedDirectBlockLines(layout: layout, pick: pick)
-            guard !lines.isEmpty else {
-                showToast("Select at least one block to export.")
+            guard directLayout?.id == layout.id, layout.accepts(document, revision: externalDocumentUndoNonce),
+                  let source = DocsExportSource(document: document, snapshot: layout.session.snapshot,
+                                                route: route, pick: pick) else {
+                showToast("Select the blocks again before exporting.")
                 return
             }
             closeDirect()
-            exportSelectedBlockLines = lines
-            showDocsExportSheet = true
+            exportSource = source
         })
     }
 
@@ -3634,8 +3605,8 @@ public struct TextDocumentEditorView: View {
             } else if let tbl = document.tables.first(where: { $0.id == obj.id }) {
                 let header = (0..<tbl.columns).map { tbl.cell(row: 0, col: $0).text }.joined(separator: " | ")
                 lines.append("[Table (\(tbl.rows)×\(tbl.columns)): \(header)]")
-            } else if let ref = document.collectionReferences.first(where: { $0.id == obj.id }) {
-                lines.append("[Collection Reference: \(ref.collectionID.uuidString.prefix(8))]")
+            } else if document.collectionReferences.contains(where: { $0.id == obj.id }) {
+                lines.append("[Collection]")
             }
         }
         return lines
@@ -4294,8 +4265,15 @@ public struct TextDocumentEditorView: View {
     @ViewBuilder private var exportItems: some View {
         if !classicToolbars {
             Button {
+                let selected = textFlushBox.activeView?.selectedRange
                 textFlushBox.flush?()
-                showDocsExportSheet = true
+                guard document.id == textDocSessionID, let snapshot = textFlushBox.snapshot?(),
+                      let source = DocsExportSource(document: document, snapshot: snapshot, route: route,
+                                                    range: selected) else {
+                    showToast("The page or selection changed. Reopen Export from the intended page.")
+                    return
+                }
+                exportSource = source
             } label: {
                 Label("Export & Preview…", systemImage: "square.and.arrow.up.on.square")
             }

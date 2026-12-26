@@ -21,9 +21,10 @@ enum DocsExportRenderer {
         assetDirectory: URL,
         collectionSummaries: [String] = [],
         activePageID: UUID? = nil,
-        fullBody: String? = nil
+        fullBody: String? = nil,
+        payload: DocsExportPayload? = nil
     ) -> Data {
-        let plan = DocsExportPlan.build(
+        let fragments = payload?.fragments ?? DocsExportPlan.build(
             document: document,
             title: title,
             body: (options.scope == .activePage && activePageID != nil) ? (fullBody ?? body) : body,
@@ -33,7 +34,7 @@ enum DocsExportRenderer {
             selectedBlockLines: nil,
             newPagePerSubpage: options.newPagePerSubpage,
             includeCollectionPreviews: options.includeCollectionPreviews
-        )
+        ).fragments
         let size = options.pageSizePoints
         let pageBounds = CGRect(x: 0, y: 0, width: size.width, height: size.height)
         let margin: CGFloat = 44
@@ -100,11 +101,12 @@ enum DocsExportRenderer {
             }
 
             /// Splits any paragraph taller than one page cleanly across page breaks (8O.1 / G3).
-            func drawPaginatedText(_ text: String, font: UIFont, color: UIColor, strikethrough: Bool = false, indent: CGFloat = 0) {
+            func drawPaginatedText(_ text: String, font: UIFont, color: UIColor, strikethrough: Bool = false, indent: CGFloat = 0, blockID: UUID? = nil) {
                 let drawW = max(120, contentWidth - indent)
                 var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
                 if strikethrough { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-                let attrString = NSAttributedString(string: text.isEmpty ? " " : text, attributes: attrs)
+                let attrString = NSMutableAttributedString(string: text.isEmpty ? " " : text, attributes: attrs)
+                payload?.source.emphasis(for: blockID, text: text, onto: attrString, base: font, selectionOnly: options.scope == .selection)
                 let storage = NSTextStorage(attributedString: attrString)
                 let layout = NSLayoutManager()
                 storage.addLayoutManager(layout)
@@ -129,10 +131,10 @@ enum DocsExportRenderer {
                         drawFooter(); beginNewPage()
                     }
                     let charRange = layout.characterRange(forGlyphRange: lineRange, actualGlyphRange: nil)
-                    let lineText = (attrString.string as NSString).substring(with: charRange)
+                    let lineText = attrString.attributedSubstring(from: charRange)
                     // Draw each pre-laid-out line at a point (never `draw(in:)`) so tall descenders
                     // such as `_` are never clipped or re-wrapped into a dropped fragment.
-                    (lineText as NSString).draw(at: CGPoint(x: margin + indent, y: cursorY), withAttributes: attrs)
+                    lineText.draw(at: CGPoint(x: margin + indent, y: cursorY))
                     cursorY += lineH
                     atFreshPage = false
                     glyphIndex = NSMaxRange(lineRange)
@@ -211,48 +213,40 @@ enum DocsExportRenderer {
                 cursorY += 10
             }
 
-            func drawImage(_ imgObj: VeritasImageObject) {
-                let imgURL = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
-                guard let baseImage = PDFAndExportManager.cachedDownsampledImage(at: imgURL, maxPixelEdge: 1600) else {
-                    ensureSpace(28)
-                    drawPaginatedText("Missing image: \(imgObj.assetFilename)", font: UIFont.italicSystemFont(ofSize: 10.5), color: mutedColor)
-                    cursorY += 4
-                    return
+            func drawPhotos(_ photos: [VeritasImageObject]) {
+                let lane = photos.count == 2 ? (contentWidth - 12) / 2 : contentWidth
+                let images = photos.map { DocsExportPayload.photo($0, directory: assetDirectory) }
+                let sizes = images.map { image -> CGSize in
+                    guard let image else { return CGSize(width: lane, height: 44) }
+                    let scale = min(lane / max(1, image.size.width), 320 / max(1, image.size.height))
+                    return CGSize(width: image.size.width * scale, height: image.size.height * scale)
                 }
-                let ratio = baseImage.size.width > 0 ? min(1, contentWidth / baseImage.size.width) : 1
-                let drawW = max(120, min(contentWidth, baseImage.size.width * ratio))
-                let aspect = baseImage.size.width > 0 ? (baseImage.size.height / baseImage.size.width) : 0.65
-                let drawH = min(320, max(90, drawW * aspect))
-                ensureSpace(drawH + 24)
-                let imgRect = CGRect(x: margin, y: cursorY + 8, width: drawW, height: drawH)
-                baseImage.draw(in: imgRect)
-                if let markupName = imgObj.markupFilename {
-                    let mURL = PDFAndExportManager.resolveAssetURL(filename: markupName, assetDirectory: assetDirectory)
-                    if let mData = try? Data(contentsOf: mURL),
-                       let drawing = try? PKDrawing(data: mData),
-                       !drawing.strokes.isEmpty {
-                        // 8O.4 / G11: Match canonical authored canvas rect when saved; preserve legacy fallback.
-                        let sourceRect: CGRect = {
-                            if let cw = imgObj.markupCanvasWidth, let ch = imgObj.markupCanvasHeight, cw > 1, ch > 1 {
-                                return CGRect(origin: .zero, size: CGSize(width: cw, height: ch))
-                            }
-                            return drawing.bounds.union(CGRect(origin: .zero, size: CGSize(width: 1000, height: 1000)))
-                        }()
-                        let overlay = drawing.image(from: sourceRect, scale: 1.0)
-                        overlay.draw(in: imgRect)
+                let height = sizes.map(\.height).max() ?? 44
+                ensureSpace(height + 24)
+                for i in photos.indices {
+                    let x = margin + CGFloat(i) * (lane + 12)
+                    let rect = CGRect(x: x + (lane - sizes[i].width) / 2, y: cursorY + 8,
+                                      width: sizes[i].width, height: sizes[i].height)
+                    if let image = images[i] { image.draw(in: rect) }
+                    else {
+                        ("Image unavailable" as NSString).draw(in: rect, withAttributes: [
+                            .font: UIFont.italicSystemFont(ofSize: 11), .foregroundColor: mutedColor
+                        ])
                     }
                 }
-                cursorY += drawH + 16
+                cursorY += height + 16
                 atFreshPage = false
-                if let cap = imgObj.caption, !cap.isEmpty {
-                    drawPaginatedText(cap, font: UIFont.italicSystemFont(ofSize: 10.5), color: mutedColor)
+                for i in photos.indices {
+                    guard let caption = photos[i].caption, !caption.isEmpty else { continue }
+                    let prefix = photos.count == 2 ? (i == 0 ? "Left: " : "Right: ") : ""
+                    drawPaginatedText(prefix + caption, font: UIFont.italicSystemFont(ofSize: 10.5), color: mutedColor)
                     cursorY += 4
                 }
             }
 
             func drawSketch(_ sketch: DocsSketchObject) {
-                let sURL = PDFAndExportManager.resolveAssetURL(filename: sketch.drawingFilename, assetDirectory: assetDirectory)
-                if let data = try? Data(contentsOf: sURL),
+                if let sURL = DocsExportPayload.localAsset(sketch.drawingFilename, directory: assetDirectory),
+                   let data = try? Data(contentsOf: sURL),
                    let drawing = try? PKDrawing(data: data),
                    !drawing.strokes.isEmpty {
                     let drawH: CGFloat = 150
@@ -319,8 +313,8 @@ enum DocsExportRenderer {
 
             if options.showCover, options.scope == .wholeDocument,
                let coverName = document.textPageStyle?.coverFilename {
-                let coverURL = PDFAndExportManager.resolveAssetURL(filename: coverName, assetDirectory: assetDirectory)
-                if let cover = PDFAndExportManager.cachedDownsampledImage(at: coverURL, maxPixelEdge: 1600) {
+                if let coverURL = DocsExportPayload.localAsset(coverName, directory: assetDirectory),
+                   let cover = PDFAndExportManager.cachedDownsampledImage(at: coverURL, maxPixelEdge: 1600) {
                     let coverRect = CGRect(x: margin, y: cursorY, width: contentWidth, height: 140)
                     ctx.cgContext.saveGState()
                     UIBezierPath(roundedRect: coverRect, cornerRadius: 10).addClip()
@@ -332,16 +326,19 @@ enum DocsExportRenderer {
             }
 
             if options.showTitle && !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                drawPaginatedText(title, font: UIFont.systemFont(ofSize: 24, weight: .bold), color: fgColor)
+                let titleSize: CGFloat = options.format == .image ? CGFloat(options.fontSize.titlePointSize) : 24
+                drawPaginatedText(title, font: UIFont.systemFont(ofSize: titleSize, weight: .bold), color: fgColor)
                 cursorY += 10
             }
 
-            let bodyFont = UIFont.systemFont(ofSize: 12.5)
-            for fragment in plan.fragments {
+            let bodyFont = UIFont.systemFont(ofSize: options.format == .image ? CGFloat(options.fontSize.bodyPointSize) : 12.5)
+            var consumedPartner = false
+            for (position, fragment) in fragments.enumerated() {
+                if consumedPartner { consumedPartner = false; continue }
                 switch fragment {
-                case .line(let text, _, let isDone, let depth):
+                case .line(let text, let blockID, let isDone, let depth):
                     let indent = CGFloat(min(depth, 4)) * 14
-                    drawPaginatedText(text, font: bodyFont, color: isDone ? mutedColor : fgColor, strikethrough: isDone, indent: indent)
+                    drawPaginatedText(text, font: bodyFont, color: isDone ? mutedColor : fgColor, strikethrough: isDone, indent: indent, blockID: blockID)
                 case .pageBreak:
                     // Coalesce immediately after a fresh sheet start; explicit subsequent breaks advance.
                     if !atFreshPage {
@@ -403,7 +400,15 @@ enum DocsExportRenderer {
                 case .table(let table):
                     drawTableGrid(table)
                 case .image(let imgObj):
-                    drawImage(imgObj)
+                    if position + 1 < fragments.count, case .image(let next) = fragments[position + 1],
+                       imgObj.groupID != nil, imgObj.groupID == next.groupID,
+                       imgObj.isAnchored, next.isAnchored, imgObj.anchorCharIndex == next.anchorCharIndex,
+                       imgObj.displaySize != .large, next.displaySize != .large {
+                        drawPhotos([imgObj, next])
+                        consumedPartner = true
+                    } else {
+                        drawPhotos([imgObj])
+                    }
                 case .file(let file):
                     let kb = max(1, Int((Double(file.byteCount) / 1024.0).rounded()))
                     drawBadge(label: "Attachment: \(file.displayName)",
@@ -411,18 +416,15 @@ enum DocsExportRenderer {
                 case .sketch(let sketch):
                     drawSketch(sketch)
                 case .linkCard(let card):
-                    let url = URL(string: card.urlString)
+                    let url = card.validURL
                     drawBadge(label: card.title.isEmpty ? card.urlString : card.title,
                               subtitle: card.urlString, url: url)
-                case .collection(_, let idx):
-                    if collectionSummaries.indices.contains(idx) {
-                        drawPaginatedText(collectionSummaries[idx], font: UIFont.monospacedSystemFont(ofSize: 10, weight: .regular), color: fgColor)
-                        cursorY += 4
-                    } else if options.includeCollectionPreviews {
-                        drawPaginatedText("Linked Collection \(idx + 1) — preview data unavailable.",
-                                          font: UIFont.italicSystemFont(ofSize: 10.5), color: mutedColor)
-                        cursorY += 4
-                    }
+                case .collection(let ref, let idx):
+                    guard options.includeCollectionPreviews else { continue }
+                    let preview = payload?.previews[ref.id]?.text ??
+                        (collectionSummaries.indices.contains(idx) ? collectionSummaries[idx] : DocsExportRows.unavailable)
+                    drawPaginatedText(preview, font: UIFont.monospacedSystemFont(ofSize: 10, weight: .regular), color: fgColor)
+                    cursorY += 4
                 case .codeBlock(let language, let source):
                     cursorY += 4
                     drawPaginatedText("[\(language)]\n\(source)", font: UIFont.monospacedSystemFont(ofSize: 10.5, weight: .regular), color: fgColor)
@@ -570,106 +572,105 @@ enum DocsExportRenderer {
         return url
     }
 
-    /// Writes an offline TextBundle v2 directory (`info.json`, `text.md`, collision-safe `assets/`) (8P.7 / G20).
-    static func writeTextBundle(
-        title: String,
-        body: String,
-        document: VeritasDocument,
-        options: DocsExportOptions,
-        assetDirectory: URL
-    ) throws -> URL {
-        let manifest = DocsTextBundleManifest.build(title: title, body: body, document: document, options: options)
-        let stem = DocsExportBuilder.sanitizedFilename(title: title, format: .markdown)
-            .replacingOccurrences(of: ".md", with: "")
-        let bundleURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-            .appendingPathComponent("\(stem).textbundle", isDirectory: true)
-        let assetsURL = bundleURL.appendingPathComponent("assets", isDirectory: true)
-        try FileManager.default.createDirectory(at: assetsURL, withIntermediateDirectories: true)
-        try Data(manifest.infoJSON.utf8).write(to: bundleURL.appendingPathComponent("info.json"), options: .atomic)
-        try Data(manifest.markdown.utf8).write(to: bundleURL.appendingPathComponent("text.md"), options: .atomic)
-        for entry in manifest.assets {
-            let src = PDFAndExportManager.resolveAssetURL(filename: entry.sourceFilename, assetDirectory: assetDirectory)
-            let name = (entry.bundleRelativePath as NSString).lastPathComponent
-            let dst = assetsURL.appendingPathComponent(name)
-            if FileManager.default.fileExists(atPath: src.path) {
-                try? FileManager.default.copyItem(at: src, to: dst)
-            }
-        }
-        return bundleURL
-    }
 }
 
-/// Craft V29 / V43 unified two-pane Scoped Export & Preview sheet for modern Docs (`!classicToolbars`).
-/// Zero paywalls; Cancel never writes or shares any file; fail-closed on missing selection/page scope (G2).
+/// Frozen inputs keep preview, copy, print and sharing on the same pane revision.
 struct DocsExportSheet: View {
-    let document: VeritasDocument
-    let wholeBody: String
-    let activePageTitle: String?
-    /// G26: Children-only body (never duplicates `activePageTitle`).
-    let activePageBody: String?
-    var activePageID: UUID? = nil
-    let selectedText: String?
-    let selectedBlockLines: [String]?
+    let source: DocsExportSource
+    let store: CollectionStore
     let assetDirectory: URL
     let onExportVeritas: () -> Void
+    private var document: VeritasDocument { source.document }
+
+    init(source: DocsExportSource, store: CollectionStore, assetDirectory: URL, onExportVeritas: @escaping () -> Void) {
+        self.source = source
+        self.store = store
+        self.assetDirectory = assetDirectory
+        self.onExportVeritas = onExportVeritas
+        _options = State(initialValue: DocsExportOptions(scope: source.initialScope))
+    }
 
     @Environment(\.dismiss) private var dismiss
-    @State private var options = DocsExportOptions()
+    @State private var options: DocsExportOptions
     @State private var shareURL: URL?
     @State private var exportError: String?
     @State private var copiedFeedback = false
     @State private var confirmFullBackup = false
+    @State private var includeSubpages = true
+    @State private var requestID = UUID()
+    @State private var completedID: UUID?
+    @State private var previews = [UUID: DocsExportRows]()
 
     private var availableScopes: [DocsExportScope] {
         var list: [DocsExportScope] = [.wholeDocument]
-        if activePageBody != nil { list.append(.activePage) }
-        if (selectedBlockLines?.isEmpty == false) ||
-            (selectedText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) {
-            list.append(.selection)
-        }
+        if source.pageID != nil { list.append(.activePage) }
+        if !source.selection.isEmpty { list.append(.selection) }
         return list
     }
 
-    private var scoped: DocsExportScopedContent {
-        DocsExportScopedContent.resolve(
-            scope: options.scope,
-            documentTitle: document.title,
-            wholeBody: wholeBody,
-            activePageTitle: activePageTitle,
-            activePageChildrenBody: activePageBody,
-            selectedText: selectedText,
-            selectedBlockLines: selectedBlockLines
-        )
-    }
-
-    private var exportPlan: DocsExportPlan {
-        DocsExportPlan.build(
-            document: document,
-            title: scoped.title,
-            body: (options.scope == .activePage && activePageID != nil) ? wholeBody : scoped.body,
-            scope: options.scope,
-            activePageID: activePageID,
-            selectedText: selectedText,
-            selectedBlockLines: selectedBlockLines,
-            newPagePerSubpage: options.newPagePerSubpage,
-            includeCollectionPreviews: options.includeCollectionPreviews
-        )
-    }
-
-    private var collectionSummaries: [String] {
-        guard options.includeCollectionPreviews, options.scope == .wholeDocument else { return [] }
-        return document.collectionReferences.enumerated().map { idx, ref in
-            "Collection \(idx + 1) (ID: \(ref.collectionID.uuidString.prefix(8))) — use Manage Collections → Export Note with Previews for full table rows."
+    private var references: [CollectionReference] {
+        source.fragments(options, includeSubpages: includeSubpages).compactMap {
+            if case .collection(let link, _) = $0 { return link }
+            return nil
         }
     }
 
+    private var ready: Bool { !options.includeCollectionPreviews || completedID == requestID }
+
+    private var payload: DocsExportPayload {
+        DocsExportPayload(source: source, options: options, includeSubpages: includeSubpages,
+                          previews: ready ? previews : [:])
+    }
+
+    private var hasChildren: Bool {
+        if options.scope == .selection { return false }
+        let index = source.snapshot.index
+        if options.scope == .activePage, let id = source.pageID, let i = source.rows[id] {
+            return index.blocks[(i + 1)..<index.end(of: i)].contains { $0.kind == .page }
+        }
+        return index.blocks.contains { $0.kind == .page }
+    }
+
+    private func resetPreviews(enabled: Bool = false) {
+        options.includeCollectionPreviews = enabled
+        requestID = UUID()
+        completedID = nil
+        previews.removeAll()
+        exportError = nil
+        copiedFeedback = false
+    }
+
     private var warnings: [String] {
-        DocsExportBuilder.omissionWarnings(
-            for: document,
-            options: options,
-            collectionPreviewAvailable: !collectionSummaries.isEmpty
-        )
+        var notes = [String]()
+        let parts = payload.fragments
+        if !options.includeCollectionPreviews && !references.isEmpty {
+            notes.append("Collection records are omitted until you enable previews.")
+        }
+        if parts.contains(where: { if case .whiteboardBadge = $0 { return true }; return false }) {
+            notes.append("Whiteboards export as labels only. Board contents stay private.")
+        }
+        if parts.contains(where: { if case .file = $0 { return true }; return false }) {
+            notes.append("Only TextBundle includes original attached files. Check their contents before sharing.")
+        }
+        if parts.contains(where: { if case .table(let table) = $0 { return table.columns > 8 }; return false }) {
+            notes.append("Wide tables can wrap or clip on fixed pages.")
+        }
+        if options.format != .pdf && options.format != .image &&
+            parts.contains(where: { part in
+                switch part { case .image, .sketch: return true; default: return false }
+            }) {
+            notes.append("Images and sketches use text labels here. TextBundle also includes visual assets.")
+        }
+        if options.scope == .selection {
+            notes.append("Text selections include visible text only. Block selections also include their visible attachments.")
+        }
+        if options.format == .image {
+            notes.append("PNG renders print pages in one image. Fixed aspect ratios show the first page only.")
+        }
+        if options.includeCollectionPreviews && ready && references.contains(where: { previews[$0.id] == nil }) {
+            notes.append(DocsExportRows.unavailable)
+        }
+        return notes
     }
 
     var body: some View {
@@ -695,6 +696,7 @@ struct DocsExportSheet: View {
                     }
                 }
             }
+            .onChange(of: options) { _, _ in copiedFeedback = false }
             .navigationTitle("Export \(options.format.label)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -713,7 +715,7 @@ struct DocsExportSheet: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Editable .veritas backups always include the entire document, not just the selected \(options.scope.label.lowercased()).")
+                Text("Editable .veritas backups always include the entire document and all its subpages, even when the preview is limited.")
             }
             .sheet(isPresented: Binding(
                 get: { shareURL != nil },
@@ -723,13 +725,23 @@ struct DocsExportSheet: View {
                     DocsActivityShareSheet(items: [shareURL])
                 }
             }
-            .onAppear {
-                if (selectedBlockLines?.isEmpty == false) ||
-                    (selectedText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) {
-                    options.scope = .selection
-                } else if activePageBody != nil {
-                    options.scope = .activePage
+            .task(id: requestID) {
+                guard options.includeCollectionPreviews else { return }
+                let id = requestID
+                do {
+                    let rows = try await DocsExportRows.load(references, store: store)
+                    guard !Task.isCancelled, id == requestID else { return }
+                    previews = rows
+                    completedID = id
+                } catch {
+                    if !Task.isCancelled, id == requestID { resetPreviews() }
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: CollectionStore.didChange)) { event in
+                guard options.includeCollectionPreviews, let id = event.object as? UUID,
+                      references.contains(where: { $0.collectionID == id }) else { return }
+                resetPreviews()
+                exportError = "A Collection changed. Enable previews again to review the latest saved view."
             }
         }
     }
@@ -738,56 +750,30 @@ struct DocsExportSheet: View {
 
     private var previewPane: some View {
         Group {
-            if !scoped.isAvailable {
-                ContentUnavailableView(
-                    "Scope Unavailable",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(scoped.unavailableReason ?? "Selected scope could not be resolved.")
-                )
+            if !ready {
+                ProgressView("Preparing saved views...")
             } else {
+                let output = payload
                 switch options.format {
                 case .pdf:
-                    let pdfData = DocsExportRenderer.renderPDF(
-                        title: scoped.title, body: scoped.body, document: document,
-                        options: options, assetDirectory: assetDirectory,
-                        collectionSummaries: collectionSummaries,
-                        activePageID: activePageID, fullBody: wholeBody
-                    )
-                    DocsPDFPreviewRepresentable(data: pdfData)
-                        .padding(16)
+                    DocsPDFPreviewRepresentable(data: output.pdf(directory: assetDirectory)).padding(16)
                 case .image:
-                    let result = DocsExportRenderer.renderImage(
-                        title: scoped.title, body: scoped.body,
-                        document: document, assetDirectory: assetDirectory,
-                        options: options
-                    )
-                    ScrollView {
-                        VStack(spacing: 10) {
-                            Image(uiImage: result.image)
-                                .resizable()
-                                .scaledToFit()
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
-                            if result.wasTruncated {
-                                Label("Content exceeds the chosen image aspect height; switch to Fit Document or PDF for full output.", systemImage: "exclamationmark.triangle")
-                                    .font(.caption2)
-                                    .foregroundStyle(.orange)
-                            }
+                    if let result = output.png(directory: assetDirectory) {
+                        ScrollView {
+                            VStack(spacing: 10) {
+                                if result.wasTruncated {
+                                    Label("Image cropped. Choose Fit Document or PDF to include more content.",
+                                          systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                                }
+                                Image(uiImage: result.image).resizable().scaledToFit().shadow(radius: 6)
+                            }.padding(20)
                         }
-                        .padding(20)
-                    }
-                case .markdown:
-                    textPreview(DocsExportBuilder.buildMarkdown(
-                        title: scoped.title, body: scoped.body, document: document,
-                        options: options, collectionSummaries: collectionSummaries
-                    ))
-                case .html:
-                    textPreview(DocsExportBuilder.buildHTML(
-                        title: scoped.title, body: scoped.body, document: document,
-                        options: options, collectionSummaries: collectionSummaries
-                    ))
-                case .rtf, .plainText:
-                    textPreview(DocsExportBuilder.buildPlainText(title: scoped.title, body: scoped.body, options: options))
+                    } else { Text("Image preview unavailable.") }
+                case .markdown: textPreview(output.text(.markdown))
+                case .html: textPreview(output.text(.html))
+                case .rtf:
+                    ScrollView { Text(AttributedString(output.richText())).textSelection(.enabled).padding() }
+                case .plainText: textPreview(output.text(.plain))
                 }
             }
         }
@@ -809,12 +795,25 @@ struct DocsExportSheet: View {
     private var controlsPane: some View {
         Form {
             Section("Scope") {
-                Picker("Export Scope", selection: $options.scope) {
+                Picker("Export Scope", selection: Binding(get: { options.scope }, set: { scope in
+                    options.scope = scope
+                    includeSubpages = true
+                    resetPreviews()
+                })) {
                     ForEach(availableScopes, id: \.rawValue) { scope in
                         Text(scope.label).tag(scope)
                     }
                 }
                 .pickerStyle(.segmented)
+                if hasChildren {
+                    Toggle("Include Subpages", isOn: Binding(get: { includeSubpages }, set: { value in
+                        includeSubpages = value
+                        resetPreviews()
+                    }))
+                    if !includeSubpages && options.scope == .wholeDocument {
+                        Text("Root page only. Unassigned media stays out.").font(.caption)
+                    }
+                }
             }
 
             Section("Format") {
@@ -834,7 +833,7 @@ struct DocsExportSheet: View {
                     (options.format == .pdf || options.format == .image) {
                     Toggle("Show Cover", isOn: $options.showCover)
                 }
-                if options.format == .pdf {
+                if options.format == .pdf || options.format == .image {
                     Picker("Paper Size", selection: $options.paperSize) {
                         ForEach(DocsExportPaperSize.allCases, id: \.rawValue) { sz in
                             Text(sz.label).tag(sz)
@@ -846,7 +845,7 @@ struct DocsExportSheet: View {
                         }
                     }
                     Toggle("Show Page Numbers", isOn: $options.showPageNumbers)
-                    if exportPlan.summary.hasNestedPages {
+                    if hasChildren && includeSubpages {
                         Toggle("New page for each subpage", isOn: $options.newPagePerSubpage)
                     }
                 }
@@ -868,8 +867,15 @@ struct DocsExportSheet: View {
                 if options.format == .pdf || options.format == .image || options.format == .html {
                     Toggle("Dark Appearance", isOn: $options.useDarkAppearance)
                 }
-                if options.scope == .wholeDocument && !document.collectionReferences.isEmpty {
-                    Toggle("Include Collection Previews", isOn: $options.includeCollectionPreviews)
+                if !references.isEmpty {
+                    Toggle("Include Collection Previews", isOn: Binding(
+                        get: { options.includeCollectionPreviews },
+                        set: { resetPreviews(enabled: $0) }))
+                    Text("Saved filters and visible fields only. Up to 20 records and 8 fields per view. Live search is ignored. Record bodies stay private.")
+                        .font(.caption)
+                    if options.includeCollectionPreviews && ready {
+                        Button("Refresh Saved Views") { resetPreviews(enabled: true) }
+                    }
                 }
             }
 
@@ -892,7 +898,7 @@ struct DocsExportSheet: View {
                         .fontWeight(.semibold)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!scoped.isAvailable)
+                .disabled(!ready)
 
                 if options.format == .markdown || options.format == .html || options.format == .plainText {
                     Button {
@@ -901,7 +907,7 @@ struct DocsExportSheet: View {
                         Label(copiedFeedback ? "Copied!" : "Copy Output", systemImage: copiedFeedback ? "checkmark" : "doc.on.doc")
                             .frame(maxWidth: .infinity)
                     }
-                    .disabled(!scoped.isAvailable)
+                    .disabled(!ready)
                 }
 
                 if options.format == .markdown {
@@ -911,7 +917,7 @@ struct DocsExportSheet: View {
                         Label("Export TextBundle (.textbundle)", systemImage: "shippingbox")
                             .frame(maxWidth: .infinity)
                     }
-                    .disabled(!scoped.isAvailable)
+                    .disabled(!ready)
                 }
 
                 if options.format == .pdf {
@@ -921,11 +927,11 @@ struct DocsExportSheet: View {
                         Label("Print", systemImage: "printer")
                             .frame(maxWidth: .infinity)
                     }
-                    .disabled(!scoped.isAvailable)
+                    .disabled(!ready)
                 }
 
                 Button("Export Full Note Backup (.veritas)", systemImage: "archivebox") {
-                    if options.scope == .wholeDocument {
+                    if options.scope == .wholeDocument && includeSubpages {
                         dismiss()
                         onExportVeritas()
                     } else {
@@ -942,105 +948,58 @@ struct DocsExportSheet: View {
         }
     }
 
-    private func buildPayloadData() -> Data {
-        switch options.format {
-        case .pdf:
-            return DocsExportRenderer.renderPDF(
-                title: scoped.title, body: scoped.body, document: document,
-                options: options, assetDirectory: assetDirectory,
-                collectionSummaries: collectionSummaries,
-                activePageID: activePageID, fullBody: wholeBody
-            )
-        case .image:
-            return DocsExportRenderer.renderImage(
-                title: scoped.title, body: scoped.body,
-                document: document, assetDirectory: assetDirectory,
-                options: options
-            ).image.pngData() ?? Data()
-        case .markdown:
-            return Data(DocsExportBuilder.buildMarkdown(
-                title: scoped.title, body: scoped.body, document: document,
-                options: options, collectionSummaries: collectionSummaries
-            ).utf8)
-        case .html:
-            return Data(DocsExportBuilder.buildHTML(
-                title: scoped.title, body: scoped.body, document: document,
-                options: options, collectionSummaries: collectionSummaries
-            ).utf8)
-        case .rtf:
-            return DocsExportRenderer.renderRTFData(title: scoped.title, body: scoped.body, options: options)
-        case .plainText:
-            return Data(DocsExportBuilder.buildPlainText(title: scoped.title, body: scoped.body, options: options).utf8)
-        }
-    }
-
     private func performExport() {
-        guard scoped.isAvailable else {
-            exportError = scoped.unavailableReason ?? "Selected scope unavailable."
-            return
-        }
+        guard ready else { return }
         do {
-            let filename = DocsExportBuilder.sanitizedFilename(title: scoped.title, format: options.format)
-            let data = buildPayloadData()
+            let output = payload
+            let data: Data
+            switch options.format {
+            case .pdf: data = output.pdf(directory: assetDirectory)
+            case .image:
+                guard let png = output.png(directory: assetDirectory)?.image.pngData() else {
+                    throw CollectionExportError.rendering
+                }
+                data = png
+            case .markdown: data = Data(output.text(.markdown).utf8)
+            case .html: data = Data(output.text(.html).utf8)
+            case .plainText: data = Data(output.text(.plain).utf8)
+            case .rtf:
+                let rich = output.richText()
+                data = try rich.data(from: NSRange(location: 0, length: rich.length),
+                                     documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+            }
+            guard !data.isEmpty else { throw CollectionExportError.rendering }
+            let filename = DocsExportBuilder.sanitizedFilename(title: output.title, format: options.format)
             shareURL = try DocsExportRenderer.writeTemporaryFile(data: data, filename: filename)
             exportError = nil
-        } catch {
-            exportError = error.localizedDescription
-        }
+        } catch { exportError = error.localizedDescription }
     }
 
     private func performTextBundleExport() {
-        guard scoped.isAvailable else {
-            exportError = scoped.unavailableReason ?? "Selected scope unavailable."
-            return
-        }
+        guard ready else { return }
         do {
-            shareURL = try DocsExportRenderer.writeTextBundle(
-                title: scoped.title,
-                body: scoped.body,
-                document: document,
-                options: options,
-                assetDirectory: assetDirectory
-            )
+            shareURL = try payload.writeBundle(directory: assetDirectory)
             exportError = nil
-        } catch {
-            exportError = error.localizedDescription
-        }
+        } catch { exportError = error.localizedDescription }
     }
 
     private func copyTextPayload() {
-        guard scoped.isAvailable else { return }
-        let output: String
+        guard ready else { return }
         switch options.format {
-        case .markdown:
-            output = DocsExportBuilder.buildMarkdown(
-                title: scoped.title, body: scoped.body, document: document,
-                options: options, collectionSummaries: collectionSummaries
-            )
-        case .html:
-            output = DocsExportBuilder.buildHTML(
-                title: scoped.title, body: scoped.body, document: document,
-                options: options, collectionSummaries: collectionSummaries
-            )
-        default:
-            output = DocsExportBuilder.buildPlainText(title: scoped.title, body: scoped.body, options: options)
+        case .markdown: UIPasteboard.general.string = payload.text(.markdown)
+        case .html: UIPasteboard.general.string = payload.text(.html)
+        default: UIPasteboard.general.string = payload.text(.plain)
         }
-        UIPasteboard.general.string = output
         copiedFeedback = true
     }
 
     private func printCurrentPDF() {
-        guard scoped.isAvailable else { return }
-        let data = DocsExportRenderer.renderPDF(
-            title: scoped.title, body: scoped.body, document: document,
-            options: options, assetDirectory: assetDirectory,
-            collectionSummaries: collectionSummaries,
-            activePageID: activePageID, fullBody: wholeBody
-        )
+        guard ready else { return }
+        let data = payload.pdf(directory: assetDirectory)
         let controller = UIPrintInteractionController.shared
         let info = UIPrintInfo(dictionary: nil)
         info.outputType = .general
-        info.jobName = scoped.title
+        info.jobName = payload.title
         controller.printInfo = info
         controller.printingItem = data
         controller.present(animated: true, completionHandler: nil)

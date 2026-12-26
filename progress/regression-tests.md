@@ -241,6 +241,7 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 | BK-10 | Generate thumbnails | correct width, colour and placement. |
 | BK-11 | Interrupt test backup or save | previous valid data recoverable. |
 | BK-12 | Update LiveContainer test installation | documents and assets accessible. |
+| BK-13 | Q8-02. Simulate stale history recovery, interruption, missing assets and low storage. | No live overwrite, removal or partial publication. Recovery is a separate copy. Storage needs approval. |
 
 ## PF Performance and reliability
 
@@ -545,6 +546,9 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | IT-05 | Export Collection previews beside emoji, dividers, code, equations, page breaks and anchors. | Markdown and RTF keep source. PDF preserves sheet boundaries. Preview does not modify the original. |
 | IT-06 | Share standard exports and compare with the explicit preview option. | Private board content and unrequested Collection records stay out of exports. Check original owners and links after restore. |
 | IT-07 | In modern Docs open `Export & Preview…`, switch scope (`Selection`/`Current Page`/`Whole Doc`) and format (`PDF`/`PNG`/`Markdown`/`HTML`/`RTF`/`Plain Text`), toggle `US Letter`/`A4`, `Portrait`/`Landscape`, `Frontmatter` and `Dark Appearance`, inspect disclosures, test `Print`, and cancel before exporting (V28, V29, V43). | Scoped output excludes private unselected siblings. Live preview matches output; `includeCollectionPreviews` defaults off; `.docx` writer unavailability is honestly disclosed; Cancel writes zero temp files. |
+| IT-08 | Q8-01. Export root only, whole Doc, child with and without descendants, selection and a stale child. | Exclude forbidden sibling, hidden selection and ancestor. Never fall back on scope loss. Preserve hard breaks, links and returns. |
+| IT-09 | Q8-01. Opt into saved Collection previews. Change scope during load, retry missing views and compare shared placements, filters and hidden fields. | No default reads, stale rows, private body, relationship target, hidden field or ID placeholder. Preview matches shared output. |
+| IT-10 | Q8-01. Check rich runs, paired photos, files, drawings, captions and links across formats, print and TextBundle. | Preserve order and in-scope assets, disclose flattening, reject missing assets and unsafe paths. Cancel before sharing writes nothing. |
 
 ## KA Keyboard, accessibility and split history
 
@@ -557,6 +561,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | KA-05 | Undo typing, insert a block or edit a table, and retry redo. Repeat in reverse order. | Discard both abandoned redo stacks. A new branch never brings old block or text snapshots back. |
 | KA-06 | Switch, swap or close split documents during edits. Return and undo. | Document histories follow note IDs. Ignore late edits from a replaced pane. |
 | KA-07 | Interleave text, task, table and advanced block history around a switch. | Preserve identities, live UTF-16 offsets and chronological undo, redo and trimming. |
+| KA-08 | Q8-03. Audit Docs touch, keyboard, pointer, resizing, inbound and outbound transfers, shortcuts, calendar and reminders offline. | Preserve protected editors. Unsupported integrations stay inactive. No new permissions, targets or external services. |
 
 ## ST Large Text Notes and regression review
 

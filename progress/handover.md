@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables Q8 | IT-08, IT-09, IT-10, BK-13, KA-08, IT-05, IT-06, IT-07, CL-70, AC-10, DT-20, BM-16, BM-17, BK-01, PF-30
+
+Local above 2b6bd55ff9f01add0a1e2e0332f6ecd9b3ca24c3. [Q8 implementation, reference checks, recovery proposal and integration audit](docs-q8.md) covers frozen pane scope, optional descendants, filtered saved-view previews, rich runs, paired photos, nested links and relative bundle assets. The supplied Handbook provided structural reference points only. No production history, Word writer, Library, handwriting, backup, extension or entitlement changes. No push or build polling.
+
+| Environment | IDs | Command or procedure | Result | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | BK-13 | D:/Softwares/Python/python.exe -B -m unittest discover -s Regression -p test_docs_history.py -v | Four passed | Temporary recovery model only. OQ-07 needs separate approval and real failure tests. |
+| Windows Python 3.11.9 | IT-08, IT-09, IT-10, BK-13, KA-08 | D:/Softwares/Python/python.exe -B Regression/check.py, git diff --check HEAD and git diff --cached --check | Portable checks passed | First check flagged missing handover. Rerun after entry and staged. 14 tests, 522 cases inventoried. Reviewed changed paths, Swift delimiter changes and new links. |
+| Apple and device | IT-05, IT-06, IT-07, IT-08, IT-09, IT-10, CL-70, AC-10, DT-20, BM-16, BM-17, BK-01, BK-13, KA-08, PF-30 | python3 Regression/check.py --full, both table_tests.py configurations and Q8 walkthrough | Unverified | Windows lacks Swift, XcodeGen, Xcode and simulator. Two new package and seven new hosted tests unrun. Owner defers build and iPad checks until after all phases. Check print, two readers, protected controls, bundle bytes and integration matrix. |
+
+Rollback by reverting Q8 alone. No user data migration or cleanup. Next on authorization is Q9 integrated acceptance. Keep prior Home, OQ-05, OQ-06 and OQ-07 gates.
+
 ### codex/craft-tables Q7 | CL-106, CL-107, DT-24, BM-16, BM-17, CL-99, CL-103, DT-04, DT-20, AC-13, DS-15, IX-24, BK-01, PF-30
 
 Local above 0ec12b6c14dd1f2d7203d265e44a82527fabc42b. [Q7 implementation, proposal and walkthrough](docs-q7.md) covers record cover commands, saved view tabs, slash guards and formula seed, photo pairs and replacement, caption space and inline media. OQ-06 rich record storage remains a separate approval. Library, handwriting, shared schemas and exporters untouched. No push.

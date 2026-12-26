@@ -2,6 +2,46 @@ import XCTest
 @testable import DocumentModel
 
 final class DocsExportTests: XCTestCase {
+    func testChildMissingOrMisalignedCannotFallBackToFullBody() {
+        let body = "Root\nChild\nFORBIDDEN"
+        var doc = VeritasDocument(title: "Book", layoutMode: .textDocument, richBodyPlainText: body)
+        let child = TextBlock(kind: .page)
+        let root = TextBlock()
+        doc.textBlocks = [root, child, TextBlock(depth: 1)]
+        for id in [root.id, UUID()] {
+            let plan = DocsExportPlan.build(document: doc, title: "Page", body: body,
+                                            scope: .activePage, activePageID: id)
+            XCTAssertTrue(plan.fragments.isEmpty)
+        }
+        doc.textBlocks = [root, child]
+        let invalid = DocsExportPlan.build(document: doc, title: "Page", body: body,
+                                           scope: .activePage, activePageID: child.id)
+        XCTAssertTrue(invalid.fragments.isEmpty)
+    }
+
+    func testRootAndChildWithoutSubpagesRespectOwnersAndMixedMediaOrder() throws {
+        let body = "Root\nA\nInfo\nA1\nNested\nB\nForbidden"
+        let blocks = [TextBlock(), TextBlock(kind: .page), TextBlock(depth: 1),
+                      TextBlock(kind: .page, depth: 1), TextBlock(depth: 2), TextBlock(kind: .page), TextBlock(depth: 1)]
+        var doc = VeritasDocument(title: "Book", layoutMode: .textDocument, richBodyPlainText: body)
+        doc.textBlocks = blocks
+        let file = DocsFileAttachment(assetFilename: "paper.pdf", displayName: "Paper", fileExtension: "pdf",
+                                      byteCount: 1, addedAt: Date(timeIntervalSince1970: 2), blockID: blocks[2].id)
+        let sketch = DocsSketchObject(title: "Drawing", drawingFilename: "s.pkdrawing",
+                                      createdAt: Date(timeIntervalSince1970: 1), blockID: blocks[2].id)
+        doc.docsFiles = [file]
+        doc.docsSketches = [sketch]
+        let root = DocsExportPlan.build(document: doc, title: "Book", body: body, scope: .wholeDocument,
+                                         includeSubpages: false)
+        XCTAssertEqual(root.summary.allowedBlockIDs, Set([blocks[0].id]))
+        XCTAssertEqual(root.fragments.count, 1)
+        let child = DocsExportPlan.build(document: doc, title: "A", body: body, scope: .activePage,
+                                          activePageID: blocks[1].id, includeSubpages: false)
+        XCTAssertEqual(child.summary.allowedBlockIDs, Set([blocks[1].id, blocks[2].id]))
+        XCTAssertEqual(Array(child.fragments.suffix(2)), [.sketch(sketch), .file(file)])
+        XCTAssertTrue(child.summary.includedPageIDs.isEmpty)
+    }
+
     func testSanitizedFilenameStripsPathCharactersAndAppliesExtension() {
         XCTAssertEqual(
             DocsExportBuilder.sanitizedFilename(title: "Q4/Plan: Draft?", format: .markdown),

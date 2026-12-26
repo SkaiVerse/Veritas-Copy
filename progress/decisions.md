@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[Q8](docs-q8.md) uses explicit saved-view consent per scope and limits previews to 20 records, eight visible fields and 160 characters per value. OQ-07 remains proposed only. No production history, Word writer, permission or entitlement change.
+
 [Q7](docs-q7.md) retains plain shared records. OQ-06 is a proposal requiring separate approval. Use the existing placement for view tabs, a cleaned C05 seed over the original grid, existing photo group IDs and block-owned media slots.
 
 [Q6](docs-q6.md) retains inclusive 50 and 100 title tiers and literal search. Child overrides affect width and backdrop only to protect shared rich text. Keep media document-owned and technical renderer proposals separate.

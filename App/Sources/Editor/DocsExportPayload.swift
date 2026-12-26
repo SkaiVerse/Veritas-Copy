@@ -1,0 +1,216 @@
+import UIKit
+import PDFKit
+import DocumentModel
+
+/// One ordered, immutable list per scope for preview, copy, export and print.
+@MainActor
+struct DocsExportPayload {
+    let source: DocsExportSource
+    let options: DocsExportOptions
+    let fragments: [DocsExportPlan.Fragment]
+    let previews: [UUID: DocsExportRows]
+
+    init(source: DocsExportSource, options: DocsExportOptions, includeSubpages: Bool,
+         previews: [UUID: DocsExportRows]) {
+        self.source = source
+        self.options = options
+        self.previews = options.includeCollectionPreviews ? previews : [:]
+        fragments = source.fragments(options, includeSubpages: includeSubpages).filter {
+            if case .collection = $0 { return options.includeCollectionPreviews }
+            return true
+        }
+    }
+
+    var title: String { source.title(options.scope) }
+
+    func pdf(directory: URL) -> Data {
+        DocsExportRenderer.renderPDF(title: title, body: "", document: source.document, options: options,
+                                     assetDirectory: directory, activePageID: source.pageID,
+                                     payload: self)
+    }
+
+    /// Reuse PDF pagination so an image export includes media, tables and markup.
+    /// Bound the bitmap and identify cropping explicitly in the preview.
+    func png(directory: URL) -> DocsExportRenderer.ImageRenderResult? {
+        guard let doc = PDFDocument(data: pdf(directory: directory)), let first = doc.page(at: 0) else { return nil }
+        let spec = options.imageCanvasSize
+        let size = first.bounds(for: .mediaBox).size
+        let width = CGFloat(spec.width)
+        let fitWidth = width / max(1, size.width)
+        let fitHeight = CGFloat(spec.fixedHeight ?? Double.greatestFiniteMagnitude) / max(1, size.height)
+        let scale = min(fitWidth, fitHeight)
+        let sheet = min(ceil(size.height * scale), CGFloat(spec.fixedHeight ?? Double.greatestFiniteMagnitude))
+        let total = sheet * CGFloat(doc.pageCount)
+        let height = min(CGFloat(DocsExportBuilder.maxSafeImageHeightPoints),
+                         CGFloat(spec.fixedHeight ?? max(spec.minHeight, Double(total))))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+            (options.useDarkAppearance ? UIColor.black : UIColor.white).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            let cg = context.cgContext
+            let pageLimit = spec.fixedHeight == nil ? doc.pageCount : 1
+            for i in 0..<pageLimit {
+                let y = CGFloat(i) * sheet
+                guard y < height, let page = doc.page(at: i) else { break }
+                cg.saveGState()
+                cg.translateBy(x: (width - size.width * scale) / 2, y: y + sheet)
+                cg.scaleBy(x: scale, y: -scale)
+                page.draw(with: .mediaBox, to: cg)
+                cg.restoreGState()
+            }
+        }
+        return .init(image: image, wasTruncated: spec.fixedHeight == nil ? total > height : doc.pageCount > 1)
+    }
+
+    enum Style { case plain, markdown, html }
+
+    func text(_ style: Style, assets: [UUID: String] = [:]) -> String {
+        let html = style == .html, md = style == .markdown
+        func escape(_ value: String) -> String {
+            if html { return DocsExportBuilder.escapeHTML(value) }
+            if md { return CollectionExport.escapeMarkdown(value) }
+            return value
+        }
+        func table(_ headings: [String], _ data: [[String]]) -> String {
+            let rows = [headings] + data
+            if html {
+                return "<table>" + rows.enumerated().map { i, row in
+                    let tag = i == 0 ? "th" : "td"
+                    return "<tr>" + row.map { "<\(tag)>\(escape($0))</\(tag)>" }.joined() + "</tr>"
+                }.joined() + "</table>"
+            }
+            var lines = rows.map { row in "| " + row.map(escape).joined(separator: " | ") + " |" }
+            if md { lines.insert("| " + Array(repeating: "---", count: headings.count).joined(separator: " | ") + " |", at: 1) }
+            return lines.joined(separator: "\n")
+        }
+        var lines = [String]()
+        func paragraph(_ value: String) {
+            lines.append(html ? "<p>\(value)</p>" : value)
+        }
+        func heading(_ value: String, level: Int) {
+            let label = escape(value)
+            if html { lines.append("<h\(level)>\(label)</h\(level)>") }
+            else { lines.append((md ? String(repeating: "#", count: level) + " " : "") + label) }
+        }
+        func asset(_ id: UUID, _ label: String, image: Bool) {
+            if md, let path = assets[id] {
+                lines.append((image ? "!" : "") + "[\(escape(label))](\(path))")
+            } else { paragraph(escape(label)) }
+        }
+        if html {
+            let palette = options.useDarkAppearance ? "background:#19191c;color:#f4f4f5" : "background:white;color:#181819"
+            lines.append("""
+            <!doctype html><html lang="en"><head><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>\(options.showTitle ? escape(title) : "Document")</title>
+            <style>body{font:16px/1.5 system-ui;max-width:48rem;margin:auto;padding:2rem;\(palette)}
+            table{border-collapse:collapse}th,td{border:1px solid #999;padding:6px}a{color:#478cff}
+            pre,p,td{white-space:pre-wrap;overflow-wrap:anywhere}.break{break-after:page}</style></head><body>
+            """)
+        }
+        if md && options.includeFrontmatter {
+            let fmt = ISO8601DateFormatter()
+            lines.append("---")
+            if options.showTitle, let bytes = try? JSONEncoder().encode(title) {
+                lines.append("title: " + String(decoding: bytes, as: UTF8.self))
+            }
+            if options.scope == .wholeDocument {
+                lines.append("created: " + fmt.string(from: source.document.createdAt))
+                lines.append("modified: " + fmt.string(from: source.document.modifiedAt))
+                if let day = source.document.dailyDate { lines.append("date: " + day.key) }
+            }
+            lines.append("scope: " + options.scope.rawValue)
+            lines.append("---")
+            lines = [lines.joined(separator: "\n")]
+        }
+        if options.showTitle { heading(title, level: 1) }
+        var anchors = [UUID: Int]()
+        for fragment in fragments {
+            switch fragment {
+            case .line(let value, _, let done, _):
+                if md && (value.hasPrefix("○ ") || done) {
+                    paragraph((done ? "- [x] " : "- [ ] ") + escape(String(value.dropFirst(2))))
+                } else if html && done { paragraph("<s>\(escape(value))</s>") }
+                else { paragraph(escape(value)) }
+            case .pageBreak: lines.append(html ? "<hr class=\"break\">" : (md ? "---" : "\u{000C}"))
+            case .pageCard(let id, let name, _):
+                let n = anchors.count + 1
+                anchors[id] = n
+                let label = escape(name)
+                if html { paragraph("<a id=\"card-\(n)\" href=\"#page-\(n)\">\(label)</a>") }
+                else if md { lines.append("<a id=\"card-\(n)\"></a>[\(label)](#page-\(n))") }
+                else { paragraph("› " + label) }
+            case .pageSectionHeader(let id, let name, _, let parent, let depth, _):
+                if let n = anchors[id], html || md {
+                    let back = escape("Back to " + (parent ?? "Parent"))
+                    lines.append("<a id=\"page-\(n)\"></a>" + (html ? "<a href=\"#card-\(n)\">\(back)</a>" : "[\(back)](#card-\(n))"))
+                }
+                heading(name, level: min(6, max(2, depth + 2)))
+            case .collection(let link, _):
+                guard let preview = previews[link.id] else { paragraph(DocsExportRows.unavailable); continue }
+                heading(preview.label, level: 3)
+                lines.append(table(preview.headings, preview.records))
+            case .table(let grid):
+                let cells = (0..<grid.rows).map { row in
+                    (0..<grid.columns).map { grid.cell(row: row, col: $0).text }
+                }
+                if let first = cells.first { lines.append(table(first, Array(cells.dropFirst()))) }
+            case .file(let file): asset(file.id, "File: " + file.displayName, image: false)
+            case .image(let photo): asset(photo.id, photo.caption.map { "Image: " + $0 } ?? "Image", image: true)
+            case .sketch(let sketch): asset(sketch.id, "Sketch: " + sketch.title, image: true)
+            case .linkCard(let card):
+                let name = escape(card.displayTitle)
+                if let url = card.validURL, html {
+                    paragraph("<a href=\"\(escape(url.absoluteString))\">\(name)</a>")
+                } else { paragraph(name + " — " + escape(card.urlString)) }
+            case .codeBlock(let language, let source):
+                if html { lines.append("<pre><code>\(escape(source))</code></pre>") }
+                else if md { lines.append(language + "\n\n    " + source.replacingOccurrences(of: "\n", with: "\n    ")) }
+                else { lines.append(source) }
+            case .equationBlock(let source): paragraph(escape(source))
+            case .whiteboardBadge(let title, _): paragraph(escape("Whiteboard: " + title))
+            }
+        }
+        if html { lines.append("</body></html>") }
+        return lines.joined(separator: md ? "\n\n" : "\n")
+    }
+
+    func richText() -> NSAttributedString {
+        let result = NSMutableAttributedString(string: "")
+        func append(_ value: String, font: UIFont, id: UUID? = nil) {
+            let line = NSMutableAttributedString(string: value, attributes: [.font: font])
+            source.emphasis(for: id, text: value, onto: line, base: font, selectionOnly: options.scope == .selection)
+            result.append(line)
+            result.append(NSAttributedString(string: "\n"))
+        }
+        if options.showTitle { append(title, font: .boldSystemFont(ofSize: 22)) }
+        let body = UIFont.systemFont(ofSize: 14)
+        for fragment in fragments {
+            switch fragment {
+            case .line(let text, let id, _, _): append(text, font: body, id: id)
+            case .pageSectionHeader(_, let name, _, _, _, _): append(name, font: .boldSystemFont(ofSize: 18))
+            case .table, .collection: append(plain(fragment), font: .monospacedSystemFont(ofSize: 11, weight: .regular))
+            default: append(plain(fragment), font: body)
+            }
+        }
+        return result
+    }
+
+    private func plain(_ fragment: DocsExportPlan.Fragment) -> String {
+        switch fragment {
+        case .pageBreak: return "\u{000C}"
+        case .pageCard(_, let name, _): return "› " + name
+        case .table(let table): return DocsExportBuilder.markdownTable(table)
+        case .collection(let link, _): return previews[link.id]?.text ?? DocsExportRows.unavailable
+        case .file(let file): return "File: " + file.displayName
+        case .image(let image): return image.caption.map { "Image: " + $0 } ?? "Image"
+        case .sketch(let sketch): return "Sketch: " + sketch.title
+        case .linkCard(let link): return link.displayTitle + " — " + link.urlString
+        case .codeBlock(_, let source), .equationBlock(let source): return source
+        case .whiteboardBadge(let name, _): return "Whiteboard: " + name
+        default: return ""
+        }
+    }
+}
