@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables Build 325 | IT-10, IT-08, IT-07, BM-16, BM-17, DA-01
+
+Local repair over 1b8b0904082c554093abe6bb3e076ffe3dd876b8. Both local refs pointed there. Step 107 contains no checkout SHA, so build provenance is unconfirmed. [Q9 follow-up](docs-q9.md#build-325) and [regression case](regression-tests.md) track the three isolated PDF drawing helpers. No change to rendering order, pagination, asset checks, handwritten modes or Library. No push or polling.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Build 325, Xcode 26.6 Debug arm64 simulator | IT-10, DA-01 | Supplied step 107 | Failed | Exit 65 before tests. Two distinct actor errors at DocsExportSheet.swift lines 218 and 248 plus related warning at 109. All three match Q9 source. |
+| Windows Python 3.11.9 | IT-10, IT-08, IT-07, BM-16, BM-17 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check HEAD | Passed | 16 portable tests, 523 cases inventoried. Static check of the three annotations, new test fixture, protected paths and links. |
+| Apple and iPad | IT-10, IT-08, IT-07, BM-16, BM-17, DA-01 | python3 Regression/check.py --full and both table_tests.py configurations | Unverified | No Swift, XcodeGen, Xcode or simulator here. Require all 316 hosted methods per configuration including the new scoped media case. Preserve previous PDFKit sentinel and device gates. |
+
+Revert just this repair for rollback. No data changes. Check the next matching Apple log before iPad acceptance.
+
 ### codex/craft-tables Q9 | DA-01, DA-02, DA-03, DA-04, DA-05, DA-06, IX-25, PF-30, KA-04, ST-06, ST-07, BK-01
 
 Local over 5121f2ee1118a648fd3df75f3d2807bb35ad6f5d. [Integrated workflow, protection comparison, three owner checks and rollback](docs-q9.md). [Permanent cases](regression-tests.md) include DA-06. No app, package, Library, Handwritten Notes or build configuration edits. No push or CI polling.

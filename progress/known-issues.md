@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Build 325](docs-q9.md#build-325) failed before simulator tests. IT-10 PDF helper isolation repaired locally, Apple rerun required with 316 hosted tests. The separate Swift 6 conformance warning for TextDocRichTextView.Coordinator and NSLayoutManagerDelegate remains open.
+
 [Q9](docs-q9.md) corrected the DA-01 inline actor inventory gap and missing IX-25 requirement locally. Verify all 315 hosted methods per configuration. DA-06, Build 323 rerun, Apple compilation, real relaunch, profiles, 328 protected controls and the combined walkthrough remain unverified. Home still hosts shared Daily and Calendar screens. Check their behavior when returning to Library.
 
 [Q8](docs-q8.md) awaits Apple tests, two PDF readers, print, large media and view performance, Split, import and iPad checks. Rich runs and thumbnail fidelity are partial. Fixed-aspect PNG is first-page only. External integrations, editable Word export and production history remain unverified or absent.

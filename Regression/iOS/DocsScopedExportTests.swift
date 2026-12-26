@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 import PDFKit
+import PencilKit
 import DocumentModel
 @testable import Veritas
 
@@ -128,6 +129,52 @@ final class DocsScopedExportTests: XCTestCase {
         let portrait = try XCTUnwrap(cropped.png(directory: folder))
         XCTAssertEqual(portrait.image.size, CGSize(width: 820, height: 1025))
         XCTAssertTrue(portrait.wasTruncated)
+    }
+
+    // Build 325, IT-10. Exercise all three isolated helpers in the same PDF pass.
+    func testScopedPDFRendersPhotoCaptionAndSketchWithoutSiblingMedia() throws {
+        let (fixtureSource, _, _) = try fixture()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let assets = directory.appendingPathComponent("Assets")
+        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let size = CGSize(width: 80, height: 24)
+        let png = UIGraphicsImageRenderer(size: size).pngData { context in
+            UIColor.blue.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+        try png.write(to: assets.appendingPathComponent("photo.png"))
+        let points = (0...8).map { i in
+            PKStrokePoint(location: CGPoint(x: 10 + CGFloat(i) * 8, y: 40),
+                          timeOffset: Double(i) / 60, size: CGSize(width: 4, height: 4),
+                          opacity: 1, force: 0.6, azimuth: 0.5, altitude: 1)
+        }
+        let stroke = PKStroke(ink: PKInk(.pen, color: .black),
+                              path: PKStrokePath(controlPoints: points, creationDate: Date()))
+        try PKDrawing(strokes: [stroke]).dataRepresentation().write(to: assets.appendingPathComponent("plan.pkdrawing"))
+
+        var doc = fixtureSource.document
+        let snapshot = fixtureSource.snapshot
+        let index = snapshot.index
+        var photo = VeritasImageObject(assetFilename: "photo.png", rect: RectD(x: 0, y: 0, width: 80, height: 24),
+                                       placement: .anchored, anchorCharIndex: index.starts[2])
+        photo.caption = "Harbor"
+        doc.images = [photo]
+        doc.docsSketches = [
+            DocsSketchObject(title: "Voyage", drawingFilename: "plan.pkdrawing", blockID: index.blocks[2].id),
+            DocsSketchObject(title: "Secret", drawingFilename: "private.pkdrawing", blockID: index.blocks[6].id)
+        ]
+        let source = try XCTUnwrap(DocsExportSource(document: doc, snapshot: snapshot,
+                                                    route: DocsPageRoute(path: [index.blocks[1].id])))
+        let output = DocsExportPayload(source: source, options: .init(scope: .activePage),
+                                       includeSubpages: false, previews: [:])
+        let pdf = try XCTUnwrap(PDFDocument(data: output.pdf(directory: assets)))
+        let text = try XCTUnwrap(pdf.string)
+        for expected in ["Alpha", "Harbor", "Voyage"] { XCTAssertTrue(text.contains(expected), expected) }
+        for excluded in ["unavailable", "Secret", "FORBIDDEN", "Nested"] {
+            XCTAssertFalse(text.contains(excluded), excluded)
+        }
     }
 
     func testPartialSelectionRetainsOnlyItsOwnEmphasis() throws {

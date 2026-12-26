@@ -101,6 +101,7 @@ enum DocsExportRenderer {
             }
 
             /// Splits any paragraph taller than one page cleanly across page breaks (8O.1 / G3).
+            @MainActor
             func drawPaginatedText(_ text: String, font: UIFont, color: UIColor, strikethrough: Bool = false, indent: CGFloat = 0, blockID: UUID? = nil) {
                 let drawW = max(120, contentWidth - indent)
                 var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
@@ -213,6 +214,7 @@ enum DocsExportRenderer {
                 cursorY += 10
             }
 
+            @MainActor
             func drawPhotos(_ photos: [VeritasImageObject]) {
                 let lane = photos.count == 2 ? (contentWidth - 12) / 2 : contentWidth
                 let images = photos.map { DocsExportPayload.photo($0, directory: assetDirectory) }
@@ -244,6 +246,7 @@ enum DocsExportRenderer {
                 }
             }
 
+            @MainActor
             func drawSketch(_ sketch: DocsSketchObject) {
                 if let sURL = DocsExportPayload.localAsset(sketch.drawingFilename, directory: assetDirectory),
                    let data = try? Data(contentsOf: sURL),

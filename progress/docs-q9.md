@@ -55,3 +55,9 @@ Start with disposable fresh and migrated copies. Use a project Doc, two pages A 
 Home Quick Actions still route New Task to Calendar and Search Notes to All Notes. Today tries the first match and opens Daily Notes if absent or unreadable. The protected Home route remains outside Q9. Q5-06 Inbox and recurrence, Q7-01 rich record storage and Q8-02 production history require separate decisions. Advanced renderers, editable Word output and external integrations remain outside acceptance. No new permissions or schema.
 
 Revert Q9 alone to remove the new test and evidence checks. No app migration or user content rollback. Preserve evidence and isolate any product repair to the responsible phase. No release sign-off until matched Apple and physical checks are recorded.
+
+## Build 325
+
+Step 107 stopped in the Debug simulator compile before any hosted test ran. Xcode 26.6 identified two synchronous calls to isolated methods in the photo and sketch helpers, plus a related source access warning. The enclosing renderer already had main actor isolation. Its nested functions needed explicit isolation too. The [renderer](../App/Sources/Editor/DocsExportSheet.swift) now keeps all three helpers on the main actor within the same synchronous PDF pass. Asset validation, drawing, pagination and links are unchanged.
+
+Run [DocsScopedExportTests](../Regression/iOS/DocsScopedExportTests.swift) including testScopedPDFRendersPhotoCaptionAndSketchWithoutSiblingMedia. Require the emphasized paragraph, photo caption and sketch title in the child PDF, with no unavailable labels or sibling or grandchild content. Compare the actual pictures in preview and print on device. Require 316 hosted methods in each simulator configuration after this change. The separate Swift 6 layout delegate warning remains open. The supplied step has no checkout SHA.

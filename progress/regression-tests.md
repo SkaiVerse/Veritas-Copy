@@ -550,6 +550,8 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | IT-09 | Q8-01. Opt into saved Collection previews. Change scope during load, retry missing views and compare shared placements, filters and hidden fields. | No default reads, stale rows, private body, relationship target, hidden field or ID placeholder. Preview matches shared output. |
 | IT-10 | Q8-01. Check rich runs, paired photos, files, drawings, captions and links across formats, print and TextBundle. | Preserve order and in-scope assets, disclose flattening, reject missing assets and unsafe paths. Cancel before sharing writes nothing. |
 
+IT-10 reopened for [Build 325](docs-q9.md#build-325). The renderer annotation alone did not isolate its nested PDF helpers. Exercise scoped text, photos and sketches together in DocsScopedExportTests on Debug and Release. Portable checks cannot verify actor isolation or rendered output.
+
 ## KA Keyboard, accessibility and split history
 
 | ID | Action | Required result |

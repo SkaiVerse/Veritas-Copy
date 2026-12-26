@@ -1,5 +1,7 @@
 # Veritas team activity
 
+[Build 325](docs-q9.md#build-325) follows 1b8b090 on codex/craft-tables. Local Docs PDF isolation repair and scoped media test. The owner supplied step 107. No push or CI polling.
+
 Local [Q9](docs-q9.md) on codex/craft-tables follows 5121f2e. Regression and progress files only. No push or CI polling. Next work is matched Apple verification followed by integrated iPad acceptance when requested. No subsequent product phase started.
 
 Local [Q8](docs-q8.md) on codex/craft-tables follows 2b6bd55. No push. Keep Q5 through Q8 storage decisions open. Q9 integrated acceptance waits for authorization. Preserve Library, Handwritten Notes and existing backups.
