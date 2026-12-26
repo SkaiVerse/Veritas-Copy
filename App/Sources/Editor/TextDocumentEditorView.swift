@@ -1270,6 +1270,7 @@ public struct TextDocumentEditorView: View {
                     wholeBody: wholeBody,
                     activePageTitle: pagePair.title,
                     activePageBody: pagePair.body,
+                    activePageID: openedPage,
                     selectedText: selectedText,
                     selectedBlockLines: exportSelectedBlockLines,
                     assetDirectory: assetDirectory,

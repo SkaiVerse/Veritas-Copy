@@ -2,6 +2,39 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8P.5 (LOCAL ONLY — DO NOT PUSH) — Ordered scoped export, hard pageBreak, PDFKit XYZ nested links & real PDF assertions | AC-10, DS-12, IT-05, IT-07, DT-20, DT-21, DT-22, DT-23, BK-01, CL-70
+
+Base `0dbf0db7b37d568cf342ef9b5876ba018383d222` (local only; `origin/codex/craft-tables` remains `1b7c087`). **Owner directive:** commit locally ONLY and **do NOT push** for Phase 8P.5 and all coming phases until further notice. Implemented **P06**, **X01**, **X02**, and **R07**–**R09** across `DocsExport.swift`, `DocsExportSheet.swift`, and the 1-line `activePageID` wire in `TextDocumentEditorView.swift`. Zero Handwritten Notes, `PDFAndExportManager`, `VeritasCanvasPaneView`, `InkEngine`, `TableCellTextEditorView`, or schema changes.
+
+**Changes:**
+- **`Packages/VeritasKit/Sources/DocumentModel/DocsExport.swift` (pure Foundation):**
+  - Added `newPagePerSubpage: Bool = false` on `DocsExportOptions` (matches Craft's Apple default OFF from `10 Nested export.md`).
+  - Added `DocsExportPlan` (`Target`, `Fragment`, `Summary`, `build(...)`) providing frozen, cycle-safe, occurrence-ordered traversal strictly inside `summary.allowedBlockIDs`.
+    - `.wholeDocument`: emits root prose, explicit `.pageBreak`, inline `.pageCard` references at authored positions, owning-block interleaved tables/images/Collections/files/sketches/safe-scheme link cards/code/equations/whiteboard badges, root orphans once before child sections, then recursive child `.pageSectionHeader` sections once each with parent return targets.
+    - `.activePage` (with `activePageID`): resolves the exact subtree (`row ..< index.end(of: row)`), suppresses ancestor `parentTarget` (zero parent/sibling/FORBIDDEN-B leakage), excludes unowned legacy media, and keeps nested child links (`A1 → A`) inside scope. Fails closed when `activePageID` is missing or unaligned.
+    - `.selection`: fails closed to selected lines/text only (never attaches media or siblings).
+    - External URL safety: `safeExternalURL` permits only `http`, `https`, and `mailto` (strips `file://`/local paths).
+- **`App/Sources/Editor/DocsExportSheet.swift`:**
+  - Added `activePageID: UUID? = nil` on `DocsExportSheet` and `fullBody: String? = nil` on `DocsExportRenderer.renderPDF` so `.activePage` resolves `document.textBlocks` against the full body while preview, print, and exported file all share the identical `DocsExportPlan`.
+  - Added `Toggle("New page for each subpage", isOn: $options.newPagePerSubpage)` shown when `options.format == .pdf && exportPlan.summary.hasNestedPages`.
+  - Upgraded `DocsExportRenderer.renderPDF` to two-phase rendering:
+    - **Pass 1:** Draws fragments in exact occurrence order; honors hard `.pageBreak` (coalescing cleanly right after a fresh sheet start); keeps back-link + heading together (`ensureSpace(64)`); repeats table header row on vertical splits; renders inline images with canonical markup/captions (or `"Missing image: ..."` marker), bounded sketch previews (or unavailable badge), file attachment badges, safe-scheme link cards, code/equation blocks, and Whiteboard reference badges. Records exact UIKit anchors for forward `.pageCard → .pageSectionHeader` links and return `← Back → parent card` links (distinguished cleanly by `InternalLink.isReturn` + `fallback`).
+    - **Pass 2:** Attaches borderless `PDFAnnotation(bounds:forType: .link)` via `PDFDocument(data:)` with exact bottom-left flipped `PDFActionGoTo(destination: PDFDestination(page:at:))` XYZ destinations and `PDFActionURL` external links.
+- **`App/Sources/Editor/TextDocumentEditorView.swift`:** Passed `activePageID: openedPage` into `DocsExportSheet`.
+- **Tests:**
+  - `Packages/VeritasKit/Tests/VeritasKitTests/DocsExportTests.swift`: added `testExportPlanOrdersBreaksMediaAndIsolatesSubtreeFromForbiddenSibling` (checks `END-ROOT`, `FORBIDDEN-B`, `.pageBreak`, `A`'s media interleaved before `B`, `.activePage(A)` exclusion, and `newPagePerSubpage` default/toggle).
+  - `Regression/iOS/DocsExportTests.swift`: closed the `10 Nested export.md` coverage gap by asserting `FINAL_SENTINEL_8O1`, `"Item"`, `"Cost"`, `"Paper"`, and `"12"` survive in extracted PDF text alongside existing `pageCount >= 2` & landscape bounds; added `testRenderPDFHonorsPageBreakAndScopedNestedXYZLinks` (asserts `.pageBreak` advances page, real forward `to > from` and return `to < from` `PDFActionGoTo` XYZ destinations with `y > 0`, and zero `FORBIDDEN-B`/`END-ROOT` leakage in `.activePage(A)`).
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | AC-10, DS-12, IT-05, IT-07, DT-20, DT-21, DT-22, DT-23, BK-01, CL-70 | `audit_8p1.py`, `D:\Softwares\Python\python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 10/10 portable tests, 487 catalogue entries, delimiters balanced across 14 Swift files, Build 313 intact, clean diff. Static audit does not compile Swift. |
+| Apple CI & Simulator | AC-10, DS-12, IT-05, IT-07, DT-20–DT-23, BK-01 | `swift test --package-path Packages/VeritasKit` (`DocsExportTests`) & hosted `DocsExportHostedTests` | Unverified | Windows lacks Swift/Xcode/simulator; commit is local only per owner instruction. |
+| Physical iPad / 2 PDF readers | P06, X01, X02, R07–R09 | Export Whole Doc & Current Page A (with/without `New page for each subpage`), tap forward/return links in Preview & Files/Books, verify hard break, repeating table headers, and zero `FORBIDDEN-B` leak | Unverified | No attached device. |
+
+**Next step:** Stop after Phase 8P.5; do NOT push and do NOT start Phase 8P.6 until explicitly authorized.
+
+**Rollback:** `git revert HEAD` locally on `codex/craft-tables`. Zero schema or data format changes.
+
 ### codex/craft-tables Phase 8P.4 (LOCAL ONLY — DO NOT PUSH) — Quiet bottom overlays, Docs-only Return to Text, Collection sizing, Collection tile icons, category search & Wide Page | DS-13, DS-14, DS-16, DI-01, DI-05, DI-08, DI-09, DT-04, DT-08, DT-16, DT-17, CL-96, CL-103, BM-06, BM-10
 
 Base `a27b4ed6d9c3ba4e7ecb829d4f08939021504db3` (local only; `origin/codex/craft-tables` remains `1b7c087`). **Owner directive:** commit locally ONLY and **do NOT push** for Phase 8P.4 and all coming phases until further notice. Implemented **P04**, **P09**, **P10**, **R05**, and **R06** strictly inside modern Docs (`!classicToolbars`), plus the single Docs-origin `boardReturn` wrapper in `NoteEditorView.swift`. Zero Handwritten Notes, `VeritasCanvasPaneView`, `InkEngine`, `TableCellTextEditorView`, `DocumentModel`, or schema changes.

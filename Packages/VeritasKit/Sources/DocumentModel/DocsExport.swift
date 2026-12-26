@@ -152,6 +152,8 @@ public struct DocsExportOptions: Equatable, Sendable {
     public var useDarkAppearance: Bool
     /// Private by default: never auto-includes Collection records unless explicitly enabled.
     public var includeCollectionPreviews: Bool
+    /// Matches Craft Apple default (OFF): forces each nested subpage to start on a fresh PDF sheet.
+    public var newPagePerSubpage: Bool
 
     public init(
         scope: DocsExportScope = .wholeDocument,
@@ -165,7 +167,8 @@ public struct DocsExportOptions: Equatable, Sendable {
         showPageNumbers: Bool = true,
         includeFrontmatter: Bool = false,
         useDarkAppearance: Bool = false,
-        includeCollectionPreviews: Bool = false
+        includeCollectionPreviews: Bool = false,
+        newPagePerSubpage: Bool = false
     ) {
         self.scope = scope
         self.format = format
@@ -179,6 +182,7 @@ public struct DocsExportOptions: Equatable, Sendable {
         self.includeFrontmatter = includeFrontmatter
         self.useDarkAppearance = useDarkAppearance
         self.includeCollectionPreviews = includeCollectionPreviews
+        self.newPagePerSubpage = newPagePerSubpage
     }
 
     public var pageSizePoints: (width: Double, height: Double) {
@@ -599,5 +603,368 @@ public struct DocsTextBundleManifest: Equatable, Sendable {
         }
         """
         return DocsTextBundleManifest(infoJSON: info, markdown: md, assets: assets)
+    }
+}
+
+/// Pure Foundation, frozen, occurrence-ordered scoped export plan (8P.5 / P06 / X01 / X02 / R07–R09).
+/// Ensures every block, nested page, hard break, table, image, file, sketch, link card, and Collection
+/// renders in exact owning order and strictly inside `summary.allowedBlockIDs`.
+public struct DocsExportPlan: Equatable, Sendable {
+    public enum Target: Hashable, Sendable {
+        case root
+        case page(UUID)
+    }
+
+    public enum Fragment: Equatable, Sendable {
+        case line(text: String, blockID: UUID?, isDone: Bool, depth: Int)
+        case pageBreak(blockID: UUID?)
+        case pageCard(pageID: UUID, title: String, depth: Int)
+        case pageSectionHeader(
+            pageID: UUID,
+            title: String,
+            parentTarget: Target?,
+            parentTitle: String?,
+            depth: Int,
+            forcesNewPage: Bool
+        )
+        case table(VeritasTableObject)
+        case image(VeritasImageObject)
+        case file(DocsFileAttachment)
+        case sketch(DocsSketchObject)
+        case linkCard(DocsRichLinkCard)
+        case collection(CollectionReference, index: Int)
+        case codeBlock(language: String, source: String)
+        case equationBlock(source: String)
+        case whiteboardBadge(title: String, targetID: UUID)
+    }
+
+    public struct Summary: Equatable, Sendable {
+        public let allowedBlockIDs: Set<UUID>
+        public let includedPageIDs: [UUID]
+        public let hasNestedPages: Bool
+        public let hardBreakCount: Int
+        public let excludedPageCount: Int
+    }
+
+    public let fragments: [Fragment]
+    public let summary: Summary
+
+    private static func cleanLine(_ raw: String) -> String {
+        raw.replacingOccurrences(of: "\u{FFFC}", with: "")
+            .trimmingCharacters(in: .newlines)
+    }
+
+    private static func safeExternalURL(_ raw: String) -> Bool {
+        guard let url = URL(string: raw), let scheme = url.scheme?.lowercased() else { return false }
+        return ["http", "https", "mailto"].contains(scheme)
+    }
+
+    private static func appendFlatBody(_ body: String, into fragments: inout [Fragment]) {
+        let cleaned = body.replacingOccurrences(of: "\u{FFFC}", with: "")
+        for rawLine in cleaned.components(separatedBy: .newlines) {
+            fragments.append(.line(text: rawLine, blockID: nil, isDone: rawLine.hasPrefix("☑ "), depth: 0))
+        }
+    }
+
+    public static func build(
+        document: VeritasDocument,
+        title: String,
+        body: String,
+        scope: DocsExportScope,
+        activePageID: UUID? = nil,
+        selectedText: String? = nil,
+        selectedBlockLines: [String]? = nil,
+        newPagePerSubpage: Bool = false,
+        includeCollectionPreviews: Bool = false
+    ) -> DocsExportPlan {
+        // Selection scope fails closed: never attaches whole-doc media or sibling blocks.
+        if scope == .selection {
+            var fragments = [Fragment]()
+            if let lines = selectedBlockLines, !lines.isEmpty {
+                for line in lines {
+                    let clean = line.replacingOccurrences(of: "\u{FFFC}", with: "")
+                    fragments.append(.line(text: clean, blockID: nil, isDone: clean.hasPrefix("☑ "), depth: 0))
+                }
+            } else if let selectedText, !selectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                appendFlatBody(selectedText, into: &fragments)
+            }
+            return DocsExportPlan(
+                fragments: fragments,
+                summary: Summary(
+                    allowedBlockIDs: [],
+                    includedPageIDs: [],
+                    hasNestedPages: false,
+                    hardBreakCount: 0,
+                    excludedPageCount: 0
+                )
+            )
+        }
+
+        // Check if structured block metadata aligns with `body`.
+        let blocks = document.textBlocks ?? []
+        let index = TextBlockIndex(body, saved: blocks.isEmpty ? nil : blocks)
+        let hasAlignedTree = !blocks.isEmpty && blocks.count == index.starts.count && index.blocks == blocks
+
+        if !hasAlignedTree {
+            // Legacy flat document or active page without block tree: never leak whole-doc media into `.activePage`.
+            var fragments = [Fragment]()
+            appendFlatBody(body, into: &fragments)
+            if scope == .wholeDocument {
+                for table in document.tables { fragments.append(.table(table)) }
+                if includeCollectionPreviews {
+                    for (i, ref) in document.collectionReferences.enumerated() {
+                        fragments.append(.collection(ref, index: i))
+                    }
+                }
+                for img in document.images { fragments.append(.image(img)) }
+                for file in document.docsFiles ?? [] { fragments.append(.file(file)) }
+                for sketch in document.docsSketches ?? [] { fragments.append(.sketch(sketch)) }
+                for card in document.docsLinkCards ?? [] where safeExternalURL(card.urlString) {
+                    fragments.append(.linkCard(card))
+                }
+            }
+            return DocsExportPlan(
+                fragments: fragments,
+                summary: Summary(
+                    allowedBlockIDs: [],
+                    includedPageIDs: [],
+                    hasNestedPages: false,
+                    hardBreakCount: 0,
+                    excludedPageCount: 0
+                )
+            )
+        }
+
+        // Determine root range & strictly scoped `allowedBlockIDs`.
+        let rootStart: Int
+        let rootEnd: Int
+        let activeRow: Int?
+        if scope == .activePage {
+            guard let activePageID, let row = blocks.firstIndex(where: { $0.id == activePageID }) else {
+                // Fail closed: unknown activePageID never leaks media or sibling pages.
+                var fragments = [Fragment]()
+                appendFlatBody(body, into: &fragments)
+                return DocsExportPlan(
+                    fragments: fragments,
+                    summary: Summary(
+                        allowedBlockIDs: [],
+                        includedPageIDs: [],
+                        hasNestedPages: false,
+                        hardBreakCount: 0,
+                        excludedPageCount: blocks.filter { $0.kind == .page }.count
+                    )
+                )
+            }
+            activeRow = row
+            rootStart = row + 1
+            rootEnd = index.end(of: row)
+        } else {
+            activeRow = nil
+            rootStart = 0
+            rootEnd = blocks.count
+        }
+
+        var allowed = Set<UUID>()
+        if let activeRow { allowed.insert(blocks[activeRow].id) }
+        for i in rootStart..<rootEnd { allowed.insert(blocks[i].id) }
+
+        let nsBody = body as NSString
+        func lineText(_ row: Int) -> String {
+            cleanLine(nsBody.substring(with: index.range(row)))
+        }
+
+        func ownerID(forAnchoredOffset offset: Int?) -> UUID? {
+            guard let offset, offset >= 0, offset <= index.length else { return nil }
+            return blocks[index.index(at: offset)].id
+        }
+
+        // Map strictly in-scope owned attachments by owning block ID; unowned items stay root-only.
+        var tablesByBlock = [UUID: [VeritasTableObject]]()
+        var orphanTables = [VeritasTableObject]()
+        for table in document.tables {
+            if table.isAnchored, let owner = ownerID(forAnchoredOffset: table.anchorCharIndex) {
+                if allowed.contains(owner) { tablesByBlock[owner, default: []].append(table) }
+            } else if scope == .wholeDocument {
+                orphanTables.append(table)
+            }
+        }
+
+        var imagesByBlock = [UUID: [VeritasImageObject]]()
+        var orphanImages = [VeritasImageObject]()
+        for img in document.images {
+            if img.isAnchored, let owner = ownerID(forAnchoredOffset: img.anchorCharIndex) {
+                if allowed.contains(owner) { imagesByBlock[owner, default: []].append(img) }
+            } else if scope == .wholeDocument {
+                orphanImages.append(img)
+            }
+        }
+
+        var collectionsByBlock = [UUID: [(CollectionReference, Int)]]()
+        var orphanCollections = [(CollectionReference, Int)]()
+        if includeCollectionPreviews {
+            for (i, ref) in document.collectionReferences.enumerated() {
+                if let offset = ref.placement?.textIndex, let owner = ownerID(forAnchoredOffset: offset) {
+                    if allowed.contains(owner) { collectionsByBlock[owner, default: []].append((ref, i)) }
+                } else if scope == .wholeDocument {
+                    orphanCollections.append((ref, i))
+                }
+            }
+        }
+
+        var filesByBlock = [UUID: [DocsFileAttachment]]()
+        var orphanFiles = [DocsFileAttachment]()
+        for file in document.docsFiles ?? [] {
+            if let owner = file.blockID, allowed.contains(owner) {
+                filesByBlock[owner, default: []].append(file)
+            } else if scope == .wholeDocument && (file.blockID == nil || !blocks.contains(where: { $0.id == file.blockID })) {
+                orphanFiles.append(file)
+            }
+        }
+
+        var sketchesByBlock = [UUID: [DocsSketchObject]]()
+        var orphanSketches = [DocsSketchObject]()
+        for sketch in document.docsSketches ?? [] {
+            if let owner = sketch.blockID, allowed.contains(owner) {
+                sketchesByBlock[owner, default: []].append(sketch)
+            } else if scope == .wholeDocument && (sketch.blockID == nil || !blocks.contains(where: { $0.id == sketch.blockID })) {
+                orphanSketches.append(sketch)
+            }
+        }
+
+        var linksByBlock = [UUID: [DocsRichLinkCard]]()
+        var orphanLinks = [DocsRichLinkCard]()
+        for card in document.docsLinkCards ?? [] where safeExternalURL(card.urlString) {
+            if let owner = card.blockID, allowed.contains(owner) {
+                linksByBlock[owner, default: []].append(card)
+            } else if scope == .wholeDocument && (card.blockID == nil || !blocks.contains(where: { $0.id == card.blockID })) {
+                orphanLinks.append(card)
+            }
+        }
+
+        var fragments = [Fragment]()
+        var includedPages = [UUID]()
+        var visitedPages = Set<UUID>()
+        var hardBreaks = 0
+
+        func emitOwnedMedia(for blockID: UUID) {
+            for table in tablesByBlock[blockID] ?? [] { fragments.append(.table(table)) }
+            for img in imagesByBlock[blockID] ?? [] { fragments.append(.image(img)) }
+            for (ref, idx) in collectionsByBlock[blockID] ?? [] { fragments.append(.collection(ref, index: idx)) }
+            for file in filesByBlock[blockID] ?? [] { fragments.append(.file(file)) }
+            for sketch in sketchesByBlock[blockID] ?? [] { fragments.append(.sketch(sketch)) }
+            for card in linksByBlock[blockID] ?? [] { fragments.append(.linkCard(card)) }
+        }
+
+        func emitBlockContent(_ block: TextBlock, text: String, depth: Int) {
+            if let content = block.content {
+                switch content {
+                case .pageBreak:
+                    hardBreaks += 1
+                    if !text.isEmpty {
+                        fragments.append(.line(text: text, blockID: block.id, isDone: text.hasPrefix("☑ "), depth: depth))
+                    }
+                    fragments.append(.pageBreak(blockID: block.id))
+                case .code(let lang, let source):
+                    fragments.append(.codeBlock(language: lang.rawValue, source: source))
+                case .equation(let source):
+                    fragments.append(.equationBlock(source: source))
+                case .whiteboard(let targetID):
+                    fragments.append(.whiteboardBadge(title: text.isEmpty ? "Whiteboard" : text, targetID: targetID))
+                }
+            } else {
+                fragments.append(.line(text: text, blockID: block.id, isDone: text.hasPrefix("☑ "), depth: depth))
+            }
+        }
+
+        func emitScope(
+            start: Int,
+            end: Int,
+            parentTarget: Target?,
+            parentTitle: String?,
+            includeOrphans: Bool
+        ) {
+            var childPages = [(row: Int, title: String)]()
+            var i = start
+            while i < end {
+                let block = blocks[i]
+                let text = lineText(i)
+                if block.kind == .page {
+                    let pageTitle = text.isEmpty ? "Untitled Page" : text
+                    fragments.append(.pageCard(pageID: block.id, title: pageTitle, depth: block.depth))
+                    if !visitedPages.contains(block.id) {
+                        childPages.append((row: i, title: pageTitle))
+                    }
+                    i = index.end(of: i)
+                    continue
+                }
+                emitBlockContent(block, text: text, depth: block.depth)
+                emitOwnedMedia(for: block.id)
+                i += 1
+            }
+
+            if includeOrphans {
+                for table in orphanTables { fragments.append(.table(table)) }
+                for img in orphanImages { fragments.append(.image(img)) }
+                for (ref, idx) in orphanCollections { fragments.append(.collection(ref, index: idx)) }
+                for file in orphanFiles { fragments.append(.file(file)) }
+                for sketch in orphanSketches { fragments.append(.sketch(sketch)) }
+                for card in orphanLinks { fragments.append(.linkCard(card)) }
+            }
+
+            for child in childPages {
+                let pageBlock = blocks[child.row]
+                guard visitedPages.insert(pageBlock.id).inserted else { continue }
+                includedPages.append(pageBlock.id)
+                fragments.append(.pageSectionHeader(
+                    pageID: pageBlock.id,
+                    title: child.title,
+                    parentTarget: parentTarget,
+                    parentTitle: parentTitle,
+                    depth: pageBlock.depth,
+                    forcesNewPage: newPagePerSubpage
+                ))
+                emitOwnedMedia(for: pageBlock.id)
+                emitScope(
+                    start: child.row + 1,
+                    end: index.end(of: child.row),
+                    parentTarget: .page(pageBlock.id),
+                    parentTitle: child.title,
+                    includeOrphans: false
+                )
+            }
+        }
+
+        if let activeRow {
+            // Active page: emit its direct media first; suppress ancestor `parentTarget` completely (no leak!).
+            emitOwnedMedia(for: blocks[activeRow].id)
+            emitScope(
+                start: rootStart,
+                end: rootEnd,
+                parentTarget: .page(blocks[activeRow].id),
+                parentTitle: title.isEmpty ? "Untitled Page" : title,
+                includeOrphans: false
+            )
+        } else {
+            emitScope(
+                start: rootStart,
+                end: rootEnd,
+                parentTarget: .root,
+                parentTitle: title.isEmpty ? "Document" : title,
+                includeOrphans: true
+            )
+        }
+
+        let totalPages = blocks.filter { $0.kind == .page }.count
+        let excludedPages = max(0, totalPages - includedPages.count - (activeRow != nil ? 1 : 0))
+        return DocsExportPlan(
+            fragments: fragments,
+            summary: Summary(
+                allowedBlockIDs: allowed,
+                includedPageIDs: includedPages,
+                hasNestedPages: !includedPages.isEmpty,
+                hardBreakCount: hardBreaks,
+                excludedPageCount: excludedPages
+            )
+        )
     }
 }

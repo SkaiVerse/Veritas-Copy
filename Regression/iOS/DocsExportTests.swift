@@ -48,6 +48,78 @@ final class DocsExportHostedTests: XCTestCase {
         let page = try XCTUnwrap(pdf.page(at: 0))
         let bounds = page.bounds(for: .mediaBox)
         XCTAssertGreaterThan(bounds.width, bounds.height)
+        let allText = (0..<pdf.pageCount).compactMap { pdf.page(at: $0)?.string }.joined(separator: "\n")
+        XCTAssertTrue(allText.contains("FINAL_SENTINEL_8O1"))
+        XCTAssertTrue(allText.contains("Item"))
+        XCTAssertTrue(allText.contains("Cost"))
+        XCTAssertTrue(allText.contains("Paper"))
+        XCTAssertTrue(allText.contains("12"))
+    }
+
+    // 8P.5 / P06 / X01 / X02 / R07-R09: Hard pageBreak, exact PDFKit XYZ links & scoped isolation.
+    func testRenderPDFHonorsPageBreakAndScopedNestedXYZLinks() throws {
+        let intro = TextBlock(kind: .paragraph, depth: 0)
+        let brk = TextBlock(kind: .paragraph, depth: 0, content: .pageBreak)
+        let afterBrk = TextBlock(kind: .paragraph, depth: 0)
+        let pageA = TextBlock(kind: .page, depth: 0)
+        let aBody = TextBlock(kind: .paragraph, depth: 1)
+        let pageA1 = TextBlock(kind: .page, depth: 1)
+        let a1Body = TextBlock(kind: .paragraph, depth: 2)
+        let pageB = TextBlock(kind: .page, depth: 0)
+        let bBody = TextBlock(kind: .paragraph, depth: 1)
+        let body = [
+            "END-ROOT",
+            "",
+            "AFTER_BREAK_SENTINEL",
+            "Page A",
+            "Alpha inside A",
+            "Page A1",
+            "Nested A1 body",
+            "Page B",
+            "FORBIDDEN-B"
+        ].joined(separator: "\n")
+
+        var doc = VeritasDocument(title: "Handbook Fixture", layoutMode: .textDocument, richBodyPlainText: body)
+        doc.textBlocks = [intro, brk, afterBrk, pageA, aBody, pageA1, a1Body, pageB, bBody]
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+
+        // Whole Doc with newPagePerSubpage = true: break advances sheet + XYZ links connect forward and back.
+        let wholeOpts = DocsExportOptions(scope: .wholeDocument, format: .pdf, newPagePerSubpage: true)
+        let wholeData = DocsExportRenderer.renderPDF(title: doc.title, body: body, document: doc, options: wholeOpts, assetDirectory: tempDir)
+        let wholePDF = try XCTUnwrap(PDFDocument(data: wholeData))
+        XCTAssertGreaterThanOrEqual(wholePDF.pageCount, 4)
+
+        let introPage = (0..<wholePDF.pageCount).first { wholePDF.page(at: $0)?.string?.contains("END-ROOT") == true }
+        let afterPage = (0..<wholePDF.pageCount).first { wholePDF.page(at: $0)?.string?.contains("AFTER_BREAK_SENTINEL") == true }
+        XCTAssertNotNil(introPage)
+        XCTAssertNotNil(afterPage)
+        XCTAssertGreaterThan(afterPage!, introPage!)
+
+        let goToPairs = (0..<wholePDF.pageCount).flatMap { pageIdx in
+            (wholePDF.page(at: pageIdx)?.annotations ?? []).compactMap { ann -> (from: Int, to: Int, y: CGFloat)? in
+                guard let goTo = ann.action as? PDFActionGoTo,
+                      let destPage = goTo.destination.page else { return nil }
+                return (from: pageIdx, to: wholePDF.index(for: destPage), y: goTo.destination.point.y)
+            }
+        }
+        XCTAssertGreaterThanOrEqual(goToPairs.count, 4)
+        XCTAssertTrue(goToPairs.contains { $0.to > $0.from }) // Forward card -> child page section
+        XCTAssertTrue(goToPairs.contains { $0.to < $0.from }) // Back link -> parent card on earlier sheet
+        for pair in goToPairs {
+            XCTAssertGreaterThan(pair.y, 0)
+        }
+
+        // Active page A: zero FORBIDDEN-B / END-ROOT leakage.
+        let aOpts = DocsExportOptions(scope: .activePage, format: .pdf, newPagePerSubpage: false)
+        let aData = DocsExportRenderer.renderPDF(title: "Page A", body: "Alpha inside A\nPage A1\nNested A1 body",
+                                                 document: doc, options: aOpts, assetDirectory: tempDir,
+                                                 activePageID: pageA.id, fullBody: body)
+        let aPDF = try XCTUnwrap(PDFDocument(data: aData))
+        let aText = (0..<aPDF.pageCount).compactMap { aPDF.page(at: $0)?.string }.joined(separator: "\n")
+        XCTAssertTrue(aText.contains("Alpha inside A"))
+        XCTAssertTrue(aText.contains("Nested A1 body"))
+        XCTAssertFalse(aText.contains("FORBIDDEN-B"))
+        XCTAssertFalse(aText.contains("END-ROOT"))
     }
 
     func testRenderImageRespectsAspectRatioAndReportsTruncation() throws {

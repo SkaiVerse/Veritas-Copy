@@ -19,8 +19,21 @@ enum DocsExportRenderer {
         document: VeritasDocument,
         options: DocsExportOptions,
         assetDirectory: URL,
-        collectionSummaries: [String] = []
+        collectionSummaries: [String] = [],
+        activePageID: UUID? = nil,
+        fullBody: String? = nil
     ) -> Data {
+        let plan = DocsExportPlan.build(
+            document: document,
+            title: title,
+            body: (options.scope == .activePage && activePageID != nil) ? (fullBody ?? body) : body,
+            scope: options.scope,
+            activePageID: activePageID,
+            selectedText: options.scope == .selection ? body : nil,
+            selectedBlockLines: nil,
+            newPagePerSubpage: options.newPagePerSubpage,
+            includeCollectionPreviews: options.includeCollectionPreviews
+        )
         let size = options.pageSizePoints
         let pageBounds = CGRect(x: 0, y: 0, width: size.width, height: size.height)
         let margin: CGFloat = 44
@@ -28,13 +41,31 @@ enum DocsExportRenderer {
         let bgColor: UIColor = options.useDarkAppearance ? UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1) : .white
         let fgColor: UIColor = options.useDarkAppearance ? UIColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1) : UIColor(white: 0.08, alpha: 1)
         let mutedColor: UIColor = options.useDarkAppearance ? UIColor(white: 0.65, alpha: 1) : UIColor(white: 0.42, alpha: 1)
+        let accentColor: UIColor = options.useDarkAppearance ? UIColor(red: 0.40, green: 0.66, blue: 1.0, alpha: 1) : UIColor(red: 0.09, green: 0.41, blue: 0.85, alpha: 1)
         let gridStroke: UIColor = options.useDarkAppearance ? UIColor(white: 0.32, alpha: 1) : UIColor(white: 0.78, alpha: 1)
         let headerFill: UIColor = options.useDarkAppearance ? UIColor(white: 0.16, alpha: 1) : UIColor(white: 0.93, alpha: 1)
+        let cardFill: UIColor = options.useDarkAppearance ? UIColor(white: 0.14, alpha: 1) : UIColor(white: 0.96, alpha: 1)
+
+        struct Anchor { let pageIndex: Int; let point: CGPoint }
+        struct InternalLink {
+            let sourcePage: Int
+            let rect: CGRect
+            let target: DocsExportPlan.Target
+            let isReturn: Bool
+            var fallback: DocsExportPlan.Target? = nil
+        }
+        struct ExternalLink { let sourcePage: Int; let rect: CGRect; let url: URL }
+
+        var destinations: [DocsExportPlan.Target: Anchor] = [:]
+        var returnTargets: [DocsExportPlan.Target: Anchor] = [:]
+        var internalLinks: [InternalLink] = []
+        var externalLinks: [ExternalLink] = []
 
         let renderer = UIGraphicsPDFRenderer(bounds: pageBounds)
-        return renderer.pdfData { ctx in
+        let rawPDF = renderer.pdfData { ctx in
             var pageNumber = 0
             var cursorY: CGFloat = margin
+            var atFreshPage = true
 
             func beginNewPage() {
                 ctx.beginPage()
@@ -42,7 +73,10 @@ enum DocsExportRenderer {
                 bgColor.setFill()
                 ctx.cgContext.fill(pageBounds)
                 cursorY = margin
+                atFreshPage = true
             }
+
+            func currentPageIndex() -> Int { max(0, pageNumber - 1) }
 
             func drawFooter() {
                 guard options.showPageNumbers else { return }
@@ -58,15 +92,23 @@ enum DocsExportRenderer {
                 )
             }
 
+            func ensureSpace(_ height: CGFloat) {
+                if cursorY + height > pageBounds.height - margin && !atFreshPage {
+                    drawFooter()
+                    beginNewPage()
+                }
+            }
+
             /// Splits any paragraph taller than one page cleanly across page breaks (8O.1 / G3).
-            func drawPaginatedText(_ text: String, font: UIFont, color: UIColor, strikethrough: Bool = false) {
+            func drawPaginatedText(_ text: String, font: UIFont, color: UIColor, strikethrough: Bool = false, indent: CGFloat = 0) {
+                let drawW = max(120, contentWidth - indent)
                 var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
                 if strikethrough { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
                 let attrString = NSAttributedString(string: text.isEmpty ? " " : text, attributes: attrs)
                 let storage = NSTextStorage(attributedString: attrString)
                 let layout = NSLayoutManager()
                 storage.addLayoutManager(layout)
-                let container = NSTextContainer(size: CGSize(width: contentWidth, height: .greatestFiniteMagnitude))
+                let container = NSTextContainer(size: CGSize(width: drawW, height: .greatestFiniteMagnitude))
                 container.lineFragmentPadding = 0
                 layout.addTextContainer(container)
                 layout.ensureLayout(for: container)
@@ -74,10 +116,9 @@ enum DocsExportRenderer {
                 var glyphIndex = 0
                 let totalGlyphs = layout.numberOfGlyphs
                 if totalGlyphs == 0 {
-                    if cursorY + font.lineHeight > pageBounds.height - margin {
-                        drawFooter(); beginNewPage()
-                    }
+                    ensureSpace(font.lineHeight)
                     cursorY += font.lineHeight * 0.7
+                    atFreshPage = false
                     return
                 }
                 while glyphIndex < totalGlyphs {
@@ -89,10 +130,36 @@ enum DocsExportRenderer {
                     }
                     let charRange = layout.characterRange(forGlyphRange: lineRange, actualGlyphRange: nil)
                     let lineText = (attrString.string as NSString).substring(with: charRange)
-                    (lineText as NSString).draw(in: CGRect(x: margin, y: cursorY, width: contentWidth, height: lineH + 2), withAttributes: attrs)
+                    (lineText as NSString).draw(in: CGRect(x: margin + indent, y: cursorY, width: drawW, height: lineH + 2), withAttributes: attrs)
                     cursorY += lineH
+                    atFreshPage = false
                     glyphIndex = NSMaxRange(lineRange)
                 }
+            }
+
+            func drawTableHeaderRow(_ table: VeritasTableObject, colW: CGFloat, font: UIFont, pad: CGFloat) {
+                let cols = max(1, table.columns)
+                var maxH: CGFloat = 22
+                for c in 0..<cols {
+                    let txt = table.cell(row: 0, col: c).text as NSString
+                    let rect = txt.boundingRect(with: CGSize(width: max(12, colW - pad * 2), height: 400),
+                                                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                attributes: [.font: font], context: nil)
+                    maxH = max(maxH, ceil(rect.height) + pad * 2)
+                }
+                ensureSpace(maxH)
+                for c in 0..<cols {
+                    let cellRect = CGRect(x: margin + CGFloat(c) * colW, y: cursorY, width: colW, height: maxH)
+                    headerFill.setFill()
+                    ctx.cgContext.fill(cellRect)
+                    gridStroke.setStroke()
+                    ctx.cgContext.setLineWidth(0.6)
+                    ctx.cgContext.stroke(cellRect)
+                    let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: fgColor]
+                    (table.cell(row: 0, col: c).text as NSString).draw(in: cellRect.insetBy(dx: pad, dy: pad), withAttributes: attrs)
+                }
+                cursorY += maxH
+                atFreshPage = false
             }
 
             func drawTableGrid(_ table: VeritasTableObject) {
@@ -114,8 +181,12 @@ enum DocsExportRenderer {
                                                     attributes: [.font: f], context: nil)
                         maxH = max(maxH, ceil(rect.height) + pad * 2)
                     }
-                    if cursorY + maxH > pageBounds.height - margin {
+                    if cursorY + maxH > pageBounds.height - margin && !atFreshPage {
                         drawFooter(); beginNewPage()
+                        // Repeat header row cleanly across vertical page splits (10 Nested export.md).
+                        if table.hasHeaderRow && r > 0 {
+                            drawTableHeaderRow(table, colW: colW, font: headerFont, pad: pad)
+                        }
                     }
                     for c in 0..<cols {
                         let cellRect = CGRect(x: margin + CGFloat(c) * colW, y: cursorY, width: colW, height: maxH)
@@ -133,11 +204,116 @@ enum DocsExportRenderer {
                         )
                     }
                     cursorY += maxH
+                    atFreshPage = false
                 }
                 cursorY += 10
             }
 
+            func drawImage(_ imgObj: VeritasImageObject) {
+                let imgURL = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
+                guard let baseImage = PDFAndExportManager.cachedDownsampledImage(at: imgURL, maxPixelEdge: 1600) else {
+                    ensureSpace(28)
+                    drawPaginatedText("Missing image: \(imgObj.assetFilename)", font: UIFont.italicSystemFont(ofSize: 10.5), color: mutedColor)
+                    cursorY += 4
+                    return
+                }
+                let ratio = baseImage.size.width > 0 ? min(1, contentWidth / baseImage.size.width) : 1
+                let drawW = max(120, min(contentWidth, baseImage.size.width * ratio))
+                let aspect = baseImage.size.width > 0 ? (baseImage.size.height / baseImage.size.width) : 0.65
+                let drawH = min(320, max(90, drawW * aspect))
+                ensureSpace(drawH + 24)
+                let imgRect = CGRect(x: margin, y: cursorY + 8, width: drawW, height: drawH)
+                baseImage.draw(in: imgRect)
+                if let markupName = imgObj.markupFilename {
+                    let mURL = PDFAndExportManager.resolveAssetURL(filename: markupName, assetDirectory: assetDirectory)
+                    if let mData = try? Data(contentsOf: mURL),
+                       let drawing = try? PKDrawing(data: mData),
+                       !drawing.strokes.isEmpty {
+                        // 8O.4 / G11: Match canonical authored canvas rect when saved; preserve legacy fallback.
+                        let sourceRect: CGRect = {
+                            if let cw = imgObj.markupCanvasWidth, let ch = imgObj.markupCanvasHeight, cw > 1, ch > 1 {
+                                return CGRect(origin: .zero, size: CGSize(width: cw, height: ch))
+                            }
+                            return drawing.bounds.union(CGRect(origin: .zero, size: CGSize(width: 1000, height: 1000)))
+                        }()
+                        let overlay = drawing.image(from: sourceRect, scale: 1.0)
+                        overlay.draw(in: imgRect)
+                    }
+                }
+                cursorY += drawH + 16
+                atFreshPage = false
+                if let cap = imgObj.caption, !cap.isEmpty {
+                    drawPaginatedText(cap, font: UIFont.italicSystemFont(ofSize: 10.5), color: mutedColor)
+                    cursorY += 4
+                }
+            }
+
+            func drawSketch(_ sketch: DocsSketchObject) {
+                let sURL = PDFAndExportManager.resolveAssetURL(filename: sketch.drawingFilename, assetDirectory: assetDirectory)
+                if let data = try? Data(contentsOf: sURL),
+                   let drawing = try? PKDrawing(data: data),
+                   !drawing.strokes.isEmpty {
+                    let drawH: CGFloat = 150
+                    ensureSpace(drawH + 28)
+                    let rect = CGRect(x: margin, y: cursorY + 6, width: min(contentWidth, 360), height: drawH)
+                    cardFill.setFill()
+                    UIBezierPath(roundedRect: rect, cornerRadius: 8).fill()
+                    gridStroke.setStroke()
+                    let border = UIBezierPath(roundedRect: rect, cornerRadius: 8)
+                    border.lineWidth = 0.7
+                    border.stroke()
+                    let src = CGRect(origin: .zero, size: CGSize(width: max(100, sketch.canvasWidth), height: max(100, sketch.canvasHeight)))
+                        .union(drawing.bounds)
+                    drawing.image(from: src, scale: 1.0).draw(in: rect.insetBy(dx: 6, dy: 6))
+                    cursorY += drawH + 12
+                    drawPaginatedText("Sketch: \(sketch.title)", font: UIFont.italicSystemFont(ofSize: 10), color: mutedColor)
+                    cursorY += 4
+                } else {
+                    ensureSpace(32)
+                    let card = CGRect(x: margin, y: cursorY + 4, width: contentWidth, height: 28)
+                    cardFill.setFill()
+                    UIBezierPath(roundedRect: card, cornerRadius: 6).fill()
+                    ("Sketch: \(sketch.title) (preview unavailable)" as NSString).draw(
+                        in: card.insetBy(dx: 10, dy: 7),
+                        withAttributes: [.font: UIFont.italicSystemFont(ofSize: 10.5), .foregroundColor: mutedColor]
+                    )
+                    cursorY += 36
+                    atFreshPage = false
+                }
+            }
+
+            func drawBadge(label: String, subtitle: String?, url: URL? = nil) {
+                let h: CGFloat = subtitle == nil ? 30 : 42
+                ensureSpace(h + 8)
+                let rect = CGRect(x: margin, y: cursorY + 4, width: contentWidth, height: h)
+                cardFill.setFill()
+                UIBezierPath(roundedRect: rect, cornerRadius: 7).fill()
+                gridStroke.setStroke()
+                let path = UIBezierPath(roundedRect: rect, cornerRadius: 7)
+                path.lineWidth = 0.6
+                path.stroke()
+                (label as NSString).draw(
+                    in: CGRect(x: rect.minX + 10, y: rect.minY + 7, width: rect.width - 20, height: 18),
+                    withAttributes: [.font: UIFont.systemFont(ofSize: 11.5, weight: .semibold), .foregroundColor: url != nil ? accentColor : fgColor]
+                )
+                if let subtitle, !subtitle.isEmpty {
+                    (subtitle as NSString).draw(
+                        in: CGRect(x: rect.minX + 10, y: rect.minY + 23, width: rect.width - 20, height: 15),
+                        withAttributes: [.font: UIFont.systemFont(ofSize: 9.5), .foregroundColor: mutedColor]
+                    )
+                }
+                if let url {
+                    externalLinks.append(ExternalLink(sourcePage: currentPageIndex(), rect: rect, url: url))
+                }
+                cursorY += h + 8
+                atFreshPage = false
+            }
+
             beginNewPage()
+            destinations[.root] = Anchor(pageIndex: 0, point: CGPoint(x: margin, y: cursorY))
+            if let activePageID, options.scope == .activePage {
+                destinations[.page(activePageID)] = Anchor(pageIndex: 0, point: CGPoint(x: margin, y: cursorY))
+            }
 
             if options.showCover, options.scope == .wholeDocument,
                let coverName = document.textPageStyle?.coverFilename {
@@ -149,6 +325,7 @@ enum DocsExportRenderer {
                     cover.draw(in: coverRect)
                     ctx.cgContext.restoreGState()
                     cursorY += 154
+                    atFreshPage = false
                 }
             }
 
@@ -157,70 +334,142 @@ enum DocsExportRenderer {
                 cursorY += 10
             }
 
-            let cleaned = body.replacingOccurrences(of: "\u{FFFC}", with: "")
             let bodyFont = UIFont.systemFont(ofSize: 12.5)
-            for rawLine in cleaned.components(separatedBy: .newlines) {
-                let isDone = rawLine.hasPrefix("☑ ")
-                drawPaginatedText(rawLine, font: bodyFont, color: isDone ? mutedColor : fgColor, strikethrough: isDone)
-            }
-
-            if options.scope == .wholeDocument {
-                for table in document.tables {
-                    drawTableGrid(table)
-                }
-
-                if options.includeCollectionPreviews && !document.collectionReferences.isEmpty {
-                    cursorY += 8
-                    drawPaginatedText("Collections", font: UIFont.systemFont(ofSize: 15, weight: .semibold), color: fgColor)
-                    if collectionSummaries.isEmpty {
-                        drawPaginatedText("Linked Collections referenced (\(document.collectionReferences.count)) — preview data unavailable.",
-                                          font: UIFont.italicSystemFont(ofSize: 11), color: mutedColor)
+            for fragment in plan.fragments {
+                switch fragment {
+                case .line(let text, _, let isDone, let depth):
+                    let indent = CGFloat(min(depth, 4)) * 14
+                    drawPaginatedText(text, font: bodyFont, color: isDone ? mutedColor : fgColor, strikethrough: isDone, indent: indent)
+                case .pageBreak:
+                    // Coalesce immediately after a fresh sheet start; explicit subsequent breaks advance.
+                    if !atFreshPage {
+                        drawFooter()
+                        beginNewPage()
+                    }
+                case .pageCard(let pageID, let pageTitle, let depth):
+                    let indent = CGFloat(min(depth, 3)) * 12
+                    ensureSpace(38)
+                    let rect = CGRect(x: margin + indent, y: cursorY + 4, width: max(120, contentWidth - indent), height: 30)
+                    cardFill.setFill()
+                    UIBezierPath(roundedRect: rect, cornerRadius: 7).fill()
+                    gridStroke.setStroke()
+                    let border = UIBezierPath(roundedRect: rect, cornerRadius: 7)
+                    border.lineWidth = 0.7
+                    border.stroke()
+                    ("▸ \(pageTitle)" as NSString).draw(
+                        in: rect.insetBy(dx: 10, dy: 7),
+                        withAttributes: [.font: UIFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: accentColor]
+                    )
+                    let target = DocsExportPlan.Target.page(pageID)
+                    internalLinks.append(InternalLink(sourcePage: currentPageIndex(), rect: rect, target: target, isReturn: false))
+                    returnTargets[target] = Anchor(pageIndex: currentPageIndex(), point: CGPoint(x: rect.minX, y: rect.minY))
+                    cursorY += 38
+                    atFreshPage = false
+                case .pageSectionHeader(let pageID, let pageTitle, let parentTarget, let parentTitle, let depth, let forcesNewPage):
+                    if forcesNewPage && !atFreshPage {
+                        drawFooter()
+                        beginNewPage()
                     } else {
-                        for summary in collectionSummaries {
-                            drawPaginatedText(summary, font: UIFont.monospacedSystemFont(ofSize: 10, weight: .regular), color: fgColor)
-                            cursorY += 4
-                        }
+                        cursorY += 12
+                        // Keep back-link + section heading + first line together (10 Nested export.md).
+                        ensureSpace(64)
                     }
-                }
-
-                for imgObj in document.images {
-                    let imgURL = PDFAndExportManager.resolveAssetURL(filename: imgObj.assetFilename, assetDirectory: assetDirectory)
-                    guard let baseImage = PDFAndExportManager.cachedDownsampledImage(at: imgURL, maxPixelEdge: 1600) else { continue }
-                    let ratio = baseImage.size.width > 0 ? min(1, contentWidth / baseImage.size.width) : 1
-                    let drawW = max(120, min(contentWidth, baseImage.size.width * ratio))
-                    let aspect = baseImage.size.width > 0 ? (baseImage.size.height / baseImage.size.width) : 0.65
-                    let drawH = min(320, max(90, drawW * aspect))
-                    if cursorY + drawH + 24 > pageBounds.height - margin {
-                        drawFooter(); beginNewPage()
+                    let target = DocsExportPlan.Target.page(pageID)
+                    destinations[target] = Anchor(pageIndex: currentPageIndex(), point: CGPoint(x: margin, y: cursorY))
+                    if let parentTarget {
+                        let backText = "← Back to \(parentTitle ?? "Parent")" as NSString
+                        let backAttrs: [NSAttributedString.Key: Any] = [
+                            .font: UIFont.systemFont(ofSize: 10.5, weight: .medium),
+                            .foregroundColor: accentColor
+                        ]
+                        let sz = backText.size(withAttributes: backAttrs)
+                        let backRect = CGRect(x: margin, y: cursorY, width: min(contentWidth, sz.width + 8), height: 18)
+                        backText.draw(in: backRect, withAttributes: backAttrs)
+                        internalLinks.append(InternalLink(
+                            sourcePage: currentPageIndex(),
+                            rect: backRect,
+                            target: target,
+                            isReturn: true,
+                            fallback: parentTarget
+                        ))
+                        cursorY += 20
+                        atFreshPage = false
                     }
-                    let imgRect = CGRect(x: margin, y: cursorY + 8, width: drawW, height: drawH)
-                    baseImage.draw(in: imgRect)
-                    if let markupName = imgObj.markupFilename {
-                        let mURL = PDFAndExportManager.resolveAssetURL(filename: markupName, assetDirectory: assetDirectory)
-                        if let mData = try? Data(contentsOf: mURL),
-                           let drawing = try? PKDrawing(data: mData),
-                           !drawing.strokes.isEmpty {
-                            // 8O.4 / G11: Match canonical authored canvas rect when saved; preserve legacy fallback.
-                            let sourceRect: CGRect = {
-                                if let cw = imgObj.markupCanvasWidth, let ch = imgObj.markupCanvasHeight, cw > 1, ch > 1 {
-                                    return CGRect(origin: .zero, size: CGSize(width: cw, height: ch))
-                                }
-                                return drawing.bounds.union(CGRect(origin: .zero, size: CGSize(width: 1000, height: 1000)))
-                            }()
-                            let overlay = drawing.image(from: sourceRect, scale: 1.0)
-                            overlay.draw(in: imgRect)
-                        }
-                    }
-                    cursorY += drawH + 16
-                    if let cap = imgObj.caption, !cap.isEmpty {
-                        drawPaginatedText(cap, font: UIFont.italicSystemFont(ofSize: 10.5), color: mutedColor)
+                    let headerFont = UIFont.systemFont(ofSize: depth == 0 ? 18 : 15.5, weight: depth == 0 ? .bold : .semibold)
+                    drawPaginatedText(pageTitle, font: headerFont, color: fgColor)
+                    cursorY += 6
+                case .table(let table):
+                    drawTableGrid(table)
+                case .image(let imgObj):
+                    drawImage(imgObj)
+                case .file(let file):
+                    let kb = max(1, Int((Double(file.byteCount) / 1024.0).rounded()))
+                    drawBadge(label: "Attachment: \(file.displayName)",
+                              subtitle: "\(file.fileExtension.uppercased()) · \(kb) KB · Original stays in Veritas")
+                case .sketch(let sketch):
+                    drawSketch(sketch)
+                case .linkCard(let card):
+                    let url = URL(string: card.urlString)
+                    drawBadge(label: card.title.isEmpty ? card.urlString : card.title,
+                              subtitle: card.urlString, url: url)
+                case .collection(_, let idx):
+                    if collectionSummaries.indices.contains(idx) {
+                        drawPaginatedText(collectionSummaries[idx], font: UIFont.monospacedSystemFont(ofSize: 10, weight: .regular), color: fgColor)
+                        cursorY += 4
+                    } else if options.includeCollectionPreviews {
+                        drawPaginatedText("Linked Collection \(idx + 1) — preview data unavailable.",
+                                          font: UIFont.italicSystemFont(ofSize: 10.5), color: mutedColor)
                         cursorY += 4
                     }
+                case .codeBlock(let language, let source):
+                    cursorY += 4
+                    drawPaginatedText("[\(language)]\n\(source)", font: UIFont.monospacedSystemFont(ofSize: 10.5, weight: .regular), color: fgColor)
+                    cursorY += 6
+                case .equationBlock(let source):
+                    cursorY += 4
+                    drawPaginatedText("Equation: \(source)", font: UIFont.italicSystemFont(ofSize: 11.5), color: fgColor)
+                    cursorY += 6
+                case .whiteboardBadge(let badgeTitle, _):
+                    drawBadge(label: "Whiteboard: \(badgeTitle)", subtitle: "Linked board reference — open in Veritas to edit")
                 }
             }
 
             drawFooter()
         }
+
+        // Pass 2: Attach exact PDFKit XYZ internal links and safe-scheme external URI links.
+        guard !internalLinks.isEmpty || !externalLinks.isEmpty,
+              let pdfDoc = PDFDocument(data: rawPDF) else {
+            return rawPDF
+        }
+        let border = PDFBorder()
+        border.lineWidth = 0
+        for link in internalLinks {
+            guard let sourcePage = pdfDoc.page(at: link.sourcePage) else { continue }
+            let resolvedAnchor: Anchor? = link.isReturn
+                ? (returnTargets[link.target] ?? link.fallback.flatMap { destinations[$0] })
+                : destinations[link.target]
+            guard let anchor = resolvedAnchor,
+                  let destPage = pdfDoc.page(at: anchor.pageIndex) else { continue }
+            let srcH = sourcePage.bounds(for: .mediaBox).height
+            let dstH = destPage.bounds(for: .mediaBox).height
+            let pdfRect = CGRect(x: link.rect.minX, y: srcH - link.rect.maxY, width: link.rect.width, height: link.rect.height)
+            let pdfPoint = CGPoint(x: anchor.point.x, y: max(0, min(dstH, dstH - anchor.point.y)))
+            let ann = PDFAnnotation(bounds: pdfRect, forType: .link, withProperties: nil)
+            ann.border = border
+            ann.action = PDFActionGoTo(destination: PDFDestination(page: destPage, at: pdfPoint))
+            sourcePage.addAnnotation(ann)
+        }
+        for ext in externalLinks {
+            guard let sourcePage = pdfDoc.page(at: ext.sourcePage) else { continue }
+            let srcH = sourcePage.bounds(for: .mediaBox).height
+            let pdfRect = CGRect(x: ext.rect.minX, y: srcH - ext.rect.maxY, width: ext.rect.width, height: ext.rect.height)
+            let ann = PDFAnnotation(bounds: pdfRect, forType: .link, withProperties: nil)
+            ann.border = border
+            ann.action = PDFActionURL(url: ext.url)
+            sourcePage.addAnnotation(ann)
+        }
+        return pdfDoc.dataRepresentation() ?? rawPDF
     }
 
     static func renderImage(
@@ -328,6 +577,7 @@ struct DocsExportSheet: View {
     let activePageTitle: String?
     /// G26: Children-only body (never duplicates `activePageTitle`).
     let activePageBody: String?
+    var activePageID: UUID? = nil
     let selectedText: String?
     let selectedBlockLines: [String]?
     let assetDirectory: URL
@@ -359,6 +609,20 @@ struct DocsExportSheet: View {
             activePageChildrenBody: activePageBody,
             selectedText: selectedText,
             selectedBlockLines: selectedBlockLines
+        )
+    }
+
+    private var exportPlan: DocsExportPlan {
+        DocsExportPlan.build(
+            document: document,
+            title: scoped.title,
+            body: (options.scope == .activePage && activePageID != nil) ? wholeBody : scoped.body,
+            scope: options.scope,
+            activePageID: activePageID,
+            selectedText: selectedText,
+            selectedBlockLines: selectedBlockLines,
+            newPagePerSubpage: options.newPagePerSubpage,
+            includeCollectionPreviews: options.includeCollectionPreviews
         )
     }
 
@@ -455,7 +719,8 @@ struct DocsExportSheet: View {
                     let pdfData = DocsExportRenderer.renderPDF(
                         title: scoped.title, body: scoped.body, document: document,
                         options: options, assetDirectory: assetDirectory,
-                        collectionSummaries: collectionSummaries
+                        collectionSummaries: collectionSummaries,
+                        activePageID: activePageID, fullBody: wholeBody
                     )
                     DocsPDFPreviewRepresentable(data: pdfData)
                         .padding(16)
@@ -550,6 +815,9 @@ struct DocsExportSheet: View {
                         }
                     }
                     Toggle("Show Page Numbers", isOn: $options.showPageNumbers)
+                    if exportPlan.summary.hasNestedPages {
+                        Toggle("New page for each subpage", isOn: $options.newPagePerSubpage)
+                    }
                 }
                 if options.format == .image {
                     Picker("Aspect Ratio", selection: $options.imageAspect) {
@@ -639,7 +907,8 @@ struct DocsExportSheet: View {
             return DocsExportRenderer.renderPDF(
                 title: scoped.title, body: scoped.body, document: document,
                 options: options, assetDirectory: assetDirectory,
-                collectionSummaries: collectionSummaries
+                collectionSummaries: collectionSummaries,
+                activePageID: activePageID, fullBody: wholeBody
             )
         case .image:
             return DocsExportRenderer.renderImage(
@@ -705,7 +974,8 @@ struct DocsExportSheet: View {
         let data = DocsExportRenderer.renderPDF(
             title: scoped.title, body: scoped.body, document: document,
             options: options, assetDirectory: assetDirectory,
-            collectionSummaries: collectionSummaries
+            collectionSummaries: collectionSummaries,
+            activePageID: activePageID, fullBody: wholeBody
         )
         let controller = UIPrintInteractionController.shared
         let info = UIPrintInfo(dictionary: nil)

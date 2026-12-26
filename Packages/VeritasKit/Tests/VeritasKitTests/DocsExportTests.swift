@@ -170,4 +170,81 @@ final class DocsExportTests: XCTestCase {
         XCTAssertTrue(bundle.markdown.contains("(assets/Report.pdf)"))
         XCTAssertTrue(bundle.markdown.contains("(assets/Report-2.pdf)"))
     }
+
+    // 8P.5 / P06 / X01 / X02 / R07-R09
+    func testExportPlanOrdersBreaksMediaAndIsolatesSubtreeFromForbiddenSibling() {
+        let intro = TextBlock(kind: .paragraph, depth: 0)
+        let pageBreak = TextBlock(kind: .paragraph, depth: 0, content: .pageBreak)
+        let pageA = TextBlock(kind: .page, depth: 0)
+        let aBody = TextBlock(kind: .paragraph, depth: 1)
+        let pageA1 = TextBlock(kind: .page, depth: 1)
+        let a1Body = TextBlock(kind: .paragraph, depth: 2)
+        let pageB = TextBlock(kind: .page, depth: 0)
+        let bBody = TextBlock(kind: .paragraph, depth: 1)
+
+        let lines = [
+            "END-ROOT",
+            "",
+            "Page A",
+            "Alpha body inside A",
+            "Page A1",
+            "Nested A1 detail",
+            "Page B",
+            "FORBIDDEN-B secret"
+        ]
+        let body = lines.joined(separator: "\n")
+        var doc = VeritasDocument(title: "Root Doc", layoutMode: .textDocument, richBodyPlainText: body)
+        doc.textBlocks = [intro, pageBreak, pageA, aBody, pageA1, a1Body, pageB, bBody]
+        doc.docsFiles = [
+            DocsFileAttachment(assetFilename: "a.pdf", displayName: "A-File.pdf", fileExtension: "pdf", byteCount: 1024, blockID: aBody.id),
+            DocsFileAttachment(assetFilename: "b.pdf", displayName: "FORBIDDEN-B.pdf", fileExtension: "pdf", byteCount: 2048, blockID: bBody.id)
+        ]
+        doc.docsSketches = [
+            DocsSketchObject(title: "A-Sketch", drawingFilename: "a.pkdrawing", blockID: aBody.id),
+            DocsSketchObject(title: "FORBIDDEN-B-Sketch", drawingFilename: "b.pkdrawing", blockID: bBody.id)
+        ]
+        let index = TextBlockIndex(body, saved: doc.textBlocks)
+        var tableA = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 200, height: 80), rows: 1, columns: 1, placement: .anchored, anchorCharIndex: index.starts[3])
+        tableA.cells[0].text = "A-CELL"
+        var tableB = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 200, height: 80), rows: 1, columns: 1, placement: .anchored, anchorCharIndex: index.starts[7])
+        tableB.cells[0].text = "FORBIDDEN-B-CELL"
+        doc.tables = [tableA, tableB]
+
+        XCTAssertFalse(DocsExportOptions().newPagePerSubpage)
+
+        // Whole document: ordered traversal, A's table/file/sketch appear BEFORE B's section.
+        let whole = DocsExportPlan.build(document: doc, title: doc.title, body: body, scope: .wholeDocument, newPagePerSubpage: false)
+        XCTAssertEqual(whole.summary.hardBreakCount, 1)
+        XCTAssertEqual(whole.summary.includedPageIDs, [pageA.id, pageA1.id, pageB.id])
+        XCTAssertTrue(whole.summary.hasNestedPages)
+        let aFileIdx = whole.fragments.firstIndex(where: { if case .file(let f) = $0 { return f.displayName == "A-File.pdf" } else { return false } })
+        let bHeaderIdx = whole.fragments.firstIndex(where: { if case .pageSectionHeader(let id, _, _, _, _, _) = $0 { return id == pageB.id } else { return false } })
+        XCTAssertNotNil(aFileIdx)
+        XCTAssertNotNil(bHeaderIdx)
+        XCTAssertLessThan(aFileIdx!, bHeaderIdx!)
+
+        // Active page A: includes A1 + A's media ONLY; zero FORBIDDEN-B or END-ROOT leakage.
+        let scopedA = DocsExportPlan.build(document: doc, title: "Page A", body: body, scope: .activePage, activePageID: pageA.id, newPagePerSubpage: true)
+        XCTAssertEqual(scopedA.summary.includedPageIDs, [pageA1.id])
+        XCTAssertEqual(scopedA.summary.excludedPageCount, 1)
+        for fragment in scopedA.fragments {
+            switch fragment {
+            case .line(let text, _, _, _):
+                XCTAssertFalse(text.contains("FORBIDDEN-B"))
+                XCTAssertFalse(text.contains("END-ROOT"))
+            case .file(let file):
+                XCTAssertNotEqual(file.displayName, "FORBIDDEN-B.pdf")
+            case .sketch(let sketch):
+                XCTAssertNotEqual(sketch.title, "FORBIDDEN-B-Sketch")
+            case .table(let table):
+                XCTAssertNotEqual(table.cell(row: 0, col: 0).text, "FORBIDDEN-B-CELL")
+            case .pageSectionHeader(let id, _, let parent, _, _, let forcesNewPage):
+                XCTAssertEqual(id, pageA1.id)
+                XCTAssertEqual(parent, .page(pageA.id))
+                XCTAssertTrue(forcesNewPage)
+            default:
+                break
+            }
+        }
+    }
 }
