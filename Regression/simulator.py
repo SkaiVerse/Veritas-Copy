@@ -29,7 +29,7 @@ def test_inventory(folder):
     expected = set()
     for path in sorted(folder.glob("*.swift")):
         source = path.read_text(encoding="utf-8")
-        methods = re.findall(r"^\s*func (test\w+)\(\)", source, re.MULTILINE)
+        methods = re.findall(r"^[ \t]*(?:@MainActor[ \t]+)?func[ \t]+(test\w+)\(\)", source, re.MULTILINE)
         if not methods:
             continue
         classes = re.findall(r"\bclass (\w+)\s*:\s*XCTestCase\b", source)

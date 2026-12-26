@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### codex/craft-tables Q9 | DA-01, DA-02, DA-03, DA-04, DA-05, DA-06, IX-25, PF-30, KA-04, ST-06, ST-07, BK-01
+
+Local over 5121f2ee1118a648fd3df75f3d2807bb35ad6f5d. [Integrated workflow, protection comparison, three owner checks and rollback](docs-q9.md). [Permanent cases](regression-tests.md) include DA-06. No app, package, Library, Handwritten Notes or build configuration edits. No push or CI polling.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DA-01, IX-25 | D:/Softwares/Python/python.exe -B -m unittest discover -s Regression -p test_portable.py | Passed after repair | Reproduced two failures for inline actor discovery. Now verify real Q7 names and reject missing results. Missing IX-25 and unregistered case simulations reject correctly. |
+| Windows local | DA-01, DA-06, ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check HEAD | Passed | 16 portable tests. 523 cases inventoried. Baseline before Q9 was 14 tests and 522 cases. Swift inventory and link checks recorded separately. |
+| Q1 to Q8 comparison | IX-19, KA-04, PF-30, BK-01 | git diff --name-only a7c5133 5121f2e and source comparison | Passed for file and ID retention | 487 prior cases retained, 328 protected IDs matched. Original canvasPaneView and noteSwitcherDrawerOverlay sections identical. Shared integration still needs runtime checks. |
+| Apple and device | DA-01 through DA-06, ST-01 through ST-07, PF-30, KA-04, R14 and entire catalogue | python3 Regression/check.py --full and python3 Regression/table_tests.py in Debug and -c release, then Q9 matrix | Unverified | Windows lacks Swift, XcodeGen, Xcode and simulator. 280 package and 315 hosted method declarations including two new workflows. No device, 5k/10k/50k profiles or release sign-off. Owner defers builds and iPad testing. |
+
+Revert only Q9 for rollback. Next when authorized, match the candidate SHA to the Apple run including Build 323 repair and both result bundles, then run physical checks. Retain Q5 Home and OQ-05 through OQ-07 gates.
+
 ### codex/craft-tables Q8 | IT-08, IT-09, IT-10, BK-13, KA-08, IT-05, IT-06, IT-07, CL-70, AC-10, DT-20, BM-16, BM-17, BK-01, PF-30
 
 Local above 2b6bd55ff9f01add0a1e2e0332f6ecd9b3ca24c3. [Q8 implementation, reference checks, recovery proposal and integration audit](docs-q8.md) covers frozen pane scope, optional descendants, filtered saved-view previews, rich runs, paired photos, nested links and relative bundle assets. The supplied Handbook provided structural reference points only. No production history, Word writer, Library, handwriting, backup, extension or entitlement changes. No push or build polling.

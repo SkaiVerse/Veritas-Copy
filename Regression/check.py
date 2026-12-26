@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 COUNTS = dict(FL=18, IN=16, ER=18, SH=15, GU=10, LS=20, CH=13, AR=13, NV=13,
-              UN=12, EL=12, BK=13, PF=30, TB=21, CL=107, BL=16, TK=22, AC=14, WD=13, IX=24, IT=10, KA=8, ST=7, DS=17, BM=17, DI=13, DT=24, DA=5)
+              UN=12, EL=12, BK=13, PF=30, TB=21, CL=107, BL=16, TK=22, AC=14, WD=13, IX=25, IT=10, KA=8, ST=7, DS=17, BM=17, DI=13, DT=24, DA=6)
 
 
 def run(*args):
@@ -46,6 +46,7 @@ def catalogue():
         ids.add(case)
     required = {f"{group}-{i:02d}" for group, n in COUNTS.items() for i in range(1, n+1)}
     require(not required - ids, f"Missing permanent cases {sorted(required-ids)}")
+    require(not ids - required, f"Register permanent cases in COUNTS: {sorted(ids-required)}")
     for path in ["AGENTS.md", "progress/handover.md", "Regression/README.md"]:
         require("regression-tests.md" in read(path), "Missing catalogue link in " + path)
     for path in [".circleci/config.yml", ".github/workflows/build-ipa.yml"]:

@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[Q9](docs-q9.md) requires matched SHA evidence for each configuration and device. Count registered cases in both directions. Separate portable results, Swift inventory, cold store reads, actual restart and physical acceptance. Keep the protected Home routes and storage decisions open.
+
 [Q8](docs-q8.md) uses explicit saved-view consent per scope and limits previews to 20 records, eight visible fields and 160 characters per value. OQ-07 remains proposed only. No production history, Word writer, permission or entitlement change.
 
 [Q7](docs-q7.md) retains plain shared records. OQ-06 is a proposal requiring separate approval. Use the existing placement for view tabs, a cleaned C05 seed over the original grid, existing photo group IDs and block-owned media slots.

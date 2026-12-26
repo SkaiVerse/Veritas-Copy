@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Q9](docs-q9.md) corrected the DA-01 inline actor inventory gap and missing IX-25 requirement locally. Verify all 315 hosted methods per configuration. DA-06, Build 323 rerun, Apple compilation, real relaunch, profiles, 328 protected controls and the combined walkthrough remain unverified. Home still hosts shared Daily and Calendar screens. Check their behavior when returning to Library.
+
 [Q8](docs-q8.md) awaits Apple tests, two PDF readers, print, large media and view performance, Split, import and iPad checks. Rich runs and thumbnail fidelity are partial. Fixed-aspect PNG is first-page only. External integrations, editable Word export and production history remain unverified or absent.
 
 [Q7](docs-q7.md) awaits Apple compilation, hosted tests, Split and iPad checks, large Collection profiles and real export comparisons. Separate alt text and rich record storage remain open. Flat exports can stack grouped photos. No change to the 2048 px policy.

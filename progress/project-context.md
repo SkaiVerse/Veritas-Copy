@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Q9 integrated review](docs-q9.md) links DocsProjectWorkflowTests to capture, persisted tags, task scans, record editing, scoped exports and both pane roles. The simulator inventory includes inline @MainActor test declarations. No Q9 production changes.
+
 [Q8](docs-q8.md) captures DocsExportSource per pane. DocsExportPlan scopes descendants and media. DocsExportRows evaluates saved views on explicit consent. DocsExportPayload feeds the sheet and DocsExportAssets writes scoped TextBundles. No shared store changes.
 
 [Q7](docs-q7.md) connects DocsViewTabs, DocsRecordPage, DocsCellSlashSession and DocsPhotoRows to checked placements and live paragraph geometry. BM-16 and BM-17 cover the photo lanes and media owners.

@@ -4,9 +4,10 @@ import sys
 import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+from check import catalogue, verify_context, verify_report
 from frames import compare
 from simulator import choose_ipad, passed_methods, run_tests, test_inventory, verify_results
-from check import verify_context, verify_report
 
 
 class EvidenceTests(unittest.TestCase):
@@ -107,6 +108,20 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(SystemExit):
                 verify_results({**summary, **change}, expected, expected)
 
+    def test_inline_actor_test_requires_its_own_result(self):
+        (self.before / "Actor.swift").write_text(
+            "final class ActorTests: XCTestCase {\n"
+            "    func testOrdinary() {}\n"
+            "    @MainActor func testInline() async throws {}\n"
+            "    // @MainActor func testComment() {}\n"
+            "    @MainActor\n    func testSeparate() {}\n}\n", encoding="utf-8")
+        expected = test_inventory(self.before)
+        self.assertEqual(expected, {("ActorTests", name) for name in
+                                    ("testOrdinary", "testInline", "testSeparate")})
+        with self.assertRaisesRegex(SystemExit, "testInline"):
+            verify_results(dict(result="Passed", passedTests=3), expected,
+                           expected - {("ActorTests", "testInline")})
+
     def test_use_bundle_for_interleaved_simulator_output(self):
         broken = "Test Case '-[VeritasReg\nother output\nressionTests.Sample testA]' passed"
         log = io.StringIO()
@@ -128,11 +143,25 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             passed_methods({"testNodes": [dict(case, nodeIdentifier="testA()")]})
 
+    def test_catalogue_rejects_missing_and_unregistered_docs_cases(self):
+        data = (Path(__file__).resolve().parents[1] / "progress/regression-tests.md").read_text(encoding="utf-8")
+        for edited, error in [(data.replace("| IX-25 |", "| missing |"), "Missing permanent cases.*IX-25"),
+                              (data + "\n| IX-999 | Probe | Expected |\n", "Register permanent cases.*IX-999")]:
+            with self.subTest(error=error), patch("check.read", return_value=edited):
+                with self.assertRaisesRegex(SystemExit, error):
+                    catalogue()
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
+        for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",
+                       "testTabsKeepCompactAndAccessibilityMenu"):
+            self.assertIn(("DocsRowsAndMediaTests", method), expected)
         for name in ["DocsPageTests", "DocsBlockOrganizerTests", "DocsInsertTests",
                      "DocsOpeningTests", "DocsTableTests", "DocsAcceptanceTests", "DocsInsertionWorkflowTests",
-                     "TextStressTests", "TextStorageIntegrationTests", "TextKeyboardHistoryTests"]:
+                     "TextStressTests", "TextStorageIntegrationTests", "TextKeyboardHistoryTests",
+                     "DocsNavigationRailTests", "DocsFoldersTests", "DocsNavigationStateTests",
+                     "DocsQuickOpenTests", "DocsPlanningTests", "DocsWritingRetrievalTests",
+                     "DocsRowsAndMediaTests", "DocsScopedExportTests", "DocsProjectWorkflowTests"]:
             self.assertIn(name, {suite for suite, _ in expected})
 
     def test_require_compatible_ipad(self):

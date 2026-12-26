@@ -1,5 +1,7 @@
 # Veritas team activity
 
+Local [Q9](docs-q9.md) on codex/craft-tables follows 5121f2e. Regression and progress files only. No push or CI polling. Next work is matched Apple verification followed by integrated iPad acceptance when requested. No subsequent product phase started.
+
 Local [Q8](docs-q8.md) on codex/craft-tables follows 2b6bd55. No push. Keep Q5 through Q8 storage decisions open. Q9 integrated acceptance waits for authorization. Preserve Library, Handwritten Notes and existing backups.
 
 Local [Q7](docs-q7.md) follows 0ec12b6 on codex/craft-tables. Preserve Q5 and OQ-06 gates. No push. Q8 awaits authorization.
