@@ -22,7 +22,7 @@ final class DocsInsertTests: XCTestCase {
             ("file", .file), ("imagefile", .imageFile), ("sketch", .sketch), ("scan", .scan), ("excerpt", .excerpt), ("link", .link), ("audio", .audio),
             ("calc", .calculator), ("table", .table), ("custom", .customTable), ("/page", .page),
             ("/toggle", .toggle), ("/task", .task), ("template", .template), ("whiteboard", .whiteboard),
-            ("pagebreak", .pageBreak), ("collection", .collection), ("gallery", .gallery), ("kanban", .kanban),
+            ("pagebreak", .pageBreak), ("widepage", .widePage), ("collection", .collection), ("gallery", .gallery), ("kanban", .kanban),
             ("manage", .manage),
             ("bold", .bold),
             ("italic", .italic),
@@ -56,6 +56,12 @@ final class DocsInsertTests: XCTestCase {
         XCTAssertEqual(all.first { $0.kind == .gallery }?.layout, .gallery)
         XCTAssertEqual(all.first { $0.kind == .kanban }?.layout, .kanban)
         XCTAssertNil(all.first { $0.kind == .collection }?.layout)
+        for kind in [TextDocSlashOption.Kind.collection, .gallery, .kanban] {
+            let option = try XCTUnwrap(all.first { $0.kind == kind })
+            XCTAssertFalse(option.subtitle.isEmpty)
+            let layout = option.layout ?? .table
+            XCTAssertFalse(layout.symbol.isEmpty)
+        }
     }
 
     func testRouteForEveryCatalogueLeaf() throws {
@@ -71,6 +77,7 @@ final class DocsInsertTests: XCTestCase {
             case .focus: XCTAssertEqual(action.kind, .focus)
             case .link: XCTAssertEqual(action.kind, .link)
             case .manage: XCTAssertEqual(action.kind, .manage)
+            case .widePage: XCTAssertEqual(action.kind, .widePage)
             case .insert(.audio): XCTAssertEqual(action.kind, .audio)
             case .insert(.calculator): XCTAssertEqual(action.kind, .calculator)
             case .insert(.attachFile): XCTAssertEqual(action.kind, .file)
@@ -95,6 +102,12 @@ final class DocsInsertTests: XCTestCase {
             let ids = TextDocSlashOption.filtered(query: query).filter { $0.category == "Structure" }.map(\.id)
             XCTAssertEqual(ids, ["page", "pageBreak"])
         }
+        let unfilteredPag = TextDocSlashOption.filtered(query: "/pag").map(\.id)
+        XCTAssertTrue(unfilteredPag.prefix(3).contains("page"))
+        XCTAssertTrue(unfilteredPag.prefix(3).contains("pageBreak"))
+        XCTAssertTrue(unfilteredPag.prefix(3).contains("widePage"))
+        XCTAssertEqual(TextDocSlashOption.filtered(query: "/wide").first?.kind, .widePage)
+        XCTAssertEqual(TextDocSlashOption.allOptions.first { $0.kind == .widePage }?.category, "Layout")
         for query in ["/card", "/PAGE c", "/Page Card"] {
             let state = try XCTUnwrap(TextDocSlashState.detect(query as NSString,
                 selection: NSRange(location: query.utf16.count, length: 0)))
@@ -114,6 +127,13 @@ final class DocsInsertTests: XCTestCase {
         XCTAssertEqual(menu.scrollID, "pageBreak")
         XCTAssertEqual(menu.highlight, 1)
         XCTAssertEqual(menu.results(in: choices).map(\.id), choices.map(\.id))
+
+        let all = TextDocSlashOption.allOptions
+        menu.enter("Lists & Tasks")
+        let tableMatches = TextDocSlashOption.filtered(query: "table")
+        XCTAssertEqual(menu.results(in: tableMatches, query: "table").first?.id, "table")
+        XCTAssertFalse(menu.results(in: all, query: "").contains { $0.id == "table" })
+        XCTAssertTrue(menu.results(in: all, query: "").allSatisfy { $0.category == "Lists & Tasks" })
         let keyboard = CGRect(x: 110, y: 170, width: 352, height: 235)
         let popup = DocsInsertLayout.frame(caret: CGRect(x: 142, y: 112, width: 2, height: 21),
                                            pane: CGSize(width: 820, height: 630), height: 330,

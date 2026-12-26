@@ -34,6 +34,7 @@ struct DocsCollectionCard: View {
     let presentPage: (DocsRecordDestination) -> Void
     let selectedRecord: UUID?
     var onSelectPlacement: (() -> Void)? = nil
+    var onMeasuredHeight: ((CGFloat) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -68,6 +69,26 @@ struct DocsCollectionCard: View {
         cache.states[previewKey]
     }
 
+    private var activeMeasuredHeight: CGFloat? {
+        guard case let .available(projection) = activeState else { return nil }
+        let layout = projection.view.layout
+        let rowCount: Int
+        switch layout {
+        case .kanban:
+            rowCount = projection.visibleGroups.map(\.rows.count).max() ?? 0
+        default:
+            rowCount = projection.matchingCount
+        }
+        return DocsCollectionSizing.height(
+            for: link.placement?.size ?? .large,
+            layout: layout,
+            rowCount: rowCount,
+            groupCount: projection.result.groups.count,
+            isGrouped: projection.view.configuration.grouping != nil && projection.groupedField != nil,
+            isSearching: uiState.isSearching
+        )
+    }
+
     var body: some View {
         let state = activeState
         Group {
@@ -97,6 +118,9 @@ struct DocsCollectionCard: View {
         }
         .onChange(of: selectedRecord, initial: true) { _, next in
             if let next { uiState.activeRecordID = next }
+        }
+        .onChange(of: activeMeasuredHeight, initial: true) { _, next in
+            if let next { onMeasuredHeight?(next) }
         }
         .onChange(of: link.viewID) { _, _ in
             uiState.collapsedGroups.removeAll()

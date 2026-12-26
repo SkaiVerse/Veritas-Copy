@@ -12,7 +12,7 @@ public struct TextDocSlashState: Equatable {
 public struct TextDocSlashOption: Identifiable {
     public enum Kind: Equatable, CaseIterable {
         case text, heading1, heading2, heading3, heading4, todoList, bulletList, numberedList, divider, monospaced, table, image, link, audio, calculator
-        case file, imageFile, sketch, scan, excerpt, page, toggle, task, template, code, equation, pageBreak, whiteboard
+        case file, imageFile, sketch, scan, excerpt, page, toggle, task, template, code, equation, pageBreak, widePage, whiteboard
         case collection, gallery, kanban, manage, customTable
         case bold, italic, underline, strike, callout, clear, yellow, mint, unmark
         case blue, red, green, serif, sans, larger, smaller, focus, date, today, card, group
@@ -55,6 +55,7 @@ public struct TextDocSlashOption: Identifiable {
         TextDocSlashOption(id: "code", kind: .code, title: "Code Snippet", subtitle: "Insert a source card with a language", badge: "chevron.left.forwardslash.chevron.right", section: "Structure & content", keywords: "code snippet source"),
         TextDocSlashOption(id: "equation", kind: .equation, title: "Equation", subtitle: "Write mathematical notation", badge: "function", section: "Structure & content", keywords: "equation formula latex math"),
         TextDocSlashOption(id: "pageBreak", kind: .pageBreak, title: "Page Break", subtitle: "Start a new printed page", badge: "rectangle.split.1x2", section: "Structure & content", keywords: "break pagebreak"),
+        TextDocSlashOption(id: "widePage", kind: .widePage, title: "Wide Page", subtitle: "Expand or restore the writing width", badge: "rectangle.arrowtriangle.2.outward", section: "Layout", keywords: "wide page width full"),
         TextDocSlashOption(id: "whiteboard", kind: .whiteboard, title: "Whiteboard", subtitle: "Embed a new or existing drawing", badge: "scribble.variable", section: "Structure & content", keywords: "whiteboard board drawing"),
         TextDocSlashOption(id: "collection", kind: .collection, title: "Collection", subtitle: "Create a Table or link a saved view", badge: "rectangle.stack.badge.plus", section: "Collections", keywords: "collection database"),
         TextDocSlashOption(id: "gallery", kind: .gallery, title: "Gallery", subtitle: "Create or link a Gallery", badge: "square.grid.2x2", section: "Collections", keywords: "gallery cards"),
@@ -137,7 +138,7 @@ public struct TextDocSlashOption: Identifiable {
     }
 
     enum Route {
-        case format(TextDocFormatCommand), focus, link, manage, picker, insert(DocsInsertResult)
+        case format(TextDocFormatCommand), focus, link, manage, widePage, picker, insert(DocsInsertResult)
     }
 
     var formatting: TextDocFormatCommand? {
@@ -179,6 +180,7 @@ public struct TextDocSlashOption: Identifiable {
         case .focus: return .focus
         case .link: return .link
         case .manage: return .manage
+        case .widePage: return .widePage
         case .audio: return .insert(.audio)
         case .calculator: return .insert(.calculator)
         case .file: return .insert(.attachFile)
@@ -201,6 +203,7 @@ public struct TextDocSlashOption: Identifiable {
         case .image, .imageFile, .file, .sketch, .scan, .audio, .whiteboard: return "Media"
         case .text, .heading1, .heading2, .heading3, .heading4, .monospaced: return "Text"
         case .page, .pageBreak, .toggle, .group, .card, .divider: return "Structure"
+        case .widePage: return "Layout"
         case .code, .equation, .calculator, .link, .excerpt: return "Actions"
         default: return section
         }
@@ -326,6 +329,13 @@ struct DocsInsertNavigation {
     func results(in choices: [TextDocSlashOption]) -> [TextDocSlashOption] {
         guard let category else { return choices }
         return choices.filter { $0.category == category }
+    }
+
+    /// Non-empty search queries search across all allowed commands even while drilled into a category.
+    /// Clearing the query restores the active category branch.
+    func results(in choices: [TextDocSlashOption], query: String) -> [TextDocSlashOption] {
+        if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return choices }
+        return results(in: choices)
     }
 }
 
@@ -521,14 +531,32 @@ struct DocsInsertPanel: View {
             let layout = option.layout ?? .table
             Button { choose(option) } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: layout.symbol).frame(width: 24).foregroundStyle(.secondary)
-                    Text("Insert \(layout.rawValue.capitalized) Collection").font(.subheadline)
+                    Image(systemName: layout.symbol)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                        .frame(width: 34, height: 34)
+                        .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Insert \(layout.rawValue.capitalized) Collection")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text(option.subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer(minLength: 0)
+                    if selected { Image(systemName: "return").foregroundStyle(.tint).accessibilityHidden(true) }
                 }
-                .padding(.horizontal, 12).frame(minHeight: 44)
-                .background(Color.secondary.opacity(selected ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 10))
+                .multilineTextAlignment(.leading)
+                .padding(.horizontal, 9).padding(.vertical, 9)
+                .frame(minHeight: 48)
+                .background(selected ? Color.accentColor.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 11))
                 .contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Insert \(layout.rawValue.capitalized) Collection")
+            .accessibilityHint(option.subtitle)
+            .accessibilityAddTraits(selected ? .isSelected : [])
         } else { regularRow(option, selected: selected) }
     }
 

@@ -2,6 +2,34 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8P.4 (LOCAL ONLY — DO NOT PUSH) — Quiet bottom overlays, Docs-only Return to Text, Collection sizing, Collection tile icons, category search & Wide Page | DS-13, DS-14, DS-16, DI-01, DI-05, DI-08, DI-09, DT-04, DT-08, DT-16, DT-17, CL-96, CL-103, BM-06, BM-10
+
+Base `a27b4ed6d9c3ba4e7ecb829d4f08939021504db3` (local only; `origin/codex/craft-tables` remains `1b7c087`). **Owner directive:** commit locally ONLY and **do NOT push** for Phase 8P.4 and all coming phases until further notice. Implemented **P04**, **P09**, **P10**, **R05**, and **R06** strictly inside modern Docs (`!classicToolbars`), plus the single Docs-origin `boardReturn` wrapper in `NoteEditorView.swift`. Zero Handwritten Notes, `VeritasCanvasPaneView`, `InkEngine`, `TableCellTextEditorView`, `DocumentModel`, or schema changes.
+
+**Changes:**
+- **P04 — `App/Sources/Editor/TextDocumentEditorView.swift`:** Moved `formulaPanel`, `tableControls`, `photoControls`, `DocsPageStyleDock`, and `docsContextBar` from siblings below `GeometryReader { areaGeo in ... }` inside the root `VStack(spacing: 0)` into one pane-local `.overlay(alignment: .bottom)` on the `GeometryReader`, so opening/closing any bottom dock never shrinks `areaGeo.size.height` or jumps the scroll/paragraph frame. Preserves `UITextView` mounting, keyboard inset padding, and bottom scroll clearance (`Spacer(minLength: 180)`).
+- **P09 — `App/Sources/Editor/NoteEditorView.swift`:** Moved the Docs-origin `if let source = boardReturn[doc.id], pagesViewMode == .editing` `Return to Text` button out of `.bottomTrailing` (colliding with Whiteboard tools) into `.topTrailing` below `chromeInsets(for: role, rootSize: rootSize).top + 8` and trailing `chromeInsets.trailing + 16` (`.controlSize(.small)`). Standalone Whiteboard (`boardReturn[doc.id] == nil`) and `canvasPaneView` are untouched.
+- **P10 & R05 — `App/Sources/Editor/DocsInsert.swift`, `App/Sources/Editor/TextDocumentEditorView.swift`:**
+  - Upgraded `[.collection, .gallery, .kanban]` rows in `DocsInsertPanel.row(_:selected:)` to the same `34×34` rounded tile badge, primary foreground contrast, `.semibold` title, subtitle, return indicator, `minHeight: 48`, and explicit VoiceOver label/hint as `regularRow`.
+  - Added `case widePage` (`id: "widePage"`, `category: "Layout"`, right after `pageBreak` so unfiltered `/pag` lists `page`, `pageBreak`, `widePage` while preserving `category == "Structure"` == `["page", "pageBreak"]`) routed through `.widePage` to clear any slash token and toggle `draft.style.wide` via the existing `applyPageStyle(draft, photo: nil)` path.
+  - Added `DocsInsertNavigation.results(in:query:)` (preserving existing `results(in:)`) so non-empty queries search all allowed commands even while drilled into a category, while clearing restores the category branch. Wired `insertOptions` and `insertPanel` to pass `query: currentInsertQuery`.
+- **R06 — `App/Sources/Editor/DocsCollectionPlacement.swift`, `App/Sources/Editor/DocsCollectionCard.swift`, `App/Sources/Editor/TextDocumentEditorView.swift`:**
+  - Added `import CoreGraphics` and pure `DocsCollectionSizing` (`height(for:layout:rowCount:groupCount:isGrouped:isSearching:classic:)`) fitting inline Table/Gallery/Kanban heights tightly to content while capping at the stored `CollectionPlacement.Size` ceiling (`196`/`312`/`420 pt`, minimum `165 pt`; 3-row starter Table and 1-card/lane Kanban board = `254 pt` instead of `420 pt`). Stored `CollectionPlacement.Size` on disk is untouched.
+  - Added optional `onMeasuredHeight` on `DocsCollectionCard` (using max lane count for Kanban) and `@State private var collectionMeasuredHeights: [UUID: CGFloat]` on `TextDocumentEditorView` (reset on `document.id`, updated only when delta `> 0.5 pt`). Wired `collectionDisplayHeight(for:)` across `collectionBottom`, `collectionPreviews`, `anchoredObjectSpecs`, and hit-testing.
+- **Tests — `Regression/iOS/DocsInsertTests.swift`, `Regression/iOS/DocsParityTests.swift`:**
+  - Updated `DocsInsertTests` (`widePage` catalogue/route coverage, P10 metadata checks, unfiltered `/pag` includes `widePage` with `category == "Layout"`, non-empty query escapes category and restores on clear).
+  - Added `DocsParityTests.testDocsCollectionSizingFitsStarterWithoutExcessWhitespaceAndRespectsCaps`.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | DS-13, DS-14, DS-16, DI-01, DI-05, DI-08, DI-09, DT-04, DT-08, DT-16, DT-17, CL-96, CL-103, BM-06, BM-10 | `audit_8p1.py`, `D:\Softwares\Python\python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 10/10 portable tests, 487 catalogue entries, delimiters balanced across 10 Swift files, Build 313 intact, clean diff. Static audit does not compile Swift. |
+| Apple CI & Simulator | DS-13, DS-14, DI-01, DI-05, DI-08, DI-09, CL-96, CL-103 | Local/CI Debug & Release (`DocsInsertTests`, `DocsParityTests`, `CollectionPlacementEditorTests`, `DocsCollectionInlineTests`) | Unverified | Windows lacks Swift/Xcode/simulator; commit is local only per owner instruction. |
+| Physical iPad | P04, P09, P10, R05, R06 | Open/close table/photo/formula/style dock while scrolled, open Docs-origin Whiteboard & check top-right `Return to Text`, `/pag` & category search, 3-row starter Collection height vs 420 pt cap, Collection icon tiles in light/dark | Unverified | No attached device. |
+
+**Next step:** Stop after Phase 8P.4; do NOT push and do NOT start Phase 8P.5 until explicitly authorized.
+
+**Rollback:** `git revert HEAD` locally on `codex/craft-tables`. Zero schema or data format changes.
+
 ### codex/craft-tables Phase 8P.3 (LOCAL ONLY — DO NOT PUSH) — Selection-first images, per-block swipe & clamped gutter handle | BM-03, BM-04, BM-10, BM-12, BM-13, DS-15, DS-16
 
 Base `1b7c087bc338004b862866688c91e392e00bf7c6`. **Owner directive:** commit locally ONLY and **do NOT push** for Phase 8P.3 and all coming phases until further notice. Fixed **P08**, **P01**, and **P05** (**R04**) strictly inside modern Docs (`!classicToolbars`). Zero Handwritten Notes, `DocumentModel`, `NoteEditorView`, `SplitPaneCommandBus`, `TableCellTextEditorView`, or schema changes.

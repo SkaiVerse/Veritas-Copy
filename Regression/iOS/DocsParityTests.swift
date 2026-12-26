@@ -257,4 +257,31 @@ final class DocsParityTests: XCTestCase {
         // Narrow gutter (sidebar open leaving < 48 pt per side) omits clipped handle.
         XCTAssertNil(DocsBlockGutterLayout.selectBlockHandle(paneWidth: 800, columnWidth: 460, zoom: 1.0, sidebarInset: 276))
     }
+
+    // 8P.4 / R06: Inline Docs Collections hug short row counts instead of reserving 420 pt empty void.
+    func testDocsCollectionSizingFitsStarterWithoutExcessWhitespaceAndRespectsCaps() {
+        let h0 = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 0)
+        let h1 = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 1)
+        let h3 = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 3)
+        let h5 = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 5)
+        let h30 = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 30)
+
+        XCTAssertEqual(h0, h1)
+        XCTAssertGreaterThanOrEqual(h0, DocsCollectionSizing.minimumCardHeight)
+        XCTAssertLessThan(h3, 300) // Starter 3-row table = 254 pt instead of 420 pt
+        XCTAssertEqual(h3, 254)
+        XCTAssertGreaterThan(h5, h3)
+        XCTAssertEqual(h30, 420)
+
+        // Search bar adds 40 pt up to the cap; Kanban uses max lane count.
+        let h3Search = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 3, isSearching: true)
+        XCTAssertEqual(h3Search, h3 + DocsCollectionSizing.searchBarHeight)
+        let kanbanStarter = DocsCollectionSizing.height(for: .large, layout: .kanban, rowCount: 1)
+        XCTAssertEqual(kanbanStarter, 254)
+
+        // Caps remain intact across placement sizes and classic mode.
+        XCTAssertEqual(DocsCollectionSizing.height(for: .compact, layout: .table, rowCount: 20), 196)
+        XCTAssertEqual(DocsCollectionSizing.height(for: .standard, layout: .table, rowCount: 20), 312)
+        XCTAssertEqual(DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 3, classic: true), CGFloat(CollectionPlacement.Size.large.height))
+    }
 }

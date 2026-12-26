@@ -368,6 +368,7 @@ public struct TextDocumentEditorView: View {
     @State private var presentedInsertionID: UUID?
     @State private var showingInsertPicker = false
     @State private var insertLinkTarget: DocsInsertion?
+    @State private var collectionMeasuredHeights: [UUID: CGFloat] = [:]
     @State private var activeCursorY: CGFloat = 120
 
     // Add Link & Document Export
@@ -857,37 +858,39 @@ public struct TextDocumentEditorView: View {
                 }
                 .animation(selectionMotion, value: directLift)
                 .animation(selectionMotion, value: directLayout?.id)
-                if let session = docsFormula, !classicToolbars, !docViewMode.isReadOnly {
-                    LazyTypeErasedNode { formulaPanel(session) }
-                        .id(session.draft.id)
-                        .transition(.scale(scale: 0.94, anchor: .bottom).combined(with: .opacity))
-                } else if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
-                   let id = selectedTableID, let table = document.tables.first(where: { $0.id == id }) {
-                    LazyTypeErasedNode { tableControls(table) }
-                } else if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
-                          let id = selectedImageID, let image = document.images.first(where: { $0.id == id }) {
-                    LazyTypeErasedNode { photoControls(image) }
-                } else if !classicToolbars, pageDraft != nil, !docViewMode.isReadOnly, blockSession == nil, !insertVisible {
-                    LazyTypeErasedNode {
-                        DocsPageStyleDock(
-                            draft: Binding(
-                                get: { pageDraft ?? DocsPageDraft(document) },
-                                set: { pageDraft = $0 }
-                            ),
-                            directory: assetDirectory,
-                            apply: { draft, coverPhoto, backdropPhoto in
-                                try applyPageStyle(draft, photo: coverPhoto, backdropPhoto: backdropPhoto)
-                            },
-                            cancel: {
-                                withAnimation(selectionMotion) { pageDraft = nil }
-                            }
-                        )
+                .overlay(alignment: .bottom) {
+                    if let session = docsFormula, !classicToolbars, !docViewMode.isReadOnly {
+                        LazyTypeErasedNode { formulaPanel(session) }
+                            .id(session.draft.id)
+                            .transition(.scale(scale: 0.94, anchor: .bottom).combined(with: .opacity))
+                    } else if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
+                              let id = selectedTableID, let table = document.tables.first(where: { $0.id == id }) {
+                        LazyTypeErasedNode { tableControls(table) }
+                    } else if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
+                              let id = selectedImageID, let image = document.images.first(where: { $0.id == id }) {
+                        LazyTypeErasedNode { photoControls(image) }
+                    } else if !classicToolbars, pageDraft != nil, !docViewMode.isReadOnly, blockSession == nil, !insertVisible {
+                        LazyTypeErasedNode {
+                            DocsPageStyleDock(
+                                draft: Binding(
+                                    get: { pageDraft ?? DocsPageDraft(document) },
+                                    set: { pageDraft = $0 }
+                                ),
+                                directory: assetDirectory,
+                                apply: { draft, coverPhoto, backdropPhoto in
+                                    try applyPageStyle(draft, photo: coverPhoto, backdropPhoto: backdropPhoto)
+                                },
+                                cancel: {
+                                    withAnimation(selectionMotion) { pageDraft = nil }
+                                }
+                            )
+                        }
+                        .transition(reduceSelectionMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+                        .zIndex(62)
+                    } else if directLayout == nil && !insertVisible && blockSession == nil && !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
+                                selectedTableID == nil && editingTableCell == nil && selectedImageID == nil {
+                        LazyTypeErasedNode { docsContextBar }
                     }
-                    .transition(reduceSelectionMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
-                    .zIndex(62)
-                } else if directLayout == nil && !insertVisible && blockSession == nil && !classicToolbars && !docViewMode.isReadOnly && !writingFocus &&
-                    selectedTableID == nil && editingTableCell == nil && selectedImageID == nil {
-                    LazyTypeErasedNode { docsContextBar }
                 }
             }
             .animation(selectionMotion, value: docsFormula?.draft.id)
@@ -1467,6 +1470,7 @@ public struct TextDocumentEditorView: View {
             collectionHistory = nil
             recordDestination = nil
             lastRecord = nil
+            collectionMeasuredHeights.removeAll()
             gridPositions = DocsGridPositions()
             closeDirect()
             editWarning = nil
@@ -1760,7 +1764,7 @@ public struct TextDocumentEditorView: View {
     @ViewBuilder
     private func documentCanvasStage(scrollProxy: ScrollViewProxy, viewportHeight: CGFloat) -> some View {
         let collectionBottom = document.collectionReferences.filter { !hiddenObjects.contains($0.id) }.map { link in
-            (anchoredYById[link.id] ?? 0) + collectionDisplayHeight(link.position(in: document).size)
+            (anchoredYById[link.id] ?? 0) + collectionDisplayHeight(for: link)
         }.max() ?? 0
         let advancedBottom = (document.textBlocks ?? []).reduce(CGFloat.zero) { bottom, block in
             guard let content = block.content, let y = anchoredYById[block.id] else { return bottom }
@@ -2217,6 +2221,7 @@ public struct TextDocumentEditorView: View {
                     if !hiddenObjects.contains(link.id), let y = anchoredYById[link.id] {
                         let size = link.position(in: document).size
                         let width = collectionWidth(size)
+                        let cardHeight = collectionDisplayHeight(for: link)
                         Group {
                             if classicToolbars {
                                 CollectionPreviewCard(link: link, preview: previews[.init(link)], palette: palette,
@@ -2230,12 +2235,17 @@ public struct TextDocumentEditorView: View {
                                                    noteID: document.id, writeBelow: { writeAfterCollection(link) },
                                                    context: DocsRecordContext(store: store, summaries: textSummaries),
                                                    presentPage: presentRecord,
-                                                   selectedRecord: lastRecord?.placement == link.id ? lastRecord?.record : nil)
+                                                   selectedRecord: lastRecord?.placement == link.id ? lastRecord?.record : nil,
+                                                   onMeasuredHeight: { height in
+                                                       if abs((collectionMeasuredHeights[link.id] ?? -1) - height) > 0.5 {
+                                                           collectionMeasuredHeights[link.id] = height
+                                                       }
+                                                   })
                             }
                         }
-                        .frame(width: width, height: collectionDisplayHeight(size))
+                        .frame(width: width, height: cardHeight)
                         .id(link.id)
-                        .position(x: effectiveColumnWidth / 2, y: y + collectionDisplayHeight(size) / 2)
+                        .position(x: effectiveColumnWidth / 2, y: y + cardHeight / 2)
                         .transition(reduceSelectionMotion ? .identity : .offset(y: 18).combined(with: .opacity))
                     }
                 }
@@ -2550,7 +2560,7 @@ public struct TextDocumentEditorView: View {
             let size = link.position(in: document).size
             let width = collectionWidth(size)
             let box = CGRect(x: (effectiveColumnWidth - width) / 2, y: y,
-                             width: width - 44, height: collectionDisplayHeight(size))
+                             width: width - 44, height: collectionDisplayHeight(for: link))
             if box.contains(point) { return link.id }
         }
         return nil
@@ -3131,12 +3141,14 @@ public struct TextDocumentEditorView: View {
     }
 
     private func collectionDisplayHeight(_ size: CollectionPlacement.Size) -> CGFloat {
-        guard !classicToolbars else { return CGFloat(size.height) }
-        switch size {
-        case .compact: return 196
-        case .standard: return 312
-        case .large: return 420
-        }
+        DocsCollectionSizing.maxHeight(for: size, classic: classicToolbars)
+    }
+
+    private func collectionDisplayHeight(for link: CollectionReference) -> CGFloat {
+        let size = link.position(in: document).size
+        let cap = collectionDisplayHeight(size)
+        guard !classicToolbars, let measured = collectionMeasuredHeights[link.id] else { return cap }
+        return min(cap, max(DocsCollectionSizing.minimumCardHeight, measured))
     }
 
     /// Full-width text exclusions are shared by images, tables and Collections.
@@ -3161,7 +3173,7 @@ public struct TextDocumentEditorView: View {
         for link in document.collectionReferences {
             let placement = link.position(in: document)
             specs.append(.init(id: link.id, charIndex: placement.textIndex,
-                               height: collectionDisplayHeight(placement.size), gap: CGFloat(Self.tableTextGap)))
+                               height: collectionDisplayHeight(for: link), gap: CGFloat(Self.tableTextGap)))
         }
         for block in document.textBlocks ?? [] {
             if let content = block.content {
@@ -6386,7 +6398,7 @@ public struct TextDocumentEditorView: View {
                                     recording: audioManager.isRecording)
     }
 
-    private var insertOptions: [TextDocSlashOption] { insertNavigation.results(in: availableCommands) }
+    private var insertOptions: [TextDocSlashOption] { insertNavigation.results(in: availableCommands, query: currentInsertQuery) }
 
     private var unavailableCommand: String? {
         guard let kind = TextDocSlashOption.filtered(query: currentInsertQuery).first?.kind else { return nil }
@@ -6400,7 +6412,7 @@ public struct TextDocumentEditorView: View {
 
     @ViewBuilder private func insertPanel(caret: CGRect, pane: CGSize, keyboard: CGRect?) -> some View {
         let all = availableCommands
-        let options = insertNavigation.results(in: all)
+        let options = insertNavigation.results(in: all, query: currentInsertQuery)
         let compact = insertMenu != nil && !insertExpanded
         let height = compact ? 74 : min(390, 124 + CGFloat(max(1, options.count)) * 68)
         let frame = DocsInsertLayout.frame(caret: caret, pane: pane, height: height, compact: compact, keyboard: keyboard)
@@ -6596,6 +6608,12 @@ public struct TextDocumentEditorView: View {
                 openAddLinkPrompt(clearPrefillForSlash: insertion.slash != nil)
             case .manage:
                 presentCollection(.manage(nil))
+            case .widePage:
+                if insertion.slash != nil { try performInline(.insertText(""), insertion: insertion) }
+                var draft = DocsPageDraft(document)
+                draft.style.wide.toggle()
+                try applyPageStyle(draft, photo: nil)
+                showToast(draft.style.wide ? "Wide Page On" : "Standard Page Width")
             case .picker, .insert:
                 let (_, target) = try insertion.prepared(document)
                 let inline = !classicToolbars && [.page, .card, .toggle].contains(option.kind)

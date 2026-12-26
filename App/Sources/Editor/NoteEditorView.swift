@@ -540,15 +540,18 @@ public struct NoteEditorView: View {
             } else {
                 canvasPaneView(role: role, documentBinding: documentBinding, rootSize: rootSize)
                     .id(paneIdentity)
-                    .overlay(alignment: .bottomTrailing) {
+                    .overlay(alignment: .topTrailing) {
                         if let source = boardReturn[doc.id], pagesViewMode == .editing {
+                            let insets = chromeInsets(for: role, rootSize: rootSize)
                             Button {
                                 returnFromBoard(doc.id, to: source, role: role)
                             } label: {
                                 Label("Return to Text", systemImage: "arrow.uturn.left")
                             }
                             .buttonStyle(.borderedProminent)
-                            .padding(18)
+                            .controlSize(.small)
+                            .padding(.top, insets.top + 8)
+                            .padding(.trailing, insets.trailing + 16)
                         }
                     }
             }

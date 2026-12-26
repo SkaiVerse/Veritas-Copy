@@ -1,5 +1,58 @@
 import Foundation
+import CoreGraphics
 import DocumentModel
+
+/// Presentation-only height computation for inline Docs Collections (R06).
+/// Fits starter/short views tightly to their rows while capping at the stored
+/// `CollectionPlacement.Size` ceiling so legacy saved placements stay untouched.
+enum DocsCollectionSizing {
+    static let cardHeaderHeight: CGFloat = 44
+    static let cardPadding: CGFloat = 24
+    static let cardStackGap: CGFloat = 8
+    static let searchBarHeight: CGFloat = 40
+    static let tableHeaderHeight: CGFloat = 34
+    static let tableRowHeight: CGFloat = 36
+    static let tableGroupHeaderHeight: CGFloat = 28
+    static let tableFooterHeight: CGFloat = 34
+    static let minimumCardHeight: CGFloat = 165
+
+    static func maxHeight(for size: CollectionPlacement.Size, classic: Bool) -> CGFloat {
+        guard !classic else { return CGFloat(size.height) }
+        switch size {
+        case .compact: return 196
+        case .standard: return 312
+        case .large: return 420
+        }
+    }
+
+    static func height(
+        for size: CollectionPlacement.Size,
+        layout: CollectionSavedView.Layout,
+        rowCount: Int,
+        groupCount: Int = 0,
+        isGrouped: Bool = false,
+        isSearching: Bool = false,
+        classic: Bool = false
+    ) -> CGFloat {
+        let cap = maxHeight(for: size, classic: classic)
+        guard !classic else { return cap }
+        let chrome = cardHeaderHeight + cardPadding + cardStackGap + (isSearching ? searchBarHeight : 0)
+        let contentHeight: CGFloat
+        switch layout {
+        case .table:
+            let rows = max(1, rowCount)
+            let groups = isGrouped ? CGFloat(max(0, groupCount)) * tableGroupHeaderHeight : 0
+            contentHeight = tableHeaderHeight + CGFloat(rows) * tableRowHeight + groups + tableFooterHeight + 2
+        case .gallery:
+            let rows = max(1, Int(ceil(Double(max(1, rowCount)) / 2.0)))
+            contentHeight = CGFloat(rows) * 148 + CGFloat(max(0, rows - 1)) * 10 + 16
+        case .kanban:
+            let maxCards = max(1, rowCount)
+            contentHeight = 42 + CGFloat(min(maxCards, 4)) * 92 + 44
+        }
+        return min(cap, max(minimumCardHeight, chrome + contentHeight))
+    }
+}
 
 /// Stable IDs are allocated before either file is written. The receipt contains
 /// no names, records, document text or file paths.
