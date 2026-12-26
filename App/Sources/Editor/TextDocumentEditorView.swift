@@ -6587,7 +6587,7 @@ public struct TextDocumentEditorView: View {
                 let inline = !classicToolbars && [.page, .card, .toggle].contains(option.kind)
                 if inline && textFlushBox.endBodyEditing?() != true { throw TextBlockError.stale }
                 let request = DocsInsertRequest(insertion: insertion, option: option, target: target, inlineTitle: inline,
-                                                blockID: capturedActiveBlockID(), routePath: route.path)
+                                                blockID: capturedActiveBlockID(), routePath: self.route.path)
                 insertionObserver?.prepared(request)
                 insertRequest = request
                 if case .insert(let result) = route {

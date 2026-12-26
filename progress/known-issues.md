@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**DI-02, DI-03, DI-04, DI-06, AC-13, DS-15 · Build 315** (Xcode 26.6 Debug simulator, step 107) compiled all of `VeritasKit` and `VeritasRegressionTests` with 1 error (`TextDocumentEditorView.swift:6590:100`: local `let route` shadowed `self.route` when reading `route.path`). Fixed with `self.route.path`; awaiting CircleCI rerun.
+
 **AC-13, DI-02, DI-04, TK-20 · Build 313** compiled cleanly with **0 compiler errors** and passed **231/232** hosted simulator tests (`100.899 s`). The sole failure (`DocsInsertionWorkflowTests.testCodeAndFormulaAtEndOfBlankDoc` looking for `UITextView` with `accessibilityLabel == "Source"`) is fixed in `DocsCodeInputRepresentable` (along with `adaptiveTextColor: true` for Light Mode TeX input in `DocsEquationEditorSheet`); awaiting CircleCI rerun.
 
 **PF-30, DA-01–05, KA-01–07, ST-01–07 · [8O.1–8O.9 Remediation & Final Review](docs-8o8-and-8o9.md)** implemented fixes for `G1`–`G13`, `G15`–`G18`, `G20` (TextBundle v2 manifest), `G25`, and `G26` across commits `8b0abd4`–`4cb8d47`. Awaiting CircleCI Debug/Release verification, `5k`/`10k`/`50k` profiling, `G19` iPad typography measurement, and physical device walkthrough. `G14`, `G20` (`.docx` writer), `G21`, and `G22`–`G24` remain explicitly gated awaiting owner scope decisions.

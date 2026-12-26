@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables Build 315 repair — Qualify self.route.path in runInsert | DI-02, DI-03, DI-04, DI-06, AC-13, DS-15
+
+Base `6284d28f25fc3940aad2c35a60ab7678040765de`. CircleCI **Build 315** step 107 (Xcode 26.6 Debug simulator) compiled all of `VeritasKit` and `VeritasRegressionTests` (including all 3 new 8P.1 tests) with **1 compiler error**: local `let route = option.route` shadowed `self.route: DocsPageRoute` at `TextDocumentEditorView.swift:6590:100` (`value of type 'TextDocSlashOption.Route' has no member 'path'`). Fixed by qualifying `self.route.path`. `validatePendingMediaInsertion` has no shadowing. Zero Handwritten Notes or schema changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Supplied Build 315 step 107 (Xcode 26.6 Debug Simulator) | DI-02, DI-03, DI-04, DI-06, AC-13, DS-15 | `xcodebuild test` | Failed (exit 65) | Single compile error at `TextDocumentEditorView.swift:6590:100` (`route.path` shadowed). |
+| Windows Python 3.11.9 | DI-02, DI-03, DI-04, DI-06, AC-13, DS-15 | `D:\Softwares\Python\python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 10/10 portable tests, 487 catalogue entries, clean diff. Awaiting CircleCI rerun. |
+
+Next step: Owner verifies CircleCI rerun on `codex/craft-tables`. Stop after Phase 8P.1; do NOT start Phase 8P.2.
+
 ### codex/craft-tables Phase 8P.1-A — Transaction-safe pending /file and /sketch requests | DI-02, DI-03, DI-04, DI-06, AC-13, DS-15
 
 Base `abb2dc64b3bcf88036bb35b82e21fcd4896e3f36`. Fixed **P03** premature slash deletion & disk write on `/file` and `/sketch` secondary pickers (and captured invocation-time `blockID` / `routePath` for **P02 / P11 / R02**). Kept Handwritten Notes (Pages, Single Page, Whiteboard/Infinite Canvas, PencilKit, Metal, `TableCellTextEditorView`, `VeritasFingerModifierTracker`, `NoteEditorView`, `SplitPaneCommandBus`, `DocumentModel`, `PDFAndExportManager`, `LibraryRootView`) completely untouched. Build 313 fix (`DocsCodeInputRepresentable.accessibilityLabel = "Source"` and `adaptiveTextColor: true`) preserved.
