@@ -1,5 +1,7 @@
 # Veritas team activity
 
+codex/craft-tables local [Q2](docs-q2.md) follows 93ab625. No push. Q3 is next when authorized. Consolidate builds and iPad verification after implementation.
+
 codex/craft-tables · [Q1 Docs navigation](docs-q1.md) follows a7c5133. Local only. Keep Library and handwriting routes isolated. Next engineering work after acceptance is the Q2 subject tree and tabs.
 
 **codex/craft-tables · [8O.1 Backup integrity & export correctness](docs-8o1.md)** Implemented `G1`, `G2`, `G26`, `G3`, `G4`, `G25` over `ccf13e8`. Owner checks CircleCI. Proceeding to `8O.2`.

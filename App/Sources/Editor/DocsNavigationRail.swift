@@ -49,7 +49,7 @@ struct DocsRailMenu: View {
     let select: (DocsRailMode) -> Void
     let enableFocus: (() -> Void)?
     let pages: () -> Void
-    @Binding var showFavorites: Bool
+    let customize: () -> Void
 
     var body: some View {
         if let enableFocus {
@@ -64,9 +64,7 @@ struct DocsRailMenu: View {
             .pickerStyle(.inline)
         }
         if mode == .folders {
-            Menu("Customize", systemImage: "slider.horizontal.3") {
-                Toggle("Show Starred", isOn: $showFavorites)
-            }
+            Button("Customize", systemImage: "slider.horizontal.3", action: customize)
         }
         Button("Pages & Blocks", systemImage: "rectangle.3.group", action: pages)
     }
@@ -74,17 +72,16 @@ struct DocsRailMenu: View {
 
 /// Only the selected panel is mounted. The editor and its scroll proxy stay
 /// outside the transition, and the footer takes its own space below the list.
-struct DocsNavigationRail<Inspector: View>: View {
+struct DocsNavigationRail<Inspector: View, Folders: View>: View {
     let mode: DocsRailMode
     let select: (DocsRailMode) -> Void
     let palette: VeritasThemePalette
     let notes: [NoteCardSummary]
     let bridge: DocsSplitBridge?
-    let currentID: UUID
-    let showFavorites: Bool
     let navigate: (DocsNavigationAction) -> Void
     let close: () -> Void
     @Binding var memory: DocsRailMemory
+    @ViewBuilder let folders: () -> Folders
     @ViewBuilder let inspector: () -> Inspector
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var direction
@@ -161,21 +158,21 @@ struct DocsNavigationRail<Inspector: View>: View {
                 .font(.subheadline)
                 .padding(8)
             }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    if mode == .folders {
-                        folderRows
-                    } else {
+            if mode == .folders {
+                folders()
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
                         Text("Tap a title to open on the left. Choose Split to open on the right.")
                             .font(.caption).foregroundStyle(palette.secondaryText)
                             .padding(.horizontal, 6).padding(.bottom, 6)
                         ForEach(notes) { note in splitRow(note).id(note.id.uuidString) }
                     }
+                    .scrollTargetLayout()
+                    .padding(10)
                 }
-                .scrollTargetLayout()
-                .padding(10)
+                .scrollPosition(id: $memory.splitRow)
             }
-            .scrollPosition(id: mode == .folders ? $memory.folderRow : $memory.splitRow)
         }
         .buttonStyle(.plain)
         .foregroundStyle(palette.primaryText)
@@ -185,37 +182,6 @@ struct DocsNavigationRail<Inspector: View>: View {
         Button("Swap panes") { navigate(.swap) }.frame(minHeight: 44)
         Divider().frame(width: 8, height: 12)
         Button("Close Split") { navigate(.close) }.frame(minHeight: 44)
-    }
-
-    @ViewBuilder private var folderRows: some View {
-        let docs = notes.filter(\.isTextDocument)
-        let favorites = docs.filter(\.isFavorite)
-        if showFavorites && !favorites.isEmpty {
-            heading("Starred")
-            ForEach(favorites) { note in
-                documentRow(note).id("star-\(note.id)")
-            }
-        }
-        heading("All Docs")
-        ForEach(docs) { note in documentRow(note).id(note.id.uuidString) }
-    }
-
-    private func heading(_ name: String) -> some View {
-        Text(name).font(.caption.weight(.semibold)).foregroundStyle(palette.secondaryText)
-            .padding(.horizontal, 8).padding(.top, 10)
-    }
-
-    private func documentRow(_ note: NoteCardSummary) -> some View {
-        Button {
-            guard let bridge else { close(); return }
-            navigate(.browse(note.id, from: bridge.role, primary: bridge.primary, secondary: bridge.secondary))
-        } label: {
-            Label(note.title.isEmpty ? "Untitled" : note.title, systemImage: "doc.text")
-                .lineLimit(2).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.horizontal, 8).contentShape(Rectangle())
-        }
-        .background(note.id == currentID ? palette.sidebarSelectedRow : Color.clear, in: RoundedRectangle(cornerRadius: 9))
-        .accessibilityAddTraits(note.id == currentID ? .isSelected : [])
     }
 
     private func splitRow(_ note: NoteCardSummary) -> some View {

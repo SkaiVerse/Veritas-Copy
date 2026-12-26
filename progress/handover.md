@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables Q2 | IX-13, IX-14, IX-15, IX-03, IX-08, IX-12, KA-06, WD-09, BK-01, PF-30
+
+Local work over 93ab625c979ef58a885065b259e895759d4eebc9. [Q2 walkthrough and rollback](docs-q2.md) and [permanent cases](regression-tests.md). Read-only folder projection, local disclosures, tabs with child restoration, explicit creation, Customize, saved-text pins, task shortcuts and Calendar browsing. No Library editor, canvas, schema or shared tag changes. No push or CI polling.
+
+| Environment | IDs | Command or procedure | Result | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | IX-13 through IX-15 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check HEAD | Passed | 10/10 portable tests, 494 inventoried cases. Static review of 11 Swift files, protected boundaries and 14 new links passed. |
+| Apple suites | IX-08 through IX-15, KA-06, WD-09 | python3 Regression/check.py --full | Deferred | Added seven DocsFoldersTests and one mounted sidebar test. Swift, XcodeGen and Xcode unavailable here. |
+| iPad | IX-13 through IX-15, BK-01, PF-30 | Q2 walkthrough plus protected controls | Deferred | Owner requested combined build and hardware checks after all phases. Include stale destinations, scene persistence, interruption, mixed panes, tags and scale. |
+
+Rollback only Q2. Leave the Build 323 repair, Q1 and prior acceptance gates open. Continue with Q3 Documents and Split when authorized. Keep Q4 semantic tags and Q5 planning separate.
+
 ### codex/craft-tables Q1 · Modern Docs navigation | IX-08, IX-09, IX-10, IX-11, IX-12, KA-06, WD-03, DS-15, DS-16, PF-30
 
 Local milestone over a7c5133a829992ab27a5f9c6d92e321162801580. See the [Q1 walkthrough](docs-q1.md) and [permanent catalogue](regression-tests.md). Modern Docs gets one sidebar in either pane, direct inspector routing, three mode controls, responsive writing width and checked switching. Q1 Folders includes Starred and All Docs. Full tree and tabs remain Q2. No publication or CI request.

@@ -1,0 +1,216 @@
+import SwiftUI
+import DocumentModel
+
+enum DocsFolderSheet: Identifiable {
+    case chooser, all, recentlyClosed, customize, create(DocsFolders.Row?), tag(String), calendar
+    var id: String {
+        switch self {
+        case .chooser: return "New Tab"
+        case .all: return "All Docs"
+        case .recentlyClosed: return "Recently Closed"
+        case .customize: return "Customize"
+        case .create: return "New Document"
+        case .tag(let name): return "#" + name
+        case .calendar: return "Calendar"
+        }
+    }
+}
+
+struct DocsFolderState {
+    var expanded = Set<DocsFolders.Location>()
+    var selected: DocsFolders.Location?
+}
+
+struct DocsFolderBrowser: View {
+    let folders: DocsFolders
+    let palette: VeritasThemePalette
+    let tabs: DocsTabHistory
+    let current: UUID
+    let peer: UUID?
+    let child: String?
+    let preferences: DocsFolderPreferences
+    let writable: Bool
+    @Binding var state: DocsFolderState
+    @Binding var position: String?
+    let present: (DocsFolderSheet) -> Void
+    let tasks: (Bool) -> Void
+    let open: (UUID) -> Void
+    let close: (UUID) -> Void
+
+    private var target: DocsFolders.Row? {
+        let location = state.selected ?? folders.byID[current].map { folders.location($0) } ?? .unfiled
+        return folders.row(location)
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 1) {
+                heading("Tabs")
+                ForEach(tabs.open, id: \.self) { id in
+                    if let note = folders.byID[id] {
+                        tab(note).id("tab-\(id)")
+                    }
+                }
+                shortcut("New Tab", "plus") { present(.chooser) }.id("chooser")
+                if !tabs.closed.isEmpty {
+                    shortcut("Recently Closed", "clock.arrow.circlepath") { present(.recentlyClosed) }.id("closed")
+                }
+                ForEach(preferences.order) { section in
+                    if !preferences.hidden.contains(section) {
+                        sectionRows(section)
+                    }
+                }
+            }
+            .scrollTargetLayout()
+            .padding(.horizontal, 10).padding(.bottom, 12)
+        }
+        .scrollPosition(id: $position)
+    }
+
+    private func tab(_ note: NoteCardSummary) -> some View {
+        HStack(spacing: 0) {
+            document(note, subtitle: note.id == current ? child : nil)
+            Button { close(note.id) } label: {
+                Image(systemName: "xmark").font(.caption).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Close tab \(note.title)")
+            .disabled(note.id == peer)
+            .help(note.id == peer ? "Manage this tab from its pane" : "Close tab")
+        }
+        .background(note.id == current ? palette.sidebarSelectedRow : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    @ViewBuilder private func sectionRows(_ section: DocsFolderSection) -> some View {
+        heading(section.rawValue).id(section.rawValue)
+        switch section {
+        case .library:
+            ForEach(DocsFolderShortcut.allCases) { item in
+                if !preferences.shortcutsHidden.contains(item) {
+                    shortcutRow(item).id(item.rawValue)
+                }
+            }
+        case .starred:
+            if folders.favorites.isEmpty { hint("No starred Docs") }
+            ForEach(folders.favorites) { note in
+                document(note, subtitle: folders.path(note)).id("star-\(note.id)")
+            }
+        case .folders:
+            hint("Doc counts include subfolders")
+            ForEach(folders.visibleRows(expanded: state.expanded)) { row in
+                folder(row).id("folder-\(row.id)")
+                if state.expanded.contains(row.id) {
+                    ForEach(folders.contents(row.id)) { note in
+                        document(note, subtitle: nil).padding(.leading, CGFloat(min(4, row.depth + 1)) * 12)
+                            .id("doc-\(note.id)")
+                    }
+                    if row.count == 0 && !row.hasChildren { hint("No Docs") }
+                }
+            }
+        case .tags:
+            if preferences.pins.isEmpty { hint("Pin a Docs tag in Customize") }
+            ForEach(preferences.pins, id: \.self) { tag in
+                shortcut(tag, "number") { present(.tag(tag)) }.id("tag-\(tag)")
+            }
+        }
+    }
+
+    @ViewBuilder private func shortcutRow(_ item: DocsFolderShortcut) -> some View {
+        switch item {
+        case .create:
+            Button {
+                present(.create(target?.canCreate == true ? target : nil))
+            } label: {
+                Label {
+                    VStack(alignment: .leading) {
+                        Text(item.rawValue)
+                        Text(target?.canCreate == true ? target?.path ?? "" : "Choose a subject").lineLimit(1).truncationMode(.head)
+                            .font(.caption).foregroundStyle(palette.secondaryText)
+                    }
+                } icon: { Image(systemName: "square.and.pencil") }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .padding(.horizontal, 8)
+            .disabled(!writable)
+        case .all: shortcut(item.rawValue, "doc.on.doc") { present(.all) }
+        case .calendar: shortcut(item.rawValue, "calendar") { present(.calendar) }
+        case .tasks:
+            HStack(spacing: 0) {
+                shortcut(item.rawValue, "checklist") { tasks(false) }
+                if writable {
+                    Button { tasks(true) } label: {
+                        Image(systemName: "plus").frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("New task in current Doc")
+                }
+            }
+        }
+    }
+
+    private func folder(_ row: DocsFolders.Row) -> some View {
+        let expanded = state.expanded.contains(row.id)
+        return Button {
+            state.selected = row.id
+            if expanded { state.expanded.remove(row.id) } else { state.expanded.insert(row.id) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: expanded ? "chevron.down" : "chevron.forward")
+                    .font(.caption2.weight(.semibold)).frame(width: 12)
+                Image(systemName: row.color == nil ? "folder" : "folder.fill")
+                    .foregroundStyle(row.color.map { Color(hex: $0) } ?? palette.secondaryText)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.name).lineLimit(1)
+                    if row.depth > 0 {
+                        Text(row.path).lineLimit(1).truncationMode(.middle)
+                            .font(.caption2).foregroundStyle(palette.secondaryText)
+                    }
+                }
+                Spacer(minLength: 2)
+                Text("\(row.count)").monospacedDigit().font(.caption).foregroundStyle(palette.secondaryText)
+            }
+            .padding(.leading, CGFloat(min(4, row.depth)) * 12)
+            .frame(minHeight: 44).padding(.horizontal, 8).contentShape(Rectangle())
+        }
+        .accessibilityLabel(row.path)
+        .accessibilityValue("\(row.count) Docs including subfolders, \(expanded ? "expanded" : "collapsed")")
+        .accessibilityAddTraits(target?.id == row.id ? .isSelected : [])
+        .background(target?.id == row.id ? palette.sidebarSelectedRow : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+        .contextMenu {
+            if writable && row.canCreate {
+                Button("New Document", systemImage: "square.and.pencil") { present(.create(row)) }
+            }
+        }
+    }
+
+    private func document(_ note: NoteCardSummary, subtitle: String?) -> some View {
+        Button { open(note.id) } label: {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(note.title.isEmpty ? "Untitled" : note.title).lineLimit(1)
+                    if let subtitle { Text(subtitle).lineLimit(1).font(.caption).foregroundStyle(palette.secondaryText) }
+                }
+            } icon: { Image(systemName: note.id == peer ? "rectangle.split.2x1" : "doc.text") }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.horizontal, 8).contentShape(Rectangle())
+        }
+        .accessibilityHint(folders.path(note))
+        .accessibilityAddTraits(note.id == current ? .isSelected : [])
+    }
+
+    private func shortcut(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon).lineLimit(2)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 8).contentShape(Rectangle())
+        }
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.caption.weight(.semibold)).foregroundStyle(palette.secondaryText)
+            .padding(.horizontal, 8).padding(.top, 12).accessibilityAddTraits(.isHeader)
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(palette.secondaryText).padding(.horizontal, 8).padding(.vertical, 4)
+    }
+}

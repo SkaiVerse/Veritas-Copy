@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner requested local [Q2](docs-q2.md) implementation, regression checks and updated records. Keep Library and Handwritten Notes intact, with no push and Apple build and iPad testing deferred to the end of the phases.
+
 The owner started the post-8P navigation work following Q0. Preserve Handwritten Notes, Library, existing Split functionality and the offline model. Q1 implements the Docs sidebar. Q2 and later work remain separate.
 
 **8O** · Owner supplied updated `CraftHandoff/` Phase 8O audit & remediation plan (`G1`–`G26`), directed continuing sequentially through `8O.1` → `8O.9` with margin-bound Docs image/table blocks (`G5`), Docs-only UI, regression coverage, pushed verified SHAs, and minimal manual iPad requests. Stop after `8O.9`.

@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Q2](docs-q2.md) awaits Apple and device checks for scene restoration, both Split roles, interrupted writes and scale. Literal saved-text pins precede Q4. Calendar browsing retains Q5 scan limitations. Unfiled summaries may be reassigned by existing Library startup.
+
 [Q1 · IX-09 through IX-12](docs-q1.md) awaits Apple compilation, hosted tests, device gestures, mixed Split saves, row restoration and performance checks. Empty summary feeds currently list only open Docs. Build 323 repair verification remains separate.
 
 **DI-02, DI-03, DI-04, DI-06, DS-15, AC-13 · Build 316** (Xcode 26.6 Debug simulator, step 107) compiled with **0 errors** and passed **233/235** hosted tests (`129.956 s`), confirming Build 313 (`testCodeAndFormulaAtEndOfBlankDoc`) and `testSketchSlashCancelPreservesQueryAndNoDiskWrite` (both panes). Sole failure: `testFileSlashCancelPreservesQueryAndNoDiskWrite` (`Missing ["dismiss"]` + SwiftUI `.fileImporter` `InvalidTransition`). Replaced Docs-only `.fileImporter` with `.sheet` + `DocsAttachFilePicker` (`UIDocumentPickerViewController`); awaiting CircleCI rerun.

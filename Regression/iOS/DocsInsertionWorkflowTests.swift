@@ -15,6 +15,7 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
     let audio = AudioSyncManager()
     let indexer = VisionOCRIndexer()
     var railBridge: DocsSplitBridge?
+    var tabData: Data?
     var picker: DocsInsertPicker?
     var lastRequest: DocsInsertRequest?
     var candidateNote: VeritasDocument?
@@ -248,7 +249,11 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             run.railBridge = DocsSplitBridge(session: railSession, role: secondary ? .secondary : .primary,
                                             primary: secondary ? other.id : initial.id,
                                             secondary: secondary ? initial.id : other.id,
-                                            currentNotes: []) { _ in XCTFail("Browsing must not switch notes") }
+                                            currentNotes: [],
+                                            tabData: Binding(get: { [weak run] in run?.tabData },
+                                                             set: { [weak run] in run?.tabData = $0 })) { _ in
+                XCTFail("Browsing must not switch notes")
+            }
         }
         let defaults = UserDefaults.standard
         let keys = ["veritas.textDocViewMode", "veritas.docs.classicToolbars", "veritas.textDocZoom"]
@@ -317,6 +322,30 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                     XCTAssertEqual(run.events.filter { $0 == "queued" }.count, saves)
                 }
             }
+        }
+    }
+
+    @MainActor
+    func testQ2SidebarRegistersOneRootPerSceneAndLeavesClassicAlone() async throws {
+        for secondary in [false, true] {
+            let session = DocsRailSession()
+            let initial = try seed()
+            try await mounted(initial, secondary: secondary, railSession: session) { run, _ in
+                let data = try XCTUnwrap(run.tabData)
+                let history = try JSONDecoder().decode(DocsTabHistory.self, from: data)
+                XCTAssertEqual(history.open, [initial.id])
+                XCTAssertTrue(history.closed.isEmpty)
+                let role: SplitPaneRole = secondary ? .secondary : .primary
+                let sidebar = try XCTUnwrap(session.editors[role]?.sidebar)
+                sidebar.wrappedValue = .folders
+                await Task.yield()
+                sidebar.wrappedValue = nil
+                XCTAssertEqual(run.tabData, data)
+                XCTAssertEqual(run.note, initial)
+            }
+        }
+        try await mounted(seed(), classic: true, railSession: DocsRailSession()) { run, _ in
+            XCTAssertNil(run.tabData)
         }
     }
 

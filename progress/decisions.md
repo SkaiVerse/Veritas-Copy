@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[Q2](docs-q2.md) counts active descendant Docs once per UUID. Virtual Unfiled and unresolved folders remain browse-only. Confirm creation in a real subject. Keep tab references per scene and pins in Docs preferences.
+
 [Q1 navigation](docs-q1.md) uses one collapsed icon with a context menu and expanded chevron. Each Docs pane docks at 780 pt independently. Use live note summaries and preserve global Library structure, tags, handwritten editors and Split commands.
 
 **8O.1** · [Backup integrity & export correctness](docs-8o1.md) enforce a single portable archive asset inventory (`PDFAndExportManager.referencedAssetNames` + `installRestoredAssets`), fail-closed scoped exports (never fall back to `wholeBody`), explicit confirmation before full-note `.veritas` backup inside a partial scope, and children-only `activePageBody` so titles render at most once.

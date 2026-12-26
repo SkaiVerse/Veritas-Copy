@@ -13,6 +13,10 @@ struct DocsCalendarView: View {
     let openDaily: (VeritasDocument, Bool) throws -> Void
     let openTaskSource: (VeritasDocument, TextBlockAddress) -> Void
 
+    // The Docs sidebar browses live editor destinations. Never write to a second
+    // copy of an open Doc from the Calendar sheet.
+    var browseTask: ((TextTaskRow) throws -> Void)? = nil
+
     @Environment(\.dismiss) private var dismiss
     @State private var selectedDay = TextNoteDay(Date())
     @State private var allTaskRows: [TextTaskRow] = []
@@ -97,13 +101,18 @@ struct DocsCalendarView: View {
                                 }
                             }
                         }
-                    } else {
+                    } else if browseTask == nil {
                         Button("Create Daily Note for \(selectedDay.key)", systemImage: "plus.circle") {
                             createDailyNote(for: selectedDay)
                         }
                     }
-                    Button("Add Task for \(selectedDay.key)", systemImage: "checklist") {
-                        showAddTask = true
+                    if browseTask == nil {
+                        Button("Add Task for \(selectedDay.key)", systemImage: "checklist") {
+                            showAddTask = true
+                        }
+                    } else {
+                        Text("Use Tasks + in Folders to add a task to the current Doc.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
 
@@ -255,6 +264,11 @@ struct DocsCalendarView: View {
 
     private func openTask(_ row: TextTaskRow) {
         do {
+            if let browseTask {
+                try browseTask(row)
+                dismiss()
+                return
+            }
             var doc = try store.loadDocument(id: row.noteID)
             let address = try row.resolve(in: &doc)
             try store.saveDocument(doc)

@@ -313,6 +313,12 @@ public struct TextDocumentEditorView: View {
     @State private var railMode: DocsRailMode = .folders
     @State private var railMemory = DocsRailMemory()
     @State private var railNotes: [NoteCardSummary] = []
+    @Environment(\.docsFolderSource) private var folderSource
+    @State private var railFolders = DocsFolders(DocsFolderSource(), notes: [])
+    @State private var folderState = DocsFolderState()
+    @State private var folderSheet: DocsFolderSheet?
+    @State private var restoredTab: UUID?
+    @AppStorage("veritas.docs.navigation.preferences.v1") private var folderPreferenceData: Data?
     @AppStorage("veritas.docs.navigation.showStarred") private var showRailFavorites = true
     @State private var inspectorTab: DocsInspectorTab = .contents
     @State private var showPageInfo = false
@@ -1256,6 +1262,9 @@ public struct TextDocumentEditorView: View {
                                   openBacklinks: openBlock == nil ? nil : { handleShortcut(.backlinks) })
                     .tint(palette.accentBlue)
             }
+            .sheet(item: $folderSheet) { sheet in
+                folderPresentation(sheet).tint(palette.accentBlue)
+            }
             .sheet(isPresented: $showDailyNotes) {
                 DailyNoteSheet(store: store, summaries: textSummaries, subject: document.subjectId,
                                paper: document.paperColor, narrow: settings.narrowMargins,
@@ -1471,6 +1480,8 @@ public struct TextDocumentEditorView: View {
             closeDirect()
             pageDraft = nil
             route = DocsPageRoute()
+            restoredTab = nil
+            restoreRailTab()
             setGridMode(.normal)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
@@ -1485,6 +1496,11 @@ public struct TextDocumentEditorView: View {
             textDocSessionID = document.id
             registerRailEditor()
             restoreSessionUndoFromCommandBus(for: document.id)
+            restoreRailTab()
+        }
+        .onChange(of: route.path) { _, path in
+            guard !classicToolbars, let owner = textDocSessionID, owner == document.id else { return }
+            updateTabs { $0.remember(owner, path: path) }
         }
         .onChange(of: railHasDraft) { _, pending in
             if let bridge = railBridge, bridge.session.editors[bridge.role]?.id == textDocSessionID {
@@ -1663,9 +1679,154 @@ public struct TextDocumentEditorView: View {
 
     private func refreshRailNotes() {
         var indexed = NoteCardSummary.latestByID(textSummaries)
-        for item in railBridge?.currentNotes ?? [] { indexed[item.id] = item }
-        indexed[document.id] = NoteCardSummary(from: document)
+        for item in railBridge?.currentNotes ?? [] where indexed[item.id]?.deletedAt == nil {
+            indexed[item.id] = item
+        }
+        if indexed[document.id]?.deletedAt == nil { indexed[document.id] = NoteCardSummary(from: document) }
         railNotes = indexed.values.filter { $0.deletedAt == nil }.sorted { $0.modifiedAt > $1.modifiedAt }
+        if railMode == .folders || folderSheet != nil {
+            railFolders = DocsFolders(folderSource, notes: railNotes)
+            let valid = Set(railFolders.byID.keys)
+            let removed = tabs.open.contains { !valid.contains($0) }
+            if !textSummaries.isEmpty {
+                updateTabs { $0.prune(valid: valid) }
+                if removed { showToast("Unavailable tabs were removed") }
+            }
+        }
+    }
+
+    private var tabs: DocsTabHistory {
+        guard let data = railBridge?.tabData.wrappedValue,
+              let list = try? JSONDecoder().decode(DocsTabHistory.self, from: data) else { return DocsTabHistory() }
+        return list
+    }
+
+    private func updateTabs(_ update: (inout DocsTabHistory) -> Void) {
+        guard let bridge = railBridge, !classicToolbars else { return }
+        let original = tabs
+        var list = original
+        update(&list)
+        if list != original, let encoded = try? JSONEncoder().encode(list) { bridge.tabData.wrappedValue = encoded }
+    }
+
+    private func restoreRailTab() {
+        guard !classicToolbars, railBridge != nil, document.deletedAt == nil,
+              document.id != restoredTab else { return }
+        restoredTab = document.id
+        let id = document.id
+        let history = tabs
+        updateTabs { $0.visit(id) }
+        // An explicit incoming task or deep link takes precedence over a remembered child.
+        guard blockJump?.address.noteID != id, let saved = history.paths[id]?.last else { return }
+        route = history.restoredRoute(for: document)
+        if route.current != saved {
+            updateTabs { $0.remember(id, path: route.path) }
+            showToast("Saved page unavailable. Opened its nearest available parent.")
+        }
+    }
+
+    private var folderPreferences: Binding<DocsFolderPreferences> {
+        Binding(get: {
+            if let data = folderPreferenceData,
+               let saved = try? JSONDecoder().decode(DocsFolderPreferences.self, from: data) { return saved }
+            var initial = DocsFolderPreferences()
+            if !showRailFavorites { initial.hidden.insert(.starred) }
+            return initial
+        }, set: { preferences in
+            if let data = try? JSONEncoder().encode(preferences) { folderPreferenceData = data }
+        })
+    }
+
+    private var folderBrowser: some View {
+        let peer = railBridge.flatMap { $0.role == .primary ? $0.secondary : $0.primary }
+        return DocsFolderBrowser(
+            folders: railFolders, palette: palette, tabs: tabs, current: document.id, peer: peer,
+            child: route.current.map(pageName), preferences: folderPreferences.wrappedValue,
+            writable: !docViewMode.isReadOnly && railBridge != nil,
+            state: $folderState, position: $railMemory.folderRow, present: { folderSheet = $0 },
+            tasks: { add in
+                if add {
+                    guard !railHasDraft else { showToast(DocsNavigationError.pending.localizedDescription); return }
+                    closeRail()
+                    showQuickTaskComposer = true
+                } else {
+                    inspectorTab = .tasks
+                    selectRail(.documents)
+                }
+            },
+            open: { id in
+                do { try openRailDocument(id) } catch { showToast(error.localizedDescription) }
+            }, close: closeRailTab
+        )
+    }
+
+    private func openRailDocument(_ id: UUID) throws {
+        guard let bridge = railBridge, document.id == textDocSessionID,
+              railFolders.byID[id] != nil else { throw DocsNavigationError.unavailable }
+        let action = DocsNavigationAction.browse(id, from: bridge.role, primary: bridge.primary, secondary: bridge.secondary)
+        if case .replace(let role, _) = action {
+            do {
+                try bridge.perform(.openDoc(role, id))
+            } catch DocsNavigationError.unavailable {
+                railNotes.removeAll { $0.id == id }
+                railFolders = DocsFolders(folderSource, notes: railNotes)
+                updateTabs { $0.forget(id) }
+                throw DocsNavigationError.unavailable
+            }
+        } else {
+            guard bridge.currentNotes.contains(where: { $0.id == id && $0.isTextDocument && $0.deletedAt == nil })
+            else { throw DocsNavigationError.unavailable }
+            try bridge.perform(action)
+        }
+        updateTabs { $0.visit(id) }
+        closeRail()
+    }
+
+    private func closeRailTab(_ id: UUID) {
+        guard let bridge = railBridge, document.id == textDocSessionID else { return }
+        if id == document.id {
+            let occupied = Set([bridge.primary, bridge.secondary].compactMap { $0 })
+            guard let replacement = tabs.replacement(excluding: occupied) else {
+                showToast("Open another Doc first, or use Back or Close Split.")
+                return
+            }
+            do { try openRailDocument(replacement) }
+            catch { showToast(error.localizedDescription); return }
+        } else if id == bridge.primary || id == bridge.secondary {
+            return
+        }
+        updateTabs { $0.close(id) }
+    }
+
+    @ViewBuilder private func folderPresentation(_ sheet: DocsFolderSheet) -> some View {
+        switch sheet {
+        case .customize:
+            DocsFolderCustomize(preferences: folderPreferences)
+        case .create(let destination):
+            DocsNewDocumentSheet(destination: destination, folders: railFolders) { request in
+                guard let bridge = railBridge, document.id == textDocSessionID, !docViewMode.isReadOnly else {
+                    throw DocsNavigationError.changed
+                }
+                try bridge.perform(.create(bridge.role, request))
+                closeRail()
+            }
+        case .calendar:
+            DocsCalendarView(store: store, summaries: railFolders.docs, subject: document.subjectId,
+                             paper: document.paperColor, narrow: settings.narrowMargins,
+                             openDaily: { note, creating in
+                                 guard !creating else { throw DocsNavigationError.changed }
+                                 try openRailDocument(note.id)
+                             }, openTaskSource: { _, _ in }, browseTask: { row in
+                                 guard blockJump == nil else { throw DocsNavigationError.pending }
+                                 try openRailDocument(row.noteID)
+                                 if let id = row.blockID {
+                                     blockJump = TextBlockJump(address: .init(noteID: row.noteID, blockID: id))
+                                 }
+                             })
+        case .chooser, .all, .recentlyClosed, .tag:
+            DocsFolderPicker(sheet: sheet, folders: railFolders, recent: tabs.closed, store: store,
+                             open: openRailDocument)
+        }
     }
 
     private func selectRail(_ mode: DocsRailMode) {
@@ -1696,7 +1857,7 @@ public struct TextDocumentEditorView: View {
     private var railMenu: some View {
         DocsRailMenu(mode: railMode, select: selectRail,
                      enableFocus: docViewMode.isReadOnly ? nil : { handleShortcut(.focus) },
-                     pages: { presentBlocks() }, showFavorites: $showRailFavorites)
+                     pages: { presentBlocks() }, customize: { folderSheet = .customize })
     }
 
     private var railButton: some View {
@@ -1744,9 +1905,8 @@ public struct TextDocumentEditorView: View {
                     .onTapGesture(perform: closeRail)
             }
             DocsNavigationRail(mode: railMode, select: selectRail, palette: palette,
-                               notes: railNotes, bridge: railBridge, currentID: document.id,
-                               showFavorites: showRailFavorites, navigate: navigateRail, close: closeRail,
-                               memory: $railMemory) {
+                               notes: railNotes, bridge: railBridge, navigate: navigateRail, close: closeRail,
+                               memory: $railMemory, folders: { folderBrowser }) {
                 railInspector(docked: layout.docked)
             }
             .frame(width: layout.width)
@@ -1755,6 +1915,11 @@ public struct TextDocumentEditorView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .onAppear { refreshRailNotes() }
+        .onChange(of: textSummaries) { _, _ in refreshRailNotes() }
+        .onChange(of: folderSource) { _, _ in refreshRailNotes() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            refreshRailNotes()
+        }
         .onChange(of: railBridge?.secondary) { _, _ in refreshRailNotes() }
         .onChange(of: railBridge?.primary) { _, _ in refreshRailNotes() }
         .onChange(of: railMode) { _, new in

@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For IX-13 through IX-15 follow the [Q2 Folders walkthrough](../progress/docs-q2.md). Run DocsFoldersTests, DocsNavigationRailTests and DocsInsertionWorkflowTests. Compare both Split roles and the existing Library and handwriting controls on the final integrated build.
+
 For IX-09 through IX-12 run DocsNavigationRailTests and DocsInsertionWorkflowTests with IX-08, KA-01 through KA-07, WD-01 through WD-03, DS-15, DS-16 and PF-30. Follow the [Q1 walkthrough](../progress/docs-q1.md) and the [permanent catalogue](../progress/regression-tests.md). Use both split roles and compare Classic, mixed and canvas-only controls with the baseline.
 
 For CL-102 through CL-105 run [8L.3 inline Collection views and summaries](../progress/docs-8l3.md) with CollectionDocsInlineModelTests, DocsCollectionInlineTests, CollectionViewTests, CollectionSummaryTests, CollectionBoardTests, CollectionPresentationTests and the full suites. Include the 5k/10k/50k scale fixtures, `12, 13, 14, 15, 16, blank` summary check, isolated placement styling, gated `Move Out`, and V21/V23/V25/V26/V27/V35 comparisons on iPad.

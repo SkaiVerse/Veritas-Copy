@@ -80,6 +80,7 @@ public struct VeritasApp: App {
                         initialTaskJump: pendingTaskJump,
                         initialSearchJump: pendingSearchJump
                     )
+                    .environment(\.docsFolderSource, DocsFolderSource(dividers: manifest.dividers, subjects: manifest.subjects))
                     .environmentObject(backupManager)
                     .transition(.opacity)
                 } else {

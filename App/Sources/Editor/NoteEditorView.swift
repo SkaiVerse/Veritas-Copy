@@ -54,6 +54,8 @@ public struct NoteEditorView: View {
     // Split View State & Command Bus
     @State private var secondaryDocument: VeritasDocument?
     @State private var docsRailSession = DocsRailSession()
+    @Environment(\.docsFolderSource) private var docsFolderSource
+    @SceneStorage("veritas.docs.navigation.tabs.v1") private var docsTabData: Data?
     @State private var focusedPane: SplitPaneRole = .primary
     @State private var splitActionTargetRole: SplitPaneRole = .primary
     @StateObject private var commandBus = SplitPaneCommandBus()
@@ -829,13 +831,17 @@ public struct NoteEditorView: View {
         var notes = [NoteCardSummary(from: document)]
         if let other = secondaryDocument { notes.append(NoteCardSummary(from: other)) }
         return DocsSplitBridge(session: docsRailSession, role: role, primary: primary,
-                               secondary: secondary, currentNotes: notes) { action in
+                               secondary: secondary, currentNotes: notes, tabData: $docsTabData) { action in
             guard !isClosingSecondaryPane, !isDraggingSplitDivider else { throw DocsNavigationError.changed }
             guard !audioManager.isRecording else { throw DocsNavigationError.pending }
             try DocsNavigationTransaction.run(
                 action, primary: primary, secondary: secondary,
                 current: { $0 == .primary ? document : secondaryDocument },
                 load: { try store.loadDocument(id: $0) },
+                create: { request in
+                    try request.make(in: self.docsFolderSource, paper: self.palette.isDark ? .dark : .white,
+                                     narrow: self.settings.narrowMargins)
+                },
                 flush: { side, note in
                     if note.layoutMode == .textDocument {
                         guard let editor = docsRailSession.editors[side], editor.id == note.id,
@@ -856,13 +862,14 @@ public struct NoteEditorView: View {
                     swapPrimaryAndSecondaryDocuments()
                 case .close:
                     closeSecondaryDocument()
-                case .replace(let side, _):
+                case .replace(let side, _), .openDoc(let side, _), .create(let side, _):
                     guard let loaded else { return }
                     if side == .primary {
                         onSaveDocument(document)
                         document = loaded
                         onSaveDocument(loaded)
                     } else {
+                        if case .create = action { onSaveDocument(loaded) }
                         secondaryDocument = loaded
                     }
                     focusedPane = side
