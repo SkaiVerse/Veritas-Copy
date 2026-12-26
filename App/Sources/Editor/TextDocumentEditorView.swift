@@ -6988,104 +6988,170 @@ public struct TextDocumentEditorView: View {
         return snapshot.index.blocks[snapshot.caret].id
     }
 
-    private var orderedDocsMediaFlow: [DocsMediaFlowItem] {
-        let blockOrder: [UUID: Int]
+    private var activeMediaBlockContext: (index: TextBlockIndex, flow: DocsPageFlow) {
+        let index: TextBlockIndex
         if let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id {
-            var map = [UUID: Int](minimumCapacity: snapshot.index.blocks.count)
-            for (idx, block) in snapshot.index.blocks.enumerated() {
-                map[block.id] = idx
-            }
-            blockOrder = map
+            index = snapshot.index
         } else {
-            blockOrder = [:]
+            index = TextBlockIndex(document.richBodyPlainText, saved: document.textBlocks)
         }
-        return DocsMediaFlowOrder.sorted(
+        let enabled = projectsPages && index.blocks.contains { $0.kind != .paragraph }
+        let flow = DocsPageFlow(index, route: route, enabled: enabled)
+        return (index, flow)
+    }
+
+    private var docsMediaProjection: DocsMediaProjection {
+        let ctx = activeMediaBlockContext
+        return DocsMediaFlowOrder.project(
             files: document.docsFiles ?? [],
             links: document.docsLinkCards ?? [],
             sketches: document.docsSketches ?? [],
-            blockOrder: blockOrder
+            index: ctx.index,
+            flow: ctx.flow,
+            isRoot: openedPage == nil
         )
+    }
+
+    private struct DocsMediaTarget: Identifiable {
+        let id: UUID
+        let label: String
+    }
+
+    private func visibleMediaTargetBlocks() -> [DocsMediaTarget] {
+        let ctx = activeMediaBlockContext
+        let plain = (textFlushBox.snapshot?()?.rich.string ?? document.richBodyPlainText) as NSString
+        var targets = [DocsMediaTarget]()
+        for row in ctx.index.blocks.indices where !ctx.flow.hidden.contains(row) && !ctx.flow.previews.contains(row) {
+            let block = ctx.index.blocks[row]
+            let range = ctx.index.range(row)
+            let raw: String
+            if range.location != NSNotFound && NSMaxRange(range) <= plain.length {
+                raw = plain.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
+            } else {
+                raw = ""
+            }
+            let summary = raw.isEmpty ? "Empty paragraph" : String(raw.prefix(40))
+            targets.append(DocsMediaTarget(id: block.id, label: summary))
+        }
+        return targets
+    }
+
+    @ViewBuilder
+    private func docsMediaItemRow(_ item: DocsMediaFlowItem, index: Int, siblingItems: [DocsMediaFlowItem], isUnassigned: Bool) -> some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            switch item {
+            case .sketch(let sketch):
+                DocsSketchCardView(
+                    sketch: sketch,
+                    assetDirectory: assetDirectory,
+                    palette: palette,
+                    readOnly: docViewMode.isReadOnly,
+                    edit: { editingSketch = sketch },
+                    remove: { removeSketch(id: sketch.id) }
+                )
+            case .file(let file):
+                let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
+                let exists = FileManager.default.fileExists(atPath: url.path)
+                DocsFileAttachmentCard(
+                    attachment: file,
+                    fileURL: exists ? url : nil,
+                    palette: palette,
+                    readOnly: docViewMode.isReadOnly,
+                    openPreview: { quickLookTarget = file },
+                    remove: { removeAttachedFile(id: file.id) }
+                )
+            case .link(let card):
+                DocsRichLinkCardView(
+                    card: card,
+                    assetDirectory: assetDirectory,
+                    palette: palette,
+                    readOnly: docViewMode.isReadOnly,
+                    isReloading: reloadingLinkCardIDs.contains(card.id),
+                    openURL: { url in UIApplication.shared.open(url) },
+                    setStyle: { style in setLinkCardStyle(id: card.id, style: style) },
+                    reloadInfo: { reloadLinkCardMetadata(id: card.id) },
+                    turnIntoText: { turnLinkCardIntoText(id: card.id) },
+                    remove: { removeLinkCard(id: card.id) }
+                )
+            }
+            if !docViewMode.isReadOnly {
+                let targets = visibleMediaTargetBlocks()
+                HStack(spacing: 10) {
+                    if !isUnassigned, let blockID = item.blockID {
+                        Button {
+                            revealBlock(blockID)
+                        } label: {
+                            Label("Reveal Block", systemImage: "arrow.up.left.square")
+                                .font(.caption2.weight(.medium))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(palette.secondaryText)
+                    }
+                    if !targets.isEmpty {
+                        Menu {
+                            ForEach(targets) { target in
+                                Button {
+                                    moveDocsMediaItem(item, toBlockID: target.id)
+                                } label: {
+                                    if item.blockID == target.id {
+                                        Label(target.label, systemImage: "checkmark")
+                                    } else {
+                                        Text(target.label)
+                                    }
+                                }
+                            }
+                        } label: {
+                            Label(isUnassigned ? "Attach to Block" : "Move to Block",
+                                  systemImage: isUnassigned ? "link.badge.plus" : "arrow.up.arrow.down")
+                                .font(.caption2.weight(.medium))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(palette.secondaryText)
+                        .accessibilityLabel("\(isUnassigned ? "Attach" : "Move") \(item.accessibilityKind) to block")
+                    }
+                    if !isUnassigned && index > 0 {
+                        Button {
+                            swapDocsMediaOrder(siblingItems[index], siblingItems[index - 1])
+                        } label: {
+                            Label("Move Up", systemImage: "arrow.up")
+                                .font(.caption2.weight(.medium))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(palette.secondaryText)
+                        .accessibilityLabel("Move \(item.accessibilityKind) up")
+                    }
+                    if !isUnassigned && index < siblingItems.count - 1 {
+                        Button {
+                            swapDocsMediaOrder(siblingItems[index], siblingItems[index + 1])
+                        } label: {
+                            Label("Move Down", systemImage: "arrow.down")
+                                .font(.caption2.weight(.medium))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(palette.secondaryText)
+                        .accessibilityLabel("Move \(item.accessibilityKind) down")
+                    }
+                }
+                .padding(.trailing, 4)
+            }
+        }
     }
 
     @ViewBuilder
     private var docsMediaSection: some View {
-        let items = orderedDocsMediaFlow
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    VStack(alignment: .trailing, spacing: 4) {
-                        switch item {
-                        case .sketch(let sketch):
-                            DocsSketchCardView(
-                                sketch: sketch,
-                                assetDirectory: assetDirectory,
-                                palette: palette,
-                                readOnly: docViewMode.isReadOnly,
-                                edit: { editingSketch = sketch },
-                                remove: { removeSketch(id: sketch.id) }
-                            )
-                        case .file(let file):
-                            let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
-                            let exists = FileManager.default.fileExists(atPath: url.path)
-                            DocsFileAttachmentCard(
-                                attachment: file,
-                                fileURL: exists ? url : nil,
-                                palette: palette,
-                                readOnly: docViewMode.isReadOnly,
-                                openPreview: { quickLookTarget = file },
-                                remove: { removeAttachedFile(id: file.id) }
-                            )
-                        case .link(let card):
-                            DocsRichLinkCardView(
-                                card: card,
-                                assetDirectory: assetDirectory,
-                                palette: palette,
-                                readOnly: docViewMode.isReadOnly,
-                                isReloading: reloadingLinkCardIDs.contains(card.id),
-                                openURL: { url in UIApplication.shared.open(url) },
-                                setStyle: { style in setLinkCardStyle(id: card.id, style: style) },
-                                reloadInfo: { reloadLinkCardMetadata(id: card.id) },
-                                turnIntoText: { turnLinkCardIntoText(id: card.id) },
-                                remove: { removeLinkCard(id: card.id) }
-                            )
-                        }
-                        if !docViewMode.isReadOnly && (items.count > 1 || item.blockID != nil) {
-                            HStack(spacing: 10) {
-                                if let blockID = item.blockID {
-                                    Button {
-                                        revealBlock(blockID)
-                                    } label: {
-                                        Label("Reveal Block", systemImage: "arrow.up.left.square")
-                                            .font(.caption2.weight(.medium))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .foregroundStyle(palette.secondaryText)
-                                }
-                                if index > 0 {
-                                    Button {
-                                        swapDocsMediaOrder(items[index], items[index - 1])
-                                    } label: {
-                                        Label("Move Up", systemImage: "arrow.up")
-                                            .font(.caption2.weight(.medium))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .foregroundStyle(palette.secondaryText)
-                                    .accessibilityLabel("Move \(item.accessibilityKind) up")
-                                }
-                                if index < items.count - 1 {
-                                    Button {
-                                        swapDocsMediaOrder(items[index], items[index + 1])
-                                    } label: {
-                                        Label("Move Down", systemImage: "arrow.down")
-                                            .font(.caption2.weight(.medium))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .foregroundStyle(palette.secondaryText)
-                                    .accessibilityLabel("Move \(item.accessibilityKind) down")
-                                }
-                            }
-                            .padding(.trailing, 4)
-                        }
+        let projection = docsMediaProjection
+        if !projection.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(projection.owned.enumerated()), id: \.element.id) { index, item in
+                    docsMediaItemRow(item, index: index, siblingItems: projection.owned, isUnassigned: false)
+                }
+                if !projection.unassigned.isEmpty {
+                    Divider().opacity(0.45)
+                    Text("Unassigned Media")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.secondaryText)
+                    ForEach(Array(projection.unassigned.enumerated()), id: \.element.id) { index, item in
+                        docsMediaItemRow(item, index: index, siblingItems: projection.unassigned, isUnassigned: true)
                     }
                 }
             }
@@ -7093,17 +7159,38 @@ public struct TextDocumentEditorView: View {
         }
     }
 
+    /// 8P.2 / P07 / R03: Move a sketch/file/link to any visible paragraph by updating `blockID` ONLY
+    /// (preserving creation timestamp, object identity, and deduplicated drawing/file bytes).
+    private func moveDocsMediaItem(_ item: DocsMediaFlowItem, toBlockID targetBlockID: UUID) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID, item.blockID != targetBlockID else { return }
+        let ctx = activeMediaBlockContext
+        guard let targetRow = ctx.index.blocks.firstIndex(where: { $0.id == targetBlockID }),
+              !ctx.flow.hidden.contains(targetRow), !ctx.flow.previews.contains(targetRow) else {
+            showToast("Target block is unavailable")
+            return
+        }
+        pushDocUndo()
+        applyDocsMediaAnchor(for: item, blockID: targetBlockID, timestamp: item.anchor.timestamp)
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+    }
+
     private func swapDocsMediaOrder(_ first: DocsMediaFlowItem, _ second: DocsMediaFlowItem) {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
         let firstAnchor = first.anchor
         let secondAnchor = second.anchor
-        // Ensure timestamps remain strictly distinct even if both were created in the same instant.
-        let bumpedFirstDate = secondAnchor.timestamp == firstAnchor.timestamp
-            ? firstAnchor.timestamp.addingTimeInterval(0.001)
-            : secondAnchor.timestamp
         pushDocUndo()
-        applyDocsMediaAnchor(for: first, blockID: secondAnchor.blockID, timestamp: bumpedFirstDate)
-        applyDocsMediaAnchor(for: second, blockID: firstAnchor.blockID, timestamp: firstAnchor.timestamp)
+        if firstAnchor.blockID != secondAnchor.blockID {
+            // 8P.2 / P07: Across blocks, swap ownership only (never rewrite timestamps or bytes).
+            applyDocsMediaAnchor(for: first, blockID: secondAnchor.blockID, timestamp: firstAnchor.timestamp)
+            applyDocsMediaAnchor(for: second, blockID: firstAnchor.blockID, timestamp: secondAnchor.timestamp)
+        } else {
+            let bumpedFirstDate = secondAnchor.timestamp == firstAnchor.timestamp
+                ? firstAnchor.timestamp.addingTimeInterval(0.001)
+                : secondAnchor.timestamp
+            applyDocsMediaAnchor(for: first, blockID: secondAnchor.blockID, timestamp: bumpedFirstDate)
+            applyDocsMediaAnchor(for: second, blockID: firstAnchor.blockID, timestamp: firstAnchor.timestamp)
+        }
         document.modifiedAt = Date()
         onSaveDocument(document)
     }
@@ -7420,15 +7507,22 @@ public struct TextDocumentEditorView: View {
                 showToast("Sketch added")
                 return
             }
-            let filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
-            pushDocUndo()
             var list = document.docsSketches ?? []
-            if let existingID, let idx = list.firstIndex(where: { $0.id == existingID }) {
+            if let existingID {
+                // 8P.2 / P11: Reject stale edits rather than silently creating a duplicate sketch.
+                guard let idx = list.firstIndex(where: { $0.id == existingID }) else {
+                    showToast("Sketch no longer exists in this document.")
+                    return
+                }
+                let filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
+                pushDocUndo()
                 list[idx].title = title
                 list[idx].background = background
                 list[idx].drawingFilename = filename
                 list[idx].modifiedAt = Date()
             } else {
+                let filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
+                pushDocUndo()
                 list.append(DocsSketchObject(title: title, drawingFilename: filename, background: background, blockID: capturedActiveBlockID()))
             }
             document.docsSketches = list

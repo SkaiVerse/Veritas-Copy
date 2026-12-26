@@ -654,6 +654,16 @@ enum DocsMediaFlowItem: Identifiable, Equatable {
     }
 }
 
+/// Lossless page/fold visibility projection for Docs media (8P.2 / P11 / R03).
+/// Items whose owning block is hidden, previewed in a parent, or inside a folded
+/// section are excluded from the active route. Legacy unowned or dangling items
+/// appear ONCE in `unassigned` on Root only (never leaking into child pages).
+struct DocsMediaProjection: Equatable {
+    let owned: [DocsMediaFlowItem]
+    let unassigned: [DocsMediaFlowItem]
+    var isEmpty: Bool { owned.isEmpty && unassigned.isEmpty }
+}
+
 enum DocsMediaFlowOrder {
     /// Sorts mixed media items by their owning block's document index (unanchored items last),
     /// then timestamp ascending, then stable ID.
@@ -676,5 +686,34 @@ enum DocsMediaFlowOrder {
             if lt != rt { return lt < rt }
             return lhs.id < rhs.id
         }
+    }
+
+    static func project(
+        files: [DocsFileAttachment],
+        links: [DocsRichLinkCard],
+        sketches: [DocsSketchObject],
+        index: TextBlockIndex?,
+        flow: DocsPageFlow,
+        isRoot: Bool
+    ) -> DocsMediaProjection {
+        var blockOrder = [UUID: Int]()
+        if let index {
+            blockOrder.reserveCapacity(index.blocks.count)
+            for (row, block) in index.blocks.enumerated() {
+                blockOrder[block.id] = row
+            }
+        }
+        let all = sorted(files: files, links: links, sketches: sketches, blockOrder: blockOrder)
+        var owned = [DocsMediaFlowItem]()
+        var unassigned = [DocsMediaFlowItem]()
+        for item in all {
+            if let bid = item.blockID, let row = blockOrder[bid] {
+                guard !flow.hidden.contains(row), !flow.previews.contains(row) else { continue }
+                owned.append(item)
+            } else if isRoot {
+                unassigned.append(item)
+            }
+        }
+        return DocsMediaProjection(owned: owned, unassigned: unassigned)
     }
 }

@@ -116,4 +116,106 @@ final class DocsParityTests: XCTestCase {
         let incomplete = DocsViewReferenceInspector.Report(placements: 2, notes: 1, unreadableNotes: 1)
         XCTAssertTrue(incomplete.isIncomplete)
     }
+
+    // 8P.2 / P11 / R03: Active-page, child-page, folded-section, and orphan isolation.
+    func testDocsMediaProjectionIsolatesPagesFoldsAndOrphans() {
+        let text = "Root\nToggle\nInsideFold\nPageA\nBodyA\nPageA1\nBodyA1\nPageB\nBodyB"
+        var blocks = [
+            TextBlock(kind: .paragraph, depth: 0),
+            TextBlock(kind: .section, depth: 0),
+            TextBlock(kind: .paragraph, depth: 1),
+            TextBlock(kind: .page, depth: 0),
+            TextBlock(kind: .paragraph, depth: 1),
+            TextBlock(kind: .page, depth: 1),
+            TextBlock(kind: .paragraph, depth: 2),
+            TextBlock(kind: .page, depth: 0),
+            TextBlock(kind: .paragraph, depth: 1),
+        ]
+        let index = TextBlockIndex(text, saved: blocks)
+        blocks = index.blocks
+        let rootRow = blocks[0].id
+        let toggleID = blocks[1].id
+        let insideFold = blocks[2].id
+        let pageA = blocks[3].id
+        let bodyA = blocks[4].id
+        let pageA1 = blocks[5].id
+        let bodyA1 = blocks[6].id
+        let pageB = blocks[7].id
+        let bodyB = blocks[8].id
+
+        let skRoot = DocsSketchObject(title: "Root", drawingFilename: "r.pkdrawing", blockID: rootRow)
+        let skFold = DocsSketchObject(title: "Fold", drawingFilename: "f.pkdrawing", blockID: insideFold)
+        let skA = DocsSketchObject(title: "A", drawingFilename: "a.pkdrawing", blockID: bodyA)
+        let skA1 = DocsSketchObject(title: "A1", drawingFilename: "a1.pkdrawing", blockID: bodyA1)
+        let fileB = DocsFileAttachment(assetFilename: "b.pdf", displayName: "B.pdf", fileExtension: "pdf", byteCount: 10, blockID: bodyB)
+        let linkOrphan = DocsRichLinkCard(urlString: "https://example.com", blockID: nil)
+        let skDangling = DocsSketchObject(title: "Dangling", drawingFilename: "d.pkdrawing", blockID: UUID())
+
+        // Root with Toggle folded: sees Root owned only + both orphans ONCE.
+        let rootRoute = DocsPageRoute(path: [], folded: [toggleID])
+        let rootFlow = DocsPageFlow(index, route: rootRoute, enabled: true)
+        let rootProj = DocsMediaFlowOrder.project(
+            files: [fileB], links: [linkOrphan], sketches: [skRoot, skFold, skA, skA1, skDangling],
+            index: index, flow: rootFlow, isRoot: true
+        )
+        XCTAssertEqual(rootProj.owned.map(\.id), ["sketch-\(skRoot.id.uuidString)"])
+        XCTAssertEqual(Set(rootProj.unassigned.map(\.id)), Set([
+            "link-\(linkOrphan.id.uuidString)",
+            "sketch-\(skDangling.id.uuidString)"
+        ]))
+
+        // Root with Toggle unfolded: reveals skFold, still hides child/grandchild/sibling media.
+        let unfoldedFlow = DocsPageFlow(index, route: DocsPageRoute(path: [], folded: []), enabled: true)
+        let unfoldedProj = DocsMediaFlowOrder.project(
+            files: [fileB], links: [linkOrphan], sketches: [skRoot, skFold, skA, skA1, skDangling],
+            index: index, flow: unfoldedFlow, isRoot: true
+        )
+        XCTAssertEqual(unfoldedProj.owned.map(\.id), ["sketch-\(skRoot.id.uuidString)", "sketch-\(skFold.id.uuidString)"])
+
+        // Inside Page A: sees skA ONLY (no Root, no Fold, no A1, no B, no orphans).
+        let routeA = DocsPageRoute(path: [pageA], folded: [])
+        let flowA = DocsPageFlow(index, route: routeA, enabled: true)
+        let projA = DocsMediaFlowOrder.project(
+            files: [fileB], links: [linkOrphan], sketches: [skRoot, skFold, skA, skA1, skDangling],
+            index: index, flow: flowA, isRoot: false
+        )
+        XCTAssertEqual(projA.owned.map(\.id), ["sketch-\(skA.id.uuidString)"])
+        XCTAssertTrue(projA.unassigned.isEmpty)
+
+        // Inside Grandchild A1: sees skA1 ONLY.
+        let routeA1 = DocsPageRoute(path: [pageA, pageA1], folded: [])
+        let flowA1 = DocsPageFlow(index, route: routeA1, enabled: true)
+        let projA1 = DocsMediaFlowOrder.project(
+            files: [fileB], links: [linkOrphan], sketches: [skRoot, skFold, skA, skA1, skDangling],
+            index: index, flow: flowA1, isRoot: false
+        )
+        XCTAssertEqual(projA1.owned.map(\.id), ["sketch-\(skA1.id.uuidString)"])
+        XCTAssertTrue(projA1.unassigned.isEmpty)
+
+        // Inside Sibling B: sees fileB ONLY.
+        let routeB = DocsPageRoute(path: [pageB], folded: [])
+        let flowB = DocsPageFlow(index, route: routeB, enabled: true)
+        let projB = DocsMediaFlowOrder.project(
+            files: [fileB], links: [linkOrphan], sketches: [skRoot, skFold, skA, skA1, skDangling],
+            index: index, flow: flowB, isRoot: false
+        )
+        XCTAssertEqual(projB.owned.map(\.id), ["file-\(fileB.id.uuidString)"])
+        XCTAssertTrue(projB.unassigned.isEmpty)
+    }
+
+    // 8P.2 / P07 / R03: Moving a lone sketch updates blockID only, preserving timestamp and drawing filename.
+    func testLoneSketchMovePreservesTimestampAndFilename() {
+        let index = TextBlockIndex("A\nB\nC")
+        let bA = index.blocks[0].id
+        let bC = index.blocks[2].id
+        let created = Date(timeIntervalSince1970: 1_700_000_000)
+        var sketch = DocsSketchObject(title: "Lone", drawingFilename: "abc123.pkdrawing", createdAt: created, blockID: bA)
+        let before = DocsMediaFlowOrder.project(files: [], links: [], sketches: [sketch], index: index, flow: DocsPageFlow(), isRoot: true)
+        XCTAssertEqual(before.owned.first?.blockID, bA)
+        sketch.blockID = bC
+        let after = DocsMediaFlowOrder.project(files: [], links: [], sketches: [sketch], index: index, flow: DocsPageFlow(), isRoot: true)
+        XCTAssertEqual(after.owned.first?.blockID, bC)
+        XCTAssertEqual(sketch.createdAt, created)
+        XCTAssertEqual(sketch.drawingFilename, "abc123.pkdrawing")
+    }
 }

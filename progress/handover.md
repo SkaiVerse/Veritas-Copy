@@ -2,6 +2,31 @@
 
 ## Resume here
 
+### codex/craft-tables Phase 8P.2 — P11 page/fold/orphan media isolation & P07 paragraph move | AC-13, BM-06, BM-12, BM-13, BL-05, DS-15, DI-12
+
+Base `404029bb8cfb7ae17c60343510f398a78bad3264`. Fixed **P11** cross-page/fold leakage, orphan leakage, and stale sketch edit duplication, plus **P07** lone-sketch/file/link movement across paragraphs without rewriting timestamps or drawing bytes (**R03**). Zero schema changes; zero Handwritten Notes, `DocumentModel`, `VeritasLibraryStore`, `PDFAndExportManager`, or `NoteEditorView` changes.
+
+**Changes:**
+- `App/Sources/Editor/DocsBlockOrganizer.swift`: added `DocsMediaProjection` (`owned`, `unassigned`, `isEmpty`) and `DocsMediaFlowOrder.project(files:links:sketches:index:flow:isRoot:)`. Items whose owning `blockID` is hidden, previewed in a parent, or inside a folded section are excluded from the active route; unowned/dangling legacy items appear **once** under `unassigned` on Root only (never leaking into child pages, never auto-reassigned on open).
+- `App/Sources/Editor/TextDocumentEditorView.swift`:
+  - Replaced unfiltered `orderedDocsMediaFlow` with `activeMediaBlockContext` + `docsMediaProjection` and added `DocsMediaTarget` + `visibleMediaTargetBlocks()`.
+  - Extracted `docsMediaItemRow(...)` showing **`Move to Block`** (or **`Attach to Block`** for Root `unassigned` items) even for a **lone** sketch, alongside `Reveal Block` and sibling `Move Up`/`Move Down`.
+  - Added `moveDocsMediaItem(_:toBlockID:)` updating `blockID` **only** (preserving `createdAt`/`addedAt`/identity/bytes) inside one `pushDocUndo()` step; updated `swapDocsMediaOrder` to avoid timestamp swaps across different owning blocks.
+  - Updated `saveSketch(existingID: nonNil, ...)` to **reject stale edits** when `existingID` no longer exists instead of silently appending a duplicate sketch.
+- `Regression/iOS/DocsParityTests.swift`: added `testDocsMediaProjectionIsolatesPagesFoldsAndOrphans` and `testLoneSketchMovePreservesTimestampAndFilename`.
+
+**Honest boundary retained:** `docsMediaSection` remains below the single body `UITextView` to preserve native cross-paragraph text selection stability; full inline-between-paragraphs TextKit slot hosting stays a separate architectural step.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | AC-13, BM-06, BM-12, BM-13, BL-05, DS-15, DI-12 | `D:\Softwares\Python\python.exe -B Regression/check.py`, delimiter/audit check, `git diff --check HEAD` | Passed | 10/10 portable tests, 487 catalogue entries, delimiters balanced, clean diff. Static audit does not compile Swift. |
+| Apple CI & Simulator | AC-13, BM-06, BM-12, BM-13, DI-02–06 | CircleCI Debug/Release (`DocsParityTests` + Build 316 `/file` fix rerun) | Unverified | Windows lacks Swift/Xcode/simulator. Owner checks CircleCI. |
+| Physical iPad | P11, P07, R03 | Root/A/B/A1 unique marks, fold/unfold, orphan attach, lone sketch Move to Block, stale edit, Undo & reopen | Unverified | No attached device. |
+
+**Next step:** Owner verifies CircleCI rerun on `codex/craft-tables` (incl. Build 316 `/file` sheet fix + 2 new 8P.2 tests). Stop after Phase 8P.2; do NOT start Phase 8P.3 until explicitly authorized.
+
+**Rollback:** Revert this single commit on `codex/craft-tables`. Zero schema or data format changes.
+
 ### codex/craft-tables Build 316 repair — Use DocsAttachFilePicker sheet for /file dismissal | DI-02, DI-03, DI-04, DI-06, DS-15, AC-13
 
 Base `795b9003a74a906a2d8bdf3972dca00d9a112189`. CircleCI **Build 316** step 107 (Xcode 26.6 Debug simulator) had **0 compiler errors** and passed **233/235** hosted tests (`129.956 s`), confirming Build 313 (`testCodeAndFormulaAtEndOfBlankDoc`), `testSketchSlashCancelPreservesQueryAndNoDiskWrite` (both panes), and `testPendingMediaRequestPreservesImmutableContext` **all PASSED**. The sole failure was `testFileSlashCancelPreservesQueryAndNoDiskWrite` (`Missing ["dismiss"]` + SwiftUI `.fileImporter` `InvalidTransition { phase: idle, targetPhase: failed(removedFromContainer) }` on teardown), because SwiftUI's `.fileImporter` does not update `isPresented` or invoke cancellation callbacks when its remote picker VC is dismissed externally. Replaced the Docs-only `.fileImporter` with `.sheet(isPresented: $showAttachFileImporter, onDismiss: ...)` wrapping `private struct DocsAttachFilePicker: UIViewControllerRepresentable` (`UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)`, matching `ImageFileDocumentPicker`). Zero Handwritten Notes, `NoteEditorView`, or schema changes.
