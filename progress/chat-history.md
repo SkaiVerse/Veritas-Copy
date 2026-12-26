@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner requested local [Q3](docs-q3.md) with regression checks, progress records and documentation. Continue to protect Handwritten Notes and Library, defer builds and device checks and keep all commits local.
+
 The owner requested local [Q2](docs-q2.md) implementation, regression checks and updated records. Keep Library and Handwritten Notes intact, with no push and Apple build and iPad testing deferred to the end of the phases.
 
 The owner started the post-8P navigation work following Q0. Preserve Handwritten Notes, Library, existing Split functionality and the offline model. Q1 implements the Docs sidebar. Q2 and later work remain separate.

@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For IX-16 through IX-19 use the [Q3 walkthrough](../progress/docs-q3.md), DocsNavigationStateTests, DocsInsertionWorkflowTests and the full Apple suite. Check both mixed pane directions, the original drawer, Classic, owner changes, canceled work and injected read and save failures.
+
 For IX-13 through IX-15 follow the [Q2 Folders walkthrough](../progress/docs-q2.md). Run DocsFoldersTests, DocsNavigationRailTests and DocsInsertionWorkflowTests. Compare both Split roles and the existing Library and handwriting controls on the final integrated build.
 
 For IX-09 through IX-12 run DocsNavigationRailTests and DocsInsertionWorkflowTests with IX-08, KA-01 through KA-07, WD-01 through WD-03, DS-15, DS-16 and PF-30. Follow the [Q1 walkthrough](../progress/docs-q1.md) and the [permanent catalogue](../progress/regression-tests.md). Use both split roles and compare Classic, mixed and canvas-only controls with the baseline.

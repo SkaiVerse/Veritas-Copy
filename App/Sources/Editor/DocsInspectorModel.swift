@@ -155,7 +155,7 @@ enum DocsInspectorProjection {
                     depth: min(block.depth, 6),
                     level: level,
                     isPage: block.kind == .page,
-                    isCellPage: false,
+                    isCellPage: block.isCellPage == true,
                     isToggle: block.kind == .section,
                     charLocation: snapshot.index.location(of: block.id) ?? 0,
                     ancestorPath: ancestors
@@ -178,17 +178,20 @@ enum DocsInspectorProjection {
             }
         }
 
-        for page in cellPages {
+        // DocsCellPages also lists ordinary pages. Live block identity wins.
+        if snapshot != nil { return result }
+        var seen = Set(result.map(\.id))
+        for page in cellPages where seen.insert(page.id).inserted {
             result.append(DocsInspectorOutlineItem(
                 id: page.id,
                 title: page.title.isEmpty ? "Cell Page" : page.title,
                 depth: 0,
                 level: nil,
                 isPage: true,
-                isCellPage: true,
+                isCellPage: page.inTable,
                 isToggle: false,
                 charLocation: 0,
-                ancestorPath: ["Table"]
+                ancestorPath: page.inTable ? ["Table"] : []
             ))
         }
         return result
@@ -291,6 +294,10 @@ enum DocsInspectorProjection {
         }
 
         for (idx, ref) in document.collectionReferences.enumerated() {
+            let blockID = snapshot.map { body in
+                let offset = min(max(0, ref.position(in: document).textIndex), body.rich.length)
+                return body.index.blocks[body.index.index(at: offset)].id
+            }
             items.append(DocsInspectorAttachmentItem(
                 id: "col-\(ref.id.uuidString)",
                 kind: .collection,
@@ -298,7 +305,7 @@ enum DocsInspectorProjection {
                 subtitle: ref.placement == nil ? "Embedded" : "Inline",
                 assetFilename: nil,
                 url: nil,
-                blockID: nil,
+                blockID: blockID,
                 objectID: ref.id
             ))
         }

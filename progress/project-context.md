@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Q3 Documents and Split](docs-q3.md) adds a per-window inspector cache, checked link navigation, pane ownership and explicit return handling. IX-16 through IX-19 cover these changes.
+
 [Docs Q2](docs-q2.md) adds a read-only folder projection, scene tab references, confirmed Doc creation and sidebar preferences to the modern Docs rail. IX-13 through IX-15 cover these paths.
 
 [Docs Q1](docs-q1.md) introduces a pane-local sidebar, inspector memory and checked note switching. The neutral shared drawer remains available to Classic and canvas. IX-09 through IX-12 cover the new paths.

@@ -22,6 +22,7 @@ struct DocsInspectorSidebar: View {
     var toggleTask: ((UUID) -> Void)? = nil
     var addTask: (() -> Void)? = nil
     let openLink: (URL) -> Void
+    let openAudio: () -> Void
     let enableFocus: () -> Void
     let openPageInfo: () -> Void
     let close: () -> Void
@@ -415,14 +416,14 @@ struct DocsInspectorSidebar: View {
         .scrollPosition(id: $memory.attachmentRow)
     }
 
+    private func activateAttachment(_ item: DocsInspectorAttachmentItem) {
+        if let url = item.url { openLink(url) }
+        else if item.kind == .audio { openAudio() }
+        else if let blockID = item.blockID { jumpToBlock(blockID, false) }
+    }
+
     private func attachmentRow(_ item: DocsInspectorAttachmentItem) -> some View {
-        Button {
-            if let url = item.url {
-                openLink(url)
-            } else if let blockID = item.blockID {
-                jumpToBlock(blockID, false)
-            }
-        } label: {
+        Button { activateAttachment(item) } label: {
             HStack(spacing: 10) {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(Color.primary.opacity(0.08))
@@ -607,10 +608,10 @@ struct DocsInspectorSidebar: View {
                         jumpToBlock(snapshot.index.blocks[row].id, false)
                     }
                 }
-            case .attachment(_, let objectID):
-                if let objectID, let att = attachmentItems.first(where: { $0.objectID == objectID }) {
-                    if let url = att.url { openLink(url) }
-                    else if let blockID = att.blockID { jumpToBlock(blockID, false) }
+            case .attachment:
+                // Inline URLs have no object UUID. Resolve the exact same row as Attachments.
+                if let item = attachmentItems.first(where: { "att-" + $0.id == hit.id }) {
+                    activateAttachment(item)
                 }
             }
         } label: {

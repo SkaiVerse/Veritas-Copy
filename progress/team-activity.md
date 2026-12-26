@@ -1,5 +1,7 @@
 # Veritas team activity
 
+codex/craft-tables local [Q3](docs-q3.md) follows 8436dcb. Q4 awaits authorization. Defer integrated builds and iPad testing until all phases finish. No push.
+
 codex/craft-tables local [Q2](docs-q2.md) follows 93ab625. No push. Q3 is next when authorized. Consolidate builds and iPad verification after implementation.
 
 codex/craft-tables · [Q1 Docs navigation](docs-q1.md) follows a7c5133. Local only. Keep Library and handwriting routes isolated. Next engineering work after acceptance is the Q2 subject tree and tabs.

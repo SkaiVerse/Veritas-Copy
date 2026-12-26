@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### codex/craft-tables Q3 | IX-16, IX-17, IX-18, IX-19, IX-07, IX-08, KA-05, KA-06, WD-09, NV-09, NV-12, BK-01, PF-30
+
+Local milestone over 8436dcb488966148765c1b4fd272a9bba7e7301b. See [Q3 walkthrough](docs-q3.md) and [cases](regression-tests.md). Added root-scoped inspector state, page return, outline deduplication, attachment activation, checked block routing and mount ownership. Reused swap and close publication after checked preflight. Original handwritten drawer and Library retain their existing routes.
+
+| Environment | IDs | Command or procedure | Result | Evidence and next step |
+|---|---|---|---|---|
+| Windows Python 3.11.9 | IX-16 through IX-19 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check HEAD | Passed | 10/10 portable tests, 498 inventoried cases. Verified 16 links and reviewed nine Swift files and protected boundaries. |
+| Apple | IX-07 through IX-19, KA-05, KA-06, WD-09 | python3 Regression/check.py --full | Deferred | Nine DocsNavigationStateTests and one mounted DocsInsertionWorkflowTests case added. No local Xcode, XcodeGen or Swift. |
+| iPad | IX-16 through IX-19, NV-09, NV-12, BK-01, PF-30 | Q3 walkthrough and protected matrix | Deferred | Check all seven pane arrangements, keyboard and accessibility, interrupted ownership, failed writes, relaunch and undo after all phases. |
+
+No push or CI polling. Keep earlier build, performance and device gates open. Revert only Q3 for rollback. Next is Q4 Quick Open and isolated Docs tags when authorized.
+
 ### codex/craft-tables Q2 | IX-13, IX-14, IX-15, IX-03, IX-08, IX-12, KA-06, WD-09, BK-01, PF-30
 
 Local work over 93ab625c979ef58a885065b259e895759d4eebc9. [Q2 walkthrough and rollback](docs-q2.md) and [permanent cases](regression-tests.md). Read-only folder projection, local disclosures, tabs with child restoration, explicit creation, Customize, saved-text pins, task shortcuts and Calendar browsing. No Library editor, canvas, schema or shared tag changes. No push or CI polling.

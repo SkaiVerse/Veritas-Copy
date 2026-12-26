@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[Q3](docs-q3.md) bounds transient navigation to 12 roots and 32 page returns per root. Only Q2 identifiers survive scene restoration. Checkpoint before replacement, avoid repeated swap and close flushes, confirm a right-hand Doc replacing handwriting on the left.
+
 [Q2](docs-q2.md) counts active descendant Docs once per UUID. Virtual Unfiled and unresolved folders remain browse-only. Confirm creation in a real subject. Keep tab references per scene and pins in Docs preferences.
 
 [Q1 navigation](docs-q1.md) uses one collapsed icon with a context menu and expanded chevron. Each Docs pane docks at 780 pt independently. Use live note summaries and preserve global Library structure, tags, handwritten editors and Split commands.

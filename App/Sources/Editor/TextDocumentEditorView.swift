@@ -318,6 +318,10 @@ public struct TextDocumentEditorView: View {
     @State private var folderState = DocsFolderState()
     @State private var folderSheet: DocsFolderSheet?
     @State private var restoredTab: UUID?
+    @State private var inspectorHistory: [DocsInspectorReturn] = []
+    @State private var restoredFind: DocsFindState?
+    @State private var folderOrigin: DocsNavigationOrigin?
+    @State private var folderOperation = UUID()
     @AppStorage("veritas.docs.navigation.preferences.v1") private var folderPreferenceData: Data?
     @AppStorage("veritas.docs.navigation.showStarred") private var showRailFavorites = true
     @State private var inspectorTab: DocsInspectorTab = .contents
@@ -1248,7 +1252,7 @@ public struct TextDocumentEditorView: View {
                     guard textDocSessionID == document.id else { return }
                     textFlushBox.flush?()
                     textFlushBox.endEditGroup?()
-                    if address.noteID == document.id { revealBlock(address.blockID) }
+                    if address.noteID == document.id { revealBlock(address.blockID, fromInspector: true) }
                     else { openBlock?(address) }
                 }
                 .tint(palette.accentBlue)
@@ -1262,8 +1266,8 @@ public struct TextDocumentEditorView: View {
                                   openBacklinks: openBlock == nil ? nil : { handleShortcut(.backlinks) })
                     .tint(palette.accentBlue)
             }
-            .sheet(item: $folderSheet) { sheet in
-                folderPresentation(sheet).tint(palette.accentBlue)
+            .sheet(item: $folderSheet, onDismiss: { folderOrigin = nil }) { sheet in
+                folderPresentation(sheet, operation: folderOperation).tint(palette.accentBlue)
             }
             .sheet(isPresented: $showDailyNotes) {
                 DailyNoteSheet(store: store, summaries: textSummaries, subject: document.subjectId,
@@ -1498,25 +1502,32 @@ public struct TextDocumentEditorView: View {
             restoreSessionUndoFromCommandBus(for: document.id)
             restoreRailTab()
         }
+        .onChange(of: railBridge?.focus()) { _, focus in
+            if let origin = folderOrigin, origin.focus != focus { folderOrigin = nil }
+        }
         .onChange(of: route.path) { _, path in
+            if let origin = folderOrigin, origin.path != path { folderOrigin = nil }
             guard !classicToolbars, let owner = textDocSessionID, owner == document.id else { return }
             updateTabs { $0.remember(owner, path: path) }
         }
         .onChange(of: railHasDraft) { _, pending in
-            if let bridge = railBridge, bridge.session.editors[bridge.role]?.id == textDocSessionID {
+            if let bridge = railBridge, bridge.session.editors[bridge.role]?.lease === bridge.lease {
                 bridge.session.editors[bridge.role]?.hasDraft = pending
             }
         }
         .onDisappear {
-            if let bridge = railBridge, bridge.session.editors[bridge.role]?.id == textDocSessionID {
+            let retired = railBridge?.lease.retired == true
+            if let bridge = railBridge, bridge.session.editors[bridge.role]?.lease === bridge.lease {
+                if !retired { checkpointNavigation() }
                 bridge.session.editors[bridge.role] = nil
             }
             closeDirect()
             editWarning = nil
             clearImagePreview()
-            textFlushBox.flush?()
-            let ownerDocID = textDocSessionID ?? document.id
-            persistSessionUndoToCommandBus(for: ownerDocID)
+            if !retired {
+                textFlushBox.flush?()
+                persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
+            }
             endRangeDrag()
             clearTablePreview()
             if imageTransformActive || tableTransformActive || isTextDocRangeDragActive {
@@ -1526,7 +1537,7 @@ public struct TextDocumentEditorView: View {
             if !settings.keepScreenAwake {
                 UIApplication.shared.isIdleTimerDisabled = false
             }
-            if textDocSessionID == nil || textDocSessionID == document.id {
+            if !retired && (textDocSessionID == nil || textDocSessionID == document.id) {
                 TextTaskAlerts.shared.changed(document)
                 onSaveDocument(document)
                 ocrIndexer.indexEntireDocument(document)
@@ -1653,13 +1664,19 @@ public struct TextDocumentEditorView: View {
         imagePreview != nil || tablePreview != nil || blockSession != nil ||
         advancedTarget != nil || cardRequest != nil || inlineRequest != nil ||
         collectionRequest != nil || showQuickTaskComposer || isTextDocRangeDragActive ||
-        captionImageTarget != nil || showAddLinkSheet || insertVisible || docsFormula != nil
+        captionImageTarget != nil || showAddLinkSheet || insertVisible || docsFormula != nil ||
+        blockJump?.address.noteID == document.id
     }
 
     private func registerRailEditor() {
         guard let bridge = railBridge else { return }
         let box = textFlushBox
-        // Expose pane-local presentation only, never the editor or a document binding.
+        if let previous = bridge.session.editors[bridge.role], previous.lease !== bridge.lease {
+            bridge.session.retire(bridge.role)
+        }
+        let root = document.id
+        let page = $route
+        let revision = $externalDocumentUndoNonce
         let visible = $showOutlinePanel
         let selection = $railMode
         let sidebar = Binding<DocsRailMode?>(
@@ -1669,11 +1686,20 @@ public struct TextDocumentEditorView: View {
                 visible.wrappedValue = mode != nil
             }
         )
-        bridge.session.editors[bridge.role] = .init(id: document.id, hasDraft: railHasDraft,
-                                                    sidebar: classicToolbars ? nil : sidebar) { [weak box] in
-            guard let box, !box.submitting, box.pendingBody == nil else { return false }
-            return box.flushForNavigation?() == true
-        }
+        bridge.session.editors[bridge.role] = .init(
+            id: root, hasDraft: railHasDraft, sidebar: classicToolbars ? nil : sidebar, lease: bridge.lease,
+            location: { [weak box] in
+                (page.wrappedValue.path, revision.wrappedValue, box?.navigationEdit?() ?? 0)
+            },
+            checkpoint: {
+                checkpointNavigation()
+                persistSessionUndoToCommandBus(for: root)
+            },
+            flush: { [weak box] in
+                guard let box, !box.submitting, box.pendingBody == nil else { return false }
+                return box.flushForNavigation?() == true
+            }
+        )
         railMode = bridge.session.modes[bridge.role] ?? .folders
     }
 
@@ -1709,6 +1735,31 @@ public struct TextDocumentEditorView: View {
         if list != original, let encoded = try? JSONEncoder().encode(list) { bridge.tabData.wrappedValue = encoded }
     }
 
+    private var currentFind: DocsFindState {
+        DocsFindState(query: searchQuery, replacement: replaceQuery, match: activeSearchMatch)
+    }
+
+    private func reinstateFind(_ state: DocsFindState) {
+        restoredFind = state.query.isEmpty ? nil : state
+        searchQuery = state.query
+        replaceQuery = state.replacement
+        activeSearchMatch = state.match
+    }
+
+    private func checkpointNavigation() {
+        guard let bridge = railBridge, !classicToolbars, !bridge.lease.retired,
+              let owner = textDocSessionID, owner == document.id else { return }
+        var state = DocsNavigationState(memory: railMemory, tab: inspectorTab, find: currentFind,
+                                        route: route, parents: parentPositions, cells: cellOrigins,
+                                        history: inspectorHistory)
+        if let body = textFlushBox.activeView {
+            state.position = DocsPagePosition(note: owner, block: route.current ?? owner,
+                                              body: body, index: textFlushBox.snapshot?()?.index)
+        }
+        bridge.session.cache[owner] = state
+        updateTabs { $0.remember(owner, path: route.path) }
+    }
+
     private func restoreRailTab() {
         guard !classicToolbars, railBridge != nil, document.deletedAt == nil,
               document.id != restoredTab else { return }
@@ -1717,7 +1768,32 @@ public struct TextDocumentEditorView: View {
         let history = tabs
         updateTabs { $0.visit(id) }
         // An explicit incoming task or deep link takes precedence over a remembered child.
-        guard blockJump?.address.noteID != id, let saved = history.paths[id]?.last else { return }
+        if var saved = railBridge?.session.cache[id] {
+            let index = TextBlockIndex(document.richBodyPlainText, saved: document.textBlocks)
+            let missing = saved.reconcile(with: index)
+            railMemory = saved.memory
+            inspectorTab = saved.tab
+            reinstateFind(saved.find)
+            parentPositions = saved.parents
+            cellOrigins = saved.cells
+            inspectorHistory = saved.history
+            route = saved.route
+            if let jump = blockJump, jump.address.noteID == id {
+                route.reveal(jump.address.blockID, in: index, enter: true)
+            } else if missing {
+                showToast("Saved page unavailable. Opened its nearest available parent.")
+                updateTabs { $0.remember(id, path: route.path) }
+            } else if let position = saved.position {
+                textFlushBox.restorePosition = (position, route)
+            }
+            return
+        }
+        if let jump = blockJump, jump.address.noteID == id {
+            route.reveal(jump.address.blockID, in: TextBlockIndex(document.richBodyPlainText, saved: document.textBlocks),
+                         enter: true)
+            return
+        }
+        guard let saved = history.paths[id]?.last else { return }
         route = history.restoredRoute(for: document)
         if route.current != saved {
             updateTabs { $0.remember(id, path: route.path) }
@@ -1743,7 +1819,7 @@ public struct TextDocumentEditorView: View {
             folders: railFolders, palette: palette, tabs: tabs, current: document.id, peer: peer,
             child: route.current.map(pageName), preferences: folderPreferences.wrappedValue,
             writable: !docViewMode.isReadOnly && railBridge != nil,
-            state: $folderState, position: $railMemory.folderRow, present: { folderSheet = $0 },
+            state: $folderState, position: $railMemory.folderRow, present: presentFolder,
             tasks: { add in
                 if add {
                     guard !railHasDraft else { showToast(DocsNavigationError.pending.localizedDescription); return }
@@ -1798,7 +1874,24 @@ public struct TextDocumentEditorView: View {
         updateTabs { $0.close(id) }
     }
 
-    @ViewBuilder private func folderPresentation(_ sheet: DocsFolderSheet) -> some View {
+    private func presentFolder(_ sheet: DocsFolderSheet) {
+        if let bridge = railBridge {
+            onOrganizeBlocks()
+            folderOrigin = bridge.session.origin(bridge.role, focus: bridge.focus())
+        }
+        folderOperation = UUID()
+        folderSheet = sheet
+    }
+
+    private func checkFolderOperation(_ operation: UUID) throws {
+        guard folderSheet != nil, operation == folderOperation, let bridge = railBridge,
+              let origin = folderOrigin, !bridge.lease.retired,
+              origin == bridge.session.origin(bridge.role, focus: bridge.focus()) else {
+            throw DocsNavigationError.changed
+        }
+    }
+
+    @ViewBuilder private func folderPresentation(_ sheet: DocsFolderSheet, operation: UUID) -> some View {
         switch sheet {
         case .customize:
             DocsFolderCustomize(preferences: folderPreferences)
@@ -1807,6 +1900,7 @@ public struct TextDocumentEditorView: View {
                 guard let bridge = railBridge, document.id == textDocSessionID, !docViewMode.isReadOnly else {
                     throw DocsNavigationError.changed
                 }
+                try checkFolderOperation(operation)
                 try bridge.perform(.create(bridge.role, request))
                 closeRail()
             }
@@ -1815,23 +1909,30 @@ public struct TextDocumentEditorView: View {
                              paper: document.paperColor, narrow: settings.narrowMargins,
                              openDaily: { note, creating in
                                  guard !creating else { throw DocsNavigationError.changed }
+                                 try checkFolderOperation(operation)
                                  try openRailDocument(note.id)
                              }, openTaskSource: { _, _ in }, browseTask: { row in
                                  guard blockJump == nil else { throw DocsNavigationError.pending }
-                                 try openRailDocument(row.noteID)
-                                 if let id = row.blockID {
-                                     blockJump = TextBlockJump(address: .init(noteID: row.noteID, blockID: id))
+                                 try checkFolderOperation(operation)
+                                 if let id = row.blockID, let bridge = railBridge {
+                                     try bridge.perform(.block(bridge.role, .init(noteID: row.noteID, blockID: id)))
+                                     closeRail()
+                                 } else {
+                                     try openRailDocument(row.noteID)
                                  }
                              })
         case .chooser, .all, .recentlyClosed, .tag:
             DocsFolderPicker(sheet: sheet, folders: railFolders, recent: tabs.closed, store: store,
-                             open: openRailDocument)
+                             open: { id in
+                                 try checkFolderOperation(operation)
+                                 try openRailDocument(id)
+                             })
         }
     }
 
     private func selectRail(_ mode: DocsRailMode) {
         if let bridge = railBridge, let editor = bridge.session.editors[bridge.role],
-           editor.id == document.id, let sidebar = editor.sidebar {
+           editor.lease === bridge.lease, editor.id == document.id, let sidebar = editor.sidebar {
             bridge.session.modes[bridge.role] = mode
             withAnimation(showOutlinePanel ? nil : selectionMotion) { sidebar.wrappedValue = mode }
         } else {
@@ -1857,7 +1958,7 @@ public struct TextDocumentEditorView: View {
     private var railMenu: some View {
         DocsRailMenu(mode: railMode, select: selectRail,
                      enableFocus: docViewMode.isReadOnly ? nil : { handleShortcut(.focus) },
-                     pages: { presentBlocks() }, customize: { folderSheet = .customize })
+                     pages: { presentBlocks() }, customize: { presentFolder(.customize) })
     }
 
     private var railButton: some View {
@@ -1951,17 +2052,18 @@ public struct TextDocumentEditorView: View {
                     withAnimation(selectionMotion) { showOutlinePanel = false }
                 }
                 if item.isPage {
-                    enterPage(item.id)
+                    enterPage(item.id, fromInspector: true)
+                } else if textFlushBox.snapshot?()?.index.location(of: item.id) != nil {
+                    revealBlock(item.id, fromInspector: true)
                 } else {
                     dispatchCommand(.scrollToCharLocation(item.charLocation))
-                    revealBlock(item.id)
                 }
             },
             jumpToBlock: { id, editTask in
                 if !docked {
                     withAnimation(selectionMotion) { showOutlinePanel = false }
                 }
-                revealBlock(id)
+                revealBlock(id, fromInspector: true)
                 if editTask && !docViewMode.isReadOnly {
                     presentTask(for: id)
                 }
@@ -1981,11 +2083,15 @@ public struct TextDocumentEditorView: View {
                     withAnimation(selectionMotion) { showOutlinePanel = false }
                 }
                 if let address = TextBlockAddress(url: url) {
-                    if address.noteID == document.id { revealBlock(address.blockID) }
+                    if address.noteID == document.id { revealBlock(address.blockID, fromInspector: true) }
                     else { openBlock?(address) }
                 } else {
                     activeTappedLinkURL = url
                 }
+            },
+            openAudio: {
+                if !docked { closeRail() }
+                onOpenAudioSheet()
             },
             enableFocus: {
                 withAnimation(selectionMotion) { focusRequested = true }
@@ -2142,7 +2248,9 @@ public struct TextDocumentEditorView: View {
             TextDocRichTextView(
                 noteID: document.id,
                 insertionObserver: insertionObserver,
-                isCurrent: { id, version in document.id == id && externalDocumentUndoNonce == version },
+                isCurrent: { id, version in
+                    railBridge?.lease.retired != true && document.id == id && externalDocumentUndoNonce == version
+                },
                 textBlocks: document.textBlocks,
                 // Let the form relinquish its responder before revealing an insertion.
                 jump: presentedInsertionID != nil && insertionJumpID == blockJump?.id ? nil : blockJump,
@@ -2427,7 +2535,10 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: searchQuery) { _, _ in
-            activeSearchMatch = 0
+            if restoredFind?.query != searchQuery {
+                restoredFind = nil
+                activeSearchMatch = 0
+            }
             refreshSearchMatches()
         }
         .onChange(of: bodySearchMatches) { _, _ in
@@ -2738,7 +2849,9 @@ public struct TextDocumentEditorView: View {
         parentPositions[id] = DocsPagePosition(note: document.id, block: id, body: body, index: textFlushBox.snapshot?()?.index)
     }
 
-    private func revealBlock(_ id: UUID) {
+    private func revealBlock(_ id: UUID) { revealBlock(id, fromInspector: false) }
+
+    private func revealBlock(_ id: UUID, fromInspector: Bool) {
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
               snapshot.index.location(of: id) != nil, blockJump == nil else { return }
         textFlushBox.flush?()
@@ -2747,17 +2860,54 @@ public struct TextDocumentEditorView: View {
            snapshot.index.blocks[row].kind == .page, id != route.current {
             rememberParent(id)
         }
-        withAnimation(selectionMotion) { route.reveal(id, in: snapshot.index, enter: true) }
+        var next = route
+        next.reveal(id, in: snapshot.index, enter: true)
+        if fromInspector, next.path != route.path, let body = textFlushBox.activeView {
+            let point = DocsPagePosition(note: document.id, block: snapshot.index.blocks[snapshot.caret].id,
+                                         body: body, index: snapshot.index)
+            inspectorHistory.append(.init(destination: next.path, route: route, position: point, find: currentFind))
+            if inspectorHistory.count > 32 { inspectorHistory.removeFirst() }
+        }
+        withAnimation(selectionMotion) { route = next }
         blockJump = TextBlockJump(address: .init(noteID: document.id, blockID: id))
     }
 
-    private func enterPage(_ id: UUID) {
+    private func enterPage(_ id: UUID) { enterPage(id, fromInspector: false) }
+
+    private func enterPage(_ id: UUID, fromInspector: Bool) {
         guard directLayout == nil, insertRequest == nil, !insertVisible,
               textFlushBox.endBodyEditing?() == true else { return }
         onOrganizeBlocks()
         dismissTableSelection()
         selectedImageID = nil
-        revealBlock(id)
+        revealBlock(id, fromInspector: fromInspector)
+    }
+
+    private var hasInspectorReturn: Bool {
+        inspectorHistory.last?.destination == route.path
+    }
+
+    private func navigateBack() {
+        guard let point = inspectorHistory.last, hasInspectorReturn else {
+            returnToPage(route.path.dropLast().last)
+            return
+        }
+        guard blockJump == nil, insertRequest == nil, textFlushBox.endBodyEditing?() == true,
+              let snapshot = textFlushBox.snapshot?(), snapshot.noteID == point.position.note else { return }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        inspectorHistory.removeLast()
+        var previous = point.route
+        let missing = previous.reconcile(snapshot.index)
+        reinstateFind(point.find)
+        dismissTableSelection()
+        selectedImageID = nil
+        if !missing && snapshot.index.location(of: point.position.block) != nil {
+            textFlushBox.restorePosition = (point.position, previous)
+        } else {
+            showToast("Previous location unavailable. Returned to its nearest page.")
+        }
+        withAnimation(selectionMotion) { route = previous }
     }
 
     private func returnToPage(_ id: UUID?) {
@@ -2765,6 +2915,7 @@ public struct TextDocumentEditorView: View {
               blockJump == nil, insertRequest == nil else { return }
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
+        if hasInspectorReturn { inspectorHistory.removeLast() }
         if let page = route.current, id == route.path.dropLast().last,
            let origin = cellOrigins.removeValue(forKey: page) {
             pageReturn = parentPositions.removeValue(forKey: page)
@@ -2812,7 +2963,7 @@ public struct TextDocumentEditorView: View {
     private var pageNavigation: some View {
         HStack(spacing: 4) {
             railButton
-            docsButton("Back", "chevron.left") { returnToPage(route.path.dropLast().last) }
+            docsButton("Back", "chevron.left", navigateBack)
             Menu {
                 Button(document.title.isEmpty ? "Untitled" : document.title) { returnToPage(nil) }
                 ForEach(route.path.dropLast().map { $0 }, id: \.self) { id in
@@ -2827,6 +2978,9 @@ public struct TextDocumentEditorView: View {
                         .font(.caption2).foregroundStyle(.secondary).truncationMode(.head)
                 }.lineLimit(1).frame(minHeight: 44)
             }
+            .accessibilityLabel("Page path")
+            .accessibilityValue(([document.title.isEmpty ? "Untitled" : document.title] +
+                                 route.path.map(pageName)).joined(separator: " / "))
             Spacer(minLength: 0)
         }
     }
@@ -3420,6 +3574,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func commitBody(_ plain: String, _ data: Data?, _ blocks: [TextBlock], _ offsets: [UUID: Int]?) {
+        guard railBridge?.lease.retired != true else { return }
         var updated = document
         updated.richBodyPlainText = plain
         if let data { updated.richBodyRTFData = data }
@@ -3788,6 +3943,9 @@ public struct TextDocumentEditorView: View {
     private var docsNavigation: some View {
         HStack(spacing: 0) {
             railButton
+            if hasInspectorReturn {
+                docsButton("Back to previous page", "chevron.left", navigateBack)
+            }
             if isSplitSecondary {
                 if let onSwapSplit {
                     docsButton("Swap panes", "arrow.left.arrow.right") {
@@ -4494,7 +4652,7 @@ public struct TextDocumentEditorView: View {
             activeSearchCell = nil
             return
         }
-        activeSearchMatch = max(0, min(activeSearchMatch, matches.count - 1))
+        activeSearchMatch = max(0, min(restoredFind?.match ?? activeSearchMatch, matches.count - 1))
         applyActiveSearchMatch(matches)
     }
 
@@ -4504,6 +4662,7 @@ public struct TextDocumentEditorView: View {
         if match.kind == .body {
             activeBodyMatchIndex = match.bodyIndex
             activeSearchCell = nil
+            guard restoredFind == nil else { return }
             if bodySearchMatches.indices.contains(match.bodyIndex) {
                 let hit = bodySearchMatches[match.bodyIndex]
                 revealSearchLocation(hit.range.location)
@@ -4514,10 +4673,10 @@ public struct TextDocumentEditorView: View {
         } else {
             activeBodyMatchIndex = -1
             if let tableID = match.tableID {
-                if let offset = collectionOffsets[tableID] { revealSearchLocation(offset) }
+                if restoredFind == nil, let offset = collectionOffsets[tableID] { revealSearchLocation(offset) }
                 activeSearchCell = TextDocSearchCellHighlight(tableID: tableID, row: match.row, col: match.col)
             }
-            searchActiveY = match.y
+            if restoredFind == nil { searchActiveY = match.y }
         }
     }
 
@@ -4525,10 +4684,11 @@ public struct TextDocumentEditorView: View {
         guard projectsPages, let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
               !DocsPageFlow(snapshot.index, route: route).allows(NSRange(location: offset, length: 0), in: snapshot.index)
         else { return }
-        revealBlock(snapshot.index.blocks[snapshot.index.index(at: offset)].id)
+        revealBlock(snapshot.index.blocks[snapshot.index.index(at: offset)].id, fromInspector: true)
     }
 
     private func searchStep(_ delta: Int) {
+        restoredFind = nil
         let count = combinedSearchMatches.count
         guard count > 0 else {
             refreshSearchMatches()
@@ -6567,7 +6727,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func persistSessionUndoToCommandBus(for docID: UUID) {
-        guard let commandBus else { return }
+        guard let commandBus, railBridge?.lease.retired != true else { return }
         let exported = textFlushBox.exportTextUndoStacks?()
             ?? (textFlushBox.initialTextUndoStack, textFlushBox.initialTextRedoStack)
         commandBus.saveTextDocUndo(
@@ -8841,6 +9001,8 @@ private final class TextDocCoordinatorFlushBox {
     var blocks: (() -> [TextBlock]?)?
     var snapshot: (() -> TextBlockSnapshot?)?
     var flush: (() -> Void)?
+    var restorePosition: (DocsPagePosition, DocsPageRoute)?
+    var navigationEdit: (() -> Int)?
     var flushForNavigation: (() -> Bool)?
     var endEditGroup: (() -> Void)?
     var discardTextRedo: (() -> Void)?
@@ -8976,6 +9138,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         tv.writingFocus = writingFocus
         tv.closeFloatingRail = closeFloatingRail
+        flushBox.navigationEdit = { [weak coordinatorRef = context.coordinator] in coordinatorRef?.bodyEdit ?? 0 }
         flushBox.flushForNavigation = { [weak coordinatorRef = context.coordinator, weak tv] in
             guard let coordinatorRef, let tv else { return false }
             return coordinatorRef.flushForNavigation(tv)
@@ -9185,6 +9348,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         if isSlashMenuOpen { coordinatorRef.observe(.menu, tv) }
+        if let (position, expected) = flushBox.restorePosition {
+            flushBox.restorePosition = nil
+            if route == expected { coordinatorRef.restorePosition(position, route: expected, in: tv) }
+        }
         if let jump, jump.address.noteID == noteID, context.coordinator.lastJump != jump.id {
             context.coordinator.lastJump = jump.id
             DispatchQueue.main.async { [weak tv, weak coordinator = context.coordinator] in
@@ -9315,6 +9482,20 @@ private struct TextDocRichTextView: UIViewRepresentable {
             blockIndex.removeDetachedTasks(in: text)
         }
 
+        func restorePosition(_ position: DocsPagePosition, route: DocsPageRoute, in tv: UITextView) {
+            let edit = bodyEdit
+            let version = parent.externalDocumentUndoNonce
+            let selection = tv.selectedRange
+            DispatchQueue.main.async { [weak tv, weak self] in
+                guard let tv, let self, self.parent.route == route, self.bodyEdit == edit,
+                      self.parent.jump?.address.noteID != position.note, tv.markedTextRange == nil,
+                      tv.selectedRange == selection, self.owns(tv, position.note, version) else { return }
+                position.restore(tv, index: self.blockIndex, route: route)
+                self.savedSelectionRange = tv.selectedRange
+                self.captureSelection(from: tv)
+            }
+        }
+
         func jump(to id: UUID, in tv: UITextView) -> CGFloat? {
             guard let offset = blockIndex.location(of: id), offset <= tv.textStorage.length else { return nil }
             endEditGroup()
@@ -9388,7 +9569,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             self.parent = parent
         }
 
-        private var bodyEdit = 0
+        private(set) var bodyEdit = 0
 
         private var flow = DocsPageFlow()
         func canEditVisibleSelection(_ range: NSRange) -> Bool {

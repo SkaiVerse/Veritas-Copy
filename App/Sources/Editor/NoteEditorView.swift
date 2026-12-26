@@ -721,11 +721,29 @@ public struct NoteEditorView: View {
         role: SplitPaneRole,
         documentBinding: Binding<VeritasDocument>
     ) -> some View {
+        DocsPaneScope { lease in
+            leasedTextPane(role: role, documentBinding: documentBinding, lease: lease)
+        }
+    }
+
+    private func leasedTextPane(role: SplitPaneRole, documentBinding: Binding<VeritasDocument>,
+                                lease: DocsPaneLease) -> some View {
         let doc = documentBinding.wrappedValue
+        let initialFocus = focusedPane
+        let ownsPane = {
+            !lease.retired && (role == .primary ? self.document.id : self.secondaryDocument?.id) == doc.id
+        }
+        let owned = Binding<VeritasDocument>(
+            get: { ownsPane() ? documentBinding.wrappedValue : doc },
+            set: { updated in
+                guard ownsPane(), updated.id == doc.id else { return }
+                documentBinding.wrappedValue = updated
+            }
+        )
         let assetDir = store.assetDirectory(for: doc.id)
-        GeometryReader { geo in
+        return GeometryReader { geo in
             TextDocumentEditorView(
-                document: documentBinding,
+                document: owned,
                 settings: $settings,
                 store: store,
                 ocrIndexer: ocrIndexer,
@@ -739,6 +757,7 @@ public struct NoteEditorView: View {
                     withAnimation(.spring(response: 0.28)) { showNoteSwitcher.toggle() }
                 },
                 onSaveDocument: { updated in
+                    guard ownsPane(), updated.id == doc.id else { return }
                     if role == .secondary {
                         store.scheduleSaveDocument(updated, debounce: 0.35)
                         LibraryThumbnailWarmScheduler.shared.scheduleIdleWarm(
@@ -793,14 +812,20 @@ public struct NoteEditorView: View {
                 },
                 textSummaries: allSummaries,
                 blockJump: $blockJump,
-                onOrganizeBlocks: { focusedPane = role },
-                openBlock: { address in navigateToBlock(address, from: role) },
+                onOrganizeBlocks: { if ownsPane() { focusedPane = role } },
+                openBlock: { address in
+                    guard ownsPane() else { return }
+                    if docsRailSession.editors[role]?.sidebar != nil {
+                        do { try docsNavigationBridge(for: role, lease: lease).perform(.block(role, address)) }
+                        catch { showToast(error.localizedDescription) }
+                    } else { navigateToBlock(address, from: role) }
+                },
                 onOpenDeepLink: { link in navigateToDeepLink(link) },
                 onSendLinkedExcerptToOtherPane: secondaryDocument == nil ? nil : { payload in
                     _ = sendLinkedExcerptPayload(payload, from: role, dropCanvasPoint: nil)
                 }
             )
-            .docsNavigationBridge(docsNavigationBridge(for: role))
+            .docsNavigationBridge(docsNavigationBridge(for: role, lease: lease))
             .onAppear {
                 let f = geo.frame(in: .named(SplitPaneCommandBus.rootCoordinateSpaceName))
                 commandBus.setPaneFrame(f, for: role)
@@ -817,7 +842,7 @@ public struct NoteEditorView: View {
         }
         .simultaneousGesture(
             TapGesture().onEnded {
-                if focusedPane != role {
+                if ownsPane(), focusedPane == initialFocus, focusedPane != role {
                     focusedPane = role
                 }
             }
@@ -825,15 +850,28 @@ public struct NoteEditorView: View {
     }
 
     /// Used only by the Docs host. The canvas switcher retains its own routes.
-    private func docsNavigationBridge(for role: SplitPaneRole) -> DocsSplitBridge {
+    private func docsNavigationBridge(for role: SplitPaneRole, lease: DocsPaneLease) -> DocsSplitBridge {
         let primary = document.id
         let secondary = secondaryDocument?.id
         var notes = [NoteCardSummary(from: document)]
         if let other = secondaryDocument { notes.append(NoteCardSummary(from: other)) }
         return DocsSplitBridge(session: docsRailSession, role: role, primary: primary,
-                               secondary: secondary, currentNotes: notes, tabData: $docsTabData) { action in
+                               secondary: secondary, currentNotes: notes, lease: lease,
+                               focus: { focusedPane }, tabData: $docsTabData) { action in
             guard !isClosingSecondaryPane, !isDraggingSplitDivider else { throw DocsNavigationError.changed }
             guard !audioManager.isRecording else { throw DocsNavigationError.pending }
+            guard let origin = docsRailSession.origin(role, focus: focusedPane),
+                  origin.owner == lease.id, origin.note == (role == .primary ? primary : secondary) else {
+                throw DocsNavigationError.changed
+            }
+            if case .block(_, let address) = action {
+                guard blockJump == nil else { throw DocsNavigationError.pending }
+                if let target = docsRailSession.editors.values.first(where: { $0.id == address.noteID }),
+                   target.hasDraft { throw DocsNavigationError.pending }
+            }
+            let ticket = action.ticket(from: origin, primary: primary, secondary: secondary)
+            try docsRailSession.begin(ticket)
+            defer { docsRailSession.finish(ticket) }
             try DocsNavigationTransaction.run(
                 action, primary: primary, secondary: secondary,
                 current: { $0 == .primary ? document : secondaryDocument },
@@ -841,6 +879,10 @@ public struct NoteEditorView: View {
                 create: { request in
                     try request.make(in: self.docsFolderSource, paper: self.palette.isDark ? .dark : .white,
                                      narrow: self.settings.narrowMargins)
+                },
+                valid: {
+                    docsRailSession.active == ticket &&
+                        docsRailSession.origin(role, focus: focusedPane) == origin
                 },
                 flush: { side, note in
                     if note.layoutMode == .textDocument {
@@ -853,17 +895,37 @@ public struct NoteEditorView: View {
                     flush()
                     return true
                 },
-                save: { try store.saveDocument($0) }
+                save: { note in
+                    try store.saveDocument(note)
+                    if note.layoutMode == .textDocument {
+                        TextTaskAlerts.shared.changed(note)
+                        ocrIndexer.syncTypedContentImmediately(document: note)
+                    }
+                }
             ) { loaded in
                 switch action {
                 case .focus(let side):
                     focusedPane = side
                 case .swap:
-                    swapPrimaryAndSecondaryDocuments()
+                    guard let other = secondaryDocument else { return }
+                    docsRailSession.retire(.primary)
+                    docsRailSession.retire(.secondary)
+                    onSaveDocument(document)
+                    publishPaneSwap(primary: document, secondary: other)
                 case .close:
-                    closeSecondaryDocument()
-                case .replace(let side, _), .openDoc(let side, _), .create(let side, _):
+                    docsRailSession.retire(.secondary)
+                    isClosingSecondaryPane = true
+                    finishClosingSecondary()
+                case .replace(let side, _), .openDoc(let side, _), .create(let side, _), .block(let side, _):
+                    if case .block(_, let address) = action {
+                        blockJump = TextBlockJump(address: address)
+                        if loaded == nil {
+                            focusedPane = address.noteID == primary ? .primary : .secondary
+                            return
+                        }
+                    }
                     guard let loaded else { return }
+                    docsRailSession.retire(side)
                     if side == .primary {
                         onSaveDocument(document)
                         document = loaded
@@ -1829,6 +1891,10 @@ public struct NoteEditorView: View {
         guard let currentSec = secondaryDocument else { return }
         onSaveDocument(currentPri)
         try? store.saveDocument(currentSec)
+        publishPaneSwap(primary: currentPri, secondary: currentSec)
+    }
+
+    private func publishPaneSwap(primary currentPri: VeritasDocument, secondary currentSec: VeritasDocument) {
         document = currentSec
         onSaveDocument(currentSec)
         secondaryDocument = currentPri
@@ -1849,6 +1915,10 @@ public struct NoteEditorView: View {
             let updatedSec = secondaryDocument ?? sec
             try? store.saveDocument(updatedSec)
         }
+        finishClosingSecondary()
+    }
+
+    private func finishClosingSecondary() {
         showNoteSwitcher = false
         splitDragStartRatio = nil
         isDraggingSplitDivider = false

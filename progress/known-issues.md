@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[Q3](docs-q3.md) awaits Apple compilation, hosted tests, history and position restoration, focus, mixed Split and large-note checks. Original canvas flush cannot surface all internal errors. Checked navigation validates separate writes without multi-file atomicity.
+
 [Q2](docs-q2.md) awaits Apple and device checks for scene restoration, both Split roles, interrupted writes and scale. Literal saved-text pins precede Q4. Calendar browsing retains Q5 scan limitations. Unfiled summaries may be reassigned by existing Library startup.
 
 [Q1 · IX-09 through IX-12](docs-q1.md) awaits Apple compilation, hosted tests, device gestures, mixed Split saves, row restoration and performance checks. Empty summary feeds currently list only open Docs. Build 323 repair verification remains separate.

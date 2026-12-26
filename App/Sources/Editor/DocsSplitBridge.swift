@@ -7,11 +7,40 @@ final class DocsRailSession {
         let id: UUID
         var hasDraft: Bool
         let sidebar: Binding<DocsRailMode?>?
+        let lease: DocsPaneLease
+        let location: @MainActor () -> (path: [UUID], revision: Int, edit: Int)
+        let checkpoint: @MainActor () -> Void
         let flush: @MainActor () -> Bool
     }
 
     var editors: [SplitPaneRole: Editor] = [:]
     var modes: [SplitPaneRole: DocsRailMode] = [:]
+    var cache = DocsNavigationCache()
+    let scene = UUID()
+    private(set) var active: DocsNavigationTicket?
+
+    @MainActor func origin(_ role: SplitPaneRole, focus: SplitPaneRole) -> DocsNavigationOrigin? {
+        guard let editor = editors[role], !editor.lease.retired else { return nil }
+        let location = editor.location()
+        return DocsNavigationOrigin(scene: scene, owner: editor.lease.id, role: role, note: editor.id,
+                                    focus: focus, path: location.path, revision: location.revision, edit: location.edit)
+    }
+
+    func begin(_ ticket: DocsNavigationTicket) throws {
+        guard active == nil, ticket.origin.scene == scene else { throw DocsNavigationError.changed }
+        active = ticket
+    }
+
+    func finish(_ ticket: DocsNavigationTicket) {
+        if active?.id == ticket.id { active = nil }
+    }
+
+    @MainActor func retire(_ role: SplitPaneRole) {
+        guard let editor = editors[role] else { return }
+        editor.checkpoint()
+        editor.lease.retired = true
+        editors[role] = nil
+    }
 }
 
 struct DocsSplitBridge {
@@ -20,6 +49,8 @@ struct DocsSplitBridge {
     let primary: UUID
     let secondary: UUID?
     let currentNotes: [NoteCardSummary]
+    var lease = DocsPaneLease()
+    var focus: () -> SplitPaneRole = { .primary }
     var tabData: Binding<Data?> = .constant(nil)
     let perform: @MainActor (DocsNavigationAction) throws -> Void
 }
@@ -44,9 +75,24 @@ enum DocsNavigationAction: Equatable {
     case focus(SplitPaneRole)
     case replace(SplitPaneRole, UUID)
     case openDoc(SplitPaneRole, UUID)
+    case block(SplitPaneRole, TextBlockAddress)
     case create(SplitPaneRole, DocsNewDocument)
     case swap
     case close
+
+    func ticket(from origin: DocsNavigationOrigin, primary: UUID, secondary: UUID?) -> DocsNavigationTicket {
+        let target: UUID?
+        var block: UUID?
+        switch self {
+        case .block(_, let address): target = address.noteID; block = address.blockID
+        case .replace(_, let id), .openDoc(_, let id): target = id
+        case .focus(let side): target = side == .primary ? primary : secondary
+        case .swap: target = origin.role == .primary ? secondary : primary
+        case .close: target = primary
+        case .create: target = nil
+        }
+        return DocsNavigationTicket(origin: origin, target: target, block: block)
+    }
 
     static func browse(_ id: UUID, from role: SplitPaneRole, primary: UUID, secondary: UUID?) -> Self {
         if id == primary { return .focus(.primary) }
@@ -56,10 +102,11 @@ enum DocsNavigationAction: Equatable {
 }
 
 enum DocsNavigationError: LocalizedError {
-    case unavailable, pending, changed
+    case unavailable, pending, changed, missingBlock
 
     var errorDescription: String? {
         switch self {
+        case .missingBlock: return "The linked paragraph is unavailable. Check the destination Doc."
         case .unavailable: return "This note is no longer available. Reopen the sidebar to refresh."
         case .pending: return "Finish the current edit or recording before switching notes."
         case .changed: return "The open notes changed. Please select the note again."
@@ -75,12 +122,13 @@ enum DocsNavigationTransaction {
         current: (SplitPaneRole) -> VeritasDocument?,
         load: (UUID) throws -> VeritasDocument,
         create: ((DocsNewDocument) throws -> VeritasDocument)? = nil,
+        valid: () -> Bool = { true },
         flush: (SplitPaneRole, VeritasDocument) -> Bool,
         save: (VeritasDocument) throws -> Void,
         publish: (VeritasDocument?) -> Void
     ) throws {
         func validate() throws {
-            guard current(.primary)?.id == primary, current(.secondary)?.id == secondary else {
+            guard valid(), current(.primary)?.id == primary, current(.secondary)?.id == secondary else {
                 throw DocsNavigationError.changed
             }
         }
@@ -92,6 +140,19 @@ enum DocsNavigationTransaction {
             guard current(role) != nil else { throw DocsNavigationError.changed }
             staged = nil
             outgoing = []
+        case .block(let role, let address):
+            let peer: SplitPaneRole? = address.noteID == primary ? .primary :
+                (address.noteID == secondary ? .secondary : nil)
+            let note: VeritasDocument
+            if let peer, let live = current(peer) { note = live }
+            else { note = try load(address.noteID) }
+            guard note.id == address.noteID, note.layoutMode == .textDocument, note.deletedAt == nil,
+                  current(role)?.layoutMode == .textDocument,
+                  note.textBlocks?.contains(where: { $0.id == address.blockID }) == true else {
+                throw DocsNavigationError.missingBlock
+            }
+            staged = peer == nil ? note : nil
+            outgoing = peer == nil ? [role] : []
         case .create(let role, let request):
             guard let create, current(role)?.layoutMode == .textDocument else { throw DocsNavigationError.changed }
             let note = try create(request)
@@ -126,7 +187,10 @@ enum DocsNavigationTransaction {
             try save(updated)
         }
         try validate()
-        if case .create = action, let staged { try save(staged) }
+        if case .create = action, let staged {
+            try save(staged)
+            try validate()
+        }
         publish(staged)
     }
 }

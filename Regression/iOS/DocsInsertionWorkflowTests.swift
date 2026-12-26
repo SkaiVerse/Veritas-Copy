@@ -350,6 +350,32 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testQ3MountedInspectorRestoresOnlyTheOwningRootInEitherPane() async throws {
+        let session = DocsRailSession()
+        for secondary in [false, true] {
+            let initial = try seed()
+            var saved = DocsNavigationState()
+            saved.tab = .find
+            saved.find = .init(query: secondary ? "Heading" : "End", replacement: "Changed", match: 0)
+            saved.memory.showReplace = true
+            saved.memory.findBodyLimit = 650
+            session.cache[initial.id] = saved
+            try await mounted(initial, secondary: secondary, railSession: session) { run, _ in
+                let role: SplitPaneRole = secondary ? .secondary : .primary
+                let editor = try XCTUnwrap(session.editors[role])
+                editor.checkpoint()
+                let restored = try XCTUnwrap(session.cache[initial.id])
+                XCTAssertEqual(restored.tab, .find)
+                XCTAssertEqual(restored.find.query, saved.find.query)
+                XCTAssertEqual(restored.find.replacement, "Changed")
+                XCTAssertEqual(restored.memory.findBodyLimit, 650)
+                XCTAssertTrue(restored.memory.showReplace)
+                XCTAssertEqual(run.note, initial)
+            }
+        }
+    }
+
+    @MainActor
     func testQ1ClassicKeepsOriginalNavigation() async throws {
         let session = DocsRailSession()
         try await mounted(seed(), classic: true, railSession: session) { _, _ in

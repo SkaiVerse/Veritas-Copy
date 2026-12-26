@@ -131,10 +131,31 @@ struct DocsNavigationRail<Inspector: View, Folders: View>: View {
             let forward = direction == .leftToRight ? dx < 0 : dx > 0
             if let next = DocsRailMode(rawValue: mode.rawValue + (forward ? 1 : -1)) { select(next) }
         })
-        .onChange(of: mode) { _, next in previous = next }
+        .onChange(of: mode) { _, next in
+            previous = next
+            pendingLeft = nil
+        }
+        .confirmationDialog("Open on the left?", isPresented: Binding(
+            get: { pendingLeft != nil }, set: { if !$0 { pendingLeft = nil } }
+        ), titleVisibility: .visible, presenting: pendingLeft) { request in
+            Button("Open on the left") {
+                guard bridge?.primary == request.primary, mode == .split else { return }
+                navigate(.replace(.primary, request.target))
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { request in
+            Text("The handwritten note on the left will close. Open \(request.title) in its place?")
+        }
     }
 
     @State private var previous: DocsRailMode = .folders
+    @State private var pendingLeft: LeftReplacement?
+
+    private struct LeftReplacement {
+        let primary: UUID
+        let target: UUID
+        let title: String
+    }
     private var entryEdge: Edge { mode.rawValue < previous.rawValue ? .leading : .trailing }
 
     private var browser: some View {
@@ -191,7 +212,11 @@ struct DocsNavigationRail<Inspector: View, Folders: View>: View {
             Button {
                 if primary { navigate(.focus(.primary)) }
                 else if secondary { navigate(.swap) }
-                else { navigate(.replace(.primary, note.id)) }
+                else if let bridge, bridge.role == .secondary,
+                        bridge.currentNotes.contains(where: { $0.id == bridge.primary && !$0.isTextDocument }) {
+                    pendingLeft = LeftReplacement(primary: bridge.primary, target: note.id,
+                                                  title: note.title.isEmpty ? "Untitled" : note.title)
+                } else { navigate(.replace(.primary, note.id)) }
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(note.title.isEmpty ? "Untitled" : note.title).lineLimit(2)
