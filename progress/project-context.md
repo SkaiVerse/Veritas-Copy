@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs R7.8](docs-r7.8.md) audits `DocsPlanning`, `DocsCapture`, `DocsQuickEntry`, `DocsCalendarView`, `DailyNoteSheet`, `DocsTasksAndDaily`, `TextTaskEditor`, `TextTaskAlerts`, `TextTaskList`, and model task/day/reminder types (`R7.8-A`–`E`), clears stale page-load errors on `owner` switch in `DocsQuickEntry`, adds deterministic `DocsPlannedTask.ordered(on:rows:zone:)` for `DocsCalendarView.plannedWork`, rejects blank titles on non-remove saves in `DocsTaskDetailsSheet`, and adds 3 regression tests (`DocsPlanningR78Tests`). Handwritten Notes, Standalone Whiteboards, Library, Home Quick Actions (`GAP-10`), and shared tags remain untouched.
+
 [Docs R7.7](docs-r7.7.md) audits `DocsPhotoRows`, `DocsPrivateBoard`, `DocsPrivateBoardStore`, `DocsMediaAndLinks`, and `DocsSourceAndSketch` (`R7.7-A`–`D`), adds a `Task.isCancelled` guard in `DocsTemplateGallerySheet`, and adds 3 regression tests (`DocsMediaR77Tests`). Handwritten Notes, Standalone Whiteboards, Library, Home, and shared tags remain untouched.
 
 [Docs R7.6](docs-r7.6.md) audits inline Collections, Gallery, Board, records, covers, and caches (`R7.6-A`–`E`), adds `accessibilitySize` single-column Gallery height sizing in `DocsCollectionSizing.height` / `DocsCollectionCard`, and adds 3 regression tests (`DocsCollectionsR76Tests`). Shared Library Collections, Handwritten Notes, Home, and shared tags remain untouched.

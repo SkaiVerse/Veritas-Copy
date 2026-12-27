@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[R7.8 candidate](docs-r7.8.md) fixes stale `DocsQuickEntry` page-load failure on `owner` switch, nondeterministic same-title task ordering in `DocsCalendarView`, and blank-title saves in `DocsTaskDetailsSheet` (`R7.8-A/B/D`). `R7.8-C/E` had no confirmed source defect. Apple compilation (**390** hosted / **285** package methods), live notification delivery, and physical iPad verification remain open.
+
 [R7.7 candidate](docs-r7.7.md) adds a `Task.isCancelled` guard in `DocsTemplateGallerySheet` (`R7.7-C`). `R7.7-A/B/D` had no confirmed source defect. Apple compilation (**387** hosted / **285** package methods) and physical iPad verification remain open.
 
 [R7.6 candidate](docs-r7.6.md) aligns `DocsCollectionSizing.height` with single-column accessibility Dynamic Type Gallery layout (`R7.6-E`). `R7.6-A/B/C/D` had no confirmed source defect. Apple compilation (**384** hosted / **285** package methods) and physical iPad verification remain open.

@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner authorized [Phase R7.8](docs-r7.8.md) only (`R7.8-A`–`E`: Tasks, Calendar, Daily Notes and Quick Entry) on `codex/craft-tables` over `6662f40`, keeping Handwritten Notes, Standalone Whiteboards, Library, Home Quick Actions (`GAP-10`), and shared tags untouched, all four owner holds in effect, committing locally with `[Phase: R7.8]`, no push, and stopping before R7.9.
+
 The owner authorized [Phase R7.7](docs-r7.7.md) only (`R7.7-A`–`D`: images, files, sketches and private Whiteboards) on `codex/craft-tables` over `2f9b2bc`, keeping Handwritten Notes, Standalone Whiteboards, Library, Home, and shared tags untouched, all four owner holds in effect, committing locally with `[Phase: R7.7]`, no push, and stopping before R7.8.
 
 The owner authorized [Phase R7.6](docs-r7.6.md) only (`R7.6-A`–`E`: Collections, records, views and summaries) on `codex/craft-tables` over `a8b6233`, keeping Shared Library Collections, Handwritten Notes, Home, and shared tags untouched, all four owner holds in effect, committing locally with `[Phase: R7.6]`, no push, and stopping before R7.7.

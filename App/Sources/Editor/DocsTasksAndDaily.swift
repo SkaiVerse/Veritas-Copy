@@ -700,7 +700,7 @@ struct DocsTaskDetailsSheet: View {
 
     private func save(remove: Bool) {
         let cleaned = titleText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !remove && draft.title.isEmpty && cleaned.isEmpty {
+        if !remove && cleaned.isEmpty {
             failure = "Enter a task title."
             return
         }

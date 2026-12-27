@@ -153,8 +153,7 @@ struct DocsCalendarView: View {
                 if scan.failed > 0 {
                     Button("Partial results · \(scan.failed) unreadable Docs · Retry") { refresh += 1 }
                 }
-                let items = DocsPlannedTask.on(selectedDay, rows: scan.entries.values.flatMap(\.rows))
-                    .sorted { $0.row.title.localizedStandardCompare($1.row.title) == .orderedAscending }
+                let items = DocsPlannedTask.ordered(on: selectedDay, rows: scan.entries.values.flatMap(\.rows))
                 if items.isEmpty { Text("No open tasks found for this day.").foregroundStyle(.secondary) }
                 ForEach(items) { item in
                     Button { openTask(item.row) } label: {

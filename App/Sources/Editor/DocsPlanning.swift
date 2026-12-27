@@ -76,6 +76,17 @@ struct DocsPlannedTask: Identifiable, Equatable {
             return badges.isEmpty ? nil : Self(row: row, badges: badges)
         }
     }
+
+    static func ordered(on day: TextNoteDay, rows: [TextTaskRow], zone: TimeZone = .current) -> [Self] {
+        on(day, rows: rows, zone: zone).sorted { lhs, rhs in
+            let titleOrder = lhs.row.title.localizedStandardCompare(rhs.row.title)
+            if titleOrder != .orderedSame { return titleOrder == .orderedAscending }
+            let noteOrder = lhs.row.noteTitle.localizedStandardCompare(rhs.row.noteTitle)
+            if noteOrder != .orderedSame { return noteOrder == .orderedAscending }
+            if lhs.row.noteID != rhs.row.noteID { return lhs.row.noteID.uuidString < rhs.row.noteID.uuidString }
+            return lhs.row.ordinal < rhs.row.ordinal
+        }
+    }
 }
 
 /// The cache lives for one Calendar presentation. Only reuse successful reads

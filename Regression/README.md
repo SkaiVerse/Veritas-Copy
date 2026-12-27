@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For [R7.8 Tasks, Calendar, Daily Notes and Quick Entry](../progress/docs-r7.8.md), require all 3 methods in [DocsPlanningR78Tests](iOS/DocsPlanningR78Tests.swift) (guarded by `test_r78_tasks_calendar_daily_and_quick_entry_require_individual_results`). The inventory now has **390** hosted methods, **285** package methods, and **32** portable tests. Keep all R0–R7.7 checks intact.
+
 For [R7.7 images, files, sketches and private Whiteboards](../progress/docs-r7.7.md), require all 3 methods in [DocsMediaR77Tests](iOS/DocsMediaR77Tests.swift) (guarded by `test_r77_media_sketches_and_private_boards_require_individual_results`). The inventory now has **387** hosted methods, **285** package methods, and **31** portable tests. Keep all R0–R7.6 checks intact.
 
 For [R7.6 Collections, records, views and summaries](../progress/docs-r7.6.md), require all 3 methods in [DocsCollectionsR76Tests](iOS/DocsCollectionsR76Tests.swift) (guarded by `test_r76_collections_records_and_sizing_require_individual_results`). The inventory now has **384** hosted methods, **285** package methods, and **30** portable tests. Keep all R0–R7.5 checks intact.

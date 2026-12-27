@@ -105,7 +105,7 @@ struct DocsQuickEntry: View {
                 typing = true
             }
             .onChange(of: draft.kind) { _, kind in typing = kind != .image }
-            .onChange(of: owner) { _, _ in page = nil }
+            .onChange(of: owner) { _, _ in page = nil; failure = nil }
             .onChange(of: day) { _, _ in
                 chosen = matches.count == 1 ? matches[0].id : nil
             }
