@@ -54,7 +54,7 @@ struct DocsFormulaBuffer: Equatable {
 
     mutating func insert(_ text: String, completing name: String? = nil) {
         var range = selection
-        if let name, name.hasPrefix(word.uppercased()) {
+        if let name, name.uppercased().hasPrefix(word.uppercased()), range.location >= word.utf16.count {
             range.length += word.utf16.count
             range.location -= word.utf16.count
         }

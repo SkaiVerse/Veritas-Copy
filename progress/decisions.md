@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[R7.5](docs-r7.5.md) keeps `F27` extensions research-only, fixes sparse-selection mixed-state detection in `DocsCellTraits` and case/bounds safety in `DocsFormulaBuffer.insert`, verifies `C01–C13`, page cells, and summary footers sound in source (`R7.5-A/C/E/F`), and retains all four owner holds.
+
 [R7.4](docs-r7.4.md) releases cached cover image state in `DocsCover` on removal (`R7.4-A`), verifies saved-style photo stripping / default scoping, template link remapping, and presentation-only viewing modes (`R7.4-B/C/D` sound in source), and retains all four owner holds.
 
 [R7.3](docs-r7.3.md) preserves stable UUID routing, moved-parent reconciliation, card presentation/reset, folded `.inside` drops (`DocsBlockOrganizerTests.swift:85`), and hidden-subtree ordering (`R7.3-A/B/D` sound in source), adds zero-height/invalid-zoom guards in `DocsDirectLayout.drop`, and retains all four owner holds.

@@ -74,7 +74,11 @@ struct DocsCellTraits: View {
     @Binding var table: VeritasTableObject
     let range: VeritasTableCellRange
     private var selected: [VeritasTableCell] {
-        table.cells.filter { range.contains(row: $0.row, col: $0.col) }
+        let materialized = table.cells.filter { range.contains(row: $0.row, col: $0.col) }
+        if materialized.count < range.resolvedCells.count {
+            return materialized + [VeritasTableCell(row: 0, col: 0)]
+        }
+        return materialized
     }
 
     var body: some View {

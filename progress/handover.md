@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase R7.5 · Ordinary tables, page cells, formulas and calculations | DT-01, DT-02, DT-03, DT-04, DT-05, DT-06, DT-07, DT-09, DT-10, DT-11, DT-12, DT-13, DT-14, DT-15, DT-16, DT-17, DT-18, DT-19, DT-20, DT-21, DT-22, DT-23, DT-24, DI-04, DA-01, PF-30
+
+Local only over R7.4 `a28ef5e2f5f6746180286dc6de3f4de815697cbe`. [R7.5 report](docs-r7.5.md), [R7.4 styles](docs-r7.4.md), [R7.3 structure](docs-r7.3.md), [R7.2 writing](docs-r7.2.md), [R7.1 navigation](docs-r7.1.md), [R7 plan](docs-r7.md) and [permanent cases](regression-tests.md). Audited `DocsCellSlash`, `DocsCellPage`, `DocsFormulaBuffer`, `DocsTableTypography`, `DocsCellTraits`, `DocsFormulaBar`, `DocsTableInspector`, and `DocsTableGrid` footer/keyboard sections. **R7.5-B (`Implemented`)** fixes sparse-selection mixed-state detection in `DocsCellTraits.swift` (blank unwritten cells now participate in Bold/Alignment mixed-state checks). **R7.5-D (`Implemented`)** hardens `DocsFormulaBuffer.insert(_:completing:)` with case-insensitive prefix matching and UTF-16 underflow guard. **R7.5-A, C, E, F (`No change needed`)** verified sound in source (`F27` extensions remain research-only). Handwritten Notes, Canvas tables, Library, Home, shared tags, and all four owner holds remain untouched.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Source audit (`DocsCellSlash`, `DocsCellPage`, `DocsFormulaBuffer`, `DocsCellTraits`, `DocsFormulaBar`, `DocsTableInspector`, `DocsTableGrid`) | DT-01–24, DI-04 | Direct code review of R7.5-A–F | Reviewed | Fixed sparse mixed-state bug and formula completion guard; A/C/E/F sound in source. |
+| Windows, Python 3.11.9 | DT-03–06, DT-14–16, DT-24, DA-01 | `D:/Softwares/Python/python.exe -B Regression/check.py` | Passed | Pending final rerun after handover edit; **29/29** portable tests including `test_r75_tables_formulas_and_cell_slash_require_individual_results`. |
+| Windows, AST syntax | DA-01, PF-30 | `@ast-grep/lang-swift` parse across `DocsCellTraits.swift`, `DocsFormulaBuffer.swift`, `DocsTablesR75Tests.swift` | Passed | **0 syntax errors**. Inventory: **381** hosted XCTest methods (**4** `DocsTablesR75Tests`) and **285** package methods. |
+| Apple | DT-01–24, DI-04, DA-01, PF-30 | `python3 Regression/check.py --full`, `table_tests.py` (Debug + Release) | Unverified | Windows lacks Swift, XcodeGen, `xcrun`, and Xcode. Verify 285 package and 381 hosted results per configuration. |
+| Physical iPad | DT-01–24, DI-04, DA-03, PF-30 | Deferred (R8 held by owner) | Unverified | No physical iPad here. Verify 28-col scrolling, adjacent inspector flips, C01–C13 live, formula pickers, page-cell editing, and footer alignment on device. |
+
+Stop after R7.5. Next planned sub-phase when authorized is **R7.6** (Collections, records, views and summaries). Revert only this local R7.5 commit to restore `a28ef5e`. No migration, R8 work, or push.
+
 ### codex/craft-tables Phase R7.4 · Page styles, templates and viewing modes | DS-01, DS-03, DS-04, DS-05, DS-06, DS-08, DS-13, DS-14, DS-16, DS-17, TK-01, TK-02, TK-03, TK-04, TK-05, TK-06, TK-20, WD-01, WD-02, WD-03, WD-07, WD-08, DA-01, PF-30
 
 Local only over R7.3 `e7dd54625ee64a4981dead847cae1ac21c26395a`. [R7.4 report](docs-r7.4.md), [R7.3 structure](docs-r7.3.md), [R7.2 writing](docs-r7.2.md), [R7.1 navigation](docs-r7.1.md), [R7 plan](docs-r7.md) and [permanent cases](regression-tests.md). Audited `DocsPageStyle`, `DocsPageStyleDock`, `DocsStyleGallery`, `DocsSavedStyles`, `TextPageStyle`, and `TextBlockTemplate`. **R7.4-A (`Implemented`)** clears `loaded` / `loadedName` in `DocsCover` when `coverFilename == nil` (matching `DocsBackdropView` to release up to 2048 px bitmap memory immediately). **R7.4-B, C, D (`No change needed`)** verified sound in source with added emoji grapheme title-tier, saved-style photo/override cleanup, and template link-remapping tests. Handwritten Notes, Library, Home, shared tags, and all four owner holds remain untouched.

@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[R7.5 candidate](docs-r7.5.md) fixes sparse-selection mixed-state detection (`DocsCellTraits`) and formula completion case/bounds safety (`DocsFormulaBuffer`). `R7.5-A/C/E/F` had no confirmed source defect. Apple compilation (**381** hosted / **285** package methods) and physical iPad verification remain open.
+
 [R7.4 candidate](docs-r7.4.md) releases stale cover bitmap state in `DocsCover` on removal (`R7.4-A`). `R7.4-B/C/D` had no confirmed source defect. Apple compilation (**377** hosted / **285** package methods) and physical iPad verification remain open.
 
 [R7.3 candidate](docs-r7.3.md) adds zero-height/invalid-zoom drop guards in `DocsDirectLayout.drop` (`R7.3-C`). `R7.3-A/B/D` had no confirmed source defect. Apple compilation (**374** hosted / **285** package methods) and physical iPad verification remain open.

@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs R7.5](docs-r7.5.md) audits Docs tables, cell slash (`C01–C13`), page cells, formulas, and summary footers (`R7.5-A`–`F`), fixes sparse-selection mixed-state detection in `DocsCellTraits`, hardens `DocsFormulaBuffer.insert(_:completing:)`, and adds 4 regression tests (`DocsTablesR75Tests`). `F27` extensions remain research-only. Handwritten Notes, Canvas tables, Library, Home, and shared tags remain untouched.
+
 [Docs R7.4](docs-r7.4.md) audits `DocsPageStyle`, `DocsPageStyleDock`, `DocsStyleGallery`, `DocsSavedStyles`, `TextPageStyle`, and `TextBlockTemplate` (`R7.4-A`–`D`), releases stale cover bitmap state in `DocsCover` on removal, and adds 3 regression tests (`DocsStylesR74Tests`). `R7.4-B`, `C`, and `D` required no code change. Handwritten Notes, Library, Home, and shared tags remain untouched.
 
 [Docs R7.3](docs-r7.3.md) audits `DocsPageFlow`, `DocsPageCard`, `TextBlockPlan`, and `DocsDirectBlocks` (`R7.3-A`–`D`), adds zero-height/invalid-zoom drop guards in `DocsDirectLayout.drop`, and adds 3 regression tests (`DocsStructureR73Tests`). `R7.3-A`, `B`, and `D` required no code change. Handwritten Notes, Library, Home, and shared tags remain untouched.

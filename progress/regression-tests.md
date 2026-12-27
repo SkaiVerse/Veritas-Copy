@@ -690,6 +690,8 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | BM-16 | Q7-04. Pair, swap and split photos. Resize, edit captions, replace, undo and reopen. | One exclusion per wide pair. Stack in narrow panes. Preserve IDs, links, markup safeguards and select before drag. |
 | BM-17 | Q7-04. Move drawings, files and links between paragraphs. Fold, enter sibling, remove owner and recover at root. | One measured slot per visible item. No duplicate, hidden leak, stale drawing or board change. |
 
+[Phase R7.5](docs-r7.5.md) audits `R7.5-A`–`F` (`DT-01..24`, `DI-04`), fixes sparse-selection mixed-state detection (`DocsCellTraits`) and case/bounds safety in `DocsFormulaBuffer.insert`. Requires 4 hosted tests in `DocsTablesR75Tests` (**381** hosted / **285** package / **29** portable total). Apple and physical iPad verification remain unverified.
+
 [Phase R7.4](docs-r7.4.md) audits `R7.4-A`–`D` (`DS-01/03..06/08/13/14/16/17`, `TK-01..06/20`, `WD-01..03/07/08`) and releases stale cover image state in `DocsCover` on removal. Requires 3 hosted tests in `DocsStylesR74Tests` (**377** hosted / **285** package / **28** portable total). Apple and physical iPad verification remain unverified.
 
 [Phase R7.3](docs-r7.3.md) audits `R7.3-A`–`D` (`BL-01..15`, `BM-01/02/05..08/13/14`, `DS-14`, `AC-10`, `IX-16`) and adds zero-height/invalid-zoom drop guards in `DocsDirectLayout.drop`. Requires 3 hosted tests in `DocsStructureR73Tests` (**374** hosted / **285** package / **27** portable total). Apple and physical iPad verification remain unverified.
