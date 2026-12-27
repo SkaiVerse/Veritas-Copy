@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase R2 · Docs writing position and command order | DI-01, DI-02, DI-04, DI-05, DI-09, DI-10, DT-11
+
+Local only over R1 `f4a5730402e61ec9dd85bcc6831780c92ba2ea57`. [R2 command matrix, behaviour and replay](docs-r2.md), [R1 delivery](docs-r1.md), [R0 measurements](docs-r0.md) and [permanent cases](regression-tests.md). The same UTF-16 offset can address both sides of an object. A pane now keeps a transient writing position for the first edit. Preserve the existing text offset rule for before-object input. The Toggle keyword collapse previously outranked Collection at /coll. The shared Docs catalogue now sorts by match strength and preserves the Table chooser. No changes to Handwritten Notes, Library, shared model, backup, canvas or CI.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Owner Build 328, 78321ec | DI-04, DI-05, DT-11 | [Original sequences](docs-r0.md) | Failed | Query above table and retained after placement. The exact device event order is open. Keep the R0 nearest-position measurement alongside the R2 handler test. |
+| Windows, Python 3.11.9 | DI-01, DI-02, DI-04, DI-05, DI-09, DI-10 | `D:/Softwares/Python/python.exe -B -m unittest discover -s Regression -v` | Passed | 20 portable tests. Eight additional hosted methods require individual results. The first wrapper run also identified the outstanding handover before this entry. |
+| Scope and history | DA-01, PF-30 | `D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --check HEAD`, link, syntax and scope checks | Passed | 20 portable tests. 523 original rows unchanged including 328 protected cases. Verified local links, 55 command IDs, 15 search examples and seven Swift syntax trees. No Apple type check. Production changes confined to five Docs files. |
+| Apple | DI-01, DI-02, DI-04, DI-05, DI-07, DI-09 through DI-13, DT-11 | `D:/Softwares/Python/python.exe -B Regression/check.py --full` | Unverified | The portable portion passed, then the runner stopped at missing Swift. Windows also lacks XcodeGen, xcrun and Xcode. Run the full suite and table checks in [the guide](../Regression/README.md) on Mac. Require 335 individual hosted results per configuration, including 55 insertion workflows. |
+| Physical iPad | DI-01 through DI-13, BM-10, BM-14, KA-07, DT-11, DT-12, CL-96, DA-03, PF-30 | [R2 device sequence](docs-r2.md) | Unverified | No device here. Verify physical touch delivery, keyboards, Pencil, focus, IME, VoiceOver, both pane roles, restore, protected controls and actual geometry. |
+
+Next retain the R1 installation checks and run the R2 replay before closing Build 328. R3 covers block gestures, R4 board ownership and R6 print pagination. Revert only the R2 commit to restore R1. No migration or push.
+
 ### codex/craft-tables Phase R1 · Docs insertion delivery | DI-03, DI-04, DI-05, DI-06, DI-07, DI-08, DI-13, DA-01
 
 Local only over R0 `c4168d1e6fe7463501023d8032bb3781ac3717b4`. [Diagnosis, changes and retest plan](docs-r1.md) and [permanent cases](regression-tests.md). A rejected render could consume a pending body and its nonce. Check operation, current owner, live storage, revision, index and offsets before acknowledging. Delay focus until the corresponding jump or object layout. Guard media callbacks, preserve a failed sketch, group width and query history and focus the row after a break. No Library, handwritten, shared model, canvas, CI or schema changes.

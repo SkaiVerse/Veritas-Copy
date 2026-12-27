@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs R2](docs-r2.md) adds a transient DocsWritingBoundary between TextKit layout and the next edit. The coordinator supplies a visible object order and live offsets. DocsInsertion carries a reserved destination through a picker. DocsInsert owns command ordering. The stored model is unchanged.
+
 [Docs R1](docs-r1.md) keeps the insertion operation through the existing TextKit bridge. DocsInsertionOrigin identifies a mounted edit, DocsBodyInstallation validates publication, DocsInsertionReveal targets the owning layout, and DocsMediaTicket separates attachment presentations. All are transient.
 
 [Docs R0](docs-r0.md) extends the optional insertion observer with validation, explicit write, mounted load source, anchors, layout and gesture checkpoints. Only the disposable hosted workflows install the observer. DocsInsertionProbe lives in the regression target.

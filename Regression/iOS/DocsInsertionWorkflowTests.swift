@@ -110,6 +110,15 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
         lastRequest = request
         XCTAssertEqual(request.id, operation)
         var expected = request.insertion.source.rich.string as NSString
+        var blocks = request.insertion.source.index.blocks
+        if let gap = request.insertion.boundary {
+            XCTAssertNil(request.insertion.slash)
+            let extra = [gap.reserved] + [gap.trailing].compactMap { $0 }
+            blocks.insert(contentsOf: extra, at: gap.row)
+            expected = expected.replacingCharacters(in: NSRange(location: gap.insertion, length: 0),
+                                                     with: String(repeating: "\n", count: extra.count)) as NSString
+            XCTAssertEqual(request.target.offset, gap.insertion + 1)
+        }
         if let range = request.insertion.slash?.range {
             expected = expected.replacingCharacters(in: range, with: "") as NSString
         }
@@ -118,7 +127,7 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
         check(request.target.rich.string == expected as String, "prepare.token")
         check(request.routePath == probe?.lastContext?.route, "prepare.route")
         XCTAssertEqual(request.target.rich.string, expected as String)
-        XCTAssertEqual(request.target.index.blocks, request.insertion.source.index.blocks)
+        XCTAssertEqual(request.target.index.blocks, blocks)
     }
 
     private(set) var inlineTitle = false
@@ -220,6 +229,14 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
         mark(outcome.rawValue, "touched=\(String(describing: touched)) caretID=\(String(describing: caret)) " +
              "band=\(String(describing: inBand)) responder=\(view.isFirstResponder) " +
              "ime=\(view.markedTextRange != nil) selection=\(view.selectedRange) \(probe.geometry(view, point: point))")
+    }
+
+    func boundary(point: CGPoint, nearest: Int, fragment: CGRect, previous: UUID?, next: UUID?,
+                  pending: [UUID: Int]?, offsets: [UUID: Int], scroll: CGPoint) {
+        guard probe != nil else { return }
+        mark("boundaryHit", "point=\(point) nearest=\(nearest) fragment=\(fragment) scroll=\(scroll) " +
+             "previous=\(String(describing: previous)) next=\(String(describing: next)) " +
+             "pending=\(String(describing: pending)) anchors=\(offsets)")
     }
 
     func reopen() throws -> VeritasDocument {
@@ -1397,7 +1414,8 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     /// Replays the key sequence on one mounted editor. closestPosition is a
     /// UIKit hit-test probe, not a claim about delivery of a physical finger tap.
     @MainActor
-    private func belowGrid(_ source: VeritasDocument, at offset: Int, gallery: Bool) async throws {
+    private func belowGrid(_ source: VeritasDocument, at offset: Int, gallery: Bool,
+                           throughGap: Bool = false) async throws {
         try await mounted(source, secondary: !gallery, traceInsertion: true) { run, body in
             let probe = try XCTUnwrap(run.probe)
             let first = try await open("/tabl", run: run, body: body, replacement: NSRange(location: offset, length: 0))
@@ -1420,13 +1438,36 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             run.check(body.bounds.contains(point), "gap.bounds")
             run.mark("belowGrid", "anchor=\(offset) \(probe.geometry(body, point: point))")
             let target = try XCTUnwrap(body.closestPosition(to: point))
-            let slot = NSRange(location: body.offset(from: body.beginningOfDocument, to: target), length: 0)
+            var slot = NSRange(location: body.offset(from: body.beginningOfDocument, to: target), length: 0)
             if body.caretRect(for: target).minY < box.maxY { probe.signal("gap.nearestAboveGrid") }
             run.mark("nearest", "slot=\(slot.location) sameOffset=\(slot.location == offset)")
             XCTAssertTrue(body.becomeFirstResponder())
             let command = gallery ? "/ga" : "/coll"
-            let picker = try await open(command, run: run, body: body, replacement: slot,
+            let picker: DocsInsertPicker
+            if throughGap {
+                run.startAttempt()
+                let start = run.events.count
+                let beforeFocus = run.note
+                XCTAssertEqual(body.focusObjectGap?(point), true)
+                XCTAssertEqual(body.textStorage.length, 0)
+                XCTAssertEqual(run.note, beforeFocus)
+                XCTAssertTrue(DocsInsertionProbe.agrees(run.note, with: grid))
+                XCTAssertTrue(run.events.dropFirst(start).contains("boundaryHit"))
+                XCTAssertFalse(run.events.dropFirst(start).contains("textUndoRecorded"))
+                for character in command { body.insertText(String(character)) }
+                try await run.waitFor(["menu"], since: start)
+                XCTAssertEqual(body.textStorage.string, "\n" + command)
+                XCTAssertEqual(body.selectedRange.location, 1 + command.utf16.count)
+                try key("\r", in: body)
+                try await run.waitFor(["picker"], since: start)
+                _ = try await sheet(in: body, run: run)
+                picker = try XCTUnwrap(run.picker)
+                XCTAssertEqual(picker.request.option.kind, gallery ? .gallery : .collection)
+                slot = NSRange(location: 1, length: 0)
+            } else {
+                picker = try await open(command, run: run, body: body, replacement: slot,
                                         choice: gallery ? "gallery" : "collection")
+            }
             let request = picker.request
             let expectedRange = NSRange(location: slot.location, length: command.utf16.count)
             run.check(request.insertion.slash?.range == expectedRange, "second.capture")
@@ -1437,6 +1478,11 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             let during = try XCTUnwrap(request.insertion.anchors[table.id])
             let currentBox = try await frame(table.id, run: run, body: body)
             if queryBox.minY < currentBox.maxY { probe.signal("gap.queryAboveGrid") }
+            if throughGap {
+                XCTAssertGreaterThanOrEqual(queryBox.minY, currentBox.maxY)
+                XCTAssertEqual(during, offset)
+                XCTAssertEqual(request.target.index.blocks.first, grid.textBlocks?.first)
+            }
             run.mark("boundary", "sameOffset=\(slot.location == offset) shifted=\(during != offset) " +
                      "queryBelow=\(queryBox.minY >= currentBox.maxY) anchor=\(during) caret=\(queryBox)")
             let draft = run.note
@@ -1448,13 +1494,13 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             try await ticket.publish(in: run.store, revision: staged.revision, note: run.note.id) {
                 try picker.commit(.collection($0))
             }
-            let saved = try await verify(run, body, since: start, expected: source.richBodyPlainText)
+            let saved = try await verify(run, body, since: start, expected: throughGap ? "\n" : source.richBodyPlainText)
             run.check(saved.tables.map(\.id) == [table.id] && saved.tables.first?.anchorCharIndex == offset, "second.table")
             run.check(saved.collectionReferences == [ticket.reference(at: slot.location)], "second.placement")
             let preview = try await frame(ticket.id, run: run, body: body)
             let held = try await frame(table.id, run: run, body: body)
             run.check(held.maxY <= preview.minY, "second.order")
-            if !gallery {
+            if !gallery && !throughGap {
                 let font = try XCTUnwrap(body.textStorage.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
                 XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.traitBold))
             }
@@ -1471,6 +1517,107 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             run.check(DocsInsertionProbe.agrees(replayed, with: saved), "redo.snapshot")
             run.check(body.textStorage.string == saved.richBodyPlainText, "redo.live")
             try await typeAndBlur(body, run: run)
+        }
+    }
+
+    @MainActor
+    func testR2TapBelowGridThenGalleryAndCollectionReturnInBothRoles() async throws {
+        for gallery in [true, false] {
+            try await belowGrid(VeritasDocument(title: "Synthetic", layoutMode: .textDocument),
+                                at: 0, gallery: gallery, throughGap: true)
+        }
+    }
+
+    @MainActor
+    func testR2KeyboardGapPasteUndoAndReopen() async throws {
+        var note = VeritasDocument(layoutMode: .textDocument)
+        note.textBlocks = [TextBlock()]
+        note.tables = [.init(rect: RectD(x: 0, y: 0, width: 280, height: 144),
+                             placement: .anchored, anchorCharIndex: 0)]
+        try await mounted(note, secondary: true) { run, body in
+            XCTAssertEqual(body.navigateObjectGap?(true), true)
+            XCTAssertNotNil(body.writingCaret)
+            XCTAssertEqual(body.navigateObjectGap?(false), true)
+            XCTAssertNil(body.writingCaret)
+            XCTAssertEqual(body.textStorage.length, 0)
+            XCTAssertEqual(body.navigateObjectGap?(true), true)
+            let start = run.events.count
+            body.insertText("אב😀\nPaste")
+            XCTAssertEqual(body.textStorage.string, "\nאב😀\nPaste")
+            XCTAssertEqual(run.events.dropFirst(start).filter { $0 == "textUndoRecorded" }.count, 1)
+            XCTAssertTrue(body.resignFirstResponder())
+            try await run.waitFor(["saved"], since: start)
+            let disk = try run.reopen()
+            XCTAssertEqual(disk.tables.first?.anchorCharIndex, 0)
+            XCTAssertEqual(disk.textBlocks?.first, note.textBlocks?.first)
+            XCTAssertEqual(disk.textBlocks?.count, 3)
+            XCTAssertTrue(body.becomeFirstResponder())
+            let undo = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["saved"], since: undo)
+            XCTAssertEqual(body.textStorage.string, "")
+            XCTAssertEqual(try run.reopen().textBlocks, note.textBlocks)
+        }
+    }
+
+    @MainActor
+    func testR2GapPickerCancelPreservesStackAndBeforeTyping() async throws {
+        var note = VeritasDocument(layoutMode: .textDocument)
+        note.textBlocks = [TextBlock()]
+        let rect = RectD(x: 0, y: 0, width: 280, height: 144)
+        note.tables = [.init(rect: rect, placement: .anchored, anchorCharIndex: 0),
+                       .init(rect: rect, placement: .anchored, anchorCharIndex: 0)]
+        try await mounted(note) { run, body in
+            XCTAssertEqual(body.navigateObjectGap?(true), true)
+            let top = try XCTUnwrap(body.writingCaret?.top)
+            let seam = CGPoint(x: 20, y: top + 1)
+            let tap = try XCTUnwrap(body.gestureRecognizers?.compactMap { $0 as? DocsGapTap }.first)
+            let gap = try XCTUnwrap(tap.resolve?(seam)?.gap)
+            XCTAssertTrue(gap.objectPair)
+            XCTAssertEqual([gap.left, gap.right], note.tables.map(\.id))
+            let start = run.events.count
+            try key(TextNoteShortcut.insert.rawValue, in: body, modifiers: [.control, .command])
+            try await run.waitFor(["menu"], since: start)
+            let field = try await focusedInsertSearch(in: body)
+            let down = try XCTUnwrap(field.keyCommands?.first { $0.input == UIKeyCommand.inputDownArrow })
+            let row = try XCTUnwrap(TextDocSlashOption.allOptions.firstIndex { $0.kind == .table })
+            for _ in 0..<row {
+                XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(down.action), to: field, from: down, for: nil))
+            }
+            XCTAssertEqual(field.delegate?.textFieldShouldReturn?(field), false)
+            try await run.waitFor(["picker"], since: start)
+            _ = try await sheet(in: body, run: run)
+            let picker = try XCTUnwrap(run.picker)
+            XCTAssertEqual(picker.request.target.rich.string, "\n\n")
+            XCTAssertEqual(picker.request.target.offset, 1)
+            picker.cancel()
+            try await run.waitFor(["dismiss"], since: start)
+            XCTAssertFalse(run.events.dropFirst(start).contains("published"))
+            XCTAssertEqual(try run.reopen().textBlocks, note.textBlocks)
+            XCTAssertEqual(body.textStorage.length, 0)
+            XCTAssertTrue(body.becomeFirstResponder())
+            XCTAssertEqual(body.focusObjectGap?(CGPoint(x: 20, y: 1)), false)
+            XCTAssertNil(body.writingCaret)
+            let edit = run.events.count
+            body.insertText("a😀")
+            XCTAssertTrue(body.resignFirstResponder())
+            try await run.waitFor(["saved"], since: edit)
+            let disk = try run.reopen()
+            XCTAssertEqual(disk.richBodyPlainText, "a😀")
+            XCTAssertEqual(disk.tables.compactMap(\.anchorCharIndex), [3, 3])
+        }
+    }
+
+    @MainActor
+    func testR2ReturnUsesLeadingLayoutOrPageWithoutArrows() async throws {
+        for (query, id) in [("/co", "collection"), ("/collection", "collection"), ("/kan", "kanban"),
+                            ("/tab", "table"), ("/page", "page"), ("/page c", "card")] {
+            try await mounted(try seed()) { run, body in
+                let picker = try await open(query, run: run, body: body)
+                XCTAssertEqual(picker.request.option.id, id, query)
+                XCTAssertTrue(body.textStorage.string.contains(query))
+                XCTAssertFalse(run.events.contains("published"))
+            }
         }
     }
 

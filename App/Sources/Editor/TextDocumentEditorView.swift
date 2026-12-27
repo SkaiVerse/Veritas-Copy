@@ -3179,6 +3179,10 @@ public struct TextDocumentEditorView: View {
     private func writeAfterCollection(_ link: CollectionReference) {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID,
               document.collectionReferences.contains(link) else { return }
+        if projectsPages {
+            focusAfterObject(link.id)
+            return
+        }
         textFlushBox.flush?()
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return }
         let index = snapshot.index
@@ -3687,9 +3691,12 @@ public struct TextDocumentEditorView: View {
             let pick = layout.pick(ids)
             if case .emptySibling = action {
                 guard let last = layout.rows.last(where: { ids.contains($0.id) }) else { return }
-                let parent = layout.index.blocks[last.owner].id
-                let plan = try TextBlockPlan(layout.index, first: parent, action: action)
-                try applyBlockPlan(plan, from: layout.session.snapshot, openChooser: true, immediate: true)
+                if last.object {
+                    try insertAfterObject(last.id, from: layout.session.snapshot, chooser: true)
+                } else {
+                    let plan = try DocsWritingBoundary.blank(in: layout.index, after: layout.index.blocks[last.owner].id)
+                    try applyBlockPlan(plan, from: layout.session.snapshot, openChooser: true, immediate: true)
+                }
             } else {
                 guard !layout.blocked(pick) else { throw TextBlockError.lockedAttachment }
                 let plan: TextBlockPlan
@@ -4180,6 +4187,32 @@ public struct TextDocumentEditorView: View {
         UIPasteboard.general.string = TextBlockAddress(noteID: document.id, blockID: id).url.absoluteString
     }
 
+    private func insertAfterObject(_ id: UUID, from snapshot: TextBlockSnapshot, chooser: Bool,
+                                   pair: DocsTextBoundaries.Gap? = nil) throws {
+        try checkSnapshot(snapshot, immediate: true)
+        let index = snapshot.index
+        let flow = DocsPageFlow(index, route: route)
+        let live = TextDocAnchoredObject.visible(anchoredObjectSpecs, blockIndex: index, flow: flow, pendingOffsets: nil)
+        guard let boundary = DocsWritingBoundary.after(id, in: index, text: snapshot.rich.string as NSString,
+                                                        flow: flow, visible: live, offsets: collectionOffsets,
+                                                        expectBlank: false) else { throw TextBlockError.stale }
+        if let pair {
+            guard pair.objectPair, boundary.left == pair.left, boundary.right == pair.right,
+                  boundary.offsets[id] == pair.offset else { throw TextBlockError.stale }
+        }
+        let request = DocsInsertion(source: snapshot, selection: boundary.selection, slash: nil,
+                                    revision: externalDocumentUndoNonce, y: 0, anchors: collectionOffsets,
+                                    boundary: boundary)
+        let (base, target) = try request.prepared(document)
+        let updated = try TextBlockRTF.saving(target.rich, into: base)
+        let focus = boundary.reserved.id
+        let body = try DocsInsertionBody(updated, focus: focus, caret: target.offset, dark: isPaperDark,
+                                         width: max(220, effectiveColumnWidth - 4))
+        try persistInsertion(updated)
+        commitStructuredEdit(updated, focus: focus, prepared: body)
+        if chooser { blockMenuTarget = (focus, true) }
+    }
+
     private func insertBlank(_ gap: DocsTextBoundaries.Gap?, chooser: Bool) -> Bool {
         guard canInsert, canSelectBlock, insertRequest == nil, presentedInsertionID == nil, pendingMediaRequest == nil,
               let body = textFlushBox.activeView, body.window != nil, body.markedTextRange == nil else { return false }
@@ -4188,14 +4221,22 @@ public struct TextDocumentEditorView: View {
         let index = snapshot.index
         let plan: TextBlockPlan
         do {
-            if let gap {
-                guard gap.matches(index) else { return false }
-                plan = try TextBlockPlan(index, first: gap.right, action: .emptyBefore)
+            if let gap, gap.objectPair {
+                onOrganizeBlocks()
+                try insertAfterObject(gap.left, from: snapshot, chooser: chooser, pair: gap)
+                gapJump = blockJump?.id
+                return true
+            } else if let gap {
+                plan = try DocsWritingBoundary.blank(in: index, after: gap.left, gap: gap)
+            } else if let boundary = textFlushBox.boundary?() {
+                onOrganizeBlocks()
+                try insertAfterObject(boundary.left, from: snapshot, chooser: chooser)
+                return true
             } else {
                 let range = body.selectedRange
                 guard DocsTextBoundaries.complete(range, in: snapshot.rich.string as NSString) else { return false }
                 let row = index.index(at: range.location + max(0, range.length - 1))
-                plan = try TextBlockPlan(index, first: index.blocks[row].id, action: .emptySibling)
+                plan = try DocsWritingBoundary.blank(in: index, after: index.blocks[row].id)
             }
             onOrganizeBlocks()
             try applyBlockPlan(plan, from: snapshot, openChooser: chooser, immediate: true)
@@ -7019,6 +7060,11 @@ public struct TextDocumentEditorView: View {
 
     private func writeBelow(_ table: VeritasTableObject) {
         guard let anchor = table.anchorCharIndex, table.isAnchored, !table.isLocked else { return }
+        if projectsPages {
+            dismissTableSelection()
+            focusAfterObject(table.id)
+            return
+        }
         textFlushBox.flush?()
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return }
         let index = snapshot.index
@@ -7037,6 +7083,14 @@ public struct TextDocumentEditorView: View {
             let plan = try TextBlockPlan(index, first: index.blocks[row].id, action: .emptySibling)
             try applyBlockPlan(plan, from: snapshot, immediate: true)
         } catch { showToast(error.localizedDescription) }
+    }
+
+    private func focusAfterObject(_ id: UUID) {
+        guard document.id == textDocSessionID, !docViewMode.isReadOnly,
+              textFlushBox.focusAfter?(id) == true else {
+            showToast("The writing position changed. Select the block again.")
+            return
+        }
     }
 
     private func tableControls(_ table: VeritasTableObject, popup: Bool = false) -> some View {
@@ -7092,6 +7146,7 @@ public struct TextDocumentEditorView: View {
                 selectInline(at: table.anchorCharIndex, object: table.id)
             case .close:
                 if !classicToolbars && editingTableCell != nil { editingTableCell = nil }
+                else if projectsPages && table.isAnchored && !table.isLocked { writeBelow(table) }
                 else { dismissTableSelection() }
             case .select(let range, let modify):
                 editingTableCell = nil
@@ -7884,7 +7939,7 @@ public struct TextDocumentEditorView: View {
         let insertion = DocsInsertion(source: snapshot, selection: selection, slash: slash,
                                       revision: externalDocumentUndoNonce, y: Double(activeCursorY + 24), anchors: collectionOffsets,
                                       originalBody: (document.richBodyPlainText, document.richBodyRTFData),
-                                      origin: insertionOrigin)
+                                      origin: insertionOrigin, boundary: slash == nil ? textFlushBox.boundary?() : nil)
         insertionObserver?.captured(insertion, secondary: isSplitSecondary, undoDepth: docUndoTimeline.count)
         return insertion
     }
@@ -7895,6 +7950,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func validateInsertion(_ insertion: DocsInsertion) throws {
+        if let boundary = insertion.boundary, boundary != textFlushBox.boundary?() { throw TextBlockError.stale }
         guard canInsert, insertion.origin == insertionOrigin, insertion.source.noteID == document.id,
               let live = textFlushBox.snapshot?(),
               let selection = textFlushBox.currentSelection?() else { throw TextBlockError.stale }
@@ -8015,8 +8071,10 @@ public struct TextDocumentEditorView: View {
     private func runInsert(_ option: TextDocSlashOption) {
         var retry: DocsInsertion?
         do {
-            let insertion = try insertMenu ?? captureInsertion(slashMenuState)
+            var insertion = try insertMenu ?? captureInsertion(slashMenuState)
             try validateInsertion(insertion)
+            // Document-level actions do not consume a pending writing position.
+            if [.widePage, .audio].contains(option.kind) { insertion.boundary = nil }
             retry = insertion
             insertionObserver?.validated(insertion.id, choice: option.id, results: insertOptions.map(\.id))
             let route = option.route
@@ -8039,7 +8097,8 @@ public struct TextDocumentEditorView: View {
                 let inline = !classicToolbars && [.page, .card, .toggle].contains(option.kind)
                 if inline && textFlushBox.endBodyEditing?() != true { throw TextBlockError.stale }
                 let request = DocsInsertRequest(insertion: insertion, option: option, target: target, inlineTitle: inline,
-                                                blockID: capturedActiveBlockID(), routePath: self.route.path)
+                                                blockID: insertion.boundary?.reserved.id ?? capturedActiveBlockID(),
+                                                routePath: self.route.path)
                 insertionObserver?.prepared(request)
                 insertRequest = request
                 if case .widePage = route {
@@ -8094,7 +8153,7 @@ public struct TextDocumentEditorView: View {
             return
         }
         if case .calculator = result, !classicToolbars {
-            calculatorInsertion = insertion.slash == nil ? nil : insertion
+            calculatorInsertion = insertion.changesBody ? insertion : nil
             showCalculator = true
             insertRequest = nil
             return
@@ -8117,7 +8176,7 @@ public struct TextDocumentEditorView: View {
         func addSource(_ source: VeritasDocument) throws {
             let inserted = try TextBlockRTF.insert(source, at: target, into: updated, dark: isPaperDark,
                                                    width: max(220, effectiveColumnWidth - 4),
-                                                   replacingBlank: insertion.reservedBlock)
+                                                   replacingBlank: insertion.reservedBlock ?? insertion.boundary?.reserved.id)
             updated = inserted.note
             focus = inserted.first
         }
@@ -8127,7 +8186,7 @@ public struct TextDocumentEditorView: View {
             if content == .pageBreak {
                 let row = target.index.blocks[target.caret]
                 let atStart = target.index.starts[target.caret] == caret
-                let reusable = atStart && insertion.reservedBlock == nil && row.kind == .paragraph &&
+                let reusable = atStart && insertion.reservedBlock == nil && insertion.boundary == nil && row.kind == .paragraph &&
                     row.content == nil && row.task == nil
                 let split = !atStart && caret < target.rich.length &&
                     ![10, 13, 0x2029].contains(Int((target.rich.string as NSString).character(at: caret)))
@@ -8168,7 +8227,7 @@ public struct TextDocumentEditorView: View {
             updated = try draft.applying(to: updated, snapshot: target, remove: remove)
             focus = target.index.blocks[target.caret].id
         default:
-            if insertion.slash != nil { updated = try TextBlockRTF.saving(target.rich, into: updated) }
+            if insertion.changesBody { updated = try TextBlockRTF.saving(target.rich, into: updated) }
             switch result {
             case .widePage:
                 var style = DocsPageDraft(updated).style
@@ -8213,7 +8272,7 @@ public struct TextDocumentEditorView: View {
 
         updated.modifiedAt = Date()
         let prepared: DocsInsertionBody?
-        if focus != nil || insertion.slash != nil {
+        if focus != nil || insertion.changesBody {
             prepared = try DocsInsertionBody(updated, focus: focus, caret: caret, dark: isPaperDark,
                                              width: max(220, effectiveColumnWidth - 4))
         } else {
@@ -8847,14 +8906,14 @@ public struct TextDocumentEditorView: View {
         defer { textFlushBox.submitting = false }
         let (base, target) = try request.insertion.prepared(document)
         var updated = base
-        if request.insertion.slash != nil { updated = try TextBlockRTF.saving(target.rich, into: updated) }
+        if request.insertion.changesBody { updated = try TextBlockRTF.saving(target.rich, into: updated) }
         switch item {
         case .sketch(let sketch): updated.docsSketches = (updated.docsSketches ?? []) + [sketch]
         case .file(let file): updated.docsFiles = (updated.docsFiles ?? []) + [file]
         case .link: throw TextBlockError.stale
         }
         updated.modifiedAt = Date()
-        let prepared: DocsInsertionBody? = request.insertion.slash != nil
+        let prepared: DocsInsertionBody? = request.insertion.changesBody
             ? try DocsInsertionBody(updated, focus: nil, caret: target.offset, dark: isPaperDark,
                                     width: max(220, effectiveColumnWidth - 4))
             : nil
@@ -9626,9 +9685,46 @@ enum TextNoteShortcut: String, CaseIterable {
 final class WordUndoTextView: UITextView {
     var flowStorage: NSTextStorage?
     var reservesParagraphGaps = false
+    var writingCaret: (offset: Int, top: CGFloat)?
+    var focusObjectGap: ((CGPoint) -> Bool)?
+    var navigateObjectGap: ((Bool) -> Bool)?
+    var startWriting: ((String) -> Bool)?
+
+    override func insertText(_ text: String) {
+        if writingCaret != nil, markedTextRange == nil, !text.isEmpty {
+            _ = startWriting?(text)
+            return
+        }
+        super.insertText(text)
+    }
+
+    override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+        // Move off the object before UIKit starts composition. All marked
+        // characters and selection changes remain owned by the input method.
+        if writingCaret != nil, markedTextRange == nil, markedText?.isEmpty == false,
+           startWriting?("") != true { return }
+        super.setMarkedText(markedText, selectedRange: selectedRange)
+    }
+
+    override func deleteBackward() {
+        if writingCaret != nil, markedTextRange == nil, navigateObjectGap?(false) == true { return }
+        super.deleteBackward()
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if presses.count == 1, let key = presses.first?.key, key.modifierFlags.isEmpty,
+           !isSlashMenuOpen, markedTextRange == nil, isEditable, selectedRange.length == 0,
+           key.keyCode == .keyboardDownArrow || key.keyCode == .keyboardUpArrow,
+           navigateObjectGap?(key.keyCode == .keyboardDownArrow) == true { return }
+        super.pressesBegan(presses, with: event)
+    }
 
     override func caretRect(for position: UITextPosition) -> CGRect {
         let native = super.caretRect(for: position)
+        if let writingCaret, offset(from: beginningOfDocument, to: position) == writingCaret.offset {
+            return CGRect(x: textContainerInset.left + textContainer.lineFragmentPadding, y: writingCaret.top,
+                          width: max(2, native.width), height: max(1, native.height))
+        }
         guard reservesParagraphGaps else { return native }
         return DocsTextBoundaries.caret(native, at: offset(from: beginningOfDocument, to: position), in: self)
     }
@@ -9984,6 +10080,8 @@ private final class TextDocCoordinatorFlushBox {
     var endBodyEditing: (() -> Bool)?
     var insertedCaret: (UUID, Int, Int)?
     var currentSelection: (() -> NSRange?)?
+    var focusAfter: ((UUID) -> Bool)?
+    var boundary: (() -> DocsWritingBoundary?)?
     var performInsert: ((TextDocFormatCommand, TextDocSlashState?) throws -> Void)?
     var blocks: (() -> [TextBlock]?)?
     var snapshot: (() -> TextBlockSnapshot?)?
@@ -10218,6 +10316,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         context.coordinator.attachedTextView = tv
         let coordinatorRef = context.coordinator
+        tv.focusObjectGap = { [weak coordinatorRef] in coordinatorRef?.focusObjectGap(at: $0) == true }
+        tv.navigateObjectGap = { [weak coordinatorRef] in coordinatorRef?.navigateObjectGap(down: $0) == true }
+        tv.startWriting = { [weak coordinatorRef, weak tv] text in
+            guard let tv, let coordinatorRef else { return false }
+            return coordinatorRef.beginWriting(text, in: tv)
+        }
+        flushBox.focusAfter = { [weak coordinatorRef] in coordinatorRef?.focusAfter($0) == true }
+        flushBox.boundary = { [weak coordinatorRef] in coordinatorRef?.currentBoundary() }
         flushBox.discardTextRedo = { [weak coordinatorRef] in coordinatorRef?.discardRedo() }
         flushBox.currentSelection = { [weak tv] in
             guard let tv, tv.markedTextRange == nil else { return nil }
@@ -10305,6 +10411,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         let changedNote = context.coordinator.parent.noteID != noteID
         let previous = context.coordinator.parent.route
         let projectionChanged = previous != route || context.coordinator.parent.projectsPages != projectsPages
+        if changedNote || projectionChanged || isReadOnly { context.coordinator.clearBoundary() }
         if previous != route && !UIAccessibility.isReduceMotionEnabled && tv.window != nil {
             let transition = CATransition()
             if route.current == previous.current { transition.type = .fade }
@@ -10466,6 +10573,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     private func loadInitialAttributedText(into tv: UITextView, coordinator: Coordinator) -> Bool {
         let pending = flushBox.pendingBody
         let prepared = pending?.body
+        coordinator.clearBoundary()
         coordinator.pendingOffsets = nil
         coordinator.loadingText = true
         defer { coordinator.loadingText = false }
@@ -10544,6 +10652,120 @@ private struct TextDocRichTextView: UIViewRepresentable {
         var lastJump: UUID?
         private var layoutGeneration = 0
         private var saveGeneration = 0
+        private var visibleObjects = [TextDocAnchoredObject]()
+        private var objectTops = [UUID: CGFloat]()
+        private var writing: (gap: DocsWritingBoundary, note: UUID, route: DocsPageRoute, revision: Int, edit: Int)?
+
+        func clearBoundary() {
+            guard writing != nil else { return }
+            writing = nil
+            (attachedTextView as? WordUndoTextView)?.writingCaret = nil
+        }
+
+        func currentBoundary() -> DocsWritingBoundary? {
+            guard let writing, let tv = attachedTextView, parent.projectsPages, !parent.isReadOnly,
+                  writing.edit == bodyEdit, tv.selectedRange == writing.gap.selection,
+                  writing.gap.offsets == (pendingOffsets ?? parent.collectionOffsets),
+                  ownsLayout(tv, writing.note, writing.revision, writing.route) else { return nil }
+            return writing.gap
+        }
+
+        private func bottom(_ object: TextDocAnchoredObject) -> CGFloat? {
+            guard let top = objectTops[object.id] else { return nil }
+            return top + object.height
+        }
+
+        private func caretTop(_ gap: DocsWritingBoundary) -> CGFloat? {
+            guard let object = visibleObjects.first(where: { $0.id == gap.left }),
+                  let edge = bottom(object) else { return nil }
+            if let next = gap.right, let top = objectTops[next], top <= edge + 2 * object.gap {
+                return edge
+            }
+            return edge + object.gap
+        }
+
+        func focusAfter(_ id: UUID) -> Bool {
+            guard let tv = attachedTextView as? WordUndoTextView, tv.window != nil, tv.isEditable,
+                  parent.projectsPages, !parent.isReadOnly, tv.markedTextRange == nil,
+                  ownsLayout(tv, parent.noteID, parent.externalDocumentUndoNonce, parent.route),
+                  let gap = DocsWritingBoundary.after(id, in: blockIndex, text: tv.textStorage.string as NSString,
+                                                       flow: flow, visible: visibleObjects,
+                                                       offsets: pendingOffsets ?? parent.collectionOffsets),
+                  let top = caretTop(gap), tv.isFirstResponder || tv.becomeFirstResponder() else { return false }
+            endEditGroup()
+            clearBoundary()
+            if gap.reuse == nil {
+                writing = (gap, parent.noteID, parent.route, parent.externalDocumentUndoNonce, bodyEdit)
+                tv.writingCaret = (gap.selection.location, top)
+            }
+            tv.selectedRange = gap.selection
+            tv.typingAttributes = DocsPageLayout.body(parent.pageStyle, color: parent.defaultForeground)
+            savedSelectionRange = gap.selection
+            captureSelection(from: tv)
+            updateCursorAndSlashMenu(in: tv)
+            return true
+        }
+
+        func focusObjectGap(at point: CGPoint) -> Bool {
+            guard let tv = attachedTextView, tv.isEditable, parent.projectsPages, !parent.isReadOnly,
+                  !visibleObjects.isEmpty, ownsLayout(tv, parent.noteID, parent.externalDocumentUndoNonce, parent.route),
+                  tv.markedTextRange == nil, tv.selectedRange.length == 0, tv.bounds.contains(point),
+                  let position = tv.closestPosition(to: point) else { return false }
+            clearBoundary()
+            let nearest = tv.offset(from: tv.beginningOfDocument, to: position)
+            let previous = visibleObjects.last { (bottom($0) ?? .infinity) <= point.y }
+            let next = visibleObjects.first { (objectTops[$0.id] ?? -.infinity) > point.y }
+            if let observer = parent.insertionObserver {
+                let manager = tv.layoutManager
+                let glyph = nearest < blockIndex.length ? manager.glyphIndexForCharacter(at: nearest) : manager.numberOfGlyphs
+                let rect = glyph < manager.numberOfGlyphs
+                    ? manager.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil) : manager.extraLineFragmentRect
+                observer.boundary(point: point, nearest: nearest,
+                                  fragment: rect.offsetBy(dx: tv.textContainerInset.left, dy: tv.textContainerInset.top),
+                                  previous: previous?.id, next: next?.id, pending: pendingOffsets,
+                                  offsets: parent.collectionOffsets, scroll: tv.contentOffset)
+            }
+            guard let previous, let edge = bottom(previous),
+                  !visibleObjects.contains(where: {
+                      (objectTops[$0.id] ?? .infinity) <= point.y && (bottom($0) ?? -.infinity) > point.y
+                  }) else { return false }
+            let native = tv.caretRect(for: position)
+            // Leave real lines and wrapped text to UIKit. A final object may
+            // have no lower line at all, including in an otherwise empty Doc.
+            if native.minY >= edge && point.y >= native.minY && nearest != previous.charIndex { return false }
+            guard point.y - edge <= previous.gap + max(24, native.height) ||
+                    (next == nil && native.maxY <= edge && blockIndex.index(at: nearest) == blockIndex.index(at: previous.charIndex))
+            else { return false }
+            return focusAfter(previous.id)
+        }
+
+        func navigateObjectGap(down: Bool) -> Bool {
+            guard let tv = attachedTextView, parent.projectsPages, tv.selectedRange.length == 0,
+                  tv.markedTextRange == nil, !parent.isSlashMenuOpen, tv.isEditable,
+                  ownsLayout(tv, parent.noteID, parent.externalDocumentUndoNonce, parent.route) else { return false }
+            if let gap = currentBoundary() {
+                if down {
+                    if let next = gap.right, gap.displaced.contains(next) { return focusAfter(next) }
+                    guard blockIndex.blocks.indices.contains(gap.row), !flow.hidden.contains(gap.row),
+                          !flow.previews.contains(gap.row) else { return true }
+                    clearBoundary()
+                    tv.selectedRange = NSRange(location: blockIndex.starts[gap.row], length: 0)
+                } else {
+                    let previous = visibleObjects.prefix { $0.id != gap.left }.last
+                    if let previous, blockIndex.index(at: previous.charIndex) == blockIndex.index(at: gap.selection.location) {
+                        return focusAfter(previous.id)
+                    }
+                    clearBoundary()
+                    tv.selectedRange = gap.selection
+                }
+                updateCursorAndSlashMenu(in: tv)
+                return true
+            }
+            guard down, let first = visibleObjects.first(where: { $0.charIndex == tv.selectedRange.location }),
+                  let start = tv.selectedTextRange?.start, let top = objectTops[first.id],
+                  blockIndex.length == 0 || tv.caretRect(for: start).maxY <= top else { return false }
+            return focusAfter(first.id)
+        }
 
         func owns(_ view: UITextView, _ owner: UUID, _ revision: Int) -> Bool {
             !loadingText && attachedTextView === view && parent.flushBox.activeView === view && parent.flushBox.pendingBody == nil &&
@@ -10585,6 +10807,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         func jump(to id: UUID, in tv: UITextView) -> CGFloat? {
             guard let offset = blockIndex.location(of: id), offset <= tv.textStorage.length else { return nil }
+            clearBoundary()
             endEditGroup()
             tv.selectedRange = NSRange(location: offset, length: 0)
             savedSelectionRange = tv.selectedRange
@@ -10601,6 +10824,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         @objc func trackTextEdit(_ notification: Notification) {
             guard !loadingText, let storage = notification.object as? NSTextStorage,
                   storage.editedMask.contains(.editedCharacters) else { return }
+            clearBoundary()
             bodyEdit &+= 1
             let edited = storage.editedRange
             guard edited.location != NSNotFound, NSMaxRange(edited) <= storage.length else { return }
@@ -10792,11 +11016,30 @@ private struct TextDocRichTextView: UIViewRepresentable {
             return parent.insertBlank(nil, action == .choose)
         }
 
+        private func objectSeam(at point: CGPoint) -> DocsTextBoundaries.Gap? {
+            // A tight seam within a stack has no second TextKit paragraph.
+            // Require both real edges on each hit. Ignore object interiors.
+            guard parent.projectsPages, visibleObjects.count > 1,
+                  !parent.exclusionRects.contains(where: { $0.contains(point) }),
+                  let left = visibleObjects.last(where: { (bottom($0) ?? .infinity) <= point.y }),
+                  let right = visibleObjects.first(where: { (objectTops[$0.id] ?? -.infinity) > point.y }),
+                  let lower = bottom(left), let upper = objectTops[right.id],
+                  upper - lower <= left.gap + right.gap + 1,
+                  blockIndex.index(at: left.charIndex) == blockIndex.index(at: right.charIndex),
+                  !visibleObjects.contains(where: {
+                      (objectTops[$0.id] ?? .infinity) <= point.y && (bottom($0) ?? -.infinity) > point.y
+                  }) else { return nil }
+            let offsets = pendingOffsets ?? parent.collectionOffsets
+            guard offsets[left.id] == left.charIndex, offsets[right.id] == right.charIndex else { return nil }
+            return .init(left: left.id, right: right.id, offset: left.charIndex, objectPair: true)
+        }
+
         func gapTarget(at point: CGPoint) -> DocsGapTap.Target? {
             guard let tv = attachedTextView, tv.window != nil, tv.isEditable, tv.selectedRange.length == 0,
                   tv.markedTextRange == nil, parent.spaceParagraphs, parent.allowBlockSwipe,
-                  !parent.isSlashMenuOpen, owns(tv, parent.noteID, parent.externalDocumentUndoNonce),
-                  let gap = DocsTextBoundaries(blockIndex, rows: flow.visible.isEmpty ? nil :
+                  !parent.isSlashMenuOpen, tv.bounds.contains(point),
+                  ownsLayout(tv, parent.noteID, parent.externalDocumentUndoNonce, parent.route),
+                  let gap = objectSeam(at: point) ?? DocsTextBoundaries(blockIndex, rows: flow.visible.isEmpty ? nil :
                     flow.visible.filter { !flow.previews.contains($0) }).gap(at: point, in: tv) else { return nil }
             return .init(gap: gap, owner: parent.noteID, revision: parent.externalDocumentUndoNonce,
                          width: tv.bounds.width, edit: bodyEdit)
@@ -10997,6 +11240,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         func textViewDidChangeSelection(_ textView: UITextView) {
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return }
+            if writing != nil && currentBoundary() == nil { clearBoundary() }
             if let selection = tagSelection, selection != textView.selectedRange {
                 tagSelection = nil
                 DispatchQueue.main.async { [weak self] in
@@ -11168,9 +11412,41 @@ private struct TextDocRichTextView: UIViewRepresentable {
             syncUndoRedoState(from: textView)
         }
 
+        func beginWriting(_ text: String, in tv: UITextView) -> Bool {
+            guard let gap = currentBoundary(), tv.markedTextRange == nil, tv.isEditable,
+                  let edit = try? gap.edit(text, in: blockIndex, text: tv.textStorage.string as NSString,
+                                           anchors: pendingOffsets ?? parent.collectionOffsets) else {
+                clearBoundary()
+                return false
+            }
+            endEditGroup()
+            // The new index preserves the owner even when its paragraph was
+            // empty. Applying the ordinary equal-offset shift again would
+            // place the object after the new text.
+            pushWordBoundaryUndoForInsertion(text: text, range: NSRange(location: gap.insertion + 1, length: 0), in: tv)
+            let attrs = DocsPageLayout.body(parent.pageStyle, color: parent.defaultForeground)
+            clearBoundary()
+            loadingText = true
+            bodyEdit &+= 1
+            blockIndex = edit.index
+            pendingOffsets = edit.offsets
+            tv.textStorage.insert(NSAttributedString(string: edit.replacement, attributes: attrs), at: gap.insertion)
+            tv.selectedRange = NSRange(location: edit.caret, length: 0)
+            tv.typingAttributes = attrs
+            savedSelectionRange = tv.selectedRange
+            loadingText = false
+            textViewDidChange(tv)
+            return true
+        }
+
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             guard !isApplyingUndoRedo else { return true }
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return false }
+            if writing != nil, textView.markedTextRange == nil {
+                if range == textView.selectedRange && !text.isEmpty { _ = beginWriting(text, in: textView) }
+                else { clearBoundary() }
+                return false
+            }
             if parent.isSlashMenuOpen && !parent.isReadOnly && textView.markedTextRange == nil && (text == "\n" || text == "\r") {
                 let owner = parent.noteID, revision = parent.externalDocumentUndoNonce, route = parent.route
                 let edit = bodyEdit, selection = textView.selectedRange, query = parent.slashState
@@ -11407,6 +11683,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
             guard !parent.onTapBackground() else { return }
             let pt = recognizer.location(in: tv)
+            if (tv as? WordUndoTextView)?.focusObjectGap?(pt) == true {
+                consecutiveTapCount = 0
+                return
+            }
             // A seam is neither a link nor a checklist hit. UIKit still owns
             // the first tap, word selection and every handle drag.
             if gapTarget(at: pt) != nil {
@@ -11569,6 +11849,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 lm.ensureLayout(for: tc)
             }
             lm.ensureLayout(for: tc)
+            visibleObjects = parent.projectsPages ? live.sorted { $0.charIndex < $1.charIndex } : []
+            objectTops = parent.projectsPages ? resolved : [:]
+            if writing != nil {
+                if let gap = currentBoundary(), let top = caretTop(gap) {
+                    (tv as? WordUndoTextView)?.writingCaret = (gap.selection.location, top)
+                } else { clearBoundary() }
+            }
             layoutGeneration &+= 1
             let generation = layoutGeneration
             let owner = parent.noteID
@@ -11586,11 +11873,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
         /// View-coordinate top Y of the text position `charIndex`.
         private func anchorTopOffset(charIndex: Int, in tv: UITextView) -> CGFloat {
             let storage = tv.textStorage
-            guard storage.length > 0 else { return tv.textContainerInset.top }
             if parent.projectsPages, charIndex == storage.length,
                tv.layoutManager.extraLineFragmentTextContainer === tv.textContainer {
                 return tv.layoutManager.extraLineFragmentRect.maxY + tv.textContainerInset.top
             }
+            guard storage.length > 0 else { return tv.textContainerInset.top }
             let clamped = max(0, min(charIndex, storage.length - 1))
             let glyphRange = tv.layoutManager.glyphRange(forCharacterRange: NSRange(location: clamped, length: 1), actualCharacterRange: nil)
             let rect = tv.layoutManager.boundingRect(forGlyphRange: glyphRange, in: tv.textContainer)
@@ -11650,6 +11937,21 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func execute(_ cmd: TextDocFormatCommand, on tv: UITextView, copied: DocsFormat? = nil) {
+            if writing != nil {
+                switch cmd {
+                case .undo, .redo, .scrollToCharLocation, .removeLink: clearBoundary()
+                default:
+                    guard beginWriting("", in: tv) else { return }
+                    suppressNextUndoPush = true
+                    defer { suppressNextUndoPush = false }
+                    executeResolved(cmd, on: tv, copied: copied)
+                    return
+                }
+            }
+            executeResolved(cmd, on: tv, copied: copied)
+        }
+
+        private func executeResolved(_ cmd: TextDocFormatCommand, on tv: UITextView, copied: DocsFormat?) {
             let sel = tv.selectedRange
             let storage = tv.textStorage
             switch cmd {
@@ -12089,6 +12391,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         private func restoreUndoSnapshot(_ snap: TextDocUndoSnapshot, on tv: UITextView) {
+            clearBoundary()
             installedBody = nil
             firstEditRange = nil
             isApplyingUndoRedo = true
@@ -12681,8 +12984,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let version = parent.externalDocumentUndoNonce
             let selected = tv.selectedRange
             let edit = bodyEdit, route = parent.route
-            let foundSlash = TextDocSlashState.detect(ns, selection: selected, caret: caretRect,
-                                                      marked: tv.markedTextRange != nil, readOnly: parent.isReadOnly)
+            let foundSlash = writing == nil ? TextDocSlashState.detect(ns, selection: selected, caret: caretRect,
+                                                      marked: tv.markedTextRange != nil, readOnly: parent.isReadOnly) : nil
             DispatchQueue.main.async { [weak tv, weak self] in
                 guard let self, let tv, self.ownsLayout(tv, owner, version, route),
                       self.bodyEdit == edit, tv.selectedRange == selected else { return }

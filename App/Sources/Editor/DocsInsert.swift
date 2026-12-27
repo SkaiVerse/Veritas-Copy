@@ -84,6 +84,36 @@ public struct TextDocSlashOption: Identifiable {
         TextDocSlashOption(id: "group", kind: .group, title: "Group", subtitle: "Create a named section with a child", badge: "rectangle.3.group", section: "Actions", keywords: "group")
     ]
 
+    private var layoutAliases: [String] {
+        switch kind {
+        case .collection: return ["co", "table collection", "collection table"]
+        case .gallery: return ["gallery collection", "collection gallery"]
+        case .kanban: return ["kanban collection", "collection kanban"]
+        default: return []
+        }
+    }
+
+    func acceptsPhrase(_ query: String) -> Bool {
+        title.lowercased().hasPrefix(query) || layoutAliases.contains { $0.hasPrefix(query) }
+    }
+
+    // Keep catalogue order within a tier. In particular "collapse" must
+    // remain findable without taking Return from Collection at "/coll".
+    private enum Match: Int, CaseIterable { case command, alias, prefix, layout, word, substring }
+
+    private func match(_ q: String) -> Match? {
+        let command = id.lowercased()
+        let label = kind == .card && !q.contains(" ") ? "card" : title.lowercased()
+        if q.isEmpty || command == q || label == q { return .command }
+        if layoutAliases.contains(q) || keywords.split(separator: " ").contains(Substring(q)) { return .alias }
+        if command.hasPrefix(q) || label.hasPrefix(q) { return .prefix }
+        if q.count >= 2 && layoutAliases.contains(where: { $0.hasPrefix(q) }) { return .layout }
+        if (" " + label).contains(" " + q) || (" " + keywords).contains(" " + q) { return .word }
+        // "subpage child" cannot match "page c".
+        if !q.contains(" ") && (label.contains(q) || keywords.contains(q)) { return .substring }
+        return nil
+    }
+
     static func filtered(query: String, scan: Bool = true, excerpt: Bool = true,
                          manage: Bool = true, recording: Bool = false) -> [Self] {
         var q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -94,7 +124,7 @@ public struct TextDocSlashOption: Identifiable {
                          subtitle: "\(size.rows) rows · \(size.columns) columns", badge: "tablecells",
                          section: "Insert & Tools", keywords: q, dimensions: size)]
         }
-        var exact = [Self](), matches = [Self]()
+        var tiers = Array(repeating: [Self](), count: Match.allCases.count)
         for var item in allOptions {
             if (item.kind == .scan && !scan) || (item.kind == .excerpt && !excerpt) ||
                 (item.kind == .manage && !manage) { continue }
@@ -102,20 +132,9 @@ public struct TextDocSlashOption: Identifiable {
                 item = Self(id: item.id, kind: .audio, title: "Stop Recording", subtitle: "Save this audio track",
                             badge: "stop.circle", section: item.section, keywords: item.keywords + " audio stop")
             }
-            if q.isEmpty { matches.append(item); continue }
-            // “Page card” is the display title and multiword alias. A
-            // single-word Page search owns Page and Page Break only.
-            let label = item.kind == .card && !q.contains(" ") ? "card" : item.title.lowercased()
-            let terms = item.keywords.split(separator: " ")
-            if item.id.lowercased() == q || label == q || terms.contains(Substring(q)) {
-                exact.append(item)
-            } else if label.contains(q) ||
-                        (q.contains(" ") ? (" " + item.keywords).contains(" " + q) : item.keywords.contains(q)) {
-                // Match multiword aliases at a word boundary. “subpage child”
-                // must not put Page ahead of Page card for “page c”.
-                matches.append(item)
-            }
+            if let tier = item.match(q) { tiers[tier.rawValue].append(item) }
         }
+        let options = tiers.flatMap { $0 }
         if ["ta", "tab", "tabl", "table"].contains(q) {
             // Keep the chooser as Return's first result. Presets use the same
             // checked route and stable IDs as an explicit /NxN command.
@@ -125,12 +144,11 @@ public struct TextDocSlashOption: Identifiable {
                             subtitle: "\(side) rows · \(side) columns", badge: "tablecells",
                             section: "Insert & Tools", keywords: q, dimensions: size)
             }
-            let options = exact + matches
             if let i = options.firstIndex(where: { $0.id == "table" }) {
                 return Array(options[...i]) + sizes + Array(options.dropFirst(i + 1))
             }
         }
-        return exact + matches
+        return options
     }
 
     static func moved(_ current: Int, by delta: Int, count: Int) -> Int {
@@ -234,7 +252,7 @@ extension TextDocSlashState {
         let query = String(prefix[prefix.index(after: slash)...])
         guard !query.contains("/"), !query.contains("\\"), !query.contains("\t") else { return nil }
         if query.rangeOfCharacter(from: .whitespacesAndNewlines) != nil {
-            guard TextDocSlashOption.allOptions.contains(where: { $0.title.lowercased().hasPrefix(query.lowercased()) })
+            guard TextDocSlashOption.allOptions.contains(where: { $0.acceptsPhrase(query.lowercased()) })
             else { return nil }
         }
         return Self(slashLocation: end - query.utf16.count - 1, matchLength: query.utf16.count + 1,
@@ -312,6 +330,8 @@ struct DocsInsertion: Identifiable {
     var origin: DocsInsertionOrigin?
     var reservedBlock: UUID?
     var selectedBlock: UUID?
+    var boundary: DocsWritingBoundary?
+    var changesBody: Bool { slash != nil || boundary != nil }
 
     func checkBody(_ note: VeritasDocument) throws {
         if let originalBody {
@@ -340,15 +360,27 @@ struct DocsInsertion: Identifiable {
         try checkBody(note)
         guard source.noteID == note.id, note.layoutMode == .textDocument, note.deletedAt == nil,
               note.textBlocks == nil || note.textBlocks == source.index.blocks else { throw TextBlockError.stale }
-        guard let slash else { return (note, source) }
+        guard changesBody else { return (note, source) }
         try checkToken(in: source.rich.string, selection: selection)
         let rich = NSMutableAttributedString(attributedString: source.rich)
-        rich.deleteCharacters(in: slash.range)
-        let index = TextBlockIndex(rich.string, saved: source.index.blocks)
-        guard index.blocks == source.index.blocks else { throw TextBlockError.stale }
+        let index: TextBlockIndex
+        let shifted: [UUID: Int]
+        let caret: Int
+        if let boundary, slash == nil, selection == boundary.selection {
+            let edit = try boundary.edit("", in: source.index, text: rich.string as NSString, anchors: anchors)
+            rich.insert(NSAttributedString(string: edit.replacement), at: boundary.insertion)
+            index = edit.index
+            shifted = edit.offsets
+            caret = edit.caret
+        } else if let slash, boundary == nil {
+            rich.deleteCharacters(in: slash.range)
+            index = TextBlockIndex(rich.string, saved: source.index.blocks)
+            guard index.blocks == source.index.blocks else { throw TextBlockError.stale }
+            shifted = anchors.mapValues { CollectionPlacement.shiftedTextIndex($0, replacing: slash.range, withLength: 0) }
+            caret = slash.slashLocation
+        } else { throw TextBlockError.stale }
         var updated = note
         updated.textBlocks = index.blocks
-        let shifted = anchors.mapValues { CollectionPlacement.shiftedTextIndex($0, replacing: slash.range, withLength: 0) }
         updated.updateCollectionTextOffsets(shifted)
         for (i, item) in note.images.enumerated() where item.isAnchored {
             updated.images[i].anchorCharIndex = shifted[item.id] ?? item.anchorCharIndex
@@ -356,7 +388,7 @@ struct DocsInsertion: Identifiable {
         for (i, item) in note.tables.enumerated() where item.isAnchored {
             updated.tables[i].anchorCharIndex = shifted[item.id] ?? item.anchorCharIndex
         }
-        return (updated, TextBlockSnapshot(noteID: note.id, index: index, rich: rich, caret: slash.slashLocation))
+        return (updated, TextBlockSnapshot(noteID: note.id, index: index, rich: rich, caret: caret))
     }
 }
 
@@ -497,7 +529,8 @@ struct DocsInsertPanel: View {
                 Divider()
                 if availableHeight >= 180 {
                     if let category = navigation.category {
-                        Text(category).font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? category : "All matching commands")
+                            .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             .padding(.horizontal, 10)
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -591,7 +624,8 @@ struct DocsInsertPanel: View {
             let layout = option.layout ?? .table
             Button { choose(option) } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: layout.symbol)
+                    Image(systemName: UIImage(systemName: layout.symbol) == nil ? "rectangle.stack" : layout.symbol)
+                        .accessibilityHidden(true)
                         .font(.body)
                         .foregroundStyle(.primary)
                         .frame(width: 34, height: 34)
@@ -640,7 +674,10 @@ struct DocsInsertPanel: View {
             .frame(minHeight: option.dimensions == nil ? 48 : 44)
             .background(selected ? Color.accentColor.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 11))
             .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+        }.buttonStyle(.plain)
+            .accessibilityLabel(option.title)
+            .accessibilityHint(option.subtitle)
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// Each inline title request owns only its field, even with two Docs open.

@@ -5,6 +5,132 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsInsertTests: XCTestCase {
+    @MainActor
+    func testR2OrderedCommandFamiliesAcrossCategories() throws {
+        let expected = [
+            ("co", "collection"), ("col", "collection"), ("coll", "collection"), ("collection", "collection"),
+            ("collapse", "toggle"), ("code", "code"), ("content", "template"), ("ga", "gallery"),
+            ("kan", "kanban"), ("tab", "table"), ("3x4", "table-3x4"), ("page", "page"),
+            ("page c", "card"), ("brea", "pageBreak"), ("collection g", "gallery"),
+            ("gallery collection", "gallery"), ("kanban c", "kanban"), ("table collection", "collection")
+        ]
+        var menu = DocsInsertNavigation()
+        menu.enter("Structure")
+        for (query, id) in expected {
+            let text = "/" + query
+            let state = try XCTUnwrap(TextDocSlashState.detect(text as NSString,
+                selection: NSRange(location: text.utf16.count, length: 0)))
+            let results = TextDocSlashOption.filtered(query: state.query, scan: false, excerpt: false, manage: false)
+            menu.queryChanged()
+            XCTAssertEqual(menu.results(in: results, query: query).first?.id, id, query)
+            XCTAssertEqual(Set(results.map(\.id)).count, results.count, query)
+            XCTAssertEqual(menu.highlight, 0)
+        }
+        for query in ["coll", "colle", "collect", "collecti", "collectio", "collection"] {
+            let results = TextDocSlashOption.filtered(query: query)
+            XCTAssertEqual(results.prefix(3).map(\.id), ["collection", "gallery", "kanban"])
+            for item in results.prefix(3) {
+                XCTAssertNotNil(UIImage(systemName: (item.layout ?? .table).symbol))
+            }
+        }
+        XCTAssertEqual(TextDocSlashOption.filtered(query: "/tab").prefix(9).map(\.id),
+                       ["table"] + (2...9).map { "table-\($0)x\($0)" })
+        for query in ["scan", "excerpt", "manage"] {
+            XCTAssertTrue(TextDocSlashOption.filtered(query: query, scan: false, excerpt: false, manage: false).isEmpty)
+        }
+    }
+
+    @MainActor
+    func testR2SameOffsetStackSplitsOnlyOnEditAndKeepsUnicode() throws {
+        let text = "אב😀\r\nNext"
+        let index = TextBlockIndex(text)
+        let left = UUID(), right = UUID(), later = UUID()
+        let anchors = [left: 4, right: 4, later: 6]
+        let visible = [left, right, later].map {
+            TextDocAnchoredObject(id: $0, charIndex: anchors[$0]!, height: 60, gap: 10)
+        }
+        let gap = try XCTUnwrap(DocsWritingBoundary.after(left, in: index, text: text as NSString,
+            flow: DocsPageFlow(), visible: visible, offsets: anchors))
+        XCTAssertEqual(gap.right, right)
+        XCTAssertEqual(gap.selection.location, 4)
+        let value = "ب😀\r\né"
+        let edit = try gap.edit(value, in: index, text: text as NSString, anchors: anchors)
+        XCTAssertEqual(edit.replacement, "\nب😀\né\n")
+        XCTAssertEqual(edit.caret, 10)
+        XCTAssertEqual(edit.offsets, [left: 4, right: 11, later: 13])
+        XCTAssertEqual(edit.index.starts, [0, 5, 9, 11, 13])
+        XCTAssertEqual(edit.index.blocks.first, index.blocks.first)
+        XCTAssertEqual(edit.index.blocks.last, index.blocks.last)
+        XCTAssertThrowsError(try gap.edit("x", in: index, text: text as NSString, anchors: [left: 4]))
+        // Before an object, normal replacement, paste and deletion still use
+        // the shared UTF-16 transform exactly once.
+        let before = NSRange(location: 4, length: 0)
+        XCTAssertEqual(CollectionPlacement.shiftedTextIndex(4, replacing: before, withLength: 3), 7)
+        let across = NSRange(location: 2, length: 4)
+        XCTAssertEqual(CollectionPlacement.shiftedTextIndex(4, replacing: across, withLength: 0), 2)
+        XCTAssertEqual(CollectionPlacement.shiftedTextIndex(6, replacing: across, withLength: 2), 4)
+    }
+
+    @MainActor
+    func testR2ReuseRespectsFoldedSubtreesPageDepthAndOccupiedBlanks() throws {
+        let blocks = [TextBlock(kind: .page), TextBlock(kind: .section, depth: 1), TextBlock(depth: 2),
+                      TextBlock(depth: 1), TextBlock(depth: 1), TextBlock()]
+        let text = "Page\nSection\nChild\n\n\nOutside"
+        let index = TextBlockIndex(text, saved: blocks)
+        let route = DocsPageRoute(path: [blocks[0].id], folded: [blocks[1].id])
+        let flow = DocsPageFlow(index, route: route)
+        let heading = TextDocAnchoredObject(id: UUID(), charIndex: 0, height: 40, gap: 8)
+        let child = try XCTUnwrap(DocsWritingBoundary.after(heading.id, in: index, text: text as NSString,
+            flow: flow, visible: [heading], offsets: [heading.id: 0]))
+        let nested = try child.edit("inside", in: index, text: text as NSString, anchors: [heading.id: 0])
+        XCTAssertEqual(nested.index.blocks[1].depth, 1)
+        XCTAssertEqual(nested.index.blocks[2], blocks[1])
+        XCTAssertEqual(nested.index.blocks.last, blocks.last)
+        let first = TextDocAnchoredObject(id: UUID(), charIndex: index.starts[1], height: 40, gap: 8)
+        let occupied = TextDocAnchoredObject(id: UUID(), charIndex: index.starts[3], height: 40, gap: 8)
+        let gap = try XCTUnwrap(DocsWritingBoundary.after(first.id, in: index, text: text as NSString,
+            flow: flow, visible: [first], offsets: [first.id: first.charIndex]))
+        XCTAssertEqual(gap.parent, blocks[0].id)
+        XCTAssertEqual(gap.reuse, blocks[3].id)
+        let anchors = [first.id: first.charIndex, occupied.id: occupied.charIndex]
+        let reserved = try XCTUnwrap(DocsWritingBoundary.after(first.id, in: index, text: text as NSString,
+            flow: flow, visible: [first, occupied], offsets: anchors))
+        XCTAssertNil(reserved.reuse)
+        let edit = try reserved.edit("new", in: index, text: text as NSString, anchors: anchors)
+        XCTAssertEqual(edit.index.blocks[2], blocks[2])
+        XCTAssertEqual(edit.index.blocks[3].depth, 1)
+        XCTAssertEqual(edit.index.blocks[4], blocks[3])
+        XCTAssertEqual(edit.offsets[occupied.id], index.starts[3] + 4)
+        let hidden = TextDocAnchoredObject(id: UUID(), charIndex: index.starts[2], height: 40, gap: 8)
+        XCTAssertNil(DocsWritingBoundary.after(hidden.id, in: index, text: text as NSString, flow: flow,
+                                               visible: [hidden], offsets: [hidden.id: hidden.charIndex]))
+    }
+
+    @MainActor
+    func testR2PlusStagesOneStableBlankOnlyInCandidate() throws {
+        var note = VeritasDocument(layoutMode: .textDocument)
+        let rect = RectD(x: 0, y: 0, width: 250, height: 100)
+        note.tables = [.init(rect: rect, placement: .anchored, anchorCharIndex: 0)]
+        let index = TextBlockIndex("")
+        note.textBlocks = index.blocks
+        let item = TextDocAnchoredObject(id: note.tables[0].id, charIndex: 0, height: 100, gap: 10)
+        let anchors = [item.id: 0]
+        let gap = try XCTUnwrap(DocsWritingBoundary.after(item.id, in: index, text: "", flow: DocsPageFlow(),
+                                                         visible: [item], offsets: anchors))
+        let source = TextBlockSnapshot(noteID: note.id, index: index, rich: NSAttributedString(string: ""), caret: 0)
+        let insert = DocsInsertion(source: source, selection: gap.selection, slash: nil, revision: 0,
+                                   y: 120, anchors: anchors, boundary: gap)
+        let first = try insert.prepared(note)
+        let retry = try insert.prepared(note)
+        XCTAssertEqual(first.1.index.blocks, retry.1.index.blocks)
+        XCTAssertEqual(first.1.rich.string, "\n")
+        XCTAssertEqual(first.1.offset, 1)
+        XCTAssertEqual(first.0.tables[0].anchorCharIndex, 0)
+        XCTAssertEqual(first.0.textBlocks, index.blocks + [gap.reserved])
+        XCTAssertEqual(note.textBlocks, index.blocks)
+        XCTAssertEqual(source.rich.length, 0)
+    }
+
     func testCatalogueAndAliases() throws {
         let all = TextDocSlashOption.allOptions
         XCTAssertEqual(Set(all.map(\.id)).count, all.count)

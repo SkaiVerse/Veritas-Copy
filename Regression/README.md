@@ -1,6 +1,8 @@
 # Regression execution guide
 
-For [R1 installation and recovery](../progress/docs-r1.md), retain the R0 workflows and require all seven new R1 methods in both simulator configurations. The stale-render fixture deliberately supplies old data with the new nonce. Only that case expects a rejected render followed by a single successful installation. The current inventory has 327 hosted methods, including 51 insertion workflows.
+For [R2 placement and slash order](../progress/docs-r2.md), require all four R2 methods in [DocsInsertTests](iOS/DocsInsertTests.swift) and four in [DocsInsertionWorkflowTests](iOS/DocsInsertionWorkflowTests.swift). The inventory now has 335 methods including 55 insertion workflows. Keep the R0 nearest-position path separate from the R2 gap handler. Compare the boundaryHit event, live caret, immutable anchor, selected ID, prepared token, Undo and disk snapshots. The handler fixture cannot certify real iPad touch delivery.
+
+For [R1 installation and recovery](../progress/docs-r1.md), retain the R0 workflows and require all seven new R1 methods in both simulator configurations. The stale-render fixture deliberately supplies old data with the new nonce. Only that case expects a rejected render followed by a single successful installation. The R1 inventory had 327 hosted methods, including 51 insertion workflows.
 
 For Build 328, DI-03, DI-04, DI-05, DI-06 and DI-08 follow the [R0 replay and trace guide](../progress/docs-r0.md). Require the four new methods in [DocsInsertionWorkflowTests](iOS/DocsInsertionWorkflowTests.swift) in both configurations. Inspect their lifecycle attachments before inferring a failure from a missing preview. Keep real touch, device restart and protected controls separate.
 

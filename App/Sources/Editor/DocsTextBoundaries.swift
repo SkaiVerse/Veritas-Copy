@@ -43,8 +43,10 @@ struct DocsTextBoundaries {
         let left: UUID
         let right: UUID
         let offset: Int
+        var objectPair = false
 
         func matches(_ index: TextBlockIndex) -> Bool {
+            guard !objectPair else { return false }
             let row = index.index(at: offset)
             return row > 0 && index.starts[row] == offset &&
                 index.blocks[row - 1].id == left && index.blocks[row].id == right

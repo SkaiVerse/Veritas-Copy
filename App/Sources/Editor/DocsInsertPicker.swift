@@ -22,6 +22,8 @@ protocol DocsInsertionObserver: AnyObject {
     func layout(owner: UUID, revision: Int, route: [UUID], frames: [UUID: CGRect], view: UITextView)
     func interaction(_ outcome: DocsInputOutcome, point: CGPoint, view: UITextView,
                      touched: UUID?, caret: UUID?, inBand: Bool?)
+    func boundary(point: CGPoint, nearest: Int, fragment: CGRect, previous: UUID?, next: UUID?,
+                  pending: [UUID: Int]?, offsets: [UUID: Int], scroll: CGPoint)
 }
 
 enum DocsBodyCheckpoint: String {

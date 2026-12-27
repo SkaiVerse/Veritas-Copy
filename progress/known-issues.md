@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[R2 candidate](docs-r2.md) addresses the Build 328 below-table query and Collection ranking. A stable anchor and a consumed query are separate checks. Await the mounted Apple runs and a real iPad replay, including the virtual caret, tight gaps, cancellation, marked input, rich paste and actual selected result. Keep the original failure open.
+
 [R1 candidate](docs-r1.md) covers DI-03 through DI-08 and DI-13. The old loader could consume a rejected revision. The recorded Build 328 sequence still needs a matched Apple trace. Verify keyboard clearance, first cell, preview, cancellation and page-break continuation on iPad. Do not close placement, gesture, board ownership or pagination issues from this change.
 
 [Build 328 · R0](docs-r0.md) reopens DI-03, DI-04, DI-05, DI-06 and DI-08. Retained commands and delayed content were reported on 78321ec. Placement, visual reveal, block gestures and page-break continuation need separate checks. The added traces have not run on Apple. No editor fix or board migration in R0.

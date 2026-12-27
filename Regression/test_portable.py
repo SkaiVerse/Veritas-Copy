@@ -198,6 +198,30 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
                 verify_results(summary, inventory, inventory - {case})
 
+    def test_r2_boundaries_and_command_routes_require_individual_results(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        required = {
+            "DocsInsertTests": (
+                "testR2OrderedCommandFamiliesAcrossCategories",
+                "testR2SameOffsetStackSplitsOnlyOnEditAndKeepsUnicode",
+                "testR2ReuseRespectsFoldedSubtreesPageDepthAndOccupiedBlanks",
+                "testR2PlusStagesOneStableBlankOnlyInCandidate",
+            ),
+            "DocsInsertionWorkflowTests": (
+                "testR2TapBelowGridThenGalleryAndCollectionReturnInBothRoles",
+                "testR2KeyboardGapPasteUndoAndReopen",
+                "testR2GapPickerCancelPreservesStackAndBeforeTyping",
+                "testR2ReturnUsesLeadingLayoutOrPageWithoutArrows",
+            ),
+        }
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for suite, methods in required.items():
+            for method in methods:
+                case = (suite, method)
+                self.assertIn(case, inventory)
+                with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                    verify_results(summary, inventory, inventory - {case})
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",
