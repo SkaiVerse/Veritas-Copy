@@ -442,6 +442,20 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
                 verify_results(summary, inventory, inventory - {case})
 
+    def test_r711_input_a11y_split_and_perf_require_individual_results(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        methods = (
+            "testR711QuickTapRejectsStaggeredFiveFingerAndMovedChords",
+            "testR711NavigationTransactionRejectsStaleOwnerAndNeverMutatesPeer",
+            "testR711RailLayoutDockedThresholdAndBounds",
+        )
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for method in methods:
+            case = ("DocsAccessibilityAndSplitR711Tests", method)
+            self.assertIn(case, inventory)
+            with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                verify_results(summary, inventory, inventory - {case})
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",

@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner authorized [Phase R7.11](docs-r7.11.md) only (`R7.11-A`–`E`: input, accessibility, Split isolation, and performance) on `codex/craft-tables` over `c2a6103`, keeping all protected areas untouched and all four owner holds in effect, committing locally with `[Phase: R7.11]`, no push, and stopping after R7.11.
+
 The owner authorized [Phase R7.10](docs-r7.10.md) only (`R7.10-A`–`D`: existing import and export workflows) on `codex/craft-tables` over `8ceff97`, keeping Handwritten Notes, Standalone Whiteboards, Library, shared backups, `CollectionExportSheet`, Home Quick Actions (`GAP-10`), and shared tags untouched, all four owner holds in effect, committing locally with `[Phase: R7.10]`, no push, and stopping before R7.11.
 
 The owner authorized [Phase R7.9](docs-r7.9.md) only (`R7.9-A`–`C`: code blocks and mathematics) on `codex/craft-tables` over `40a81dd`, keeping Handwritten Notes, Standalone Whiteboards, Library, Home Quick Actions (`GAP-10`), and shared tags untouched, all four owner holds in effect, committing locally with `[Phase: R7.9]`, no push, and stopping before R7.10.

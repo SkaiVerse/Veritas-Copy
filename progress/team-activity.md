@@ -1,5 +1,7 @@
 # Veritas team activity
 
+[R7.11 input, accessibility, Split isolation and performance](docs-r7.11.md) follows `c2a6103` on `codex/craft-tables` (**final R7 sub-phase**, local only, no push). Surgical Reduce Motion fix in `DocsDailyTasksCard`, 3 new hosted tests (`DocsAccessibilityAndSplitR711Tests`, 399 total), portable inventory guard (35 total). Stop after R7.11; await explicit owner instruction before R8 or any next phase.
+
 [R7.10 existing import and export workflows](docs-r7.10.md) follows `8ceff97` on `codex/craft-tables`. Local only (no push). Surgical disclosure update in `DocsExportSheet`, 3 new hosted tests (`DocsExportR710Tests`, 396 total), portable inventory guard (34 total). Stop after R7.10; R7.11 awaits authorization.
 
 [R7.9 code blocks and mathematics](docs-r7.9.md) follows `40a81dd` on `codex/craft-tables`. Local only (no push). Surgical fixes in `DocsExportPayload` and `DocsSourceAndSketch`, 3 new hosted tests (`DocsSourceAndMathR79Tests`, 393 total), portable inventory guard (33 total). Stop after R7.9; R7.10 awaits authorization.

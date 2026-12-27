@@ -364,6 +364,7 @@ struct DocsDailyTasksCard: View {
     let revealTask: (UUID) -> Void
     let editTask: (UUID) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showCompleted = false
 
     private var openTasks: [DocsInspectorTaskItem] { tasks.filter { !$0.isCompleted } }
@@ -407,7 +408,7 @@ struct DocsDailyTasksCard: View {
 
             if !completedTasks.isEmpty {
                 Button {
-                    withAnimation(.easeOut(duration: 0.16)) { showCompleted.toggle() }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { showCompleted.toggle() }
                 } label: {
                     HStack(spacing: 6) {
                         Text("\(completedTasks.count)")

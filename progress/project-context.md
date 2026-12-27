@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs R7.11](docs-r7.11.md) completes the R7 sub-phase series (`R7.1`–`R7.11`, all local, not pushed), audits `DocsNavigationRail`, `DocsQuickTap`, `DocsSplitBridge`, keyboard/undo/stress suites, and all 15 `withAnimation` calls in `App/Sources/Editor/Docs*.swift`, gates `DocsDailyTasksCard` on `accessibilityReduceMotion` (`R7.11-B`), and adds 3 regression tests (`DocsAccessibilityAndSplitR711Tests`). Protected surfaces and all four owner holds stay untouched.
+
 [Docs R7.10](docs-r7.10.md) audits `DocsExportSource`, `DocsExportAssets`, `DocsExportPayload`, `DocsExportSheet`, and `DocsExport` (`R7.10-A`–`D`), adds the missing `160 characters per value` disclosure in `DocsExportSheet`, and adds 3 regression tests (`DocsExportR710Tests`). Shared backups, `CollectionExportSheet`, Handwritten Notes, Standalone Whiteboards, Library, Home Quick Actions (`GAP-10`), and shared tags remain untouched.
 
 [Docs R7.9](docs-r7.9.md) audits `TextBlockContent`, `DocsSourceAndSketch`, `AdvancedTextContent`, `TextContentRenderer`, `DocsExportPayload`, and `DocsExportSheet` (`R7.9-A`–`C`), resets stale `copied` badge on `source`/`language` change in `DocsCodeEditorSheet`, updates Markdown export in `DocsExportPayload` to reuse `TextBlockContent.code`/`equation` `.markdown`, and adds 3 regression tests (`DocsSourceAndMathR79Tests`). Handwritten Notes, Standalone Whiteboards, Library, Home Quick Actions (`GAP-10`), and shared tags remain untouched.

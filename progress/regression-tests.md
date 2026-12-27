@@ -690,6 +690,8 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | BM-16 | Q7-04. Pair, swap and split photos. Resize, edit captions, replace, undo and reopen. | One exclusion per wide pair. Stack in narrow panes. Preserve IDs, links, markup safeguards and select before drag. |
 | BM-17 | Q7-04. Move drawings, files and links between paragraphs. Fold, enter sibling, remove owner and recover at root. | One measured slot per visible item. No duplicate, hidden leak, stale drawing or board change. |
 
+[Phase R7.11](docs-r7.11.md) audits `R7.11-A`–`E` (`KA-01..08`, `IX-11/12/19`, `DS-01/08`, `DT-09`, `BM-08`, `ST-01..06`, `CL-38/50/61`) and gates `DocsDailyTasksCard` on `accessibilityReduceMotion`. Requires 3 hosted tests in `DocsAccessibilityAndSplitR711Tests` (**399** hosted / **285** package / **35** portable total). Apple compilation, live perf profiles, and physical iPad verification remain unverified.
+
 [Phase R7.10](docs-r7.10.md) audits `R7.10-A`–`D` (`IT-04..10`, `DS-07`, `DS-12`, `AC-10`, `AC-11`, `CL-82..86`, `BK-13`) and adds the missing `160 characters per value` disclosure in `DocsExportSheet`. Requires 3 hosted tests in `DocsExportR710Tests` (**396** hosted / **285** package / **34** portable total). Apple and physical iPad verification remain unverified.
 
 [Phase R7.9](docs-r7.9.md) audits `R7.9-A`–`C` (`AC-01..06`, `AC-11`, `AC-12`, `AC-14`, `IX-01`), resets stale `copied` state in `DocsCodeEditorSheet`, and updates `DocsExportPayload` Markdown output to reuse `TextBlockContent.code`/`equation` `.markdown`. Requires 3 hosted tests in `DocsSourceAndMathR79Tests` (**393** hosted / **285** package / **33** portable total). Apple and physical iPad verification remain unverified.

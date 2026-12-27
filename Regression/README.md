@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For [R7.11 input, accessibility, Split isolation and performance](../progress/docs-r7.11.md), require all 3 methods in [DocsAccessibilityAndSplitR711Tests](iOS/DocsAccessibilityAndSplitR711Tests.swift) (guarded by `test_r711_input_a11y_split_and_perf_require_individual_results`). The inventory now has **399** hosted methods, **285** package methods, and **35** portable tests. Keep all R0–R7.10 checks intact.
+
 For [R7.10 existing import and export workflows](../progress/docs-r7.10.md), require all 3 methods in [DocsExportR710Tests](iOS/DocsExportR710Tests.swift) (guarded by `test_r710_import_export_require_individual_results`). The inventory now has **396** hosted methods, **285** package methods, and **34** portable tests. Keep all R0–R7.9 checks intact.
 
 For [R7.9 code blocks and mathematics](../progress/docs-r7.9.md), require all 3 methods in [DocsSourceAndMathR79Tests](iOS/DocsSourceAndMathR79Tests.swift) (guarded by `test_r79_code_and_math_require_individual_results`). The inventory now has **393** hosted methods, **285** package methods, and **33** portable tests. Keep all R0–R7.8 checks intact.
