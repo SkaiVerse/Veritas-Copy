@@ -1,5 +1,7 @@
 # Veritas team activity
 
+[R7.9 code blocks and mathematics](docs-r7.9.md) follows `40a81dd` on `codex/craft-tables`. Local only (no push). Surgical fixes in `DocsExportPayload` and `DocsSourceAndSketch`, 3 new hosted tests (`DocsSourceAndMathR79Tests`, 393 total), portable inventory guard (33 total). Stop after R7.9; R7.10 awaits authorization.
+
 [R7.8 tasks, Calendar, Daily Notes and Quick Entry](docs-r7.8.md) follows `6662f40` on `codex/craft-tables`. Local only (no push). Surgical fixes in `DocsQuickEntry`, `DocsPlanning`, `DocsCalendarView`, and `DocsTasksAndDaily`, 3 new hosted tests (`DocsPlanningR78Tests`, 390 total), portable inventory guard (32 total). Stop after R7.8; R7.9 awaits authorization.
 
 [R7.7 images, files, sketches and private Whiteboards](docs-r7.7.md) follows `2f9b2bc` on `codex/craft-tables`. Local only (no push). Surgical cancellation guard in `DocsSourceAndSketch.swift`, 3 new hosted tests (`DocsMediaR77Tests`, 387 total), portable inventory guard (31 total). Stop after R7.7; R7.8 awaits authorization.

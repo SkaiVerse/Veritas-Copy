@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For [R7.9 code blocks and mathematics](../progress/docs-r7.9.md), require all 3 methods in [DocsSourceAndMathR79Tests](iOS/DocsSourceAndMathR79Tests.swift) (guarded by `test_r79_code_and_math_require_individual_results`). The inventory now has **393** hosted methods, **285** package methods, and **33** portable tests. Keep all R0–R7.8 checks intact.
+
 For [R7.8 Tasks, Calendar, Daily Notes and Quick Entry](../progress/docs-r7.8.md), require all 3 methods in [DocsPlanningR78Tests](iOS/DocsPlanningR78Tests.swift) (guarded by `test_r78_tasks_calendar_daily_and_quick_entry_require_individual_results`). The inventory now has **390** hosted methods, **285** package methods, and **32** portable tests. Keep all R0–R7.7 checks intact.
 
 For [R7.7 images, files, sketches and private Whiteboards](../progress/docs-r7.7.md), require all 3 methods in [DocsMediaR77Tests](iOS/DocsMediaR77Tests.swift) (guarded by `test_r77_media_sketches_and_private_boards_require_individual_results`). The inventory now has **387** hosted methods, **285** package methods, and **31** portable tests. Keep all R0–R7.6 checks intact.

@@ -167,9 +167,14 @@ struct DocsExportPayload {
                 } else { paragraph(name + " — " + escape(card.urlString)) }
             case .codeBlock(let language, let source):
                 if html { lines.append("<pre><code>\(escape(source))</code></pre>") }
-                else if md { lines.append(language + "\n\n    " + source.replacingOccurrences(of: "\n", with: "\n    ")) }
+                else if md {
+                    let lang = TextBlockContent.Language(rawValue: language) ?? .plain
+                    lines.append(TextBlockContent.code(lang, source).markdown)
+                }
                 else { lines.append(source) }
-            case .equationBlock(let source): paragraph(escape(source))
+            case .equationBlock(let source):
+                if md { lines.append(TextBlockContent.equation(source).markdown) }
+                else { paragraph(escape(source)) }
             case .whiteboardBadge(let title, _): paragraph(escape("Whiteboard: " + title))
             }
         }

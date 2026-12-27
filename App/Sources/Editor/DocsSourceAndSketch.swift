@@ -163,6 +163,8 @@ struct DocsCodeEditorSheet: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onChange(of: source) { _, _ in copied = false }
+        .onChange(of: language) { _, _ in copied = false }
     }
 
     private func save(_ value: TextBlockContent?) {

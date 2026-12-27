@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[R7.9 candidate](docs-r7.9.md) fixes broken Markdown code-fence / escaped equation output in `DocsExportPayload` (`R7.9-C`) and stale `copied` badge in `DocsCodeEditorSheet` (`R7.9-A`). `R7.9-B` had no confirmed source defect. Line-number gutter still assumes 1 row per `\n` (wrapped lines drift on narrow panes). Apple compilation (**393** hosted / **285** package methods) and physical iPad verification remain open.
+
 [R7.8 candidate](docs-r7.8.md) fixes stale `DocsQuickEntry` page-load failure on `owner` switch, nondeterministic same-title task ordering in `DocsCalendarView`, and blank-title saves in `DocsTaskDetailsSheet` (`R7.8-A/B/D`). `R7.8-C/E` had no confirmed source defect. Apple compilation (**390** hosted / **285** package methods), live notification delivery, and physical iPad verification remain open.
 
 [R7.7 candidate](docs-r7.7.md) adds a `Task.isCancelled` guard in `DocsTemplateGallerySheet` (`R7.7-C`). `R7.7-A/B/D` had no confirmed source defect. Apple compilation (**387** hosted / **285** package methods) and physical iPad verification remain open.
