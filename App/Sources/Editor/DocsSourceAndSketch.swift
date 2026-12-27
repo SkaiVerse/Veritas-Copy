@@ -764,6 +764,7 @@ struct DocsTemplateGallerySheet: View {
                 let (cards, skipped) = await TextNoteLibrary.scan(store, summaries: summaries) { doc -> [NoteCardSummary] in
                     doc.isContentTemplate == true ? [NoteCardSummary(from: doc)] : []
                 }
+                guard !Task.isCancelled else { return }
                 sources = cards.filter { $0.id != currentID }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
                 failures = skipped
             }

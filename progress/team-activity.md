@@ -1,5 +1,7 @@
 # Veritas team activity
 
+[R7.7 images, files, sketches and private Whiteboards](docs-r7.7.md) follows `2f9b2bc` on `codex/craft-tables`. Local only (no push). Surgical cancellation guard in `DocsSourceAndSketch.swift`, 3 new hosted tests (`DocsMediaR77Tests`, 387 total), portable inventory guard (31 total). Stop after R7.7; R7.8 awaits authorization.
+
 [R7.6 Collections, records, views and summaries](docs-r7.6.md) follows `a8b6233` on `codex/craft-tables`. Local only (no push). Surgical `accessibilitySize` sizing fix in `DocsCollectionPlacement`/`DocsCollectionCard`, 3 new hosted tests (`DocsCollectionsR76Tests`, 384 total), portable inventory guard (30 total). Stop after R7.6; R7.7 awaits authorization.
 
 [R7.5 tables, page cells, formulas and calculations](docs-r7.5.md) follows `a28ef5e` on `codex/craft-tables`. Local only (no push). Surgical fixes in `DocsCellTraits` and `DocsFormulaBuffer`, 4 new hosted tests (`DocsTablesR75Tests`, 381 total), portable inventory guard (29 total). Stop after R7.5; R7.6 awaits authorization.

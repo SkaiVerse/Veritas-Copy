@@ -690,6 +690,8 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | BM-16 | Q7-04. Pair, swap and split photos. Resize, edit captions, replace, undo and reopen. | One exclusion per wide pair. Stack in narrow panes. Preserve IDs, links, markup safeguards and select before drag. |
 | BM-17 | Q7-04. Move drawings, files and links between paragraphs. Fold, enter sibling, remove owner and recover at root. | One measured slot per visible item. No duplicate, hidden leak, stale drawing or board change. |
 
+[Phase R7.7](docs-r7.7.md) audits `R7.7-A`–`D` (`BM-11/14/16/17`, `DS-15`, `DI-03/07/12`, `AC-07..09/13`, `BL-05`, `IX-19`) and adds a `Task.isCancelled` guard in `DocsTemplateGallerySheet`. Requires 3 hosted tests in `DocsMediaR77Tests` (**387** hosted / **285** package / **31** portable total). Apple and physical iPad verification remain unverified.
+
 [Phase R7.6](docs-r7.6.md) audits `R7.6-A`–`E` (`CL-38..107`, `DI-05`, `DT-08`, `DS-16`) and aligns `DocsCollectionSizing.height` with single-column accessibility Dynamic Type Gallery layout. Requires 3 hosted tests in `DocsCollectionsR76Tests` (**384** hosted / **285** package / **30** portable total). Apple and physical iPad verification remain unverified.
 
 [Phase R7.5](docs-r7.5.md) audits `R7.5-A`–`F` (`DT-01..24`, `DI-04`), fixes sparse-selection mixed-state detection (`DocsCellTraits`) and case/bounds safety in `DocsFormulaBuffer.insert`. Requires 4 hosted tests in `DocsTablesR75Tests` (**381** hosted / **285** package / **29** portable total). Apple and physical iPad verification remain unverified.

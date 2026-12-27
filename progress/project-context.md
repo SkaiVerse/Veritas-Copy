@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs R7.7](docs-r7.7.md) audits `DocsPhotoRows`, `DocsPrivateBoard`, `DocsPrivateBoardStore`, `DocsMediaAndLinks`, and `DocsSourceAndSketch` (`R7.7-A`–`D`), adds a `Task.isCancelled` guard in `DocsTemplateGallerySheet`, and adds 3 regression tests (`DocsMediaR77Tests`). Handwritten Notes, Standalone Whiteboards, Library, Home, and shared tags remain untouched.
+
 [Docs R7.6](docs-r7.6.md) audits inline Collections, Gallery, Board, records, covers, and caches (`R7.6-A`–`E`), adds `accessibilitySize` single-column Gallery height sizing in `DocsCollectionSizing.height` / `DocsCollectionCard`, and adds 3 regression tests (`DocsCollectionsR76Tests`). Shared Library Collections, Handwritten Notes, Home, and shared tags remain untouched.
 
 [Docs R7.5](docs-r7.5.md) audits Docs tables, cell slash (`C01–C13`), page cells, formulas, and summary footers (`R7.5-A`–`F`), fixes sparse-selection mixed-state detection in `DocsCellTraits`, hardens `DocsFormulaBuffer.insert(_:completing:)`, and adds 4 regression tests (`DocsTablesR75Tests`). `F27` extensions remain research-only. Handwritten Notes, Canvas tables, Library, Home, and shared tags remain untouched.

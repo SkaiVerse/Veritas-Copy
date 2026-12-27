@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[R7.7 candidate](docs-r7.7.md) adds a `Task.isCancelled` guard in `DocsTemplateGallerySheet` (`R7.7-C`). `R7.7-A/B/D` had no confirmed source defect. Apple compilation (**387** hosted / **285** package methods) and physical iPad verification remain open.
+
 [R7.6 candidate](docs-r7.6.md) aligns `DocsCollectionSizing.height` with single-column accessibility Dynamic Type Gallery layout (`R7.6-E`). `R7.6-A/B/C/D` had no confirmed source defect. Apple compilation (**384** hosted / **285** package methods) and physical iPad verification remain open.
 
 [R7.5 candidate](docs-r7.5.md) fixes sparse-selection mixed-state detection (`DocsCellTraits`) and formula completion case/bounds safety (`DocsFormulaBuffer`). `R7.5-A/C/E/F` had no confirmed source defect. Apple compilation (**381** hosted / **285** package methods) and physical iPad verification remain open.

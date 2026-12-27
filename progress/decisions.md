@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[R7.7](docs-r7.7.md) guards `TextNoteLibrary.scan` cancellation in `DocsTemplateGallerySheet` (`R7.7-C`), confirms photo row narrow-stacking/locked peers, explicit-only web metadata fetches, and manifest-only private whiteboard isolation (`R7.7-A/B/D` sound in source), and retains all four owner holds.
+
 [R7.6](docs-r7.6.md) aligns `DocsCollectionSizing.height` with `DocsCollectionGallery`'s accessibility Dynamic Type single-column layout (`R7.6-E`), keeps `Q7-01` rich record bodies held, verifies `R7.6-A/B/C/D` sound in source, and retains all four owner holds.
 
 [R7.5](docs-r7.5.md) keeps `F27` extensions research-only, fixes sparse-selection mixed-state detection in `DocsCellTraits` and case/bounds safety in `DocsFormulaBuffer.insert`, verifies `C01–C13`, page cells, and summary footers sound in source (`R7.5-A/C/E/F`), and retains all four owner holds.
