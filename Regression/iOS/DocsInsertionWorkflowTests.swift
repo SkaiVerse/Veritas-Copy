@@ -239,21 +239,22 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
              "pending=\(String(describing: pending)) anchors=\(offsets)")
     }
 
-    func reopen() throws -> VeritasDocument {
-        store.flushPendingSaves(for: note.id)
-        let disk = try VeritasLibraryStore(rootDirectory: store.rootDirectory).loadDocument(id: note.id)
+    func reopen(expected: VeritasDocument? = nil) throws -> VeritasDocument {
+        let target = expected ?? note
+        store.flushPendingSaves(for: target.id)
+        let disk = try VeritasLibraryStore(rootDirectory: store.rootDirectory).loadDocument(id: target.id)
         if probe != nil {
-            check(DocsInsertionProbe.agrees(disk, with: note), "drained.snapshot")
+            check(DocsInsertionProbe.agrees(disk, with: target), "drained.snapshot")
             check(DocsInsertionProbe.decodes(disk), "drained.rtf")
         }
-        mark("disk", "body=\(disk.richBodyPlainText == note.richBodyPlainText) ids=\(disk.textBlocks == note.textBlocks) " +
+        mark("disk", "body=\(disk.richBodyPlainText == target.richBodyPlainText) ids=\(disk.textBlocks == target.textBlocks) " +
              "tables=\(disk.tables.count) links=\(disk.collectionReferences.count)")
-        XCTAssertEqual(disk.id, note.id)
-        XCTAssertEqual(disk.richBodyPlainText, note.richBodyPlainText)
-        XCTAssertEqual(disk.richBodyRTFData, note.richBodyRTFData)
-        XCTAssertEqual(disk.textBlocks, note.textBlocks)
-        XCTAssertEqual(disk.tables.map(\.id), note.tables.map(\.id))
-        XCTAssertEqual(disk.collectionReferences, note.collectionReferences)
+        XCTAssertEqual(disk.id, target.id)
+        XCTAssertEqual(disk.richBodyPlainText, target.richBodyPlainText)
+        XCTAssertEqual(disk.richBodyRTFData, target.richBodyRTFData)
+        XCTAssertEqual(disk.textBlocks, target.textBlocks)
+        XCTAssertEqual(disk.tables.map(\.id), target.tables.map(\.id))
+        XCTAssertEqual(disk.collectionReferences, target.collectionReferences)
         return disk
     }
 }
@@ -1737,7 +1738,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             XCTAssertTrue(run.events.dropFirst(start).contains("rejectedSave"))
             XCTAssertFalse(run.events.dropFirst(start).contains("installed"))
             XCTAssertEqual(body.textStorage.string, draft.richBodyPlainText)
-            XCTAssertTrue(DocsInsertionProbe.agrees(try run.reopen(), with: committed))
+            XCTAssertTrue(DocsInsertionProbe.agrees(try run.reopen(expected: committed), with: committed))
             XCTAssertThrowsError(try picker.commit(.table(grid)))
 
             run.note = committed
@@ -1751,7 +1752,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             for once in ["candidate", "persisted", "published", "installed", "reload"] {
                 XCTAssertEqual(run.events.dropFirst(start).filter { $0 == once }.count, 1, once)
             }
-            XCTAssertTrue(DocsInsertionProbe.agrees(try run.reopen(), with: committed))
+            XCTAssertTrue(DocsInsertionProbe.agrees(try run.reopen(expected: committed), with: committed))
             XCTAssertTrue(body.becomeFirstResponder())
             let undo = run.events.count
             try key("z", in: body, modifiers: .command)
@@ -1761,7 +1762,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             let redo = run.events.count
             try key("z", in: body, modifiers: [.command, .shift])
             try await run.waitFor(["reload"], since: redo)
-            XCTAssertTrue(DocsInsertionProbe.agrees(try run.reopen(), with: committed))
+            XCTAssertTrue(DocsInsertionProbe.agrees(try run.reopen(expected: committed), with: committed))
             try await typeAndBlur(body, run: run)
         }
     }

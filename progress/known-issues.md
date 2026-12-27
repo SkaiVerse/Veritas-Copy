@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**Build 329 CI fixes (over `b65bbbf`):** Build 329 compiled cleanly and passed **394 / 399** hosted XCTests in Debug. Repaired `DocsPageBreakLayout.resolvedHeight` bottom-of-sheet overshoot (`836` vs `810`), Escape focus return in `DocsInsertPanel.InputField.Field.route(_:)` (resigns before `owner?.close()`), `InsertionRun.reopen(expected:)` in `testR1RejectedPassCannotConsumePendingTableOrStealFirstCell`, and `DocsStructureR73Tests` fail-closed `init` expectation. Apple Debug + Release rerun (**399/399**) and physical iPad verification remain open.
+
 [R7.11 candidate](docs-r7.11.md) closes the local R7 implementation sequence (`R7.1`–`R7.11`) after gating `DocsDailyTasksCard` on `accessibilityReduceMotion` (`R7.11-B`). Apple compilation (**399** hosted / **285** package methods), 5k/10k/50k live Collection profiles, live notifications, PDF reader/print checks, VoiceOver/Trackpad/Pencil gestures, and physical iPad verification remain open across all of R0–R7.11.
 
 [R7.10 candidate](docs-r7.10.md) adds the missing `160 characters per value` disclosure in `DocsExportSheet` (`R7.10-C`). `R7.10-A/B/D` had no confirmed source defect. `F40` history, `BK-13` proposals, and new export-integrity policies remain held. Apple compilation (**396** hosted / **285** package methods) and physical iPad verification remain open.

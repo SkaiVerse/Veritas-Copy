@@ -18,10 +18,9 @@ final class DocsStructureR73Tests: XCTestCase {
             CGRect(x: 0, y: 10, width: 320, height: 24),
             CGRect(x: 0, y: 40, width: 320, height: 24),
         ]
-        let layout = try DocsDirectLayout(session: session, note: note, text: zeroFrames,
-                                          placements: [], tops: [:], zoom: 1.0, flow: flow)
-        let pick = layout.pick([blocks[2].id])
-        XCTAssertNil(layout.drop(CGPoint(x: 40, y: 10), pick: pick))
+        // DocsDirectLayout.init fails closed with TextBlockError.stale on degenerate row height or invalid zoom.
+        XCTAssertThrowsError(try DocsDirectLayout(session: session, note: note, text: zeroFrames,
+                                                  placements: [], tops: [:], zoom: 1.0, flow: flow))
 
         XCTAssertThrowsError(try DocsDirectLayout(session: session, note: note,
                                                   text: [CGRect(x: 0, y: 0, width: 320, height: 40),

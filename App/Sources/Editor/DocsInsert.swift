@@ -719,7 +719,10 @@ struct DocsInsertPanel: View {
             }
             @objc func route(_ sender: UIKeyCommand) {
                 guard markedTextRange == nil else { return }
-                if sender.input == UIKeyCommand.inputEscape { owner?.close() }
+                if sender.input == UIKeyCommand.inputEscape {
+                    resignFirstResponder()
+                    owner?.close()
+                }
                 else { owner?.move?(sender.input == UIKeyCommand.inputUpArrow ? -1 : 1) }
             }
             func textFieldShouldReturn(_ textField: UITextField) -> Bool {

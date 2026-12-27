@@ -152,7 +152,7 @@ enum DocsPageBreakLayout {
             return max(0, baseHeight)
         }
         let nextSheetTop = (currentSheet + 1) * sheetStride
-        return max(max(0, baseHeight), nextSheetTop - clampedTop)
+        return max(0, nextSheetTop - clampedTop)
     }
 }
 
