@@ -39,14 +39,16 @@ struct DocsFindRecords: View {
         guard let snapshot, snapshot.noteID == doc.id else { return [] }
         let index = snapshot.index
         let rows = options.rows(in: index, page: page)
+        let rootTitle = doc.title.isEmpty ? "Document" : doc.title
         return doc.collectionReferences.compactMap { link in
             let row = index.index(at: link.position(in: doc).textIndex)
             guard rows?.contains(row) != false else { return nil }
-            let names = DocsPageRoute.ancestors(of: row, in: index).map {
-                "\(snapshot.titles[$0].prefix(50)) (#\($0 + 1))"
+            let names = DocsPageRoute.ancestors(of: row, in: index).map { idx in
+                let raw = String(snapshot.titles[idx].prefix(50)).trimmingCharacters(in: .whitespacesAndNewlines)
+                return "\(raw.isEmpty ? "Untitled" : raw) (#\(idx + 1))"
             }
             return Placement(link: link, block: index.blocks[row].id,
-                             path: ([doc.title] + names).joined(separator: " › "))
+                             path: ([rootTitle] + names).joined(separator: " › "))
         }
     }
 

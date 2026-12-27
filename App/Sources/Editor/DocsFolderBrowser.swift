@@ -79,7 +79,7 @@ struct DocsFolderBrowser: View {
             Button { close(note.id) } label: {
                 Image(systemName: "xmark").font(.caption).frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .accessibilityLabel("Close tab \(note.title)")
+            .accessibilityLabel("Close tab \(note.title.isEmpty ? "Untitled" : note.title)")
             .disabled(note.id == peer)
             .help(note.id == peer ? "Manage this tab from its pane" : "Close tab")
         }

@@ -509,7 +509,8 @@ struct DocsInspectorSidebar: View {
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 12)
-            .onChange(of: options) { _, _ in memory.findBodyLimit = 250 }
+            .onChange(of: options) { _, _ in memory.findBodyLimit = DocsInspectorProjection.defaultBodyFindLimit }
+            .onChange(of: searchQuery) { _, _ in memory.findBodyLimit = DocsInspectorProjection.defaultBodyFindLimit }
 
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")

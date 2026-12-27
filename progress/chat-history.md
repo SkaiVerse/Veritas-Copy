@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner authorized [Phase R7.1](docs-r7.1.md) only (`R7.1-A`–`E`: navigation, tabs, Quick Open, search/backlinks, inline tags) on `codex/craft-tables` over `1cb62f2`, keeping Handwritten Notes, Library, Home, and shared tags untouched, all four owner holds in effect, committing locally with `[Phase: R7.1]`, no push, and stopping before R7.2.
+
 After completing R6 the owner requested a detailed feature-by-feature [R7 plan](docs-r7.md), updated handoff and a reusable agent prompt. The owner withheld approval for a new export-integrity release requirement, live Craft Web exploration, R8 iPad acceptance and post-R8 assessment or S phases. Preserve existing Library and handwritten behaviour. No R7 code was requested.
 
 The owner requested [Phase R6](docs-r6.md) (meaningful page breaks, writing continuation, print and export) on `codex/craft-tables` over R5 `e791e2f`, keeping Handwritten Notes and existing Library untouched, running regression tests, updating docs/progress records, committing locally with `[Phase: R6]`, and not pushing.

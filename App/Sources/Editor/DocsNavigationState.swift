@@ -65,6 +65,7 @@ struct DocsNavigationState {
         if let id = memory.taskRow, !live.contains(id) { memory.taskRow = nil }
         let lost = route.reconcile(index)
         if lost { position = nil }
+        if find.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { find.match = 0 }
         history.removeAll { !$0.destination.allSatisfy(live.contains) }
         return lost
     }

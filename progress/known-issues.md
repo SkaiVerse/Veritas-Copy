@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[R7.1 candidate](docs-r7.1.md) fixes 7 targeted Docs navigation/search/backlink/tag defects across `R7.1-A`, `B`, `D`, and `E` (`IX-01..25`, `BL-08/09/16`). `R7.1-C` (`DocsQuickTap`/`DocsQuickOpen`) had no confirmed source defect. Apple compilation (**367** hosted / **285** package methods) and physical iPad verification (4-finger tap, VoiceOver, dynamic animations) remain open; `GAP-10` Home routing remains a protected observation.
+
 [R7 planned](docs-r7.md) leaves R0–R6 Apple and device evidence open. The first check is R7.1-A on a cold secondary Doc with empty caches and constrained pane width. Home quick actions remain protected differences. The capped Doc preview and the separate Complete Collection export have different scopes. No new export, recovery or release policy was adopted and no runtime case was closed by planning.
 
 [R6 candidate](docs-r6.md) addresses phantom blank sheets in Pages mode, empty leading/consecutive/trailing PDF sections, HTML print-CSS `.break` resets/fallback, ambiguous Markdown `"---"` page breaks, and `TextBreakCard` accessibility (`DS-12`, `DI-06`, `BM-02`, `BM-06`, `BM-13`, `IT-08–10`). Apple compilation (362 hosted methods per configuration) and physical iPad verification remain open.

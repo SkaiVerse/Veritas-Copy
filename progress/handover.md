@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase R7.1 · Navigation, search and tags | IX-01, IX-02, IX-03, IX-04, IX-05, IX-06, IX-07, IX-08, IX-09, IX-10, IX-11, IX-12, IX-13, IX-14, IX-15, IX-16, IX-17, IX-18, IX-19, IX-20, IX-21, IX-22, IX-23, IX-24, IX-25, BL-08, BL-09, BL-16, DA-01, PF-30
+
+Local only over R7 planning `1cb62f2bb4ad586fb639374e581f2ec1ee4c0ceb` (R6 implementation `ba3d19a8196b0613a29c0d9f65629ad9f4c25e88`). [R7.1 report](docs-r7.1.md), [R7 plan](docs-r7.md), [R6 page breaks](docs-r6.md) and [permanent cases](regression-tests.md). Audited all 14 R7.1 files plus `TextBlockBacklinks` and NAV stills (`4.60/5.75/16.10/21.00 s`). Implemented surgical Docs-only fixes for **R7.1-A** (deterministic `railNotes` tie-break, `"Untitled"` VoiceOver label in `splitRow`), **R7.1-B** (`"Close tab Untitled"` VoiceOver label, blank-query `find.match` reset in `DocsNavigationState.reconcile`), **R7.1-D** (`findBodyLimit` reset to `defaultBodyFindLimit` on both `options` and `searchQuery` changes, `"Document"`/`"Untitled (#N)"` fallbacks in `DocsFindRecords`, zero-length `.link` guard + `"Untitled"` fallback + trimmed filter query in `TextBlockBacklinks`), and **R7.1-E** (`localizedStandardCompare` ordering in `inlineTagBar`). **R7.1-C** (`DocsQuickTap`, `DocsQuickOpen`, `DocsQuickIndex`, Command-O) audited with **no production change needed**. Handwritten Notes, Standalone Whiteboards, Library, Home (`GAP-10`), shared tags, and all four owner holds remain untouched.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Source & NAV audit (14 R7.1 files + `TextBlockBacklinks` + 4 NAV stills) | IX-01–25, BL-08–09, BL-16 | Direct code review of R7.1-A–E + `t_04p60s`, `t_05p75s`, `t_16p10s`, `t_21p00s` | Reviewed | Confirmed and fixed 7 concrete Docs defects across A/B/D/E; C (`DocsQuickTap`/`DocsQuickOpen`) sound in source. |
+| Windows, Python 3.11.9 | IX-01–25, BL-08–09, BL-16, DA-01 | `D:/Softwares/Python/python.exe -B Regression/check.py` | Passed | Pending final rerun after handover edit; **25/25** portable tests including `test_r71_navigation_search_tags_require_individual_results`. |
+| Windows, AST syntax | DA-01, PF-30 | `@ast-grep/lang-swift` parse across all 8 R7.1 Swift files | Passed | **0 syntax errors**. Inventory: **367** hosted XCTest methods (**5** `DocsNavigationR71Tests`) and **285** package methods. |
+| Apple | IX-01–25, BL-08–09, BL-16, DA-01, PF-30 | `python3 Regression/check.py --full`, `table_tests.py` (Debug + Release) | Unverified | Windows lacks Swift, XcodeGen, `xcrun`, and Xcode. Verify 285 package and 367 hosted results per configuration. |
+| Physical iPad | IX-01–25, BL-08–09, BL-16, DA-03, PF-30 | Deferred (R8 held by owner) | Unverified | No physical iPad here. Verify real 4-finger Quick Open, VoiceOver labels, narrow 779/780/781 pt rail, backlink jumps, and same-name tag isolation. |
+
+Stop after R7.1. Next planned sub-phase when authorized is **R7.2** (writing, selection, formatting and contextual commands). Revert only this local R7.1 commit to restore `1cb62f2`. No migration, R8 work, or push.
+
 ### codex/craft-tables R7 planning only · eleven Docs sub-phases after R6 | IX-09, IX-13, IX-19, IX-20, IX-24, DA-01, PF-30
 
 Local implementation baseline [R6](docs-r6.md) at `ba3d19a8196b0613a29c0d9f65629ad9f4c25e88`. The [R7 feature plan](docs-r7.md) replaces the former single R7 assignment. No R7 implementation or acceptance in this entry. Next, when authorized, take **R7.1-A** through **R7.1-E** only. Start with cold secondary navigation, duplicate folder names, per-pane width and a last-row clearance check. Record the first mismatch before changing the navigation rail. Preserve the current Library, Home, Handwritten Notes, Classic and existing Split.

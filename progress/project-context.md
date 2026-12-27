@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs R7.1](docs-r7.1.md) audits all 14 modern Docs navigation, search, Quick Open, and inline-tag files (`R7.1-A`–`E`) and applies surgical fixes for `railNotes` tie-break sorting, empty-title VoiceOver labels, blank-query `find.match` reset, `findBodyLimit` reset on query change, `DocsFindRecords` / `TextBlockBacklinks` title/link/whitespace guards, and `inlineTagBar` Unicode ordering. `R7.1-C` required no code change. Handwritten Notes, Library, Home (`GAP-10`), and shared tags remain untouched.
+
 [R7 feature plan](docs-r7.md) maps 50 Docs journeys to eleven separately authorized sub-phases, source entry points and regression cases. R6 at ba3d19a is the implementation baseline. The external repair handoff adds files 35–38 for the plan, active checklist, source-row index and launch prompt. R7.1 starts with the modern Docs navigation rail, search and tags. No implementation in this planning update.
 
 [Docs R6](docs-r6.md) adds pure `DocsPageBreakLayout` for phantom-free Pages-mode sheet snapping, coalesces empty `.pageBreak` sections in `TextContentRenderer.pdfSections`, aligns HTML `.break` print CSS and Markdown `"<!-- pagebreak -->"` output in `DocsExportPayload`, and adds accessibility labels/`minHeight: 32` on `TextBreakCard`. Handwritten Notes, Standalone Whiteboards, Library, and R0–R5 remain untouched.

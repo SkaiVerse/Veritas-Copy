@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For [R7.1 navigation, search and tags](../progress/docs-r7.1.md), require all 5 methods in [DocsNavigationR71Tests](iOS/DocsNavigationR71Tests.swift) (guarded by `test_r71_navigation_search_tags_require_individual_results`). The inventory now has **367** hosted methods, **285** package methods, and **25** portable tests. Keep all R0–R6 checks intact.
+
 For [R6 page breaks, writing continuation, print and export](../progress/docs-r6.md), require all 4 methods in [DocsBreakR6Tests](iOS/DocsBreakR6Tests.swift) (guarded by `test_r6_page_breaks_require_individual_results`). The inventory now has **362** hosted methods, **285** package methods, and **24** portable tests. Keep `DocsExportSheet.swift` existing `!atFreshPage` guard and all R0–R5 checks intact.
 
 For [R5 Docs Collections compact presentation](../progress/docs-r5.md), require all 6 `@MainActor` methods in [DocsCollectionR5Tests](iOS/DocsCollectionR5Tests.swift). The inventory now has **358** hosted methods and **285** package methods. Keep existing `DocsParityTests` starter height (`254 pt`) and `DocsRowsAndMediaTests` `DocsViewTabs.fits` assertions intact.

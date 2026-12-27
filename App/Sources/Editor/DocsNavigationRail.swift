@@ -229,12 +229,13 @@ struct DocsNavigationRail<Inspector: View, Folders: View>: View {
             if primary {
                 Text("Active").font(.caption.weight(.semibold)).foregroundStyle(palette.accentBlue)
             } else {
+                let displayTitle = note.title.isEmpty ? "Untitled" : note.title
                 Button(secondary ? "Opened" : "Split") {
                     navigate(secondary ? .focus(.secondary) : .replace(.secondary, note.id))
                 }
                 .font(.caption.weight(.medium)).foregroundStyle(palette.accentBlue)
                 .frame(minWidth: 44, minHeight: 44)
-                .accessibilityLabel(secondary ? "Focus right pane" : "Open \(note.title) on the right")
+                .accessibilityLabel(secondary ? "Focus right pane" : "Open \(displayTitle) on the right")
             }
         }
         .padding(.horizontal, 6)

@@ -23,10 +23,12 @@ struct TextBlockBacklink: Identifiable, Sendable {
         var seen = Set<ID>()
         var result = [Self]()
         rich.enumerateAttribute(.link, in: NSRange(location: 0, length: rich.length)) { value, range, _ in
-            guard let url = (value as? URL) ?? (value as? String).flatMap(URL.init(string:)),
+            guard range.length > 0,
+                  let url = (value as? URL) ?? (value as? String).flatMap(URL.init(string:)),
                   let target = TextBlockAddress(url: url), target.noteID == destination, page == nil || page == target.blockID else { return }
             let first = index.index(at: range.location)
             let last = index.index(at: NSMaxRange(range) - 1)
+            let rootTitle = note.title.isEmpty ? "Untitled" : note.title
             for i in first...last {
                 let source = TextBlockAddress(noteID: note.id, blockID: saved[i].id)
                 let id = ID(source: source, target: target)
@@ -36,7 +38,7 @@ struct TextBlockBacklink: Identifiable, Sendable {
                     guard saved[row].kind == .page else { return nil }
                     return text.substring(with: index.range(row)).trimmingCharacters(in: .newlines)
                 }
-                let title = ([note.title] + ancestors).joined(separator: " › ")
+                let title = ([rootTitle] + ancestors).joined(separator: " › ")
                 result.append(Self(id: id, title: title, excerpt: String(line.prefix(160))))
             }
         }
@@ -64,8 +66,9 @@ struct TextBlockBacklinks: View {
             List {
                 if let results {
                     let options = seed?.options ?? DocsFindOptions()
+                    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
                     let filtered = results.filter {
-                        query.isEmpty || options.contains(query, in: $0.title) || options.contains(query, in: $0.excerpt)
+                        trimmed.isEmpty || options.contains(trimmed, in: $0.title) || options.contains(trimmed, in: $0.excerpt)
                     }
                     if filtered.isEmpty {
                         Text(query.isEmpty ? "No links from other Text Notes." : "No matching links.")

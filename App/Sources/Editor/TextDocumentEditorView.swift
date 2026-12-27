@@ -1916,7 +1916,9 @@ public struct TextDocumentEditorView: View {
             indexed[item.id] = item
         }
         if indexed[document.id]?.deletedAt == nil { indexed[document.id] = NoteCardSummary(from: document) }
-        railNotes = indexed.values.filter { $0.deletedAt == nil }.sorted { $0.modifiedAt > $1.modifiedAt }
+        railNotes = indexed.values.filter { $0.deletedAt == nil }.sorted {
+            $0.modifiedAt == $1.modifiedAt ? $0.id.uuidString < $1.id.uuidString : $0.modifiedAt > $1.modifiedAt
+        }
         if railMode == .folders || folderSheet != nil || preparingQuick {
             railFolders = DocsFolders(folderSource, notes: railNotes)
             let valid = Set(railFolders.byID.keys)
@@ -2220,7 +2222,9 @@ public struct TextDocumentEditorView: View {
 
     private func inlineTagBar(_ edit: DocsTagEdit) -> some View {
         let names = tagNames.union(folderPreferences.wrappedValue.pins.filter(DocsInlineTags.valid))
-        let matches = names.filter { DocsTagToken.normalize($0).hasPrefix(edit.token.key) }.sorted()
+        let matches = names
+            .filter { DocsTagToken.normalize($0).hasPrefix(edit.token.key) }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         return DocsTagBar(edit: edit, suggestions: Array(matches.prefix(12)), readOnly: docViewMode.isReadOnly,
                           go: { presentFolder(.tag(edit.token.name)) },
                           swap: { swapName = edit.token.name; swapTag = edit; tagEdit = nil },
