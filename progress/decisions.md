@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[R5](docs-r5.md) keeps view reordering, calculation-row visibility, and wide view-tab toggling strictly placement-local on `DocsPlacementStyle` so shared Library Collections remain untouched. Inline Docs Collections default to a single compact named selector (`showViewTabs == false`), use compact `DocsNewViewPanel` with free suggested names (`New Table`/`New Gallery`/`New Kanban`), and hide the footer row without deleting saved summary rules.
+
 [R4](docs-r4.md) enforces parent-only ownership exclusively for **new Whiteboards created inside Docs** via `VeritasDocument.docsPrivateBoards` and SHA-256 `Assets/` payloads (`isPrivateDocBoard = true`). Fail-closed guards block direct Library writes and global FTS5 indexing for private boards. No migration, cleanup, or alteration of existing test boards, deliberate Library links, standalone Whiteboards, or Handwritten Notes.
 
 [R3](docs-r3.md) replaces the obsolete left-gutter `Select Block` grip (`IMG_0714.jpg`) with one subtle active-row highlight band and one trailing in-row three-line grip inside `[0, columnWidth]` (`RPReplay_Final1798305381_still.jpeg` / `R5381 2.683s`). Selection and movement are strictly separate deliberate actions: holding an unselected row or object selects first without lifting or dragging. Swipe hit-testing uses laid-out line fragments with window-edge safety while preserving active-row editing protection and vertical scrolling.

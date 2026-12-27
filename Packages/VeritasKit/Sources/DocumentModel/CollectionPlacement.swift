@@ -13,17 +13,31 @@ public struct DocsPlacementStyle: Codable, Hashable, Sendable {
     public var customHex: String?
     public var borderStyle: BorderStyle?
     public var blockStyle: BlockStyle?
+    /// R5 (A09): Placement-local saved-view order permutation. Never mutates shared Library Collections.
+    public var viewOrder: [UUID]?
+    /// R5 (A10): Independent Table calculation-row visibility (`nil` defaults to `true` to keep prior height).
+    /// Hiding preserves every saved summary rule and field ID.
+    public var showCalculationRow: Bool?
+    /// R5 (U2): Optional wide horizontal view-tab strip (`nil` defaults to `false` so the compact
+    /// single named selector is the ordinary iPad default matching Craft R5880).
+    public var showViewTabs: Bool?
 
     public init(tintIndex: Int? = nil, customHex: String? = nil,
-                borderStyle: BorderStyle? = nil, blockStyle: BlockStyle? = nil) {
+                borderStyle: BorderStyle? = nil, blockStyle: BlockStyle? = nil,
+                viewOrder: [UUID]? = nil, showCalculationRow: Bool? = nil,
+                showViewTabs: Bool? = nil) {
         self.tintIndex = tintIndex
         self.customHex = customHex
         self.borderStyle = borderStyle
         self.blockStyle = blockStyle
+        self.viewOrder = viewOrder
+        self.showCalculationRow = showCalculationRow
+        self.showViewTabs = showViewTabs
     }
 
     public var isDefault: Bool {
-        tintIndex == nil && customHex == nil && borderStyle == nil && blockStyle == nil
+        tintIndex == nil && customHex == nil && borderStyle == nil && blockStyle == nil &&
+            (viewOrder?.isEmpty != false) && showCalculationRow == nil && showViewTabs == nil
     }
 
     var isValid: Bool {
@@ -32,6 +46,7 @@ public struct DocsPlacementStyle: Codable, Hashable, Sendable {
             let trimmed = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
             guard trimmed.count == 6, trimmed.allSatisfy(\.isHexDigit) else { return false }
         }
+        if let viewOrder, Set(viewOrder).count != viewOrder.count { return false }
         return true
     }
 }

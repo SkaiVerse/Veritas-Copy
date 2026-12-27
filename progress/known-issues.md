@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[R5 candidate](docs-r5.md) addresses blank-name New View creation, duplicated selector+tab strips, placement-local view reordering, independent Table calculation-row visibility, and hardcoded 2-column Gallery sizing (`CL-96–98`, `CL-102–107`). Apple compilation (358 hosted methods per configuration) and physical iPad verification remain open.
+
 [R4 candidate](docs-r4.md) removes standalone Library creation/publication for new Doc-created Whiteboards (`AC-07`–`AC-09`, `R6104`). Apple compilation (285 package, 352 hosted), live canvas preview thumbnail capture on return, physical iPad Split isolation, offline relaunch, and backup/restore verification remain open. Older app versions may drop optional `docsPrivateBoards` on resave.
 
 [R3 candidate](docs-r3.md) addresses the detached left-side grip (`IMG_0714.jpg`), caret-height swipe rejections, `UIScrollView` swipe competition, unselected object drag/pickup coupling, and keyboard-open hold-to-select. Apple compilation (345 hosted methods per configuration) and physical iPad verification of touch arbitration, animation timing vs `R5381`, VoiceOver, and mixed Split isolation remain open.

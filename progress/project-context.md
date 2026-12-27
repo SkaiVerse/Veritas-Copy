@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs R5](docs-r5.md) adds placement-local `viewOrder`, `showCalculationRow`, and `showViewTabs` on `DocsPlacementStyle`, `DocsCollectionViewNaming`, compact `DocsNewViewPanel`, `DocsReorderViewsSheet`, and adaptive Gallery column-count height sizing in `DocsCollectionSizing`. Shared Library Collections, `CollectionViewDraft`, Handwritten Notes, and Standalone Whiteboards remain untouched.
+
 [Docs R4](docs-r4.md) adds pure-Foundation `DocsPrivateBoard` / `DocsPrivateBoardRules`, optional `VeritasDocument.docsPrivateBoards` and `isPrivateDocBoard`, fail-closed `VeritasLibraryStore` / `VisionOCRIndexer` guards, `DocsPrivateBoardStore` / `DocsPrivateBoardCard`, single-commit private board creation inside Docs, and `NoteEditorView` `privateBoard: true` canvas hosting. Standalone Whiteboards, legacy links, Handwritten Notes, and Library remain untouched.
 
 [Docs R3](docs-r3.md) adds pure `DocsActiveRowGeometry` shared by the active editing row band, trailing in-row grip (`DocsActiveRowGripButton`), reserved trailing text inset, selection-mode circle centers/sweep hit-zones, and swipe hit bands. `DocsDirectSurface` now separates hold-to-select from deliberate drag/lift and permits object-chrome hold while the keyboard is open. Table drags require prior selection on modern Docs. No shared model or handwritten changes.

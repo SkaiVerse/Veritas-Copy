@@ -12,6 +12,7 @@ struct DocsCollectionTable: View {
     let selectedRecord: UUID?
     let readOnly: Bool
     let isExpanded: Bool
+    var showFooter: Bool = true
     let onOpenRecord: (UUID) -> Void
     let onDuplicateRecord: (UUID) -> Void
     let onDeleteRecord: (UUID) -> Void
@@ -126,22 +127,24 @@ struct DocsCollectionTable: View {
                                 }
                             }
                         }
-                        Divider()
-                        HStack(spacing: 0) {
-                            Button {
-                                if !readOnly { onAddRecord(nil) }
-                            } label: {
-                                Image(systemName: "plus").font(.caption.weight(.medium))
-                                    .frame(width: gutterWidth, height: footerHeight)
-                                    .contentShape(Rectangle())
+                        if showFooter {
+                            Divider()
+                            HStack(spacing: 0) {
+                                Button {
+                                    if !readOnly { onAddRecord(nil) }
+                                } label: {
+                                    Image(systemName: "plus").font(.caption.weight(.medium))
+                                        .frame(width: gutterWidth, height: footerHeight)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(palette.secondaryText)
+                                .background(Color.secondary.opacity(0.04))
+                                .disabled(readOnly)
+                                .accessibilityLabel("Add row")
+                                Divider().frame(height: footerHeight)
+                                footerRow(fields, extra: extraPerCol)
                             }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(palette.secondaryText)
-                            .background(Color.secondary.opacity(0.04))
-                            .disabled(readOnly)
-                            .accessibilityLabel("Add row")
-                            Divider().frame(height: footerHeight)
-                            footerRow(fields, extra: extraPerCol)
                         }
                     }
                     .frame(minWidth: gutterWidth + 1 + totalDataWidth + trailingPlusWidth, alignment: .leading)

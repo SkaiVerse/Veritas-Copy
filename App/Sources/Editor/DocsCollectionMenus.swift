@@ -11,6 +11,7 @@ enum DocsCollectionPopover: Identifiable {
     case newView
     case renameView
     case duplicateView
+    case reorderViews
     case renameCollection
     case switchToKanban
     case placementStyle
@@ -26,6 +27,7 @@ enum DocsCollectionPopover: Identifiable {
         case .newView: return "newView"
         case .renameView: return "renameView"
         case .duplicateView: return "duplicateView"
+        case .reorderViews: return "reorderViews"
         case .renameCollection: return "renameCollection"
         case .switchToKanban: return "switchToKanban"
         case .placementStyle: return "placementStyle"
@@ -50,6 +52,10 @@ struct DocsCollectionSlidersMenu: View {
     let onWriteBelow: (() -> Void)?
     let onUndo: () -> Void
     let onRedo: () -> Void
+    var showCalculationRow: Bool = true
+    var showViewTabs: Bool = false
+    var onToggleCalculationRow: (() -> Void)? = nil
+    var onToggleViewTabs: (() -> Void)? = nil
 
     private var canDeleteView: Bool { item.views.count > 1 }
     private var isFavorite: Bool { view.docsFavorite == true }
@@ -66,6 +72,23 @@ struct DocsCollectionSlidersMenu: View {
             Button(isFavorite ? "Unstar View" : "Star View", systemImage: isFavorite ? "star.fill" : "star", action: onToggleFavorite)
             Button("Rename View", systemImage: "character.cursor.ibeam") { onOpen(.renameView) }
             Button("Duplicate View", systemImage: "doc.on.doc") { onOpen(.duplicateView) }
+            if item.views.count > 1 {
+                Button("Reorder Views…", systemImage: "arrow.up.arrow.down.circle") { onOpen(.reorderViews) }
+            }
+            if view.layout == .table, let onToggleCalculationRow {
+                Button {
+                    onToggleCalculationRow()
+                } label: {
+                    Label("Show Calculation Row", systemImage: showCalculationRow ? "checkmark" : "")
+                }
+            }
+            if item.views.count > 1, let onToggleViewTabs {
+                Button {
+                    onToggleViewTabs()
+                } label: {
+                    Label("Show View Tabs", systemImage: showViewTabs ? "checkmark" : "")
+                }
+            }
             Button(role: .destructive, action: onRequestDeleteView) {
                 Label("Delete View", systemImage: "trash")
             }

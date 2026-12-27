@@ -266,6 +266,23 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
                 verify_results(summary, inventory, inventory - {case})
 
+    def test_r5_collections_presentation_requires_individual_results(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        methods = (
+            "testR5SuggestedViewNamesAvoidCaseInsensitiveCollisions",
+            "testR5DuplicateConflictChecksTrimmedCaseInsensitiveNames",
+            "testR5PlacementLocalViewOrderDropsDeletedAndAppendsNewViews",
+            "testR5PlacementStyleRoundTripsViewOrderCalculationVisibilityAndTabs",
+            "testR5GallerySizingUsesActualAdaptiveColumnsAndTableHidesFooter",
+            "testR5PlacementStyleRejectsDuplicateViewOrderIDs",
+        )
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for method in methods:
+            case = ("DocsCollectionR5Tests", method)
+            self.assertIn(case, inventory)
+            with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                verify_results(summary, inventory, inventory - {case})
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",

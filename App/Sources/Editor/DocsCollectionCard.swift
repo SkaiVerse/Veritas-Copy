@@ -93,6 +93,7 @@ struct DocsCollectionCard: View {
     @State private var pendingPopover: DocsCollectionPopover?
     @State private var expanded = false
     @State private var showsViewTabs = false
+    @State private var measuredCardWidth: CGFloat?
     @State private var exporting = false
     @State private var failure: String?
     @State private var working = false
@@ -132,7 +133,10 @@ struct DocsCollectionCard: View {
             rowCount: rowCount,
             groupCount: projection.result.groups.count,
             isGrouped: projection.view.configuration.grouping != nil && projection.groupedField != nil,
-            isSearching: uiState.isSearching
+            isSearching: uiState.isSearching,
+            columnWidth: measuredCardWidth,
+            cardSize: projection.view.configuration.docsCardSize ?? .medium,
+            showFooter: DocsCollectionViewNaming.showsCalculationRow(placementStyle)
         )
         return height + (showsViewTabs ? 10 : 0)
     }
@@ -284,11 +288,17 @@ struct DocsCollectionCard: View {
         let style = placementStyle
         return GeometryReader { proxy in
             let compact = proxy.size.width < 360 || typeSize.isAccessibilitySize
-            let tabs = DocsViewTabs.fits(count: projection.allViews.count, width: proxy.size.width,
-                                         accessibility: typeSize.isAccessibilitySize)
+            let tabs = DocsCollectionViewNaming.showsViewTabs(style) &&
+                DocsViewTabs.fits(count: projection.allViews.count, width: proxy.size.width,
+                                  accessibility: typeSize.isAccessibilitySize)
             VStack(alignment: .leading, spacing: 8) {
                 header(projection, compact: compact, tabs: tabs)
                     .onChange(of: tabs, initial: true) { _, visible in showsViewTabs = visible }
+                    .onChange(of: proxy.size.width, initial: true) { _, width in
+                        if width.isFinite, width > 0, abs((measuredCardWidth ?? -1) - width) > 2 {
+                            measuredCardWidth = width
+                        }
+                    }
                 if uiState.isSearching {
                     searchBar(projection)
                 }
@@ -332,7 +342,8 @@ struct DocsCollectionCard: View {
 
                 if tabs {
                     HStack(spacing: 2) {
-                        DocsViewTabs(options: projection.allViews, selected: link.viewID) { id in
+                        DocsViewTabs(options: DocsCollectionViewNaming.ordered(projection.allViews, placementOrder: placementStyle?.viewOrder),
+                                     selected: link.viewID) { id in
                             switchView(id, revision: projection.item.revision)
                         }
                         .disabled(readOnly)
@@ -393,7 +404,11 @@ struct DocsCollectionCard: View {
                             onManagePlacement: { present(.manage(link)) },
                             onWriteBelow: writeBelow,
                             onUndo: { replay(.undo, item: projection.item) },
-                            onRedo: { replay(.redo, item: projection.item) }
+                            onRedo: { replay(.redo, item: projection.item) },
+                            showCalculationRow: DocsCollectionViewNaming.showsCalculationRow(placementStyle),
+                            showViewTabs: DocsCollectionViewNaming.showsViewTabs(placementStyle),
+                            onToggleCalculationRow: { toggleCalculationRow() },
+                            onToggleViewTabs: { toggleViewTabs() }
                         )
 
                         Button { expanded = true } label: {
@@ -411,8 +426,9 @@ struct DocsCollectionCard: View {
     }
 
     private func viewSelectorMenu(_ projection: DocsCollectionInlineProjection, iconOnly: Bool = false) -> some View {
-        Menu {
-            ForEach(projection.allViews) { option in
+        let ordered = DocsCollectionViewNaming.ordered(projection.allViews, placementOrder: placementStyle?.viewOrder)
+        return Menu {
+            ForEach(ordered) { option in
                 Button {
                     switchView(option.id, revision: projection.item.revision)
                 } label: {
@@ -425,6 +441,23 @@ struct DocsCollectionCard: View {
                 Button("New View", systemImage: "plus") { popover = .newView }
                 Button("Rename View", systemImage: "pencil") { popover = .renameView }
                 Button("Duplicate View", systemImage: "doc.on.doc") { popover = .duplicateView }
+                if ordered.count > 1 {
+                    Button("Reorder Views…", systemImage: "arrow.up.arrow.down.circle") { popover = .reorderViews }
+                }
+                if projection.view.layout == .table {
+                    Button {
+                        toggleCalculationRow()
+                    } label: {
+                        Label("Show Calculation Row", systemImage: DocsCollectionViewNaming.showsCalculationRow(placementStyle) ? "checkmark" : "")
+                    }
+                }
+                if ordered.count > 1 {
+                    Button {
+                        toggleViewTabs()
+                    } label: {
+                        Label("Show View Tabs", systemImage: DocsCollectionViewNaming.showsViewTabs(placementStyle) ? "checkmark" : "")
+                    }
+                }
                 Button("Manage Placement", systemImage: "ellipsis.circle") { present(.manage(link)) }
                 Button("Write Below", systemImage: "return", action: writeBelow)
             }
@@ -466,6 +499,23 @@ struct DocsCollectionCard: View {
                 Button("New View", systemImage: "plus") { popover = .newView }
                 Button("Rename View", systemImage: "pencil") { popover = .renameView }
                 Button("Duplicate View", systemImage: "doc.on.doc") { popover = .duplicateView }
+                if projection.item.views.count > 1 {
+                    Button("Reorder Views…", systemImage: "arrow.up.arrow.down.circle") { popover = .reorderViews }
+                }
+                if projection.view.layout == .table {
+                    Button {
+                        toggleCalculationRow()
+                    } label: {
+                        Label("Show Calculation Row", systemImage: DocsCollectionViewNaming.showsCalculationRow(placementStyle) ? "checkmark" : "")
+                    }
+                }
+                if projection.item.views.count > 1 {
+                    Button {
+                        toggleViewTabs()
+                    } label: {
+                        Label("Show View Tabs", systemImage: DocsCollectionViewNaming.showsViewTabs(placementStyle) ? "checkmark" : "")
+                    }
+                }
                 Button(projection.view.docsFavorite == true ? "Unstar View" : "Star View",
                        systemImage: projection.view.docsFavorite == true ? "star.fill" : "star") {
                     toggleFavorite(projection)
@@ -523,6 +573,7 @@ struct DocsCollectionCard: View {
                 selectedRecord: uiState.activeRecordID ?? selectedRecord,
                 readOnly: readOnly,
                 isExpanded: false,
+                showFooter: DocsCollectionViewNaming.showsCalculationRow(placementStyle),
                 onOpenRecord: { open(.record($0), revision: projection.item.revision) },
                 onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
                 onDeleteRecord: { removal = ($0, projection.item.revision) },
@@ -596,8 +647,7 @@ struct DocsCollectionCard: View {
                 pendingPopover = .field(field?.id)
             })
         case .newView:
-            CollectionViewOptionsSheet(draft: CollectionViewDraft(.create, current: projection.view, item: projection.item),
-                                       fields: projection.item.fields) { edit in
+            DocsNewViewPanel(item: projection.item, currentView: projection.view, palette: palette) { edit in
                 try await commit(edit, revision: projection.item.revision, switchToNewView: true)
             }
         case .renameView:
@@ -609,6 +659,16 @@ struct DocsCollectionCard: View {
             CollectionViewOptionsSheet(draft: CollectionViewDraft(.duplicate, current: projection.view, item: projection.item),
                                        fields: projection.item.fields) { edit in
                 try await commit(edit, revision: projection.item.revision, switchToNewView: true)
+            }
+        case .reorderViews:
+            DocsReorderViewsSheet(
+                options: DocsCollectionViewNaming.ordered(projection.allViews, placementOrder: placementStyle?.viewOrder),
+                defaultOrder: projection.allViews.map(\.id),
+                palette: palette
+            ) { nextOrder in
+                var updatedStyle = placementStyle ?? DocsPlacementStyle()
+                updatedStyle.viewOrder = nextOrder
+                applyPlacementStyle(updatedStyle)
             }
         case .renameCollection:
             CollectionDraftView(draft: .rename, item: projection.item, store: store.collections) { edit in
@@ -698,6 +758,20 @@ struct DocsCollectionCard: View {
         } catch {
             failure = error.localizedDescription
         }
+    }
+
+    private func toggleCalculationRow() {
+        var next = placementStyle ?? DocsPlacementStyle()
+        let currentlyShown = DocsCollectionViewNaming.showsCalculationRow(placementStyle)
+        next.showCalculationRow = currentlyShown ? false : nil
+        applyPlacementStyle(next)
+    }
+
+    private func toggleViewTabs() {
+        var next = placementStyle ?? DocsPlacementStyle()
+        let currentlyShown = DocsCollectionViewNaming.showsViewTabs(placementStyle)
+        next.showViewTabs = currentlyShown ? nil : true
+        applyPlacementStyle(next)
     }
 
     private func toggleFavorite(_ projection: DocsCollectionInlineProjection) {
@@ -1139,8 +1213,7 @@ struct DocsCollectionExpanded: View {
                 try await commit($0, revision: projection.item.revision)
             }, onEditField: { field in pendingPopover = .field(field?.id) })
         case .newView:
-            CollectionViewOptionsSheet(draft: CollectionViewDraft(.create, current: projection.view, item: projection.item),
-                                       fields: projection.item.fields) {
+            DocsNewViewPanel(item: projection.item, currentView: projection.view, palette: palette) {
                 try await commit($0, revision: projection.item.revision, switchToNewView: true)
             }
         case .renameView:
@@ -1152,6 +1225,20 @@ struct DocsCollectionExpanded: View {
             CollectionViewOptionsSheet(draft: CollectionViewDraft(.duplicate, current: projection.view, item: projection.item),
                                        fields: projection.item.fields) {
                 try await commit($0, revision: projection.item.revision, switchToNewView: true)
+            }
+        case .reorderViews:
+            DocsReorderViewsSheet(
+                options: DocsCollectionViewNaming.ordered(projection.allViews, placementOrder: link.placement?.docsStyle?.viewOrder),
+                defaultOrder: projection.allViews.map(\.id),
+                palette: palette
+            ) { nextOrder in
+                var updatedStyle = link.placement?.docsStyle ?? DocsPlacementStyle()
+                updatedStyle.viewOrder = nextOrder
+                let current = link.position(in: VeritasDocument(layoutMode: .textDocument))
+                var replacement = link
+                replacement.placement = CollectionPlacement(link.placement?.anchor ?? current.anchor,
+                                                            size: link.placement?.size ?? current.size, docsStyle: updatedStyle)
+                try? changePlacement(.init(noteID: noteID, original: link, replacement: replacement))
             }
         case .renameCollection:
             CollectionDraftView(draft: .rename, item: projection.item, store: store.collections) {

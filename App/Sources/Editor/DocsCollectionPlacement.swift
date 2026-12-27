@@ -32,7 +32,10 @@ enum DocsCollectionSizing {
         groupCount: Int = 0,
         isGrouped: Bool = false,
         isSearching: Bool = false,
-        classic: Bool = false
+        classic: Bool = false,
+        columnWidth: CGFloat? = nil,
+        cardSize: CollectionViewConfiguration.DocsCardSize = .medium,
+        showFooter: Bool = true
     ) -> CGFloat {
         let cap = maxHeight(for: size, classic: classic)
         guard !classic else { return cap }
@@ -42,9 +45,17 @@ enum DocsCollectionSizing {
         case .table:
             let rows = max(1, rowCount)
             let groups = isGrouped ? CGFloat(max(0, groupCount)) * tableGroupHeaderHeight : 0
-            contentHeight = tableHeaderHeight + CGFloat(rows) * tableRowHeight + groups + tableFooterHeight + 2
+            let footer = showFooter ? tableFooterHeight : 0
+            contentHeight = tableHeaderHeight + CGFloat(rows) * tableRowHeight + groups + footer + 2
         case .gallery:
-            let rows = max(1, Int(ceil(Double(max(1, rowCount)) / 2.0)))
+            let columns: Int
+            if let columnWidth, columnWidth.isFinite, columnWidth > 0 {
+                let minCard = CGFloat(cardSize.minCardWidth)
+                columns = max(1, Int(floor((columnWidth + 10) / (minCard + 10))))
+            } else {
+                columns = 2
+            }
+            let rows = max(1, Int(ceil(Double(max(1, rowCount)) / Double(columns))))
             contentHeight = CGFloat(rows) * 148 + CGFloat(max(0, rows - 1)) * 10 + 16
         case .kanban:
             let maxCards = max(1, rowCount)

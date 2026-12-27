@@ -1,5 +1,7 @@
 # Veritas team activity
 
+[R5 Docs Collections compact presentation](docs-r5.md) follows `c01a031` on `codex/craft-tables`. Local only (no push). Added placement-local `DocsPlacementStyle` fields, `DocsCollectionViewSetup.swift`, adaptive Gallery sizing, `Show Calculation Row`, opt-in tabs, 6 hosted tests (358 total), and portable inventory guard. Shared Library, Handwritten Notes, Standalone Whiteboards, and CI untouched.
+
 [R4 private Doc-owned embedded Whiteboards](docs-r4.md) follows `dbf690b` on `codex/craft-tables`. Local only (no push). Added `DocsPrivateBoard`, `DocsPrivateBoardStore`, fail-closed `isPrivateDocBoard` guards in store/OCR, 5 package tests, 7 hosted tests (352 total), `table_tests.py` symlinks, and portable inventory guard. Handwritten Notes, standalone Whiteboards, Library, and CI untouched.
 
 [R3 Docs block selection, trailing grip and direct manipulation](docs-r3.md) follows `8e5ae55` on `codex/craft-tables`. Local only (no push). Updated `DocsBlockGutterLayout` expectation for owner correction, added `DocsActiveRowGeometry`, 10 new hosted R3 methods (345 total), and portable inventory guard. Handwritten Notes, Library, R4–R6, and CI untouched.

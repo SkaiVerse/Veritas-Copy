@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For [R5 Docs Collections compact presentation](../progress/docs-r5.md), require all 6 `@MainActor` methods in [DocsCollectionR5Tests](iOS/DocsCollectionR5Tests.swift). The inventory now has **358** hosted methods and **285** package methods. Keep existing `DocsParityTests` starter height (`254 pt`) and `DocsRowsAndMediaTests` `DocsViewTabs.fits` assertions intact.
+
 For [R4 private Doc-owned Whiteboards](../progress/docs-r4.md), require all 5 methods in `Packages/VeritasKit/Tests/VeritasKitTests/DocsPrivateBoardTests.swift` (also linked into `table_tests.py`) and all 7 `@MainActor` methods in [DocsPrivateBoardHostedTests](iOS/DocsPrivateBoardHostedTests.swift). The inventory now has **352** hosted methods and **285** package methods. Verify zero Library/Notes/Search leaks on device alongside intact standalone Whiteboards and deliberate links.
 
 For [R3 block interaction, trailing grip and direct manipulation](../progress/docs-r3.md), require the updated `DocsParityTests.testSelectBlockGutterHandleNeverClipsAcrossZoomAndSidebar` (trailing in-row owner correction), all six new R3 methods in [DocsBlockOrganizerTests](iOS/DocsBlockOrganizerTests.swift), and all four `@MainActor` R3 methods in [DocsInsertionWorkflowTests](iOS/DocsInsertionWorkflowTests.swift). The inventory now has **345** hosted methods including **59** insertion workflows, **22** organizer tests, and **14** parity tests. Keep R0, R1, and R2 checks intact. Pure geometry tests cannot certify physical touch arbitration or visual animation timing on iPad.
