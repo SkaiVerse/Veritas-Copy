@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[R7.4](docs-r7.4.md) releases cached cover image state in `DocsCover` on removal (`R7.4-A`), verifies saved-style photo stripping / default scoping, template link remapping, and presentation-only viewing modes (`R7.4-B/C/D` sound in source), and retains all four owner holds.
+
 [R7.3](docs-r7.3.md) preserves stable UUID routing, moved-parent reconciliation, card presentation/reset, folded `.inside` drops (`DocsBlockOrganizerTests.swift:85`), and hidden-subtree ordering (`R7.3-A/B/D` sound in source), adds zero-height/invalid-zoom guards in `DocsDirectLayout.drop`, and retains all four owner holds.
 
 [R7.2](docs-r7.2.md) keeps R1/R2/R3/R6 writing, slash ranking, insertion acknowledgements, gesture separation, and separator semantics unchanged (`R7.2-A/B/C/E` verified sound in source), fixes mixed-selection Outdent/Indent, contrast warning staleness, and Display P3 clamping in `R7.2-D`, and preserves all four owner holds.

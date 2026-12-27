@@ -1,0 +1,102 @@
+import XCTest
+import UIKit
+import DocumentModel
+@testable import Veritas
+
+final class DocsStylesR74Tests: XCTestCase {
+    func testR74TitleTiersUseGraphemeClustersIncludingEmoji() {
+        let emoji50 = String(repeating: "🌟", count: 50)
+        let emoji51 = emoji50 + "x"
+        let emoji100 = String(repeating: "🌟", count: 100)
+        let emoji101 = emoji100 + "x"
+
+        XCTAssertEqual(DocsPageLayout.dynamicTitleFontSize(for: emoji50, compact: false), 40)
+        XCTAssertEqual(DocsPageLayout.dynamicTitleFontSize(for: emoji51, compact: false), 30)
+        XCTAssertEqual(DocsPageLayout.dynamicTitleFontSize(for: emoji100, compact: false), 30)
+        XCTAssertEqual(DocsPageLayout.dynamicTitleFontSize(for: emoji101, compact: false), 24)
+        XCTAssertEqual(DocsPageLayout.dynamicTitleWeight(for: emoji50), .bold)
+        XCTAssertEqual(DocsPageLayout.dynamicTitleWeight(for: emoji51), .semibold)
+        XCTAssertEqual(DocsPageLayout.dynamicTitleWeight(for: emoji100), .semibold)
+        XCTAssertEqual(DocsPageLayout.dynamicTitleWeight(for: emoji101), .medium)
+    }
+
+    func testR74SavedStyleStripsPhotosRejectsDuplicatesAndCleansDefaultAndOverrides() throws {
+        var doc = VeritasDocument(title: "Source", layoutMode: .textDocument)
+        var style = TextPageStyle()
+        style.face = .serif
+        style.coverFilename = "secret-cover.jpg"
+        style.coverDescription = "Private"
+        style.coverPosition = 0.8
+        style.backdropKind = .image
+        style.backdropFilename = "secret-bg.jpg"
+        doc.textPageStyle = style
+
+        let draft = DocsPageDraft(doc)
+        var saved = DocsSavedStyles()
+        XCTAssertTrue(saved.name("Warm Serif", draft: draft, rename: nil))
+        XCTAssertFalse(saved.name("warm serif", draft: draft, rename: nil))
+        XCTAssertFalse(saved.name("   ", draft: draft, rename: nil))
+
+        let item = try XCTUnwrap(saved.items.first)
+        XCTAssertNil(item.style.coverFilename)
+        XCTAssertEqual(item.style.coverDescription, "")
+        XCTAssertEqual(item.style.coverPosition, 0.5)
+        XCTAssertNil(item.style.backdropFilename)
+        XCTAssertNil(item.style.backdropKind)
+
+        // Applying onto a target doc preserves the target's existing cover photo.
+        var target = VeritasDocument(title: "Target", layoutMode: .textDocument)
+        var targetStyle = TextPageStyle()
+        targetStyle.coverFilename = "keep-me.jpg"
+        target.textPageStyle = targetStyle
+        var targetDraft = DocsPageDraft(target)
+        item.apply(to: &targetDraft)
+        XCTAssertEqual(targetDraft.style.coverFilename, "keep-me.jpg")
+        XCTAssertEqual(targetDraft.style.face, .serif)
+
+        // Setting default & child override, then deleting clears both references cleanly.
+        let childID = UUID()
+        saved.defaultID = item.id
+        saved.set(item.id, document: target.id, page: childID)
+        XCTAssertEqual(saved.selected(document: target.id, path: [childID])?.id, item.id)
+        saved.delete(item.id)
+        XCTAssertNil(saved.defaultID)
+        XCTAssertNil(saved.selected(document: target.id, path: [childID]))
+    }
+
+    func testR74TemplateInsertionRemapsInternalLinksAndPreservesNeighbors() throws {
+        let pageBlock = TextBlock(kind: .page, depth: 0)
+        let bodyBlock = TextBlock(depth: 1)
+        let srcBody = "Template\nInside"
+        var source = VeritasDocument(title: "Tmpl", layoutMode: .textDocument, richBodyPlainText: srcBody)
+        source.textBlocks = [pageBlock, bodyBlock]
+        let internalURL = TextBlockAddress(noteID: source.id, blockID: pageBlock.id).url
+        let externalURL = try XCTUnwrap(URL(string: "https://example.org"))
+        let srcRich = NSMutableAttributedString(string: srcBody)
+        srcRich.addAttribute(.link, value: internalURL, range: NSRange(location: 0, length: 8))
+        srcRich.addAttribute(.link, value: externalURL, range: NSRange(location: 9, length: 6))
+
+        let dstBlock = TextBlock()
+        let dstBody = "Existing"
+        var dest = VeritasDocument(title: "Dest", layoutMode: .textDocument, richBodyPlainText: dstBody)
+        dest.textBlocks = [dstBlock]
+        let dstIndex = TextBlockIndex(dstBody, saved: dest.textBlocks)
+        let dstRich = NSAttributedString(string: dstBody)
+
+        let inserted = try TextBlockTemplate(
+            source: source, body: srcRich,
+            destination: dest, rich: dstRich, index: dstIndex,
+            caret: dstBody.utf16.count,
+            separator: NSAttributedString(string: "\n"),
+            linkKey: .link
+        )
+        XCTAssertNotEqual(inserted.first, pageBlock.id)
+        let ns = inserted.content.string as NSString
+        let tmplRange = ns.range(of: "Template")
+        let insideRange = ns.range(of: "Inside")
+        XCTAssertEqual(inserted.content.attribute(.link, at: tmplRange.location, effectiveRange: nil) as? URL,
+                       TextBlockAddress(noteID: dest.id, blockID: inserted.first).url)
+        XCTAssertEqual(inserted.content.attribute(.link, at: insideRange.location, effectiveRange: nil) as? URL,
+                       externalURL)
+    }
+}

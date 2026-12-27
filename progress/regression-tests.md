@@ -690,6 +690,8 @@ For every recurrence append build, case ID, reproduction, evidence, established 
 | BM-16 | Q7-04. Pair, swap and split photos. Resize, edit captions, replace, undo and reopen. | One exclusion per wide pair. Stack in narrow panes. Preserve IDs, links, markup safeguards and select before drag. |
 | BM-17 | Q7-04. Move drawings, files and links between paragraphs. Fold, enter sibling, remove owner and recover at root. | One measured slot per visible item. No duplicate, hidden leak, stale drawing or board change. |
 
+[Phase R7.4](docs-r7.4.md) audits `R7.4-A`–`D` (`DS-01/03..06/08/13/14/16/17`, `TK-01..06/20`, `WD-01..03/07/08`) and releases stale cover image state in `DocsCover` on removal. Requires 3 hosted tests in `DocsStylesR74Tests` (**377** hosted / **285** package / **28** portable total). Apple and physical iPad verification remain unverified.
+
 [Phase R7.3](docs-r7.3.md) audits `R7.3-A`–`D` (`BL-01..15`, `BM-01/02/05..08/13/14`, `DS-14`, `AC-10`, `IX-16`) and adds zero-height/invalid-zoom drop guards in `DocsDirectLayout.drop`. Requires 3 hosted tests in `DocsStructureR73Tests` (**374** hosted / **285** package / **27** portable total). Apple and physical iPad verification remain unverified.
 
 [Phase R7.2](docs-r7.2.md) audits `R7.2-A`–`E` (`DI-01..11`, `DI-13`, `DT-11`, `BM-03/04/07/09/10/12/13/15`, `DS-02/05/09..12`) and fixes mixed-selection Outdent/Indent disabling, stale contrast warning on Text/Background toggle, and extended-sRGB `NaN` clamping in `DocsFormat.contrast`. Requires 4 hosted tests in `DocsWritingR72Tests` (**371** hosted / **285** package / **26** portable total). Apple and physical iPad verification remain unverified.

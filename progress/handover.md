@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase R7.4 · Page styles, templates and viewing modes | DS-01, DS-03, DS-04, DS-05, DS-06, DS-08, DS-13, DS-14, DS-16, DS-17, TK-01, TK-02, TK-03, TK-04, TK-05, TK-06, TK-20, WD-01, WD-02, WD-03, WD-07, WD-08, DA-01, PF-30
+
+Local only over R7.3 `e7dd54625ee64a4981dead847cae1ac21c26395a`. [R7.4 report](docs-r7.4.md), [R7.3 structure](docs-r7.3.md), [R7.2 writing](docs-r7.2.md), [R7.1 navigation](docs-r7.1.md), [R7 plan](docs-r7.md) and [permanent cases](regression-tests.md). Audited `DocsPageStyle`, `DocsPageStyleDock`, `DocsStyleGallery`, `DocsSavedStyles`, `TextPageStyle`, and `TextBlockTemplate`. **R7.4-A (`Implemented`)** clears `loaded` / `loadedName` in `DocsCover` when `coverFilename == nil` (matching `DocsBackdropView` to release up to 2048 px bitmap memory immediately). **R7.4-B, C, D (`No change needed`)** verified sound in source with added emoji grapheme title-tier, saved-style photo/override cleanup, and template link-remapping tests. Handwritten Notes, Library, Home, shared tags, and all four owner holds remain untouched.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Source audit (`DocsPageStyle`, `DocsPageStyleDock`, `DocsStyleGallery`, `DocsSavedStyles`, `TextPageStyle`, `TextBlockTemplate`) | DS-01–17, TK-01–06, TK-20, WD-01–08 | Direct code review of R7.4-A–D | Reviewed | Fixed `DocsCover` stale bitmap retention on cover removal; B/C/D sound in source. |
+| Windows, Python 3.11.9 | DS-04–17, TK-01–06, WD-01–03, DA-01 | `D:/Softwares/Python/python.exe -B Regression/check.py` | Passed | Pending final rerun after handover edit; **28/28** portable tests including `test_r74_styles_templates_and_modes_require_individual_results`. |
+| Windows, AST syntax | DA-01, PF-30 | `@ast-grep/lang-swift` parse across `DocsPageStyle.swift` & `DocsStylesR74Tests.swift` | Passed | **0 syntax errors**. Inventory: **377** hosted XCTest methods (**3** `DocsStylesR74Tests`) and **285** package methods. |
+| Apple | DS-01–17, TK-01–20, WD-01–08, DA-01, PF-30 | `python3 Regression/check.py --full`, `table_tests.py` (Debug + Release) | Unverified | Windows lacks Swift, XcodeGen, `xcrun`, and Xcode. Verify 285 package and 377 hosted results per configuration. |
+| Physical iPad | DS-01–17, TK-01–20, WD-01–08, DA-03, PF-30 | Deferred (R8 held by owner) | Unverified | No physical iPad here. Verify real Style Gallery preview/cancel, title wrapping, Focus/Reading chrome, and cover removal on device. |
+
+Stop after R7.4. Next planned sub-phase when authorized is **R7.5** (ordinary tables, page cells, formulas and calculations). Revert only this local R7.4 commit to restore `e7dd546`. No migration, R8 work, or push.
+
 ### codex/craft-tables Phase R7.3 · Pages, cards, groups and toggles | BL-01, BL-02, BL-03, BL-04, BL-05, BL-06, BL-07, BL-08, BL-10, BL-11, BL-12, BL-13, BL-14, BL-15, BM-01, BM-02, BM-05, BM-06, BM-07, BM-08, BM-13, BM-14, DS-14, AC-10, IX-16, DA-01, PF-30
 
 Local only over R7.2 `22a54469d0168d68327117310344ecab5320d5ef`. [R7.3 report](docs-r7.3.md), [R7.2 writing](docs-r7.2.md), [R7.1 navigation](docs-r7.1.md), [R7 plan](docs-r7.md) and [permanent cases](regression-tests.md). Audited `DocsPageFlow`, `DocsPageCard`, `TextBlockPlan`, and `DocsDirectBlocks` drop logic. **R7.3-C (`Implemented`)** adds `zoom.isFinite && zoom > 0`, `rect.height > 0`, and `rect.width > 0` guards in `DocsDirectLayout.drop` so degenerate frames cannot divide by zero and produce `NaN` drop fractions. Preserved existing folded `.inside` drop contract (`DocsBlockOrganizerTests.swift:85`). **R7.3-A, B, D (`No change needed`)** verified sound in source. Handwritten Notes, Library, Home, shared tags, and all four owner holds remain untouched.

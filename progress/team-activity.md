@@ -1,5 +1,7 @@
 # Veritas team activity
 
+[R7.4 page styles, templates and viewing modes](docs-r7.4.md) follows `e7dd546` on `codex/craft-tables`. Local only (no push). Surgical `DocsCover` cleanup, 3 new hosted tests (`DocsStylesR74Tests`, 377 total), portable inventory guard (28 total). Stop after R7.4; R7.5 awaits authorization.
+
 [R7.3 pages, cards, groups and toggles](docs-r7.3.md) follows `22a5446` on `codex/craft-tables`. Local only (no push). Surgical drop guard in `DocsDirectBlocks.swift`, 3 new hosted tests (`DocsStructureR73Tests`, 374 total), portable inventory guard (27 total). Stop after R7.3; R7.4 awaits authorization.
 
 [R7.2 writing, selection, formatting and commands](docs-r7.2.md) follows `18e237f` on `codex/craft-tables`. Local only (no push). Surgical fixes in `DocsStylePanel` and `DocsWriting`, 4 new hosted tests (`DocsWritingR72Tests`, 371 total), portable inventory guard (26 total). Stop after R7.2; R7.3 awaits authorization.

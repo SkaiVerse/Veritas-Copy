@@ -344,8 +344,11 @@ struct DocsCover: View {
         .background(.quaternary)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .task(id: style.coverFilename) {
-            let name = style.coverFilename
-            guard let name else { return }
+            guard let name = style.coverFilename else {
+                loaded = nil
+                loadedName = nil
+                return
+            }
             let dir = directory
             let image = await Task.detached(priority: .userInitiated) {
                 DocsPageLayout.cover(name, directory: dir)

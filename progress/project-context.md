@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs R7.4](docs-r7.4.md) audits `DocsPageStyle`, `DocsPageStyleDock`, `DocsStyleGallery`, `DocsSavedStyles`, `TextPageStyle`, and `TextBlockTemplate` (`R7.4-A`–`D`), releases stale cover bitmap state in `DocsCover` on removal, and adds 3 regression tests (`DocsStylesR74Tests`). `R7.4-B`, `C`, and `D` required no code change. Handwritten Notes, Library, Home, and shared tags remain untouched.
+
 [Docs R7.3](docs-r7.3.md) audits `DocsPageFlow`, `DocsPageCard`, `TextBlockPlan`, and `DocsDirectBlocks` (`R7.3-A`–`D`), adds zero-height/invalid-zoom drop guards in `DocsDirectLayout.drop`, and adds 3 regression tests (`DocsStructureR73Tests`). `R7.3-A`, `B`, and `D` required no code change. Handwritten Notes, Library, Home, and shared tags remain untouched.
 
 [Docs R7.2](docs-r7.2.md) audits all 7 core Docs writing, insert, boundary, and style-panel files (`R7.2-A`–`E`) and fixes mixed-selection Outdent/Indent disabling, stale contrast warnings in `DocsStylePanel`, and extended-sRGB `NaN` clamping in `DocsFormat.contrast`. `R7.2-A`, `B`, `C`, and `E` required no code change. Handwritten Notes, Library, Home, and shared tags remain untouched.

@@ -343,6 +343,20 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
                 verify_results(summary, inventory, inventory - {case})
 
+    def test_r74_styles_templates_and_modes_require_individual_results(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        methods = (
+            "testR74TitleTiersUseGraphemeClustersIncludingEmoji",
+            "testR74SavedStyleStripsPhotosRejectsDuplicatesAndCleansDefaultAndOverrides",
+            "testR74TemplateInsertionRemapsInternalLinksAndPreservesNeighbors",
+        )
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for method in methods:
+            case = ("DocsStylesR74Tests", method)
+            self.assertIn(case, inventory)
+            with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                verify_results(summary, inventory, inventory - {case})
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",

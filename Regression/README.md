@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For [R7.4 page styles, templates and viewing modes](../progress/docs-r7.4.md), require all 3 methods in [DocsStylesR74Tests](iOS/DocsStylesR74Tests.swift) (guarded by `test_r74_styles_templates_and_modes_require_individual_results`). The inventory now has **377** hosted methods, **285** package methods, and **28** portable tests. Keep all R0–R7.3 checks intact.
+
 For [R7.3 pages, cards, groups and toggles](../progress/docs-r7.3.md), require all 3 methods in [DocsStructureR73Tests](iOS/DocsStructureR73Tests.swift) (guarded by `test_r73_pages_cards_and_structure_require_individual_results`). The inventory now has **374** hosted methods, **285** package methods, and **27** portable tests. Keep all R0–R7.2 checks intact.
 
 For [R7.2 writing, selection, formatting and commands](../progress/docs-r7.2.md), require all 4 methods in [DocsWritingR72Tests](iOS/DocsWritingR72Tests.swift) (guarded by `test_r72_writing_and_style_panel_require_individual_results`). The inventory now has **371** hosted methods, **285** package methods, and **26** portable tests. Keep all R0–R7.1 checks intact.
