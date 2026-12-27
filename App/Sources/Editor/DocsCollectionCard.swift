@@ -136,7 +136,8 @@ struct DocsCollectionCard: View {
             isSearching: uiState.isSearching,
             columnWidth: measuredCardWidth,
             cardSize: projection.view.configuration.docsCardSize ?? .medium,
-            showFooter: DocsCollectionViewNaming.showsCalculationRow(placementStyle)
+            showFooter: DocsCollectionViewNaming.showsCalculationRow(placementStyle),
+            accessibilitySize: typeSize.isAccessibilitySize
         )
         return height + (showsViewTabs ? 10 : 0)
     }

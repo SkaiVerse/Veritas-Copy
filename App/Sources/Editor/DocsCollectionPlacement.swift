@@ -35,7 +35,8 @@ enum DocsCollectionSizing {
         classic: Bool = false,
         columnWidth: CGFloat? = nil,
         cardSize: CollectionViewConfiguration.DocsCardSize = .medium,
-        showFooter: Bool = true
+        showFooter: Bool = true,
+        accessibilitySize: Bool = false
     ) -> CGFloat {
         let cap = maxHeight(for: size, classic: classic)
         guard !classic else { return cap }
@@ -49,7 +50,9 @@ enum DocsCollectionSizing {
             contentHeight = tableHeaderHeight + CGFloat(rows) * tableRowHeight + groups + footer + 2
         case .gallery:
             let columns: Int
-            if let columnWidth, columnWidth.isFinite, columnWidth > 0 {
+            if accessibilitySize {
+                columns = 1
+            } else if let columnWidth, columnWidth.isFinite, columnWidth > 0 {
                 let minCard = CGFloat(cardSize.minCardWidth)
                 columns = max(1, Int(floor((columnWidth + 10) / (minCard + 10))))
             } else {
