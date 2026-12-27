@@ -231,7 +231,8 @@ extension DocsFormat {
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, alpha: CGFloat = 0
             color.getRed(&r, green: &g, blue: &b, alpha: &alpha)
             func linear(_ value: Double) -> Double {
-                value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+                let clamped = max(0, min(1, value))
+                return clamped <= 0.04045 ? clamped / 12.92 : pow((clamped + 0.055) / 1.055, 2.4)
             }
             return 0.2126 * linear(Double(r)) + 0.7152 * linear(Double(g)) + 0.0722 * linear(Double(b))
         }

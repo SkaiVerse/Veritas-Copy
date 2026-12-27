@@ -1,5 +1,7 @@
 # Veritas team activity
 
+[R7.2 writing, selection, formatting and commands](docs-r7.2.md) follows `18e237f` on `codex/craft-tables`. Local only (no push). Surgical fixes in `DocsStylePanel` and `DocsWriting`, 4 new hosted tests (`DocsWritingR72Tests`, 371 total), portable inventory guard (26 total). Stop after R7.2; R7.3 awaits authorization.
+
 [R7.1 navigation, search and tags](docs-r7.1.md) follows `1cb62f2` on `codex/craft-tables`. Local only (no push). Surgical Docs-only fixes across 7 files, 5 new hosted tests (`DocsNavigationR71Tests`, 367 total), portable inventory guard (25 total). Stop after R7.1; R7.2 awaits authorization.
 
 [R7 planning handoff](docs-r7.md) follows local R6 `ba3d19a8196b0613a29c0d9f65629ad9f4c25e88` on `codex/craft-tables`. Documentation only. Nothing assigned for implementation by this update. Check the external work-item ledger and current Git state before beginning the next authorized sub-phase. Keep subsequent code commits phase-labelled and local. No push.

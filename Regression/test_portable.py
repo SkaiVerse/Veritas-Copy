@@ -314,6 +314,21 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
                 verify_results(summary, inventory, inventory - {case})
 
+    def test_r72_writing_and_style_panel_require_individual_results(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        methods = (
+            "testR72ContrastClampsExtendedSRGBWithoutNaN",
+            "testR72InsertionRejectsStaleSlashWithSuffixOrChangedEdit",
+            "testR72AllFiveRuleVariantsStayDistinctAndStripTokens",
+            "testR72IndentingMiddleLinkedNumberedListPreservesLinkAndRenumbers",
+        )
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for method in methods:
+            case = ("DocsWritingR72Tests", method)
+            self.assertIn(case, inventory)
+            with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                verify_results(summary, inventory, inventory - {case})
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",

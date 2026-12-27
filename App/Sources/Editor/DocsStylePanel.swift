@@ -90,8 +90,8 @@ struct DocsStylePanel: View {
             tile("Toggle List", "play.fill") { convert(.section) }
             tile("Bullet List", "list.bullet", active: state.list == .bullet) { command(.toggleBulletList) }
             tile("Numbered List", "list.number", active: state.list == .number) { command(.toggleNumberedList) }
-            tile("Outdent", "decrease.indent") { command(.indent(-1)) }.disabled(state.depth == 0)
-            tile("Indent", "increase.indent") { command(.indent(1)) }.disabled(state.depth >= 8)
+            tile("Outdent", "decrease.indent") { command(.indent(-1)) }.disabled(!state.mixed && state.depth == 0)
+            tile("Indent", "increase.indent") { command(.indent(1)) }.disabled(!state.mixed && state.depth >= 8)
         }
         HStack(spacing: 7) {
             tile("│ Focus", active: state.rule) { command(.focusRule) }
@@ -160,6 +160,7 @@ struct DocsStylePanel: View {
             Text("Text").tag(false)
             Text("Background").tag(true)
         }.pickerStyle(.segmented)
+        .onChange(of: fill) { _, _ in warning = nil }
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
             let swatches: [Color] = [dark ? .white : .black, .gray, .indigo, .purple, .blue, .cyan, .teal, .green, .yellow, .orange, .red]
             ForEach(swatches.indices, id: \.self) { i in

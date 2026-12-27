@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase R7.2 · Writing, selection, formatting and contextual commands | DI-01, DI-02, DI-03, DI-04, DI-05, DI-06, DI-07, DI-08, DI-09, DI-10, DI-11, DI-13, DT-11, BM-03, BM-04, BM-07, BM-09, BM-10, BM-12, BM-13, BM-15, DS-02, DS-05, DS-09, DS-10, DS-11, DS-12, DA-01, PF-30
+
+Local only over R7.1 `18e237f0326ffe6d732cd9d440be84ff0ffd4885`. [R7.2 report](docs-r7.2.md), [R7.1 navigation](docs-r7.1.md), [R7 plan](docs-r7.md) and [permanent cases](regression-tests.md). Audited all 7 R7.2 core files (`DocsWritingBoundary`, `DocsWriting`, `DocsTextBoundaries`, `DocsDraftDismissal`, `DocsInsert`, `DocsInsertPicker`, `DocsStylePanel`). **R7.2-D (`Implemented`)** fixes mixed-selection Outdent/Indent disabling, stale contrast `warning` when toggling Text/Background in `DocsStylePanel`, and Display P3 extended-sRGB `NaN` clamping in `DocsFormat.contrast`. **R7.2-A, B, C, E (`No change needed`)** verified sound in source with R1/R2/R3/R6 intact. Handwritten Notes, Library, Home, shared tags, and all four owner holds remain untouched.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Source audit (7 core R7.2 files) | DI-01–11, DI-13, DT-11, BM-03–04, BM-07, BM-09–10, BM-12–13, BM-15, DS-02, DS-05, DS-09–12 | Direct code review of R7.2-A–E | Reviewed | Fixed 3 concrete defects in `DocsStylePanel` and `DocsWriting`; A/B/C/E sound in source. |
+| Windows, Python 3.11.9 | DI-01–11, DS-02, DS-05, DS-10–12, DA-01 | `D:/Softwares/Python/python.exe -B Regression/check.py` | Passed | Pending final rerun after handover edit; **26/26** portable tests including `test_r72_writing_and_style_panel_require_individual_results`. |
+| Windows, AST syntax | DA-01, PF-30 | `@ast-grep/lang-swift` parse across all 3 R7.2 Swift files | Passed | **0 syntax errors**. Inventory: **371** hosted XCTest methods (**4** `DocsWritingR72Tests`) and **285** package methods. |
+| Apple | DI-01–11, DI-13, DT-11, BM-03–15, DS-02–12, DA-01, PF-30 | `python3 Regression/check.py --full`, `table_tests.py` (Debug + Release) | Unverified | Windows lacks Swift, XcodeGen, `xcrun`, and Xcode. Verify 285 package and 371 hosted results per configuration. |
+| Physical iPad | DI-01–11, BM-03–15, DS-02–12, DA-03, PF-30 | Deferred (R8 held by owner) | Unverified | No physical iPad here. Verify real slash flows, IME, touch arbitration, mixed styling, and separator rendering on device. |
+
+Stop after R7.2. Next planned sub-phase when authorized is **R7.3** (pages, cards, groups and toggles). Revert only this local R7.2 commit to restore `18e237f`. No migration, R8 work, or push.
+
 ### codex/craft-tables Phase R7.1 · Navigation, search and tags | IX-01, IX-02, IX-03, IX-04, IX-05, IX-06, IX-07, IX-08, IX-09, IX-10, IX-11, IX-12, IX-13, IX-14, IX-15, IX-16, IX-17, IX-18, IX-19, IX-20, IX-21, IX-22, IX-23, IX-24, IX-25, BL-08, BL-09, BL-16, DA-01, PF-30
 
 Local only over R7 planning `1cb62f2bb4ad586fb639374e581f2ec1ee4c0ceb` (R6 implementation `ba3d19a8196b0613a29c0d9f65629ad9f4c25e88`). [R7.1 report](docs-r7.1.md), [R7 plan](docs-r7.md), [R6 page breaks](docs-r6.md) and [permanent cases](regression-tests.md). Audited all 14 R7.1 files plus `TextBlockBacklinks` and NAV stills (`4.60/5.75/16.10/21.00 s`). Implemented surgical Docs-only fixes for **R7.1-A** (deterministic `railNotes` tie-break, `"Untitled"` VoiceOver label in `splitRow`), **R7.1-B** (`"Close tab Untitled"` VoiceOver label, blank-query `find.match` reset in `DocsNavigationState.reconcile`), **R7.1-D** (`findBodyLimit` reset to `defaultBodyFindLimit` on both `options` and `searchQuery` changes, `"Document"`/`"Untitled (#N)"` fallbacks in `DocsFindRecords`, zero-length `.link` guard + `"Untitled"` fallback + trimmed filter query in `TextBlockBacklinks`), and **R7.1-E** (`localizedStandardCompare` ordering in `inlineTagBar`). **R7.1-C** (`DocsQuickTap`, `DocsQuickOpen`, `DocsQuickIndex`, Command-O) audited with **no production change needed**. Handwritten Notes, Standalone Whiteboards, Library, Home (`GAP-10`), shared tags, and all four owner holds remain untouched.
