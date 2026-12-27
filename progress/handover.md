@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### codex/craft-tables Appetize simulator zip artifact in CircleCI | DA-01, PF-30
+
+Over `6960fac0c83c10ca80cf6df669553aecff3c9b79`. Added a standalone `Build & Package Simulator .app.zip for Appetize` step at the end of `.circleci/config.yml` (after the existing unsigned `.ipa` step so device packaging and tests are untouched). Builds Release for `-sdk iphonesimulator` (`ONLY_ACTIVE_ARCH=YES`, `build/DerivedData-sim`, unsigned) and zips `Veritas.app` at archive root into `build/artifacts/Veritas-simulator-V1.0.0.app.zip`. No app, test, or GitHub Actions changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, YAML check | DA-01, PF-30 | Python YAML/syntax inspection + `Regression/check.py` | Passed | Pending rerun below; 35/35 portable checks. |
+| CircleCI macOS | DA-01, PF-30 | Next CI run on `codex/craft-tables` | Unverified | Confirm `build/artifacts/Veritas-simulator-V1.0.0.app.zip` uploads cleanly and boots in Appetize (arm64 iPadOS simulator). |
+
+Do not push automatically. Revert only this commit to remove the extra CircleCI step.
+
 ### codex/craft-tables Build 329 CI fixes · Page break overshoot, Escape focus return, R1/R7.3 tests | DI-03, DI-04, DI-05, DI-06, DS-12, BM-13, BL-13, DA-01, PF-30
 
 Over `b65bbbfcbefbeff76d7cca7815a9ea7a99b0c9a6` (Build 329 compiled cleanly on CircleCI and passed **394 / 399** hosted XCTests in Debug with 9 assertions failing across 5 test methods). Fixed all 4 root causes without weakening any assertion:
