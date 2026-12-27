@@ -2284,4 +2284,95 @@ final class DocsInsertionWorkflowTests: XCTestCase {
         XCTAssertEqual(request.insertion.revision, 7)
         XCTAssertFalse(request.inlineTitle)
     }
+
+    @MainActor
+    func testR3ActiveRowTrailingReserveAndReadOnlyClassicStayIsolated() async throws {
+        let note = VeritasDocument(title: "Reserve", layoutMode: .textDocument, richBodyPlainText: "First\nSecond")
+        try await mounted(note, secondary: false) { _, body in
+            XCTAssertGreaterThanOrEqual(body.textContainerInset.right, DocsActiveRowGeometry.trailingReserve)
+            XCTAssertEqual(body.textContainerInset.left, 0)
+        }
+        try await mounted(note, classic: true) { _, body in
+            XCTAssertEqual(body.textContainerInset.right, 0)
+        }
+        XCTAssertEqual(DocsActiveRowGeometry.trailingReserve(columnWidth: 500, zoom: 1.0, enabled: false), 0)
+    }
+
+    @MainActor
+    func testR3SwipeRecognizerAcceptsInactiveRowWhileAnotherRowIsFocused() async throws {
+        let text = "Alpha editing line\nBeta wrapped inactive paragraph that spans cleanly across the writing column\nGamma"
+        let note = VeritasDocument(title: "Swipe", layoutMode: .textDocument, richBodyPlainText: text)
+        try await mounted(note, secondary: true) { run, body in
+            body.selectedRange = NSRange(location: 0, length: 0)
+            XCTAssertTrue(body.becomeFirstResponder())
+            body.layoutIfNeeded()
+            let index = TextBlockIndex(body.textStorage.string)
+            let betaStart = index.starts[1]
+            let pos = try XCTUnwrap(body.position(from: body.beginningOfDocument, offset: betaStart))
+            let rect = body.caretRect(for: pos)
+            XCTAssertTrue(DocsBlockSession.maySwipeBlock(
+                start: 120, width: max(600, body.bounds.width), velocity: CGPoint(x: -180, y: 0),
+                selected: body.selectedRange, marked: body.markedTextRange != nil,
+                bodyFocused: body.isFirstResponder, touchedRow: 1, caretRow: 0, enabled: true
+            ))
+            XCTAssertFalse(DocsBlockSession.maySwipeBlock(
+                start: 120, width: max(600, body.bounds.width), velocity: CGPoint(x: -180, y: 0),
+                selected: body.selectedRange, marked: body.markedTextRange != nil,
+                bodyFocused: body.isFirstResponder, touchedRow: 0, caretRow: 0, enabled: true
+            ))
+            // Active row swipe band stays valid and never produces negative geometry.
+            XCTAssertGreaterThanOrEqual(rect.minY, 0)
+            XCTAssertEqual(try run.reopen().richBodyPlainText, text)
+        }
+    }
+
+    @MainActor
+    func testR3SelectionModeMountAndCancelRestoreCleanBodyInBothRoles() async throws {
+        for secondary in [false, true] {
+            let text = "One\nTwo\nThree"
+            let note = VeritasDocument(title: "Select", layoutMode: .textDocument, richBodyPlainText: text)
+            try await mounted(note, secondary: secondary) { run, body in
+                body.selectedRange = NSRange(location: 0, length: 0)
+                let start = run.events.count
+                XCTAssertEqual(body.onBodyAction?(.select), true)
+                try await Task.sleep(nanoseconds: 80_000_000)
+                // Selecting and dismissing must leave document content and locks untouched.
+                XCTAssertFalse(VeritasFingerModifierTracker.shared.isActivelyResizingElement)
+                XCTAssertFalse(run.events.dropFirst(start).contains("saved"))
+                XCTAssertEqual(body.textStorage.string, text)
+                XCTAssertEqual(try run.reopen().richBodyPlainText, text)
+            }
+        }
+    }
+
+    @MainActor
+    func testR3TrailingGripAndEditMenuActionsWorkWithKeyboardOpen() async throws {
+        let text = "First line\nSecond line"
+        let note = VeritasDocument(title: "Grip", layoutMode: .textDocument, richBodyPlainText: text)
+        try await mounted(note) { run, body in
+            XCTAssertTrue(body.becomeFirstResponder())
+            body.selectedRange = NSRange(location: 0, length: 0)
+            let names = Set((body.accessibilityCustomActions ?? []).map(\.name))
+            for action in DocsBodyAction.allCases {
+                XCTAssertTrue(names.contains(action.rawValue), "Missing accessible action \(action.rawValue)")
+            }
+            // New Cell Block inserts one empty block immediately below the active row and opens the chooser.
+            let start = run.events.count
+            XCTAssertEqual(body.onBodyAction?(.choose), true)
+            try await run.waitFor(["menu"], since: start)
+            let field = try await focusedInsertSearch(in: body)
+            let escape = try XCTUnwrap(field.keyCommands?.first { $0.input == UIKeyCommand.inputEscape })
+            XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(escape.action), to: field, from: escape, for: nil))
+            XCTAssertTrue(body.isFirstResponder)
+            XCTAssertEqual(body.textStorage.string, "First line\n\nSecond line")
+            let disk = try run.reopen()
+            XCTAssertEqual(disk.textBlocks?.count, 3)
+            XCTAssertEqual(disk.richBodyPlainText, "First line\n\nSecond line")
+            // Single Undo restores original two paragraphs cleanly.
+            let undoStart = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["reload"], since: undoStart)
+            XCTAssertEqual(body.textStorage.string, text)
+        }
+    }
 }

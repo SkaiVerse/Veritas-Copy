@@ -314,17 +314,27 @@ struct DocsDirectSurface: UIViewRepresentable {
             return bounds.contains(point) && input.target(point) != nil
         }
 
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard gestureRecognizer === pickup else { return false }
+            // Never stall vertical scroll or native word-selection handles while waiting on hold.
+            return otherGestureRecognizer.view is UIScrollView
+        }
+
         @objc private func liftObject(_ gesture: UILongPressGestureRecognizer) {
+            // R3.5 / R3.7: Selection and movement are separate deliberate actions.
+            // A stationary hold on an unselected object selects it first; dragging or
+            // holding the already-selected block on `Surface` performs the lift and move.
             if gesture.state == .began, surface == nil,
                let id = input.target(gesture.location(in: self)), let layout = input.pickup(id) {
                 if surface == nil { install(layout) }
-                forwarding = true
-            }
-            guard forwarding else { return }
-            surface?.drag(gesture)
-            if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
                 forwarding = false
-                input.cancelPickup()
+            }
+            if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
+                if forwarding {
+                    surface?.drag(gesture)
+                    forwarding = false
+                }
             }
         }
     }
@@ -393,7 +403,7 @@ struct DocsDirectSurface: UIViewRepresentable {
                     path.append(UIBezierPath(roundedRect: row.rect, cornerRadius: radius))
                 }
                 let r = min(radius, row.rect.height * 0.38)
-                let center = CGPoint(x: row.rect.maxX - 18 / model.zoom, y: row.rect.midY)
+                let center = DocsActiveRowGeometry.circleCenter(in: row.rect, zoom: model.zoom)
                 let circle = UIBezierPath(ovalIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
                 (on ? checked : empty).append(circle)
             }
@@ -406,15 +416,21 @@ struct DocsDirectSurface: UIViewRepresentable {
             CATransaction.commit()
         }
 
+        private func animateSelectionFade(exiting: Bool) {
+            guard !UIAccessibility.isReduceMotionEnabled else { return }
+            let reveal = CATransition()
+            reveal.type = .fade
+            // Visual transition intervals only (R5381 observed ~167–183 ms entry, ~117–133 ms exit).
+            reveal.duration = exiting ? 0.12 : 0.16
+            for layer in [dots, highlights, borders] { layer.add(reveal, forKey: "selection") }
+        }
+
         @objc private func tap(_ gesture: UITapGestureRecognizer) {
             guard !active, let i = model.hit(gesture.location(in: self)) else { return }
-            input.selection = model.sweep(input.selection, from: i, through: i)
-            if !UIAccessibility.isReduceMotionEnabled {
-                let reveal = CATransition()
-                reveal.type = .fade
-                reveal.duration = 0.14
-                for layer in [dots, highlights] { layer.add(reveal, forKey: "selection") }
-            }
+            let priorCount = input.selection.count
+            let next = model.sweep(input.selection, from: i, through: i)
+            input.selection = next
+            animateSelectionFade(exiting: next.count < priorCount)
         }
 
         private func origin(_ gesture: UIGestureRecognizer) -> CGPoint {
@@ -428,12 +444,15 @@ struct DocsDirectSurface: UIViewRepresentable {
             guard gestureRecognizer === pan || gestureRecognizer === hold else { return !active }
             let point = origin(gestureRecognizer)
             guard !active, let i = model.hit(point) else { return false }
-            if point.x >= bounds.maxX - 44 / model.zoom { return gestureRecognizer === pan }
-            let chosen = model.pick(input.selection)
-            if gestureRecognizer === hold && !chosen.contains(model.rows[i]) {
-                return !model.locked.contains(model.rows[i].owner)
+            let row = model.rows[i]
+            if DocsActiveRowGeometry.hitsCircle(point, in: row.rect, zoom: model.zoom) {
+                return gestureRecognizer === pan
             }
-            return chosen.contains(model.rows[i]) && !model.blocked(chosen)
+            let chosen = model.pick(input.selection)
+            if gestureRecognizer === hold && !chosen.contains(row) {
+                return true
+            }
+            return chosen.contains(row) && !model.blocked(chosen)
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -447,14 +466,22 @@ struct DocsDirectSurface: UIViewRepresentable {
                 let external = gesture !== pan && gesture !== hold
                 let start = external ? model.rows.firstIndex(where: { $0.id == model.initial }) : model.hit(origin(gesture))
                 guard !active, let window, let i = start else { return }
+                let row = model.rows[i]
+                // R3.5 / R3.7: Holding an unselected row selects it first; moving requires
+                // an already selected origin.
+                if gesture === hold && !model.pick(input.selection).contains(row) {
+                    let next = input.selection.union([row.id])
+                    input.selection = next
+                    animateSelectionFade(exiting: false)
+                    return
+                }
                 var ancestor = superview
                 while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
                 guard let pane = ancestor as? UIScrollView else { return }
                 scroll = pane
                 base = input.selection
                 current = base
-                let row = model.rows[i]
-                if !external && origin(gesture).x >= bounds.maxX - 44 / model.zoom {
+                if !external && DocsActiveRowGeometry.hitsCircle(origin(gesture), in: row.rect, zoom: model.zoom) {
                     sweepStart = i
                 } else {
                     if !model.pick(base).contains(row) { current = [row.id] }
@@ -479,15 +506,19 @@ struct DocsDirectSurface: UIViewRepresentable {
                 track()
                 let drop = target
                 let sweeping = sweepStart != nil
-                stop()
-                if sweeping { input.selection = current }
-                else {
+                if sweeping {
+                    let priorCount = base.count
+                    stop(restoreBase: false)
+                    input.selection = current
+                    animateSelectionFade(exiting: current.count < priorCount)
+                } else {
+                    stop(restoreBase: drop == nil)
                     input.lifting = false
                     if let drop { input.move(model, current, drop.destination) }
                 }
             case .failed, .cancelled:
                 if active {
-                    stop()
+                    stop(restoreBase: true)
                     input.lifting = false
                 }
             default: break
@@ -607,7 +638,7 @@ struct DocsDirectSurface: UIViewRepresentable {
             }
         }
 
-        func stop() {
+        func stop(restoreBase: Bool = true) {
             clock?.invalidate()
             clock = nil
             guard active else { return }
@@ -623,7 +654,7 @@ struct DocsDirectSurface: UIViewRepresentable {
             rings.isHidden = false
             highlights.fillColor = tint.withAlphaComponent(0.18).cgColor
             highlights.strokeColor = tint.withAlphaComponent(0.38).cgColor
-            paint(base)
+            if restoreBase { paint(base) }
         }
 
         override func didMoveToWindow() {

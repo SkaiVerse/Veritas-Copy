@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs R3](docs-r3.md) adds pure `DocsActiveRowGeometry` shared by the active editing row band, trailing in-row grip (`DocsActiveRowGripButton`), reserved trailing text inset, selection-mode circle centers/sweep hit-zones, and swipe hit bands. `DocsDirectSurface` now separates hold-to-select from deliberate drag/lift and permits object-chrome hold while the keyboard is open. Table drags require prior selection on modern Docs. No shared model or handwritten changes.
+
 [Docs R2](docs-r2.md) adds a transient DocsWritingBoundary between TextKit layout and the next edit. The coordinator supplies a visible object order and live offsets. DocsInsertion carries a reserved destination through a picker. DocsInsert owns command ordering. The stored model is unchanged.
 
 [Docs R1](docs-r1.md) keeps the insertion operation through the existing TextKit bridge. DocsInsertionOrigin identifies a mounted edit, DocsBodyInstallation validates publication, DocsInsertionReveal targets the owning layout, and DocsMediaTicket separates attachment presentations. All are transient.

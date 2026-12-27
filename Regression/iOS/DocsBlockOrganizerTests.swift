@@ -389,4 +389,155 @@ final class DocsBlockOrganizerTests: XCTestCase {
             XCTAssertTrue(session.accepts(note, revision: 9))
         }
     }
+
+    @MainActor
+    func testR3ActiveRowGeometryTrailingReserveAndBandClamping() throws {
+        // Reserve space inside editable modern Docs columns, never in narrow or disabled modes.
+        XCTAssertEqual(DocsActiveRowGeometry.trailingReserve(columnWidth: 500, zoom: 1.0, enabled: true), 32)
+        XCTAssertEqual(DocsActiveRowGeometry.trailingReserve(columnWidth: 500, zoom: 1.0, enabled: false), 0)
+        XCTAssertEqual(DocsActiveRowGeometry.trailingReserve(columnWidth: 140, zoom: 1.0, enabled: true), 0)
+
+        for zoom in [CGFloat(0.5), 1.0, 2.0] {
+            let row = CGRect(x: 0, y: 40, width: 420, height: 30)
+            let band = try XCTUnwrap(DocsActiveRowGeometry.band(for: row, paneWidth: 1024, columnWidth: 420, zoom: zoom, sidebarInset: 0))
+            // Active highlight band spans the row and the grip stays strictly inside it.
+            XCTAssertEqual(band.rect, row)
+            XCTAssertGreaterThanOrEqual(band.hitFrame.minX, band.rect.minX - 0.01)
+            XCTAssertLessThanOrEqual(band.hitFrame.maxX, band.rect.maxX + 0.01)
+            XCTAssertEqual(band.iconCenter, DocsActiveRowGeometry.circleCenter(in: row, zoom: zoom))
+            XCTAssertEqual(band.hitFrame.width * zoom, 44, accuracy: 0.01)
+        }
+        // Invalid or empty row yields nil.
+        XCTAssertNil(DocsActiveRowGeometry.band(for: .zero, paneWidth: 1024, columnWidth: 420, zoom: 1.0))
+    }
+
+    @MainActor
+    func testR3SwipeBandCoversWrappedLinesAndPaddingWithoutCrossingParagraphs() {
+        let firstLine = CGRect(x: 0, y: 20, width: 320, height: 22)
+        let innerBand = DocsActiveRowGeometry.swipeBand(for: firstLine, spacing: 12, isLastLineOfParagraph: false)
+        XCTAssertTrue(innerBand.contains(19))
+        XCTAssertTrue(innerBand.contains(43))
+        XCTAssertFalse(innerBand.contains(48))
+
+        let lastLine = CGRect(x: 0, y: 44, width: 320, height: 22)
+        let padded = DocsActiveRowGeometry.swipeBand(for: lastLine, spacing: 12, isLastLineOfParagraph: true, nextParagraphMinY: 78)
+        XCTAssertTrue(padded.contains(71))
+        XCTAssertFalse(padded.contains(78))
+
+        // Clamp strictly before an immediately adjacent next paragraph.
+        let tight = DocsActiveRowGeometry.swipeBand(for: lastLine, spacing: 12, isLastLineOfParagraph: true, nextParagraphMinY: 68)
+        XCTAssertLessThan(tight.upperBound, 68)
+    }
+
+    @MainActor
+    func testR3TrailingCircleHitZoneMatchesPaintedCenterAcrossZoomAndPairs() throws {
+        for zoom in [CGFloat(0.5), 1.0, 2.0] {
+            let row = CGRect(x: 0, y: 80, width: 360, height: 34)
+            let center = DocsActiveRowGeometry.circleCenter(in: row, zoom: zoom)
+            XCTAssertTrue(DocsActiveRowGeometry.hitsCircle(center, in: row, zoom: zoom))
+            XCTAssertFalse(DocsActiveRowGeometry.hitsCircle(CGPoint(x: 40, y: row.midY), in: row, zoom: zoom))
+            XCTAssertFalse(DocsActiveRowGeometry.hitsCircle(CGPoint(x: center.x, y: row.maxY + 10), in: row, zoom: zoom))
+        }
+        // Paired photo lanes share Y; each lane's trailing circle stays inside its own rect.
+        let leftLane = CGRect(x: 0, y: 120, width: 170, height: 100)
+        let rightLane = CGRect(x: 180, y: 120, width: 170, height: 100)
+        let leftCenter = DocsActiveRowGeometry.circleCenter(in: leftLane, zoom: 1.0)
+        XCTAssertTrue(DocsActiveRowGeometry.hitsCircle(leftCenter, in: leftLane, zoom: 1.0))
+        XCTAssertFalse(DocsActiveRowGeometry.hitsCircle(leftCenter, in: rightLane, zoom: 1.0))
+    }
+
+    @MainActor
+    func testR3DirectMultiSelectParentChildDedupSweepReversalAndCancel() throws {
+        let (note, session) = example()
+        let index = session.snapshot.index
+        let ids = index.blocks.map(\.id)
+        let frames = index.blocks.indices.map { CGRect(x: 0, y: CGFloat($0) * 40, width: 320, height: 30) }
+        let layout = try DocsDirectLayout(session: session, note: note, text: frames, placements: [], tops: [:], zoom: 1.0)
+
+        // Selecting both parent (0) and descendants (1, 2, 3, 4) counts only the single root.
+        let deduped = layout.pick([ids[0], ids[1], ids[2], ids[4]])
+        XCTAssertEqual(deduped.count, 1)
+        XCTAssertEqual(deduped.roots, [ids[0]])
+        XCTAssertEqual(deduped.covered, IndexSet(integersIn: 0...4))
+
+        // Nonconsecutive selection counts each root once.
+        let disjoint = layout.pick([ids[1], ids[5]])
+        XCTAssertEqual(disjoint.count, 2)
+
+        // Sweep down then reverse back restores initial selection.
+        let base: Set<UUID> = [ids[1]]
+        let forward = layout.sweep(base, from: 2, through: 4)
+        XCTAssertEqual(forward, [ids[1], ids[2], ids[3], ids[4]])
+        let reversed = layout.sweep(forward, from: 2, through: 4)
+        XCTAssertEqual(reversed, base)
+    }
+
+    @MainActor
+    func testR3DirectInvalidDropTargetsAndSingleUndoGroupMove() throws {
+        let (note, session) = example()
+        let index = session.snapshot.index
+        let ids = index.blocks.map(\.id)
+        let frames = index.blocks.indices.map { CGRect(x: 0, y: CGFloat($0) * 50, width: 320, height: 36) }
+        let layout = try DocsDirectLayout(session: session, note: note, text: frames, placements: [], tops: [:], zoom: 1.0)
+
+        // Cannot drop parent onto itself or into its own descendant.
+        let parentPick = layout.pick([ids[0]])
+        XCTAssertNil(layout.drop(CGPoint(x: 80, y: frames[0].midY), pick: parentPick))
+        XCTAssertNil(layout.drop(CGPoint(x: 80, y: frames[2].midY), pick: parentPick))
+        // Cannot drop outside X bounds.
+        XCTAssertNil(layout.drop(CGPoint(x: -10, y: frames[5].midY), pick: parentPick))
+        XCTAssertNil(layout.drop(CGPoint(x: 400, y: frames[5].midY), pick: parentPick))
+
+        // Mixed disjoint roots move in one TextBlockPlan (one undo step) preserving IDs.
+        let mixed = layout.pick([ids[1], ids[5]])
+        XCTAssertEqual(mixed.count, 2)
+        let plan = try TextBlockPlan(index, selected: mixed.roots, objects: mixed.objects, action: .move(.before(ids[0])))
+        let moved = try TextBlockRTF.applying(plan, rich: session.snapshot.rich, to: note, foreground: .black)
+        let movedIndex = TextBlockIndex(moved.richBodyPlainText, saved: moved.textBlocks)
+        XCTAssertEqual(Set(movedIndex.blocks.map(\.id)), Set(ids))
+        XCTAssertEqual(movedIndex.blocks.count, ids.count)
+    }
+
+    @MainActor
+    func testR3SwipeEligibilityProtectsActiveRowEdgesSelectionAndIME() {
+        // Both swipe directions allowed on inactive row while another row is focused.
+        for vx in [CGFloat(-160), CGFloat(160)] {
+            XCTAssertTrue(DocsBlockSession.maySwipeBlock(
+                start: 120, width: 768, velocity: CGPoint(x: vx, y: 12),
+                selected: NSRange(location: 0, length: 0), marked: false,
+                bodyFocused: true, touchedRow: 2, caretRow: 0, enabled: true
+            ))
+        }
+        // Reject vertical scroll intent, active row, screen edges, text selection, IME, and disabled mode.
+        XCTAssertFalse(DocsBlockSession.maySwipeBlock(
+            start: 120, width: 768, velocity: CGPoint(x: 60, y: 120),
+            selected: NSRange(location: 0, length: 0), marked: false,
+            bodyFocused: true, touchedRow: 2, caretRow: 0, enabled: true
+        ))
+        XCTAssertFalse(DocsBlockSession.maySwipeBlock(
+            start: 120, width: 768, velocity: CGPoint(x: 160, y: 0),
+            selected: NSRange(location: 0, length: 0), marked: false,
+            bodyFocused: true, touchedRow: 0, caretRow: 0, enabled: true
+        ))
+        XCTAssertFalse(DocsBlockSession.maySwipeBlock(
+            start: 12, width: 768, velocity: CGPoint(x: 160, y: 0),
+            selected: NSRange(location: 0, length: 0), marked: false,
+            bodyFocused: false, touchedRow: 0, caretRow: 0, enabled: true
+        ))
+        XCTAssertFalse(DocsBlockSession.maySwipeBlock(
+            start: 756, width: 768, velocity: CGPoint(x: -160, y: 0),
+            selected: NSRange(location: 0, length: 0), marked: false,
+            bodyFocused: false, touchedRow: 0, caretRow: 0, enabled: true
+        ))
+        XCTAssertFalse(DocsBlockSession.maySwipeBlock(
+            start: 120, width: 768, velocity: CGPoint(x: 160, y: 0),
+            selected: NSRange(location: 1, length: 4), marked: false,
+            bodyFocused: true, touchedRow: 2, caretRow: 0, enabled: true
+        ))
+        XCTAssertFalse(DocsBlockSession.maySwipeBlock(
+            start: 120, width: 768, velocity: CGPoint(x: 160, y: 0),
+            selected: NSRange(location: 0, length: 0), marked: true,
+            bodyFocused: true, touchedRow: 2, caretRow: 0, enabled: true
+        ))
+    }
 }

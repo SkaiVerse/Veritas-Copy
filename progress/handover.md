@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase R3 · Docs block selection, trailing grip and direct manipulation | BM-03, BM-04, BM-05, BM-09, BM-10, BM-11, BM-12, BM-13, BM-14, BM-15, BM-16, BM-17, DI-08, DI-10, IX-19
+
+Local only over R2 `8e5ae5526bf6b1283f63736916ada61b45df4926`. [R3 diagnosis, design, tests and smoke test](docs-r3.md), [R2 writing positions](docs-r2.md), [R1 delivery](docs-r1.md), [R0 baseline](docs-r0.md) and [permanent cases](regression-tests.md). Replaces the owner-rejected detached left-side handle (`IMG_0714.jpg`) with ONE subtle active-row highlight band and ONE trailing in-row three-line grip inside `[0, columnWidth]` (`RPReplay_Final1798305381_still.jpeg` / `R5381 2.683s`), sharing `DocsActiveRowGeometry` across editing grip, selection circles, swipe hit bands, and trailing text reserve. Separates hold-to-select from deliberate drag on both `DocsDirectSurface.Host` and `Surface`, allows object-chrome hold while keyboard is open, guards unselected table drags, coordinates `blockSwipe` with `UIScrollView` and window-edge safety, and keeps R1/R2, Handwritten Notes, Library, and shared schemas untouched.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Owner references (`IMG_0714.jpg`, `R5381`, `V05`, `N00`) | BM-03, BM-12, BM-13, BM-14 | Frame inspection (`2.683 s`, `14.55–20.33 s`, `V05 15–17 s`, `N00 3.2 s`) | Reviewed | Detached left grip explicitly rejected; trailing in-row grip + faint band + cyan selection dots/bar + count badge/drop line/container outline verified from recordings. |
+| Windows, Python 3.11.9 | BM-03–05, BM-09–17, DI-08, DI-10, IX-19 | `D:/Softwares/Python/python.exe -B -m unittest discover -s Regression -v` | Passed | **21/21** portable tests passed (up from 20 at R2), including new `test_r3_block_interactions_require_individual_results`. |
+| Windows, AST syntax & scope | DA-01, PF-30 | `D:/Softwares/Python/python.exe -B Regression/check.py`, `@ast-grep/lang-swift` parse, `git diff --check HEAD` | Passed | 523 permanent catalogue entries retained (328 protected). **0 syntax errors** across all 6 modified Swift files. Hosted inventory now **345** methods (59 insertion workflows, 22 organizer, 14 parity). Production changes confined to 3 Docs editor files. |
+| Apple | BM-03–05, BM-09–17, DI-08, DI-10, IX-19, DA-01, PF-30 | `D:/Softwares/Python/python.exe -B Regression/check.py --full` | Unverified | Portable portion passed; runner stopped at missing `swift`. Windows lacks Swift, XcodeGen, `xcrun`, and Xcode. On Mac run `python3 Regression/check.py --full` and `table_tests.py` (Debug + Release), requiring 345 individual hosted results per configuration. |
+| Physical iPad | BM-03–05, BM-09–17, DI-08, DI-10, IX-19, DA-03, PF-30 | [R3 smoke test](docs-r3.md#minimal-consolidated-ipad-smoke-test-r3) | Unverified | No physical iPad available here. Verify real touch arbitration, trailing grip layout/contrast, keyboard-open holds, drag lift/auto-scroll/cancel, animation timing vs R5381, VoiceOver, both Split roles, and untouched handwritten peer. |
+
+Next verify R3 on Mac CI and physical iPad alongside pending R0–R2 checks. Next planned phase is R4 (private Doc-embedded Whiteboards) when authorized. Revert only this local R3 commit to restore R2. No migration. No push.
+
 ### codex/craft-tables Phase R2 · Docs writing position and command order | DI-01, DI-02, DI-04, DI-05, DI-09, DI-10, DT-11
 
 Local only over R1 `f4a5730402e61ec9dd85bcc6831780c92ba2ea57`. [R2 command matrix, behaviour and replay](docs-r2.md), [R1 delivery](docs-r1.md), [R0 measurements](docs-r0.md) and [permanent cases](regression-tests.md). The same UTF-16 offset can address both sides of an object. A pane now keeps a transient writing position for the first edit. Preserve the existing text offset rule for before-object input. The Toggle keyword collapse previously outranked Collection at /coll. The shared Docs catalogue now sorts by match strength and preserves the Table chooser. No changes to Handwritten Notes, Library, shared model, backup, canvas or CI.

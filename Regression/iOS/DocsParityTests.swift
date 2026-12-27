@@ -243,19 +243,39 @@ final class DocsParityTests: XCTestCase {
         ))
     }
 
-    // 8P.3 / P05: Select Block handle stays strictly inside the usable left gutter across zoom & sidebar.
+    // R3 (owner correction IMG_0714.jpg / RPReplay_Final1798305381_still.jpeg):
+    // Select Block handle sits INSIDE the trailing edge of the active row (replacing the
+    // obsolete negative-X left-gutter placement). Preserves and strengthens clipping, zoom,
+    // sidebar width, narrow-pane omission, and usable hit-target invariants.
     func testSelectBlockGutterHandleNeverClipsAcrossZoomAndSidebar() {
         for zoom in [CGFloat(0.5), 1.0, 2.0] {
-            if let placement = DocsBlockGutterLayout.selectBlockHandle(paneWidth: 1024, columnWidth: 380, zoom: zoom, sidebarInset: 0) {
-                let singleSide = (1024 - 380 * zoom) * 0.5
-                let onScreenLeft = singleSide + (placement.centerX - placement.width * 0.5) * zoom
-                let onScreenRight = singleSide + (placement.centerX + placement.width * 0.5) * zoom
-                XCTAssertGreaterThanOrEqual(onScreenLeft, 0)
-                XCTAssertLessThanOrEqual(onScreenRight, singleSide)
+            for sidebar in [CGFloat(0), 276] {
+                let pane: CGFloat = 1024
+                let column: CGFloat = 380
+                if let placement = DocsBlockGutterLayout.selectBlockHandle(
+                    paneWidth: pane, columnWidth: column, zoom: zoom, sidebarInset: sidebar
+                ) {
+                    let usablePane = max(0, pane - sidebar)
+                    let visibleWidth = min(column, usablePane / zoom)
+                    let left = placement.centerX - placement.width * 0.5
+                    let right = placement.centerX + placement.width * 0.5
+                    // Must sit strictly inside the trailing half of the row (never in left gutter).
+                    XCTAssertGreaterThanOrEqual(left, -0.001)
+                    XCTAssertGreaterThan(placement.centerX, visibleWidth * 0.5)
+                    XCTAssertLessThanOrEqual(right, visibleWidth + 0.001)
+                    XCTAssertLessThanOrEqual(right, column + 0.001)
+                    // Maintain 44 pt on-screen touch target whenever column width permits.
+                    XCTAssertEqual(placement.width * zoom, 44, accuracy: 0.01)
+                    XCTAssertEqual(placement.height * zoom, 44, accuracy: 0.01)
+                } else {
+                    XCTFail("Expected trailing in-row handle for pane=\(pane) sidebar=\(sidebar) zoom=\(zoom)")
+                }
             }
         }
-        // Narrow gutter (sidebar open leaving < 48 pt per side) omits clipped handle.
-        XCTAssertNil(DocsBlockGutterLayout.selectBlockHandle(paneWidth: 800, columnWidth: 460, zoom: 1.0, sidebarInset: 276))
+        // Extremely narrow visible pane (< 120 pt on-screen) omits inline handle so accessible fallback applies.
+        XCTAssertNil(DocsBlockGutterLayout.selectBlockHandle(paneWidth: 380, columnWidth: 460, zoom: 1.0, sidebarInset: 276))
+        // Non-finite or non-positive zoom fails closed.
+        XCTAssertNil(DocsBlockGutterLayout.selectBlockHandle(paneWidth: 1024, columnWidth: 380, zoom: 0, sidebarInset: 0))
     }
 
     // 8P.4 / R06: Inline Docs Collections hug short row counts instead of reserving 420 pt empty void.

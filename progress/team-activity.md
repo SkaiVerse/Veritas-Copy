@@ -1,5 +1,7 @@
 # Veritas team activity
 
+[R3 Docs block selection, trailing grip and direct manipulation](docs-r3.md) follows `8e5ae55` on `codex/craft-tables`. Local only (no push). Updated `DocsBlockGutterLayout` expectation for owner correction, added `DocsActiveRowGeometry`, 10 new hosted R3 methods (345 total), and portable inventory guard. Handwritten Notes, Library, R4–R6, and CI untouched.
+
 [R2 Docs writing positions and ranking](docs-r2.md) follows f4a5730 on codex/craft-tables. Local only. Preserve the R0 and R1 checks. Eight new Apple methods and a portable inventory test. No work in R3, the checkpoint branch, Library or handwritten editors.
 
 [R1 Docs installation](docs-r1.md) on codex/craft-tables follows c4168d1. Local only. Seven new hosted methods and one portable inventory test. Keep baseline and repair traces separate. No edits to shared storage, Library, handwritten modes or the WIP branch.

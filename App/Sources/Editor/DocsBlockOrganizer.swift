@@ -96,9 +96,103 @@ struct DocsBlockSession: Identifiable {
     }
 }
 
-/// 8P.3 / P05: Pure geometry for the left-gutter `Select Block` handle in modern Docs.
-/// Guarantees the 44 pt on-screen hit target stays completely inside the single-side left
-/// gutter without clipping past the pane edge or overlapping the text column at any zoom.
+/// Pure, UIKit-free geometry for the modern Docs active-row highlight band
+/// and trailing in-row `Select Block` grip (owner correction: IMG_0714.jpg +
+/// RPReplay_Final1798305381_still.jpeg / R5381 2.683s). Both the editing grip
+/// and selection-mode circles share the same trailing edge inside `[0, columnWidth]`
+/// so nothing hangs outside the left edge of the writing column and text never overlaps.
+enum DocsActiveRowGeometry {
+    /// Trailing horizontal padding reserved inside the editable text column so
+    /// text and links never collide with the trailing grip or selection circle.
+    static let trailingReserve: CGFloat = 32
+    /// Center inset from the row's right edge shared by the grip and selection circles.
+    static let trailingCenterOffset: CGFloat = 18
+    /// Target on-screen touch size for the grip when column width permits.
+    static let minimumHitSize: CGFloat = 44
+    /// Minimum visible on-screen row width before omitting the inline grip
+    /// (accessible alternative remains available via edit menu & VoiceOver).
+    static let minimumVisibleRowWidth: CGFloat = 120
+    /// Corner radius matching the active row band and cyan selection band.
+    static let cornerRadius: CGFloat = 6
+
+    struct Band: Equatable {
+        let rect: CGRect
+        let gripCenter: CGPoint
+        let iconCenter: CGPoint
+        let hitFrame: CGRect
+        let cornerRadius: CGFloat
+    }
+
+    static func trailingReserve(columnWidth: CGFloat, zoom: CGFloat, enabled: Bool) -> CGFloat {
+        guard enabled, zoom > 0, columnWidth.isFinite else { return 0 }
+        let usable = columnWidth * zoom
+        guard usable >= minimumVisibleRowWidth + trailingReserve else { return 0 }
+        return trailingReserve / zoom
+    }
+
+    static func band(for rowRect: CGRect, paneWidth: CGFloat, columnWidth: CGFloat,
+                     zoom: CGFloat, sidebarInset: CGFloat = 0) -> Band? {
+        guard zoom > 0, rowRect.height > 0, rowRect.minY.isFinite, rowRect.maxY.isFinite,
+              columnWidth.isFinite, columnWidth > 0 else { return nil }
+        let clampedX = max(0, min(rowRect.minX, columnWidth))
+        let width = max(0, min(columnWidth - clampedX, rowRect.width))
+        let normalized = CGRect(x: clampedX, y: rowRect.minY, width: width, height: rowRect.height)
+        guard let handle = DocsBlockGutterLayout.selectBlockHandle(
+            paneWidth: paneWidth,
+            columnWidth: width,
+            zoom: zoom,
+            sidebarInset: sidebarInset
+        ) else { return nil }
+        let hitCenterX = normalized.minX + handle.centerX
+        let iconCenter = circleCenter(in: normalized, zoom: zoom)
+        let centerY = normalized.midY
+        let hitFrame = CGRect(
+            x: hitCenterX - handle.width * 0.5,
+            y: centerY - handle.height * 0.5,
+            width: handle.width,
+            height: handle.height
+        )
+        return Band(
+            rect: normalized,
+            gripCenter: CGPoint(x: hitCenterX, y: centerY),
+            iconCenter: iconCenter,
+            hitFrame: hitFrame,
+            cornerRadius: cornerRadius / zoom
+        )
+    }
+
+    /// Trailing circle / grip icon center shared by painting, sweep hit-testing, and active row.
+    static func circleCenter(in rowRect: CGRect, zoom: CGFloat) -> CGPoint {
+        let safeZoom = max(0.25, zoom)
+        let inset = min(trailingCenterOffset / safeZoom, rowRect.width * 0.5)
+        return CGPoint(x: rowRect.maxX - inset, y: rowRect.midY)
+    }
+
+    /// True if `point` falls inside the trailing circle's usable touch lane for `rowRect`.
+    static func hitsCircle(_ point: CGPoint, in rowRect: CGRect, zoom: CGFloat) -> Bool {
+        guard rowRect.contains(point) else { return false }
+        let safeZoom = max(0.25, zoom)
+        let laneWidth = min(rowRect.width, max(trailingReserve, minimumHitSize) / safeZoom)
+        return point.x >= rowRect.maxX - laneWidth
+    }
+
+    /// Vertical swipe hit band for a laid-out text line fragment. Covers modest row padding
+    /// and trailing paragraph spacing without encroaching into the following paragraph.
+    static func swipeBand(for fragmentRect: CGRect, spacing: CGFloat, isLastLineOfParagraph: Bool,
+                          nextParagraphMinY: CGFloat? = nil) -> ClosedRange<CGFloat> {
+        let padTop: CGFloat = 2
+        let padBottom: CGFloat = isLastLineOfParagraph ? max(2, spacing * 0.5) : 2
+        let lower = fragmentRect.minY - padTop
+        let rawUpper = fragmentRect.maxY + padBottom
+        let upper = nextParagraphMinY.map { min(rawUpper, $0 - 0.5) } ?? rawUpper
+        return lower...max(lower, upper)
+    }
+}
+
+/// R3 (owner correction IMG_0714.jpg / RPReplay_Final1798305381_still.jpeg):
+/// Pure geometry for the trailing in-row `Select Block` handle in modern Docs.
+/// Guarantees the usable hit target stays strictly inside the visible trailing edge
+/// of `[0, columnWidth]` without hanging into the left gutter or clipping past the pane edge.
 enum DocsBlockGutterLayout {
     struct Placement: Equatable {
         let centerX: CGFloat
@@ -108,14 +202,92 @@ enum DocsBlockGutterLayout {
 
     static func selectBlockHandle(paneWidth: CGFloat, columnWidth: CGFloat, zoom: CGFloat,
                                   sidebarInset: CGFloat = 0) -> Placement? {
-        guard zoom > 0, paneWidth.isFinite, columnWidth.isFinite, sidebarInset.isFinite else { return nil }
-        let usableWidth = max(0, paneWidth - sidebarInset)
-        let singleSideGutter = (usableWidth - columnWidth * zoom) * 0.5
-        let onScreenSize: CGFloat = 44
-        guard singleSideGutter >= onScreenSize + 4 else { return nil }
-        let halfCenter = min(28, singleSideGutter - onScreenSize * 0.5 - 2)
-        let unzoomedSize = onScreenSize / zoom
-        return Placement(centerX: -halfCenter / zoom, width: unzoomedSize, height: unzoomedSize)
+        guard zoom > 0, paneWidth.isFinite, columnWidth.isFinite, sidebarInset.isFinite,
+              columnWidth > 0 else { return nil }
+        let usablePane = max(0, paneWidth - sidebarInset)
+        let visibleRowWidth = min(columnWidth, usablePane / zoom)
+        guard visibleRowWidth * zoom >= DocsActiveRowGeometry.minimumVisibleRowWidth else { return nil }
+        let onScreenTarget = min(DocsActiveRowGeometry.minimumHitSize, visibleRowWidth * zoom)
+        guard onScreenTarget >= 28 else { return nil }
+        let unzoomedSize = onScreenTarget / zoom
+        let centerInset = max(unzoomedSize * 0.5, DocsActiveRowGeometry.trailingCenterOffset / zoom)
+        let centerX = visibleRowWidth - centerInset
+        guard centerX - unzoomedSize * 0.5 >= -0.001,
+              centerX + unzoomedSize * 0.5 <= visibleRowWidth + 0.001,
+              centerX + unzoomedSize * 0.5 <= columnWidth + 0.001 else { return nil }
+        return Placement(centerX: centerX, width: unzoomedSize, height: unzoomedSize)
+    }
+}
+
+/// Single subtle active editing row band + trailing three-line grip matching R5381 2.683s.
+/// Supports both tap and stationary hold to select the active block without blocking text typing.
+struct DocsActiveRowGripButton: View {
+    let band: DocsActiveRowGeometry.Band
+    let zoom: CGFloat
+    let gripColor: Color
+    let reduceMotion: Bool
+    let onSelect: () -> Void
+
+    var body: some View {
+        let safeZoom = max(0.25, zoom)
+        Button(action: onSelect) {
+            ZStack {
+                Color.clear
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 14 / safeZoom, weight: .medium))
+                    .foregroundStyle(gripColor.opacity(0.68))
+                    .position(
+                        x: band.hitFrame.width * 0.5 + (band.iconCenter.x - band.gripCenter.x),
+                        y: band.hitFrame.height * 0.5
+                    )
+            }
+            .frame(width: band.hitFrame.width, height: band.hitFrame.height)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.30, maximumDistance: 12)
+                .onEnded { _ in onSelect() }
+        )
+        .accessibilityLabel("Select Block")
+        .accessibilityHint("Tap or hold to select this block")
+        .position(x: band.gripCenter.x, y: band.gripCenter.y)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: band.gripCenter)
+    }
+}
+
+struct DocsActiveRowOverlay: View {
+    let band: DocsActiveRowGeometry.Band
+    let isPaperDark: Bool
+    let zoom: CGFloat
+    let gripColor: Color
+    let reduceMotion: Bool
+    let onSelect: () -> Void
+
+    var body: some View {
+        let fill = isPaperDark ? Color.white.opacity(0.055) : Color.black.opacity(0.04)
+        let stroke = isPaperDark ? Color.white.opacity(0.07) : Color.black.opacity(0.06)
+        let safeZoom = max(0.25, zoom)
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: band.cornerRadius, style: .continuous)
+                .fill(fill)
+                .overlay(
+                    RoundedRectangle(cornerRadius: band.cornerRadius, style: .continuous)
+                        .stroke(stroke, lineWidth: 0.5 / safeZoom)
+                )
+                .frame(width: band.rect.width, height: band.rect.height)
+                .position(x: band.rect.midX, y: band.rect.midY)
+                .allowsHitTesting(false)
+
+            DocsActiveRowGripButton(
+                band: band,
+                zoom: zoom,
+                gripColor: gripColor,
+                reduceMotion: reduceMotion,
+                onSelect: onSelect
+            )
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: band)
     }
 }
 

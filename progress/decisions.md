@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[R3](docs-r3.md) replaces the obsolete left-gutter `Select Block` grip (`IMG_0714.jpg`) with one subtle active-row highlight band and one trailing in-row three-line grip inside `[0, columnWidth]` (`RPReplay_Final1798305381_still.jpeg` / `R5381 2.683s`). Selection and movement are strictly separate deliberate actions: holding an unselected row or object selects first without lifting or dragging. Swipe hit-testing uses laid-out line fragments with window-edge safety while preserving active-row editing protection and vertical scrolling.
+
 [R2](docs-r2.md) keeps native before-object edits and resolves an intentional lower gap by stable neighbors. Focus alone never creates a saved paragraph. An explicit New Cell Block still commits one immediately. Reserve /co for Collection, keep /code and /collapse exact and search beyond the current category. These are Veritas choices.
 
 [R1](docs-r1.md) repairs the source path that acknowledged rejected loads. Only the matching live body can retire a pending installation. A display retry never repeats a committed action. Preserve the single chronological Undo, exact slash range and existing Library and handwritten behaviour. Same-offset affinity and ranking remain separate R2 work.

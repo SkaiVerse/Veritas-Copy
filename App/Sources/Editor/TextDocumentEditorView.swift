@@ -469,6 +469,7 @@ public struct TextDocumentEditorView: View {
     @State private var insertLinkTarget: DocsInsertion?
     @State private var collectionMeasuredHeights: [UUID: CGFloat] = [:]
     @State private var activeCursorY: CGFloat = 120
+    @State private var activeRowRect: CGRect = .zero
 
     // Add Link & Document Export
     @State private var showAddLinkSheet = false
@@ -2666,6 +2667,29 @@ public struct TextDocumentEditorView: View {
         let stageHeight = max(max(460, measuredTextHeight + 80), maxObjBottom + 120)
 
         ZStack(alignment: .topLeading) {
+            if bodyFocused && !classicToolbars && canSelectBlock && !docViewMode.isReadOnly &&
+                !writingFocus && directLayout == nil && selectedTextForLink.isEmpty &&
+                activeRowRect.height > 0,
+               let activeBand = DocsActiveRowGeometry.band(
+                   for: activeRowRect,
+                   paneWidth: documentAreaWidth,
+                   columnWidth: effectiveColumnWidth,
+                   zoom: resolvedZoom,
+                   sidebarInset: railInset(documentAreaWidth)
+               ) {
+                RoundedRectangle(cornerRadius: activeBand.cornerRadius, style: .continuous)
+                    .fill(isPaperDark ? Color.white.opacity(0.055) : Color.black.opacity(0.04))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: activeBand.cornerRadius, style: .continuous)
+                            .stroke(isPaperDark ? Color.white.opacity(0.07) : Color.black.opacity(0.06),
+                                    lineWidth: 0.5 / max(0.25, resolvedZoom))
+                    )
+                    .frame(width: activeBand.rect.width, height: activeBand.rect.height)
+                    .position(x: activeBand.rect.midX, y: activeBand.rect.midY)
+                    .allowsHitTesting(false)
+                    .animation(reduceSelectionMotion ? nil : .easeInOut(duration: 0.14), value: activeBand.rect)
+            }
+
             ForEach(detectedHeadings) { h in
                 Color.clear
                     .frame(width: 1, height: 1)
@@ -2745,6 +2769,7 @@ public struct TextDocumentEditorView: View {
                 headings: $detectedHeadings,
                 slashState: $slashMenuState,
                 cursorY: $activeCursorY,
+                activeRowRect: $activeRowRect,
                 selectedTextForLink: $selectedTextForLink,
                 twoFingerUndoEnabled: settings.twoFingerTapUndoEnabled,
                 threeFingerRedoEnabled: settings.threeFingerTapRedoEnabled,
@@ -2853,23 +2878,23 @@ public struct TextDocumentEditorView: View {
 
             let sidebarInset: CGFloat = railInset(documentAreaWidth)
             if bodyFocused && !classicToolbars && canSelectBlock && !docViewMode.isReadOnly &&
-                selectedTextForLink.isEmpty,
-               let handle = DocsBlockGutterLayout.selectBlockHandle(
+                !writingFocus && directLayout == nil && selectedTextForLink.isEmpty &&
+                activeRowRect.height > 0,
+               let activeBand = DocsActiveRowGeometry.band(
+                   for: activeRowRect,
                    paneWidth: documentAreaWidth,
                    columnWidth: effectiveColumnWidth,
                    zoom: resolvedZoom,
                    sidebarInset: sidebarInset
                ) {
-                Button { selectInline() } label: {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 17 / resolvedZoom, weight: .semibold))
-                        .foregroundStyle(paperSecondaryText)
-                        .frame(width: handle.width, height: handle.height)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Select Block")
-                .position(x: handle.centerX, y: max(10, activeCursorY - 10))
+                DocsActiveRowGripButton(
+                    band: activeBand,
+                    zoom: resolvedZoom,
+                    gripColor: paperSecondaryText,
+                    reduceMotion: reduceSelectionMotion,
+                    onSelect: { selectInline() }
+                )
+                .allowsHitTesting(directLayout == nil && docsFormula == nil)
             }
 
             if !media.owned.isEmpty {
@@ -3613,6 +3638,7 @@ public struct TextDocumentEditorView: View {
         directLayout = nil
         directSelection = []
         directLift = false
+        activeRowRect = .zero
     }
 
     private func pickupTarget(_ point: CGPoint) -> UUID? {
@@ -3623,8 +3649,11 @@ public struct TextDocumentEditorView: View {
             }
             return id
         }
-        guard canSelectBlock, !UIAccessibility.isVoiceOverRunning, !bodyFocused,
-              !showOutlinePanel, !showHeadingOutlineCard, !showCalculator,
+        // R3.5: Allow deliberate hold-to-select on noninteractive object chrome even
+        // when the keyboard is open (`bodyFocused == true`), as long as no text range
+        // or modal editor owns focus.
+        guard canSelectBlock, !UIAccessibility.isVoiceOverRunning,
+              !showOutlinePanel, !showHeadingOutlineCard, !showCalculator, docsFormula == nil,
               textFlushBox.activeView?.selectedRange.length == 0 else { return observed(nil, .pickupUnavailable) }
         for table in document.tables.reversed() where table.isAnchored && !table.isLocked && !hiddenObjects.contains(table.id) {
             guard let y = anchoredYById[table.id] else { continue }
@@ -3677,6 +3706,7 @@ public struct TextDocumentEditorView: View {
             onOrganizeBlocks()
             styleTarget = nil
             activeTappedLinkURL = nil
+            activeRowRect = .zero
             directSelection = [layout.initial]
             directLayout = layout
         } catch { showToast(error.localizedDescription) }
@@ -6481,6 +6511,8 @@ public struct TextDocumentEditorView: View {
             .onChanged { value in
                 guard directLayout == nil, !table.isLocked, imagePreview == nil, !isTextDocRangeDragActive,
                       !docViewMode.isReadOnly, !insertVisible, blockSession == nil else { return }
+                // R3.7: Modern Docs requires deliberate table selection before dragging it.
+                if !classicToolbars && !resize && tablePreview == nil && selectedTableID != table.id { return }
                 if tablePreview == nil && textFlushBox.endBodyEditing?() != true { return }
                 var draft = tablePreview ?? TableTransformDraft(documentID: document.id, table: table)
                 guard draft.id == table.id else { return }
@@ -10153,6 +10185,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     @Binding var headings: [TextDocHeadingItem]
     @Binding var slashState: TextDocSlashState?
     @Binding var cursorY: CGFloat
+    @Binding var activeRowRect: CGRect
     @Binding var selectedTextForLink: String
     let twoFingerUndoEnabled: Bool
     let threeFingerRedoEnabled: Bool
@@ -10224,7 +10257,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
         tv.isSelectable = true
         tv.accessibilityLabel = "Text Note body"
         tv.backgroundColor = .clear
-        tv.textContainerInset = UIEdgeInsets(top: 6, left: 0, bottom: 160, right: 0)
+        tv.textContainerInset = UIEdgeInsets(
+            top: 6,
+            left: 0,
+            bottom: 160,
+            right: DocsActiveRowGeometry.trailingReserve(columnWidth: columnWidth, zoom: 1, enabled: allowBlockSwipe && !isReadOnly)
+        )
         tv.textContainer.lineFragmentPadding = 0
         tv.allowsEditingTextAttributes = true
         tv.inputAssistantItem.leadingBarButtonGroups = []
@@ -10450,6 +10488,17 @@ private struct TextDocRichTextView: UIViewRepresentable {
         // Reading mode is read-only: no caret or keyboard, but selection stays available.
         if tv.isEditable == isReadOnly {
             tv.isEditable = !isReadOnly
+        }
+        let targetRightInset = DocsActiveRowGeometry.trailingReserve(
+            columnWidth: columnWidth,
+            zoom: 1,
+            enabled: allowBlockSwipe && !isReadOnly
+        )
+        if abs(tv.textContainerInset.right - targetRightInset) > 0.5 {
+            var inset = tv.textContainerInset
+            inset.right = targetRightInset
+            tv.textContainerInset = inset
+            coordinatorRef.recomputeHeightAndHeadings(for: tv)
         }
         if let wtv = tv as? WordUndoTextView {
             if coordinatorRef.quickTap?.isEnabled != projectsPages {
@@ -11075,20 +11124,67 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let point = pan.location(in: tv)
             let delta = pan.translation(in: tv)
             let start = CGPoint(x: point.x - delta.x, y: point.y - delta.y)
+            let containerPoint = CGPoint(x: start.x - tv.textContainerInset.left, y: start.y - tv.textContainerInset.top)
+            if tv.textContainer.exclusionPaths.contains(where: { $0.contains(containerPoint) }) {
+                traceInput(.ineligible, at: start, band: false)
+                return false
+            }
             guard let position = tv.closestPosition(to: start) else {
                 traceInput(.noPosition, at: start)
                 return false
             }
             let caret = tv.caretRect(for: position)
             let offset = tv.offset(from: tv.beginningOfDocument, to: position)
-            guard !caret.isNull, caret.minY <= start.y, start.y <= caret.maxY,
-                  offset >= 0, offset <= tv.textStorage.length else {
+            guard offset >= 0, offset <= tv.textStorage.length else {
                 traceInput(.outsideLine, at: start, offset: offset, band: false)
                 return false
             }
             let touchedRow = blockIndex.index(at: offset)
             let caretRow = blockIndex.index(at: min(max(0, tv.selectedRange.location), blockIndex.length))
-            guard DocsBlockSession.maySwipeBlock(start: start.x, width: tv.bounds.width, velocity: pan.velocity(in: tv),
+            // R3.4: Hit-test against the actual laid-out line fragment + modest row padding
+            // rather than only the shortened caret band.
+            var inRowBand = !caret.isNull && caret.minY - 2 <= start.y && start.y <= caret.maxY + 2
+            let lm = tv.layoutManager
+            if !inRowBand, lm.numberOfGlyphs > 0, tv.textStorage.length > 0 {
+                let probeChar = min(offset, tv.textStorage.length - 1)
+                let glyph = lm.glyphIndexForCharacter(at: probeChar)
+                if glyph < lm.numberOfGlyphs {
+                    let frag = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil, withoutAdditionalLayout: true)
+                        .offsetBy(dx: tv.textContainerInset.left, dy: tv.textContainerInset.top)
+                    let isLastLine = NSMaxRange(blockIndex.range(touchedRow)) <= max(probeChar + 1, offset)
+                    let nextMinY: CGFloat? = {
+                        guard touchedRow + 1 < blockIndex.blocks.count, !flow.hidden.contains(touchedRow + 1) else { return nil }
+                        let nextStart = blockIndex.starts[touchedRow + 1]
+                        guard nextStart < tv.textStorage.length else { return nil }
+                        let nextGlyph = lm.glyphIndexForCharacter(at: nextStart)
+                        guard nextGlyph < lm.numberOfGlyphs else { return nil }
+                        return lm.lineFragmentRect(forGlyphAt: nextGlyph, effectiveRange: nil, withoutAdditionalLayout: true).minY + tv.textContainerInset.top
+                    }()
+                    let band = DocsActiveRowGeometry.swipeBand(
+                        for: frag,
+                        spacing: parent.spaceParagraphs ? DocsTextBoundaries.spacing : 0,
+                        isLastLineOfParagraph: isLastLine,
+                        nextParagraphMinY: nextMinY
+                    )
+                    inRowBand = band.contains(start.y)
+                }
+            }
+            guard inRowBand else {
+                traceInput(.outsideLine, at: start, offset: offset, band: false)
+                return false
+            }
+            // Protect iPadOS system back-navigation edges using window coordinates when mounted,
+            // so narrow Split View columns remain swipeable across their interior.
+            let edgeStartX: CGFloat
+            let edgeWidth: CGFloat
+            if let win = tv.window {
+                edgeStartX = tv.convert(start, to: win).x
+                edgeWidth = win.bounds.width
+            } else {
+                edgeStartX = start.x
+                edgeWidth = tv.bounds.width
+            }
+            guard DocsBlockSession.maySwipeBlock(start: edgeStartX, width: edgeWidth, velocity: pan.velocity(in: tv),
                                                  selected: tv.selectedRange, marked: tv.markedTextRange != nil,
                                                  bodyFocused: tv.isFirstResponder, touchedRow: touchedRow, caretRow: caretRow,
                                                  enabled: parent.allowBlockSwipe) else {
@@ -11098,8 +11194,19 @@ private struct TextDocRichTextView: UIViewRepresentable {
             if offset < tv.textStorage.length {
                 let attrs = tv.textStorage.attributes(at: offset, effectiveRange: nil)
                 if attrs[.link] != nil || attrs[.attachment] != nil {
-                    traceInput(.linkOrAttachment, at: start, offset: offset, band: true)
-                    return false
+                    var hitsSpecialGlyph = true
+                    if lm.numberOfGlyphs > 0 {
+                        let glyph = lm.glyphIndexForCharacter(at: offset)
+                        if glyph < lm.numberOfGlyphs {
+                            let gRect = lm.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: tv.textContainer)
+                                .offsetBy(dx: tv.textContainerInset.left, dy: tv.textContainerInset.top)
+                            hitsSpecialGlyph = gRect.insetBy(dx: -4, dy: -4).contains(start)
+                        }
+                    }
+                    if hitsSpecialGlyph {
+                        traceInput(.linkOrAttachment, at: start, offset: offset, band: true)
+                        return false
+                    }
                 }
             }
             swipeStart = (offset, parent.noteID, parent.externalDocumentUndoNonce,
@@ -11137,6 +11244,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            if let pan = blockSwipe, gestureRecognizer === pan {
+                return otherGestureRecognizer.view is UIScrollView && otherGestureRecognizer is UIPanGestureRecognizer
+            }
             // Word selection only waits on touches that actually begin in
             // a valid gap. DocsGapTap fails on the first touch everywhere else.
             guard gestureRecognizer is DocsGapTap, let tap = otherGestureRecognizer as? UITapGestureRecognizer else { return false }
@@ -11229,6 +11339,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             isLocallyEditing = false
             parent.bodyFocused = false
             parent.slashState = nil
+            if parent.activeRowRect != .zero { parent.activeRowRect = .zero }
             activeEditGroup = .none
             lastEditEndLocation = nil
             // Search takes focus while SwiftUI is mounting the Insert panel.
@@ -11836,7 +11947,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         func syncAnchoredObjects(_ objects: [TextDocAnchoredObject], floatingRects: [CGRect], in tv: UITextView) {
             let tc = tv.textContainer
             let lm = tv.layoutManager
-            tc.size = CGSize(width: max(260, parent.columnWidth), height: .greatestFiniteMagnitude)
+            tc.size = CGSize(width: max(200, parent.columnWidth - tv.textContainerInset.right), height: .greatestFiniteMagnitude)
             tc.exclusionPaths = floatingRects.map { exclusionPath(for: $0, inset: tv.textContainerInset) }
             lm.ensureLayout(for: tc)
 
@@ -12973,10 +13084,42 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
         }
 
+        private func computeActiveRowRect(in tv: UITextView) -> CGRect {
+            guard tv.isFirstResponder, tv.selectedRange.length == 0,
+                  !parent.isReadOnly, parent.allowBlockSwipe,
+                  tv.window != nil || !tv.bounds.isEmpty else { return .zero }
+            let loc = min(max(0, tv.selectedRange.location), blockIndex.length)
+            let row = blockIndex.index(at: loc)
+            guard !flow.hidden.contains(row), !flow.previews.contains(row) else { return .zero }
+            let range = blockIndex.range(row)
+            let lm = tv.layoutManager
+            let tc = tv.textContainer
+            var rect = CGRect.null
+            if range.length > 0, NSMaxRange(range) <= tv.textStorage.length, lm.numberOfGlyphs > 0 {
+                let glyphs = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                let bounds = lm.boundingRect(forGlyphRange: glyphs, in: tc)
+                if !bounds.isNull, !bounds.isEmpty, bounds.height.isFinite {
+                    rect = bounds.offsetBy(dx: 0, dy: tv.textContainerInset.top)
+                }
+            }
+            if rect.isNull, let pos = tv.position(from: tv.beginningOfDocument, offset: min(range.location, tv.textStorage.length)) {
+                let caret = tv.caretRect(for: pos)
+                if !caret.isNull, !caret.isInfinite, caret.height > 0 { rect = caret }
+            }
+            if rect.isNull, lm.extraLineFragmentTextContainer === tc, !lm.extraLineFragmentRect.isEmpty {
+                rect = lm.extraLineFragmentRect.offsetBy(dx: 0, dy: tv.textContainerInset.top)
+            }
+            guard !rect.isNull, rect.minY.isFinite, rect.height.isFinite else { return .zero }
+            let minY = max(0, rect.minY - 3)
+            let height = max(28, rect.height + 6)
+            return CGRect(x: 0, y: minY, width: max(1, parent.columnWidth), height: height)
+        }
+
         private func updateCursorAndSlashMenu(in tv: UITextView) {
             guard let selRange = tv.selectedTextRange else { return }
             let caretRect = tv.caretRect(for: selRange.start)
             let yVal = caretRect.isNull || caretRect.isInfinite ? 120 : caretRect.maxY
+            let nextRowRect = computeActiveRowRect(in: tv)
 
             let ns = (tv.text ?? "") as NSString
             let loc = min(tv.selectedRange.location, ns.length)
@@ -12991,6 +13134,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
                       self.bodyEdit == edit, tv.selectedRange == selected else { return }
                 if abs(self.parent.cursorY - yVal) > 4 {
                     self.parent.cursorY = yVal
+                }
+                if abs(self.parent.activeRowRect.minY - nextRowRect.minY) > 0.5 ||
+                    abs(self.parent.activeRowRect.height - nextRowRect.height) > 0.5 ||
+                    abs(self.parent.activeRowRect.width - nextRowRect.width) > 0.5 {
+                    self.parent.activeRowRect = nextRowRect
                 }
                 if self.parent.caretCharLocation != loc {
                     self.parent.caretCharLocation = loc
@@ -13233,7 +13381,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             updateFlow(in: tv)
             // Re-resolve text-anchored objects against the current text so they flow with edits.
             syncAnchoredObjects(parent.anchoredObjects, floatingRects: parent.exclusionRects, in: tv)
-            tc.size = CGSize(width: max(260, parent.columnWidth), height: .greatestFiniteMagnitude)
+            tc.size = CGSize(width: max(200, parent.columnWidth - tv.textContainerInset.right), height: .greatestFiniteMagnitude)
             lm.ensureLayout(for: tc)
             publishRows(in: tv)
             if parent.projectsPages { tagDecoration.refresh(tv, index: blockIndex, flow: flow) }
@@ -13261,6 +13409,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let used = lm.usedRect(for: tc)
             let extraMaxY = lm.extraLineFragmentRect.isEmpty ? 0 : lm.extraLineFragmentRect.maxY
             let contentH = max(used.maxY, extraMaxY) + tv.textContainerInset.top + tv.textContainerInset.bottom
+            let nextRowRect = tv.isFirstResponder ? computeActiveRowRect(in: tv) : .zero
             let totalH = max(460, contentH)
             let owner = parent.noteID, version = parent.externalDocumentUndoNonce, route = parent.route
             let generation = layoutGeneration
@@ -13269,6 +13418,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
                       self.ownsLayout(tv, owner, version, route) else { return }
                 if abs(self.parent.measuredHeight - totalH) > 2 {
                     self.parent.measuredHeight = totalH
+                }
+                if tv.isFirstResponder &&
+                    (abs(self.parent.activeRowRect.minY - nextRowRect.minY) > 0.5 ||
+                     abs(self.parent.activeRowRect.height - nextRowRect.height) > 0.5 ||
+                     abs(self.parent.activeRowRect.width - nextRowRect.width) > 0.5) {
+                    self.parent.activeRowRect = nextRowRect
                 }
             }
         }
