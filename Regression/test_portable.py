@@ -180,6 +180,24 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(method=case[1]), self.assertRaisesRegex(SystemExit, case[1]):
                 verify_results(summary, inventory, inventory - {case})
 
+    def test_r1_delivery_and_recovery_require_individual_results(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        methods = {
+            "testR1RejectedPassCannotConsumePendingTableOrStealFirstCell",
+            "testR1InstallationChecksBodyAnchorsOwnerAndActiveOperation",
+            "testR1EmptyRTFFallbackKeepsNonemptyDraftAndBlocks",
+            "testR1BreakNextKeyAndUndoKeepTheLiteralSlash",
+            "testR1WidePageUndoesSettingAndQueryTogether",
+            "testR1DelayedMediaAndRevealRequireOriginalPaneRouteAndEdit",
+            "testR1RevealOnlyScrollsToClearTheOccludedPortion",
+        }
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for method in methods:
+            case = ("DocsInsertionWorkflowTests", method)
+            self.assertIn(case, inventory)
+            with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                verify_results(summary, inventory, inventory - {case})
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",

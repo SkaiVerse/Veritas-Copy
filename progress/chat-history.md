@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner requested [R1](docs-r1.md) with regressions, documentation and progress updates, a local phase-labelled commit and no push. Preserve Handwritten Notes and the existing Library.
+
 The owner authorized the first [Docs repair phase R0](docs-r0.md), identified Build 328 at 78321ec55842, and requested phase-labelled local commits without pushing. Handwritten Notes remain protected.
 
 The owner supplied [Build 327](docs-q9.md#build-327) step 107 during the fix and push cycle. Continue the existing branch and protected scope.

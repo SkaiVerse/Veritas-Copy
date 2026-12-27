@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For [R1 installation and recovery](../progress/docs-r1.md), retain the R0 workflows and require all seven new R1 methods in both simulator configurations. The stale-render fixture deliberately supplies old data with the new nonce. Only that case expects a rejected render followed by a single successful installation. The current inventory has 327 hosted methods, including 51 insertion workflows.
+
 For Build 328, DI-03, DI-04, DI-05, DI-06 and DI-08 follow the [R0 replay and trace guide](../progress/docs-r0.md). Require the four new methods in [DocsInsertionWorkflowTests](iOS/DocsInsertionWorkflowTests.swift) in both configurations. Inspect their lifecycle attachments before inferring a failure from a missing preview. Keep real touch, device restart and protected controls separate.
 
 For DA-01 through DA-06 and ST-07 use the [Q9 integrated review](../progress/docs-q9.md). Include [DocsProjectWorkflowTests](iOS/DocsProjectWorkflowTests.swift) in Debug and Release. Require both inline @MainActor methods in DocsRowsAndMediaTests in each result bundle. The portable suite checks inventory, including IX-25 and unregistered IDs. Fresh store instances exercise disk reads only. Keep actual offline relaunch, mixed Split, native Undo, protected rows and profiles separate.

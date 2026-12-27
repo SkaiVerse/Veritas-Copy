@@ -433,6 +433,7 @@ struct DocsSketchCardView: View {
 /// Finite single-page PencilKit Sketch editor inside Docs (V41: "Pages Note, only one page!").
 struct DocsSketchSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var saveFailed = false
     @State private var title: String
     @State private var background: DocsSketchBackground
     @State private var drawing: PKDrawing
@@ -440,13 +441,13 @@ struct DocsSketchSheet: View {
     @State private var redoTrigger = 0
     @State private var clearTrigger = 0
 
-    let onSave: (String, DocsSketchBackground, Data) -> Void
+    let onSave: (String, DocsSketchBackground, Data) -> Bool
 
     init(
         title: String = "Sketch",
         background: DocsSketchBackground = .blank,
         existingData: Data? = nil,
-        onSave: @escaping (String, DocsSketchBackground, Data) -> Void
+        onSave: @escaping (String, DocsSketchBackground, Data) -> Bool
     ) {
         _title = State(initialValue: title)
         _background = State(initialValue: background)
@@ -483,6 +484,11 @@ struct DocsSketchSheet: View {
             }
             .navigationTitle("Single-Page Sketch")
             .navigationBarTitleDisplayMode(.inline)
+            .alert("Sketch could not be saved", isPresented: $saveFailed) {
+                Button("Keep editing", role: .cancel) {}
+            } message: {
+                Text("Your drawing is still open. Check available storage and the destination before retrying.")
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -519,10 +525,12 @@ struct DocsSketchSheet: View {
                     }
 
                     Button {
-                        onSave(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Sketch" : title,
-                               background,
-                               drawing.dataRepresentation())
-                        dismiss()
+                        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if onSave(name.isEmpty ? "Sketch" : title, background, drawing.dataRepresentation()) {
+                            dismiss()
+                        } else {
+                            saveFailed = true
+                        }
                     } label: {
                         Image(systemName: "checkmark").fontWeight(.bold)
                     }

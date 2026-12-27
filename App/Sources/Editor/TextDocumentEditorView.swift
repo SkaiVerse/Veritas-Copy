@@ -412,18 +412,20 @@ public struct TextDocumentEditorView: View {
     @State private var markupImageTarget: VeritasImageObject?
     @State private var captionImageTarget: VeritasImageObject?
     @State private var captionDraft = ""
-    @State private var showAttachFileImporter = false
+    @State private var fileTicket: DocsMediaTicket?
     @State private var quickLookTarget: DocsFileAttachment?
     @State private var reloadingLinkCardIDs = Set<UUID>()
     @State private var exportSource: DocsExportSource?
-    @State private var showNewSketchSheet = false
+    @State private var sketchTicket: DocsMediaTicket?
     @State private var editingSketch: DocsSketchObject?
     @State private var fontSearchQuery = ""
     @State private var customQuickColors: [ColorRGBA]? = Self.loadPersistedQuickColors()
     @State private var editingQuickSwatchIndex: Int?
     @State private var swatchDraftColor: Color = .blue
     @State private var collectionRequest: CollectionPlacementRequest?
-    @State private var revealCollectionID: UUID?
+    @State private var insertionReveal: DocsInsertionReveal?
+    @State private var failedInstallation: UUID?
+    @State private var retryInstallation = 0
     @State private var collectionHistory: CollectionEditingSession?
     @State private var recordDestination: DocsRecordDestination?
     @State private var lastRecord: (placement: UUID, record: UUID)?
@@ -1416,15 +1418,16 @@ public struct TextDocumentEditorView: View {
                 DocsExportSheet(source: source, store: store.collections, assetDirectory: assetDirectory,
                                onExportVeritas: onExportVeritas)
             }
-            .sheet(isPresented: $showNewSketchSheet, onDismiss: {
-                if let pending = pendingMediaRequest, pending.option.kind == .sketch {
+            .sheet(item: $sketchTicket, onDismiss: {
+                if sketchTicket == nil, let pending = pendingMediaRequest, pending.option.kind == .sketch {
                     pendingMediaRequest = nil
                     restoreCancelledSlash(pending.insertion)
                     insertionObserver?.dismissed()
                 }
-            }) {
+            }) { ticket in
                 DocsSketchSheet { title, background, data in
-                    saveSketch(existingID: nil, title: title, background: background, data: data)
+                    guard acceptsMedia(ticket, current: sketchTicket) else { return false }
+                    return saveSketch(existingID: nil, title: title, background: background, data: data)
                 }
             }
             .sheet(item: $editingSketch) { sketch in
@@ -1434,21 +1437,22 @@ public struct TextDocumentEditorView: View {
                     saveSketch(existingID: sketch.id, title: title, background: background, data: data)
                 }
             }
-            .sheet(isPresented: $showAttachFileImporter, onDismiss: {
-                if let pending = pendingMediaRequest, pending.option.kind == .file {
+            .sheet(item: $fileTicket, onDismiss: {
+                if fileTicket == nil, let pending = pendingMediaRequest, pending.option.kind == .file {
                     pendingMediaRequest = nil
                     restoreCancelledSlash(pending.insertion)
                     insertionObserver?.dismissed()
                 }
-            }) {
+            }) { ticket in
                 DocsAttachFilePicker(
                     onPick: { url in
-                        showAttachFileImporter = false
-                        handleAttachFileResult(.success([url]))
+                        guard acceptsMedia(ticket, current: fileTicket) else { return }
+                        fileTicket = nil
+                        attachFile(url)
                     },
                     onCancel: {
-                        showAttachFileImporter = false
-                        handleAttachFileResult(.failure(CocoaError(.userCancelled)))
+                        guard fileTicket?.id == ticket.id else { return }
+                        fileTicket = nil
                     }
                 )
             }
@@ -1543,6 +1547,16 @@ public struct TextDocumentEditorView: View {
         .disabled(recordDestination != nil)
         .accessibilityHidden(recordDestination != nil)
         .overlay { LazyTypeErasedNode { docsRecordOverlay } }
+        .overlay(alignment: .top) {
+            if let failedInstallation, textFlushBox.pendingBody?.operation == failedInstallation {
+                Button("Saved. Retry showing the insertion") {
+                    guard textFlushBox.pendingBody?.operation == failedInstallation else { return }
+                    self.failedInstallation = nil
+                    retryInstallation &+= 1
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
         .alert(item: $editWarning) { warning in
             Alert(title: Text("Change selected content?"), message: Text(warning.message),
                   primaryButton: .destructive(Text("Continue"), action: warning.apply),
@@ -1598,6 +1612,7 @@ public struct TextDocumentEditorView: View {
             if focus != railBridge?.role { tagEdit = nil }
         }
         .onChange(of: route.path) { _, path in
+            if let reveal = insertionReveal, reveal.origin.route.path != path { cancelReveal(reveal) }
             if let origin = folderOrigin, origin.path != path { folderOrigin = nil }
             tagEdit = nil
             guard !classicToolbars, let owner = textDocSessionID, owner == document.id else { return }
@@ -1640,7 +1655,12 @@ public struct TextDocumentEditorView: View {
             clearImagePreview()
             clearTablePreview()
             blockSession = nil
-            resetInsert()
+            if insertRequest?.insertion.revision != externalDocumentUndoNonce,
+               pendingMediaRequest?.insertion.revision != externalDocumentUndoNonce,
+               insertMenu?.revision != externalDocumentUndoNonce,
+               insertLinkTarget?.revision != externalDocumentUndoNonce {
+                resetInsert()
+            }
         }
         .onChange(of: docViewMode) { _, mode in
             if mode.isReadOnly { closeFormula(); dismissTableSelection() }
@@ -1652,7 +1672,10 @@ public struct TextDocumentEditorView: View {
             clearImagePreview()
             clearTablePreview()
             blockSession = nil
-            if mode.isReadOnly { resetInsert() }
+            if mode.isReadOnly {
+                if let reveal = insertionReveal { cancelReveal(reveal) }
+                resetInsert()
+            }
         }
     }
 
@@ -1753,6 +1776,8 @@ public struct TextDocumentEditorView: View {
     }
 
     private func resetForDocumentChange() {
+        fileTicket = nil
+        sketchTicket = nil
         exportSource = nil
         tagEdit = nil
         swapTag = nil
@@ -1760,7 +1785,13 @@ public struct TextDocumentEditorView: View {
         loadedTagNames = false
         cellPages = DocsCellPages(document)
         cellOrigins.removeAll()
-        revealCollectionID = nil
+        insertionReveal = nil
+        failedInstallation = nil
+        if let pending = textFlushBox.pendingBody, pending.owner != document.id {
+            textFlushBox.pendingBody = nil
+            textFlushBox.insertedCaret = nil
+            retryInstallation &+= 1
+        }
         collectionHistory = nil
         recordDestination = nil
         lastRecord = nil
@@ -2031,7 +2062,7 @@ public struct TextDocumentEditorView: View {
         !classicToolbars && railBridge != nil && railBridge?.lease.retired != true &&
         document.id == textDocSessionID && !railHasDraft && directLayout == nil &&
         !isTitleFocused && !showCalculator && !showDocsFormatting && !showPageInfo &&
-        !showDailyNotes && !showBlockBacklinks && !showNewSketchSheet && !showAttachFileImporter &&
+        !showDailyNotes && !showBlockBacklinks && sketchTicket == nil && fileTicket == nil &&
         folderSheet == nil && swapTag == nil && styleTarget == nil && taskTarget == nil &&
         blockMenuTarget == nil && !showHeadingOutlineCard && activeTappedLinkURL == nil && !showFontPicker && !showMultiCellFillPopover &&
         exportSource == nil && !showingInsertPicker && !imageTransformActive &&
@@ -2658,46 +2689,24 @@ public struct TextDocumentEditorView: View {
                 isCurrent: { id, version in
                     railBridge?.lease.retired != true && document.id == id && externalDocumentUndoNonce == version
                 },
+                currentRoute: { route },
+                retryInstallation: retryInstallation,
+                reportFailure: { if failedInstallation != $0 { failedInstallation = $0 } },
+                publishedBody: { data, plain, blocks in
+                    document.richBodyRTFData == data && document.richBodyPlainText == plain && document.textBlocks == blocks
+                },
                 textBlocks: document.textBlocks,
                 // Let the form relinquish its responder before revealing an insertion.
                 jump: presentedInsertionID != nil && insertionJumpID == blockJump?.id ? nil : blockJump,
-                didJump: { token, y in
-                    guard blockJump?.id == token else { return }
-                    let edit = blockJump?.editTask == true
-                    let menu = blockMenuTarget
-                    let target = blockJump?.address.blockID
-                    blockMenuTarget = nil
-                    let inserted = token == insertionJumpID
-                    insertionJumpID = nil
-                    blockJump = nil
-                    guard let y else {
-                        showToast(inserted ? "Saved. Open the outline to locate the inserted block." : "This paragraph is no longer available")
-                        return
+                currentJump: { id in
+                    guard blockJump?.id == id else { return false }
+                    if let delivery = insertionReveal, delivery.jump == id, !canDeliver(delivery) {
+                        cancelReveal(delivery)
+                        return false
                     }
-                    if inserted, let body = textFlushBox.activeView {
-                        var caret = body.selectedRange
-                        if let child = pageAdvance, let offset = textFlushBox.snapshot?()?.index.location(of: child) {
-                            caret = NSRange(location: offset, length: 0)
-                            body.selectedRange = caret
-                        }
-                        _ = resumeBody(body, at: caret)
-                    }
-                    pageAdvance = nil
-                    if pageLanding == token, let position = pageReturn, let body = textFlushBox.activeView,
-                       position.note == document.id && position.block == target {
-                        position.restore(body, index: textFlushBox.snapshot?()?.index, route: route)
-                    } else if token != gapJump {
-                        blockScrollY = y
-                        blockScrollToken = token
-                    }
-                    gapJump = nil
-                    pageLanding = nil
-                    pageReturn = nil
-                    if let menu, menu.id == target {
-                        openBlockCommands(id: menu.id, blank: menu.blank)
-                    }
-                    if edit && !docViewMode.isReadOnly { presentBlocks(task: true) }
+                    return true
                 },
+                didJump: completeBlockJump,
                 rtfData: document.richBodyRTFData,
                 plainText: document.richBodyPlainText,
                 isPaperDark: isPaperDark,
@@ -3012,16 +3021,14 @@ public struct TextDocumentEditorView: View {
                 store.scheduleSaveDocument(document, debounce: 0.4)
             }
         }
+        .onChange(of: presentedInsertionID) { _, _ in revealInsertionIfReady() }
+        .onChange(of: insertionReveal) { _, _ in revealInsertionIfReady() }
         .onChange(of: anchoredYById) { _, map in
             observeInsertionLayout(map)
-            if let id = revealCollectionID, map[id] != nil {
-                revealCollectionID = nil
-                withAnimation(reduceSelectionMotion ? nil : .easeOut(duration: 0.32)) {
-                    scrollProxy.scrollTo(id, anchor: .center)
-                }
-            }
+            revealInsertionIfReady()
             if directLayout != nil { closeDirect() }
-            guard openedPage == nil, route.folded.isEmpty, document.textBlocks?.contains(where: { $0.kind == .page }) != true,
+            guard textFlushBox.pendingBody == nil, openedPage == nil, route.folded.isEmpty,
+                  document.textBlocks?.contains(where: { $0.kind == .page }) != true,
                   document.id == textDocSessionID, classicToolbars || imagePreview == nil,
                   let updated = TextDocAnchoredObject.applying(map, to: document) else { return }
             document = updated
@@ -3037,6 +3044,107 @@ public struct TextDocumentEditorView: View {
     private func collectionWidth(_ size: CollectionPlacement.Size) -> CGFloat {
         if !classicToolbars && size == .large { return effectiveColumnWidth }
         return min(effectiveColumnWidth, CGFloat(size.width))
+    }
+
+    private func completeBlockJump(_ token: UUID, _ y: CGFloat?) {
+        guard blockJump?.id == token else { return }
+        let edit = blockJump?.editTask == true
+        let menu = blockMenuTarget
+        let target = blockJump?.address.blockID
+        blockMenuTarget = nil
+        let inserted = token == insertionJumpID
+        let delivery = insertionReveal.flatMap { $0.jump == token ? $0 : nil }
+        insertionJumpID = nil
+        blockJump = nil
+        guard let y else {
+            pageAdvance = nil
+            if let delivery { cancelReveal(delivery) }
+            showToast(inserted ? "Saved, but the target changed. Undo is available." : "This paragraph is no longer available")
+            return
+        }
+        if inserted, let body = textFlushBox.activeView {
+            var caret = body.selectedRange
+            if let child = pageAdvance, let offset = textFlushBox.snapshot?()?.index.location(of: child) {
+                caret = NSRange(location: offset, length: 0)
+                body.selectedRange = caret
+            }
+            _ = resumeBody(body, at: caret)
+            if delivery != nil {
+                if let target, document.textBlocks?.first(where: { $0.id == target })?.content != nil,
+                   pageAdvance == nil {
+                    revealInsertionIfReady()
+                } else {
+                    insertionReveal = nil
+                    if let position = body.selectedTextRange?.start {
+                        revealInPane(body.caretRect(for: position), body: body)
+                    }
+                }
+            }
+        }
+        pageAdvance = nil
+        if pageLanding == token, let position = pageReturn, let body = textFlushBox.activeView,
+           position.note == document.id && position.block == target {
+            position.restore(body, index: textFlushBox.snapshot?()?.index, route: route)
+        } else if token != gapJump && delivery == nil {
+            blockScrollY = y
+            blockScrollToken = token
+        }
+        gapJump = nil
+        pageLanding = nil
+        pageReturn = nil
+        if let menu, menu.id == target {
+            openBlockCommands(id: menu.id, blank: menu.blank)
+        }
+        if edit && !docViewMode.isReadOnly { presentBlocks(task: true) }
+    }
+
+    private func cancelReveal(_ reveal: DocsInsertionReveal) {
+        guard insertionReveal?.operation == reveal.operation else { return }
+        insertionReveal = nil
+        if let jump = reveal.jump, jump == insertionJumpID {
+            if blockJump?.id == jump { blockJump = nil }
+            insertionJumpID = nil
+            pageAdvance = nil
+        }
+    }
+
+    private func revealInPane(_ rect: CGRect, body: UITextView) {
+        guard let pane = DocsPagePosition.pane(body), let window = body.window else { return }
+        pane.layoutIfNeeded()
+        let viewport = pane.bounds.inset(by: pane.adjustedContentInset)
+            .intersection(pane.convert(window.safeAreaLayoutGuide.layoutFrame, from: window))
+        let keyboard = pane.convert(floatingKeyboard ?? window.keyboardLayoutGuide.layoutFrame, from: window)
+        let target = body.convert(rect, to: pane)
+        let delta = DocsInsertionReveal.displacement(target: target, visible: viewport, keyboard: keyboard)
+        guard delta.isFinite, abs(delta) > 0.5 else { return }
+        let end = pane.contentSize.height - pane.bounds.height + pane.adjustedContentInset.bottom
+        let y = max(-pane.adjustedContentInset.top, min(end, pane.contentOffset.y + delta))
+        pane.setContentOffset(CGPoint(x: pane.contentOffset.x, y: y), animated: !reduceSelectionMotion)
+    }
+
+    private func canDeliver(_ reveal: DocsInsertionReveal) -> Bool {
+        reveal.matches(owner: document.id, revision: externalDocumentUndoNonce, origin: insertionOrigin) &&
+            railBridge?.lease.retired != true && !docViewMode.isReadOnly && !isTitleFocused &&
+            (railBridge == nil || railBridge?.focus() == railBridge?.role) &&
+            textFlushBox.activeView?.markedTextRange == nil && textFlushBox.activeView?.window != nil
+    }
+
+    private func revealInsertionIfReady() {
+        guard let reveal = insertionReveal, presentedInsertionID == nil, textFlushBox.pendingBody == nil,
+              reveal.jump == nil || blockJump?.id == nil else { return }
+        guard canDeliver(reveal), let body = textFlushBox.activeView, editingTableCell == nil
+        else { cancelReveal(reveal); return }
+        guard let top = anchoredYById[reveal.target],
+              let spec = anchoredObjectSpecs.first(where: { $0.id == reveal.target }) else { return }
+        guard textFlushBox.snapshot?()?.noteID == reveal.owner else { cancelReveal(reveal); return }
+        insertionReveal = nil
+        if let table = document.tables.first(where: { $0.id == reveal.target }) {
+            guard let window = body.window, body.isFirstResponder || !hasResponder(window),
+                  textFlushBox.endBodyEditing?() == true else { return }
+            activateTable(table)
+        }
+        let height = selectedTableID == reveal.target ? min(88, spec.height) : spec.height
+        revealInPane(CGRect(x: 0, y: top, width: effectiveColumnWidth, height: height), body: body)
     }
 
     /// Stage coordinates on the accepted layout pass, before any reveal scroll.
@@ -4127,16 +4235,16 @@ public struct TextDocumentEditorView: View {
     }
 
     private func commitStructuredEdit(_ updated: VeritasDocument, focus: UUID,
-                                      prepared: DocsInsertionBody? = nil) {
+                                      prepared: DocsInsertionBody? = nil, operation: UUID = UUID()) {
         textFlushBox.endEditGroup?()
-        pushDocUndo()
+        pushDocUndo(alreadyFlushed: prepared != nil)
         selectedImageID = nil
         selectedTableID = nil
         selectedTableRange = nil
         editingTableCell = nil
         activeTappedLinkURL = nil
         document = updated
-        reloadStructuredText(prepared: prepared)
+        reloadStructuredText(prepared: prepared, operation: operation)
         onSaveDocument(updated)
         ocrIndexer.syncImagesImmediately(document: updated)
         blockBrowser = nil
@@ -4146,6 +4254,11 @@ public struct TextDocumentEditorView: View {
         templateTarget = nil
         let jump = TextBlockJump(address: .init(noteID: updated.id, blockID: focus))
         insertionJumpID = prepared == nil ? nil : jump.id
+        if let prepared {
+            if projectsPages { route.reveal(focus, in: prepared.index, enter: true) }
+            insertionReveal = DocsInsertionReveal(operation: operation, owner: updated.id,
+                revision: externalDocumentUndoNonce, origin: insertionOrigin, target: focus, jump: jump.id)
+        }
         blockJump = jump
     }
 
@@ -4600,8 +4713,8 @@ public struct TextDocumentEditorView: View {
             }
             if !docViewMode.isReadOnly {
                 Button("Page Style", systemImage: "paintbrush", action: openPageStyle)
-                Button("Attach File", systemImage: "paperclip") { showAttachFileImporter = true }
-                Button("New Sketch", systemImage: "scribble.variable") { showNewSketchSheet = true }
+                Button("Attach File", systemImage: "paperclip") { fileTicket = mediaTicket(nil) }
+                Button("New Sketch", systemImage: "scribble.variable") { sketchTicket = mediaTicket(nil) }
                 Menu("Text Size", systemImage: "textformat.size") {
                     Button("Zoom Out", systemImage: "minus.magnifyingglass") { adjustZoom(by: -TextDocZoom.step) }
                         .disabled(resolvedZoom <= TextDocZoom.minZoom + 0.001)
@@ -7498,9 +7611,11 @@ public struct TextDocumentEditorView: View {
         canTextRedo = false
     }
 
-    private func pushDocUndo() {
+    private func pushDocUndo(alreadyFlushed: Bool = false) {
         cellUndoGroup &+= 1
-        textFlushBox.flush?()
+        // Insertion already flushed at capture. Re-encoding an old view after the
+        // throwing save could enqueue the pre-insertion draft behind that save.
+        if !alreadyFlushed { textFlushBox.flush?() }
         docUndoStack.append(documentUndoSnapshot())
         trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
         docUndoTimeline.append(.document)
@@ -7529,23 +7644,31 @@ public struct TextDocumentEditorView: View {
     }
 
     private func textChanged(in other: VeritasDocument) -> Bool {
-        other.richBodyRTFData != document.richBodyRTFData || other.richBodyPlainText != document.richBodyPlainText ||
+        textFlushBox.pendingBody != nil || other.richBodyRTFData != document.richBodyRTFData ||
+            other.richBodyPlainText != document.richBodyPlainText ||
             other.textBlocks != document.textBlocks
     }
 
-    private func reloadStructuredText(at caret: Int? = nil, prepared: DocsInsertionBody? = nil) {
+    private func reloadStructuredText(at caret: Int? = nil, prepared: DocsInsertionBody? = nil,
+                                      operation: UUID = UUID()) {
         if let insertionJumpID, blockJump?.id == insertionJumpID {
             blockJump = nil
             self.insertionJumpID = nil
         }
         externalDocumentUndoNonce &+= 1
-        textFlushBox.pendingBody = prepared.map { (document.id, externalDocumentUndoNonce, $0) }
+        insertionReveal = nil
+        failedInstallation = nil
+        textFlushBox.pendingBody = prepared.map {
+            DocsBodyInstallation(operation: operation, owner: document.id, revision: externalDocumentUndoNonce,
+                                 body: $0, anchors: collectionOffsets)
+        }
         textFlushBox.insertedCaret = caret.map { (document.id, externalDocumentUndoNonce, $0) }
         ocrIndexer.syncTypedContentImmediately(document: document)
     }
 
     private func performUndo() {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        if let reveal = insertionReveal { cancelReveal(reveal) }
         styleTarget = nil
         showDocsFormatting = false
         cellUndoGroup &+= 1
@@ -7603,6 +7726,7 @@ public struct TextDocumentEditorView: View {
 
     private func performRedo() {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        if let reveal = insertionReveal { cancelReveal(reveal) }
         styleTarget = nil
         showDocsFormatting = false
         cellUndoGroup &+= 1
@@ -7739,15 +7863,16 @@ public struct TextDocumentEditorView: View {
         insertRequest = nil
         if pendingMediaRequest != nil {
             pendingMediaRequest = nil
-            showAttachFileImporter = false
-            showNewSketchSheet = false
+            fileTicket = nil
+            sketchTicket = nil
         }
     }
 
     private func captureInsertion(_ slash: TextDocSlashState?) throws -> DocsInsertion {
         guard canInsert, insertRequest == nil, presentedInsertionID == nil, pendingMediaRequest == nil, insertLinkTarget == nil,
-              textFlushBox.pendingBody == nil, textFlushBox.currentSelection?() != nil else { throw TextBlockError.stale }
-        textFlushBox.flush?()
+              fileTicket == nil, sketchTicket == nil, textFlushBox.pendingBody == nil,
+              textFlushBox.currentSelection?() != nil else { throw TextBlockError.stale }
+        guard textFlushBox.flushForNavigation?() == true else { throw TextBlockError.cannotSave }
         textFlushBox.endEditGroup?()
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
               let selection = textFlushBox.currentSelection?() else { throw TextBlockError.stale }
@@ -7755,15 +7880,23 @@ public struct TextDocumentEditorView: View {
             let visible = DocsPageFlow(snapshot.index, route: route)
             guard visible.allows(selection, in: snapshot.index) else { throw TextBlockError.invalidSelection }
         }
+        if let reveal = insertionReveal { cancelReveal(reveal) }
         let insertion = DocsInsertion(source: snapshot, selection: selection, slash: slash,
                                       revision: externalDocumentUndoNonce, y: Double(activeCursorY + 24), anchors: collectionOffsets,
-                                      originalBody: (document.richBodyPlainText, document.richBodyRTFData))
+                                      originalBody: (document.richBodyPlainText, document.richBodyRTFData),
+                                      origin: insertionOrigin)
         insertionObserver?.captured(insertion, secondary: isSplitSecondary, undoDepth: docUndoTimeline.count)
         return insertion
     }
 
+    private var insertionOrigin: DocsInsertionOrigin {
+        DocsInsertionOrigin(mount: textFlushBox.mount, route: route, edit: textFlushBox.navigationEdit?() ?? 0,
+                            secondary: isSplitSecondary)
+    }
+
     private func validateInsertion(_ insertion: DocsInsertion) throws {
-        guard canInsert, insertion.source.noteID == document.id, let live = textFlushBox.snapshot?(),
+        guard canInsert, insertion.origin == insertionOrigin, insertion.source.noteID == document.id,
+              let live = textFlushBox.snapshot?(),
               let selection = textFlushBox.currentSelection?() else { throw TextBlockError.stale }
         try insertion.checkBody(document)
         try insertion.check(live: live, selection: selection, revision: externalDocumentUndoNonce,
@@ -7776,15 +7909,16 @@ public struct TextDocumentEditorView: View {
         if resumeBody(body, at: insertion.selection) { slashMenuState = insertion.slash }
     }
 
+    private func hasResponder(_ view: UIView) -> Bool {
+        view.isFirstResponder || view.subviews.contains(where: hasResponder)
+    }
+
     private func resumeBody(_ body: UITextView, at selection: NSRange) -> Bool {
         guard body.isEditable, body.markedTextRange == nil, !docViewMode.isReadOnly,
               document.id == textDocSessionID, !isTitleFocused, editingTableCell == nil,
               selection.location != NSNotFound, NSMaxRange(selection) <= body.textStorage.length
         else { return false }
         // Never take first responder away from a different editor.
-        func hasResponder(_ view: UIView) -> Bool {
-            view.isFirstResponder || view.subviews.contains(where: hasResponder)
-        }
         if !body.isFirstResponder {
             guard let window = body.window, !hasResponder(window), body.becomeFirstResponder() else { return false }
         }
@@ -7811,8 +7945,7 @@ public struct TextDocumentEditorView: View {
         closeInsert()
         guard let original, let body = textFlushBox.activeView,
               (try? validateInsertion(original)) != nil, body.window != nil else { return }
-        body.becomeFirstResponder()
-        body.selectedRange = original.selection
+        _ = resumeBody(body, at: original.selection)
     }
 
     private func openInsert(expanded: Bool = false, reservedBlock: UUID? = nil, selectedBlock: UUID? = nil) {
@@ -7880,9 +8013,11 @@ public struct TextDocumentEditorView: View {
     }
 
     private func runInsert(_ option: TextDocSlashOption) {
+        var retry: DocsInsertion?
         do {
             let insertion = try insertMenu ?? captureInsertion(slashMenuState)
             try validateInsertion(insertion)
+            retry = insertion
             insertionObserver?.validated(insertion.id, choice: option.id, results: insertOptions.map(\.id))
             let route = option.route
             closeInsert()
@@ -7899,13 +8034,7 @@ public struct TextDocumentEditorView: View {
                 openAddLinkPrompt(clearPrefillForSlash: insertion.slash != nil)
             case .manage:
                 presentCollection(.manage(nil))
-            case .widePage:
-                if insertion.slash != nil { try performInline(.insertText(""), insertion: insertion) }
-                var draft = DocsPageDraft(document)
-                draft.style.wide.toggle()
-                try applyPageStyle(draft, photo: nil)
-                showToast(draft.style.wide ? "Wide Page On" : "Standard Page Width")
-            case .picker, .insert:
+            case .widePage, .picker, .insert:
                 let (_, target) = try insertion.prepared(document)
                 let inline = !classicToolbars && [.page, .card, .toggle].contains(option.kind)
                 if inline && textFlushBox.endBodyEditing?() != true { throw TextBlockError.stale }
@@ -7913,7 +8042,10 @@ public struct TextDocumentEditorView: View {
                                                 blockID: capturedActiveBlockID(), routePath: self.route.path)
                 insertionObserver?.prepared(request)
                 insertRequest = request
-                if case .insert(let result) = route {
+                if case .widePage = route {
+                    try finishInsertion(.widePage, request: request)
+                    showToast(document.textPageStyle?.wide == true ? "Wide Page On" : "Standard Page Width")
+                } else if case .insert(let result) = route {
                     try finishInsertion(result, request: request)
                     if let size = option.dimensions {
                         showToast("Inserted \(size.rows)×\(size.columns) table (follows text)")
@@ -7925,6 +8057,7 @@ public struct TextDocumentEditorView: View {
             }
         } catch {
             resetInsert()
+            if let retry, retry.slash != nil { restoreCancelledSlash(retry) }
             showToast(error.localizedDescription)
         }
     }
@@ -7939,7 +8072,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func finishInsertion(_ result: DocsInsertResult, request: DocsInsertRequest) throws {
-        guard insertRequest?.id == request.id, !textFlushBox.submitting,
+        guard insertRequest?.id == request.id, request.routePath == route.path, !textFlushBox.submitting,
               presentedInsertionID == nil || (presentedInsertionID == request.id && (showingInsertPicker || request.inlineTitle))
         else { throw TextBlockError.stale }
         textFlushBox.submitting = true
@@ -7951,13 +8084,13 @@ public struct TextDocumentEditorView: View {
         if case .attachFile = result {
             pendingMediaRequest = request
             insertRequest = nil
-            showAttachFileImporter = true
+            fileTicket = mediaTicket(request.id)
             return
         }
         if case .sketch = result {
             pendingMediaRequest = request
             insertRequest = nil
-            showNewSketchSheet = true
+            sketchTicket = mediaTicket(request.id)
             return
         }
         if case .calculator = result, !classicToolbars {
@@ -7978,7 +8111,7 @@ public struct TextDocumentEditorView: View {
         var updated = base
         let caret = target.offset
         var focus: UUID?
-        var table: VeritasTableObject?
+        var placedID: UUID?
         var boardToSave: VeritasDocument?
         var stoppedTrack: VeritasAudioTrack?
         func addSource(_ source: VeritasDocument) throws {
@@ -7991,6 +8124,18 @@ public struct TextDocumentEditorView: View {
         func addCard(_ content: TextBlockContent) throws {
             var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: content.title)
             source.textBlocks = [TextBlock(content: content)]
+            if content == .pageBreak {
+                let row = target.index.blocks[target.caret]
+                let atStart = target.index.starts[target.caret] == caret
+                let reusable = atStart && insertion.reservedBlock == nil && row.kind == .paragraph &&
+                    row.content == nil && row.task == nil
+                let split = !atStart && caret < target.rich.length &&
+                    ![10, 13, 0x2029].contains(Int((target.rich.string as NSString).character(at: caret)))
+                if !reusable && !split {
+                    source.richBodyPlainText = "\n"
+                    source.textBlocks?.append(TextBlock())
+                }
+            }
             try addSource(source)
         }
         switch result {
@@ -8025,6 +8170,10 @@ public struct TextDocumentEditorView: View {
         default:
             if insertion.slash != nil { updated = try TextBlockRTF.saving(target.rich, into: updated) }
             switch result {
+            case .widePage:
+                var style = DocsPageDraft(updated).style
+                style.wide.toggle()
+                updated.textPageStyle = style
             case .designation: updated.isContentTemplate = updated.isContentTemplate == true ? nil : true
             case .collection(let ticket):
                 var links = updated.collectionReferences
@@ -8032,11 +8181,12 @@ public struct TextDocumentEditorView: View {
                       [.collection, .gallery, .kanban].contains(request.option.kind) else { throw CollectionPlacementError.stale }
                 links.append(ticket.reference(at: caret))
                 try updated.setCollectionReferences(links)
+                placedID = ticket.id
             case .table(let template):
                 let object = newTextTable(atY: insertion.y, rows: template.rows, columns: template.columns,
                                           anchor: caret, cells: template.cells)
                 updated.tables.append(object)
-                table = object
+                placedID = object.id
             case .images(let images):
                 guard !images.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
                 for image in images {
@@ -8048,11 +8198,14 @@ public struct TextDocumentEditorView: View {
                                                 rect: RectD(x: 0, y: insertion.y, width: width, height: height),
                                                 pageIndex: 0, textWrapMode: .wrapSquare, placement: .anchored, anchorCharIndex: caret))
                 }
+                placedID = updated.images[updated.images.count - images.count].id
                 if !classicToolbars, request.option.kind == .image, images.count > 1 {
                     let start = updated.images.count - images.count
                     DocsPhotoRows.pairBatch(&updated.images, startingAt: start)
                 }
-            case .excerpt: try appendExcerpt(to: &updated, caret: caret)
+            case .excerpt:
+                try appendExcerpt(to: &updated, caret: caret)
+                if updated.images.count > base.images.count { placedID = updated.images.last?.id }
             case .audio, .calculator: break
             default: throw TextBlockError.stale
             }
@@ -8123,6 +8276,11 @@ public struct TextDocumentEditorView: View {
         insertRequest = nil
         showingInsertPicker = false
         if let focus {
+            pageAdvance = nil
+            if case .content(.pageBreak) = result, let blocks = updated.textBlocks,
+               let i = blocks.firstIndex(where: { $0.id == focus }), i + 1 < blocks.count {
+                pageAdvance = blocks[i + 1].id
+            }
             if request.inlineTitle, let blocks = updated.textBlocks, let i = blocks.firstIndex(where: { $0.id == focus }) {
                 let index = TextBlockIndex(prepared?.rich.string ?? updated.richBodyPlainText, saved: blocks)
                 if blocks[i].kind == .page { rememberParent(focus) }
@@ -8131,19 +8289,26 @@ public struct TextDocumentEditorView: View {
                     pageAdvance = blocks[i + 1].id
                 }
             }
-            commitStructuredEdit(updated, focus: focus, prepared: prepared)
+            commitStructuredEdit(updated, focus: focus, prepared: prepared, operation: insertion.id)
         } else {
-            pushDocUndo()
-            document = updated
-            if insertion.slash != nil { reloadStructuredText(at: caret, prepared: prepared) }
-            if let table { activateTable(table) }
-            if case .collection(let ticket) = result { revealCollectionID = ticket.id }
-            onSaveDocument(updated)
+            publishInsertion(updated, operation: insertion.id, prepared: prepared, caret: caret, placedID: placedID)
             if [.image, .file, .scan, .excerpt].contains(request.option.kind) {
                 ocrIndexer.syncImagesImmediately(document: updated)
             }
         }
         insertionObserver?.published(document, revision: externalDocumentUndoNonce, undoDepth: docUndoTimeline.count)
+    }
+
+    private func publishInsertion(_ updated: VeritasDocument, operation: UUID, prepared: DocsInsertionBody?,
+                                  caret: Int, placedID: UUID?) {
+        pushDocUndo(alreadyFlushed: true)
+        document = updated
+        if let prepared { reloadStructuredText(at: caret, prepared: prepared, operation: operation) }
+        if let placedID {
+            insertionReveal = DocsInsertionReveal(operation: operation, owner: updated.id,
+                revision: externalDocumentUndoNonce, origin: insertionOrigin, target: placedID, jump: nil)
+        }
+        onSaveDocument(updated)
     }
 
     private func makeTextExcerptPayload(snippet: String) -> VeritasEditorClipboard.LinkedExcerptPayload {
@@ -8660,92 +8825,92 @@ public struct TextDocumentEditorView: View {
         onSaveDocument(document)
     }
 
+    private func mediaTicket(_ operation: UUID?) -> DocsMediaTicket {
+        DocsMediaTicket(operation: operation, owner: document.id, origin: insertionOrigin,
+                        revision: externalDocumentUndoNonce)
+    }
+
+    private func acceptsMedia(_ ticket: DocsMediaTicket, current: DocsMediaTicket?) -> Bool {
+        ticket.accepts(presentation: current?.id, operation: pendingMediaRequest?.id, owner: document.id,
+                       origin: insertionOrigin, revision: externalDocumentUndoNonce) &&
+            railBridge?.lease.retired != true && !textFlushBox.submitting
+    }
+
     private func validatePendingMediaInsertion(_ pending: DocsInsertRequest) throws {
-        guard route.path == pending.routePath else { throw TextBlockError.stale }
+        guard pendingMediaRequest?.id == pending.id, route.path == pending.routePath else { throw TextBlockError.stale }
         try validateInsertion(pending.insertion)
     }
 
-    private func handleAttachFileResult(_ result: Result<[URL], Error>) {
-        let pending = pendingMediaRequest?.option.kind == .file ? pendingMediaRequest : nil
-        if pending != nil { pendingMediaRequest = nil }
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
-        switch result {
-        case .failure(let error):
-            let nsErr = error as NSError
-            if let pending { restoreCancelledSlash(pending.insertion) }
-            if !(nsErr.domain == NSCocoaErrorDomain && nsErr.code == NSUserCancelledError) {
-                showToast("Could not attach file: \(error.localizedDescription)")
-            }
-            if pending != nil { insertionObserver?.dismissed() }
-        case .success(let urls):
-            guard let url = urls.first else {
-                if let pending {
-                    restoreCancelledSlash(pending.insertion)
-                    insertionObserver?.dismissed()
-                }
+    private func commitMedia(_ item: DocsMediaFlowItem, request: DocsInsertRequest) throws {
+        try validatePendingMediaInsertion(request)
+        textFlushBox.submitting = true
+        defer { textFlushBox.submitting = false }
+        let (base, target) = try request.insertion.prepared(document)
+        var updated = base
+        if request.insertion.slash != nil { updated = try TextBlockRTF.saving(target.rich, into: updated) }
+        switch item {
+        case .sketch(let sketch): updated.docsSketches = (updated.docsSketches ?? []) + [sketch]
+        case .file(let file): updated.docsFiles = (updated.docsFiles ?? []) + [file]
+        case .link: throw TextBlockError.stale
+        }
+        updated.modifiedAt = Date()
+        let prepared: DocsInsertionBody? = request.insertion.slash != nil
+            ? try DocsInsertionBody(updated, focus: nil, caret: target.offset, dark: isPaperDark,
+                                    width: max(220, effectiveColumnWidth - 4))
+            : nil
+        try validatePendingMediaInsertion(request)
+        insertionObserver?.candidate(updated, focus: nil)
+        try persistInsertion(updated)
+        insertionObserver?.persisted(updated, operation: request.id)
+        pendingMediaRequest = nil
+        publishInsertion(updated, operation: request.id, prepared: prepared, caret: target.offset,
+                         placedID: item.blockID != nil && !classicToolbars ? item.placementID : nil)
+        if case .file = item { ocrIndexer.syncImagesImmediately(document: updated) }
+        insertionObserver?.published(document, revision: externalDocumentUndoNonce, undoDepth: docUndoTimeline.count)
+    }
+
+    private func attachFile(_ url: URL) {
+        let pending = pendingMediaRequest
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              pending == nil || pending?.option.kind == .file else { return }
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        do {
+            if let pending { try validatePendingMediaInsertion(pending) }
+            let values = try url.resourceValues(forKeys: [.fileSizeKey, .nameKey])
+            let byteCount = Int64(values.fileSize ?? 0)
+            if let sizeError = DocsMediaValidation.validateAttachmentSize(bytes: byteCount) {
+                showToast(sizeError)
                 return
             }
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            do {
-                if let pending { try validatePendingMediaInsertion(pending) }
-                let values = try url.resourceValues(forKeys: [.fileSizeKey, .nameKey])
-                let byteCount = Int64(values.fileSize ?? 0)
-                if let sizeError = DocsMediaValidation.validateAttachmentSize(bytes: byteCount) {
-                    if let pending { restoreCancelledSlash(pending.insertion) }
-                    showToast(sizeError)
-                    return
-                }
-                let data = try Data(contentsOf: url, options: .mappedIfSafe)
-                if let dataSizeError = DocsMediaValidation.validateAttachmentSize(bytes: Int64(data.count)) {
-                    if let pending { restoreCancelledSlash(pending.insertion) }
-                    showToast(dataSizeError)
-                    return
-                }
-                if let pending { try validatePendingMediaInsertion(pending) }
-                let ext = url.pathExtension.isEmpty ? "bin" : url.pathExtension.lowercased()
-                let assetName = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: ext)
-                let attachment = DocsFileAttachment(
-                    assetFilename: assetName,
-                    displayName: values.name ?? url.lastPathComponent,
-                    fileExtension: ext,
-                    byteCount: Int64(data.count),
-                    blockID: pending?.blockID ?? capturedActiveBlockID()
-                )
-                if let pending {
-                    let (base, target) = try pending.insertion.prepared(document)
-                    var updated = base
-                    if pending.insertion.slash != nil { updated = try TextBlockRTF.saving(target.rich, into: updated) }
-                    var list = updated.docsFiles ?? []
-                    list.append(attachment)
-                    updated.docsFiles = list
-                    updated.modifiedAt = Date()
-                    let prepared: DocsInsertionBody? = pending.insertion.slash != nil
-                        ? try DocsInsertionBody(updated, focus: nil, caret: target.offset, dark: isPaperDark,
-                                                width: max(220, effectiveColumnWidth - 4))
-                        : nil
-                    try validatePendingMediaInsertion(pending)
-                    insertionObserver?.candidate(updated, focus: nil)
-                    try persistInsertion(updated)
-                    pushDocUndo()
-                    document = updated
-                    if pending.insertion.slash != nil { reloadStructuredText(at: target.offset, prepared: prepared) }
-                    onSaveDocument(updated)
-                    ocrIndexer.syncImagesImmediately(document: updated)
-                    insertionObserver?.published(document, revision: externalDocumentUndoNonce, undoDepth: docUndoTimeline.count)
-                } else {
-                    pushDocUndo()
-                    var list = document.docsFiles ?? []
-                    list.append(attachment)
-                    document.docsFiles = list
-                    document.modifiedAt = Date()
-                    onSaveDocument(document)
-                }
-                showToast("Attached \(attachment.displayName)")
-            } catch {
-                if let pending { restoreCancelledSlash(pending.insertion) }
-                showToast("Could not attach file: \(error.localizedDescription)")
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            if let dataSizeError = DocsMediaValidation.validateAttachmentSize(bytes: Int64(data.count)) {
+                showToast(dataSizeError)
+                return
             }
+            if let pending { try validatePendingMediaInsertion(pending) }
+            let ext = url.pathExtension.isEmpty ? "bin" : url.pathExtension.lowercased()
+            let assetName = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: ext)
+            let attachment = DocsFileAttachment(
+                assetFilename: assetName,
+                displayName: values.name ?? url.lastPathComponent,
+                fileExtension: ext,
+                byteCount: Int64(data.count),
+                blockID: pending?.blockID ?? capturedActiveBlockID()
+            )
+            if let pending {
+                try commitMedia(.file(attachment), request: pending)
+            } else {
+                pushDocUndo()
+                var list = document.docsFiles ?? []
+                list.append(attachment)
+                document.docsFiles = list
+                document.modifiedAt = Date()
+                onSaveDocument(document)
+            }
+            showToast("Attached \(attachment.displayName)")
+        } catch {
+            showToast("Could not attach file: \(error.localizedDescription)")
         }
     }
 
@@ -8872,42 +9037,26 @@ public struct TextDocumentEditorView: View {
         }
     }
 
-    private func saveSketch(existingID: UUID?, title: String, background: DocsSketchBackground, data: Data) {
+    private func saveSketch(existingID: UUID?, title: String, background: DocsSketchBackground, data: Data) -> Bool {
         let pending = (existingID == nil && pendingMediaRequest?.option.kind == .sketch) ? pendingMediaRequest : nil
-        if pending != nil { pendingMediaRequest = nil }
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return false }
         do {
             if let pending {
                 try validatePendingMediaInsertion(pending)
                 let filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
-                let (base, target) = try pending.insertion.prepared(document)
-                var updated = base
-                if pending.insertion.slash != nil { updated = try TextBlockRTF.saving(target.rich, into: updated) }
-                var list = updated.docsSketches ?? []
-                list.append(DocsSketchObject(title: title, drawingFilename: filename, background: background, blockID: pending.blockID))
-                updated.docsSketches = list
-                updated.modifiedAt = Date()
-                let prepared: DocsInsertionBody? = pending.insertion.slash != nil
-                    ? try DocsInsertionBody(updated, focus: nil, caret: target.offset, dark: isPaperDark,
-                                            width: max(220, effectiveColumnWidth - 4))
-                    : nil
-                try validatePendingMediaInsertion(pending)
-                insertionObserver?.candidate(updated, focus: nil)
-                try persistInsertion(updated)
-                pushDocUndo()
-                document = updated
-                if pending.insertion.slash != nil { reloadStructuredText(at: target.offset, prepared: prepared) }
-                onSaveDocument(updated)
-                insertionObserver?.published(document, revision: externalDocumentUndoNonce, undoDepth: docUndoTimeline.count)
+                let sketch = DocsSketchObject(title: title, drawingFilename: filename, background: background,
+                                              blockID: pending.blockID)
+                try commitMedia(.sketch(sketch), request: pending)
+                sketchTicket = nil
                 showToast("Sketch added")
-                return
+                return true
             }
             var list = document.docsSketches ?? []
             if let existingID {
                 // 8P.2 / P11: Reject stale edits rather than silently creating a duplicate sketch.
                 guard let idx = list.firstIndex(where: { $0.id == existingID }) else {
                     showToast("Sketch no longer exists in this document.")
-                    return
+                    return false
                 }
                 let filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
                 pushDocUndo()
@@ -8924,9 +9073,10 @@ public struct TextDocumentEditorView: View {
             document.modifiedAt = Date()
             onSaveDocument(document)
             showToast(existingID == nil ? "Sketch added" : "Sketch updated")
+            return true
         } catch {
-            if let pending { restoreCancelledSlash(pending.insertion) }
             showToast("Could not save sketch: \(error.localizedDescription)")
+            return false
         }
     }
 
@@ -9775,6 +9925,7 @@ struct DocsInsertionBody {
     let rich: NSAttributedString
     let index: TextBlockIndex
     let data: Data
+    let plain: String
 
     init(_ note: VeritasDocument, focus: UUID?, caret: Int, dark: Bool, width: CGFloat) throws {
         guard let data = note.richBodyRTFData, let blocks = note.textBlocks,
@@ -9791,16 +9942,44 @@ struct DocsInsertionBody {
             throw TextBlockError.stale
         }
         self.data = data
+        self.plain = note.richBodyPlainText
         self.rich = decoded
         self.index = index
     }
 }
 
+/// Only an exact publication may consume a verified edit. A rejected SwiftUI pass
+/// must leave the nonce, caret, history and pending candidate available to its successor.
+@MainActor
+struct DocsBodyInstallation {
+    let operation: UUID
+    let owner: UUID
+    let revision: Int
+    let body: DocsInsertionBody
+    let anchors: [UUID: Int]
+
+    func rejection(owner: UUID, revision: Int, data: Data?, plain: String,
+                   blocks: [TextBlock]?, anchors: [UUID: Int]) -> DocsBodyContext.Rejection? {
+        guard self.owner == owner else { return .owner }
+        guard self.revision == revision else { return .revision }
+        guard body.data == data else { return .data }
+        guard body.plain.utf16.elementsEqual(plain.utf16) else { return .plain }
+        guard body.index.blocks == blocks else { return .blocks }
+        guard self.anchors == anchors else { return .anchors }
+        return nil
+    }
+
+    func accepts(_ storage: NSAttributedString, operation: UUID?, active: Bool) -> Bool {
+        active && self.operation == operation && body.rich.string.utf16.elementsEqual(storage.string.utf16)
+    }
+}
+
 private final class TextDocCoordinatorFlushBox {
     weak var activeView: UITextView?
+    var mount = UUID()
     var submitting = false
     var latestCommand = 0
-    var pendingBody: (UUID, Int, DocsInsertionBody)?
+    var pendingBody: DocsBodyInstallation?
     var hasCaret: (() -> Bool)?
     var endBodyEditing: (() -> Bool)?
     var insertedCaret: (UUID, Int, Int)?
@@ -9825,8 +10004,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let noteID: UUID
     let insertionObserver: DocsInsertionObserver?
     let isCurrent: (UUID, Int) -> Bool
+    let currentRoute: () -> DocsPageRoute
+    let retryInstallation: Int
+    let reportFailure: (UUID) -> Void
+    let publishedBody: (Data?, String, [TextBlock]?) -> Bool
     let textBlocks: [TextBlock]?
     let jump: TextBlockJump?
+    let currentJump: (UUID) -> Bool
     let didJump: (UUID, CGFloat?) -> Void
     let rtfData: Data?
     let plainText: String
@@ -9923,6 +10107,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         let tv = WordUndoTextView(frame: .zero, textContainer: container)
         tv.flowStorage = storage
         tv.reservesParagraphGaps = spaceParagraphs
+        flushBox.mount = UUID()
         flushBox.activeView = tv
         tv.delegate = context.coordinator
         tv.layoutManager.delegate = context.coordinator
@@ -10074,18 +10259,49 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 tv: tv
             )
         }
-        loadInitialAttributedText(into: tv, coordinator: context.coordinator)
+        let loaded = acceptsUpdate(tv, coordinatorRef) && loadInitialAttributedText(into: tv, coordinator: coordinatorRef)
         NotificationCenter.default.addObserver(coordinatorRef, selector: #selector(Coordinator.trackTextEdit(_:)),
                                                name: NSTextStorage.didProcessEditingNotification, object: tv.textStorage)
-        context.coordinator.recomputeHeightAndHeadings(for: tv)
-        DispatchQueue.main.async {
-            context.coordinator.recomputeHeightAndHeadings(for: tv)
-            context.coordinator.syncUndoRedoState(from: tv, deferToNextRunloop: true)
+        if loaded { coordinatorRef.recomputeHeightAndHeadings(for: tv) }
+        DispatchQueue.main.async { [weak coordinatorRef, weak tv] in
+            guard let coordinatorRef, let tv, coordinatorRef.owns(tv, noteID, externalDocumentUndoNonce),
+                  coordinatorRef.parent.route == route, currentRoute() == route else { return }
+            coordinatorRef.recomputeHeightAndHeadings(for: tv)
+            coordinatorRef.syncUndoRedoState(from: tv, deferToNextRunloop: true)
         }
         return tv
     }
 
+    private func deferInstallation(_ pending: DocsBodyInstallation, _ reason: DocsBodyContext.Rejection,
+                                   _ tv: UITextView, _ coordinator: Coordinator) {
+        coordinator.observe(.skippedReload, tv, rejection: reason)
+        DispatchQueue.main.async { [weak tv, weak coordinator] in
+            guard let coordinator, let tv, flushBox.activeView === tv, coordinator.attachedTextView === tv,
+                  flushBox.pendingBody?.operation == pending.operation,
+                  isCurrent(pending.owner, pending.revision), currentRoute() == route else { return }
+            reportFailure(pending.operation)
+        }
+    }
+
+    private func acceptsUpdate(_ tv: UITextView, _ coordinator: Coordinator) -> Bool {
+        guard flushBox.activeView === tv, isCurrent(noteID, externalDocumentUndoNonce),
+              currentRoute() == route else { return false }
+        if let pending = flushBox.pendingBody,
+           let reason = pending.rejection(owner: noteID, revision: externalDocumentUndoNonce, data: rtfData,
+                                          plain: plainText, blocks: textBlocks, anchors: collectionOffsets) {
+            deferInstallation(pending, reason, tv, coordinator)
+            return false
+        }
+        guard publishedBody(rtfData, plainText, textBlocks) else {
+            if let pending = flushBox.pendingBody { deferInstallation(pending, .data, tv, coordinator) }
+            return false
+        }
+        return true
+    }
+
     func updateUIView(_ tv: UITextView, context: Context) {
+        // A late render must not rebind even the closures or geometry of the live editor.
+        guard acceptsUpdate(tv, context.coordinator) else { return }
         let changedNote = context.coordinator.parent.noteID != noteID
         let previous = context.coordinator.parent.route
         let projectionChanged = previous != route || context.coordinator.parent.projectsPages != projectsPages
@@ -10150,12 +10366,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         // Install the requested revision before running layout, commands or jumps.
         // Consuming its nonce before loading used to lose a reload on a command pass.
-        let external = changedNote || coordinatorRef.lastExternalDocumentUndoNonce != externalDocumentUndoNonce
+        let external = changedNote || coordinatorRef.lastExternalDocumentUndoNonce != externalDocumentUndoNonce ||
+            flushBox.pendingBody != nil
         let refresh = !coordinatorRef.isLocallyEditing && !coordinatorRef.hasPendingAsyncRTFCommit &&
-            rtfData != nil && rtfData != coordinatorRef.lastSavedRTFData
+            rtfData != coordinatorRef.lastSavedRTFData
         if external || refresh {
             coordinatorRef.cancelPendingDebouncedWork()
-            loadInitialAttributedText(into: tv, coordinator: coordinatorRef)
+            guard loadInitialAttributedText(into: tv, coordinator: coordinatorRef) else { return }
             coordinatorRef.recomputeHeightAndHeadings(for: tv)
             coordinatorRef.observe(.reload, tv)
         }
@@ -10200,10 +10417,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
             if route == expected { coordinatorRef.restorePosition(position, route: expected, in: tv) }
         }
         if let jump, jump.address.noteID == noteID, context.coordinator.lastJump != jump.id {
-            context.coordinator.lastJump = jump.id
             DispatchQueue.main.async { [weak tv, weak coordinator = context.coordinator] in
-                guard let tv, let coordinator, coordinator.parent.jump?.id == jump.id,
-                      coordinator.owns(tv, self.noteID, self.externalDocumentUndoNonce) else { return }
+                guard let tv, let coordinator, coordinator.lastJump != jump.id,
+                      coordinator.parent.jump?.id == jump.id, coordinator.parent.route == route,
+                      currentRoute() == route, coordinator.owns(tv, noteID, externalDocumentUndoNonce),
+                      coordinator.parent.currentJump(jump.id) else { return }
+                coordinator.lastJump = jump.id
                 let y = coordinator.jump(to: jump.address.blockID, in: tv)
                 if let location = self.flushBox.restoreTag {
                     self.flushBox.restoreTag = nil
@@ -10244,42 +10463,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
     }
 
-    private func loadInitialAttributedText(into tv: UITextView, coordinator: Coordinator) {
+    private func loadInitialAttributedText(into tv: UITextView, coordinator: Coordinator) -> Bool {
+        let pending = flushBox.pendingBody
+        let prepared = pending?.body
         coordinator.pendingOffsets = nil
         coordinator.loadingText = true
-        var prepared: DocsInsertionBody?
+        defer { coordinator.loadingText = false }
         var load = DocsBodyContext.Load.plain
-        var rejection: DocsBodyContext.Rejection?
-        if let (owner, revision, body) = flushBox.pendingBody, owner == noteID,
-           revision == externalDocumentUndoNonce, body.data == rtfData, body.index.blocks == textBlocks {
-            prepared = body
-        } else if insertionObserver != nil, let (owner, revision, body) = flushBox.pendingBody {
-            if owner != noteID { rejection = .owner }
-            else if revision != externalDocumentUndoNonce { rejection = .revision }
-            else if body.data != rtfData { rejection = .data }
-            else { rejection = .blocks }
-        }
-        defer {
-            if let prepared, prepared.rich.string == tv.textStorage.string {
-                coordinator.blockIndex = prepared.index
-            } else {
-                coordinator.blockIndex = TextBlockIndex(tv.textStorage.string, saved: textBlocks)
-            }
-            if let (owner, version, caret) = flushBox.insertedCaret, owner == noteID,
-               version == externalDocumentUndoNonce {
-                tv.selectedRange = NSRange(location: min(caret, tv.textStorage.length), length: 0)
-            }
-            coordinator.endEditGroup()
-            coordinator.firstEditRange = nil
-            coordinator.isLocallyEditing = tv.isFirstResponder
-            coordinator.savedSelectionRange = tv.selectedRange
-            coordinator.lastSavedRTFData = rtfData
-            coordinator.lastExternalDocumentUndoNonce = externalDocumentUndoNonce
-            coordinator.loadingText = false
-            flushBox.insertedCaret = nil
-            flushBox.pendingBody = nil
-            coordinator.observe(.installed, tv, load: load, rejection: rejection)
-        }
         coordinator.installedBody = nil
         if let prepared {
             load = .prepared
@@ -10293,13 +10483,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
                data: data,
                options: [.documentType: NSAttributedString.DocumentType.rtf],
                documentAttributes: nil
-           ) {
+           ), attr.length > 0 || plainText.isEmpty {
             load = .decoded
             let mutable = NSMutableAttributedString(attributedString: attr)
             TextBlockRTF.restoreDividers(in: mutable, isDark: isPaperDark, width: max(220, columnWidth - 4))
             coordinator.normalizeForegroundIfNeeded(mutable, isDark: isPaperDark)
             tv.attributedText = mutable
-            coordinator.lastSavedRTFData = data
         } else {
             let attributes = DocsPageLayout.body(pageStyle, color: defaultForeground)
             tv.attributedText = NSAttributedString(string: plainText, attributes: attributes)
@@ -10307,6 +10496,28 @@ private struct TextDocRichTextView: UIViewRepresentable {
         if tv.textStorage.length == 0 {
             tv.typingAttributes = DocsPageLayout.body(pageStyle, color: defaultForeground)
         }
+        guard flushBox.activeView === tv, isCurrent(noteID, externalDocumentUndoNonce),
+              flushBox.pendingBody?.operation == pending?.operation else { return false }
+        if let pending, !pending.accepts(tv.textStorage, operation: flushBox.pendingBody?.operation,
+                                        active: flushBox.activeView === tv) {
+            deferInstallation(pending, .storage, tv, coordinator)
+            return false
+        }
+        coordinator.blockIndex = prepared?.index ?? TextBlockIndex(tv.textStorage.string, saved: textBlocks)
+        if let (owner, version, caret) = flushBox.insertedCaret, owner == noteID,
+           version == externalDocumentUndoNonce {
+            tv.selectedRange = NSRange(location: min(caret, tv.textStorage.length), length: 0)
+        }
+        coordinator.endEditGroup()
+        coordinator.firstEditRange = nil
+        coordinator.isLocallyEditing = tv.isFirstResponder
+        coordinator.savedSelectionRange = tv.selectedRange
+        coordinator.lastSavedRTFData = rtfData
+        coordinator.lastExternalDocumentUndoNonce = externalDocumentUndoNonce
+        flushBox.insertedCaret = nil
+        flushBox.pendingBody = nil
+        coordinator.observe(.installed, tv, load: load)
+        return true
     }
 
     @MainActor
@@ -10320,7 +10531,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         var parent: TextDocRichTextView
         weak var attachedTextView: UITextView?
         var lastCommandNonce: Int = 0
-        var lastExternalDocumentUndoNonce: Int = 0
+        var lastExternalDocumentUndoNonce: Int?
         var lastPaperDark: Bool?
         var lastSavedRTFData: Data?
         var lastSearchQuery: String = ""
@@ -10335,9 +10546,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
         private var saveGeneration = 0
 
         func owns(_ view: UITextView, _ owner: UUID, _ revision: Int) -> Bool {
-            parent.flushBox.activeView === view && parent.flushBox.pendingBody == nil &&
+            !loadingText && attachedTextView === view && parent.flushBox.activeView === view && parent.flushBox.pendingBody == nil &&
                 parent.noteID == owner && lastExternalDocumentUndoNonce == revision &&
                 parent.externalDocumentUndoNonce == revision && parent.isCurrent(owner, revision)
+        }
+
+        private func ownsLayout(_ view: UITextView, _ owner: UUID, _ revision: Int, _ route: DocsPageRoute) -> Bool {
+            owns(view, owner, revision) && parent.route == route && parent.currentRoute() == route
         }
 
         func observe(_ stage: DocsBodyCheckpoint, _ view: UITextView, load: DocsBodyContext.Load? = nil,
@@ -10500,6 +10715,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         private func publishRows(in tv: UITextView) {
             flowVersion &+= 1
             let version = flowVersion
+            let route = parent.route
             let owner = parent.noteID, revision = parent.externalDocumentUndoNonce
             guard !flow.visible.isEmpty || !parent.pageRows.isEmpty || !parent.hiddenObjects.isEmpty else { return }
             let index = blockIndex
@@ -10536,8 +10752,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 rows.append(DocsPageRow(block: block, title: title(i), excerpt: String(sample.joined(separator: " · ").prefix(180)),
                                         rect: box, images: Array(names)))
             }
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.flowVersion == version, self.parent.isCurrent(owner, revision) else { return }
+            DispatchQueue.main.async { [weak self, weak tv] in
+                guard let self, let tv, self.flowVersion == version,
+                      self.ownsLayout(tv, owner, revision, route) else { return }
                 if self.parent.pageRows != rows { self.parent.pageRows = rows }
                 if self.parent.hiddenObjects != hidden { self.parent.hiddenObjects = hidden }
             }
@@ -10750,6 +10967,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
+            guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return }
             observe(.beganEditing, textView)
             isLocallyEditing = true
             parent.bodyFocused = true
@@ -10778,6 +10996,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
+            guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return }
             if let selection = tagSelection, selection != textView.selectedRange {
                 tagSelection = nil
                 DispatchQueue.main.async { [weak self] in
@@ -10914,9 +11133,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else {
+                observe(.rejectedSave, textView)
+                return
+            }
             observe(.changed, textView)
             if let before = installedBody, !loadingText, !isApplyingUndoRedo, !parent.isReadOnly,
-               owns(textView, parent.noteID, parent.externalDocumentUndoNonce),
                before.string != textView.textStorage.string {
                 // The model still contains the installed IDs and anchors. The
                 // coordinator's index and pending offsets already follow TextKit.
@@ -10948,8 +11170,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             guard !isApplyingUndoRedo else { return true }
+            guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return false }
             if parent.isSlashMenuOpen && !parent.isReadOnly && textView.markedTextRange == nil && (text == "\n" || text == "\r") {
-                DispatchQueue.main.async {
+                let owner = parent.noteID, revision = parent.externalDocumentUndoNonce, route = parent.route
+                let edit = bodyEdit, selection = textView.selectedRange, query = parent.slashState
+                DispatchQueue.main.async { [weak self, weak textView] in
+                    guard let self, let textView, self.ownsLayout(textView, owner, revision, route),
+                          self.bodyEdit == edit, self.parent.isSlashMenuOpen, self.parent.slashState == query,
+                          textView.selectedRange == selection, textView.markedTextRange == nil else { return }
                     self.parent.onSlashConfirmSelection()
                 }
                 return false
@@ -11345,8 +11573,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let generation = layoutGeneration
             let owner = parent.noteID
             let version = parent.externalDocumentUndoNonce
-            DispatchQueue.main.async {
-                guard self.layoutGeneration == generation, self.parent.isCurrent(owner, version) else { return }
+            let route = parent.route
+            DispatchQueue.main.async { [weak self, weak tv] in
+                guard let self, let tv, self.layoutGeneration == generation,
+                      self.ownsLayout(tv, owner, version, route) else { return }
                 if self.parent.anchoredYById != resolved {
                     self.parent.anchoredYById = resolved
                 }
@@ -12450,10 +12680,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let owner = parent.noteID
             let version = parent.externalDocumentUndoNonce
             let selected = tv.selectedRange
+            let edit = bodyEdit, route = parent.route
             let foundSlash = TextDocSlashState.detect(ns, selection: selected, caret: caretRect,
                                                       marked: tv.markedTextRange != nil, readOnly: parent.isReadOnly)
             DispatchQueue.main.async { [weak tv, weak self] in
-                guard let self, let tv, self.owns(tv, owner, version), tv.selectedRange == selected else { return }
+                guard let self, let tv, self.ownsLayout(tv, owner, version, route),
+                      self.bodyEdit == edit, tv.selectedRange == selected else { return }
                 if abs(self.parent.cursorY - yVal) > 4 {
                     self.parent.cursorY = yVal
                 }
@@ -12630,8 +12862,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         private func scheduleDebouncedHeadingsAndSearch(for tv: UITextView) {
             pendingHeadingSearchWorkItem?.cancel()
+            let owner = parent.noteID, revision = parent.externalDocumentUndoNonce, route = parent.route
+            let edit = bodyEdit
             let item = DispatchWorkItem { [weak self, weak tv] in
-                guard let self, let tv else { return }
+                guard let self, let tv, self.bodyEdit == edit, self.ownsLayout(tv, owner, revision, route) else { return }
                 self.pendingHeadingSearchWorkItem = nil
                 self.recomputeHeadingsAndSearch(for: tv, synchronous: true)
             }
@@ -12725,7 +12959,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let extraMaxY = lm.extraLineFragmentRect.isEmpty ? 0 : lm.extraLineFragmentRect.maxY
             let contentH = max(used.maxY, extraMaxY) + tv.textContainerInset.top + tv.textContainerInset.bottom
             let totalH = max(460, contentH)
-            DispatchQueue.main.async {
+            let owner = parent.noteID, version = parent.externalDocumentUndoNonce, route = parent.route
+            let generation = layoutGeneration
+            DispatchQueue.main.async { [weak self, weak tv] in
+                guard let self, let tv, self.layoutGeneration == generation,
+                      self.ownsLayout(tv, owner, version, route) else { return }
                 if abs(self.parent.measuredHeight - totalH) > 2 {
                     self.parent.measuredHeight = totalH
                 }
@@ -12766,7 +13004,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     self.parent.headings = foundHeadings
                 }
             } else {
-                DispatchQueue.main.async {
+                let owner = parent.noteID, version = parent.externalDocumentUndoNonce, route = parent.route
+                let edit = bodyEdit
+                DispatchQueue.main.async { [weak self, weak tv] in
+                    guard let self, let tv, self.bodyEdit == edit,
+                          self.ownsLayout(tv, owner, version, route) else { return }
                     if self.parent.headings != foundHeadings {
                         self.parent.headings = foundHeadings
                     }

@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs R1](docs-r1.md) keeps the insertion operation through the existing TextKit bridge. DocsInsertionOrigin identifies a mounted edit, DocsBodyInstallation validates publication, DocsInsertionReveal targets the owning layout, and DocsMediaTicket separates attachment presentations. All are transient.
+
 [Docs R0](docs-r0.md) extends the optional insertion observer with validation, explicit write, mounted load source, anchors, layout and gesture checkpoints. Only the disposable hosted workflows install the observer. DocsInsertionProbe lives in the regression target.
 
 [Build 327](docs-q9.md#build-327) separates TextDocumentEditorView lifecycle work into editorDidAppear, editorDidDisappear and resetForDocumentChange. Keep the existing modifier order and one mounted editor.

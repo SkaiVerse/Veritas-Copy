@@ -720,6 +720,10 @@ Keep the original rows and [R0 workflow](docs-r0.md). On a title-only Doc type /
 
 Build 328 at 78321ec showed a query above a grid and a new placement below. Reopening could change visibility. Earlier isolated picker and store tests could miss this sequence. R0 adds four checks and trace points. The first causal divergence and matching repair trace are unverified. Keep BM-12, BM-13, AC-07, DS-12 and CL-96 open separately.
 
+### DI-03, DI-04, DI-05, DI-06, DI-07, DI-08 and DI-13 · R1 repair candidate
+
+Repeat the [R1 cases](docs-r1.md) with the four original R0 workflows. Previously, a rejected render could consume the requested revision. Inject the stale binding before installation. Require the same view, one saved candidate, one acknowledged install and one Undo. Check a late media callback, an empty RTF fallback, a literal slash beside a page break, the continuation and the next edit, width plus query history, keyboard clearance and exported text. Keep unused calculator input and recoverable recordings. Preserve cancellation, failed-save and opposite-pane controls. The owner-reported Build 328 symptoms and real touch results remain open pending Apple evidence.
+
 ### DI-09 · Build 275 Page results
 
 The original category return test saw Page card in Structure for `pag`. Removing the Page keyword alone left the title substring match active. Keep the exact assertion. Repeat `/PaG`, `/page`, `/card` and `/Page Card` and check Back restores the prior highlight and scroll. The [8I.2 implementation and verification](docs-8i2.md) cover the search repair and BM-09 through BM-11. Apple rerun pending.

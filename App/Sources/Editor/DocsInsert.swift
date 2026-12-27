@@ -242,6 +242,62 @@ extension TextDocSlashState {
     }
 }
 
+/// An equal selection can belong to a different editor, page or edit after a picker returns.
+struct DocsInsertionOrigin: Equatable {
+    let mount: UUID
+    let route: DocsPageRoute
+    let edit: Int
+    let secondary: Bool
+}
+
+/// A nil operation denotes the standalone attachment menu, never an expired slash request.
+struct DocsMediaTicket: Identifiable {
+    let id = UUID()
+    let operation: UUID?
+    let owner: UUID
+    let origin: DocsInsertionOrigin
+    let revision: Int
+
+    func accepts(presentation: UUID?, operation: UUID?, owner: UUID, origin: DocsInsertionOrigin, revision: Int) -> Bool {
+        id == presentation && self.operation == operation && self.owner == owner &&
+            self.origin == origin && self.revision == revision
+    }
+}
+
+/// Ephemeral delivery to one mounted pane. Never persist scroll or focus requests.
+struct DocsInsertionReveal: Equatable {
+    let operation: UUID
+    let owner: UUID
+    let revision: Int
+    let origin: DocsInsertionOrigin
+    let target: UUID
+    let jump: UUID?
+
+    func matches(owner: UUID, revision: Int, origin: DocsInsertionOrigin) -> Bool {
+        self.owner == owner && self.revision == revision && self.origin == origin
+    }
+
+    /// All inputs are in scroll-view coordinates. Prefer the closest clear band.
+    /// For a tall card expose its top, not the middle of its contents.
+    static func displacement(target: CGRect, visible: CGRect, keyboard: CGRect) -> CGFloat {
+        guard !visible.isEmpty, !target.isEmpty else { return 0 }
+        let obstruction = keyboard.intersection(visible)
+        var bands = [visible]
+        if !obstruction.isEmpty && obstruction.minX < target.maxX && obstruction.maxX > target.minX {
+            bands = [
+                CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: obstruction.minY - visible.minY),
+                CGRect(x: visible.minX, y: obstruction.maxY, width: visible.width, height: visible.maxY - obstruction.maxY)
+            ].filter { !$0.isEmpty }
+        }
+        guard let largest = bands.map(\.height).max() else { return 0 }
+        let height = min(largest, target.height)
+        return bands.filter { $0.height >= height }.map { band -> CGFloat in
+            if target.minY < band.minY { return target.minY - band.minY }
+            return max(0, target.minY + height - band.maxY)
+        }.min { abs($0) < abs($1) } ?? 0
+    }
+}
+
 /// Keep the real TextKit body untouched throughout a picker. Only the successful
 /// result and its adjusted anchors enter the document history.
 struct DocsInsertion: Identifiable {
@@ -253,6 +309,7 @@ struct DocsInsertion: Identifiable {
     let y: Double
     let anchors: [UUID: Int]
     var originalBody: (plain: String, rtf: Data?)?
+    var origin: DocsInsertionOrigin?
     var reservedBlock: UUID?
     var selectedBlock: UUID?
 
@@ -269,10 +326,14 @@ struct DocsInsertion: Identifiable {
               source.noteID == live.noteID, live.offset == source.offset,
               live.index.blocks == source.index.blocks, live.rich.isEqual(to: source.rich)
         else { throw TextBlockError.stale }
-        if let slash {
-            guard TextDocSlashState.detect(live.rich.string as NSString, selection: current,
-                                           caret: slash.caretRect) == slash else { throw TextBlockError.stale }
-        }
+        try checkToken(in: live.rich.string, selection: current)
+    }
+
+    private func checkToken(in text: String, selection: NSRange) throws {
+        guard let slash else { return }
+        guard let detected = TextDocSlashState.detect(text as NSString, selection: selection, caret: slash.caretRect),
+              detected.range == slash.range, detected.query.utf16.elementsEqual(slash.query.utf16)
+        else { throw TextBlockError.stale }
     }
 
     func prepared(_ note: VeritasDocument) throws -> (VeritasDocument, TextBlockSnapshot) {
@@ -280,8 +341,7 @@ struct DocsInsertion: Identifiable {
         guard source.noteID == note.id, note.layoutMode == .textDocument, note.deletedAt == nil,
               note.textBlocks == nil || note.textBlocks == source.index.blocks else { throw TextBlockError.stale }
         guard let slash else { return (note, source) }
-        guard TextDocSlashState.detect(source.rich.string as NSString, selection: selection,
-                                       caret: slash.caretRect) == slash else { throw TextBlockError.stale }
+        try checkToken(in: source.rich.string, selection: selection)
         let rich = NSMutableAttributedString(attributedString: source.rich)
         rich.deleteCharacters(in: slash.range)
         let index = TextBlockIndex(rich.string, saved: source.index.blocks)

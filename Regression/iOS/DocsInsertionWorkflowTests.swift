@@ -682,7 +682,13 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             try await run.waitFor(["jump", "missingTarget"], since: start)
             let offset = try XCTUnwrap(index.location(of: target))
             let row = index.index(at: offset)
-            if run.inlineTitle && blocks[row].kind != .paragraph && row + 1 < index.end(of: row) {
+            if blocks[row].content == .pageBreak {
+                XCTAssertTrue(run.events.dropFirst(start).contains("jump"), "Resolve the saved break by ID")
+                let next = try XCTUnwrap(index.starts.dropFirst(row + 1).first)
+                XCTAssertEqual(body.selectedRange, NSRange(location: next, length: 0), "Continue below the break")
+                XCTAssertNil(blocks[row + 1].content)
+                XCTAssertEqual(blocks[row + 1].depth, blocks[row].depth)
+            } else if run.inlineTitle && blocks[row].kind != .paragraph && row + 1 < index.end(of: row) {
                 XCTAssertEqual(body.selectedRange.location, index.starts[row + 1], "Title accepted, first child focused")
             } else {
                 XCTAssertEqual(body.selectedRange.location, offset, "Jump into the published revision")
@@ -1550,6 +1556,197 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             run.mark("continuation", "afterBreak=\(caret.minY >= box.maxY) selection=\(body.selectedRange)")
             try await typeAndBlur(body, run: run)
         }
+    }
+
+    @MainActor
+    private func verifyExport(_ run: InsertionRun, body: WordUndoTextView, excluding token: String) throws {
+        let index = try XCTUnwrap(run.liveIndex)
+        let snapshot = TextBlockSnapshot(noteID: run.note.id, index: index, rich: body.textStorage,
+                                         caret: body.selectedRange.location)
+        let source = try XCTUnwrap(DocsExportSource(document: run.note, snapshot: snapshot, route: DocsPageRoute()))
+        let output = DocsExportPayload(source: source, options: .init(showTitle: false),
+                                       includeSubpages: true, previews: [:])
+        for text in [output.text(.plain), output.text(.markdown), output.richText().string] {
+            XCTAssertFalse(text.contains(token))
+            XCTAssertTrue(text.contains("Heading"))
+            XCTAssertTrue(text.contains("End"))
+        }
+    }
+
+    @MainActor
+    func testR1RejectedPassCannotConsumePendingTableOrStealFirstCell() async throws {
+        try await mounted(try seed(), secondary: true, traceInsertion: true) { run, body in
+            let picker = try await open("/tabl", run: run, body: body)
+            let draft = run.note
+            let start = run.events.count
+            let grid = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 280, height: 132), rows: 3, columns: 3)
+            try picker.commit(.table(grid))
+            let committed = run.note
+            // Model a render carrying the new nonce and the old binding. No disk rollback.
+            run.note = draft
+            body.delegate?.textViewDidChange?(body)
+            body.delegate?.textViewDidEndEditing?(body)
+            try await run.waitFor(["skippedReload"], since: start)
+            XCTAssertTrue(run.events.dropFirst(start).contains("rejectedSave"))
+            XCTAssertFalse(run.events.dropFirst(start).contains("installed"))
+            XCTAssertEqual(body.textStorage.string, draft.richBodyPlainText)
+            XCTAssertTrue(DocsInsertionProbe.agrees(try run.reopen(), with: committed))
+            XCTAssertThrowsError(try picker.commit(.table(grid)))
+
+            run.note = committed
+            try await run.waitFor(["reload"], since: start)
+            try await run.waitFor(["dismiss"], since: start)
+            try await finishFirstCell(in: body, run: run)
+            XCTAssertEqual(body.textStorage.string, prefix + suffix)
+            XCTAssertEqual(run.liveIndex?.blocks, committed.textBlocks)
+            XCTAssertEqual(run.probe?.installedRevision, run.probe?.expectedRevision)
+            try verifyExport(run, body: body, excluding: "/tabl")
+            for once in ["candidate", "persisted", "published", "installed", "reload"] {
+                XCTAssertEqual(run.events.dropFirst(start).filter { $0 == once }.count, 1, once)
+            }
+            XCTAssertTrue(DocsInsertionProbe.agrees(try run.reopen(), with: committed))
+            XCTAssertTrue(body.becomeFirstResponder())
+            let undo = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["reload"], since: undo)
+            XCTAssertEqual(body.textStorage.string, draft.richBodyPlainText)
+            XCTAssertTrue(DocsInsertionProbe.agrees(try run.reopen(), with: draft))
+            let redo = run.events.count
+            try key("z", in: body, modifiers: [.command, .shift])
+            try await run.waitFor(["reload"], since: redo)
+            XCTAssertTrue(DocsInsertionProbe.agrees(try run.reopen(), with: committed))
+            try await typeAndBlur(body, run: run)
+        }
+    }
+
+    @MainActor
+    func testR1InstallationChecksBodyAnchorsOwnerAndActiveOperation() throws {
+        let note = try seed()
+        let body = try DocsInsertionBody(note, focus: nil, caret: 0, dark: false, width: 480)
+        let id = UUID(), object = UUID()
+        let pending = DocsBodyInstallation(operation: id, owner: note.id, revision: 7, body: body, anchors: [object: 3])
+        XCTAssertNil(pending.rejection(owner: note.id, revision: 7, data: body.data, plain: body.plain,
+                                       blocks: note.textBlocks, anchors: [object: 3]))
+        XCTAssertEqual(pending.rejection(owner: UUID(), revision: 7, data: body.data, plain: body.plain,
+                                         blocks: note.textBlocks, anchors: [object: 3]), .owner)
+        XCTAssertEqual(pending.rejection(owner: note.id, revision: 6, data: body.data, plain: body.plain,
+                                         blocks: note.textBlocks, anchors: [object: 3]), .revision)
+        XCTAssertEqual(pending.rejection(owner: note.id, revision: 7, data: nil, plain: body.plain,
+                                         blocks: note.textBlocks, anchors: [object: 3]), .data)
+        XCTAssertEqual(pending.rejection(owner: note.id, revision: 7, data: body.data, plain: "/ga",
+                                         blocks: note.textBlocks, anchors: [object: 3]), .plain)
+        XCTAssertEqual(pending.rejection(owner: note.id, revision: 7, data: body.data, plain: body.plain,
+                                         blocks: TextBlockIndex(body.plain).blocks, anchors: [object: 3]), .blocks)
+        XCTAssertEqual(pending.rejection(owner: note.id, revision: 7, data: body.data, plain: body.plain,
+                                         blocks: note.textBlocks, anchors: [object: 4]), .anchors)
+        XCTAssertFalse(pending.accepts(body.rich, operation: UUID(), active: true))
+        XCTAssertFalse(pending.accepts(body.rich, operation: id, active: false))
+        XCTAssertFalse(pending.accepts(NSAttributedString(string: "/ga"), operation: id, active: true))
+        XCTAssertTrue(pending.accepts(body.rich, operation: id, active: true))
+    }
+
+    @MainActor
+    func testR1EmptyRTFFallbackKeepsNonemptyDraftAndBlocks() async throws {
+        var note = try seed()
+        note.richBodyRTFData = try NSAttributedString(string: "").data(from: NSRange(location: 0, length: 0),
+            documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+        let expected = note
+        try await mounted(expected) { run, body in
+            XCTAssertEqual(body.textStorage.string, expected.richBodyPlainText)
+            XCTAssertEqual(run.liveIndex?.blocks, expected.textBlocks)
+            XCTAssertEqual(try run.reopen().richBodyRTFData, expected.richBodyRTFData)
+        }
+    }
+
+    @MainActor
+    func testR1BreakNextKeyAndUndoKeepTheLiteralSlash() async throws {
+        let text = "Keep /brea 🌊\n"
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: text)
+        note.textBlocks = TextBlockIndex(text).blocks
+        let last = try XCTUnwrap(note.textBlocks?.last)
+        try await mounted(note, traceInsertion: true) { run, body in
+            let start = run.events.count
+            try await select("/brea", run: run, body: body, replacement: NSRange(location: text.utf16.count, length: 0))
+            try await run.waitFor(["published"], since: start)
+            let saved = try await verify(run, body, since: start, expected: text + "\n", sheet: false)
+            XCTAssertEqual(saved.textBlocks?.last, last)
+            XCTAssertEqual(body.selectedRange.location, text.utf16.count + 1)
+            try await typeAndBlur(body, run: run)
+            XCTAssertEqual(try decoded(run.reopen()), text + "\nZ")
+            XCTAssertTrue(body.becomeFirstResponder())
+            let typing = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["saved"], since: typing)
+            XCTAssertEqual(body.textStorage.string, text + "\n")
+            let insertion = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["reload"], since: insertion)
+            XCTAssertEqual(body.textStorage.string, text + "/brea")
+            XCTAssertEqual(try decoded(run.reopen()), text + "/brea")
+        }
+    }
+
+    @MainActor
+    func testR1WidePageUndoesSettingAndQueryTogether() async throws {
+        try await mounted(try seed(), traceInsertion: true) { run, body in
+            let original = run.note.textPageStyle
+            let start = run.events.count
+            try await select("/wide", run: run, body: body)
+            try await run.waitFor(["published"], since: start)
+            let saved = try await verify(run, body, since: start, expected: prefix + suffix, sheet: false)
+            XCTAssertEqual(saved.textPageStyle?.wide, true)
+            try verifyExport(run, body: body, excluding: "/wide")
+            let undo = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["reload"], since: undo)
+            XCTAssertEqual(body.textStorage.string, prefix + "/wide" + suffix)
+            XCTAssertEqual(try run.reopen().textPageStyle, original)
+            let redo = run.events.count
+            try key("z", in: body, modifiers: [.command, .shift])
+            try await run.waitFor(["reload"], since: redo)
+            XCTAssertEqual(body.textStorage.string, prefix + suffix)
+            XCTAssertEqual(try run.reopen().textPageStyle, saved.textPageStyle)
+        }
+    }
+
+    @MainActor
+    func testR1DelayedMediaAndRevealRequireOriginalPaneRouteAndEdit() {
+        let id = UUID(), owner = UUID(), mount = UUID()
+        let original = DocsInsertionOrigin(mount: mount, route: DocsPageRoute(), edit: 8, secondary: true)
+        let ticket = DocsMediaTicket(operation: id, owner: owner, origin: original, revision: 1)
+        let reveal = DocsInsertionReveal(operation: id, owner: owner, revision: 1, origin: original,
+                                         target: UUID(), jump: nil)
+        XCTAssertTrue(ticket.accepts(presentation: ticket.id, operation: id, owner: owner, origin: original, revision: 1))
+        XCTAssertFalse(ticket.accepts(presentation: ticket.id, operation: nil, owner: owner, origin: original, revision: 1))
+        XCTAssertFalse(ticket.accepts(presentation: UUID(), operation: id, owner: owner, origin: original, revision: 1))
+        XCTAssertFalse(reveal.matches(owner: owner, revision: 2, origin: original))
+        XCTAssertFalse(reveal.matches(owner: UUID(), revision: 1, origin: original))
+        for changed in [
+            DocsInsertionOrigin(mount: UUID(), route: DocsPageRoute(), edit: 8, secondary: true),
+            DocsInsertionOrigin(mount: mount, route: DocsPageRoute(path: [UUID()]), edit: 8, secondary: true),
+            DocsInsertionOrigin(mount: mount, route: DocsPageRoute(), edit: 9, secondary: true),
+            DocsInsertionOrigin(mount: mount, route: DocsPageRoute(), edit: 8, secondary: false)
+        ] {
+            XCTAssertFalse(ticket.accepts(presentation: ticket.id, operation: id, owner: owner, origin: changed, revision: 1))
+            XCTAssertFalse(reveal.matches(owner: owner, revision: 1, origin: changed))
+        }
+    }
+
+    @MainActor
+    func testR1RevealOnlyScrollsToClearTheOccludedPortion() {
+        let visible = CGRect(x: 0, y: 100, width: 400, height: 500)
+        let keyboard = CGRect(x: 80, y: 380, width: 250, height: 120)
+        func delta(_ y: CGFloat, _ height: CGFloat, x: CGFloat = 100) -> CGFloat {
+            DocsInsertionReveal.displacement(target: CGRect(x: x, y: y, width: 44, height: height),
+                                             visible: visible, keyboard: keyboard)
+        }
+        XCTAssertEqual(delta(150, 40), 0)
+        XCTAssertEqual(delta(360, 40), 20)
+        XCTAssertEqual(delta(460, 40), -40)
+        XCTAssertEqual(delta(420, 40, x: 8), 0)
+        XCTAssertEqual(delta(610, 60), 70)
+        XCTAssertEqual(delta(50, 60), -50)
+        XCTAssertEqual(delta(800, 900), 700)
     }
 
     @MainActor

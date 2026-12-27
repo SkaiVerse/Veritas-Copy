@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[R1](docs-r1.md) repairs the source path that acknowledged rejected loads. Only the matching live body can retire a pending installation. A display retry never repeats a committed action. Preserve the single chronological Undo, exact slash range and existing Library and handwritten behaviour. Same-offset affinity and ranking remain separate R2 work.
+
 [R0](docs-r0.md) records the Build 328 failure before changing editor policy. Distinguish tap position, ranking, committed token, visible result and delayed overwrites. A proven pre-commit boundary failure routes to R2 before R1. Preserve standalone handwritten notes, Library data and existing board links. Keep phase commits local.
 
 [Q9](docs-q9.md) requires matched SHA evidence for each configuration and device. Count registered cases in both directions. Separate portable results, Swift inventory, cold store reads, actual restart and physical acceptance. Keep the protected Home routes and storage decisions open.

@@ -32,7 +32,7 @@ enum DocsBodyCheckpoint: String {
 /// Observed only by the disposable hosted fixture. Never store document text or keyboard input here.
 struct DocsBodyContext {
     enum Load: String { case prepared, decoded, plain }
-    enum Rejection: String { case owner, revision, data, blocks }
+    enum Rejection: String { case owner, revision, data, blocks, plain, anchors, storage }
     let route: [UUID]
     let query: NSRange?
     let offsets: [UUID: Int]
@@ -77,7 +77,7 @@ enum DocsInsertResult {
     case content(TextBlockContent)
     case board(UUID?, String?)
     case date(Date)
-    case designation, excerpt, audio, calculator, attachFile, sketch
+    case designation, excerpt, audio, calculator, attachFile, sketch, widePage
 }
 
 struct DocsInsertPicker: View {

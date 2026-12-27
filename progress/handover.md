@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase R1 · Docs insertion delivery | DI-03, DI-04, DI-05, DI-06, DI-07, DI-08, DI-13, DA-01
+
+Local only over R0 `c4168d1e6fe7463501023d8032bb3781ac3717b4`. [Diagnosis, changes and retest plan](docs-r1.md) and [permanent cases](regression-tests.md). A rejected render could consume a pending body and its nonce. Check operation, current owner, live storage, revision, index and offsets before acknowledging. Delay focus until the corresponding jump or object layout. Guard media callbacks, preserve a failed sketch, group width and query history and focus the row after a break. No Library, handwritten, shared model, canvas, CI or schema changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Owner-reported Build 328, 78321ec | DI-04, DI-05, DI-06 | [R0 sequences](docs-r0.md) | Failed | Retained slash and visibility changes after reopening. Source path identified. First on-device divergence remains unknown. |
+| Windows, Python 3.11.9 | DA-01, DI-03, DI-04, DI-05, DI-06, DI-07, DI-08, DI-13 | `D:/Softwares/Python/python.exe -B -m unittest discover -s Regression -v` | Passed | 19 portable tests, up from 18 at R0. Seven new hosted methods registered. |
+| Local verification | DA-01, PF-30 | `D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --check HEAD`, local links, Swift syntax and scope | Passed | 19 portable tests. All 523 original case rows unchanged including 328 protected rows. 327 hosted names, 21 local links and five Swift syntax parses checked. Production diff confined to four Docs files. Parsing cannot establish type correctness. |
+| Apple suite | DI-03, DI-04, DI-05, DI-06, DI-07, DI-08, DI-13 | `D:/Softwares/Python/python.exe -B Regression/check.py --full` | Unverified | Portable portion passed. The runner stopped at missing Swift. Windows also lacks XcodeGen, xcrun and Xcode. Run `python3 Regression/check.py --full`, `python3 Regression/table_tests.py -c debug` and `python3 Regression/table_tests.py -c release -Xswiftc -enable-testing` on Mac. Require package, both simulator configurations and the Release build. |
+| iPad | DI-02, DI-03, DI-04, DI-05, DI-06, DI-07, DI-08, DI-13, DA-03, CL-96, DS-12, KA-07, AC-07, PF-30 | [R1 smoke and regression procedure](docs-r1.md) | Unverified | No physical iPad available here. Verify real inputs, first responder, viewport, exports, restart and protected controls. |
+
+Next compare R0 with R1 before closing the failures. Retain R2 for hit affinity and search, R3 for block gestures, R4 for board ownership and R6 for pagination. Roll back by reverting this local phase alone, with no migration. No push.
+
 ### codex/craft-tables Phase R0 · Docs baseline | DI-03, DI-04, DI-05, DI-06, DI-08, BM-12, BM-13, DA-01
 
 Owner-confirmed Build 328 at base `78321ec55842d63758b0fcc87c3efb54bfac8088`. Local commit only. [R0 evidence, runbook and rollback](docs-r0.md) and [permanent cases](regression-tests.md). Added passive Docs observer checkpoints, a synthetic test probe, four mounted reproductions and a portable result inventory check. No functional repair, Library, shared model, backup, canvas, handwriting or CI change.

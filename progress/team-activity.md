@@ -1,5 +1,7 @@
 # Veritas team activity
 
+[R1 Docs installation](docs-r1.md) on codex/craft-tables follows c4168d1. Local only. Seven new hosted methods and one portable inventory test. Keep baseline and repair traces separate. No edits to shared storage, Library, handwritten modes or the WIP branch.
+
 [R0 Docs baseline](docs-r0.md) on codex/craft-tables over 78321ec adds observer checkpoints and four hosted tests. Local phase commit only. Keep the WIP checkpoint, Library, handwritten surfaces and shared store untouched. Collect a matching Apple trace before selecting the repair.
 
 [Build 327](docs-q9.md#build-327) follows 0d05e98 on codex/craft-tables. Docs editor compilation repair and mounted checkpoint coverage. Keep Library, handwriting and shared indexing unchanged. Owner checks CI.
