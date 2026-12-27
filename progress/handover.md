@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### codex/craft-tables Input overlay toggles (Finger, Pencil, Pressed Keys) & remove Appetize CI step | DA-01, PF-30
+
+Over `7538f22df7aa738cc07c87f94b038dc69d5a5148`. Per owner request:
+
+1. **Removed Appetize simulator zip step** from `.circleci/config.yml` to avoid adding build time to the 30+ min CircleCI pipeline.
+2. **Added `App/Sources/Theme/VeritasInputOverlay.swift`** — passive, read-only, non-blocking `UIWindow.sendEvent(_:)` observer (only installed when at least one toggle is ON; fast bool return when all three are OFF). Renders separate fading rings/dots for Finger (`.direct`, blue ring) and Apple Pencil (`.pencil`, orange dot) plus a fading bottom keycap pill for hardware keyboard presses (`UIPressesEvent`). Zero gesture recognizers attached; zero data logged or persisted.
+3. **Added 3 default-OFF `@AppStorage` toggles** in `SettingsSheetView.swift` under **Input Overlay (Recordings & Testing)** (`Show Finger Touches`, `Show Pencil Touches`, `Show Pressed Keys`) synced live from `VeritasApp.swift`.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows, AST syntax | DA-01, PF-30 | `@ast-grep/lang-swift` parse across `VeritasInputOverlay.swift`, `SettingsSheetView.swift`, `VeritasApp.swift` | Passed | Pending run below. |
+| Windows, Python 3.11.9 | DA-01, PF-30 | `D:/Softwares/Python/python.exe -B Regression/check.py` | Passed | Pending run below; 35/35 portable checks. |
+| Apple & iPad | DA-01, PF-30 | Next CircleCI build + physical iPad check | Unverified | Verify 0 interference with PencilKit, 4-finger Quick Open, swipe-to-select, and hardware keycap pills. |
+
+Do not push automatically. Revert only this commit to restore `7538f22`.
+
 ### codex/craft-tables Appetize simulator zip artifact in CircleCI | DA-01, PF-30
 
 Over `6960fac0c83c10ca80cf6df669553aecff3c9b79`. Added a standalone `Build & Package Simulator .app.zip for Appetize` step at the end of `.circleci/config.yml` (after the existing unsigned `.ipa` step so device packaging and tests are untouched). Builds Release for `-sdk iphonesimulator` (`ONLY_ACTIVE_ARCH=YES`, `build/DerivedData-sim`, unsigned) and zips `Veritas.app` at archive root into `build/artifacts/Veritas-simulator-V1.0.0.app.zip`. No app, test, or GitHub Actions changes.

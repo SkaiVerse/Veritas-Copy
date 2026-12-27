@@ -127,40 +127,6 @@ jobs:
               ls -lh "../artifacts/${IPA_FILENAME}"
             } 2>&1 | tee -a "$LOG_FILE"
 
-      - run:
-          name: Build & Package Simulator .app.zip for Appetize
-          command: |
-            set -o pipefail
-            {
-              echo ""
-              echo "=== STEP: Appetize Simulator Build ==="
-              xcodebuild \
-                -project Veritas.xcodeproj \
-                -scheme Veritas \
-                -configuration Release \
-                -sdk iphonesimulator \
-                -destination 'generic/platform=iOS Simulator' \
-                -derivedDataPath build/DerivedData-sim \
-                MARKETING_VERSION="${APP_VERSION}" \
-                CURRENT_PROJECT_VERSION="${BUILD_NUM}" \
-                CODE_SIGNING_ALLOWED=NO \
-                CODE_SIGNING_REQUIRED=NO \
-                CODE_SIGN_IDENTITY="" \
-                EXPANDED_CODE_SIGN_IDENTITY="" \
-                ENABLE_BITCODE=NO \
-                ONLY_ACTIVE_ARCH=YES \
-                build
-              SIM_APP_DIR="build/DerivedData-sim/Build/Products/Release-iphonesimulator"
-              if [ ! -d "${SIM_APP_DIR}/Veritas.app" ]; then
-                echo "Error: Simulator Veritas.app not found at ${SIM_APP_DIR}/Veritas.app"
-                exit 1
-              fi
-              SIM_ZIP="Veritas-simulator-V${APP_VERSION}.app.zip"
-              OUT_DIR="$(pwd)/build/artifacts"
-              (cd "${SIM_APP_DIR}" && zip -r -y "${OUT_DIR}/${SIM_ZIP}" Veritas.app)
-              ls -lh "${OUT_DIR}/${SIM_ZIP}"
-            } 2>&1 | tee -a "$LOG_FILE"
-
       - store_artifacts:
           path: build/artifacts
           destination: veritas

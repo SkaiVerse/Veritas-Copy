@@ -42,6 +42,9 @@ public struct SettingsSheetView: View {
     @State private var showNativeCanvasTest = false
     @AppStorage("nativeNoteCanvas") private var nativeNoteCanvas = true
     @AppStorage("nativeNoteHold") private var nativeNoteHold = true
+    @AppStorage(VeritasInputOverlayCenter.fingerKey) private var showFingerTouches = false
+    @AppStorage(VeritasInputOverlayCenter.pencilKey) private var showPencilTouches = false
+    @AppStorage(VeritasInputOverlayCenter.keysKey) private var showPressedKeys = false
     @State private var selectedTrashIDs: Set<UUID> = []
     @State private var logPreviewText: String = AppLogManager.shared.recentLogText()
     @State private var exportedLogURL: URL?
@@ -842,6 +845,16 @@ public struct SettingsSheetView: View {
                 Toggle("Three-finger tap to Redo", isOn: $manifest.settings.threeFingerTapRedoEnabled)
                 Toggle("Apple Pencil hover nib preview", isOn: $manifest.settings.applePencilHoverEnabled)
                 Toggle("Pencil barrel double-tap switches to Eraser", isOn: $manifest.settings.pencilDoubleTapTogglesEraser)
+            }
+
+            Section {
+                Toggle("Show Finger Touches", isOn: $showFingerTouches)
+                Toggle("Show Pencil Touches", isOn: $showPencilTouches)
+                Toggle("Show Pressed Keys", isOn: $showPressedKeys)
+            } header: {
+                Text("Input Overlay (Recordings & Testing)")
+            } footer: {
+                Text("Off by default. Read-only visual overlay for screen recordings — never saved or logged. Pressed Keys shows hardware keyboard input (iPadOS does not expose software keyboard taps to apps).")
             }
         }
     }

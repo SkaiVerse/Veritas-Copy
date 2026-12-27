@@ -25,6 +25,9 @@ public struct VeritasApp: App {
 
     @StateObject private var audioManager = AudioSyncManager()
     @StateObject private var backupManager = FilesFolderBackupManager()
+    @AppStorage(VeritasInputOverlayCenter.fingerKey) private var showFingerTouches = false
+    @AppStorage(VeritasInputOverlayCenter.pencilKey) private var showPencilTouches = false
+    @AppStorage(VeritasInputOverlayCenter.keysKey) private var showPressedKeys = false
     @Environment(\.scenePhase) private var scenePhase
 
     private static let presetDefaultsKey = "com.veritas.inkCalibrationPreset.v7_osC"
@@ -122,6 +125,16 @@ public struct VeritasApp: App {
             .onAppear {
                 TextTaskAlerts.shared.refresh(store: store, summaries: manifest.summaries)
                 UIApplication.shared.isIdleTimerDisabled = manifest.settings.keepScreenAwake
+                VeritasInputOverlayCenter.shared.configure(finger: showFingerTouches, pencil: showPencilTouches, keys: showPressedKeys)
+            }
+            .onChange(of: showFingerTouches) { _, _ in
+                VeritasInputOverlayCenter.shared.configure(finger: showFingerTouches, pencil: showPencilTouches, keys: showPressedKeys)
+            }
+            .onChange(of: showPencilTouches) { _, _ in
+                VeritasInputOverlayCenter.shared.configure(finger: showFingerTouches, pencil: showPencilTouches, keys: showPressedKeys)
+            }
+            .onChange(of: showPressedKeys) { _, _ in
+                VeritasInputOverlayCenter.shared.configure(finger: showFingerTouches, pencil: showPencilTouches, keys: showPressedKeys)
             }
             .onChange(of: manifest.settings.keepScreenAwake) { _, awake in
                 UIApplication.shared.isIdleTimerDisabled = awake
