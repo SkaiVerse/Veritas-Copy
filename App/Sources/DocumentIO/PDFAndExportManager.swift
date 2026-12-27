@@ -534,6 +534,9 @@ public enum PDFAndExportManager {
         for file in document.docsFiles ?? [] { add(file.assetFilename) }
         for sketch in document.docsSketches ?? [] { add(sketch.drawingFilename) }
         for card in document.docsLinkCards ?? [] { add(card.thumbnailFilename) }
+        for board in document.docsPrivateBoards ?? [] {
+            for name in board.allAssetFilenames { add(name) }
+        }
         add(document.textPageStyle?.coverFilename)
         add(document.textPageStyle?.backdropFilename)
         if document.layoutMode == .textDocument {
@@ -672,6 +675,22 @@ public enum PDFAndExportManager {
                 }
             }
             document.docsLinkCards = cards
+        }
+        if var boards = document.docsPrivateBoards {
+            for idx in boards.indices {
+                if let newPayload = remap[boards[idx].payloadFilename] {
+                    boards[idx].payloadFilename = newPayload
+                }
+                if let oldPreview = boards[idx].previewFilename, let newPreview = remap[oldPreview] {
+                    boards[idx].previewFilename = newPreview
+                }
+                for refIdx in boards[idx].assetRefs.indices {
+                    if let newRef = remap[boards[idx].assetRefs[refIdx].assetFilename] {
+                        boards[idx].assetRefs[refIdx].assetFilename = newRef
+                    }
+                }
+            }
+            document.docsPrivateBoards = boards
         }
         document.remapTextCover(remap)
         if var cover = document.coverSpec, let oldCover = cover.customImageFilename, let newCover = remap[oldCover] {

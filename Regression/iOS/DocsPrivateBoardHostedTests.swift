@@ -1,0 +1,205 @@
+import XCTest
+import Foundation
+import DocumentModel
+@testable import Veritas
+
+final class DocsPrivateBoardHostedTests: XCTestCase {
+    private func makeTempStore() -> (VeritasLibraryStore, URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("veritas-r4-hosted-\(UUID().uuidString)")
+        let store = VeritasLibraryStore(rootDirectory: root)
+        return (store, root)
+    }
+
+    @MainActor
+    func testR4StageNewCreatesAssetOnlyWithoutLibraryNoteOrSummary() throws {
+        let (store, root) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let entry = try DocsPrivateBoardStore.stageNew(title: "Doc Private", store: store)
+        XCTAssertEqual(entry.title, "Doc Private")
+        XCTAssertEqual(entry.revision, 1)
+        XCTAssertTrue(entry.isSupportedSchema)
+
+        // Zero standalone note file created under Notes/.
+        let notePath = store.notesDirectory.appendingPathComponent("\(entry.id.uuidString).veritas.json")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: notePath.path))
+        // Payload exists in Assets/ and decodes as private whiteboard.
+        let loaded = try DocsPrivateBoardStore.loadPayload(entry, parentID: UUID(), store: store)
+        XCTAssertEqual(loaded.id, entry.id)
+        XCTAssertEqual(loaded.layoutMode, .whiteboard)
+        XCTAssertEqual(loaded.isPrivateDocBoard, true)
+        XCTAssertNil(loaded.subjectId)
+    }
+
+    @MainActor
+    func testR4LoadPayloadNeverFallsThroughToSameIDLibraryBoard() throws {
+        let (store, root) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let collidingID = UUID()
+        // Deliberately save a normal standalone Library whiteboard with the same UUID.
+        let standalone = VeritasDocument(id: collidingID, title: "Standalone Same ID", layoutMode: .whiteboard, paperSize: .whiteboard)
+        try store.saveDocument(standalone)
+
+        // Private manifest entry points to a missing payload filename.
+        let missingEntry = DocsPrivateBoard(id: collidingID, title: "Missing Private", payloadFilename: "does-not-exist.json")
+        XCTAssertThrowsError(try DocsPrivateBoardStore.loadPayload(missingEntry, parentID: UUID(), store: store)) { error in
+            XCTAssertEqual(error as? DocsPrivateBoardError, .missingPayload)
+        }
+    }
+
+    @MainActor
+    func testR4CommitRejectsStaleRevisionMissingEntryAndFutureSchema() throws {
+        let (store, root) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let entry = try DocsPrivateBoardStore.stageNew(title: "Draft", store: store)
+        let draft = try DocsPrivateBoardStore.loadPayload(entry, parentID: UUID(), store: store)
+        var parent = VeritasDocument(title: "Parent", layoutMode: .textDocument)
+        parent.docsPrivateBoards = [entry]
+
+        // Stale expectedRevision rejected.
+        XCTAssertThrowsError(try DocsPrivateBoardStore.commit(draft, entry: entry, expectedRevision: 99, into: parent, store: store)) { error in
+            XCTAssertEqual(error as? DocsPrivateBoardError, .staleRevision)
+        }
+
+        // Missing manifest entry rejected.
+        let emptyParent = VeritasDocument(title: "Other", layoutMode: .textDocument)
+        XCTAssertThrowsError(try DocsPrivateBoardStore.commit(draft, entry: entry, expectedRevision: 1, into: emptyParent, store: store)) { error in
+            XCTAssertEqual(error as? DocsPrivateBoardError, .missingManifestEntry)
+        }
+
+        // Unsupported future schema rejected without overwriting.
+        var futureEntry = entry
+        futureEntry.schemaVersion = DocsPrivateBoard.currentSchemaVersion + 5
+        parent.docsPrivateBoards = [futureEntry]
+        XCTAssertThrowsError(try DocsPrivateBoardStore.commit(draft, entry: futureEntry, expectedRevision: 1, into: parent, store: store)) { error in
+            XCTAssertEqual(error as? DocsPrivateBoardError, .unsupportedSchema(DocsPrivateBoard.currentSchemaVersion + 5))
+        }
+    }
+
+    @MainActor
+    func testR4CommitIncrementsRevisionAndUpdatesNestedAssetRefs() throws {
+        let (store, root) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let entry = try DocsPrivateBoardStore.stageNew(title: "Diagram", store: store)
+        var draft = try DocsPrivateBoardStore.loadPayload(entry, parentID: UUID(), store: store)
+        var parent = VeritasDocument(title: "Parent", layoutMode: .textDocument)
+        parent.docsPrivateBoards = [entry]
+
+        let nestedBytes = Data("synthetic-image-bytes".utf8)
+        let nestedName = try store.importDeduplicatedAssetDataOrThrow(nestedBytes, fileExtension: "png")
+        draft.images.append(VeritasImageObject(assetFilename: nestedName, rect: RectD(x: 0, y: 0, width: 100, height: 100)))
+        draft.title = "Updated Diagram"
+
+        let previewBytes = Data("synthetic-preview-png".utf8)
+        let result = try DocsPrivateBoardStore.commit(
+            draft,
+            entry: entry,
+            expectedRevision: entry.revision,
+            into: parent,
+            store: store,
+            previewData: previewBytes
+        )
+        XCTAssertEqual(result.updatedEntry.revision, 2)
+        XCTAssertEqual(result.updatedEntry.title, "Updated Diagram")
+        XCTAssertNotNil(result.updatedEntry.previewFilename)
+        XCTAssertTrue(result.updatedEntry.assetRefs.contains(.init(assetFilename: nestedName)))
+        XCTAssertNotEqual(result.updatedEntry.payloadFilename, entry.payloadFilename)
+
+        // Still zero standalone Notes entry.
+        let notePath = store.notesDirectory.appendingPathComponent("\(entry.id.uuidString).veritas.json")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: notePath.path))
+    }
+
+    @MainActor
+    func testR4PortableArchiveBundlesAndRemapsPrivateBoardAssets() throws {
+        let (store, root) = makeTempStore()
+        let (restoreStore, restoreRoot) = makeTempStore()
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: restoreRoot)
+        }
+
+        let entry = try DocsPrivateBoardStore.stageNew(title: "Archived Board", store: store)
+        var parent = VeritasDocument(title: "Parent", layoutMode: .textDocument)
+        parent.docsPrivateBoards = [entry]
+        parent.textBlocks = [TextBlock(content: .whiteboard(entry.id))]
+
+        let refs = PDFAndExportManager.referencedAssetNames(in: parent)
+        XCTAssertTrue(refs.contains(entry.payloadFilename))
+
+        let archive = try PDFAndExportManager.exportVeritasArchive(document: parent, assetDirectory: store.assetDirectory(for: parent.id))
+        var (restoredDoc, assets) = try PDFAndExportManager.importVeritasArchive(from: archive)
+        XCTAssertNotNil(assets[entry.payloadFilename])
+
+        PDFAndExportManager.installRestoredAssets(assets, into: &restoredDoc, assetDirectory: restoreStore.assetDirectory(for: restoredDoc.id), store: restoreStore)
+        let restoredEntry = try XCTUnwrap(restoredDoc.docsPrivateBoards?.first)
+        let loaded = try DocsPrivateBoardStore.loadPayload(restoredEntry, parentID: restoredDoc.id, store: restoreStore)
+        XCTAssertEqual(loaded.title, "Archived Board")
+        XCTAssertEqual(loaded.isPrivateDocBoard, true)
+    }
+
+    @MainActor
+    func testR4StandaloneBoardAndLegacyLinkStayCompletelyUnaffected() throws {
+        let (store, root) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        // Three same-title controls: independent standalone, linked standalone, private Doc board.
+        let independent = VeritasDocument(title: "Board", layoutMode: .whiteboard, paperSize: .whiteboard)
+        let linked = VeritasDocument(title: "Board", layoutMode: .whiteboard, paperSize: .whiteboard)
+        try store.saveDocument(independent)
+        try store.saveDocument(linked)
+
+        let privateEntry = try DocsPrivateBoardStore.stageNew(title: "Board", store: store)
+        var parent = VeritasDocument(title: "Parent", layoutMode: .textDocument)
+        parent.docsPrivateBoards = [privateEntry]
+        parent.textBlocks = [
+            TextBlock(content: .whiteboard(linked.id)),
+            TextBlock(content: .whiteboard(privateEntry.id)),
+        ]
+        try store.saveDocument(parent)
+
+        // Notes directory holds only the 2 standalone boards + 1 parent Doc (never the private board).
+        let noteFiles = try FileManager.default.contentsOfDirectory(at: store.notesDirectory, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasSuffix(".veritas.json") }
+            .map { $0.deletingPathExtension().deletingPathExtension().lastPathComponent }
+        XCTAssertEqual(Set(noteFiles), Set([independent.id.uuidString, linked.id.uuidString, parent.id.uuidString]))
+
+        // Removing the parent leaves both standalone boards intact and readable.
+        try FileManager.default.removeItem(at: store.noteURL(for: parent.id))
+        XCTAssertEqual(try store.loadDocument(id: independent.id).title, "Board")
+        XCTAssertEqual(try store.loadDocument(id: linked.id).title, "Board")
+    }
+
+    @MainActor
+    func testR4StoreBlocksDirectLibraryWriteAndRetainsPrivateAssets() throws {
+        let (store, root) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let privateBoard = DocsPrivateBoardRules.makeInitialBoard(title: "Private")
+        XCTAssertThrowsError(try store.saveDocument(privateBoard)) { error in
+            XCTAssertEqual(error as? DocsPrivateBoardError, .libraryWriteBlocked)
+        }
+        store.scheduleSaveDocument(privateBoard, debounce: 0)
+        store.flushPendingSaves(for: privateBoard.id)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.notesDirectory.appendingPathComponent("\(privateBoard.id.uuidString).veritas.json").path))
+
+        var parent = VeritasDocument(title: "Parent", layoutMode: .textDocument, richBodyPlainText: "Board")
+        parent.docsPrivateBoards = [
+            DocsPrivateBoard(
+                id: privateBoard.id,
+                title: "Private",
+                payloadFilename: "payload_sha.json",
+                previewFilename: "preview_sha.png",
+                assetRefs: [.init(assetFilename: "nested_photo.png")]
+            )
+        ]
+        try store.saveDocument(parent)
+        let referenced = store.referencedAssetFilenames()
+        XCTAssertTrue(referenced.contains("payload_sha.json"))
+        XCTAssertTrue(referenced.contains("preview_sha.png"))
+        XCTAssertTrue(referenced.contains("nested_photo.png"))
+    }
+}

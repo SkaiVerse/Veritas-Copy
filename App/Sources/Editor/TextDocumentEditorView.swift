@@ -3327,13 +3327,28 @@ public struct TextDocumentEditorView: View {
     @ViewBuilder private func advancedCard(_ content: TextBlockContent, id: UUID) -> some View {
         switch content {
         case .whiteboard(let target):
-            let card = textSummaries.first { $0.id == target && $0.isWhiteboard && $0.deletedAt == nil }
-            TextBoardCard(summary: card, store: store, matchTheme: settings.contentMatchesTheme, readOnly: docViewMode.isReadOnly,
-                          open: {
-                textFlushBox.flush?()
-                textFlushBox.endEditGroup?()
-                openBoard?(target, TextBlockAddress(noteID: document.id, blockID: id))
-            }, manage: { presentAdvancedContent(content, existing: id) })
+            if let privateEntry = DocsPrivateBoardRules.entry(for: target, in: document) {
+                DocsPrivateBoardCard(
+                    entry: privateEntry,
+                    parentID: document.id,
+                    store: store,
+                    readOnly: docViewMode.isReadOnly,
+                    open: {
+                        textFlushBox.flush?()
+                        textFlushBox.endEditGroup?()
+                        openBoard?(target, TextBlockAddress(noteID: document.id, blockID: id))
+                    },
+                    manage: { presentAdvancedContent(content, existing: id) }
+                )
+            } else {
+                let card = textSummaries.first { $0.id == target && $0.isWhiteboard && $0.deletedAt == nil }
+                TextBoardCard(summary: card, store: store, matchTheme: settings.contentMatchesTheme, readOnly: docViewMode.isReadOnly,
+                              open: {
+                    textFlushBox.flush?()
+                    textFlushBox.endEditGroup?()
+                    openBoard?(target, TextBlockAddress(noteID: document.id, blockID: id))
+                }, manage: { presentAdvancedContent(content, existing: id) })
+            }
         case .pageBreak:
             TextBreakCard(readOnly: docViewMode.isReadOnly) { changePageBreak(existing: id) }
         default:
@@ -3346,15 +3361,15 @@ public struct TextDocumentEditorView: View {
     private func embedBoard(_ id: UUID?, title: String?, request: AdvancedTextRequest) throws {
         guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
         try checkSnapshot(request.snapshot)
-        if let title, let publishBoard {
-            let board = VeritasDocument(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                                        subjectId: document.subjectId, layoutMode: .whiteboard, paperSize: .whiteboard)
-            try store.saveDocument(board)
-            publishBoard(board)
-            try commitAdvancedContent(.whiteboard(board.id), request: request)
+        if let title {
+            // R4: Create in Docs always stages a private Doc-owned whiteboard payload.
+            // Never saves a standalone Library note or calls `publishBoard`.
+            let entry = try DocsPrivateBoardStore.stageNew(title: title, store: store)
+            try commitAdvancedContent(.whiteboard(entry.id), request: request, newPrivateBoard: entry)
         } else if let id {
             guard let board = try? store.loadDocument(id: id), board.id == id,
-                  board.deletedAt == nil, board.layoutMode == .whiteboard else { throw TextBlockError.stale }
+                  board.deletedAt == nil, board.layoutMode == .whiteboard,
+                  board.isPrivateDocBoard != true else { throw TextBlockError.stale }
             try commitAdvancedContent(.whiteboard(id), request: request)
         } else if title == nil {
             try commitAdvancedContent(nil, request: request)
@@ -3380,7 +3395,8 @@ public struct TextDocumentEditorView: View {
         advancedTarget = AdvancedTextRequest(snapshot: snapshot, existing: existing, content: content)
     }
 
-    private func commitAdvancedContent(_ content: TextBlockContent?, request: AdvancedTextRequest) throws {
+    private func commitAdvancedContent(_ content: TextBlockContent?, request: AdvancedTextRequest,
+                                       newPrivateBoard: DocsPrivateBoard? = nil) throws {
         guard !docViewMode.isReadOnly, request.content == .pageBreak || advancedTarget?.id == request.id else {
             throw TextBlockError.stale
         }
@@ -3390,16 +3406,20 @@ public struct TextDocumentEditorView: View {
             guard let i = blocks.firstIndex(where: { $0.id == id }), blocks[i].content == request.content else {
                 throw TextBlockError.stale
             }
-            if blocks[i].content == content { advancedTarget = nil; return }
+            if blocks[i].content == content && newPrivateBoard == nil { advancedTarget = nil; return }
             blocks[i].content = content
             var updated = document
             updated.textBlocks = blocks
+            if let newPrivateBoard {
+                updated.docsPrivateBoards = (updated.docsPrivateBoards ?? []) + [newPrivateBoard]
+            }
             updated.modifiedAt = Date()
             commitStructuredEdit(updated, focus: id)
         } else if let content {
             var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: content.title)
             source.textBlocks = [TextBlock(content: content)]
-            try insertTemplate(source, at: request.snapshot, immediate: request.content == .pageBreak)
+            try insertTemplate(source, at: request.snapshot, immediate: request.content == .pageBreak,
+                               newPrivateBoard: newPrivateBoard)
         }
     }
 
@@ -4297,12 +4317,17 @@ public struct TextDocumentEditorView: View {
         }
     }
 
-    private func insertTemplate(_ source: VeritasDocument, at target: TextBlockSnapshot, immediate: Bool = false) throws {
+    private func insertTemplate(_ source: VeritasDocument, at target: TextBlockSnapshot,
+                                immediate: Bool = false, newPrivateBoard: DocsPrivateBoard? = nil) throws {
         guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
         try checkSnapshot(target, immediate: immediate)
         let insertion = try TextBlockRTF.insert(source, at: target, into: document, dark: isPaperDark,
                                                 width: max(220, effectiveColumnWidth - 4))
-        commitStructuredEdit(insertion.note, focus: insertion.first)
+        var nextNote = insertion.note
+        if let newPrivateBoard {
+            nextNote.docsPrivateBoards = (nextNote.docsPrivateBoards ?? []) + [newPrivateBoard]
+        }
+        commitStructuredEdit(nextNote, focus: insertion.first)
     }
 
     private func commitStructuredEdit(_ updated: VeritasDocument, focus: UUID,
@@ -8203,7 +8228,6 @@ public struct TextDocumentEditorView: View {
         let caret = target.offset
         var focus: UUID?
         var placedID: UUID?
-        var boardToSave: VeritasDocument?
         var stoppedTrack: VeritasAudioTrack?
         func addSource(_ source: VeritasDocument) throws {
             let inserted = try TextBlockRTF.insert(source, at: target, into: updated, dark: isPaperDark,
@@ -8246,13 +8270,16 @@ public struct TextDocumentEditorView: View {
             }
         case .content(let content): try addCard(content)
         case .board(let id, let title):
-            if let title, publishBoard != nil {
-                let board = VeritasDocument(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                                            subjectId: document.subjectId, layoutMode: .whiteboard, paperSize: .whiteboard)
-                try addCard(.whiteboard(board.id))
-                boardToSave = board
+            if let title {
+                // R4: Stage a private Doc-owned whiteboard inside Assets/ and attach both
+                // manifest entry and placement block in the single parent Doc save below.
+                // Never writes a standalone Library note or calls `publishBoard`.
+                let entry = try DocsPrivateBoardStore.stageNew(title: title, store: store)
+                try addCard(.whiteboard(entry.id))
+                updated.docsPrivateBoards = (updated.docsPrivateBoards ?? []) + [entry]
             } else if let id, let board = try? store.loadDocument(id: id), board.id == id,
-                      board.deletedAt == nil, board.layoutMode == .whiteboard {
+                      board.deletedAt == nil, board.layoutMode == .whiteboard,
+                      board.isPrivateDocBoard != true {
                 try addCard(.whiteboard(id))
             } else { throw TextBlockError.stale }
         case .task(let draft, let remove):
@@ -8330,7 +8357,6 @@ public struct TextDocumentEditorView: View {
             return
         }
         insertionObserver?.candidate(updated, focus: focus)
-        if let board = boardToSave { try store.saveDocument(board) }
         // The debounced writer cannot report disk failures. Make this explicit
         // user action durable before consuming its request or recording history.
         do {
@@ -8347,13 +8373,6 @@ public struct TextDocumentEditorView: View {
                 showToast("Recording kept in this Doc. Free space and save before closing.")
                 return
             }
-            if let board = boardToSave {
-                publishBoard?(board)
-                insertRequest = nil
-                showingInsertPicker = false
-                showToast("Board saved in Library. Insert the existing board after freeing space.")
-                return
-            }
             if case .audio = result {
                 insertRequest = nil
                 showToast("Recording started. The command could not be saved.")
@@ -8362,7 +8381,6 @@ public struct TextDocumentEditorView: View {
             throw TextBlockError.cannotSave
         }
         if case .calculator = result { showCalculator = true }
-        if let board = boardToSave { publishBoard?(board) }
         request.titleFocus.releaseField()
         insertRequest = nil
         showingInsertPicker = false

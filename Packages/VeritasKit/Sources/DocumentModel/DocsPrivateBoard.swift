@@ -1,0 +1,183 @@
+import Foundation
+
+/// R4: Explicit manifest entry for a Whiteboard created inside a Docs note.
+/// The board payload lives as an immutable SHA-256-addressed `.json` asset referenced by
+/// `payloadFilename` (and optional preview PNG by `previewFilename`), owned exclusively
+/// by its parent `VeritasDocument`. Private boards are never saved to `Notes/` or
+/// `manifest.json` and never appear in Home, Search, Subjects, Dividers, Recents, or Trash.
+public struct DocsPrivateBoard: Identifiable, Codable, Hashable, Sendable {
+    public static let currentSchemaVersion = 1
+
+    /// Wrapper whose `assetFilename` key matches `VeritasLibraryStore.collectAssetNames`
+    /// so `cleanUpUnusedAssets` and backup sync automatically retain nested board assets.
+    public struct AssetRef: Codable, Hashable, Sendable {
+        public var assetFilename: String
+        public init(assetFilename: String) {
+            self.assetFilename = assetFilename
+        }
+    }
+
+    public let id: UUID
+    public var title: String
+    public var schemaVersion: Int
+    public var revision: Int
+    public var payloadFilename: String
+    public var previewFilename: String?
+    public var assetRefs: [AssetRef]
+    public var createdAt: Date
+    public var modifiedAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        title: String,
+        schemaVersion: Int = Self.currentSchemaVersion,
+        revision: Int = 1,
+        payloadFilename: String,
+        previewFilename: String? = nil,
+        assetRefs: [AssetRef] = [],
+        createdAt: Date = Date(),
+        modifiedAt: Date = Date()
+    ) {
+        self.id = id
+        self.title = title
+        self.schemaVersion = schemaVersion
+        self.revision = max(1, revision)
+        self.payloadFilename = payloadFilename
+        self.previewFilename = previewFilename
+        self.assetRefs = assetRefs
+        self.createdAt = createdAt
+        self.modifiedAt = modifiedAt
+    }
+
+    public var isSupportedSchema: Bool {
+        schemaVersion <= Self.currentSchemaVersion
+    }
+
+    public var allAssetFilenames: [String] {
+        var result = [payloadFilename]
+        if let previewFilename, !previewFilename.isEmpty { result.append(previewFilename) }
+        for ref in assetRefs where !ref.assetFilename.isEmpty {
+            result.append(ref.assetFilename)
+        }
+        return result
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, schemaVersion, revision, payloadFilename, previewFilename, assetRefs, createdAt, modifiedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Whiteboard"
+        schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Self.currentSchemaVersion
+        revision = max(1, try c.decodeIfPresent(Int.self, forKey: .revision) ?? 1)
+        payloadFilename = try c.decode(String.self, forKey: .payloadFilename)
+        previewFilename = try c.decodeIfPresent(String.self, forKey: .previewFilename)
+        assetRefs = try c.decodeIfPresent([AssetRef].self, forKey: .assetRefs) ?? []
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt) ?? createdAt
+    }
+}
+
+public enum DocsPrivateBoardError: LocalizedError, Equatable {
+    case missingManifestEntry
+    case unsupportedSchema(Int)
+    case missingPayload
+    case corruptPayload
+    case wrongOwner
+    case staleRevision
+    case notWhiteboard
+    case libraryWriteBlocked
+    case duplicateBoardID
+
+    public var errorDescription: String? {
+        switch self {
+        case .missingManifestEntry: return "Private whiteboard entry was not found in this Doc."
+        case .unsupportedSchema(let version): return "This private whiteboard requires a newer version of Veritas (schema \(version))."
+        case .missingPayload: return "Private whiteboard data is unavailable in local assets."
+        case .corruptPayload: return "Private whiteboard data could not be read."
+        case .wrongOwner: return "This whiteboard belongs to a different Doc."
+        case .staleRevision: return "This private whiteboard changed before saving. Reopen and try again."
+        case .notWhiteboard: return "Embedded private payload is not a whiteboard."
+        case .libraryWriteBlocked: return "A private Doc whiteboard cannot be saved as a standalone Library note."
+        case .duplicateBoardID: return "Duplicate private whiteboard identifier detected in this Doc."
+        }
+    }
+}
+
+/// Pure, Foundation-only ownership and validation helpers for R4 Doc-owned whiteboards.
+public enum DocsPrivateBoardRules {
+    /// Ownership is determined strictly by the explicit parent manifest entry, never by title/age/folder.
+    public static func entry(for boardID: UUID, in document: VeritasDocument) -> DocsPrivateBoard? {
+        document.docsPrivateBoards?.first(where: { $0.id == boardID })
+    }
+
+    public static func isPrivate(id boardID: UUID, in document: VeritasDocument) -> Bool {
+        entry(for: boardID, in: document) != nil
+    }
+
+    public static func validateManifest(in document: VeritasDocument) throws {
+        guard let boards = document.docsPrivateBoards, !boards.isEmpty else { return }
+        var seen = Set<UUID>()
+        for board in boards {
+            guard seen.insert(board.id).inserted else { throw DocsPrivateBoardError.duplicateBoardID }
+            guard board.isSupportedSchema else { throw DocsPrivateBoardError.unsupportedSchema(board.schemaVersion) }
+            guard !board.payloadFilename.isEmpty else { throw DocsPrivateBoardError.missingPayload }
+        }
+    }
+
+    /// Creates a fresh Doc-owned whiteboard payload document marked `isPrivateDocBoard = true`
+    /// with `subjectId = nil` so it can never be confused with a standalone Library note.
+    public static func makeInitialBoard(title: String, id: UUID = UUID()) -> VeritasDocument {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        var board = VeritasDocument(
+            id: id,
+            title: trimmed.isEmpty ? "Whiteboard" : trimmed,
+            subjectId: nil,
+            layoutMode: .whiteboard,
+            paperSize: .whiteboard
+        )
+        board.isPrivateDocBoard = true
+        return board
+    }
+
+    /// Returns a duplicated Doc with fresh UUIDs for all Doc-owned private boards and remapped
+    /// `.whiteboard(newID)` block references, reusing immutable SHA-256 asset bytes.
+    /// Deliberate external links to standalone Library whiteboards keep their original IDs.
+    public static func remappingCopies(in document: VeritasDocument) -> VeritasDocument {
+        guard let boards = document.docsPrivateBoards, !boards.isEmpty else { return document }
+        var copy = document
+        var remap: [UUID: UUID] = [:]
+        var remappedBoards: [DocsPrivateBoard] = []
+        remappedBoards.reserveCapacity(boards.count)
+        let now = Date()
+        for board in boards {
+            let newID = UUID()
+            remap[board.id] = newID
+            remappedBoards.append(
+                DocsPrivateBoard(
+                    id: newID,
+                    title: board.title,
+                    schemaVersion: board.schemaVersion,
+                    revision: 1,
+                    payloadFilename: board.payloadFilename,
+                    previewFilename: board.previewFilename,
+                    assetRefs: board.assetRefs,
+                    createdAt: now,
+                    modifiedAt: now
+                )
+            )
+        }
+        copy.docsPrivateBoards = remappedBoards
+        if var blocks = copy.textBlocks {
+            for idx in blocks.indices {
+                if case .whiteboard(let oldID) = blocks[idx].content, let newID = remap[oldID] {
+                    blocks[idx].content = .whiteboard(newID)
+                }
+            }
+            copy.textBlocks = blocks
+        }
+        return copy
+    }
+}

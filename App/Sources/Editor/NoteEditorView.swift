@@ -96,6 +96,17 @@ public struct NoteEditorView: View {
     @State private var activeVideoEmbedTarget: ActiveVideoEmbedTarget?
     @State private var showBacklinksPopover = false
     @State private var boardReturn: [UUID: TextBlockAddress] = [:]
+    @State private var privateBoards: [SplitPaneRole: PrivateBoardSession] = [:]
+
+    private struct PrivateBoardSession: Identifiable {
+        let parentID: UUID
+        let source: TextBlockAddress
+        let entry: DocsPrivateBoard
+        let expectedRevision: Int
+        var draft: VeritasDocument
+        var dirty: Bool = false
+        var id: UUID { entry.id }
+    }
     @State private var blockJump: TextBlockJump?
     @State private var splitHighlightJump: (nonce: UUID, noteID: UUID, pageIndex: Int, normRect: RectD)? = nil
     @State private var pendingDeepLinkJump: (noteID: UUID, pageIndex: Int, normRect: RectD)? = nil
@@ -537,7 +548,30 @@ public struct NoteEditorView: View {
         let doc = documentBinding.wrappedValue
         let paneIdentity = "\(role.rawValue)_\(doc.id.uuidString)"
         IsolatedEditorNode {
-            if doc.layoutMode == .textDocument {
+            if let session = privateBoards[role] {
+                let privateIdentity = "\(role.rawValue)_private_\(session.parentID.uuidString)_\(session.entry.id.uuidString)"
+                canvasPaneView(
+                    role: role,
+                    documentBinding: privateBoardBinding(role: role, fallback: documentBinding),
+                    rootSize: rootSize,
+                    privateBoard: true
+                )
+                .id(privateIdentity)
+                .overlay(alignment: .topTrailing) {
+                    let insets = chromeInsets(for: role, rootSize: rootSize)
+                    Button {
+                        returnFromPrivateBoard(role: role)
+                    } label: {
+                        Label("Return to Text", systemImage: "arrow.uturn.left")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .padding(.top, insets.top + 8)
+                    .padding(.trailing, insets.trailing + 16)
+                    .accessibilityLabel("Return to Text")
+                    .accessibilityHint("Saves this private whiteboard inside its Doc and returns to the text block")
+                }
+            } else if doc.layoutMode == .textDocument {
                 textDocumentPaneView(role: role, documentBinding: documentBinding)
                     .id(paneIdentity)
             } else {
@@ -565,7 +599,8 @@ public struct NoteEditorView: View {
     private func canvasPaneView(
         role: SplitPaneRole,
         documentBinding: Binding<VeritasDocument>,
-        rootSize: CGSize
+        rootSize: CGSize,
+        privateBoard: Bool = false
     ) -> some View {
         let docID = documentBinding.wrappedValue.id
         let isSplit = (secondaryDocument != nil)
@@ -620,7 +655,16 @@ public struct NoteEditorView: View {
                 }
             },
             onSaveDocument: { updated in
-                if role == .secondary {
+                if privateBoard {
+                    if var session = privateBoards[role], session.entry.id == updated.id {
+                        var isolated = updated
+                        isolated.isPrivateDocBoard = true
+                        isolated.subjectId = nil
+                        session.draft = isolated
+                        session.dirty = true
+                        privateBoards[role] = session
+                    }
+                } else if role == .secondary {
                     store.scheduleSaveDocument(updated, debounce: 0.35)
                     LibraryThumbnailWarmScheduler.shared.scheduleIdleWarm(
                         document: updated,
@@ -631,10 +675,20 @@ public struct NoteEditorView: View {
                     onSaveDocument(updated)
                 }
             },
-            onDismissPrimary: { dismissPrimaryEditor() },
+            onDismissPrimary: {
+                if privateBoard {
+                    returnFromPrivateBoard(role: role)
+                } else {
+                    dismissPrimaryEditor()
+                }
+            },
             onToggleSwitcher: {
-                focusedPane = role
-                withAnimation(.spring(response: 0.28)) { showNoteSwitcher.toggle() }
+                if privateBoard {
+                    returnFromPrivateBoard(role: role)
+                } else {
+                    focusedPane = role
+                    withAnimation(.spring(response: 0.28)) { showNoteSwitcher.toggle() }
+                }
             },
             onOpenSettings: { onOpenSettings() },
             onOpenTemplates: {
@@ -2391,11 +2445,84 @@ public struct NoteEditorView: View {
         ocrIndexer.indexEntireDocument(target)
     }
 
+    private func privateBoardBinding(role: SplitPaneRole, fallback: Binding<VeritasDocument>) -> Binding<VeritasDocument> {
+        Binding(
+            get: { privateBoards[role]?.draft ?? fallback.wrappedValue },
+            set: { updated in
+                guard var session = privateBoards[role], session.entry.id == updated.id else { return }
+                var isolated = updated
+                isolated.isPrivateDocBoard = true
+                isolated.subjectId = nil
+                session.draft = isolated
+                session.dirty = true
+                privateBoards[role] = session
+            }
+        )
+    }
+
+    private func returnFromPrivateBoard(role: SplitPaneRole) {
+        commandBus.handlers(for: role)?.syncAndFlushSave?()
+        guard let session = privateBoards[role] else { return }
+        let parent = role == .primary ? document : secondaryDocument
+        guard let parent, parent.id == session.parentID else {
+            showToast("Parent Doc unavailable. Keep this whiteboard open to retry.")
+            return
+        }
+        if session.dirty {
+            do {
+                let committed = try DocsPrivateBoardStore.commit(
+                    session.draft,
+                    entry: session.entry,
+                    expectedRevision: session.expectedRevision,
+                    into: parent,
+                    store: store
+                )
+                try store.saveDocument(committed.updatedParent)
+                if role == .primary { document = committed.updatedParent } else { secondaryDocument = committed.updatedParent }
+                onSaveDocument(committed.updatedParent)
+            } catch {
+                showToast(error.localizedDescription)
+                return
+            }
+        }
+        privateBoards[role] = nil
+        focusedPane = role
+        blockJump = TextBlockJump(address: session.source)
+    }
+
     private func openEmbeddedBoard(_ id: UUID, source: TextBlockAddress, role: SplitPaneRole) {
         let origin = role == .primary ? document : secondaryDocument
         guard let origin, source.noteID == origin.id,
-              origin.textBlocks?.contains(where: { $0.id == source.blockID && $0.content == .whiteboard(id) }) == true,
-              let summary = NoteCardSummary.latestByID(allSummaries)[id], summary.isWhiteboard, summary.deletedAt == nil
+              origin.textBlocks?.contains(where: { $0.id == source.blockID && $0.content == .whiteboard(id) }) == true
+        else { showToast("Whiteboard unavailable"); return }
+
+        // R4: Explicit Doc-owned private board resolution. NEVER falls through to Library.
+        if let entry = DocsPrivateBoardRules.entry(for: id, in: origin) {
+            if let existingPane = privateBoards.first(where: { $0.value.parentID == origin.id && $0.value.entry.id == id })?.key {
+                focusedPane = existingPane
+                return
+            }
+            do {
+                let draft = try DocsPrivateBoardStore.loadPayload(entry, parentID: origin.id, store: store)
+                try store.saveDocument(origin)
+                ocrIndexer.syncTypedContentImmediately(document: origin)
+                onSaveDocument(origin)
+                privateBoards[role] = PrivateBoardSession(
+                    parentID: origin.id,
+                    source: source,
+                    entry: entry,
+                    expectedRevision: entry.revision,
+                    draft: draft
+                )
+                focusedPane = role
+            } catch {
+                showToast(error.localizedDescription)
+            }
+            return
+        }
+
+        // Legacy or deliberately linked standalone Library whiteboard (preserved unchanged).
+        guard let summary = NoteCardSummary.latestByID(allSummaries)[id], summary.isWhiteboard, summary.deletedAt == nil
         else { showToast("Whiteboard unavailable"); return }
         if document.id == id || secondaryDocument?.id == id {
             focusedPane = document.id == id ? .primary : .secondary

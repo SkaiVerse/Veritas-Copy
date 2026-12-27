@@ -24,7 +24,7 @@ struct TextBoardPicker: View {
                     Button("Create and Embed") { save(nil, title: title) }
                         .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } footer: {
-                    Text("Drawings live in the Library. Removing this reference or undoing insertion keeps the whiteboard.")
+                    Text("Create and Embed creates a private whiteboard stored only inside this Doc. Choose an Existing Whiteboard links a standalone Library whiteboard.")
                 }
                 Section("Choose an Existing Whiteboard") {
                     ForEach(boards) { card in

@@ -864,6 +864,10 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     }
 
     public func saveDocument(_ document: VeritasDocument) throws {
+        // R4: Private Doc-owned whiteboards may never be written as standalone Library notes.
+        guard document.isPrivateDocBoard != true else {
+            throw DocsPrivateBoardError.libraryWriteBlocked
+        }
         var affectedBacklinks: Set<UUID>?
         try ioQueue.sync {
             pendingDocSaves[document.id]?.workItem.cancel()
@@ -882,6 +886,8 @@ public final class VeritasLibraryStore: @unchecked Sendable {
 
     /// Encodes and persists large notes off the main thread so 3,500+ stroke editing never freezes the UI.
     public func scheduleSaveDocument(_ document: VeritasDocument, debounce: TimeInterval = 0.30) {
+        // R4: Private Doc-owned whiteboards save strictly through their parent Doc manifest.
+        guard document.isPrivateDocBoard != true else { return }
         let docID = document.id
         let url = noteURL(for: docID)
         let adaptiveDebounce = document.strokes.count > 1200 ? max(debounce, 1.25) : debounce

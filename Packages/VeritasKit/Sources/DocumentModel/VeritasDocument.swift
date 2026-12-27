@@ -2521,6 +2521,11 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
     public var docsLinkCards: [DocsRichLinkCard]? = nil
     /// Optional modern Docs (`!classicToolbars`) bounded single-page sketches (8M.6, V41).
     public var docsSketches: [DocsSketchObject]? = nil
+    /// Optional R4 Doc-owned private Whiteboards. Never written to `Notes/` or `manifest.json`.
+    public var docsPrivateBoards: [DocsPrivateBoard]? = nil
+    /// Explicit R4 marker set strictly on private Doc-owned whiteboard payloads to block
+    /// accidental standalone persistence or global OCR indexing. Always `nil` on Library notes.
+    public var isPrivateDocBoard: Bool? = nil
 
     // Omit the key entirely for notes without placements, including pre-Collections notes.
     private var storedCollectionReferences: [CollectionReference]?
@@ -2672,7 +2677,7 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         case textPageStyle
         case tables, mindMaps, pins, richBodyRTFData, richBodyPlainText, textBlocks, isContentTemplate, dailyDate
         case storedCollectionReferences = "collectionReferences"
-        case docsFiles, docsLinkCards, docsSketches
+        case docsFiles, docsLinkCards, docsSketches, docsPrivateBoards, isPrivateDocBoard
         case coverSpec, inkZOrder, lastViewportX, lastViewportY, lastViewportZoom
         case pageLayoutVersion
     }
@@ -2724,6 +2729,8 @@ public struct VeritasDocument: Identifiable, Codable, Hashable, Sendable {
         docsFiles = try c.decodeIfPresent([DocsFileAttachment].self, forKey: .docsFiles)
         docsLinkCards = try c.decodeIfPresent([DocsRichLinkCard].self, forKey: .docsLinkCards)
         docsSketches = try c.decodeIfPresent([DocsSketchObject].self, forKey: .docsSketches)
+        docsPrivateBoards = try c.decodeIfPresent([DocsPrivateBoard].self, forKey: .docsPrivateBoards)
+        isPrivateDocBoard = try c.decodeIfPresent(Bool.self, forKey: .isPrivateDocBoard)
         if let references = try c.decodeIfPresent([CollectionReference].self, forKey: .storedCollectionReferences) {
             try setCollectionReferences(references)
         }

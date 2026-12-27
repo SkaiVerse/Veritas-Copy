@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner requested [Phase R4](docs-r4.md) (private Doc-owned embedded Whiteboards) on `codex/craft-tables` over R3 `dbf690b`, keeping Handwritten Notes and existing Library untouched, running regression tests, updating docs/progress records, committing locally with `[Phase: R4]`, and not pushing.
+
 The owner requested [Phase R3](docs-r3.md) on `codex/craft-tables` over R2 `8e5ae55` (replacing the detached left-side grip per `IMG_0714.jpg`, repairing swipe/hold/multi-select/movement separation, updating regressions and progress docs), committing locally with `[Phase: R3]`. Keep Handwritten Notes and existing Library untouched, stop before R4, and do not push.
 
 The owner requested [Phase R2](docs-r2.md) on the R1 branch, with regressions, documentation and progress updates. Commit locally with the phase label. Leave Handwritten Notes and the existing Library untouched and do not push.

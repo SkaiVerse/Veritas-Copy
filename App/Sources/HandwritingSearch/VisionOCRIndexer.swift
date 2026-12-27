@@ -292,6 +292,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     }
 
     public func indexEntireDocument(_ document: VeritasDocument) {
+        guard document.isPrivateDocBoard != true else { return }
         let token = UUID()
         priorityIncrementalLock.lock()
         activeFullIndexNoteIDs.insert(document.id)
@@ -593,6 +594,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     /// Immediately updates all `"image"` and `"typed"` (text boxes, tables, mind maps,
     /// media titles, pin titles) search rows for `document` on the background queue.
     public func syncImagesImmediately(document: VeritasDocument) {
+        guard document.isPrivateDocBoard != true else { return }
         queue.async { [weak self] in
             guard let self, let ftsIndex = self.ftsIndex else { return }
             let grouped = Dictionary(grouping: document.images, by: { max(0, $0.pageIndex) })
@@ -635,6 +637,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
 
     /// Immediately updates `"typed"` search rows (including self-added media embed titles and pins).
     public func syncTypedContentImmediately(document: VeritasDocument) {
+        guard document.isPrivateDocBoard != true else { return }
         queue.async { [weak self] in
             self?.syncTypedContentLocked(document: document)
         }

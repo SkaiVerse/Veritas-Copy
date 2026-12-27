@@ -1,5 +1,7 @@
 # Veritas team activity
 
+[R4 private Doc-owned embedded Whiteboards](docs-r4.md) follows `dbf690b` on `codex/craft-tables`. Local only (no push). Added `DocsPrivateBoard`, `DocsPrivateBoardStore`, fail-closed `isPrivateDocBoard` guards in store/OCR, 5 package tests, 7 hosted tests (352 total), `table_tests.py` symlinks, and portable inventory guard. Handwritten Notes, standalone Whiteboards, Library, and CI untouched.
+
 [R3 Docs block selection, trailing grip and direct manipulation](docs-r3.md) follows `8e5ae55` on `codex/craft-tables`. Local only (no push). Updated `DocsBlockGutterLayout` expectation for owner correction, added `DocsActiveRowGeometry`, 10 new hosted R3 methods (345 total), and portable inventory guard. Handwritten Notes, Library, R4–R6, and CI untouched.
 
 [R2 Docs writing positions and ranking](docs-r2.md) follows f4a5730 on codex/craft-tables. Local only. Preserve the R0 and R1 checks. Eight new Apple methods and a portable inventory test. No work in R3, the checkpoint branch, Library or handwritten editors.

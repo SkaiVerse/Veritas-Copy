@@ -248,6 +248,24 @@ class EvidenceTests(unittest.TestCase):
                 with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
                     verify_results(summary, inventory, inventory - {case})
 
+    def test_r4_private_board_isolation_requires_individual_results(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        methods = (
+            "testR4StageNewCreatesAssetOnlyWithoutLibraryNoteOrSummary",
+            "testR4LoadPayloadNeverFallsThroughToSameIDLibraryBoard",
+            "testR4CommitRejectsStaleRevisionMissingEntryAndFutureSchema",
+            "testR4CommitIncrementsRevisionAndUpdatesNestedAssetRefs",
+            "testR4PortableArchiveBundlesAndRemapsPrivateBoardAssets",
+            "testR4StandaloneBoardAndLegacyLinkStayCompletelyUnaffected",
+            "testR4StoreBlocksDirectLibraryWriteAndRetainsPrivateAssets",
+        )
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for method in methods:
+            case = ("DocsPrivateBoardHostedTests", method)
+            self.assertIn(case, inventory)
+            with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                verify_results(summary, inventory, inventory - {case})
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",
