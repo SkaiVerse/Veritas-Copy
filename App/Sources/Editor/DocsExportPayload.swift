@@ -107,7 +107,7 @@ struct DocsExportPayload {
             <title>\(options.showTitle ? escape(title) : "Document")</title>
             <style>body{font:16px/1.5 system-ui;max-width:48rem;margin:auto;padding:2rem;\(palette)}
             table{border-collapse:collapse}th,td{border:1px solid #999;padding:6px}a{color:#478cff}
-            pre,p,td{white-space:pre-wrap;overflow-wrap:anywhere}.break{break-after:page}</style></head><body>
+            pre,p,td{white-space:pre-wrap;overflow-wrap:anywhere}.break{border:0;height:0;margin:0;break-after:page;page-break-after:always}</style></head><body>
             """)
         }
         if md && options.includeFrontmatter {
@@ -134,7 +134,7 @@ struct DocsExportPayload {
                     paragraph((done ? "- [x] " : "- [ ] ") + escape(String(value.dropFirst(2))))
                 } else if html && done { paragraph("<s>\(escape(value))</s>") }
                 else { paragraph(escape(value)) }
-            case .pageBreak: lines.append(html ? "<hr class=\"break\">" : (md ? "---" : "\u{000C}"))
+            case .pageBreak: lines.append(html ? "<hr class=\"break\">" : (md ? "<!-- pagebreak -->" : "\u{000C}"))
             case .pageCard(let id, let name, _):
                 let n = anchors.count + 1
                 anchors[id] = n

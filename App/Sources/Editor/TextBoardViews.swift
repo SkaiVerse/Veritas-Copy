@@ -109,9 +109,13 @@ struct TextBreakCard: View {
         HStack {
             rule
             Label("Page break", systemImage: "doc.on.doc").font(.caption.bold()).fixedSize()
+                .accessibilityLabel("Page break. Starts a new printed page.")
             rule
             if !readOnly {
-                Button("Remove", action: remove).font(.caption)
+                Button("Remove", action: remove)
+                    .font(.caption)
+                    .frame(minHeight: 32)
+                    .accessibilityLabel("Remove page break")
             }
         }
         .padding(.horizontal, 10)

@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[R6](docs-r6.md) fixes phantom blank sheets in Pages (print layout) mode by snapping `.pageBreak` via `DocsPageBreakLayout` (coalescing breaks within `1 pt` of a fresh sheet origin), coalesces leading/consecutive/trailing empty breaks in `TextContentRenderer.pdfSections` to match `DocsExportSheet`, uses unambiguous Markdown `"<!-- pagebreak -->"` (matching `TextBlockContent.pageBreak.markdown`), and adds full CSS reset/`page-break-after:always` on HTML `.break`.
+
 [R5](docs-r5.md) keeps view reordering, calculation-row visibility, and wide view-tab toggling strictly placement-local on `DocsPlacementStyle` so shared Library Collections remain untouched. Inline Docs Collections default to a single compact named selector (`showViewTabs == false`), use compact `DocsNewViewPanel` with free suggested names (`New Table`/`New Gallery`/`New Kanban`), and hide the footer row without deleting saved summary rules.
 
 [R4](docs-r4.md) enforces parent-only ownership exclusively for **new Whiteboards created inside Docs** via `VeritasDocument.docsPrivateBoards` and SHA-256 `Assets/` payloads (`isPrivateDocBoard = true`). Fail-closed guards block direct Library writes and global FTS5 indexing for private boards. No migration, cleanup, or alteration of existing test boards, deliberate Library links, standalone Whiteboards, or Handwritten Notes.

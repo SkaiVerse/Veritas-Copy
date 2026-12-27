@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[R6 candidate](docs-r6.md) addresses phantom blank sheets in Pages mode, empty leading/consecutive/trailing PDF sections, HTML print-CSS `.break` resets/fallback, ambiguous Markdown `"---"` page breaks, and `TextBreakCard` accessibility (`DS-12`, `DI-06`, `BM-02`, `BM-06`, `BM-13`, `IT-08–10`). Apple compilation (362 hosted methods per configuration) and physical iPad verification remain open.
+
 [R5 candidate](docs-r5.md) addresses blank-name New View creation, duplicated selector+tab strips, placement-local view reordering, independent Table calculation-row visibility, and hardcoded 2-column Gallery sizing (`CL-96–98`, `CL-102–107`). Apple compilation (358 hosted methods per configuration) and physical iPad verification remain open.
 
 [R4 candidate](docs-r4.md) removes standalone Library creation/publication for new Doc-created Whiteboards (`AC-07`–`AC-09`, `R6104`). Apple compilation (285 package, 352 hosted), live canvas preview thumbnail capture on return, physical iPad Split isolation, offline relaunch, and backup/restore verification remain open. Older app versions may drop optional `docsPrivateBoards` on resave.

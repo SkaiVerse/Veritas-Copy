@@ -1,0 +1,79 @@
+import XCTest
+import UIKit
+import DocumentModel
+@testable import Veritas
+
+final class DocsBreakR6Tests: XCTestCase {
+    func testR6SheetStrideMatchesUSLetterAndGap() {
+        let stride = DocsPageBreakLayout.sheetStride(columnWidth: 504)
+        XCTAssertEqual(stride, 792 + 18, accuracy: 0.01)
+        XCTAssertEqual(DocsPageBreakLayout.sheetStride(columnWidth: 0), 0)
+        XCTAssertEqual(DocsPageBreakLayout.sheetStride(columnWidth: .nan), 0)
+    }
+
+    func testR6ResolvedHeightSnapsWithoutPhantomBlankSheets() {
+        let stride: CGFloat = 810
+        // Mid-sheet break advances directly to top of sheet 2.
+        let mid = DocsPageBreakLayout.resolvedHeight(top: 200, baseHeight: 56, sheetStride: stride)
+        XCTAssertEqual(200 + mid, 810, accuracy: 0.01)
+
+        // Break near bottom of sheet 1 still lands on sheet 2 (never skips to sheet 3!).
+        let nearBottom = DocsPageBreakLayout.resolvedHeight(top: 780, baseHeight: 56, sheetStride: stride)
+        XCTAssertEqual(780 + nearBottom, 810, accuracy: 0.01)
+
+        // Break already sitting at a fresh sheet origin coalesces instead of leaving sheet 2 blank.
+        let atFresh = DocsPageBreakLayout.resolvedHeight(top: 810.5, baseHeight: 56, sheetStride: stride)
+        XCTAssertEqual(atFresh, 56, accuracy: 0.01)
+
+        // Break at very top of sheet 1 (y == 0) still advances to sheet 2.
+        let atRoot = DocsPageBreakLayout.resolvedHeight(top: 0, baseHeight: 56, sheetStride: stride)
+        XCTAssertEqual(atRoot, 810, accuracy: 0.01)
+    }
+
+    func testR6PDFSectionsCoalesceLeadingAndConsecutiveBreaks() {
+        let text = "Break0\nAlpha\nBreak1\nBreak2\nBeta\nBreak3"
+        var doc = VeritasDocument(title: "Breaks", layoutMode: .textDocument, richBodyPlainText: text)
+        doc.textBlocks = [
+            TextBlock(content: .pageBreak),
+            TextBlock(),
+            TextBlock(content: .pageBreak),
+            TextBlock(content: .pageBreak),
+            TextBlock(),
+            TextBlock(content: .pageBreak),
+        ]
+        // Give break titles empty strings so only Alpha and Beta carry printable text.
+        let cleanText = "\nAlpha\n\n\nBeta\n"
+        doc.richBodyPlainText = cleanText
+        let body = NSMutableAttributedString(string: cleanText)
+        let sections = TextContentRenderer.pdfSections(body, document: doc, dark: false, width: 480)
+        // Expected exactly 2 sections (Alpha, Beta) — zero phantom blank sheets from leading, consecutive, or trailing breaks.
+        XCTAssertEqual(sections.count, 2)
+        XCTAssertEqual(sections.map { $0.body.string.trimmingCharacters(in: .whitespacesAndNewlines) }, ["Alpha", "Beta"])
+    }
+
+    @MainActor
+    func testR6MarkdownAndHTMLUseUnambiguousPageBreakMarkers() throws {
+        let body = "Before\n\nAfter"
+        var doc = VeritasDocument(title: "ExportBreaks", layoutMode: .textDocument, richBodyPlainText: body)
+        let blocks = [TextBlock(), TextBlock(content: .pageBreak), TextBlock()]
+        doc.textBlocks = blocks
+        let index = TextBlockIndex(body, saved: blocks)
+        let snap = TextBlockSnapshot(noteID: doc.id, index: index, rich: NSMutableAttributedString(string: body), caret: 0)
+        let source = try XCTUnwrap(DocsExportSource(document: doc, snapshot: snap, route: DocsPageRoute(), range: nil))
+
+        let mdOptions = DocsExportOptions(scope: .wholeDocument, format: .markdown)
+        let mdPayload = DocsExportPayload(source: source, options: mdOptions, includeSubpages: true, previews: [:])
+        let mdText = mdPayload.text(.markdown)
+        XCTAssertEqual(TextBlockContent.pageBreak.markdown, "<!-- pagebreak -->")
+        XCTAssertTrue(mdText.contains("<!-- pagebreak -->"))
+        XCTAssertFalse(mdText.components(separatedBy: .newlines).contains("---"))
+        XCTAssertTrue(mdPayload.text(.plain).contains("\u{000C}"))
+
+        let htmlOptions = DocsExportOptions(scope: .wholeDocument, format: .html)
+        let htmlPayload = DocsExportPayload(source: source, options: htmlOptions, includeSubpages: true, previews: [:])
+        let htmlText = htmlPayload.text(.html)
+        XCTAssertTrue(htmlText.contains("page-break-after:always"))
+        XCTAssertTrue(htmlText.contains("break-after:page"))
+        XCTAssertTrue(htmlText.contains("<hr class=\"break\">"))
+    }
+}

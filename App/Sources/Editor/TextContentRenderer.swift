@@ -161,7 +161,10 @@ enum TextContentRenderer {
             let title = line.trimmingCharacters(in: .newlines)
             if blocks[i].content == .pageBreak {
                 if !title.isEmpty { part.append(body.attributedSubstring(from: range)) }
-                parts.append(Section(body: part, start: start))
+                // R6: Coalesce leading or consecutive empty breaks so print/PDF export never emits phantom blank sheets.
+                if part.length > 0 {
+                    parts.append(Section(body: part, start: start))
+                }
                 start = live
                 part = NSMutableAttributedString(string: "")
             } else if let content = blocks[i].content {
@@ -173,7 +176,9 @@ enum TextContentRenderer {
                 part.append(body.attributedSubstring(from: range))
             }
         }
-        parts.append(Section(body: part, start: start))
+        if part.length > 0 || parts.isEmpty {
+            parts.append(Section(body: part, start: start))
+        }
         return parts
     }
 

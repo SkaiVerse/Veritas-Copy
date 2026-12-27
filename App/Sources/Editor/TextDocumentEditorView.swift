@@ -120,9 +120,8 @@ struct TextDocAnchoredObject: Equatable {
             let gap = max(0, object.gap)
             var height = max(0, object.height) + 2 * gap
             if object.sheetStride > 0 {
-                // The stage already supplies the top margin on each sheet.
-                let nextTop = ceil((top + height) / object.sheetStride) * object.sheetStride
-                height = max(height, nextTop - top)
+                // Snap to the next sheet's top margin without skipping over an empty sheet.
+                height = DocsPageBreakLayout.resolvedHeight(top: top, baseHeight: height, sheetStride: object.sheetStride)
             }
             let rect = CGRect(x: 0, y: top, width: width, height: height)
             resolved[object.id] = top + gap
@@ -130,6 +129,30 @@ struct TextDocAnchoredObject: Equatable {
             bottom = rect.maxY
         }
         return resolved
+    }
+}
+
+/// R6: Pure sheet-snapping geometry for explicit `.pageBreak` blocks in Pages (print layout) mode.
+/// Prevents phantom blank sheets when a break lands near or exactly at a sheet boundary.
+enum DocsPageBreakLayout {
+    static let sheetGap: CGFloat = 18
+
+    static func sheetStride(columnWidth: CGFloat) -> CGFloat {
+        guard columnWidth.isFinite, columnWidth > 0 else { return 0 }
+        return columnWidth * TextDocPageMetrics.pageHeight / TextDocPageMetrics.textWidth + sheetGap
+    }
+
+    static func resolvedHeight(top: CGFloat, baseHeight: CGFloat, sheetStride: CGFloat) -> CGFloat {
+        guard sheetStride.isFinite, sheetStride > 0, top.isFinite else { return max(0, baseHeight) }
+        let clampedTop = max(0, top)
+        let currentSheet = floor(clampedTop / sheetStride)
+        let sheetStart = currentSheet * sheetStride
+        // Coalesce breaks already sitting at a fresh sheet origin (within 1 pt) to avoid a phantom blank sheet.
+        if clampedTop - sheetStart <= 1.0 && currentSheet >= 1 {
+            return max(0, baseHeight)
+        }
+        let nextSheetTop = (currentSheet + 1) * sheetStride
+        return max(max(0, baseHeight), nextSheetTop - clampedTop)
     }
 }
 
@@ -4484,7 +4507,7 @@ public struct TextDocumentEditorView: View {
             if let content = block.content {
                 // Resolve against the live index, including unsaved typing and divider attachments.
                 let stride = docViewMode == .pages && content == .pageBreak
-                    ? effectiveColumnWidth * TextDocPageMetrics.pageHeight / TextDocPageMetrics.textWidth + 18 : 0
+                    ? DocsPageBreakLayout.sheetStride(columnWidth: effectiveColumnWidth) : 0
                 specs.append(.init(id: block.id, charIndex: -1, height: content.previewHeight, gap: 8, sheetStride: stride))
             }
         }

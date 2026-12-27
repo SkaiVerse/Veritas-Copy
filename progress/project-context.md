@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs R6](docs-r6.md) adds pure `DocsPageBreakLayout` for phantom-free Pages-mode sheet snapping, coalesces empty `.pageBreak` sections in `TextContentRenderer.pdfSections`, aligns HTML `.break` print CSS and Markdown `"<!-- pagebreak -->"` output in `DocsExportPayload`, and adds accessibility labels/`minHeight: 32` on `TextBreakCard`. Handwritten Notes, Standalone Whiteboards, Library, and R0–R5 remain untouched.
+
 [Docs R5](docs-r5.md) adds placement-local `viewOrder`, `showCalculationRow`, and `showViewTabs` on `DocsPlacementStyle`, `DocsCollectionViewNaming`, compact `DocsNewViewPanel`, `DocsReorderViewsSheet`, and adaptive Gallery column-count height sizing in `DocsCollectionSizing`. Shared Library Collections, `CollectionViewDraft`, Handwritten Notes, and Standalone Whiteboards remain untouched.
 
 [Docs R4](docs-r4.md) adds pure-Foundation `DocsPrivateBoard` / `DocsPrivateBoardRules`, optional `VeritasDocument.docsPrivateBoards` and `isPrivateDocBoard`, fail-closed `VeritasLibraryStore` / `VisionOCRIndexer` guards, `DocsPrivateBoardStore` / `DocsPrivateBoardCard`, single-commit private board creation inside Docs, and `NoteEditorView` `privateBoard: true` canvas hosting. Standalone Whiteboards, legacy links, Handwritten Notes, and Library remain untouched.

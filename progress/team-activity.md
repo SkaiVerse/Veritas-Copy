@@ -1,5 +1,7 @@
 # Veritas team activity
 
+[R6 meaningful page breaks and export](docs-r6.md) follows `e791e2f` on `codex/craft-tables`. Local only (no push). Added `DocsPageBreakLayout`, coalesced empty breaks in `TextContentRenderer.pdfSections`, aligned HTML/Markdown export markers, improved `TextBreakCard` accessibility, added 4 hosted tests (362 total) and portable inventory guard (24 total). Handwritten Notes, Standalone Whiteboards, Library, and CI untouched.
+
 [R5 Docs Collections compact presentation](docs-r5.md) follows `c01a031` on `codex/craft-tables`. Local only (no push). Added placement-local `DocsPlacementStyle` fields, `DocsCollectionViewSetup.swift`, adaptive Gallery sizing, `Show Calculation Row`, opt-in tabs, 6 hosted tests (358 total), and portable inventory guard. Shared Library, Handwritten Notes, Standalone Whiteboards, and CI untouched.
 
 [R4 private Doc-owned embedded Whiteboards](docs-r4.md) follows `dbf690b` on `codex/craft-tables`. Local only (no push). Added `DocsPrivateBoard`, `DocsPrivateBoardStore`, fail-closed `isPrivateDocBoard` guards in store/OCR, 5 package tests, 7 hosted tests (352 total), `table_tests.py` symlinks, and portable inventory guard. Handwritten Notes, standalone Whiteboards, Library, and CI untouched.
