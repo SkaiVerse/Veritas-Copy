@@ -1,5 +1,7 @@
 # Veritas project context
 
+[R7 feature plan](docs-r7.md) maps 50 Docs journeys to eleven separately authorized sub-phases, source entry points and regression cases. R6 at ba3d19a is the implementation baseline. The external repair handoff adds files 35–38 for the plan, active checklist, source-row index and launch prompt. R7.1 starts with the modern Docs navigation rail, search and tags. No implementation in this planning update.
+
 [Docs R6](docs-r6.md) adds pure `DocsPageBreakLayout` for phantom-free Pages-mode sheet snapping, coalesces empty `.pageBreak` sections in `TextContentRenderer.pdfSections`, aligns HTML `.break` print CSS and Markdown `"<!-- pagebreak -->"` output in `DocsExportPayload`, and adds accessibility labels/`minHeight: 32` on `TextBreakCard`. Handwritten Notes, Standalone Whiteboards, Library, and R0–R5 remain untouched.
 
 [Docs R5](docs-r5.md) adds placement-local `viewOrder`, `showCalculationRow`, and `showViewTabs` on `DocsPlacementStyle`, `DocsCollectionViewNaming`, compact `DocsNewViewPanel`, `DocsReorderViewsSheet`, and adaptive Gallery column-count height sizing in `DocsCollectionSizing`. Shared Library Collections, `CollectionViewDraft`, Handwritten Notes, and Standalone Whiteboards remain untouched.

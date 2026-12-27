@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+After completing R6 the owner requested a detailed feature-by-feature [R7 plan](docs-r7.md), updated handoff and a reusable agent prompt. The owner withheld approval for a new export-integrity release requirement, live Craft Web exploration, R8 iPad acceptance and post-R8 assessment or S phases. Preserve existing Library and handwritten behaviour. No R7 code was requested.
+
 The owner requested [Phase R6](docs-r6.md) (meaningful page breaks, writing continuation, print and export) on `codex/craft-tables` over R5 `e791e2f`, keeping Handwritten Notes and existing Library untouched, running regression tests, updating docs/progress records, committing locally with `[Phase: R6]`, and not pushing.
 
 The owner requested [Phase R5](docs-r5.md) (Docs Collections compact presentation, naming, reordering, and summaries) on `codex/craft-tables` over R4 `c01a031`, keeping Handwritten Notes and existing Library untouched, running regression tests, updating docs/progress records, committing locally with `[Phase: R5]`, and not pushing.

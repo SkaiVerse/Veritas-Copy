@@ -1,5 +1,7 @@
 # Veritas team activity
 
+[R7 planning handoff](docs-r7.md) follows local R6 `ba3d19a8196b0613a29c0d9f65629ad9f4c25e88` on `codex/craft-tables`. Documentation only. Nothing assigned for implementation by this update. Check the external work-item ledger and current Git state before beginning the next authorized sub-phase. Keep subsequent code commits phase-labelled and local. No push.
+
 [R6 meaningful page breaks and export](docs-r6.md) follows `e791e2f` on `codex/craft-tables`. Local only (no push). Added `DocsPageBreakLayout`, coalesced empty breaks in `TextContentRenderer.pdfSections`, aligned HTML/Markdown export markers, improved `TextBreakCard` accessibility, added 4 hosted tests (362 total) and portable inventory guard (24 total). Handwritten Notes, Standalone Whiteboards, Library, and CI untouched.
 
 [R5 Docs Collections compact presentation](docs-r5.md) follows `c01a031` on `codex/craft-tables`. Local only (no push). Added placement-local `DocsPlacementStyle` fields, `DocsCollectionViewSetup.swift`, adaptive Gallery sizing, `Show Calculation Row`, opt-in tabs, 6 hosted tests (358 total), and portable inventory guard. Shared Library, Handwritten Notes, Standalone Whiteboards, and CI untouched.

@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables R7 planning only · eleven Docs sub-phases after R6 | IX-09, IX-13, IX-19, IX-20, IX-24, DA-01, PF-30
+
+Local implementation baseline [R6](docs-r6.md) at `ba3d19a8196b0613a29c0d9f65629ad9f4c25e88`. The [R7 feature plan](docs-r7.md) replaces the former single R7 assignment. No R7 implementation or acceptance in this entry. Next, when authorized, take **R7.1-A** through **R7.1-E** only. Start with cold secondary navigation, duplicate folder names, per-pane width and a last-row clearance check. Record the first mismatch before changing the navigation rail. Preserve the current Library, Home, Handwritten Notes, Classic and existing Split.
+
+In the local Downloads folder `Veritas Docs - iPad Repair Plan`, read the current notices in 00, 01, 06 and 08 plus the newest 09 row. Files 35–38 hold the plan mirror, work items, source coverage and replacement agent prompt. Historical R0 instructions are superseded. Preserve the private evidence outside Git. Each later implementation session updates its exact row, relevant permanent cases, briefs and handover. Keep local phase commits separate and stop at the authorized boundary.
+
+| Build and scope | IDs | Command or procedure | Status | Evidence and next step |
+|---|---|---|---|---|
+| Windows, planning records | IX-09, IX-13, IX-19, IX-20, IX-24 | Compare 35 to the project copy, validate CSV rows, links, case IDs, source and test references | Passed | 11 sections, 50 planned journeys and 955 source records. Original evidence retained. No new pass recorded for a feature. |
+| Windows, documentation only | DA-01, PF-30 | `D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 24 portable checks. All 523 catalogue entries retained including 328 protected rows. No product code, toolchain or CI change. |
+| Apple builds and physical input | IX-19, DA-01, PF-30 | Existing R0–R6 evidence and [regression guide](../Regression/README.md) | Unverified | The R6 record lists missing Swift and Xcode on Windows. No new device verdict or R8 work. |
+
+Owner holds remain in effect for a new export-integrity release requirement, live Craft Web exploration, R8 integrated iPad acceptance and post-R8 assessment or S phases. R7.10 covers existing-format behaviour only. Rollback of this planning change is confined to its documentation commit and the new handoff notices, ledger entry and files 35–38. Retain all prior implementation and session evidence. No push.
+
 ### codex/craft-tables Phase R6 · Meaningful page breaks, writing continuation, print and export | DS-12, DI-06, BM-02, BM-06, BM-13, IT-08, IT-09, IT-10, DA-01, PF-30
 
 Local only over R5 `e791e2f516a9f455ccf37e8116a55cc06132ddfa`. [R6 page breaks and export](docs-r6.md), [R5 Collections](docs-r5.md), [R4 private boards](docs-r4.md), [R3 block interactions](docs-r3.md), [R2 writing positions](docs-r2.md), [R1 delivery](docs-r1.md), [R0 baseline](docs-r0.md) and [permanent cases](regression-tests.md). Adds pure `DocsPageBreakLayout` so Pages (print layout) `.pageBreak` blocks snap to the next US-Letter sheet without skipping an extra blank sheet when near or at a sheet origin; coalesces leading, consecutive, and trailing empty breaks in `TextContentRenderer.pdfSections` (matching `DocsExportSheet.swift:345`); upgrades HTML `.break` print CSS (`border:0;height:0;margin:0;break-after:page;page-break-after:always`); switches Markdown `.pageBreak` output from ambiguous `"---"` to `"<!-- pagebreak -->"` (matching `TextBlockContent.pageBreak.markdown`); and improves `TextBreakCard` accessibility labels and `Remove` button height (`32 pt`). Handwritten Notes, Standalone Whiteboards, Library, Backup/Restore, and R0–R5 remain untouched.

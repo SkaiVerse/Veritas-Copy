@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[R7 planning](docs-r7.md) replaces one broad ticket with R7.1–R7.11. Keep the existing Library, Home, Handwritten Notes and Split intact. Exclude widgets, Siri, stock image search and app locking. The owner reserves four decisions for later approval. Do not establish a new export-integrity release requirement, explore Craft Web live, start R8 integrated iPad acceptance or begin post-R8 assessment or S work. Keep R7.10 limited to existing formats. End R7.11 with the R7 record.
+
 [R6](docs-r6.md) fixes phantom blank sheets in Pages (print layout) mode by snapping `.pageBreak` via `DocsPageBreakLayout` (coalescing breaks within `1 pt` of a fresh sheet origin), coalesces leading/consecutive/trailing empty breaks in `TextContentRenderer.pdfSections` to match `DocsExportSheet`, uses unambiguous Markdown `"<!-- pagebreak -->"` (matching `TextBlockContent.pageBreak.markdown`), and adds full CSS reset/`page-break-after:always` on HTML `.break`.
 
 [R5](docs-r5.md) keeps view reordering, calculation-row visibility, and wide view-tab toggling strictly placement-local on `DocsPlacementStyle` so shared Library Collections remain untouched. Inline Docs Collections default to a single compact named selector (`showViewTabs == false`), use compact `DocsNewViewPanel` with free suggested names (`New Table`/`New Gallery`/`New Kanban`), and hide the footer row without deleting saved summary rules.
