@@ -1,5 +1,7 @@
 # Veritas known issues
 
+[R7.3 candidate](docs-r7.3.md) adds zero-height/invalid-zoom drop guards in `DocsDirectLayout.drop` (`R7.3-C`). `R7.3-A/B/D` had no confirmed source defect. Apple compilation (**374** hosted / **285** package methods) and physical iPad verification remain open.
+
 [R7.2 candidate](docs-r7.2.md) fixes 3 concrete defects in `DocsStylePanel` and `DocsFormat.contrast` (`R7.2-D`). `R7.2-A/B/C/E` had no confirmed source defect. Apple compilation (**371** hosted / **285** package methods) and physical iPad verification remain open.
 
 [R7.1 candidate](docs-r7.1.md) fixes 7 targeted Docs navigation/search/backlink/tag defects across `R7.1-A`, `B`, `D`, and `E` (`IX-01..25`, `BL-08/09/16`). `R7.1-C` (`DocsQuickTap`/`DocsQuickOpen`) had no confirmed source defect. Apple compilation (**367** hosted / **285** package methods) and physical iPad verification (4-finger tap, VoiceOver, dynamic animations) remain open; `GAP-10` Home routing remains a protected observation.

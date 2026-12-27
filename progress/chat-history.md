@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+The owner authorized [Phase R7.3](docs-r7.3.md) only (`R7.3-A`–`D`: pages, cards, groups and toggles) on `codex/craft-tables` over `22a5446`, keeping Handwritten Notes, Library, Home, and shared tags untouched, all four owner holds in effect, committing locally with `[Phase: R7.3]`, no push, and stopping before R7.4.
+
 The owner authorized [Phase R7.2](docs-r7.2.md) only (`R7.2-A`–`E`: writing, selection, formatting, contextual commands) on `codex/craft-tables` over `18e237f`, keeping Handwritten Notes, Library, Home, and shared tags untouched, all four owner holds in effect, committing locally with `[Phase: R7.2]`, no push, and stopping before R7.3.
 
 The owner authorized [Phase R7.1](docs-r7.1.md) only (`R7.1-A`–`E`: navigation, tabs, Quick Open, search/backlinks, inline tags) on `codex/craft-tables` over `1cb62f2`, keeping Handwritten Notes, Library, Home, and shared tags untouched, all four owner holds in effect, committing locally with `[Phase: R7.1]`, no push, and stopping before R7.2.

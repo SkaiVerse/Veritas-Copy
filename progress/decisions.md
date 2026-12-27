@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[R7.3](docs-r7.3.md) preserves stable UUID routing, moved-parent reconciliation, card presentation/reset, folded `.inside` drops (`DocsBlockOrganizerTests.swift:85`), and hidden-subtree ordering (`R7.3-A/B/D` sound in source), adds zero-height/invalid-zoom guards in `DocsDirectLayout.drop`, and retains all four owner holds.
+
 [R7.2](docs-r7.2.md) keeps R1/R2/R3/R6 writing, slash ranking, insertion acknowledgements, gesture separation, and separator semantics unchanged (`R7.2-A/B/C/E` verified sound in source), fixes mixed-selection Outdent/Indent, contrast warning staleness, and Display P3 clamping in `R7.2-D`, and preserves all four owner holds.
 
 [R7.1](docs-r7.1.md) completes the modern Docs navigation, search, and inline-tag audit (`R7.1-A`–`E`) without changing `DocsQuickTap` / `DocsQuickOpen` core gesture arbitration (sound in source), keeps the dedicated bottom rail footer row (last row clears mode pill), and preserves all four owner holds (no new export-integrity policy, no live Craft Web, no R8 acceptance, no S-phase planning).

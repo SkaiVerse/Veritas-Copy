@@ -1,5 +1,7 @@
 # Veritas project context
 
+[Docs R7.3](docs-r7.3.md) audits `DocsPageFlow`, `DocsPageCard`, `TextBlockPlan`, and `DocsDirectBlocks` (`R7.3-A`–`D`), adds zero-height/invalid-zoom drop guards in `DocsDirectLayout.drop`, and adds 3 regression tests (`DocsStructureR73Tests`). `R7.3-A`, `B`, and `D` required no code change. Handwritten Notes, Library, Home, and shared tags remain untouched.
+
 [Docs R7.2](docs-r7.2.md) audits all 7 core Docs writing, insert, boundary, and style-panel files (`R7.2-A`–`E`) and fixes mixed-selection Outdent/Indent disabling, stale contrast warnings in `DocsStylePanel`, and extended-sRGB `NaN` clamping in `DocsFormat.contrast`. `R7.2-A`, `B`, `C`, and `E` required no code change. Handwritten Notes, Library, Home, and shared tags remain untouched.
 
 [Docs R7.1](docs-r7.1.md) audits all 14 modern Docs navigation, search, Quick Open, and inline-tag files (`R7.1-A`–`E`) and applies surgical fixes for `railNotes` tie-break sorting, empty-title VoiceOver labels, blank-query `find.match` reset, `findBodyLimit` reset on query change, `DocsFindRecords` / `TextBlockBacklinks` title/link/whitespace guards, and `inlineTagBar` Unicode ordering. `R7.1-C` required no code change. Handwritten Notes, Library, Home (`GAP-10`), and shared tags remain untouched.

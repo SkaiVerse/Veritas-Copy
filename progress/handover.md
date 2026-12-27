@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### codex/craft-tables Phase R7.3 · Pages, cards, groups and toggles | BL-01, BL-02, BL-03, BL-04, BL-05, BL-06, BL-07, BL-08, BL-10, BL-11, BL-12, BL-13, BL-14, BL-15, BM-01, BM-02, BM-05, BM-06, BM-07, BM-08, BM-13, BM-14, DS-14, AC-10, IX-16, DA-01, PF-30
+
+Local only over R7.2 `22a54469d0168d68327117310344ecab5320d5ef`. [R7.3 report](docs-r7.3.md), [R7.2 writing](docs-r7.2.md), [R7.1 navigation](docs-r7.1.md), [R7 plan](docs-r7.md) and [permanent cases](regression-tests.md). Audited `DocsPageFlow`, `DocsPageCard`, `TextBlockPlan`, and `DocsDirectBlocks` drop logic. **R7.3-C (`Implemented`)** adds `zoom.isFinite && zoom > 0`, `rect.height > 0`, and `rect.width > 0` guards in `DocsDirectLayout.drop` so degenerate frames cannot divide by zero and produce `NaN` drop fractions. Preserved existing folded `.inside` drop contract (`DocsBlockOrganizerTests.swift:85`). **R7.3-A, B, D (`No change needed`)** verified sound in source. Handwritten Notes, Library, Home, shared tags, and all four owner holds remain untouched.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Source audit (`DocsPageFlow`, `DocsPageCard`, `TextBlockPlan`, `DocsDirectBlocks`) | BL-01–15, BM-01–02, BM-05–08, BM-13–14, DS-14, AC-10, IX-16 | Direct code review of R7.3-A–D | Reviewed | Fixed zero-height/invalid-zoom drop guard in `DocsDirectLayout.drop`; A/B/D sound in source. |
+| Windows, Python 3.11.9 | BL-01–15, BM-01–02, BM-05–08, BM-13–14, DA-01 | `D:/Softwares/Python/python.exe -B Regression/check.py` | Passed | Pending final rerun after handover edit; **27/27** portable tests including `test_r73_pages_cards_and_structure_require_individual_results`. |
+| Windows, AST syntax | DA-01, PF-30 | `@ast-grep/lang-swift` parse across `DocsDirectBlocks.swift` & `DocsStructureR73Tests.swift` | Passed | **0 syntax errors**. Inventory: **374** hosted XCTest methods (**3** `DocsStructureR73Tests`) and **285** package methods. |
+| Apple | BL-01–15, BM-01–08, BM-13–14, DS-14, AC-10, IX-16, DA-01, PF-30 | `python3 Regression/check.py --full`, `table_tests.py` (Debug + Release) | Unverified | Windows lacks Swift, XcodeGen, `xcrun`, and Xcode. Verify 285 package and 374 hosted results per configuration. |
+| Physical iPad | BL-01–15, BM-01–14, DS-14, DA-03, PF-30 | Deferred (R8 held by owner) | Unverified | No physical iPad here. Verify real page transitions, card carousel, toggle folding, and drag/lift/cancel on device. |
+
+Stop after R7.3. Next planned sub-phase when authorized is **R7.4** (page styles, templates and viewing modes). Revert only this local R7.3 commit to restore `22a5446`. No migration, R8 work, or push.
+
 ### codex/craft-tables Phase R7.2 · Writing, selection, formatting and contextual commands | DI-01, DI-02, DI-03, DI-04, DI-05, DI-06, DI-07, DI-08, DI-09, DI-10, DI-11, DI-13, DT-11, BM-03, BM-04, BM-07, BM-09, BM-10, BM-12, BM-13, BM-15, DS-02, DS-05, DS-09, DS-10, DS-11, DS-12, DA-01, PF-30
 
 Local only over R7.1 `18e237f0326ffe6d732cd9d440be84ff0ffd4885`. [R7.2 report](docs-r7.2.md), [R7.1 navigation](docs-r7.1.md), [R7 plan](docs-r7.md) and [permanent cases](regression-tests.md). Audited all 7 R7.2 core files (`DocsWritingBoundary`, `DocsWriting`, `DocsTextBoundaries`, `DocsDraftDismissal`, `DocsInsert`, `DocsInsertPicker`, `DocsStylePanel`). **R7.2-D (`Implemented`)** fixes mixed-selection Outdent/Indent disabling, stale contrast `warning` when toggling Text/Background in `DocsStylePanel`, and Display P3 extended-sRGB `NaN` clamping in `DocsFormat.contrast`. **R7.2-A, B, C, E (`No change needed`)** verified sound in source with R1/R2/R3/R6 intact. Handwritten Notes, Library, Home, shared tags, and all four owner holds remain untouched.

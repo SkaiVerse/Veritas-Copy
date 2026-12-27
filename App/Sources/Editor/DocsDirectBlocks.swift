@@ -186,12 +186,13 @@ struct DocsDirectLayout: Identifiable {
 
     func drop(_ point: CGPoint, pick: Pick) -> Drop? {
         guard pick.count > 0, !blocked(pick), !rows.isEmpty,
-              point.x >= 0 else { return nil }
+              zoom.isFinite, zoom > 0, point.x >= 0 else { return nil }
         guard let hitIndex = nearest(point) else { return nil }
         let row = rows[hitIndex]
         let i = row.owner
         let rect = row.rect
-        guard point.x >= rect.minX, point.x <= rect.maxX,
+        guard rect.height > 0, rect.width > 0,
+              point.x >= rect.minX, point.x <= rect.maxX,
               !pick.contains(row), !pick.covered.contains(i), !locked.contains(i),
               point.y >= rect.minY - 16 / zoom, point.y <= rect.maxY + 16 / zoom else { return nil }
         let block = index.blocks[i]
