@@ -1,5 +1,7 @@
 # Regression execution guide
 
+For [R7.10 existing import and export workflows](../progress/docs-r7.10.md), require all 3 methods in [DocsExportR710Tests](iOS/DocsExportR710Tests.swift) (guarded by `test_r710_import_export_require_individual_results`). The inventory now has **396** hosted methods, **285** package methods, and **34** portable tests. Keep all R0–R7.9 checks intact.
+
 For [R7.9 code blocks and mathematics](../progress/docs-r7.9.md), require all 3 methods in [DocsSourceAndMathR79Tests](iOS/DocsSourceAndMathR79Tests.swift) (guarded by `test_r79_code_and_math_require_individual_results`). The inventory now has **393** hosted methods, **285** package methods, and **33** portable tests. Keep all R0–R7.8 checks intact.
 
 For [R7.8 Tasks, Calendar, Daily Notes and Quick Entry](../progress/docs-r7.8.md), require all 3 methods in [DocsPlanningR78Tests](iOS/DocsPlanningR78Tests.swift) (guarded by `test_r78_tasks_calendar_daily_and_quick_entry_require_individual_results`). The inventory now has **390** hosted methods, **285** package methods, and **32** portable tests. Keep all R0–R7.7 checks intact.

@@ -874,7 +874,7 @@ struct DocsExportSheet: View {
                     Toggle("Include Collection Previews", isOn: Binding(
                         get: { options.includeCollectionPreviews },
                         set: { resetPreviews(enabled: $0) }))
-                    Text("Saved filters and visible fields only. Up to 20 records and 8 fields per view. Live search is ignored. Record bodies stay private.")
+                    Text("Saved filters and visible fields only. Up to 20 records, 8 fields, and 160 characters per value per view. Live search is ignored. Record bodies stay private.")
                         .font(.caption)
                     if options.includeCollectionPreviews && ready {
                         Button("Refresh Saved Views") { resetPreviews(enabled: true) }

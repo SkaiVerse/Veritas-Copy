@@ -1,5 +1,7 @@
 # Veritas decisions
 
+[R7.10](docs-r7.10.md) strictly enforces owner hold #1 (no new export-integrity release policy, recovery pipeline, archive redesign, or shared backup changes), discloses `20 records, 8 fields, and 160 characters per value` in `DocsExportSheet` (`R7.10-C`), verifies scope isolation, Letter/A4, R6 breaks, TextBundle staging, and private-board label policy (`R7.10-A/B/D` sound in source), and retains all four owner holds.
+
 [R7.9](docs-r7.9.md) keeps the active 6 code languages and bounded offline TeX subset (Mermaid, inline math, extra engines deferred), reuses `TextBlockContent.code`/`equation` `.markdown` in `DocsExportPayload` (`R7.9-C`), resets stale `copied` state in `DocsCodeEditorSheet` (`R7.9-A`), leaves PDF fallback formatting to `R7.10`, and retains all four owner holds.
 
 [R7.8](docs-r7.8.md) keeps `TextTaskAlerts.activeIDs` intact (preventing deleted notes from re-queueing reminders), keeps H23–24 external routes / Inbox persistence / recurrence / new permissions outside R7.8, fixes stale `QuickEntry` page-load errors, deterministic same-title Calendar task ordering (`DocsPlannedTask.ordered`), and empty task-title saves in `DocsTaskDetailsSheet` (`R7.8-A/B/D`), and retains all four owner holds.
