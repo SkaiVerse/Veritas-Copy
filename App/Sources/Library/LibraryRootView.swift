@@ -4272,17 +4272,20 @@ struct CachedNoteThumbnailView: View {
     }
 
     /// Full-canvas overview for Infinite Canvas notes.
+    @discardableResult
     nonisolated static func drawWhiteboardOverview(
         doc: VeritasDocument,
         cg: CGContext,
         size: CGSize,
         store: VeritasLibraryStore,
         isPaperDark: Bool,
-        contentMatchesTheme: Bool
-    ) {
+        contentMatchesTheme: Bool,
+        privateOwner: UUID? = nil
+    ) -> Bool {
+        var complete = true
         // 1. Union bounds across every element on the canvas (including rotated shapes,
         //    connectors, tables, mind maps, tapes, pins, and PDF pages).
-        guard let bounds = DocsPrivateBoardRules.contentBounds(in: doc, padding: 32.0) else { return }
+        guard let bounds = DocsPrivateBoardRules.contentBounds(in: doc, padding: 32.0) else { return false }
 
         let scale = min(
             Double(size.width) / max(bounds.width, 60.0),
@@ -4303,21 +4306,22 @@ struct CachedNoteThumbnailView: View {
         }
 
         // 2. Imported PDF pages: white card with crisp scaled vector content.
-        let assetDir = store.assetDirectory(for: doc.id)
+        let assetDir = store.assetDirectory(for: privateOwner ?? doc.id)
         for pg in doc.pages where pg.pdfAssetFilename != nil {
             let pageRect = rect(RectD(x: pg.originX ?? 0.0, y: pg.originY ?? 0.0, width: pg.width, height: pg.height))
             cg.saveGState()
             UIColor.white.setFill()
             cg.fill(pageRect)
             if let name = pg.pdfAssetFilename, let idx = pg.pdfPageIndex {
-                _ = VeritasThumbnailPipeline.shared.drawPDFPage(
-                    at: store.resolveAssetURL(filename: name, noteID: doc.id),
+                let rendered = VeritasThumbnailPipeline.shared.drawPDFPage(
+                    at: store.resolveAssetURL(filename: name, noteID: privateOwner ?? doc.id),
                     pageIndex: idx,
                     in: cg,
                     targetRect: pageRect,
                     fillWhiteBackground: false
                 )
-            }
+                if !rendered { complete = false }
+            } else { complete = false }
             cg.setStrokeColor(UIColor.black.withAlphaComponent(0.12).cgColor)
             cg.setLineWidth(1)
             cg.stroke(pageRect)
@@ -4326,9 +4330,17 @@ struct CachedNoteThumbnailView: View {
 
         // 3. Embedded photos & scans.
         for im in doc.images {
-            let imgURL = PDFAndExportManager.resolveAssetURL(filename: im.assetFilename, assetDirectory: assetDir)
-            if let uiImg = PDFAndExportManager.cachedDownsampledImage(at: imgURL, maxPixelEdge: 900.0) {
-                uiImg.draw(in: rect(im.rect))
+            if privateOwner != nil {
+                // A cached thumbnail cannot prove the current referenced bytes still exist.
+                guard let url = DocsExportFiles.localAsset(im.assetFilename, directory: assetDir),
+                      let bytes = try? Data(contentsOf: url, options: .mappedIfSafe),
+                      (try? PDFAndExportManager.validateAsset(im.assetFilename, bytes: bytes)) != nil,
+                      let image = PDFAndExportManager.downsampledImage(data: bytes, maxPixelEdge: 900)
+                else { complete = false; continue }
+                image.draw(in: rect(im.rect))
+            } else {
+                let url = PDFAndExportManager.resolveAssetURL(filename: im.assetFilename, assetDirectory: assetDir)
+                PDFAndExportManager.cachedDownsampledImage(at: url, maxPixelEdge: 900)?.draw(in: rect(im.rect))
             }
         }
 
@@ -4496,6 +4508,7 @@ struct CachedNoteThumbnailView: View {
             }
             cg.strokePath()
         }
+        return complete
     }
 
     nonisolated static func renderThumbnailImage(

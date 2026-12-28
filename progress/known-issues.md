@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Phase 7 · AC-15 BM-20 · 2026-12-28
+
+Run DocsMediaR77Tests. Warm the preview then remove, corrupt and restore the only embedded image. Require a labeled fallback, successful retry and distinct empty result. Verify both panes, restored board destinations and nested backup references. Apple and physical acceptance remain open.
+
 ## Phase 6 · CL-109 · 2026-12-28
 
 Exercise DocsCollectionsR76Tests. Open, save, return, clear, switch view, hide and remount. Verify no second selection or scroll in either pane. Repeat with filtered rows, Add, Duplicate and cancellation. Apple and physical acceptance remain open.

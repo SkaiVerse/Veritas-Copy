@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Phase 7 · AC-15 BM-20 · 2026-12-28
+
+A10, A07 and A13. Resolve legacy board assets through the owner. Validate nested inventory and render current image bytes. Propagate incomplete photo or PDF rendering to the card. Preserve labeled prior previews and intentional empty state. Retry on demand. Standalone thumbnails keep their cache.
+
 ## Phase 6 · CL-109 · 2026-12-28
 
 A08. Remove the persistent placement-only selection input. Clear the parent draft on close and use a scoped, claim-once selection for Add and Duplicate. Clear stale selection, origin and scroll targets on a view switch. Keep the current search and grouping for new records.

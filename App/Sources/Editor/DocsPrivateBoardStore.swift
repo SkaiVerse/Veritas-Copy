@@ -154,13 +154,14 @@ enum DocsPrivateBoardStore {
         for board: VeritasDocument,
         store: VeritasLibraryStore,
         contentMatchesTheme: Bool = false,
-        maxEdge: CGFloat = 560.0
+        maxEdge: CGFloat = 560.0,
+        parentID: UUID? = nil
     ) -> (png: Data?, isEmpty: Bool) {
         guard let image = renderPreviewUIImage(
             for: board,
             store: store,
             contentMatchesTheme: contentMatchesTheme,
-            maxEdge: maxEdge
+            maxEdge: maxEdge, parentID: parentID
         ) else {
             return (nil, !DocsPrivateBoardRules.hasVisibleContent(in: board))
         }
@@ -171,11 +172,18 @@ enum DocsPrivateBoardStore {
         for board: VeritasDocument,
         store: VeritasLibraryStore,
         contentMatchesTheme: Bool = false,
-        maxEdge: CGFloat = 560.0
+        maxEdge: CGFloat = 560.0,
+        parentID: UUID? = nil
     ) -> UIImage? {
         guard let bounds = DocsPrivateBoardRules.contentBounds(in: board, padding: 32.0),
               bounds.width > 0, bounds.height > 0 else {
             return nil
+        }
+        let directory = store.assetDirectory(for: parentID ?? board.id)
+        let photos = Set(board.images.map(\.assetFilename))
+        for name in PDFAndExportManager.referencedAssetNames(in: board).subtracting(photos) {
+            guard let file = DocsExportFiles.localAsset(name, directory: directory),
+                  FileManager.default.isReadableFile(atPath: file.path) else { return nil }
         }
         let aspect = max(0.35, min(2.8, CGFloat(bounds.width / bounds.height)))
         let size: CGSize = aspect >= 1.0
@@ -186,18 +194,21 @@ enum DocsPrivateBoardStore {
         format.opaque = true
         let isPaperDark = board.paperColor.isDarkPaper
         let bg = UIColor(rgba: board.paperColor.lightColor)
-        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+        var complete = false
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
             bg.setFill()
             ctx.fill(CGRect(origin: .zero, size: size))
-            LibraryRootView.drawWhiteboardOverview(
+            complete = LibraryRootView.drawWhiteboardOverview(
                 doc: board,
                 cg: ctx.cgContext,
                 size: size,
                 store: store,
                 isPaperDark: isPaperDark,
-                contentMatchesTheme: contentMatchesTheme
+                contentMatchesTheme: contentMatchesTheme,
+                privateOwner: parentID ?? board.id
             )
         }
+        return complete ? image : nil
     }
 
     enum PreviewState {
@@ -226,7 +237,9 @@ enum DocsPrivateBoardStore {
                                contentMatchesTheme: Bool) -> PreviewState {
         guard let board = try? loadPayload(entry, parentID: parentID, store: store) else { return .unavailable }
         guard DocsPrivateBoardRules.hasVisibleContent(in: board) else { return .empty }
-        guard let image = renderPreviewUIImage(for: board, store: store, contentMatchesTheme: contentMatchesTheme)
+        guard PDFAndExportManager.referencedAssetNames(in: board) == Set(entry.assetRefs.map(\.assetFilename)),
+              let image = renderPreviewUIImage(for: board, store: store, contentMatchesTheme: contentMatchesTheme,
+                                               parentID: parentID)
         else { return .unavailable }
         return .available(image)
     }
@@ -253,6 +266,7 @@ struct DocsPrivateBoardCard: View {
         let previewFilename: String?
         let owner: UUID
         let matchesTheme: Bool
+        let retry: Int
     }
 
     let entry: DocsPrivateBoard
@@ -263,6 +277,7 @@ struct DocsPrivateBoardCard: View {
     let open: () -> Void
     let manage: () -> Void
 
+    @State private var retry = 0
     @State private var renderedPreview: (key: PreviewKey, state: DocsPrivateBoardStore.PreviewState)?
 
     private var previewKey: PreviewKey {
@@ -270,7 +285,7 @@ struct DocsPrivateBoardCard: View {
             id: entry.id,
             revision: entry.revision,
             payloadFilename: entry.payloadFilename,
-            previewFilename: entry.previewFilename, owner: parentID, matchesTheme: contentMatchesTheme
+            previewFilename: entry.previewFilename, owner: parentID, matchesTheme: contentMatchesTheme, retry: retry
         )
     }
 
@@ -314,6 +329,9 @@ struct DocsPrivateBoardCard: View {
                     .padding(.vertical, 2)
                     .background(.quaternary, in: Capsule())
                 Spacer(minLength: 4)
+                if case .unavailable? = currentRender {
+                    Button("Retry preview") { retry &+= 1 }.font(.caption)
+                }
                 if !readOnly {
                     Button(payloadAvailable ? "Manage" : "Recover", action: manage)
                         .font(.caption.bold())
@@ -379,7 +397,7 @@ struct DocsPrivateBoardCard: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .task(id: previewKey) {
             let key = previewKey
-            guard payloadAvailable else { return }
+            guard payloadAvailable else { renderedPreview = (key, .unavailable); return }
             let captured = entry, owner = parentID, library = store, matches = contentMatchesTheme
             let result = await Task.detached(priority: .utility) {
                 DocsPrivateBoardStore.currentPreview(for: captured, parentID: owner, store: library,

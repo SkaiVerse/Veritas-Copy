@@ -2486,7 +2486,8 @@ public struct NoteEditorView: View {
                 let rendered = DocsPrivateBoardStore.renderPreviewPNG(
                     for: session.draft,
                     store: store,
-                    contentMatchesTheme: settings.contentMatchesTheme
+                    contentMatchesTheme: settings.contentMatchesTheme,
+                    parentID: parent.id
                 )
                 let committed = try DocsPrivateBoardStore.commit(
                     session.draft,

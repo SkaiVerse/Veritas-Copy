@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Phase 7 · AC-15 BM-20
+
+Run DocsMediaR77Tests. Warm the preview then remove, corrupt and restore the only embedded image. Require a labeled fallback, successful retry and distinct empty result. Verify both panes, restored board destinations and nested backup references. Keep results independent in single and both Split roles, both orientations, with cancellation, Undo, restart and peer checks. Use only synthetic libraries.
+
 ## Phase 6 · CL-109
 
 Exercise DocsCollectionsR76Tests. Open, save, return, clear, switch view, hide and remount. Verify no second selection or scroll in either pane. Repeat with filtered rows, Add, Duplicate and cancellation. Keep results independent in single and both Split roles, both orientations, with cancellation, Undo, restart and peer checks. Use only synthetic libraries.

@@ -6,6 +6,37 @@ import DocumentModel
 
 final class DocsMediaR77Tests: XCTestCase {
     @MainActor
+    func testIncompletePhotoOnlyPrivatePreviewCanRetry() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).pngData { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        let asset = try store.importDeduplicatedAssetDataOrThrow(photo, fileExtension: "png")
+        var board = DocsPrivateBoardRules.makeInitialBoard(title: "Image")
+        board.images.append(VeritasImageObject(assetFilename: asset, rect: RectD(x: 0, y: 0, width: 12, height: 12)))
+        let payload = try store.importDeduplicatedAssetDataOrThrow(DocsPrivateBoardStore.makeEncoder().encode(board),
+                                                                    fileExtension: "json")
+        let entry = DocsPrivateBoard(id: board.id, title: "Photo", payloadFilename: payload,
+                                     assetRefs: [.init(assetFilename: asset)])
+        let owner = UUID()
+        func preview() -> DocsPrivateBoardStore.PreviewState {
+            DocsPrivateBoardStore.previewState(for: entry, parentID: owner, store: store)
+        }
+        guard case .available = preview() else { return XCTFail("Valid image was not rendered") }
+        let url = store.globalAssetURL(for: asset)
+        try fm.removeItem(at: url)
+        guard case .unavailable = preview() else { return XCTFail("Cache concealed a missing image") }
+        try Data("bad".utf8).write(to: url)
+        guard case .unavailable = preview() else { return XCTFail("Corrupt image looked current") }
+        try photo.write(to: url, options: .atomic)
+        guard case .available = preview() else { return XCTFail("Retry must use the restored file") }
+    }
+
+    @MainActor
     func testDamagedDrawingAndStaleNamedPreviewAreNotCurrent() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

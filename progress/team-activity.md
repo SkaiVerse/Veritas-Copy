@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Phase 7 · AC-15 BM-20 · 2026-12-28
+
+Codex · D02.2 D02.3 · codex/craft-tables. Local changes only. See [handover](handover.md) for checks and rollback.
+
 ## Phase 6 · CL-109 · 2026-12-28
 
 Codex · N03.2 C01.4 C02.1 · codex/craft-tables. Local changes only. See [handover](handover.md) for checks and rollback.
