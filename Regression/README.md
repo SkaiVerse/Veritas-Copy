@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Build 338 · DA-01 · 2026-12-28
+
+Run python3 Regression/check.py --full on the matching Mac. Require the package suite and all 491 hosted methods in each of Debug and Release. Check the 22 prior failures, the new first-edit test and teardown diagnostics in both result bundles. On iPad check single and both Split roles, IME and hardware commands, history after blur and reopen, Pages and Reading in both orientations, Collection placement, child navigation and printed output. Compare DocsAcceptanceTests, DocsInsertionWorkflowTests, DocsParityTests and DocsScopedExportTests with the original failing method list. Check testFirstStorageEditAfterLoadAndUndoWithoutDelegatePreflight in both roles. Keep any teardown failure open even if its original timeout disappears.
+
 ## Build 337 · DT-22 · 2026-12-28
 
 Run swift test --package-path Packages/VeritasKit --filter TableCellPageTests and python3 Regression/check.py --full on a matched Mac. Run the focused table suite in Debug and Release. In each pane verify DT-20 through DT-23, including formula-looking page titles, clone versus link, cancel, Undo and offline reopen.

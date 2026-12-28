@@ -1,5 +1,11 @@
 # Veritas decisions
 
+## Build 338 · DA-01 · 2026-12-28
+
+Keep one undo baseline until the first recorded edit. Do not require shouldChangeTextIn for earlier text to be recoverable. Deliver synthetic shortcuts to a mounted, focused responder and route Insert keys to its search field. Composition still owns Tab and Return until unmarking.
+
+Correct outdated fixture expectations. Pages projects table frames without persisting sheet coordinates. BL-17 places the caret in the parent continuation after creating a page or card. Open the child by ID. CL-108 publishes modern starters directly and keeps Classic picker coverage. CL-110 uses 56 pt for empty state and 36 pt for a row, yielding heights of 202 and 182 pt. IT-14 prints text on a labeled break. Only empty consecutive breaks coalesce in the two-page fixture. Retain the labeled case and require all three pages.
+
 ## Build 337 · DT-22 · 2026-12-28
 
 Keep spreadsheetFormula writable only within DocumentModel. Use the public isFormula reset when attaching a page. Test that the cached formula is gone before encoding and stays gone after reopening.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Build 338 · DA-01 · 2026-12-28
+
+Plain, decoded and restored text now keep a first-edit snapshot like prepared insertions. UIKit can deliver text changes without delegate preflight. Normal history recording consumes the snapshot. Replacing the dismissed slash invalidates suppression for the matching owner, revision and route. The hosted observer also exposes live table geometry and the state captured before direct Collection publication. Product layout, placement and export rules are unchanged.
+
 ## Build 337 · DT-22 · 2026-12-28
 
 All three paths retain isFormula = nil. The VeritasTableCell property observer in DocumentModel clears the imported formula snapshot. Removed the redundant cross-module assignments. No changes to the model, schema, import, page identities or undo.

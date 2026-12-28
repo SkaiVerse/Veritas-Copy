@@ -7,7 +7,7 @@ import DocumentModel
 // DI-02...06. Only synthetic documents enter this observer. Record identities and
 // comparisons, never attributed strings, user input, file paths or serialized bytes.
 @MainActor
-private final class InsertionRun: ObservableObject, DocsInsertionObserver {
+final class InsertionRun: ObservableObject, DocsInsertionObserver {
     @Published var note: VeritasDocument
     @Published var jump: TextBlockJump?
     let store: VeritasLibraryStore
@@ -18,6 +18,7 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
     var tabData: Data?
     var picker: DocsInsertPicker?
     var lastRequest: DocsInsertRequest?
+    var preparedNote: VeritasDocument?
     var candidateNote: VeritasDocument?
     var target: UUID?
     var liveIndex: TextBlockIndex?
@@ -108,6 +109,7 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
 
     func prepared(_ request: DocsInsertRequest) {
         lastRequest = request
+        preparedNote = note
         XCTAssertEqual(request.id, operation)
         var expected = request.insertion.source.rich.string as NSString
         var blocks = request.insertion.source.index.blocks
@@ -222,7 +224,10 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
              "selection=\(view.selectedRange) matchesBinding=\(matches) ids=\(index.blocks.map(\.id))")
     }
 
+    var onLayout: ((UUID, [UUID: CGRect]) -> Void)?
+
     func layout(owner: UUID, revision: Int, route: [UUID], frames: [UUID: CGRect], view: UITextView) {
+        onLayout?(owner, frames)
         guard let probe else { return }
         probe.frames = frames
         check(owner == note.id && view === probe.mounted, "layout.owner")
@@ -631,6 +636,13 @@ final class DocsInsertionWorkflowTests: XCTestCase {
 
     @MainActor
     private func key(_ input: String, in body: UITextView, modifiers: UIKeyModifierFlags = []) throws {
+        // A real hardware history command is delivered to a focused body.
+        // Several persistence checks deliberately blur it just before Undo.
+        if input == "z", modifiers.contains(.command), !body.isFirstResponder {
+            let selection = body.selectedRange
+            XCTAssertTrue(body.becomeFirstResponder())
+            body.selectedRange = selection
+        }
         let key = try XCTUnwrap(body.keyCommands?.first { $0.input == input && $0.modifierFlags == modifiers })
         XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(key.action), to: body, from: key, for: nil))
     }
@@ -932,6 +944,31 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             let reopened = try run.reopen()
             XCTAssertEqual(try decoded(reopened), text)
             XCTAssertEqual(reopened.textBlocks, initial.textBlocks)
+        }
+    }
+
+    @MainActor
+    func testFirstStorageEditAfterLoadAndUndoWithoutDelegatePreflight() async throws {
+        for secondary in [false, true] {
+            let initial = try seed()
+            try await mounted(initial, secondary: secondary) { run, body in
+                let caret = NSRange(location: prefix.utf16.count, length: 0)
+                for value in ["First", "Branch"] {
+                    let start = run.events.count
+                    body.selectedRange = caret
+                    body.textStorage.replaceCharacters(in: caret, with: value)
+                    body.selectedRange = NSRange(location: caret.location + value.utf16.count, length: 0)
+                    body.delegate?.textViewDidChange?(body)
+                    XCTAssertEqual(run.events.dropFirst(start).filter { $0 == "textUndoRecorded" }.count, 1)
+                    XCTAssertEqual(body.textStorage.string, prefix + value + suffix)
+                    try key("z", in: body, modifiers: .command)
+                    XCTAssertEqual(body.textStorage.string, initial.richBodyPlainText)
+                    XCTAssertEqual(try run.reopen().textBlocks, initial.textBlocks)
+                }
+                try key("z", in: body, modifiers: [.command, .shift])
+                XCTAssertEqual(body.textStorage.string, prefix + "Branch" + suffix)
+                XCTAssertEqual(try decoded(run.reopen()), body.textStorage.string)
+            }
         }
     }
 
@@ -1291,9 +1328,18 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 let start = run.events.count
                 try picker.insertGroup(named: "Named")
                 let note = try await verify(run, body, since: start, expected: prefix + "Named\n\n" + suffix)
-                let target = try XCTUnwrap(note.textBlocks?.first(where: { $0.id == run.target }))
+                let index = TextBlockIndex(note.richBodyPlainText, saved: note.textBlocks)
+                let row = index.index(at: self.prefix.utf16.count)
+                let target = index.blocks[row]
                 XCTAssertEqual(target.kind, command == "/card" ? .page : .section)
                 XCTAssertEqual(target.card != nil, command == "/card")
+                if command == "/card" {
+                    let continuation = index.end(of: row)
+                    guard index.blocks.indices.contains(continuation) else { return XCTFail("Missing parent continuation") }
+                    XCTAssertEqual(run.target, index.blocks[continuation].id)
+                } else {
+                    XCTAssertEqual(run.target, target.id)
+                }
             }
         }
     }
@@ -1493,6 +1539,26 @@ final class DocsInsertionWorkflowTests: XCTestCase {
         run.check(saved.richBodyPlainText == expected, "nextKey.disk")
     }
 
+    /// Modern CL-108 publishes a starter directly. Inspect the actual stored
+    /// placement, including the view and address, without manufacturing a ticket.
+    @MainActor
+    private func directCollection(_ run: InsertionRun, body: WordUndoTextView, since start: Int,
+                                  expected: String, layout: CollectionSavedView.Layout,
+                                  offset: Int) async throws -> VeritasDocument {
+        try await run.waitFor(["published"], since: start)
+        let saved = try await verify(run, body, since: start, expected: expected, sheet: false)
+        XCTAssertFalse(run.events.dropFirst(start).contains("picker"))
+        XCTAssertEqual(saved.collectionReferences.count, 1)
+        let link = try XCTUnwrap(saved.collectionReferences.first)
+        let item = try await run.store.collections.load(id: link.collectionID)
+        let view = try XCTUnwrap(item.views.first { $0.id == link.viewID })
+        XCTAssertEqual(view.layout, layout)
+        XCTAssertEqual(item.records.count, 3)
+        XCTAssertEqual(link.position(in: saved).textIndex, offset)
+        XCTAssertEqual(link.position(in: saved).size, .large)
+        return saved
+    }
+
     /// Replays the key sequence on one mounted editor. closestPosition is a
     /// UIKit hit-test probe, not a claim about delivery of a physical finger tap.
     @MainActor
@@ -1525,10 +1591,9 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             run.mark("nearest", "slot=\(slot.location) sameOffset=\(slot.location == offset)")
             XCTAssertTrue(body.becomeFirstResponder())
             let command = gallery ? "/ga" : "/coll"
-            let picker: DocsInsertPicker
+            let start = run.events.count
             if throughGap {
                 run.startAttempt()
-                let start = run.events.count
                 let beforeFocus = run.note
                 XCTAssertEqual(body.focusObjectGap?(point), true)
                 XCTAssertEqual(body.textStorage.length, 0)
@@ -1541,16 +1606,15 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 XCTAssertEqual(body.textStorage.string, "\n" + command)
                 XCTAssertEqual(body.selectedRange.location, 1 + command.utf16.count)
                 try key("\r", in: body)
-                try await run.waitFor(["picker"], since: start)
-                _ = try await sheet(in: body, run: run)
-                picker = try XCTUnwrap(run.picker)
-                XCTAssertEqual(picker.request.option.kind, gallery ? .gallery : .collection)
                 slot = NSRange(location: 1, length: 0)
             } else {
-                picker = try await open(command, run: run, body: body, replacement: slot,
-                                        choice: gallery ? "gallery" : "collection")
+                try await select(command, run: run, body: body, replacement: slot,
+                                 choice: gallery ? "gallery" : "collection")
             }
-            let request = picker.request
+            try await run.waitFor(["prepared"], since: start)
+            let request = try XCTUnwrap(run.lastRequest)
+            XCTAssertEqual(request.option.kind, gallery ? .gallery : .collection)
+            let draft = try XCTUnwrap(run.preparedNote)
             let expectedRange = NSRange(location: slot.location, length: command.utf16.count)
             run.check(request.insertion.slash?.range == expectedRange, "second.capture")
             run.check(request.target.offset == slot.location, "second.offset")
@@ -1567,19 +1631,13 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             }
             run.mark("boundary", "sameOffset=\(slot.location == offset) shifted=\(during != offset) " +
                      "queryBelow=\(queryBox.minY >= currentBox.maxY) anchor=\(during) caret=\(queryBox)")
-            let draft = run.note
-            let layout: CollectionSavedView.Layout = gallery ? .gallery : .table
-            let item = try DocsCollectionPlacement.starter("Synthetic", layout: layout)
-            let ticket = DocsCollectionPlacement(note: request.target.noteID, item: item, view: try XCTUnwrap(item.views.first))
-            let staged = try await ticket.stage(item, in: run.store, check: picker.checkCollection)
-            let start = run.events.count
-            try await ticket.publish(in: run.store, revision: staged.revision, note: run.note.id) {
-                try picker.commit(.collection($0))
-            }
-            let saved = try await verify(run, body, since: start, expected: throughGap ? "\n" : source.richBodyPlainText)
+            let saved = try await directCollection(run, body: body, since: start,
+                                                   expected: throughGap ? "\n" : source.richBodyPlainText,
+                                                   layout: gallery ? .gallery : .table, offset: slot.location)
             run.check(saved.tables.map(\.id) == [table.id] && saved.tables.first?.anchorCharIndex == offset, "second.table")
-            run.check(saved.collectionReferences == [ticket.reference(at: slot.location)], "second.placement")
-            let preview = try await frame(ticket.id, run: run, body: body)
+            let link = try XCTUnwrap(saved.collectionReferences.first)
+            run.check(link.position(in: saved).textIndex == slot.location, "second.placement")
+            let preview = try await frame(link.id, run: run, body: body)
             let held = try await frame(table.id, run: run, body: body)
             run.check(held.maxY <= preview.minY, "second.order")
             if !gallery && !throughGap {
@@ -1695,6 +1753,15 @@ final class DocsInsertionWorkflowTests: XCTestCase {
         for (query, id) in [("/co", "collection"), ("/collection", "collection"), ("/kan", "kanban"),
                             ("/tab", "table"), ("/page", "page"), ("/page c", "card")] {
             try await mounted(try seed()) { run, body in
+                if id == "collection" || id == "kanban" {
+                    let start = run.events.count
+                    try await select(query, run: run, body: body)
+                    _ = try await directCollection(run, body: body, since: start, expected: prefix + suffix,
+                                                   layout: id == "kanban" ? .kanban : .table, offset: prefix.utf16.count)
+                    XCTAssertEqual(run.lastRequest?.option.id, id, query)
+                    XCTAssertTrue(try XCTUnwrap(run.preparedNote).richBodyPlainText.contains(query))
+                    return
+                }
                 let picker = try await open(query, run: run, body: body)
                 XCTAssertEqual(picker.request.option.id, id, query)
                 XCTAssertTrue(body.textStorage.string.contains(query))
@@ -1764,9 +1831,20 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             let pageStart = run.events.count
             try picker.insertGroup(named: "Repeat")
             let parent = try await verify(run, body, since: pageStart, expected: prefix + "Repeat\n\n\nRepeat\n\nEnd")
-            let page = try XCTUnwrap(run.target)
+            let savedIndex = TextBlockIndex(parent.richBodyPlainText, saved: parent.textBlocks)
+            let pageRow = savedIndex.index(at: prefix.utf16.count)
+            let page = savedIndex.blocks[pageRow].id
+            XCTAssertEqual(savedIndex.blocks[pageRow].kind, .page)
             XCTAssertNotEqual(page, sibling.id)
-            let slot = body.selectedRange
+            let next = savedIndex.end(of: pageRow)
+            guard savedIndex.blocks.indices.contains(next), pageRow + 1 < next else {
+                return XCTFail("Missing child or parent continuation")
+            }
+            XCTAssertEqual(run.target, savedIndex.blocks[next].id)
+            let enter = run.events.count
+            run.jump = TextBlockJump(address: .init(noteID: parent.id, blockID: page))
+            try await run.waitFor(["jump"], since: enter)
+            let slot = NSRange(location: savedIndex.starts[pageRow + 1], length: 0)
             let start = run.events.count
             try await select("/brea", run: run, body: body, replacement: slot)
             try await run.waitFor(["published"], since: start)
@@ -2007,6 +2085,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             try key("z", in: body, modifiers: [.command, .shift])
             try await run.waitFor(["reload"], since: redo)
             XCTAssertEqual(run.note.tables, saved.tables)
+            XCTAssertTrue(body.becomeFirstResponder())
             body.selectedRange = NSRange(location: 0, length: 0)
             body.insertText("Paste A")
             try key("z", in: body, modifiers: .command)
@@ -2050,6 +2129,25 @@ final class DocsInsertionWorkflowTests: XCTestCase {
         for (command, layout) in [("/collection", CollectionSavedView.Layout.table),
                                   ("/gallery", .gallery), ("/kanban", .kanban)] {
             try await mounted(try seed(), secondary: layout == .kanban) { run, body in
+                let start = run.events.count
+                try await select(command, run: run, body: body)
+                let saved = try await directCollection(run, body: body, since: start, expected: prefix + suffix,
+                                                       layout: layout, offset: prefix.utf16.count)
+                let link = try XCTUnwrap(saved.collectionReferences.first)
+                let original = try await run.store.collections.load(id: link.collectionID)
+                let undo = run.events.count
+                try key("z", in: body, modifiers: .command)
+                try await run.waitFor(["reload"], since: undo)
+                XCTAssertTrue(try run.reopen().collectionReferences.isEmpty)
+                let shared = try await run.store.collections.load(id: link.collectionID)
+                XCTAssertEqual(shared.revision, original.revision)
+                let redo = run.events.count
+                try key("z", in: body, modifiers: [.command, .shift])
+                try await run.waitFor(["reload"], since: redo)
+                XCTAssertEqual(try run.reopen().collectionReferences, saved.collectionReferences)
+            }
+            // Classic retains the staged setup and picker path.
+            try await mounted(try seed(), secondary: layout == .kanban, classic: true) { run, body in
                 let picker = try await open(command, run: run, body: body)
                 XCTAssertEqual(picker.request.option.layout ?? .table, layout)
                 let draft = try DocsCollectionPlacement.starter("Plans", layout: layout)
@@ -2079,7 +2177,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
     func testEmptyAndPopulatedCollectionPickers() async throws {
         for command in ["/collection", "/gallery"] {
-            try await mounted(try seed(), secondary: command == "/gallery") { run, body in
+            try await mounted(try seed(), secondary: command == "/gallery", classic: true) { run, body in
                 let picker = try await open(command, run: run, body: body)
                 XCTAssertEqual(picker.request.option.kind, command == "/gallery" ? .gallery : .collection)
                 let listings = try await run.store.collections.list()
@@ -2214,7 +2312,13 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             let start = run.events.count
             XCTAssertEqual(title.delegate?.textFieldShouldReturn?(title), false)
             let saved = try await verify(run, body, since: start, expected: prefix + "Trip\n\n" + suffix)
-            XCTAssertNotNil(saved.textBlocks?.first(where: { $0.id == run.target })?.card)
+            let index = TextBlockIndex(saved.richBodyPlainText, saved: saved.textBlocks)
+            let row = index.index(at: prefix.utf16.count)
+            XCTAssertEqual(index.blocks[row].kind, .page)
+            XCTAssertNotNil(index.blocks[row].card)
+            let continuation = index.end(of: row)
+            guard index.blocks.indices.contains(continuation) else { return XCTFail("Missing parent continuation") }
+            XCTAssertEqual(run.target, index.blocks[continuation].id)
             XCTAssertFalse(title.isFirstResponder)
             XCTAssertTrue(body.isFirstResponder)
         }
@@ -2291,8 +2395,12 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             XCTAssertFalse(run.events.dropFirst(start).contains("reload"))
             // Table precedes all capability-dependent rows in the unfiltered catalogue.
             let row = try XCTUnwrap(TextDocSlashOption.allOptions.firstIndex { $0.kind == .table })
-            for _ in 0..<row { try key(UIKeyCommand.inputDownArrow, in: body) }
-            try key("\r", in: body)
+            let field = try await focusedInsertSearch(in: body)
+            let down = try XCTUnwrap(field.keyCommands?.first { $0.input == UIKeyCommand.inputDownArrow })
+            for _ in 0..<row {
+                XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(down.action), to: field, from: down, for: nil))
+            }
+            XCTAssertEqual(field.delegate?.textFieldShouldReturn?(field), false)
             try await run.waitFor(["picker"], since: start)
             _ = try await sheet(in: body, run: run)
             let picker = try XCTUnwrap(run.picker)

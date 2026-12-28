@@ -12074,6 +12074,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
             deferInstallation(pending, .storage, tv, coordinator)
             return false
         }
+        // UIKit can deliver the first insertion without shouldChangeTextIn on
+        // initial load as well as after a structured edit. Keep one pre-edit value.
+        if coordinator.installedBody == nil {
+            coordinator.installedBody = NSAttributedString(attributedString: tv.textStorage)
+        }
         coordinator.blockIndex = prepared?.index ?? TextBlockIndex(tv.textStorage.string, saved: textBlocks)
         if let (owner, version, caret) = flushBox.insertedCaret, owner == noteID,
            version == externalDocumentUndoNonce {
@@ -12483,6 +12488,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard edited.location != NSNotFound, NSMaxRange(edited) <= storage.length else { return }
             let original = NSRange(location: edited.location, length: edited.length - storage.changeInLength)
             let replacement = (storage.string as NSString).substring(with: edited)
+            // Replacement input may bypass the preflight delegate. An edit over
+            // the dismissed slash starts a new token even at the same offset.
+            if let token = parent.flushBox.literalSlash,
+               parent.flushBox.activeView === attachedTextView, token.owner == parent.noteID,
+               token.revision == parent.externalDocumentUndoNonce, token.route == parent.route,
+               original.location <= token.location {
+                parent.flushBox.literalSlash = nil
+            }
             if let before = installedBody, firstEditRange == nil, !isApplyingUndoRedo,
                NSMaxRange(original) <= before.length, before.string != storage.string {
                 firstEditRange = original
@@ -14270,7 +14283,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         private func restoreUndoSnapshot(_ snap: TextDocUndoSnapshot, on tv: UITextView) {
             clearBoundary()
-            installedBody = nil
+            installedBody = snap.attributedText
             firstEditRange = nil
             isApplyingUndoRedo = true
             activeEditGroup = .none

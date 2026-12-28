@@ -286,7 +286,9 @@ final class DocsParityTests: XCTestCase {
         let h5 = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 5)
         let h30 = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 30)
 
-        XCTAssertEqual(h0, h1)
+        // The empty-state message needs 56 pt. A regular row uses 36 pt.
+        XCTAssertEqual(h0, 202)
+        XCTAssertEqual(h1, 182)
         XCTAssertGreaterThanOrEqual(h0, DocsCollectionSizing.minimumCardHeight)
         XCTAssertLessThan(h3, 300) // Starter 3-row table = 254 pt instead of 420 pt
         XCTAssertEqual(h3, 254)

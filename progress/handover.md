@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Phase 11 · Build 338 · DA-01 DA-02 DA-05 KA-09 DI-02 DI-05 BL-17 CL-108 CL-110 IT-14 · 2026-12-28
+
+Q02.2 on codex/craft-tables, parent 1e52c3b4f2b9f0fa6a9fb31219ff6419650571de. Owner authorized build-fix pushes. See Live session 20261228T204139Z_Q02.2_Codex_008 for the per-method register and publication SHA. No release or R8.
+
+Build 338 step 107 reached Debug simulator tests with Xcode 26.6. Of 490 methods, 468 passed and 22 failed. The 47 reports include 13 unexpected InvalidTransition errors (removedFromContainer) after workflow timeouts. Exit 65. The step has no checkout SHA or Release result.
+
+Plain, decoded and restored text now keep a first-edit snapshot like prepared insertions. UIKit can deliver text changes without delegate preflight. Normal history recording consumes the snapshot. Replacing the dismissed slash invalidates suppression for the matching owner, revision and route. The new test covers the first storage change after load and Undo in both roles. Corrected hosted responder setup, Pages frame observation, card and child identity, direct and Classic Collection workflows, table sizing and empty versus labeled PDF breaks. See [decisions](decisions.md). No test removed or timeout extended.
+
+Windows 10.0.26100, Python 3.11.9. All 490 logged method names remain in the hosted inventory. python -B Regression/check.py passed 56 tests. python -B Regression/check.py --full repeated portable checks and exited 1 at missing Swift. git diff --check and node parseAudit.cjs passed. Syntax only. Package, Xcode, simulator, Release and physical iPad results remain open.
+
+Run python3 Regression/check.py --full on the matching Mac. Require the package suite and all 491 hosted methods in each of Debug and Release. Check the 22 prior failures, the new first-edit test and teardown diagnostics in both result bundles. On iPad check single and both Split roles, IME and hardware commands, history after blur and reopen, Pages and Reading in both orientations, Collection placement, child navigation and printed output. Investigate any remaining InvalidTransition independently. Preserve B01.1 and B01.2 holds. To roll back, revert the build 338 commit as a unit and reopen these cases. No data migration.
+
 ### Docs Phase 5 · Build 337 · DT-20 DT-22 DT-23 · 2026-12-28
 
 T03.2 on codex/craft-tables, parent 2afc880d2a22a23a1f8635b0c8b7459fd229cb29. Owner authorized build-fix pushes. Verify the exact remote revision in the Live receipt. No release or R8.

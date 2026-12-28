@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Build 338 · DA-01 · 2026-12-28
+
+Build 338 step 107 reached Debug simulator tests with Xcode 26.6. Of 490 methods, 468 passed and 22 failed. The 47 reports include 13 unexpected InvalidTransition errors (removedFromContainer) after workflow timeouts. Exit 65. The step has no checkout SHA or Release result. The 13 errors coincide with timeouts. Their cause remains unconfirmed. Recheck responder transfer, rejected saves, composition, first edit and redo after reload, measured gap anchors, continuation IDs and PDF text on a matched build. Retain B01.1 and B01.2 holds.
+
 ## Build 337 · DT-22 · 2026-12-28
 
 Build 337 step 107 stopped before Debug simulator tests in Xcode 26.6. The editor tried to use the internal spreadsheetFormula setter in createCellPage, copyPageCells and replaceCells. The log lacks a checkout SHA. Run swift test --package-path Packages/VeritasKit --filter TableCellPageTests and python3 Regression/check.py --full on a matched Mac. Run the focused table suite in Debug and Release. In each pane verify DT-20 through DT-23, including formula-looking page titles, clone versus link, cancel, Undo and offline reopen. Separate compiler warnings remain outside the failing paths.

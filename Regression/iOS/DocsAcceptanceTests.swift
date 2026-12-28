@@ -82,10 +82,10 @@ final class DocsAcceptanceTests: XCTestCase {
 
     @MainActor
     private func editor(_ note: VeritasDocument, root: URL, secondary: Bool = false,
-                        binding: Binding<VeritasDocument>? = nil) -> TextDocumentEditorView {
-        TextDocumentEditorView(
+                        binding: Binding<VeritasDocument>? = nil, observer: InsertionRun? = nil) -> TextDocumentEditorView {
+        var editor = TextDocumentEditorView(
             document: binding ?? .constant(note), settings: .constant(VeritasSettings()),
-            store: VeritasLibraryStore(rootDirectory: root), ocrIndexer: VisionOCRIndexer(),
+            store: observer?.store ?? VeritasLibraryStore(rootDirectory: root), ocrIndexer: VisionOCRIndexer(),
             audioManager: AudioSyncManager(),
             palette: VeritasThemePalette.palette(for: secondary ? .coreDark : .coreLight),
             assetDirectory: root, hasNoteSwitcherTarget: true, onBack: {}, onToggleSwitcher: {},
@@ -94,6 +94,8 @@ final class DocsAcceptanceTests: XCTestCase {
             onExportPDF: {}, onExportVeritas: {}, isSplitSecondary: secondary,
             onSwapSplit: {}, onCloseSplit: {}
         )
+        editor.insertionObserver = observer
+        return editor
     }
 
     private func budget(anchor: Int) -> VeritasTableObject {
@@ -126,26 +128,30 @@ final class DocsAcceptanceTests: XCTestCase {
         right.paperColor = .dark
         for mode in [TextDocViewMode.pages, .reading] {
             try withMode(mode) {
-                let flowed = expectation(description: "TextKit resolved the stored table position")
-                var resolved: RectD?
+                // Pages lays out the table on the sheet without writing that
+                // presentation coordinate back to the document.
+                let flowed = expectation(description: "TextKit resolved the live table frame")
+                var resolved: CGRect?
                 var current = left
-                let binding = Binding<VeritasDocument>(get: { current }, set: { updated in
-                    current = updated
-                    guard resolved == nil, let rect = updated.tables.first?.rect,
-                          rect.y != left.tables[0].rect.y else { return }
-                    resolved = rect
-                    flowed.fulfill()
-                })
+                let binding = Binding<VeritasDocument>(get: { current }, set: { current = $0 })
+                let directory = root.appendingPathComponent("left")
+                let observer = InsertionRun(left, store: VeritasLibraryStore(rootDirectory: directory), secondary: false)
+                observer.onLayout = { owner, frames in
+                    guard owner == left.id, let frame = frames[left.tables[0].id], !frame.isEmpty else { return }
+                    if resolved == nil { flowed.fulfill() }
+                    resolved = frame
+                }
                 let pair = HStack(spacing: 1) {
-                    editor(left, root: root.appendingPathComponent("left"), binding: binding)
+                    editor(left, root: directory, binding: binding, observer: observer)
                         .environment(\.colorScheme, .light)
                     editor(right, root: root.appendingPathComponent("right"), secondary: true)
                         .environment(\.colorScheme, .dark)
                 }.environment(\.dynamicTypeSize, .accessibility1)
                 try mount(pair, size: CGSize(width: 780, height: 740)) { view in
                     wait(for: [flowed], timeout: 10)
-                    let table = try XCTUnwrap(resolved)
                     view.layoutIfNeeded()
+                    let table = try XCTUnwrap(resolved)
+                    if mode == .pages { XCTAssertEqual(current.tables[0].rect, left.tables[0].rect) }
                     let bodies = surfaces(view)
                     XCTAssertEqual(bodies.count, 2)
                     let a = try XCTUnwrap(bodies.first { $0.text == left.richBodyPlainText })
@@ -167,7 +173,7 @@ final class DocsAcceptanceTests: XCTestCase {
                     }
                     let nextLine = try XCTUnwrap(a.position(from: a.beginningOfDocument,
                                                            offset: "Field trip\n".utf16.count))
-                    XCTAssertGreaterThanOrEqual(a.caretRect(for: nextLine).minY, CGFloat(table.y + table.height))
+                    XCTAssertGreaterThanOrEqual(a.caretRect(for: nextLine).minY, table.maxY)
                     let prior = b.selectedRange
                     a.selectedRange = NSRange(location: 0, length: 5)
                     XCTAssertEqual(a.selectedRange.length, 5)
@@ -329,6 +335,20 @@ final class DocsAcceptanceTests: XCTestCase {
         let cell = TableCellUITextView(frame: .zero, textContainer: nil)
         cell.docsInput = true
         cell.onNavCommand = { events.append($0) }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first { $0.isKeyWindow }
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        cell.frame = CGRect(x: 0, y: 0, width: 240, height: 80)
+        host.view.addSubview(cell)
+        window.makeKeyAndVisible()
+        defer {
+            window.endEditing(true)
+            window.isHidden = true
+            previous?.makeKey()
+        }
+        XCTAssertTrue(cell.becomeFirstResponder())
         let keys = try XCTUnwrap(cell.keyCommands)
         cell.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0))
         XCTAssertNotNil(cell.markedTextRange)
@@ -344,6 +364,7 @@ final class DocsAcceptanceTests: XCTestCase {
         XCTAssertTrue(events.isEmpty)
         XCTAssertEqual(cell.text, "に")
         cell.unmarkText()
+        XCTAssertNil(cell.markedTextRange)
         let tab = try XCTUnwrap(keys.first { $0.input == "\t" && $0.modifierFlags.isEmpty })
         XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(tab.action), to: cell, from: tab, for: nil))
         XCTAssertEqual(events, [.tab])

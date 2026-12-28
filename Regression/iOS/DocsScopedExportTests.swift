@@ -758,7 +758,9 @@ final class DocsScopedExportTests: XCTestCase {
     }
 
     func testPhase10TrailingBreakAndTallGridKeepLastPrintedLine() throws {
-        let body = "FIRST\nBreak\nBreak\nLAST\nEnd"
+        // A break carrying text must print that text. Only adjacent empty
+        // break rows can coalesce without discarding content.
+        let body = "FIRST\n\n\nLAST\n"
         var doc = VeritasDocument(title: "Print", layoutMode: .textDocument, richBodyPlainText: body)
         doc.textBlocks = [TextBlock(), TextBlock(content: .pageBreak), TextBlock(content: .pageBreak),
                           TextBlock(), TextBlock(content: .pageBreak)]
@@ -770,7 +772,20 @@ final class DocsScopedExportTests: XCTestCase {
                                                          options: options, assetDirectory: directory)
                 let pdf = try XCTUnwrap(PDFDocument(data: bytes))
                 XCTAssertEqual(pdf.pageCount, 2)
+                XCTAssertTrue(try XCTUnwrap(pdf.page(at: 0)?.string).contains("FIRST"))
                 XCTAssertTrue(try XCTUnwrap(pdf.page(at: 1)?.string).contains("LAST"))
+
+                var labeled = doc
+                labeled.richBodyPlainText = "FIRST\nBreak\nBreak\nLAST\nEnd"
+                let labeledBytes = DocsExportRenderer.renderPDF(title: "", body: labeled.richBodyPlainText,
+                    document: labeled, options: options, assetDirectory: directory)
+                let printed = try XCTUnwrap(PDFDocument(data: labeledBytes))
+                XCTAssertEqual(printed.pageCount, 3)
+                XCTAssertTrue(try XCTUnwrap(printed.page(at: 0)?.string).contains("Break"))
+                XCTAssertTrue(try XCTUnwrap(printed.page(at: 1)?.string).contains("Break"))
+                let last = try XCTUnwrap(printed.page(at: 2)?.string)
+                XCTAssertTrue(last.contains("LAST"))
+                XCTAssertTrue(last.contains("End"))
                 XCTAssertEqual(try XCTUnwrap(pdf.page(at: 0)).bounds(for: .mediaBox).width,
                                CGFloat(options.pageSizePoints.width), accuracy: 0.1)
             }
