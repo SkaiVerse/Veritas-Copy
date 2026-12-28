@@ -207,6 +207,10 @@ extension DocsPageFlow {
 /// folding begins while the arrow and following siblings animate together,
 /// reversing cleanly mid-flight and jumping directly under Reduce Motion.
 struct DocsFoldMotion: Equatable {
+    static func sourceRect(for visible: CGRect, shift: CGFloat) -> CGRect {
+        visible.offsetBy(dx: 0, dy: -shift)
+    }
+
     enum Phase: Equatable {
         case expanded
         case folding
@@ -361,6 +365,18 @@ final class DocsFlowManager: NSLayoutManager {
     private var display: CADisplayLink?
     private var shift: CGFloat = 0
     var isFolding: Bool { moving != nil }
+    weak var foldView: UITextView?
+
+    private func invalidateFoldViewport() {
+        guard let view = foldView, let window = view.window, let container = textContainers.first else { return }
+        let visible = view.bounds.intersection(view.convert(window.bounds, from: window))
+        guard !visible.isEmpty else { return }
+        let inset = view.textContainerInset
+        let clip = visible.offsetBy(dx: -inset.left, dy: -inset.top)
+        let glyphs = glyphRange(forBoundingRectWithoutAdditionalLayout: clip, in: container)
+        if glyphs.length > 0 { invalidateDisplay(forGlyphRange: glyphs) }
+        view.setNeedsDisplay(visible)
+    }
 
     func endFold() {
         let previous = moving
@@ -369,9 +385,7 @@ final class DocsFlowManager: NSLayoutManager {
         pending = nil
         moving = nil
         shift = 0
-        if let previous, let storage = textStorage, previous.first < storage.length {
-            invalidateDisplay(forCharacterRange: NSRange(location: previous.first, length: storage.length - previous.first))
-        }
+        if previous != nil { invalidateFoldViewport() }
     }
 
     func prepareFold(_ id: UUID, index: TextBlockIndex) {
@@ -409,7 +423,7 @@ final class DocsFlowManager: NSLayoutManager {
         let elapsed = CGFloat((link.targetTimestamp - motion.start) / DocsFoldMotion.duration)
         shift = DocsFoldMotion.remaining(delta: motion.delta, fraction: elapsed)
         if elapsed >= 1 { endFold(); return }
-        invalidateDisplay(forCharacterRange: NSRange(location: motion.first, length: storage.length - motion.first))
+        invalidateFoldViewport()
     }
 
     private func positioned(_ glyphs: NSRange, _ origin: CGPoint) -> [(NSRange, CGPoint)] {
@@ -419,7 +433,17 @@ final class DocsFlowManager: NSLayoutManager {
         let first = glyphIndexForCharacter(at: motion.first)
         let suffix = glyphIndexForCharacter(at: motion.suffix)
         let before = NSIntersectionRange(glyphs, NSRange(location: 0, length: first))
-        let after = NSIntersectionRange(glyphs, NSRange(location: suffix, length: numberOfGlyphs - suffix))
+        // During expansion the visible source can be entirely outside the
+        // final glyph interval. Translate the clipped tile back into TextKit.
+        var source = glyphs
+        if let context = UIGraphicsGetCurrentContext(), let container = textContainers.first {
+            let clip = context.boundingBoxOfClipPath.offsetBy(dx: -origin.x, dy: -origin.y)
+            if !clip.isInfinite, !clip.isEmpty {
+                source = glyphRange(forBoundingRectWithoutAdditionalLayout:
+                    DocsFoldMotion.sourceRect(for: clip, shift: shift), in: container)
+            }
+        }
+        let after = NSIntersectionRange(source, NSRange(location: suffix, length: numberOfGlyphs - suffix))
         let moved = CGPoint(x: origin.x, y: origin.y + shift)
         return visibleRuns(before).map { ($0, origin) } + visibleRuns(after).map { ($0, moved) }
     }

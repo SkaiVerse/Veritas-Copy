@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### Docs Phase 03 final remediation · DS-23 PF-30 BL-07 · 2026-12-28
+
+On codex/craft-tables, parent 527d909d8bd4844f723ddbf24eef5ce6a8f901c9. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **U04.2** Keep disclosure and empty-state behavior.
+- **U04.3** F08. Bound display invalidation to visible glyphs and translate the draw clip into source geometry.
+- **U03.1** Preserve both selection paths.
+- **U03.2** Keep lift and drop geometry.
+- **U03.3** Preserve move and cancellation history.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 54 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Profile the first and last folds, a branch taller than the screen, rapid reversal, Reduce Motion, inline attachments, scrolling and edits. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 02 final remediation · BM-06 BL-07 IX-26 · 2026-12-28
 
 On codex/craft-tables, parent 6d046bd9ff971d9c1831d7ffcaae4287d11eba7d. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 03 final remediation
+
+Keep disclosure and empty-state behavior. F08. Bound display invalidation to visible glyphs and translate the draw clip into source geometry. Preserve both selection paths. Keep lift and drop geometry. Preserve move and cancellation history.
+
 ## Docs Phase 02 final remediation
 
 Preserve caret reflow. Retain TextKit sheet layout. Keep break history. Preserve authored ink. Keep panel anchors. Retain command contexts. Keep slash insertion local. F07. Share prevailing heading-level detection across Return, snapshot levels and live Outline. Ignore trailing separators and ties.

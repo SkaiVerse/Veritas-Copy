@@ -11785,6 +11785,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         let projectionChanged = previous != route || context.coordinator.parent.projectsPages != projectsPages
         if changedNote || projectionChanged || isReadOnly { context.coordinator.clearBoundary() }
         let manager = tv.layoutManager as? DocsFlowManager
+        manager?.foldView = tv
         if changedNote || UIAccessibility.isReduceMotionEnabled || tv.window == nil { manager?.endFold() }
         if previous != route && tv.window != nil {
             let changed = route.folded.symmetricDifference(previous.folded)

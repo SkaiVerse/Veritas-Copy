@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Phase 03 final remediation · DS-23 PF-30 BL-07 · 2026-12-28
+
+Codex reviewed U04.2, U04.3, U03.1, U03.2, U03.3 on codex/craft-tables. Local only. See [handover](handover.md) for checks, limits and recovery.
+
 ## Docs Phase 02 final remediation · BM-06 BL-07 IX-26 · 2026-12-28
 
 Codex reviewed H02.1, H02.2, H02.3, U01.1, U01.2, U02.1, U02.2, U04.1 on codex/craft-tables. Local only. See [handover](handover.md) for checks, limits and recovery.

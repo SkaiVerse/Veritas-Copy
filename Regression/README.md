@@ -514,3 +514,7 @@ Test failed note and manifest writes, interrupted publication and startup rollba
 ## Docs Phase 02 final remediation · BM-06 BL-07 IX-26 · 2026-12-28
 
 Check minority-first bold and body runs in both orders, ties, CRLF, Return, Outline and re-open. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).
+
+## Docs Phase 03 final remediation · DS-23 PF-30 BL-07 · 2026-12-28
+
+Profile the first and last folds, a branch taller than the screen, rapid reversal, Reduce Motion, inline attachments, scrolling and edits. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).

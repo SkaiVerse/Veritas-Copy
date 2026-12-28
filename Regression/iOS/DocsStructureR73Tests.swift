@@ -4,6 +4,14 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsStructureR73Tests: XCTestCase {
+    func testFoldUsesTranslatedViewportWithoutInflatingToDocumentHeight() {
+        let visible = CGRect(x: 0, y: 10000, width: 600, height: 700)
+        let source = DocsFoldMotion.sourceRect(for: visible, shift: -4200)
+        XCTAssertEqual(source.minY, 14200)
+        XCTAssertEqual(source.height, visible.height)
+        XCTAssertEqual(DocsFoldMotion.sourceRect(for: source, shift: 4200), visible)
+    }
+
     func testR73ZeroHeightRowAndInvalidZoomRejectDropSafely() throws {
         let blocks = [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock()]
         let body = "Container\nChild\nOutside"
