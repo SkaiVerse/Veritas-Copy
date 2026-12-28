@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 08 final remediation
+
+F17. Refuse transferring a paragraph with bound files, cards, sketches, images, tables or Collections before writes. Preserve any existing empty block identity when appending to a Daily. Reuse only the blank placeholder. Keep completed recovery by scheduled civil day. No change to held planning features.
+
 ## Docs Phase 07 final remediation
 
 Preserve ordered photo preparation. Retain photo grouping until Phase 10 output alignment. Keep media probes. F12. Validate existing and installed bytes, then persist the note before history, model publication and dismissal. F13. Render the current bounded payload regardless of cached PNG filename. Keep the prior image labeled on failure and distinguish empty boards. Phase 04 handles tagged search provenance and interrupted refresh.

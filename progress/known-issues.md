@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 08 final remediation · TK-23 TK-09 WD-14 · 2026-12-28
+
+Move from each kind of attachment, reassign the attachment and retry. Reopen both notes and scope the exports. Check the existing empty owner, Undo and interruption.  Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 07 final remediation · AC-13 AC-15 IX-26 BM-20 · 2026-12-28
 
 Deny sketch asset and note writes independently. Verify a retained drawing and valid retry. Remove, damage and stale the PNG, change ink, clear, switch panes and reopen. Measure mounted card cost.  Hardware, earlier failures and dependent acceptance remain open.

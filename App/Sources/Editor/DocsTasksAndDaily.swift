@@ -134,6 +134,17 @@ enum DocsTaskMutation {
         guard block.content == nil, block.kind == .paragraph else {
             throw TextBlockError.invalidSelection
         }
+        func owns(_ offset: Int?) -> Bool {
+            guard let offset else { return false }
+            return snapshot.index.index(at: max(0, min(snapshot.index.length, offset))) == row
+        }
+        guard note.docsFiles?.contains(where: { $0.blockID == blockID }) != true,
+              note.docsSketches?.contains(where: { $0.blockID == blockID }) != true,
+              note.docsLinkCards?.contains(where: { $0.blockID == blockID }) != true,
+              !note.images.contains(where: { $0.isAnchored && owns($0.anchorCharIndex) }),
+              !note.tables.contains(where: { $0.isAnchored && owns($0.anchorCharIndex) }),
+              !note.collectionReferences.contains(where: { owns($0.position(in: note).textIndex) })
+        else { throw DocsPlanningError.attachedMove }
         let rawLine = snapshot.titles[row]
         let completed = TextBlockTask.completion(rawLine) ?? false
         let plainTitle = DocsInspectorProjection.stripTaskPrefix(rawLine)
@@ -204,10 +215,12 @@ enum DocsTaskMutation {
         }
         var updated = destination
         let snapshot = try DocsCapture.snapshot(destination)
-        let existingPlain = destination.richBodyPlainText
+        let reusePlaceholder = destination.richBodyPlainText.isEmpty && destination.textBlocks?.isEmpty != false &&
+            !destination.images.contains(where: { $0.isAnchored }) && !destination.tables.contains(where: { $0.isAnchored }) &&
+            destination.collectionReferences.isEmpty
         let existingBlocks = snapshot.index.blocks
         let rich = NSMutableAttributedString(attributedString: snapshot.rich)
-        if !rich.string.isEmpty {
+        if !reusePlaceholder {
             rich.append(NSAttributedString(string: "\n", attributes: [.font: UIFont.systemFont(ofSize: 15.5)]))
         }
         if let richContent, richContent.length > 0 {
@@ -238,7 +251,7 @@ enum DocsTaskMutation {
         guard newBlock.kind == .paragraph, newBlock.content == nil else { throw TextBlockError.invalidSelection }
         guard !existingBlocks.contains(where: { $0.id == newBlock.id }) else { throw DocsPlanningError.inspectMove }
         newBlock.task = (isTask && taskDetails != nil && taskDetails != TextBlockTask()) ? taskDetails : nil
-        if existingPlain.isEmpty {
+        if reusePlaceholder {
             nextBlocks = [newBlock]
         } else {
             nextBlocks.append(newBlock)

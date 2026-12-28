@@ -19,7 +19,7 @@ enum DocsDayLink {
 }
 
 enum DocsPlanningError: LocalizedError {
-    case choose, template, peer, link, image, changed, inspectMove
+    case choose, template, peer, link, image, changed, inspectMove, attachedMove
     var errorDescription: String? {
         switch self {
         case .choose: return "Choose the exact Daily Note for this date."
@@ -27,6 +27,7 @@ enum DocsPlanningError: LocalizedError {
         case .peer: return "This Doc is open in the other pane. Use Quick Entry there or choose another destination."
         case .link: return "Enter a complete http or https address."
         case .image: return "Choose a readable image."
+        case .attachedMove: return "Move attached items to another block first. Both notes are unchanged."
         case .inspectMove: return "The Daily Note may already contain this item. Check both documents before retrying."
         case .changed: return "The destination changed. Check the destination and try again."
         }

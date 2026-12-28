@@ -5,6 +5,32 @@ import DocumentModel
 
 @MainActor
 final class DocsTasksAndDailyTests: XCTestCase {
+    @MainActor
+    func testDailyMoveGuardsPlacementsAndPreservesAnEmptyOwner() throws {
+        let block = TextBlock()
+        var note = VeritasDocument(title: "Source", layoutMode: .textDocument, richBodyPlainText: "Move")
+        note.textBlocks = [block]
+        let snap = makeSnapshot(text: "Move", blocks: [block], noteID: note.id)
+        note.docsFiles = [DocsFileAttachment(assetFilename: "a.pdf", displayName: "A.pdf",
+                                             fileExtension: "pdf", byteCount: 1, blockID: block.id)]
+        XCTAssertThrowsError(try DocsTaskMutation.extractBlock(blockID: block.id, from: note, snapshot: snap))
+        note.docsFiles = nil
+        note.docsSketches = [DocsSketchObject(drawingFilename: "a.pkdrawing", blockID: block.id)]
+        XCTAssertThrowsError(try DocsTaskMutation.extractBlock(blockID: block.id, from: note, snapshot: snap))
+        note.docsSketches = nil
+        note.docsLinkCards = [DocsRichLinkCard(urlString: "https://example.invalid", blockID: block.id)]
+        XCTAssertThrowsError(try DocsTaskMutation.extractBlock(blockID: block.id, from: note, snapshot: snap))
+        var destination = VeritasDocument(title: "Day", layoutMode: .textDocument)
+        let owner = TextBlock()
+        destination.textBlocks = [owner]
+        destination.docsSketches = [DocsSketchObject(drawingFilename: "b.pkdrawing", blockID: owner.id)]
+        let result = try DocsTaskMutation.appendingMovedItem(title: "Move", taskDetails: nil,
+            completed: false, isTask: false, moving: block, to: destination)
+        XCTAssertEqual(result.textBlocks?.map(\.id), [owner.id, block.id])
+        XCTAssertEqual(result.docsSketches?.first?.blockID, owner.id)
+        XCTAssertEqual(result.richBodyPlainText, "\nMove")
+    }
+
     private func makeSnapshot(text: String, blocks: [TextBlock], noteID: UUID = UUID()) -> TextBlockSnapshot {
         let rich = NSAttributedString(string: text, attributes: [
             .font: UIFont.systemFont(ofSize: 15.5)
