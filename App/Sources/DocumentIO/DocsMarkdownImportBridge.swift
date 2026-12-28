@@ -4,6 +4,12 @@ import UniformTypeIdentifiers
 import DocumentModel
 import FileParsers
 
+struct DocsMarkdownRequest: Identifiable {
+    let insertion: DocsInsertion
+    let url: URL
+    var id: UUID { insertion.id }
+}
+
 struct DocsMarkdownReview: Identifiable {
     let insertion: DocsInsertion
     let staged: StagedMarkdownImport
@@ -23,13 +29,16 @@ struct StagedMarkdownImport: Identifiable {
 
 @MainActor
 enum DocsMarkdownImportBridge {
-    static func stage(from url: URL, dark: Bool, width: CGFloat) throws -> StagedMarkdownImport {
+    nonisolated static func readSource(from url: URL) async throws -> ParsedMarkdownDocument {
+        try Task.checkCancellation()
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         let ext = url.pathExtension
         guard MarkdownImporter.isMarkdownExtension(ext) else {
             throw FileParseError.unsupportedFormat(ext.isEmpty ? "file" : ext)
         }
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+           size > MarkdownImporter.maxFileBytes { throw MarkdownImporter.Limit.file }
         let data: Data
         do {
             data = try Data(contentsOf: url, options: [.mappedIfSafe])
@@ -37,7 +46,18 @@ enum DocsMarkdownImportBridge {
             throw FileParseError.corruptFile(url.lastPathComponent)
         }
         let fallbackTitle = url.deletingPathExtension().lastPathComponent
-        let parsed = try MarkdownImporter.parse(data: data, fallbackTitle: fallbackTitle)
+        return try MarkdownImporter.parse(data: data, fallbackTitle: fallbackTitle)
+    }
+
+    static func stage(_ parsed: ParsedMarkdownDocument, from url: URL, dark: Bool, width: CGFloat) throws -> StagedMarkdownImport {
+        try Task.checkCancellation()
+        var remaining = MarkdownImporter.maxGridCells
+        for case let .table(headers, rows) in parsed.blocks {
+            let width = max(1, headers.count)
+            guard rows.count < remaining / width else { throw MarkdownImporter.Limit.grid }
+            remaining -= (rows.count + 1) * width
+        }
+        let fallbackTitle = url.deletingPathExtension().lastPathComponent
         let doc = buildDocument(from: parsed, fallbackTitle: fallbackTitle, dark: dark, width: width)
         return StagedMarkdownImport(
             sourceFilename: url.lastPathComponent,

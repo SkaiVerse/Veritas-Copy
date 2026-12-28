@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### Docs Phase 09 final remediation · AC-16 DI-03 IT-12 PF-30 · 2026-12-28
+
+On codex/craft-tables, parent fb7e83580fedbde06dbe5dbed8b3216ef1279c34. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **D04.1** F20. The lexical worker checks cancellation during regex matching. The editor installs at most 4,096 visible UTF-16 units per turn with source, generation and composition guards.
+- **D04.2** F20. Logical line offsets drive the visible gutter and longest-line sizing. Existing language, theme and token limits remain.
+- **D04.3** Reviewed equation recovery and the diagram decision. No re-audit code change to these paths.
+- **D04.4** F18. Read and parse the selected copy off the UI actor, reserve up to 20,000 cells across all tables before padding and recheck before construction. Refuse files above 8 MiB. Cancel and stale insertion discard the staged value.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 55 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Profile long and wide source, wrap, rotation, theme switches and IME. Try 100 × 100, ragged and cumulative Markdown, cancel during parsing and change pane before review. Verify refused files and peers remain intact. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 08 final remediation · TK-23 TK-09 WD-14 · 2026-12-28
 
 On codex/craft-tables, parent 41b2d51391901e0db0e07ef19e3983fe7961cd30. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

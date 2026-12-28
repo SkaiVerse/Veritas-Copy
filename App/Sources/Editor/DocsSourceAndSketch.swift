@@ -512,9 +512,57 @@ private struct DocsCodePreviewTextView: UIViewRepresentable {
     }
 }
 
+/// Only immutable UTF-16 offsets leave the lexical worker. No UIKit objects cross actors.
+struct DocsCodeScan: Sendable {
+    let starts: [Int]
+    let longestLine: Int
+    let tokens: [(NSRange, TextBlockContent.Language.Token)]
+
+    static func scan(_ source: String, language: String) async throws -> Self {
+        var starts = [0]
+        var longest = 0
+        var previousCR = false
+        for (offset, unit) in source.utf16.enumerated() {
+            if offset.isMultiple(of: 1024) { try Task.checkCancellation() }
+            if unit == 10 && previousCR {
+                starts[starts.count - 1] = offset + 1
+            } else if unit == 10 || unit == 13 || unit == 0x2028 || unit == 0x2029 {
+                longest = max(longest, offset - starts[starts.count - 1])
+                starts.append(offset + 1)
+            }
+            previousCR = unit == 13
+        }
+        longest = max(longest, source.utf16.count - starts[starts.count - 1])
+        try Task.checkCancellation()
+        let tokens = DocsCodeLanguage.resolved(id: language, fallback: .plain).tokens(source)
+        try Task.checkCancellation()
+        return Self(starts: starts, longestLine: longest, tokens: tokens)
+    }
+
+    func line(at offset: Int) -> Int {
+        var low = 0, high = starts.count
+        while low < high {
+            let mid = (low + high) / 2
+            if starts[mid] <= offset { low = mid + 1 } else { high = mid }
+        }
+        return low
+    }
+
+    func visibleTokens(_ slice: NSRange) -> [(NSRange, TextBlockContent.Language.Token)] {
+        var low = 0, high = tokens.count
+        while low < high {
+            let mid = (low + high) / 2
+            if NSMaxRange(tokens[mid].0) <= slice.location { low = mid + 1 } else { high = mid }
+        }
+        return tokens[low...].prefix { $0.0.location < NSMaxRange(slice) }
+            .map { (NSIntersectionRange($0.0, slice), $0.1) }
+    }
+}
+
 /// UIKit container binding logical line numbers + subtle active-line band to `NSLayoutManager`
 /// line fragments so soft-wrapped lines keep exact baseline alignment across scroll, zoom and rotation (`Clip-10`).
 private final class DocsCodeGutterView: UIView {
+    var scan: DocsCodeScan?
     weak var textView: UITextView?
     var palette: DocsCodePalette = DocsCodeTheme.autoDark {
         didSet {
@@ -565,28 +613,21 @@ private final class DocsCodeGutterView: UIView {
             return
         }
 
-        let glyphRange = lm.glyphRange(for: tc)
-        var lineNumber = 1
-        var lastLineStart = -1
-        lm.enumerateLineFragments(forGlyphRange: glyphRange) { _, usedRect, _, charGlyphRange, _ in
-            let charRange = lm.characterRange(forGlyphRange: charGlyphRange, actualGlyphRange: nil)
-            let paraStart = text.lineRange(for: NSRange(location: charRange.location, length: 0)).location
-            if paraStart != lastLineStart {
-                if lastLineStart != -1 {
-                    let between = text.substring(with: NSRange(location: lastLineStart, length: max(0, paraStart - lastLineStart)))
-                    lineNumber += max(1, between.filter { $0 == "\n" }.count)
-                } else if paraStart > 0 {
-                    let prefix = text.substring(with: NSRange(location: 0, length: paraStart))
-                    lineNumber += prefix.filter { $0 == "\n" }.count
-                }
-                lastLineStart = paraStart
-                drawNumber(lineNumber, lineRect: usedRect)
+        guard let scan else { return }
+        let viewport = textView.bounds.offsetBy(dx: -textView.textContainerInset.left, dy: -insetTop)
+        let glyphRange = lm.glyphRange(forBoundingRect: viewport, in: tc)
+        lm.enumerateLineFragments(forGlyphRange: glyphRange) { _, usedRect, _, glyphs, _ in
+            let chars = lm.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+            let number = scan.line(at: chars.location)
+            if number > 0, scan.starts[number - 1] == chars.location {
+                drawNumber(number, lineRect: usedRect)
             }
         }
+
         if text.hasSuffix("\n") {
             let extra = lm.extraLineFragmentRect
             if extra.height > 0 {
-                drawNumber(text.components(separatedBy: "\n").count, lineRect: extra)
+                drawNumber(scan.starts.count, lineRect: extra)
             }
         }
     }
@@ -623,6 +664,7 @@ private final class DocsActiveLineTextView: UITextView {
 }
 
 private final class DocsCodeContainerView: UIView {
+    var viewportChanged: (() -> Void)?
     let gutter = DocsCodeGutterView()
     let textView = DocsActiveLineTextView()
 
@@ -641,6 +683,7 @@ private final class DocsCodeContainerView: UIView {
         gutter.frame = CGRect(x: 0, y: 0, width: gutterWidth, height: bounds.height)
         textView.frame = CGRect(x: gutterWidth, y: 0, width: max(0, bounds.width - gutterWidth), height: bounds.height)
         gutter.setNeedsDisplay()
+        viewportChanged?()
     }
 }
 
@@ -654,8 +697,10 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: DocsSynchronizedCodeEditor
         weak var gutter: DocsCodeGutterView?
-        private let tokenizer = DispatchQueue(label: "Veritas.Docs.Code.tokens", qos: .userInitiated)
-        private var pendingHighlight: DispatchWorkItem?
+        private var pendingHighlight: Task<Void, Never>?
+        private var scheduled = false
+        private var longestLine = 0
+        private var painted: NSRange?
         private var generation = UUID()
         private var lastStyle = ""
         private var lastSource: String?
@@ -664,6 +709,8 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
             generation = UUID()
             pendingHighlight?.cancel()
             pendingHighlight = nil
+            painted = nil
+            gutter?.scan = nil
             lastSource = nil
         }
 
@@ -682,6 +729,7 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            if let tv = scrollView as? UITextView { scheduleViewport(tv) }
             gutter?.setNeedsDisplay()
         }
 
@@ -695,31 +743,65 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
             let ticket = generation
             lastSource = source
             lastStyle = style
-            let job = DispatchWorkItem { [weak self, weak textView] in
-                let tokens = DocsCodeLanguage.resolved(id: language, fallback: .plain).tokens(source)
-                DispatchQueue.main.async { [weak self, weak textView] in
-                    guard let self, let textView, ticket == self.generation,
-                          textView.markedTextRange == nil, textView.textStorage.string == source else { return }
-                    self.pendingHighlight = nil
-                    self.install(tokens, in: textView)
-                }
+            pendingHighlight = Task { @MainActor [weak self, weak textView] in
+                guard let scan = try? await DocsCodeScan.scan(source, language: language),
+                      !Task.isCancelled, let self, let textView, ticket == self.generation,
+                      textView.markedTextRange == nil, textView.textStorage.string == source else { return }
+                self.pendingHighlight = nil
+                self.gutter?.scan = scan
+                self.longestLine = scan.longestLine
+                self.gutter?.setNeedsDisplay()
+                self.sizeContainer(textView)
+                self.scheduleViewport(textView)
             }
-            pendingHighlight = job
-            tokenizer.async(execute: job)
         }
 
-        private func install(_ tokens: [(NSRange, TextBlockContent.Language.Token)], in textView: UITextView) {
+        func sizeContainer(_ tv: UITextView) {
+            let wrap = parent.wrapLines
+            let width = wrap ? max(120, tv.bounds.width - 22)
+                : max(20_000, CGFloat(longestLine + 1) * 48)
+            if tv.textContainer.widthTracksTextView != wrap { tv.textContainer.widthTracksTextView = wrap }
+            if tv.textContainer.size.width != width {
+                tv.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
+            }
+        }
+
+        func scheduleViewport(_ tv: UITextView) {
+            guard !scheduled, gutter?.scan != nil else { return }
+            scheduled = true
+            DispatchQueue.main.async { [weak self, weak tv] in
+                guard let self else { return }
+                self.scheduled = false
+                if let tv { self.installVisible(in: tv) }
+            }
+        }
+
+        private func installVisible(in textView: UITextView) {
+            guard let scan = gutter?.scan, textView.markedTextRange == nil,
+                  !textView.bounds.isEmpty, textView.textStorage.length > 0 else { return }
+            let manager = textView.layoutManager
+            let viewport = textView.bounds.offsetBy(dx: -textView.textContainerInset.left, dy: -textView.textContainerInset.top)
+            let glyphs = manager.glyphRange(forBoundingRect: viewport, in: textView.textContainer)
+            let visible = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+            guard visible.length > 0, NSMaxRange(visible) <= textView.textStorage.length else { return }
+            var start = visible.location
+            if let painted, painted.location <= start, NSMaxRange(painted) > start {
+                start = NSMaxRange(painted)
+            }
+            guard start < NSMaxRange(visible) else { return }
+            let slice = NSRange(location: start, length: min(4096, NSMaxRange(visible) - start))
+            painted = NSRange(location: visible.location, length: NSMaxRange(slice) - visible.location)
+            if NSMaxRange(slice) < NSMaxRange(visible) { scheduleViewport(textView) }
             let palette = DocsCodeTheme.resolved(id: parent.themeID).palette(dark: parent.dark)
             let savedSelection = textView.selectedRange
             let baseFont = UIFont.monospacedSystemFont(ofSize: 14.5, weight: .regular)
             let storage = textView.textStorage
-            let fullRange = NSRange(location: 0, length: storage.length)
             storage.beginEditing()
             storage.addAttributes([
                 .font: baseFont,
                 .foregroundColor: TextContentRenderer.uiColor(palette.foreground)
-            ], range: fullRange)
-            for (range, kind) in tokens {
+            ], range: slice)
+            for (range, kind) in scan.visibleTokens(slice) {
                 guard NSMaxRange(range) <= storage.length else { continue }
                 let tokenColor: DocsCodeColor
                 switch kind {
@@ -731,7 +813,7 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
                 storage.addAttribute(.foregroundColor, value: TextContentRenderer.uiColor(tokenColor), range: range)
             }
             storage.endEditing()
-            if savedSelection.location <= storage.length {
+            if savedSelection != textView.selectedRange, savedSelection.location <= storage.length {
                 textView.selectedRange = NSRange(
                     location: savedSelection.location,
                     length: min(savedSelection.length, storage.length - savedSelection.location)
@@ -748,6 +830,7 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: DocsCodeContainerView, coordinator: Coordinator) {
         coordinator.cancelHighlight()
+        uiView.viewportChanged = nil
         uiView.textView.delegate = nil
     }
 
@@ -766,6 +849,9 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
         tv.textContainerInset = UIEdgeInsets(top: 12, left: 10, bottom: 20, right: 12)
         tv.text = source
         tv.delegate = context.coordinator
+        container.viewportChanged = { [weak coordinator = context.coordinator, weak tv] in
+            if let tv { coordinator?.scheduleViewport(tv) }
+        }
         context.coordinator.gutter = container.gutter
         return container
     }
@@ -778,11 +864,7 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
         container.gutter.palette = palette
         tv.activeLineColor = TextContentRenderer.uiColor(palette.activeLineBackground)
         tv.tintColor = palette.isDark ? .cyan : .systemBlue
-        tv.textContainer.widthTracksTextView = wrapLines
-        tv.textContainer.size = wrapLines
-            ? CGSize(width: max(120, tv.bounds.width - 22), height: .greatestFiniteMagnitude)
-            // Allow space for wide glyphs and tab stops even on a single long line.
-            : CGSize(width: max(20_000, CGFloat(source.utf16.count + 1) * 48), height: .greatestFiniteMagnitude)
+        context.coordinator.sizeContainer(tv)
         if tv.text != source, tv.markedTextRange == nil {
             tv.text = source
         }

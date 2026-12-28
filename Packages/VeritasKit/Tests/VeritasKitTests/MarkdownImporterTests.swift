@@ -2,6 +2,29 @@ import XCTest
 @testable import FileParsers
 
 final class MarkdownImporterTests: XCTestCase {
+    func testRaggedGridStopsBeforeExpansionAndTextCallersRetainSource() throws {
+        let header = String(repeating: "|列", count: 2000) + "|\n"
+        let separator = String(repeating: "|---", count: 2000) + "|\n"
+        let text = header + separator + String(repeating: "|🙂|\n", count: 2000)
+        XCTAssertThrowsError(try MarkdownImporter.parse(data: Data(text.utf8))) { error in
+            guard let limit = error as? MarkdownImporter.Limit, case .grid = limit else {
+                return XCTFail("Unexpected error \(error)")
+            }
+        }
+        let literal = MarkdownImporter.parse(text: text)
+        XCTAssertEqual(literal.blocks, [.paragraph(runs: [.init(text: text)])])
+        XCTAssertFalse(literal.warnings.isEmpty)
+    }
+
+    func testCellAllowanceSpansHeadersAndSeparateTables() throws {
+        let lines = "| A | B |\n|---|---|\n"
+        let first = lines + String(repeating: "|x|\n", count: MarkdownImporter.maxGridCells / 2 - 2)
+        let exact = first + "\n" + lines
+        XCTAssertEqual(try MarkdownImporter.parse(data: Data(exact.utf8)).tableCount, 2)
+        XCTAssertThrowsError(try MarkdownImporter.parse(data: Data((exact + "|extra|\n").utf8)))
+        XCTAssertThrowsError(try MarkdownImporter.parse(data: Data(repeating: 65, count: MarkdownImporter.maxFileBytes + 1)))
+    }
+
     func testOverflowTableValuesRemainReadable() throws {
         let text = "| A | B |\n| --- | --- |\n| one | two | three |"
         let parsed = try MarkdownImporter.parse(data: Data(text.utf8), fallbackTitle: "Table")

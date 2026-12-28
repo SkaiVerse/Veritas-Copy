@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 09 final remediation
+
+F20. The lexical worker checks cancellation during regex matching. The editor installs at most 4,096 visible UTF-16 units per turn with source, generation and composition guards. F20. Logical line offsets drive the visible gutter and longest-line sizing. Existing language, theme and token limits remain. Reviewed equation recovery and the diagram decision. No re-audit code change to these paths. F18. Read and parse the selected copy off the UI actor, reserve up to 20,000 cells across all tables before padding and recheck before construction. Refuse files above 8 MiB. Cancel and stale insertion discard the staged value.
+
 ## Docs Phase 08 final remediation
 
 F17. Refuse transferring a paragraph with bound files, cards, sketches, images, tables or Collections before writes. Preserve any existing empty block identity when appending to a Daily. Reuse only the blank placeholder. Keep completed recovery by scheduled civil day. No change to held planning features.

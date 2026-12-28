@@ -38,14 +38,19 @@ public enum TextBlockContent: Codable, Hashable, Sendable {
             let pattern = "(" + comment + #")|("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*')|(\b\d+(?:\.\d+)?\b)|\b("#
                 + words.replacingOccurrences(of: " ", with: "|") + #")\b"#
             guard let regex = try? NSRegularExpression(pattern: pattern, options: self == .sql ? .caseInsensitive : []) else { return [] }
-            return regex.matches(in: source, range: NSRange(location: 0, length: source.utf16.count)).map { match in
+            var tokens: [(NSRange, Token)] = []
+            regex.enumerateMatches(in: source, options: [.reportProgress],
+                                   range: NSRange(location: 0, length: source.utf16.count)) { match, _, stop in
+                if Task.isCancelled { stop.pointee = true; return }
+                guard let match else { return }
                 let kind: Token
                 if match.range(at: 1).location != NSNotFound { kind = .comment }
                 else if match.range(at: 2).location != NSNotFound { kind = .string }
                 else if match.range(at: 3).location != NSNotFound { kind = .number }
                 else { kind = .keyword }
-                return (match.range, kind)
+                tokens.append((match.range, kind))
             }
+            return Task.isCancelled ? [] : tokens
         }
     }
 

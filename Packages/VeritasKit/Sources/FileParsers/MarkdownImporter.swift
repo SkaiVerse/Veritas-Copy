@@ -69,6 +69,19 @@ public struct ParsedMarkdownDocument: Equatable, Sendable {
 }
 
 public enum MarkdownImporter {
+    // A short ragged row still allocates one model cell per header column.
+    public static let maxGridCells = 20_000
+    public static let maxFileBytes = 8 * 1024 * 1024
+    public enum Limit: LocalizedError {
+        case file, grid
+        public var errorDescription: String? {
+            switch self {
+            case .file: return "Split this Markdown file into files of at most 8 MiB before importing."
+            case .grid: return "Split the tables across files. Each file can contain up to 20,000 cells including headers and blank cells."
+            }
+        }
+    }
+
     public static let supportedExtensions: Set<String> = ["md", "markdown"]
 
     public static func isMarkdownExtension(_ ext: String) -> Bool {
@@ -76,6 +89,8 @@ public enum MarkdownImporter {
     }
 
     public static func parse(data: Data, fallbackTitle: String? = nil) throws -> ParsedMarkdownDocument {
+        guard data.count <= maxFileBytes else { throw Limit.file }
+        try Task.checkCancellation()
         guard !data.isEmpty else {
             throw FileParseError.corruptFile("empty Markdown file")
         }
@@ -84,10 +99,25 @@ public enum MarkdownImporter {
         if text.unicodeScalars.contains(where: { $0.value == 0 }) {
             throw FileParseError.corruptFile("binary data in Markdown file")
         }
-        return parse(text: text, fallbackTitle: fallbackTitle)
+        return try parseBody(text, fallbackTitle: fallbackTitle)
     }
 
     public static func parse(text rawText: String, fallbackTitle: String? = nil) -> ParsedMarkdownDocument {
+        do {
+            return try parseBody(rawText, fallbackTitle: fallbackTitle)
+        } catch {
+            // Nonthrowing text callers must retain all input, even above the grid limit.
+            return ParsedMarkdownDocument(title: fallbackTitle, blocks: [.paragraph(runs: [.init(text: rawText)])],
+                                          warnings: [error.localizedDescription])
+        }
+    }
+
+    private static func parseBody(_ rawText: String, fallbackTitle: String?) throws -> ParsedMarkdownDocument {
+        var remaining = maxGridCells
+        func reserveRow(_ columns: Int) throws {
+            guard columns <= remaining else { throw Limit.grid }
+            remaining -= columns
+        }
         let normalized = rawText
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
@@ -112,6 +142,7 @@ public enum MarkdownImporter {
         }
 
         while i < lines.count {
+            try Task.checkCancellation()
             let line = lines[i]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
@@ -202,12 +233,15 @@ public enum MarkdownImporter {
             // GFM pipe table (header row + separator row).
             if i + 1 < lines.count, isTableSeparator(lines[i + 1]), line.contains("|"), !splitTableRow(line).isEmpty {
                 let headers = splitTableRow(line)
+                try reserveRow(headers.count)
                 var rows: [[String]] = []
                 i += 2
                 while i < lines.count {
                     let rowLine = lines[i]
                     let rowTrim = rowLine.trimmingCharacters(in: .whitespaces)
                     guard !rowTrim.isEmpty, rowLine.contains("|") else { break }
+                    try Task.checkCancellation()
+                    try reserveRow(headers.count)
                     var cells = splitTableRow(rowLine)
                     if cells.count < headers.count {
                         cells.append(contentsOf: Array(repeating: "", count: headers.count - cells.count))

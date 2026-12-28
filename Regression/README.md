@@ -538,3 +538,7 @@ Deny sketch asset and note writes independently. Verify a retained drawing and v
 ## Docs Phase 08 final remediation · TK-23 TK-09 WD-14 · 2026-12-28
 
 Move from each kind of attachment, reassign the attachment and retry. Reopen both notes and scope the exports. Check the existing empty owner, Undo and interruption. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).
+
+## Docs Phase 09 final remediation · AC-16 DI-03 IT-12 PF-30 · 2026-12-28
+
+Profile long and wide source, wrap, rotation, theme switches and IME. Try 100 × 100, ragged and cumulative Markdown, cancel during parsing and change pane before review. Verify refused files and peers remain intact. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).

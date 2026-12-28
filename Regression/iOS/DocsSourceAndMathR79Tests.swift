@@ -4,6 +4,35 @@ import FileParsers
 @testable import Veritas
 
 final class DocsSourceAndMathR79Tests: XCTestCase {
+    func testViewportTokensAndWidthUseUTF16LineOffsets() async throws {
+        let text = String(repeating: "let x = 1\r\n", count: 3000) + "// 🙂 wide"
+        let scan = try await DocsCodeScan.scan(text, language: "swift")
+        XCTAssertEqual(scan.longestLine, 10)
+        XCTAssertEqual(scan.line(at: text.utf16.count), 3001)
+        let start = text.utf16.count - 5
+        let slice = NSRange(location: start, length: 5)
+        let visible = scan.visibleTokens(slice)
+        XCTAssertEqual(visible.count, 1)
+        XCTAssertEqual(visible.first?.0, slice)
+        XCTAssertEqual(visible.first?.1, .comment)
+        let job = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await DocsCodeScan.scan(text, language: "swift")
+        }
+        do {
+            _ = try await job.value
+            XCTFail("Cancelled scan returned an installable result")
+        } catch is CancellationError {}
+    }
+
+    @MainActor
+    func testMarkdownStageRechecksAnExternallyConstructedGrid() {
+        let parsed = ParsedMarkdownDocument(blocks: [.table(headers: ["A", "B"],
+            rows: Array(repeating: [], count: MarkdownImporter.maxGridCells / 2))])
+        XCTAssertThrowsError(try DocsMarkdownImportBridge.stage(parsed,
+            from: URL(fileURLWithPath: "test.md"), dark: false, width: 520))
+    }
+
     @MainActor
     func testR79CodePreservesWhitespaceSlashEmojiAcrossHighlightChanges() {
         let raw = "  \tlet cmd = \"/table\" // 😀\n  return cmd"

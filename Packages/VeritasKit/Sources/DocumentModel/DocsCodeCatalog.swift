@@ -439,14 +439,19 @@ public struct DocsCodeLanguage: Identifiable, Equatable, Hashable, Sendable {
         if caseInsensitive { opts.insert(.caseInsensitive) }
         if multiline { opts.insert(.anchorsMatchLines) }
         guard let regex = try? NSRegularExpression(pattern: pattern, options: opts) else { return [] }
-        return regex.matches(in: source, range: NSRange(location: 0, length: source.utf16.count)).map { match in
+        var tokens: [(NSRange, TextBlockContent.Language.Token)] = []
+        regex.enumerateMatches(in: source, options: [.reportProgress],
+                               range: NSRange(location: 0, length: source.utf16.count)) { match, _, stop in
+            if Task.isCancelled { stop.pointee = true; return }
+            guard let match else { return }
             let kind: TextBlockContent.Language.Token
             if match.range(at: 1).location != NSNotFound { kind = .comment }
             else if match.range(at: 2).location != NSNotFound { kind = .string }
             else if match.range(at: 3).location != NSNotFound { kind = .number }
             else { kind = .keyword }
-            return (match.range, kind)
+            tokens.append((match.range, kind))
         }
+        return Task.isCancelled ? [] : tokens
     }
 }
 

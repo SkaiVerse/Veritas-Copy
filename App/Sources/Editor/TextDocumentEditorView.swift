@@ -529,6 +529,8 @@ public struct TextDocumentEditorView: View {
     @State private var failedInstallation: UUID?
     @State private var retryInstallation = 0
     @State private var markdownPicker: DocsInsertion?
+    @State private var pickedMarkdown: DocsMarkdownRequest?
+    @State private var readingMarkdown: DocsMarkdownRequest?
     @State private var pendingMarkdownReview: DocsMarkdownReview?
     @State private var stagedMarkdownImport: DocsMarkdownReview?
     @State private var collectionHistory: CollectionEditingSession?
@@ -1721,31 +1723,41 @@ public struct TextDocumentEditorView: View {
                 )
             }
             .sheet(item: $markdownPicker, onDismiss: {
+                guard let request = pickedMarkdown else { return }
+                pickedMarkdown = nil
+                guard markdownPicker == nil, ownsActivePane,
+                      (try? validateInsertion(request.insertion)) != nil else {
+                    showToast(TextBlockError.stale.localizedDescription)
+                    return
+                }
+                readingMarkdown = request
+            }) { insertion in
+                DocsMarkdownDocumentPicker(
+                    onPick: { url in
+                        guard markdownPicker?.id == insertion.id else { return }
+                        pickedMarkdown = DocsMarkdownRequest(insertion: insertion, url: url)
+                        markdownPicker = nil
+                    },
+                    onCancel: { if markdownPicker?.id == insertion.id { markdownPicker = nil } }
+                )
+            }
+            .sheet(item: $readingMarkdown, onDismiss: {
                 guard let review = pendingMarkdownReview else { return }
                 pendingMarkdownReview = nil
-                guard markdownPicker == nil, ownsActivePane,
+                guard readingMarkdown == nil, ownsActivePane,
                       (try? validateInsertion(review.insertion)) != nil else {
                     showToast(TextBlockError.stale.localizedDescription)
                     return
                 }
                 stagedMarkdownImport = review
-            }) { insertion in
-                DocsMarkdownDocumentPicker(
-                    onPick: { url in
-                        guard markdownPicker?.id == insertion.id else { return }
-                        defer { markdownPicker = nil }
-                        do {
-                            guard ownsActivePane else { throw TextBlockError.stale }
-                            try validateInsertion(insertion)
-                            let staged = try DocsMarkdownImportBridge.stage(
-                                from: url, dark: isPaperDark, width: max(220, effectiveColumnWidth - 4))
-                            pendingMarkdownReview = DocsMarkdownReview(insertion: insertion, staged: staged)
-                        } catch {
-                            showToast(error.localizedDescription)
-                        }
-                    },
-                    onCancel: { if markdownPicker?.id == insertion.id { markdownPicker = nil } }
-                )
+            }) { request in
+                VStack(spacing: 16) {
+                    ProgressView("Reading Markdown…")
+                    Button("Cancel", role: .cancel) {
+                        if readingMarkdown?.id == request.id { readingMarkdown = nil }
+                    }
+                }
+                .task(id: request.id) { await stageMarkdown(request) }
             }
             .sheet(item: $stagedMarkdownImport) { review in
                 DocsMarkdownImportSheet(staged: review.staged) {
@@ -2147,6 +2159,8 @@ public struct TextDocumentEditorView: View {
         insertionReveal = nil
         failedInstallation = nil
         markdownPicker = nil
+        pickedMarkdown = nil
+        readingMarkdown = nil
         pendingMarkdownReview = nil
         stagedMarkdownImport = nil
         if let pending = textFlushBox.pendingBody, pending.owner != document.id {
@@ -3970,6 +3984,26 @@ public struct TextDocumentEditorView: View {
                                                index: textFlushBox.snapshot?()?.index, entry: entry)
     }
 
+    @MainActor
+    private func stageMarkdown(_ request: DocsMarkdownRequest) async {
+        defer {
+            if readingMarkdown?.id == request.id { readingMarkdown = nil }
+        }
+        do {
+            let parsed = try await DocsMarkdownImportBridge.readSource(from: request.url)
+            try Task.checkCancellation()
+            guard readingMarkdown?.id == request.id else { return }
+            guard ownsActivePane else { throw TextBlockError.stale }
+            try validateInsertion(request.insertion)
+            let staged = try DocsMarkdownImportBridge.stage(parsed, from: request.url,
+                dark: isPaperDark, width: max(220, effectiveColumnWidth - 4))
+            try Task.checkCancellation()
+            pendingMarkdownReview = DocsMarkdownReview(insertion: request.insertion, staged: staged)
+        } catch {
+            if !Task.isCancelled, readingMarkdown?.id == request.id { showToast(error.localizedDescription) }
+        }
+    }
+
     private func revealBlock(_ id: UUID) { revealBlock(id, fromInspector: false, highlightRange: nil) }
 
     private func revealBlock(_ id: UUID, fromInspector: Bool) {
@@ -5579,7 +5613,8 @@ public struct TextDocumentEditorView: View {
                 if !classicToolbars {
                     Button("Import Markdown…", systemImage: "doc.badge.plus") {
                         do {
-                            guard ownsActivePane, markdownPicker == nil, pendingMarkdownReview == nil,
+                            guard ownsActivePane, markdownPicker == nil, pickedMarkdown == nil,
+                              readingMarkdown == nil, pendingMarkdownReview == nil,
                                   stagedMarkdownImport == nil else { throw TextBlockError.stale }
                             markdownPicker = try captureInsertion(nil)
                         } catch { showToast(error.localizedDescription) }
