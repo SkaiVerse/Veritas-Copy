@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 05 final remediation
+
+F10. Capture the full clipboard footprint. Preserve structural movement. F09. Bind formula Return to the active mounted field before changing the session or submitting. Retain raw values and formatting-only clears. F10. Preflight the entire page and ordinary-cell footprint before paste or consumption.
+
 ## Docs Phase 04 final remediation
 
 Use shared mixed heading policy. Keep viewport pin validation. F14, F15, F23. Require content tokens for tagged FTS and typo matches. Prevent untagged table-to-board guesses. Use private revision and payload signatures at launch, and refresh stale tapped results. Keep explicit page entry. Preserve existing child return, with record handling in Phase 06. Keep style reversal.

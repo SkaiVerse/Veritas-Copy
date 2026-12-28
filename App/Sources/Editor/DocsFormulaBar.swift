@@ -50,6 +50,10 @@ final class DocsFormulaSession: ObservableObject {
         buffer = DocsFormulaBuffer(draft.initialSource)
     }
 
+    static func acceptsReturn(_ field: UITextField, owner: UITextField?, retired: Bool) -> Bool {
+        field === owner && field.window != nil && field.isFirstResponder && !retired
+    }
+
     func accepts(_ document: VeritasDocument, revision: Int) -> Bool {
         !retired && self.revision == revision && draft.matches(document)
     }
@@ -136,6 +140,7 @@ private struct DocsFormulaField: UIViewRepresentable {
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.initialCaret = session.buffer.selection
         field.committedInput = { [weak coordinator = context.coordinator] field in coordinator?.changed(field) }
+        context.coordinator.owner = field
         field.delegate = context.coordinator
         field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
         return field
@@ -193,6 +198,7 @@ private struct DocsFormulaField: UIViewRepresentable {
     )
 
     @MainActor final class Coordinator: NSObject, UITextFieldDelegate {
+        weak var owner: UITextField?
         var parent: DocsFormulaField
         var syncing = false
         var rendered: String?
@@ -222,6 +228,8 @@ private struct DocsFormulaField: UIViewRepresentable {
         }
 
         func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            guard DocsFormulaSession.acceptsReturn(textField, owner: owner, retired: parent.session.retired),
+                  !syncing, !parent.session.dragging else { return false }
             guard textField.markedTextRange == nil else { return true }
             changed(textField)
             parent.submit()

@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### Docs Phase 05 final remediation · DT-26 DT-27 KA-09 DI-15 · 2026-12-28
+
+On codex/craft-tables, parent 1deea2fc55b98f28b5976af948745eb2375008bf. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **T01.1** F10. Capture the full clipboard footprint.
+- **T01.2** Preserve structural movement.
+- **T02.1** F09. Bind formula Return to the active mounted field before changing the session or submitting.
+- **T03.1** Retain raw values and formatting-only clears.
+- **T03.2** F10. Preflight the entire page and ordinary-cell footprint before paste or consumption.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 55 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Cut page and formula in both orders, clip a row or column and retry. Check one move then copy. Retain a delegate after losing focus and test marked input. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 04 final remediation · IX-26 AC-15 BL-08 · 2026-12-28
 
 On codex/craft-tables, parent 03f6b9a4574d1ac8adae3488fa8f17318f927429. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

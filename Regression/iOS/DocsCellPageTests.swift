@@ -5,6 +5,29 @@ import DocumentModel
 
 final class DocsCellPageTests: XCTestCase {
     @MainActor
+    func testMixedCutRequiresFullFootprintAndLiveReturnOwner() throws {
+        let (doc, _) = try fixture()
+        var grid = doc.tables[0]
+        let source = VeritasTableCellRange(tableID: grid.id, anchorRow: 0, anchorCol: 0, extentCol: 1)
+        let edge = VeritasTableCellRange(tableID: grid.id, anchorRow: 0, anchorCol: 2)
+        for pageColumn in [0, 1] {
+            grid.cells[pageColumn].docsPageID = UUID()
+            grid.cells[1 - pageColumn].docsPageID = nil
+            grid.cells[1 - pageColumn].text = "=A1"
+            DocsPageClipboard.copy(grid, range: source, owner: doc.id, cut: true)
+            let cut = try XCTUnwrap(DocsPageClipboard.current(doc.id))
+            XCTAssertNil(cut.completeTargets(in: grid, at: edge))
+            XCTAssertTrue(DocsPageClipboard.current(doc.id)?.move == true)
+            XCTAssertEqual(cut.completeTargets(in: grid, at: source)?.count, 1)
+            DocsPageClipboard.consumed(cut)
+            XCTAssertFalse(try XCTUnwrap(DocsPageClipboard.current(doc.id)).move)
+        }
+        let field = UITextField()
+        XCTAssertFalse(DocsFormulaSession.acceptsReturn(field, owner: field, retired: false))
+        XCTAssertFalse(DocsFormulaSession.acceptsReturn(field, owner: nil, retired: true))
+    }
+
+    @MainActor
     private func fixture(_ title: String = "Budget\nApril") throws -> (VeritasDocument, UUID) {
         var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Parent")
         note.textBlocks = [TextBlock()]

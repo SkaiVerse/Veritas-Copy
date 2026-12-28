@@ -522,3 +522,7 @@ Profile the first and last folds, a branch taller than the screen, rapid reversa
 ## Docs Phase 04 final remediation · IX-26 AC-15 BL-08 · 2026-12-28
 
 Test exact, typo, title-only, mixed, stale and untagged hits in both families. Interrupt between parent save and indexing. Preserve standalone title hits. SQL control failed before the change and passed after. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).
+
+## Docs Phase 05 final remediation · DT-26 DT-27 KA-09 DI-15 · 2026-12-28
+
+Cut page and formula in both orders, clip a row or column and retry. Check one move then copy. Retain a delegate after losing focus and test marked input. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).

@@ -144,8 +144,16 @@ enum DocsPageClipboard {
         let origin: TableAddress
         let cells: [VeritasTableCell]
         var move: Bool
+        var footprint: VeritasTableCellRange? = nil
 
         func completeTargets(in grid: VeritasTableObject, at range: VeritasTableCellRange) -> [TableAddress: UUID]? {
+            if let footprint {
+                let startRow = range.rowRange.lowerBound
+                let startColumn = range.colRange.lowerBound
+                guard startRow >= 0, startColumn >= 0,
+                      footprint.rowRange.count <= grid.rows - startRow,
+                      footprint.colRange.count <= grid.columns - startColumn else { return nil }
+            }
             let result = targets(in: grid, at: range)
             return result.count == cells.count ? result : nil
         }
@@ -179,7 +187,7 @@ enum DocsPageClipboard {
         }
         _ = VeritasTableRangeHelper.copyTSV(from: literals, range: range, formulas: true)
         saved = cells.isEmpty ? nil : Payload(owner: owner, generation: UIPasteboard.general.changeCount,
-            origin: TableAddress(range.rowRange.lowerBound, range.colRange.lowerBound), cells: cells, move: cut)
+            origin: TableAddress(range.rowRange.lowerBound, range.colRange.lowerBound), cells: cells, move: cut, footprint: range)
     }
 }
 
