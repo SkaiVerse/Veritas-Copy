@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Phase 09 · 2026-12-28
+
+Antigravity implemented Phase 09 (`D04.1`, `D04.2`, `D04.3`, `D04.4`) on `codex/craft-tables` over `7ae3d6a35bb325eee0b45b304db22e90e907e5e0`, local only. Retain Phase 01–08 commits and open Apple/iPad verification. Mermaid diagram engine, inline math renderer, and shared Library picker edits remain disabled/untouched per [docs-mermaid-and-code-contract.md](docs-mermaid-and-code-contract.md). No push, CI trigger, release, Phase 10 or R8 work. Stop for owner review after the `[Phase-9]` local commit.
+
 ## Docs Phase 08 · 2026-12-28
 
 Antigravity implemented Phase 08 (`D03.1`, `D03.2`, `D03.3`, `D03.4`) on `codex/craft-tables` over `8bf9096cf43b4a96744dffb19060b2aacd904a13`, local only. Retain Phase 01–07 commits and open Apple/iPad verification. New Inbox, recurrence, description, and dated completion-log schemas remain disabled per [docs-planning-contract.md](docs-planning-contract.md). No push, CI trigger, release, Phase 09 or R8 work. Stop for owner review after the `[Phase-8]` local commit.

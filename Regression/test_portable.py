@@ -641,6 +641,44 @@ class EvidenceTests(unittest.TestCase):
         ):
             self.assertIn(needle, text, f"Missing Phase 08 invariant: {label}")
 
+    def test_phase9_requires_individual_code_math_and_markdown_results(self):
+        root = Path(__file__).resolve().parents[1]
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for method in (
+            "testPhase9CodeLanguageAndThemeCatalogMatchAll37And19Entries",
+            "testPhase9UnknownCodeLanguageAndThemeRoundTripAndFallback",
+            "testPhase9EquationRecoveryPreservesValidSourceAndDynamicFences",
+            "testPhase9MarkdownImportStagesEditableDocWithoutFetchingAssets",
+        ):
+            case = ("DocsSourceAndMathR79Tests", method)
+            self.assertIn(case, inventory)
+            with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                verify_results(summary, inventory, inventory - {case})
+
+        catalog = (root / "Packages/VeritasKit/Sources/DocumentModel/DocsCodeCatalog.swift").read_text(encoding="utf-8")
+        md_parser = (root / "Packages/VeritasKit/Sources/FileParsers/MarkdownImporter.swift").read_text(encoding="utf-8")
+        source_ui = (root / "App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        md_bridge = (root / "App/Sources/DocumentIO/DocsMarkdownImportBridge.swift").read_text(encoding="utf-8")
+        editor = (root / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        contract = (root / "progress/docs-mermaid-and-code-contract.md").read_text(encoding="utf-8")
+        for needle, text, label in (
+            ('"Visual Basic.NET"', catalog, "DocsCodeLanguage exact CSV label"),
+            ('"Tokyo Night Storm"', catalog, "DocsCodeTheme exact CSV label"),
+            ('"Darcula"', catalog, "DocsCodeTheme Darcula"),
+            ('"Dracula"', catalog, "DocsCodeTheme Dracula"),
+            ("sanitizedFence", catalog, "DocsCodeLanguage fence sanitizer"),
+            ("isMarkdownExtension", md_parser, "MarkdownImporter extension check"),
+            ("offline import", md_parser, "MarkdownImporter offline image guard"),
+            ("DocsSynchronizedCodeEditor", source_ui, "Synchronized wrapped code gutter"),
+            ("Last valid preview", source_ui, "Equation last valid preview badge"),
+            ("DocsMarkdownImportSheet", md_bridge, "Isolated Docs Markdown import sheet"),
+            ("DocsPendingInstallationRetryBanner", editor, "Pending insertion retry banner"),
+            ("Import Markdown…", editor, "Modern Docs Markdown import menu item"),
+            ("Proposal only (NOT enabled)", contract, "Mermaid unenabled proposal boundary"),
+        ):
+            self.assertIn(needle, text, f"Missing Phase 09 invariant: {label}")
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",

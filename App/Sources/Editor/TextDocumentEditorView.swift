@@ -528,6 +528,8 @@ public struct TextDocumentEditorView: View {
     @State private var insertionReveal: DocsInsertionReveal?
     @State private var failedInstallation: UUID?
     @State private var retryInstallation = 0
+    @State private var showMarkdownImportPicker = false
+    @State private var stagedMarkdownImport: StagedMarkdownImport?
     @State private var collectionHistory: CollectionEditingSession?
     @State private var recordDestination: DocsRecordDestination?
     @State private var lastRecord: (placement: UUID, record: UUID)?
@@ -1373,9 +1375,22 @@ public struct TextDocumentEditorView: View {
                 }
                 .tint(palette.accentBlue)
             } else if case .code = request.content {
-                DocsCodeEditorSheet(request: request, readOnly: docViewMode.isReadOnly) { content in
-                    try commitAdvancedContent(content, request: request)
-                }
+                DocsCodeEditorSheet(
+                    request: request,
+                    readOnly: docViewMode.isReadOnly,
+                    commit: { content in
+                        try commitAdvancedContent(content, request: request)
+                    },
+                    onSaveWithMetadata: { content, langID, themeID in
+                        try commitAdvancedContent(
+                            content,
+                            request: request,
+                            codeLanguageID: langID,
+                            codeThemeID: themeID,
+                            updateCodeMetadata: true
+                        )
+                    }
+                )
                 .tint(palette.accentBlue)
             } else {
                 DocsEquationEditorSheet(request: request, readOnly: docViewMode.isReadOnly) { content in
@@ -1684,6 +1699,37 @@ public struct TextDocumentEditorView: View {
                     onCancel: { receiveFile(nil, ticket: ticket) }
                 )
             }
+            .sheet(isPresented: $showMarkdownImportPicker) {
+                DocsMarkdownDocumentPicker(
+                    onPick: { url in
+                        showMarkdownImportPicker = false
+                        do {
+                            stagedMarkdownImport = try DocsMarkdownImportBridge.stage(
+                                from: url,
+                                dark: isPaperDark,
+                                width: max(220, effectiveColumnWidth - 4)
+                            )
+                        } catch {
+                            showToast(error.localizedDescription)
+                        }
+                    },
+                    onCancel: { showMarkdownImportPicker = false }
+                )
+            }
+            .sheet(item: $stagedMarkdownImport) { staged in
+                DocsMarkdownImportSheet(staged: staged) {
+                    guard !docViewMode.isReadOnly, document.id == textDocSessionID else {
+                        throw TextBlockError.stale
+                    }
+                    textFlushBox.flush?()
+                    textFlushBox.endEditGroup?()
+                    guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else {
+                        throw TextBlockError.stale
+                    }
+                    try insertTemplate(staged.document, at: snapshot)
+                }
+                .tint(palette.accentBlue)
+            }
             .alert("Image Caption", isPresented: Binding(
                 get: { captionImageTarget != nil },
                 set: { if !$0 { captionImageTarget = nil } }
@@ -1777,12 +1823,25 @@ public struct TextDocumentEditorView: View {
         .overlay { LazyTypeErasedNode { docsRecordOverlay } }
         .overlay(alignment: .top) {
             if let failedInstallation, textFlushBox.pendingBody?.operation == failedInstallation {
-                Button("Saved. Retry showing the insertion") {
-                    guard textFlushBox.pendingBody?.operation == failedInstallation else { return }
-                    self.failedInstallation = nil
-                    retryInstallation &+= 1
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+                        .foregroundStyle(.orange)
+                    Text("Saved to document — Retry showing the insertion")
+                        .font(.caption.weight(.semibold))
+                    Button("Retry") {
+                        guard textFlushBox.pendingBody?.operation == failedInstallation else { return }
+                        self.failedInstallation = nil
+                        retryInstallation &+= 1
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                 }
-                .buttonStyle(.borderedProminent)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.ultraThickMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.orange.opacity(0.45), lineWidth: 1))
+                .padding(.top, 8)
+                .accessibilityIdentifier("DocsPendingInstallationRetryBanner")
             }
         }
         .alert(item: $editWarning) { warning in
@@ -2054,6 +2113,8 @@ public struct TextDocumentEditorView: View {
         cellOrigins.removeAll()
         insertionReveal = nil
         failedInstallation = nil
+        showMarkdownImportPicker = false
+        stagedMarkdownImport = nil
         if let pending = textFlushBox.pendingBody, pending.owner != document.id {
             textFlushBox.pendingBody = nil
             textFlushBox.insertedCaret = nil
@@ -3659,14 +3720,14 @@ public struct TextDocumentEditorView: View {
     private var advancedPreviews: some View {
         ForEach((document.textBlocks ?? []).filter { $0.content != nil }) { block in
             if let content = block.content, let y = anchoredYById[block.id] {
-                advancedCard(content, id: block.id)
+                advancedCard(content, id: block.id, codeLanguageID: block.codeLanguageID, codeThemeID: block.codeThemeID)
                 .frame(width: effectiveColumnWidth, height: content.previewHeight)
                 .position(x: effectiveColumnWidth / 2, y: y + content.previewHeight / 2)
             }
         }
     }
 
-    @ViewBuilder private func advancedCard(_ content: TextBlockContent, id: UUID) -> some View {
+    @ViewBuilder private func advancedCard(_ content: TextBlockContent, id: UUID, codeLanguageID: String? = nil, codeThemeID: String? = nil) -> some View {
         switch content {
         case .whiteboard(let target):
             if let privateEntry = DocsPrivateBoardRules.entry(for: target, in: document) {
@@ -3695,8 +3756,14 @@ public struct TextDocumentEditorView: View {
         case .pageBreak:
             TextBreakCard(readOnly: docViewMode.isReadOnly) { changePageBreak(existing: id) }
         default:
-            AdvancedTextPreview(content: content, dark: isPaperDark, readOnly: docViewMode.isReadOnly) {
-                presentAdvancedContent(content, existing: id)
+            AdvancedTextPreview(
+                content: content,
+                dark: isPaperDark,
+                readOnly: docViewMode.isReadOnly,
+                codeLanguageID: codeLanguageID,
+                codeThemeID: codeThemeID
+            ) {
+                presentAdvancedContent(content, existing: id, codeLanguageID: codeLanguageID, codeThemeID: codeThemeID)
             }
         }
     }
@@ -3744,16 +3811,26 @@ public struct TextDocumentEditorView: View {
         } catch { showToast(error.localizedDescription) }
     }
 
-    private func presentAdvancedContent(_ content: TextBlockContent, existing: UUID? = nil) {
+    private func presentAdvancedContent(_ content: TextBlockContent, existing: UUID? = nil,
+                                        codeLanguageID: String? = nil, codeThemeID: String? = nil) {
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
         guard document.id == textDocSessionID, let snapshot = textFlushBox.snapshot?(),
               snapshot.noteID == document.id else { showToast("Finish typing first"); return }
-        advancedTarget = AdvancedTextRequest(snapshot: snapshot, existing: existing, content: content)
+        advancedTarget = AdvancedTextRequest(
+            snapshot: snapshot,
+            existing: existing,
+            content: content,
+            codeLanguageID: codeLanguageID,
+            codeThemeID: codeThemeID
+        )
     }
 
     private func commitAdvancedContent(_ content: TextBlockContent?, request: AdvancedTextRequest,
-                                       newPrivateBoard: DocsPrivateBoard? = nil) throws {
+                                       newPrivateBoard: DocsPrivateBoard? = nil,
+                                       codeLanguageID: String? = nil,
+                                       codeThemeID: String? = nil,
+                                       updateCodeMetadata: Bool = false) throws {
         guard !docViewMode.isReadOnly, request.content == .pageBreak || advancedTarget?.id == request.id else {
             throw TextBlockError.stale
         }
@@ -3763,8 +3840,21 @@ public struct TextDocumentEditorView: View {
             guard let i = blocks.firstIndex(where: { $0.id == id }), blocks[i].content == request.content else {
                 throw TextBlockError.stale
             }
-            if blocks[i].content == content && newPrivateBoard == nil { advancedTarget = nil; return }
+            let nextLang = updateCodeMetadata ? codeLanguageID : blocks[i].codeLanguageID
+            let nextTheme = updateCodeMetadata ? codeThemeID : blocks[i].codeThemeID
+            if blocks[i].content == content && blocks[i].codeLanguageID == nextLang &&
+               blocks[i].codeThemeID == nextTheme && newPrivateBoard == nil {
+                advancedTarget = nil
+                return
+            }
             blocks[i].content = content
+            if content == nil {
+                blocks[i].codeLanguageID = nil
+                blocks[i].codeThemeID = nil
+            } else if updateCodeMetadata {
+                blocks[i].codeLanguageID = codeLanguageID
+                blocks[i].codeThemeID = codeThemeID
+            }
             var updated = document
             updated.textBlocks = blocks
             if let newPrivateBoard {
@@ -3774,7 +3864,12 @@ public struct TextDocumentEditorView: View {
             commitStructuredEdit(updated, focus: id)
         } else if let content {
             var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: content.title)
-            source.textBlocks = [TextBlock(content: content)]
+            var block = TextBlock(content: content)
+            if updateCodeMetadata {
+                block.codeLanguageID = codeLanguageID
+                block.codeThemeID = codeThemeID
+            }
+            source.textBlocks = [block]
             try insertTemplate(source, at: request.snapshot, immediate: request.content == .pageBreak,
                                newPrivateBoard: newPrivateBoard)
         }
@@ -5407,6 +5502,11 @@ public struct TextDocumentEditorView: View {
                 Button("Page Style", systemImage: "paintbrush", action: openPageStyle)
                 Button("Attach File", systemImage: "paperclip") {
                     do { try presentFile(nil) } catch { showToast(error.localizedDescription) }
+                }
+                if !classicToolbars {
+                    Button("Import Markdown…", systemImage: "doc.badge.plus") {
+                        showMarkdownImportPicker = true
+                    }
                 }
                 Button("New Sketch", systemImage: "scribble.variable") { sketchTicket = mediaTicket(nil) }
                 Menu("Text Size", systemImage: "textformat.size") {
@@ -9049,6 +9149,20 @@ public struct TextDocumentEditorView: View {
                 try addSource(source)
             }
         case .content(let content): try addCard(content)
+        case .styledCode(let content, let langID, let themeID):
+            let title: String
+            if case .code(let lang, _) = content {
+                let resolved = DocsCodeLanguage.resolved(id: langID, fallback: lang)
+                title = resolved.id == "plain" ? "Code" : "\(resolved.displayName) code"
+            } else {
+                title = content.title
+            }
+            var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: title)
+            var block = TextBlock(content: content)
+            block.codeLanguageID = langID
+            block.codeThemeID = themeID
+            source.textBlocks = [block]
+            try addSource(source)
         case .board(let id, let title):
             if let title {
                 // R4: Stage a private Doc-owned whiteboard inside Assets/ and attach both

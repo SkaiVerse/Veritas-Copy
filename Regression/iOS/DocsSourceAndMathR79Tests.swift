@@ -1,5 +1,6 @@
 import XCTest
 import DocumentModel
+import FileParsers
 @testable import Veritas
 
 final class DocsSourceAndMathR79Tests: XCTestCase {
@@ -51,5 +52,94 @@ final class DocsSourceAndMathR79Tests: XCTestCase {
         XCTAssertTrue(md.contains("````swift\n" + codeSource + "\n````"))
         XCTAssertTrue(md.contains("$$\n" + eqSource + "\n$$"))
         XCTAssertFalse(md.contains("Swift\n\n    "))
+    }
+
+    @MainActor
+    func testPhase9CodeLanguageAndThemeCatalogMatchAll37And19Entries() {
+        XCTAssertEqual(DocsCodeLanguage.all.count, 37)
+        XCTAssertEqual(DocsCodeTheme.all.count, 19)
+        XCTAssertEqual(TextBlockContent.Language.allCases.count, 6)
+        XCTAssertEqual(DocsCodeLanguage.all.first?.displayName, "Plain text")
+        XCTAssertEqual(DocsCodeLanguage.all.last?.displayName, "Other")
+        XCTAssertTrue(DocsCodeTheme.all.contains(where: { $0.displayName == "Darcula" }))
+        XCTAssertTrue(DocsCodeTheme.all.contains(where: { $0.displayName == "Dracula" }))
+        let cpp = DocsCodeLanguage.resolved(id: "cpp", fallback: .plain)
+        let rendered = TextContentRenderer.code(
+            "int a = 9; // café",
+            languageID: cpp.id,
+            fallback: .plain,
+            themeID: "dracula",
+            dark: true
+        )
+        XCTAssertEqual(rendered.string, "int a = 9; // café")
+    }
+
+    @MainActor
+    func testPhase9UnknownCodeLanguageAndThemeRoundTripAndFallback() throws {
+        let raw = "  let a = 9 // /path café\n" + String(repeating: "w", count: 120)
+        var block = TextBlock(content: .code(.plain, raw))
+        block.codeLanguageID = "future-lang"
+        block.codeThemeID = "future-theme"
+        let decoded = try JSONDecoder().decode(TextBlock.self, from: JSONEncoder().encode(block))
+        XCTAssertEqual(decoded.codeLanguageID, "future-lang")
+        XCTAssertEqual(decoded.codeThemeID, "future-theme")
+        let rendered = TextContentRenderer.code(
+            raw,
+            languageID: decoded.codeLanguageID,
+            fallback: .plain,
+            themeID: decoded.codeThemeID,
+            dark: false
+        )
+        XCTAssertEqual(rendered.string, raw)
+        let doc = VeritasDocument(title: "Ext", layoutMode: .textDocument, richBodyPlainText: "Code")
+        var frozen = doc
+        frozen.textBlocks = [decoded]
+        let index = TextBlockIndex("Code", saved: [decoded])
+        let snap = TextBlockSnapshot(noteID: frozen.id, index: index, rich: NSMutableAttributedString(string: "Code"), caret: 0)
+        let source = try XCTUnwrap(DocsExportSource(document: frozen, snapshot: snap, route: DocsPageRoute(), range: nil))
+        let md = DocsExportPayload(
+            source: source,
+            options: DocsExportOptions(scope: .wholeDocument, format: .markdown),
+            includeSubpages: true,
+            previews: [:]
+        ).text(.markdown)
+        XCTAssertTrue(md.contains("```future-lang\n" + raw + "\n```"))
+    }
+
+    @MainActor
+    func testPhase9EquationRecoveryPreservesValidSourceAndDynamicFences() throws {
+        XCTAssertNoThrow(try TextContentRenderer.equation("x^2", dark: false))
+        XCTAssertThrowsError(try TextContentRenderer.equation(#"\frac{x^2}{"#, dark: false))
+        XCTAssertNoThrow(try TextContentRenderer.equation(#"\frac{x^2}{2}"#, dark: false))
+        let brokenFallback = TextContentRenderer.pdf(.equation(#"\frac{x^2}{"#), dark: true, width: 320)
+        XCTAssertEqual(brokenFallback.string, #"\frac{x^2}{"#)
+    }
+
+    @MainActor
+    func testPhase9MarkdownImportStagesEditableDocWithoutFetchingAssets() throws {
+        let md = [
+            "# Import Title",
+            "",
+            "- [ ] Task one",
+            "```cpp",
+            "int a = 9; // café",
+            "```",
+            "$$",
+            "x^2",
+            "$$",
+            "| Col A | Col B |",
+            "| --- | --- |",
+            "| 1 | 2 |",
+            "![Missing](./nope.png)",
+        ].joined(separator: "\r\n")
+        let parsed = try MarkdownImporter.parse(data: Data(md.utf8), fallbackTitle: "Fallback")
+        let doc = DocsMarkdownImportBridge.buildDocument(from: parsed, fallbackTitle: "Fallback", dark: false, width: 520)
+        XCTAssertEqual(doc.title, "Import Title")
+        XCTAssertEqual(doc.tables.count, 1)
+        XCTAssertTrue(doc.tables[0].hasHeaderRow)
+        XCTAssertTrue(doc.textBlocks?.contains(where: { $0.codeLanguageID == "cpp" }) == true)
+        XCTAssertTrue(doc.textBlocks?.contains(where: { $0.content == .equation("x^2") }) == true)
+        XCTAssertTrue(doc.textBlocks?.contains(where: { $0.task != nil }) == true)
+        XCTAssertTrue(parsed.warnings.contains(where: { $0.contains("./nope.png") }))
     }
 }

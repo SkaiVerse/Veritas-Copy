@@ -93,6 +93,7 @@ enum DocsInsertResult {
     case source(VeritasDocument)
     case task(TextTaskDraft, Bool)
     case content(TextBlockContent)
+    case styledCode(TextBlockContent, languageID: String?, themeID: String?)
     case board(UUID?, String?)
     case date(Date)
     case designation, excerpt, audio, calculator, attachFile, sketch, widePage
@@ -139,11 +140,17 @@ struct DocsInsertPicker: View {
                                      designated: designated, toggle: { try commit(.designation) },
                                      insert: { try commit(.source($0)) })
         case .code:
-            // 8O.3 / G9: Route modern Docs /code through DocsCodeEditorSheet (Craft V46).
-            DocsCodeEditorSheet(request: .init(snapshot: request.target, existing: nil, content: .code(.swift, "")),
-                                readOnly: false) { value in
-                if let value { try commit(.content(value)) }
-            }
+            // 8O.3 / G9 / D04.1-D04.2: Route modern Docs /code through DocsCodeEditorSheet (37 languages, 19 themes).
+            DocsCodeEditorSheet(
+                request: .init(snapshot: request.target, existing: nil, content: .code(.swift, "")),
+                readOnly: false,
+                commit: { value in
+                    if let value { try commit(.content(value)) }
+                },
+                onSaveWithMetadata: { value, langID, themeID in
+                    if let value { try commit(.styledCode(value, languageID: langID, themeID: themeID)) }
+                }
+            )
         case .equation:
             // 8O.3 / G9: Route modern Docs /equation through DocsEquationEditorSheet.
             DocsEquationEditorSheet(request: .init(snapshot: request.target, existing: nil, content: .equation("")),

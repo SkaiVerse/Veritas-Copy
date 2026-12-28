@@ -881,7 +881,8 @@ public struct DocsExportPlan: Equatable, Sendable {
                     }
                     fragments.append(.pageBreak(blockID: block.id))
                 case .code(let lang, let source):
-                    fragments.append(.codeBlock(language: lang.rawValue, source: source))
+                    let resolved = DocsCodeLanguage.resolved(id: block.codeLanguageID, fallback: lang)
+                    fragments.append(.codeBlock(language: resolved.displayName, source: source))
                 case .equation(let source):
                     fragments.append(.equationBlock(source: source))
                 case .whiteboard(let targetID):

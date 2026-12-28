@@ -66,17 +66,21 @@ public enum TextBlockContent: Codable, Hashable, Sendable {
         }
     }
 
+    public static func codeMarkdown(fence languageFence: String, source: String) -> String {
+        let tick = "\u{60}"
+        var longest = 2, run = 0
+        for unit in source.utf8 {
+            run = unit == 96 ? run + 1 : 0
+            longest = max(longest, run)
+        }
+        let fence = String(repeating: tick, count: longest + 1)
+        return fence + DocsCodeLanguage.sanitizedFence(languageFence) + "\n" + source + "\n" + fence
+    }
+
     public var markdown: String {
         switch self {
         case .code(let language, let source):
-            let tick = "\u{60}"
-            var longest = 2, run = 0
-            for unit in source.utf8 {
-                run = unit == 96 ? run + 1 : 0
-                longest = max(longest, run)
-            }
-            let fence = String(repeating: tick, count: longest + 1)
-            return fence + language.fence + "\n" + source + "\n" + fence
+            return Self.codeMarkdown(fence: language.fence, source: source)
         case .equation(let value): return "$$\n" + value + "\n$$"
         case .whiteboard: return source
         case .pageBreak: return "<!-- pagebreak -->"

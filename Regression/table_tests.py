@@ -61,10 +61,10 @@ let package = Package(name: "TableChecks", platforms: [.iOS(.v17), .macOS(.v14)]
 ])
 """, encoding="utf-8")
     for path, patterns in [
-        ("Sources/DocumentModel", ["Collection*.swift", "DocsExport.swift", "DocsMediaAndLinks.swift", "DocsPrivateBoard.swift", "DocsSourceAndSketch.swift", "Table*.swift", "TextBlock*.swift", "TextPageStyle.swift", "VeritasDocument.swift", "VeritasPageLayout.swift"]),
-        ("Sources/FileParsers", ["ParsedContent.swift", "XLSXParser.swift", "ZipArchiveReader.swift",
+        ("Sources/DocumentModel", ["Collection*.swift", "DocsCodeCatalog.swift", "DocsExport.swift", "DocsMediaAndLinks.swift", "DocsPrivateBoard.swift", "DocsSourceAndSketch.swift", "Table*.swift", "TextBlock*.swift", "TextPageStyle.swift", "VeritasDocument.swift", "VeritasPageLayout.swift"]),
+        ("Sources/FileParsers", ["MarkdownImporter.swift", "ParsedContent.swift", "PlainTextImporter.swift", "XLSXParser.swift", "ZipArchiveReader.swift",
                                  "XMLTreeBuilder.swift"]),
-        ("Tests/VeritasKitTests", ["Collection*Tests.swift", "DocsExportTests.swift", "DocsMediaAndLinksTests.swift", "DocsPrivateBoardTests.swift", "DocsSourceAndSketchTests.swift", "Table*Tests.swift", "TextBlock*Tests.swift", "TextPageStyleTests.swift"]),
+        ("Tests/VeritasKitTests", ["Collection*Tests.swift", "DocsCodeCatalogTests.swift", "DocsExportTests.swift", "DocsMediaAndLinksTests.swift", "DocsPrivateBoardTests.swift", "DocsSourceAndSketchTests.swift", "MarkdownImporterTests.swift", "Table*Tests.swift", "TextBlock*Tests.swift", "TextPageStyleTests.swift"]),
     ]:
         (root / path).mkdir(parents=True)
         for pattern in patterns:

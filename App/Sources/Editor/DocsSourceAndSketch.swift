@@ -3,82 +3,104 @@ import UIKit
 import PencilKit
 import DocumentModel
 
-// MARK: - M6a: Craft V46 Line-Numbered Code Editor & Equation Editor (Modern Docs)
+// MARK: - M6a: Craft V46 Line-Numbered Code Editor & Equation Editor (Modern Docs, D04.1-D04.3)
 
 struct DocsCodeEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
     let request: AdvancedTextRequest
     let readOnly: Bool
     let commit: (TextBlockContent?) throws -> Void
+    private let onSaveWithMetadata: ((TextBlockContent?, String?, String?) throws -> Void)?
 
     @State private var source: String
-    @State private var language: TextBlockContent.Language
+    @State private var languageID: String
+    @State private var themeID: String
+    @State private var wrapLines = true
     @State private var failure: String?
     @State private var copied = false
     @State private var confirmRemoval = false
     @State private var showPreview = false
 
-    init(request: AdvancedTextRequest, readOnly: Bool, commit: @escaping (TextBlockContent?) throws -> Void) {
+    init(
+        request: AdvancedTextRequest,
+        readOnly: Bool,
+        commit: @escaping (TextBlockContent?) throws -> Void,
+        onSaveWithMetadata: ((TextBlockContent?, String?, String?) throws -> Void)? = nil
+    ) {
         self.request = request
         self.readOnly = readOnly
         self.commit = commit
+        self.onSaveWithMetadata = onSaveWithMetadata
         _source = State(initialValue: request.content.source)
         if case .code(let lang, _) = request.content {
-            _language = State(initialValue: lang)
+            _languageID = State(initialValue: DocsCodeLanguage.resolved(id: request.codeLanguageID, fallback: lang).id)
         } else {
-            _language = State(initialValue: .plain)
+            _languageID = State(initialValue: "plain")
         }
+        _themeID = State(initialValue: DocsCodeTheme.resolved(id: request.codeThemeID).id)
     }
 
-    private var lineCount: Int {
-        max(1, source.components(separatedBy: "\n").count)
+    private var resolvedLanguage: DocsCodeLanguage.Resolved {
+        DocsCodeLanguage.resolved(id: languageID, fallback: .plain)
     }
+
+    private var resolvedTheme: DocsCodeTheme.Resolved {
+        DocsCodeTheme.resolved(id: themeID)
+    }
+
+    private var codePalette: DocsCodePalette {
+        resolvedTheme.palette(dark: scheme == .dark)
+    }
+
+    private var bgColor: Color { Color(uiColor: TextContentRenderer.uiColor(codePalette.background)) }
+    private var barColor: Color { Color(uiColor: TextContentRenderer.uiColor(codePalette.gutterBackground)) }
+    private var fgColor: Color { Color(uiColor: TextContentRenderer.uiColor(codePalette.foreground)) }
+    private var borderColor: Color { Color(uiColor: TextContentRenderer.uiColor(codePalette.border)) }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 if showPreview {
-                    ScrollView {
-                        DocsCodePreviewTextView(source: source, language: language, dark: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(16)
+                    ScrollView(wrapLines ? .vertical : [.vertical, .horizontal], showsIndicators: true) {
+                        DocsCodePreviewTextView(
+                            source: source,
+                            languageID: languageID,
+                            themeID: themeID,
+                            dark: scheme == .dark,
+                            wrapLines: wrapLines
+                        )
+                        .frame(maxWidth: wrapLines ? .infinity : nil, alignment: .leading)
+                        .padding(16)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(white: 0.11))
+                    .background(bgColor)
                 } else {
-                    HStack(alignment: .top, spacing: 0) {
-                        // Line-number gutter (Craft V46 0:07)
-                        ScrollView(.vertical, showsIndicators: false) {
-                            VStack(alignment: .trailing, spacing: 0) {
-                                ForEach(1...max(lineCount, 3), id: \.self) { num in
-                                    Text("\(num)")
-                                        .font(.system(size: 13.5, design: .monospaced))
-                                        .foregroundStyle(Color.white.opacity(0.36))
-                                        .frame(height: 20.5, alignment: .trailing)
-                                }
-                            }
-                            .padding(.top, 12)
-                            .padding(.horizontal, 10)
+                    if readOnly {
+                        ScrollView(wrapLines ? .vertical : [.vertical, .horizontal], showsIndicators: true) {
+                            DocsCodePreviewTextView(
+                                source: source,
+                                languageID: languageID,
+                                themeID: themeID,
+                                dark: scheme == .dark,
+                                wrapLines: wrapLines
+                            )
+                            .frame(maxWidth: wrapLines ? .infinity : nil, alignment: .leading)
+                            .padding(12)
                         }
-                        .frame(width: 44)
-                        .background(Color(white: 0.08))
-
-                        Rectangle()
-                            .fill(Color.white.opacity(0.08))
-                            .frame(width: 1)
-
-                        if readOnly {
-                            ScrollView {
-                                DocsCodePreviewTextView(source: source, language: language, dark: true)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(12)
-                            }
-                        } else {
-                            DocsCodeInputRepresentable(source: $source)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(bgColor)
+                    } else {
+                        DocsSynchronizedCodeEditor(
+                            source: $source,
+                            languageID: languageID,
+                            themeID: themeID,
+                            dark: scheme == .dark,
+                            wrapLines: wrapLines
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(bgColor)
                     }
-                    .background(Color(white: 0.12))
                 }
 
                 if let failure {
@@ -88,29 +110,38 @@ struct DocsCodeEditorSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
-                        .background(Color(white: 0.10))
+                        .background(barColor)
                 }
 
-                if request.existing != nil && !readOnly {
-                    Divider().opacity(0.25)
-                    HStack {
+                HStack(spacing: 12) {
+                    if request.existing != nil && !readOnly {
                         Button("Remove Code Block", role: .destructive) { confirmRemoval = true }
                             .font(.caption.weight(.semibold))
-                        Spacer()
-                        Text(language.rawValue)
-                            .font(.caption2)
-                            .foregroundStyle(Color.white.opacity(0.55))
+                    } else {
+                        Text(resolvedLanguage.displayName)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(fgColor.opacity(0.75))
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(Color(white: 0.09))
+                    Spacer()
+                    Text(resolvedTheme.isUnknown ? "\(resolvedTheme.displayName) (Fallback: Auto)" : resolvedTheme.displayName)
+                        .font(.caption2)
+                        .foregroundStyle(fgColor.opacity(0.6))
+                    if resolvedLanguage.isUnknown {
+                        Text("Custom ID preserved")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                    }
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(barColor)
+                .overlay(alignment: .top) { Rectangle().fill(borderColor).frame(height: 0.5) }
             }
             .navigationTitle("Code")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarBackground(Color(white: 0.10), for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbarBackground(barColor, for: .navigationBar)
+            .toolbarColorScheme(codePalette.isDark ? .dark : .light, for: .navigationBar)
             .confirmationDialog("Remove code block and keep the paragraph?", isPresented: $confirmRemoval) {
                 Button("Remove Code Block", role: .destructive) { save(nil) }
             }
@@ -120,18 +151,62 @@ struct DocsCodeEditorSheet: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
+                        wrapLines.toggle()
+                    } label: {
+                        Image(systemName: wrapLines ? "arrow.turn.down.left" : "arrow.left.and.right.text.vertical")
+                    }
+                    .accessibilityLabel(wrapLines ? "Disable line wrapping" : "Enable line wrapping")
+
+                    Button {
                         showPreview.toggle()
                     } label: {
                         Image(systemName: showPreview ? "pencil" : "eye")
                     }
                     .accessibilityLabel(showPreview ? "Edit source" : "Preview highlighted code")
 
+                    // Independent syntax theme menu (19 exact Code-menu.csv choices + unknown ID retention).
                     Menu {
-                        ForEach(TextBlockContent.Language.allCases, id: \.self) { lang in
+                        if resolvedTheme.isUnknown {
                             Button {
-                                language = lang
+                                themeID = resolvedTheme.id
                             } label: {
-                                Label(lang.rawValue, systemImage: language == lang ? "checkmark" : "chevron.left.forwardslash.chevron.right")
+                                Label("\(resolvedTheme.displayName) (Custom)", systemImage: "checkmark")
+                            }
+                            Divider()
+                        }
+                        ForEach(DocsCodeTheme.all) { theme in
+                            Button {
+                                themeID = theme.id
+                            } label: {
+                                Label(
+                                    theme.displayName,
+                                    systemImage: resolvedTheme.id == theme.id
+                                        ? "checkmark"
+                                        : (theme.isDarkHint == false ? "sun.max" : (theme.isDarkHint == true ? "moon.fill" : "circle.lefthalf.filled"))
+                                )
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "paintbrush")
+                    }
+                    .disabled(readOnly)
+                    .accessibilityLabel("Choose syntax theme")
+
+                    // Independent language menu (37 exact Code-menu.csv choices + unknown ID retention).
+                    Menu {
+                        if resolvedLanguage.isUnknown {
+                            Button {
+                                languageID = resolvedLanguage.id
+                            } label: {
+                                Label("\(resolvedLanguage.displayName) (Custom)", systemImage: "checkmark")
+                            }
+                            Divider()
+                        }
+                        ForEach(DocsCodeLanguage.all) { lang in
+                            Button {
+                                languageID = lang.id
+                            } label: {
+                                Label(lang.displayName, systemImage: resolvedLanguage.id == lang.id ? "checkmark" : "chevron.left.forwardslash.chevron.right")
                             }
                         }
                     } label: {
@@ -150,7 +225,8 @@ struct DocsCodeEditorSheet: View {
 
                     if !readOnly {
                         Button {
-                            save(.code(language, source))
+                            let resolved = resolvedLanguage
+                            save(.code(resolved.legacyLanguage, source))
                         } label: {
                             Image(systemName: "checkmark")
                                 .fontWeight(.bold)
@@ -162,14 +238,23 @@ struct DocsCodeEditorSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(codePalette.isDark ? .dark : .light)
         .onChange(of: source) { _, _ in copied = false }
-        .onChange(of: language) { _, _ in copied = false }
+        .onChange(of: languageID) { _, _ in copied = false }
     }
 
     private func save(_ value: TextBlockContent?) {
-        do { try commit(value) }
-        catch { failure = error.localizedDescription }
+        do {
+            if let onSaveWithMetadata {
+                let storedLang = value == nil ? nil : resolvedLanguage.storedLanguageID
+                let storedTheme = value == nil ? nil : resolvedTheme.storedThemeID
+                try onSaveWithMetadata(value, storedLang, storedTheme)
+            } else {
+                try commit(value)
+            }
+        } catch {
+            failure = error.localizedDescription
+        }
     }
 }
 
@@ -181,6 +266,8 @@ struct DocsEquationEditorSheet: View {
     let commit: (TextBlockContent?) throws -> Void
 
     @State private var source: String
+    @State private var lastValidImage: UIImage?
+    @State private var lastValidSource: String?
     @State private var failure: String?
     @State private var confirmRemoval = false
 
@@ -201,84 +288,173 @@ struct DocsEquationEditorSheet: View {
         self.request = request
         self.readOnly = readOnly
         self.commit = commit
-        _source = State(initialValue: request.content.source)
+        let initial = request.content.source
+        _source = State(initialValue: initial)
+        if !initial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let img = try? TextContentRenderer.equation(initial, dark: false) {
+            _lastValidImage = State(initialValue: img)
+            _lastValidSource = State(initialValue: initial)
+        }
     }
 
-    private var previewIssue: String? {
-        guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        do { _ = try TextContentRenderer.equation(source, dark: scheme == .dark); return nil }
-        catch { return error.localizedDescription }
+    private var previewState: (image: UIImage?, issue: String?) {
+        guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return (nil, nil)
+        }
+        do {
+            return (try TextContentRenderer.equation(source, dark: scheme == .dark), nil)
+        } catch {
+            return (nil, error.localizedDescription)
+        }
     }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Preview") {
-                    if let previewIssue {
-                        Label(previewIssue, systemImage: "exclamationmark.triangle")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+            VStack(spacing: 0) {
+                // Pinned preview directly above editable TeX source (Clip-10 06:10-06:54).
+                let current = previewState
+                VStack(spacing: 6) {
+                    if let issue = current.issue {
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                            Text(issue)
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                                .lineLimit(2)
+                            Spacer()
+                            if lastValidImage != nil {
+                                Text("Last valid preview")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.horizontal, 14)
                     }
+
                     Group {
-                        if let img = try? TextContentRenderer.equation(source, dark: scheme == .dark) {
+                        if let img = current.image {
                             Image(uiImage: img)
                                 .resizable()
                                 .scaledToFit()
-                                .frame(maxWidth: .infinity, minHeight: 88, maxHeight: 140, alignment: .center)
+                                .frame(maxWidth: .infinity, minHeight: 84, maxHeight: 132, alignment: .center)
+                                .accessibilityLabel(source)
+                        } else if let prev = lastValidImage {
+                            Image(uiImage: prev)
+                                .resizable()
+                                .scaledToFit()
+                                .opacity(0.6)
+                                .frame(maxWidth: .infinity, minHeight: 84, maxHeight: 132, alignment: .center)
+                                .accessibilityLabel(lastValidSource ?? source)
                         } else {
                             Text(source.isEmpty ? "Equation preview appears here" : source)
                                 .font(.system(.body, design: .monospaced))
                                 .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, minHeight: 88, alignment: .center)
+                                .frame(maxWidth: .infinity, minHeight: 84, maxHeight: 132, alignment: .center)
                         }
                     }
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 14)
                 }
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+                .background(Color(uiColor: .secondarySystemGroupedBackground))
+
+                Divider()
 
                 if !readOnly {
-                    Section("Quick Insert") {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(snippets, id: \.0) { token, label in
-                                    Button(label) {
-                                        source += (source.isEmpty ? "" : " ") + token
-                                    }
-                                    .font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                    .buttonStyle(.plain)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(snippets, id: \.0) { token, label in
+                                Button(label) {
+                                    source += (source.isEmpty ? "" : " ") + token
                                 }
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .buttonStyle(.plain)
                             }
-                            .padding(.vertical, 2)
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
                     }
+                    .background(Color(uiColor: .systemGroupedBackground))
+                    Divider()
                 }
 
-                Section("TeX Source") {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("TEX SOURCE")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Copy Source", systemImage: "doc.on.doc") {
+                            UIPasteboard.general.string = source
+                        }
+                        .font(.caption.weight(.semibold))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 10)
+
                     if readOnly {
-                        Text(source).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                        ScrollView {
+                            Text(source)
+                                .font(.system(.body, design: .monospaced))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 14)
+                        }
                     } else {
                         DocsCodeInputRepresentable(source: $source, adaptiveTextColor: true)
-                            .frame(height: 150)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .padding(.horizontal, 4)
                     }
-                    Button("Copy Source", systemImage: "doc.on.doc") {
-                        UIPasteboard.general.string = source
+
+                    if current.issue != nil && !readOnly {
+                        Text("Saving stores this TeX source verbatim and displays it as monospace until fixed. Cancel restores the previous equation.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 14)
+                            .padding(.bottom, 6)
                     }
                 }
+                .background(Color(uiColor: .systemBackground))
 
                 if let failure {
-                    Section { Text(failure).foregroundStyle(.red).font(.caption) }
+                    Text(failure)
+                        .foregroundStyle(.red)
+                        .font(.caption)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
                 }
 
                 if request.existing != nil && !readOnly {
-                    Section {
+                    Divider()
+                    HStack {
                         Button("Remove Equation", role: .destructive) { confirmRemoval = true }
+                            .font(.caption.weight(.semibold))
+                        Spacer()
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground))
                 }
             }
             .navigationTitle("Equation")
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: source) { _, next in
+                if let img = try? TextContentRenderer.equation(next, dark: scheme == .dark) {
+                    lastValidImage = img
+                    lastValidSource = next
+                }
+            }
+            .onAppear {
+                if let img = try? TextContentRenderer.equation(source, dark: scheme == .dark) {
+                    lastValidImage = img
+                    lastValidSource = source
+                }
+            }
             .confirmationDialog("Remove equation and keep the paragraph?", isPresented: $confirmRemoval) {
                 Button("Remove Equation", role: .destructive) { save(nil) }
             }
@@ -304,8 +480,10 @@ struct DocsEquationEditorSheet: View {
 
 private struct DocsCodePreviewTextView: UIViewRepresentable {
     let source: String
-    let language: TextBlockContent.Language
+    let languageID: String
+    let themeID: String
     let dark: Bool
+    var wrapLines: Bool = true
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
@@ -319,7 +497,264 @@ private struct DocsCodePreviewTextView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
-        view.attributedText = TextContentRenderer.code(source, language: language, dark: dark)
+        view.textContainer.widthTracksTextView = wrapLines
+        view.textContainer.size = wrapLines
+            ? CGSize(width: view.bounds.width, height: .greatestFiniteMagnitude)
+            : CGSize(width: 20_000, height: .greatestFiniteMagnitude)
+        view.attributedText = TextContentRenderer.code(
+            source,
+            languageID: languageID,
+            fallback: .plain,
+            themeID: themeID,
+            dark: dark
+        )
+    }
+}
+
+/// UIKit container binding logical line numbers + subtle active-line band to `NSLayoutManager`
+/// line fragments so soft-wrapped lines keep exact baseline alignment across scroll, zoom and rotation (`Clip-10`).
+private final class DocsCodeGutterView: UIView {
+    weak var textView: UITextView?
+    var palette: DocsCodePalette = DocsCodeTheme.autoDark {
+        didSet {
+            backgroundColor = TextContentRenderer.uiColor(palette.gutterBackground)
+            setNeedsDisplay()
+        }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = true
+        contentMode = .redraw
+        backgroundColor = TextContentRenderer.uiColor(palette.gutterBackground)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func draw(_ rect: CGRect) {
+        guard let textView else { return }
+        let ctx = UIGraphicsGetCurrentContext()
+        ctx?.setFillColor(TextContentRenderer.uiColor(palette.gutterBackground).cgColor)
+        ctx?.fill(bounds)
+        ctx?.setFillColor(TextContentRenderer.uiColor(palette.border).cgColor)
+        ctx?.fill(CGRect(x: bounds.width - 1, y: 0, width: 1, height: bounds.height))
+
+        let lm = textView.layoutManager
+        let tc = textView.textContainer
+        let text = textView.textStorage.string as NSString
+        let insetTop = textView.textContainerInset.top
+        let offsetY = textView.contentOffset.y
+        let font = UIFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .regular)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: TextContentRenderer.uiColor(palette.lineNumber)
+        ]
+
+        func drawNumber(_ lineNumber: Int, lineRect: CGRect) {
+            let y = lineRect.minY + insetTop - offsetY
+            guard y + lineRect.height >= -24, y <= bounds.height + 24 else { return }
+            let label = "\(lineNumber)" as NSString
+            let size = label.size(withAttributes: attrs)
+            let drawPoint = CGPoint(x: bounds.width - 10 - size.width, y: y + (lineRect.height - size.height) * 0.5)
+            label.draw(at: drawPoint, withAttributes: attrs)
+        }
+
+        if text.length == 0 {
+            drawNumber(1, lineRect: CGRect(x: 0, y: 0, width: bounds.width, height: 20))
+            return
+        }
+
+        let glyphRange = lm.glyphRange(for: tc)
+        var lineNumber = 1
+        var lastLineStart = -1
+        lm.enumerateLineFragments(forGlyphRange: glyphRange) { _, usedRect, _, charGlyphRange, _ in
+            let charRange = lm.characterRange(forGlyphRange: charGlyphRange, actualGlyphRange: nil)
+            let paraStart = text.lineRange(for: NSRange(location: charRange.location, length: 0)).location
+            if paraStart != lastLineStart {
+                if lastLineStart != -1 {
+                    let between = text.substring(with: NSRange(location: lastLineStart, length: max(0, paraStart - lastLineStart)))
+                    lineNumber += max(1, between.filter { $0 == "\n" }.count)
+                } else if paraStart > 0 {
+                    let prefix = text.substring(with: NSRange(location: 0, length: paraStart))
+                    lineNumber += prefix.filter { $0 == "\n" }.count
+                }
+                lastLineStart = paraStart
+                drawNumber(lineNumber, lineRect: usedRect)
+            }
+        }
+        if text.hasSuffix("\n") {
+            let extra = lm.extraLineFragmentRect
+            if extra.height > 0 {
+                drawNumber(text.components(separatedBy: "\n").count, lineRect: extra)
+            }
+        }
+    }
+}
+
+private final class DocsActiveLineTextView: UITextView {
+    var activeLineColor: UIColor = UIColor.white.withAlphaComponent(0.06) {
+        didSet { setNeedsDisplay() }
+    }
+
+    override func draw(_ rect: CGRect) {
+        if let ctx = UIGraphicsGetCurrentContext(), selectedRange.location != NSNotFound {
+            let ns = textStorage.string as NSString
+            let loc = min(selectedRange.location, ns.length)
+            let lineRange = ns.length == 0 ? NSRange(location: 0, length: 0) : ns.lineRange(for: NSRange(location: loc, length: 0))
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: lineRange, actualCharacterRange: nil)
+            let lineRect: CGRect
+            if glyphRange.length > 0 {
+                lineRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+            } else if ns.length == 0 || loc == ns.length {
+                lineRect = layoutManager.extraLineFragmentRect.height > 0
+                    ? layoutManager.extraLineFragmentRect
+                    : CGRect(x: 0, y: 0, width: bounds.width, height: 20)
+            } else {
+                lineRect = .zero
+            }
+            if lineRect.height > 0 {
+                ctx.setFillColor(activeLineColor.cgColor)
+                ctx.fill(CGRect(x: 0, y: lineRect.minY + textContainerInset.top, width: max(bounds.width, contentSize.width), height: lineRect.height))
+            }
+        }
+        super.draw(rect)
+    }
+}
+
+private final class DocsCodeContainerView: UIView {
+    let gutter = DocsCodeGutterView()
+    let textView = DocsActiveLineTextView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        gutter.textView = textView
+        addSubview(gutter)
+        addSubview(textView)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let gutterWidth: CGFloat = 46
+        gutter.frame = CGRect(x: 0, y: 0, width: gutterWidth, height: bounds.height)
+        textView.frame = CGRect(x: gutterWidth, y: 0, width: max(0, bounds.width - gutterWidth), height: bounds.height)
+        gutter.setNeedsDisplay()
+    }
+}
+
+private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
+    @Binding var source: String
+    let languageID: String
+    let themeID: String
+    let dark: Bool
+    let wrapLines: Bool
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var parent: DocsSynchronizedCodeEditor
+        weak var gutter: DocsCodeGutterView?
+        var lastHighlightKey = ""
+
+        init(_ parent: DocsSynchronizedCodeEditor) { self.parent = parent }
+
+        func textViewDidChange(_ textView: UITextView) {
+            parent.source = textView.text
+            if textView.markedTextRange == nil {
+                applyHighlighting(to: textView, force: true)
+            }
+            textView.setNeedsDisplay()
+            gutter?.setNeedsDisplay()
+        }
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            textView.setNeedsDisplay()
+            gutter?.setNeedsDisplay()
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            gutter?.setNeedsDisplay()
+        }
+
+        func applyHighlighting(to textView: UITextView, force: Bool = false) {
+            guard textView.markedTextRange == nil else { return }
+            let palette = DocsCodeTheme.resolved(id: parent.themeID).palette(dark: parent.dark)
+            let key = "\(parent.languageID)|\(parent.themeID)|\(parent.dark)|\(textView.textStorage.string.hashValue)|\(textView.textStorage.length)"
+            guard force || key != lastHighlightKey else { return }
+            lastHighlightKey = key
+            let savedSelection = textView.selectedRange
+            let baseFont = UIFont.monospacedSystemFont(ofSize: 14.5, weight: .regular)
+            let storage = textView.textStorage
+            let fullRange = NSRange(location: 0, length: storage.length)
+            storage.beginEditing()
+            storage.addAttributes([
+                .font: baseFont,
+                .foregroundColor: TextContentRenderer.uiColor(palette.foreground)
+            ], range: fullRange)
+            let resolvedLang = DocsCodeLanguage.resolved(id: parent.languageID, fallback: .plain)
+            for (range, kind) in resolvedLang.tokens(storage.string) {
+                guard NSMaxRange(range) <= storage.length else { continue }
+                let tokenColor: DocsCodeColor
+                switch kind {
+                case .keyword: tokenColor = palette.keyword
+                case .number: tokenColor = palette.number
+                case .string: tokenColor = palette.string
+                case .comment: tokenColor = palette.comment
+                }
+                storage.addAttribute(.foregroundColor, value: TextContentRenderer.uiColor(tokenColor), range: range)
+            }
+            storage.endEditing()
+            if savedSelection.location <= storage.length {
+                textView.selectedRange = NSRange(
+                    location: savedSelection.location,
+                    length: min(savedSelection.length, storage.length - savedSelection.location)
+                )
+            }
+            textView.typingAttributes = [
+                .font: baseFont,
+                .foregroundColor: TextContentRenderer.uiColor(palette.foreground)
+            ]
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> DocsCodeContainerView {
+        let container = DocsCodeContainerView()
+        let tv = container.textView
+        tv.font = .monospacedSystemFont(ofSize: 14.5, weight: .regular)
+        tv.backgroundColor = .clear
+        tv.accessibilityLabel = "Source"
+        tv.smartDashesType = .no
+        tv.smartQuotesType = .no
+        tv.smartInsertDeleteType = .no
+        tv.autocorrectionType = .no
+        tv.spellCheckingType = .no
+        tv.autocapitalizationType = .none
+        tv.textContainerInset = UIEdgeInsets(top: 12, left: 10, bottom: 20, right: 12)
+        tv.text = source
+        tv.delegate = context.coordinator
+        context.coordinator.gutter = container.gutter
+        return container
+    }
+
+    func updateUIView(_ container: DocsCodeContainerView, context: Context) {
+        context.coordinator.parent = self
+        let tv = container.textView
+        let palette = DocsCodeTheme.resolved(id: themeID).palette(dark: dark)
+        container.backgroundColor = TextContentRenderer.uiColor(palette.background)
+        container.gutter.palette = palette
+        tv.activeLineColor = TextContentRenderer.uiColor(palette.activeLineBackground)
+        tv.tintColor = palette.isDark ? .cyan : .systemBlue
+        tv.textContainer.widthTracksTextView = wrapLines
+        tv.textContainer.size = wrapLines
+            ? CGSize(width: max(120, tv.bounds.width - 22), height: .greatestFiniteMagnitude)
+            : CGSize(width: 20_000, height: .greatestFiniteMagnitude)
+        if tv.text != source, tv.markedTextRange == nil {
+            tv.text = source
+        }
+        context.coordinator.applyHighlighting(to: tv, force: false)
+        container.gutter.setNeedsDisplay()
+        tv.setNeedsDisplay()
     }
 }
 

@@ -12,6 +12,10 @@ public struct TextBlock: Identifiable, Codable, Hashable, Sendable {
     public var isCellPage: Bool? = nil
     public var task: TextBlockTask? = nil
     public var content: TextBlockContent? = nil
+    /// Backwards-compatible extended language/theme IDs (`Code-menu.csv`).
+    /// Keeps `TextBlockContent.Language` at its original 6 cases so older builds decode cleanly.
+    public var codeLanguageID: String? = nil
+    public var codeThemeID: String? = nil
     public internal(set) var kind: Kind
     public internal(set) var depth: Int
 
@@ -124,6 +128,8 @@ public struct TextBlockIndex: Sendable {
                 if inserted.isEmpty, end == begin + 1, NSMaxRange(range) == starts[end],
                    joined.content == nil {
                     joined.content = after.content
+                    joined.codeLanguageID = after.codeLanguageID
+                    joined.codeThemeID = after.codeThemeID
                 }
                 changed.insert(joined, at: 0)
                 if end != begin && !inserted.isEmpty { changed[changed.count - 1] = after }

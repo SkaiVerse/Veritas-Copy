@@ -26,22 +26,32 @@ enum TextContentRenderer {
         }
     }
 
+    static func uiColor(_ color: DocsCodeColor) -> UIColor {
+        UIColor(red: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
+    }
+
     static func code(_ source: String, language: TextBlockContent.Language, dark: Bool) -> NSAttributedString {
+        code(source, languageID: nil, fallback: language, themeID: nil, dark: dark)
+    }
+
+    static func code(_ source: String, languageID: String?, fallback: TextBlockContent.Language,
+                     themeID: String?, dark: Bool) -> NSAttributedString {
+        let resolvedLang = DocsCodeLanguage.resolved(id: languageID, fallback: fallback)
+        let palette = DocsCodeTheme.resolved(id: themeID).palette(dark: dark)
         let text = NSMutableAttributedString(string: source, attributes: [
             literalSource: true,
             .font: UIFont.monospacedSystemFont(ofSize: 14, weight: .regular),
-            .foregroundColor: dark ? UIColor.white : UIColor.black
+            .foregroundColor: uiColor(palette.foreground)
         ])
-        for (range, kind) in language.tokens(source) {
-            let color: UIColor
+        for (range, kind) in resolvedLang.tokens(source) {
+            let color: DocsCodeColor
             switch kind {
-            case .keyword: color = dark ? UIColor(red: 0.93, green: 0.68, blue: 1, alpha: 1) : .purple
-            case .number: color = dark ? .cyan : .blue
-            case .string: color = dark ? UIColor(red: 1, green: 0.77, blue: 0.53, alpha: 1) : .brown
-            case .comment: color = dark ? UIColor(red: 0.55, green: 0.88, blue: 0.66, alpha: 1)
-                                        : UIColor(red: 0, green: 0.4, blue: 0.18, alpha: 1)
+            case .keyword: color = palette.keyword
+            case .number: color = palette.number
+            case .string: color = palette.string
+            case .comment: color = palette.comment
             }
-            text.addAttribute(.foregroundColor, value: color, range: range)
+            text.addAttribute(.foregroundColor, value: uiColor(color), range: range)
         }
         return text
     }

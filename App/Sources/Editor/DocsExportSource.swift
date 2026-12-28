@@ -87,7 +87,9 @@ struct DocsExportSource: Identifiable {
                 if pick.covered.contains(row) {
                     let text = snapshot.titles[row]
                     switch block.content {
-                    case .code(let language, let source): selected.append(.codeBlock(language: language.rawValue, source: source))
+                    case .code(let language, let source):
+                        let label = DocsCodeLanguage.resolved(id: block.codeLanguageID, fallback: language).displayName
+                        selected.append(.codeBlock(language: label, source: source))
                     case .equation(let source): selected.append(.equationBlock(source: source))
                     case .pageBreak: selected.append(.pageBreak(blockID: block.id))
                     case .whiteboard(let id): selected.append(.whiteboardBadge(title: text, targetID: id))

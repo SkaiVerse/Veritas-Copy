@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs Phase 09 · 2026-12-28
+
+The owner authorized Phase 09 only (`D04.1`, `D04.2`, `D04.3`, `D04.4`) in dependency order, deferring unavailable Apple/device checks (including prerequisite checks), updating `W\Live` continuously, creating one local `[Phase-9]` commit without pushing, and stopping after Phase 09 for review (no Phase 10 or R8).
+
 ## Docs Phase 08 · 2026-12-28
 
 The owner authorized Phase 08 only (`D03.1`, `D03.2`, `D03.3`, `D03.4`) in dependency order, deferring unavailable Apple/device checks (including prerequisite checks), updating `W\Live` continuously, creating one local `[Phase-8]` commit without pushing, and stopping after Phase 08 for review (no Phase 09 or R8).

@@ -26,6 +26,8 @@ public struct TextBlockTemplate {
         let depth = owner.depth + (start || owner.kind == .paragraph ? 0 : 1)
         var copies = template.blocks.map { original -> TextBlock in
             var block = TextBlock(kind: original.kind, depth: depth + original.depth, content: original.content)
+            block.codeLanguageID = original.codeLanguageID
+            block.codeThemeID = original.codeThemeID
             block.focusRule = original.focusRule
             block.card = original.card
             block.isCellPage = original.isCellPage
@@ -38,6 +40,8 @@ public struct TextBlockTemplate {
             var slot = owner
             slot.kind = copies[0].kind
             slot.content = copies[0].content
+            slot.codeLanguageID = copies[0].codeLanguageID
+            slot.codeThemeID = copies[0].codeThemeID
             slot.card = copies[0].card
             slot.isCellPage = copies[0].isCellPage
             slot.focusRule = copies[0].focusRule ?? owner.focusRule

@@ -17,19 +17,82 @@ struct AdvancedTextRequest: Identifiable {
     let snapshot: TextBlockSnapshot
     let existing: UUID?
     let content: TextBlockContent
+    let codeLanguageID: String?
+    let codeThemeID: String?
+
+    init(
+        snapshot: TextBlockSnapshot,
+        existing: UUID?,
+        content: TextBlockContent,
+        codeLanguageID: String? = nil,
+        codeThemeID: String? = nil
+    ) {
+        self.snapshot = snapshot
+        self.existing = existing
+        self.content = content
+        self.codeLanguageID = codeLanguageID
+        self.codeThemeID = codeThemeID
+    }
 }
 
 struct AdvancedTextPreview: View {
     let content: TextBlockContent
     let dark: Bool
     let readOnly: Bool
+    var codeLanguageID: String? = nil
+    var codeThemeID: String? = nil
     let edit: () -> Void
     @State private var copied = false
+
+    private var headerTitle: String {
+        if case .code(let lang, _) = content {
+            let resolved = DocsCodeLanguage.resolved(id: codeLanguageID, fallback: lang)
+            return resolved.id == "plain" ? "Code" : "\(resolved.displayName) code"
+        }
+        return content.title
+    }
+
+    private var codePalette: DocsCodePalette? {
+        guard case .code = content else { return nil }
+        return DocsCodeTheme.resolved(id: codeThemeID).palette(dark: dark)
+    }
+
+    private var cardIsDark: Bool {
+        codePalette?.isDark ?? dark
+    }
+
+    private var cardBackground: Color {
+        if let bg = codePalette?.background {
+            return Color(uiColor: TextContentRenderer.uiColor(bg))
+        }
+        return dark ? Color(white: 0.16) : Color(white: 0.95)
+    }
+
+    private var cardBorder: Color {
+        if let border = codePalette?.border {
+            return Color(uiColor: TextContentRenderer.uiColor(border))
+        }
+        return .secondary.opacity(0.2)
+    }
+
+    private var cardForeground: Color {
+        if let fg = codePalette?.foreground {
+            return Color(uiColor: TextContentRenderer.uiColor(fg))
+        }
+        return dark ? Color.white : Color.black
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Label(content.title, systemImage: symbol).font(.caption.bold()).lineLimit(1)
+                Label(headerTitle, systemImage: symbol).font(.caption.bold()).lineLimit(1)
+                if case .code = content, let tid = codeThemeID, !tid.isEmpty {
+                    let themeLabel = DocsCodeTheme.resolved(id: tid).displayName
+                    Text(themeLabel)
+                        .font(.caption2)
+                        .opacity(0.7)
+                        .lineLimit(1)
+                }
                 Spacer()
                 Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
                     UIPasteboard.general.string = content.source
@@ -39,14 +102,15 @@ struct AdvancedTextPreview: View {
             }
             .font(.subheadline)
             .buttonStyle(.borderless)
-            .tint(dark ? .cyan : .blue)
-            ContentSample(content: content, dark: dark)
+            .tint(cardIsDark ? .cyan : .blue)
+            ContentSample(content: content, dark: dark, codeLanguageID: codeLanguageID, codeThemeID: codeThemeID)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .foregroundStyle(dark ? Color.white : Color.black)
-        .background(dark ? Color(white: 0.16) : Color(white: 0.95), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary.opacity(0.2)).allowsHitTesting(false))
+        .foregroundStyle(cardForeground)
+        .background(cardBackground, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(cardBorder).allowsHitTesting(false))
         .onChange(of: content) { _, _ in copied = false }
+        .onChange(of: codeLanguageID) { _, _ in copied = false }
     }
 
     private var symbol: String {
@@ -58,11 +122,21 @@ struct AdvancedTextPreview: View {
 private struct ContentSample: View {
     let content: TextBlockContent
     let dark: Bool
+    var codeLanguageID: String? = nil
+    var codeThemeID: String? = nil
 
     var body: some View {
         switch content {
         case .code(let language, let value):
-            CodeSample(source: value, language: language, dark: dark)
+            ScrollView([.vertical, .horizontal], showsIndicators: true) {
+                CodeSample(
+                    source: value,
+                    language: language,
+                    languageID: codeLanguageID,
+                    themeID: codeThemeID,
+                    dark: dark
+                )
+            }
         case .whiteboard, .pageBreak:
             Text(content.source)
         case .equation(let source):
@@ -81,10 +155,13 @@ private struct ContentSample: View {
 private struct CodeSample: UIViewRepresentable {
     let source: String
     let language: TextBlockContent.Language
+    var languageID: String? = nil
+    var themeID: String? = nil
     let dark: Bool
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
         view.isEditable = false
+        view.isScrollEnabled = false
         view.backgroundColor = .clear
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
@@ -92,10 +169,18 @@ private struct CodeSample: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view: UITextView, context: Context) {
-        let key = "\(language.rawValue)-\(dark)"
+        let resolvedLang = DocsCodeLanguage.resolved(id: languageID, fallback: language).id
+        let resolvedTheme = DocsCodeTheme.resolved(id: themeID).id
+        let key = "\(resolvedLang)-\(resolvedTheme)-\(dark)"
         guard view.text != source || view.accessibilityIdentifier != key else { return }
         view.accessibilityIdentifier = key
-        view.attributedText = TextContentRenderer.code(source, language: language, dark: dark)
+        view.attributedText = TextContentRenderer.code(
+            source,
+            languageID: languageID,
+            fallback: language,
+            themeID: themeID,
+            dark: dark
+        )
     }
 }
 

@@ -175,8 +175,8 @@ struct DocsExportPayload {
             case .codeBlock(let language, let source):
                 if html { lines.append("<pre><code>\(escape(source))</code></pre>") }
                 else if md {
-                    let lang = TextBlockContent.Language(rawValue: language) ?? .plain
-                    lines.append(TextBlockContent.code(lang, source).markdown)
+                    let resolved = DocsCodeLanguage.fromLabelOrID(language)
+                    lines.append(TextBlockContent.codeMarkdown(fence: resolved.fence, source: source))
                 }
                 else { lines.append(source) }
             case .equationBlock(let source):

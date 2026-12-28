@@ -2620,7 +2620,14 @@ public enum PDFAndExportManager {
                     guard let content = blocks[i].content else { continue }
                     let end = NSMaxRange(index.range(i))
                     output += formattedMarkdown(attr.attributedSubstring(from: NSRange(location: start, length: end - start)))
-                    output += "\n" + content.markdown + "\n\n"
+                    let blockMarkdown: String
+                    if case .code(let lang, let source) = content {
+                        let resolved = DocsCodeLanguage.resolved(id: blocks[i].codeLanguageID, fallback: lang)
+                        blockMarkdown = TextBlockContent.codeMarkdown(fence: resolved.fence, source: source)
+                    } else {
+                        blockMarkdown = content.markdown
+                    }
+                    output += "\n" + blockMarkdown + "\n\n"
                     start = end
                 }
                 return output + formattedMarkdown(attr.attributedSubstring(from: NSRange(location: start, length: attr.length - start)))

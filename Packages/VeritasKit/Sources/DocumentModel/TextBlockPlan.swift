@@ -111,6 +111,8 @@ public struct TextBlockPlan: Sendable {
             if asCellPage && (i != j || blocks[i].kind != .page) { throw TextBlockError.invalidSelection }
             let copies = order[range].map { part in
                 var copy = TextBlock(kind: part.block.kind, depth: part.block.depth, content: part.block.content)
+                copy.codeLanguageID = part.block.codeLanguageID
+                copy.codeThemeID = part.block.codeThemeID
                 copy.focusRule = part.block.focusRule
                 copy.card = part.block.card
                 copy.isCellPage = part.block.isCellPage
@@ -262,6 +264,8 @@ public struct TextBlockPlan: Sendable {
                     var part = all[row]
                     if copying {
                         var copy = TextBlock(kind: source.kind, depth: source.depth, content: source.content)
+                        copy.codeLanguageID = source.codeLanguageID
+                        copy.codeThemeID = source.codeThemeID
                         copy.focusRule = source.focusRule
                         copy.card = source.card
                         copy.isCellPage = source.isCellPage
