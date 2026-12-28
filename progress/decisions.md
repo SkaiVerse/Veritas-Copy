@@ -1,5 +1,11 @@
 # Veritas decisions
 
+## Docs Phase 10 · 2026-12-28
+
+An export shortcut selects a format in the review sheet. It cannot widen a selection. Hidden titles use neutral output names. Reload the saved projection before delivery even when a notification has not arrived. A revision change requires review again, even if displayed values match. Preserve saved filters, default-off consent, 20 records, eight fields and 160 characters per value. Keep Complete Collection independent.
+
+Keep the original committed metadata for backups, including legacy notes without a block array. Compare the editor's persisted divider representation. Require explicit consent for all owned files, including private boards. Related notes, independent boards and Collections remain references. A share handoff gives no evidence about the destination. Keep global restore, backup settings and archive format unchanged. No new release policy.
+
 ## Docs Phase 09 · 2026-12-28
 
 Keep `TextBlockContent.Language` at its exact original 6 cases (`Plain text`, `Swift`, `Python`, `JavaScript`, `JSON`, `SQL`) so older decoders never fail on newer code blocks; store the full 37 `Code-menu.csv` languages and 19 themes via optional backwards-compatible `TextBlock.codeLanguageID` / `codeThemeID` (nil for core 6 / `Auto`, untouched verbatim for unknown future IDs) and keep source language, syntax theme, and document block color strictly independent. Sanitize Markdown code fences (`TextBlockContent.codeMarkdown(fence:source:)`) with dynamic backtick lengths. Keep Mermaid / diagram engine and inline math renderer unenabled pending separate licensing/security/offline design approval per [docs-mermaid-and-code-contract.md](docs-mermaid-and-code-contract.md). Implement Markdown import strictly via pure-Foundation `MarkdownImporter` and an isolated modern Docs `"Import Markdown…"` entry (`DocsMarkdownImportBridge`) that never fetches remote URLs, never reads local relative paths, and never modifies protected `LibraryRootView` / `UniversalFileImportPicker` or existing `TextAndEbookImportManager` formats.

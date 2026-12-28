@@ -373,4 +373,247 @@ final class DocsScopedExportTests: XCTestCase {
         XCTAssertTrue(rows.shortened)
         XCTAssertThrowsError(try DocsExportRows(item: item, viewID: UUID()))
     }
+
+    func testPhase10ReviewRefusesStaleRowsAndHiddenFilenames() throws {
+        let (source, link, rows) = try fixture()
+        var options = DocsExportOptions(scope: .activePage, showTitle: false, includeCollectionPreviews: true)
+        func ticket() -> DocsExportRequest {
+            DocsExportRequest(sourceID: source.id, generation: UUID(), options: options, includeSubpages: false)
+        }
+        let divider = VeritasDividerAttachment(isDark: false, width: 200, rule: .dotted)
+        let rich = NSAttributedString(attachment: divider)
+        let note = VeritasDocument(title: "Legacy", layoutMode: .textDocument, richBodyPlainText: "---")
+        let snap = TextBlockSnapshot(noteID: note.id, index: TextBlockIndex(rich.string), rich: rich, caret: 0)
+        let legacy = try XCTUnwrap(DocsExportSource(document: note, snapshot: snap, route: DocsPageRoute()))
+        XCTAssertEqual(try legacy.fullBackupDocument(), note)
+        var stale = note
+        stale.richBodyPlainText = "newer"
+        let changed = try XCTUnwrap(DocsExportSource(document: stale, snapshot: snap, route: DocsPageRoute()))
+        XCTAssertThrowsError(try changed.fullBackupDocument())
+
+        let accepted = ticket()
+        let saved = [link.id: rows]
+        let review = try XCTUnwrap(accepted.review(source, rows: saved))
+        XCTAssertTrue(review.accepts(accepted, current: saved))
+        XCTAssertFalse(review.accepts(ticket(), current: saved))
+        XCTAssertFalse(review.accepts(accepted, current: [:]))
+        XCTAssertNil(accepted.review(source, rows: [:]))
+        XCTAssertNil(accepted.review(try fixture().0, rows: saved))
+        XCTAssertEqual(review.payload.title, "Document")
+        XCTAssertFalse(review.payload.text(.html).contains("FORBIDDEN-B"))
+        XCTAssertTrue(review.payload.text(.plain).contains("Public <Item>"))
+        options.includeCollectionPreviews = false
+        XCTAssertNil(ticket().review(source, rows: saved))
+        let off = try XCTUnwrap(ticket().review(source, rows: [:]))
+        XCTAssertFalse(off.payload.text(.plain).contains("Public <Item>"))
+        XCTAssertTrue(off.references.isEmpty)
+    }
+
+    func testPhase10TrailingBreakAndTallGridKeepLastPrintedLine() throws {
+        let body = "FIRST\nBreak\nBreak\nLAST\nEnd"
+        var doc = VeritasDocument(title: "Print", layoutMode: .textDocument, richBodyPlainText: body)
+        doc.textBlocks = [TextBlock(), TextBlock(content: .pageBreak), TextBlock(content: .pageBreak),
+                          TextBlock(), TextBlock(content: .pageBreak)]
+        let directory = FileManager.default.temporaryDirectory
+        for paper in DocsExportPaperSize.allCases {
+            for orientation in DocsExportOrientation.allCases {
+                let options = DocsExportOptions(paperSize: paper, orientation: orientation, showTitle: false)
+                let bytes = DocsExportRenderer.renderPDF(title: "", body: body, document: doc,
+                                                         options: options, assetDirectory: directory)
+                let pdf = try XCTUnwrap(PDFDocument(data: bytes))
+                XCTAssertEqual(pdf.pageCount, 2)
+                XCTAssertTrue(try XCTUnwrap(pdf.page(at: 1)?.string).contains("LAST"))
+                XCTAssertEqual(try XCTUnwrap(pdf.page(at: 0)).bounds(for: .mediaBox).width,
+                               CGFloat(options.pageSizePoints.width), accuracy: 0.1)
+            }
+        }
+        var grid = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 240, height: 70), rows: 2, columns: 2)
+        grid.setHeaders(row: true, column: false)
+        grid.cells[0].text = "Metric"
+        grid.cells[2].text = String(repeating: "wrap this value\n", count: 120) + "GRIDTAIL"
+        doc.tables = [grid]
+        let bytes = DocsExportRenderer.renderPDF(title: "", body: body, document: doc,
+                                                 options: .init(showTitle: false), assetDirectory: directory)
+        let pdf = try XCTUnwrap(PDFDocument(data: bytes))
+        XCTAssertGreaterThan(pdf.pageCount, 3)
+        let last = try XCTUnwrap(pdf.page(at: pdf.pageCount - 1)?.string)
+        XCTAssertTrue(last.contains("GRIDTAIL"))
+        XCTAssertTrue(last.contains("Metric"))
+    }
+
+    func testPhase10PreviewBytesAndCopyUseOnlyAcceptedScope() throws {
+        let (source, _, _) = try fixture()
+        for format in DocsExportFormat.allCases {
+            let options = DocsExportOptions(scope: .activePage, format: format)
+            let payload = DocsExportPayload(source: source, options: options, includeSubpages: false, previews: [:])
+            let artifact = try payload.render(directory: FileManager.default.temporaryDirectory)
+            let data = artifact.bytes
+            XCTAssertFalse(data.isEmpty)
+            let text: String
+            switch artifact {
+            case .pdf: text = try XCTUnwrap(PDFDocument(data: data)?.string)
+            case .image(_, let image, let cropped):
+                XCTAssertEqual(try XCTUnwrap(UIImage(data: data)).size, image.size)
+                XCTAssertFalse(cropped)
+                continue
+            case .rich(_, let decoded): text = decoded.string
+            case .text(let value):
+                XCTAssertEqual(data, Data(value.utf8))
+                text = value
+            }
+            XCTAssertTrue(text.contains("Alpha"))
+            XCTAssertFalse(text.contains("Nested"))
+            XCTAssertFalse(text.contains("FORBIDDEN-B"))
+        }
+    }
+
+    func testPhase10BundleRejectsShortAndMislabeledFiles() throws {
+        let (source, _, _) = try fixture()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let dir = root.appendingPathComponent("note")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let output = DocsExportPayload(source: source, options: .init(scope: .activePage, format: .markdown),
+                                       includeSubpages: false, previews: [:])
+        try Data([1]).write(to: dir.appendingPathComponent("a.pdf"))
+        XCTAssertThrowsError(try output.writeBundle(directory: dir))
+        let wrong = String(repeating: "0", count: 64) + ".pdf"
+        try Data([1, 2, 3]).write(to: dir.appendingPathComponent(wrong))
+        XCTAssertThrowsError(try DocsExportFiles.fingerprint(dir.appendingPathComponent(wrong)))
+    }
+
+    func testPhase10VerifiedArchiveRecoversAndKeepsEqualTitlePriorCopy() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let dir = root.appendingPathComponent("note")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let (source, _, _) = try fixture()
+        let doc = source.document
+        try Data("ONE".utf8).write(to: dir.appendingPathComponent("a.pdf"))
+        do {
+            let unexpected = try await DocsExportArchive.prepare(doc, directory: dir)
+            try? fm.removeItem(at: unexpected.deletingLastPathComponent())
+            XCTFail("Missing private attachment was published")
+        } catch DocsExportArchive.Failure.missing(_) {}
+        try Data("TWO!".utf8).write(to: dir.appendingPathComponent("private.pdf"))
+        let first = try await DocsExportArchive.prepare(doc, directory: dir)
+        defer { try? fm.removeItem(at: first.deletingLastPathComponent()) }
+        let prior = try Data(contentsOf: first)
+        // Keep the conflicting global and legacy files inside our disposable root.
+        let nested = dir.appendingPathComponent("legacy")
+        try fm.createDirectory(at: nested, withIntermediateDirectories: false)
+        try Data("BAD".utf8).write(to: nested.appendingPathComponent("a.pdf"))
+        do {
+            _ = try await DocsExportArchive.prepare(doc, directory: nested)
+            XCTFail("Conflicting roots were accepted")
+        } catch DocsExportArchive.Failure.invalidAsset(_) {}
+        let second = try await DocsExportArchive.prepare(doc, directory: dir)
+        defer { try? fm.removeItem(at: second.deletingLastPathComponent()) }
+        XCTAssertNotEqual(first.deletingLastPathComponent(), second.deletingLastPathComponent())
+        XCTAssertEqual(try Data(contentsOf: first), prior)
+        let decoded = try PDFAndExportManager.importVeritasArchive(from: prior)
+        XCTAssertEqual(decoded.assets, ["a.pdf": Data("ONE".utf8), "private.pdf": Data("TWO!".utf8)])
+        XCTAssertEqual(decoded.document.collectionReferences, doc.collectionReferences)
+        XCTAssertEqual(decoded.document.textBlocks, doc.textBlocks)
+        try Data().write(to: dir.appendingPathComponent("a.pdf"))
+        do {
+            _ = try await DocsExportArchive.prepare(doc, directory: dir)
+            XCTFail("Truncated input was accepted")
+        } catch DocsExportArchive.Failure.invalidAsset(_) {}
+        XCTAssertEqual(try Data(contentsOf: first), prior)
+    }
+
+    func testPhase10ArchiveRejectsFutureSchemaAndDanglingBoard() throws {
+        let (source, _, _) = try fixture()
+        var doc = source.document
+        doc.docsPrivateBoards = [DocsPrivateBoard(title: "Board", schemaVersion: 999, payloadFilename: "x.json")]
+        XCTAssertThrowsError(try DocsExportArchive.inventory(doc))
+        doc.docsPrivateBoards = nil
+        let repeated = TextBlock()
+        doc.textBlocks = [repeated, repeated]
+        XCTAssertThrowsError(try DocsExportArchive.inventory(doc))
+        XCTAssertThrowsError(try DocsExportArchive.checkVersion(Data(#"{"formatVersion":3}"#.utf8)))
+        XCTAssertThrowsError(try DocsExportArchive.checkVersion(Data([0, 1])))
+        let board = DocsPrivateBoardRules.makeInitialBoard(title: "Parent-only")
+        let payload = try DocsPrivateBoardStore.makeEncoder().encode(board)
+        let manifest = DocsPrivateBoard(id: board.id, title: "Board", payloadFilename: "board.json",
+                                        assetRefs: [.init(assetFilename: "old.png")])
+        XCTAssertThrowsError(try DocsExportArchive.checkBoard(manifest, bytes: payload))
+    }
+
+    func testPhase10CapEdgesAndSameValuesWithNewRevision() throws {
+        for delta in -1...1 {
+            let fields = (0..<(8 + delta)).map { CollectionField(name: "Column \($0)", kind: .text) }
+            let value = String(repeating: "é", count: 160 + delta)
+            let records = (0..<(20 + delta)).map { _ in
+                CollectionRecord(values: [fields[0].id: .text(value)], pageText: "BODY6")
+            }
+            let view = CollectionSavedView(name: "Approved")
+            let id = UUID()
+            func readRows() throws -> DocsExportRows {
+                let saved = VeritasCollection(id: id, name: "Blue", fields: fields, records: records, views: [view])
+                return try DocsExportRows(item: saved, viewID: view.id)
+            }
+            let rows = try readRows()
+            XCTAssertEqual(rows.records.count, min(20, records.count))
+            XCTAssertEqual(rows.headings.count, min(8, fields.count))
+            XCTAssertEqual(rows.records[0][0].count, min(160, value.count))
+            XCTAssertEqual(rows.shortened, delta > 0)
+            XCTAssertFalse(rows.text.contains("BODY6"))
+            let changed = try readRows()
+            XCTAssertEqual(rows.records, changed.records)
+            XCTAssertNotEqual(rows, changed)
+        }
+    }
+
+    func testPhase10PrivateBoardSurvivesIsolatedRestartEditAndReexport() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("original"))
+        let original = try DocsPrivateBoardStore.stageNew(title: "Board", store: store)
+        var parent = VeritasDocument(title: "Parent", layoutMode: .textDocument, richBodyPlainText: "Board")
+        parent.textBlocks = [TextBlock(content: .whiteboard(original.id))]
+        parent.docsPrivateBoards = [original]
+        var board = try DocsPrivateBoardStore.loadPayload(original, parentID: parent.id, store: store)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).pngData { ctx in
+            UIColor.blue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        let name = try store.importDeduplicatedAssetDataOrThrow(image, fileExtension: "png")
+        for x in [0.0, 20.0] {
+            board.images.append(VeritasImageObject(assetFilename: name, rect: RectD(x: x, y: 0, width: 12, height: 12)))
+        }
+        parent = try DocsPrivateBoardStore.commit(board, entry: original, expectedRevision: original.revision,
+                                                  into: parent, store: store, previewData: image).updatedParent
+        let first = try await DocsExportArchive.prepare(parent, directory: store.assetDirectory(for: parent.id))
+        defer { try? fm.removeItem(at: first.deletingLastPathComponent()) }
+        var copy = try PDFAndExportManager.importVeritasArchive(from: Data(contentsOf: first))
+        let fresh = root.appendingPathComponent("offline")
+        let offline = VeritasLibraryStore(rootDirectory: fresh)
+        let assets = copy.assets
+        let directory = offline.assetDirectory(for: parent.id)
+        PDFAndExportManager.installRestoredAssets(assets, into: &copy.document, assetDirectory: directory, store: offline)
+        let entry = try XCTUnwrap(copy.document.docsPrivateBoards?.first)
+        var edited = try DocsPrivateBoardStore.loadPayload(entry, parentID: parent.id, store: offline)
+        XCTAssertEqual(edited.images.map(\.assetFilename), [name, name])
+        XCTAssertEqual(try Data(contentsOf: offline.resolveAssetURL(filename: name, noteID: parent.id)), image)
+        edited.images[0].caption = "Offline edit"
+        let updated = try DocsPrivateBoardStore.commit(edited, entry: entry, expectedRevision: entry.revision,
+                                                       into: copy.document, store: offline).updatedParent
+        try offline.saveDocument(updated)
+        let restarted = VeritasLibraryStore(rootDirectory: fresh)
+        let reopened = try restarted.loadDocument(id: parent.id)
+        let current = try XCTUnwrap(reopened.docsPrivateBoards?.first)
+        let draft = try DocsPrivateBoardStore.loadPayload(current, parentID: parent.id, store: restarted)
+        XCTAssertEqual(draft.images.first?.caption, "Offline edit")
+        XCTAssertNil(draft.images.last?.caption)
+        XCTAssertThrowsError(try restarted.loadDocument(id: entry.id))
+        let second = try await DocsExportArchive.prepare(reopened, directory: restarted.assetDirectory(for: parent.id))
+        defer { try? fm.removeItem(at: second.deletingLastPathComponent()) }
+        let final = try PDFAndExportManager.importVeritasArchive(from: Data(contentsOf: second))
+        XCTAssertEqual(final.assets[name], image)
+        XCTAssertEqual(final.document.docsPrivateBoards?.first?.revision, current.revision)
+    }
 }

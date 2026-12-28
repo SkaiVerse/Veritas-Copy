@@ -1,5 +1,36 @@
 # Regression execution guide
 
+## Docs Phase 10
+
+The inventory is 555 permanent cases, 459 hosted methods, 299 package methods and 45 portable tests. Run the full suite per Level 1. Require the eight `testPhase10` methods in [DocsScopedExportTests](iOS/DocsScopedExportTests.swift) individually in Debug and Release. The portable guard detects missing results. Repeat [R7.10](iOS/DocsExportR710Tests.swift), [nested PDF](iOS/DocsExportTests.swift), [breaks](iOS/DocsBreakR6Tests.swift), [private boards](iOS/DocsPrivateBoardHostedTests.swift), [Collection exports](iOS/CollectionExportIntegrationTests.swift), [Split and accessibility](iOS/DocsAccessibilityAndSplitR711Tests.swift) and package output and restore suites.
+
+Use synthetic P10-D1-D5-v1 data only. D1 has duplicate Weekly children A and B, grandchild G under A, a peer with the same title, mixed emoji, combining marks, bold and a link. D2 adds a wide table, long multiline cell, two formulas, code, TeX and hard breaks. D3 has two photo placements, separate captions, markup, a cover, file, sketch, audio and private board with a nested image. D4 has 23 records, two excluded by the saved filter, nine visible fields, a hidden field, one repeated membership, a 161-character cell and two placements. D5 varies one failure at a time. Retain a previous good copy off the test path.
+
+Repeat with each pane, narrow split, portrait and landscape, Reading and Pages, both themes, Pencil, software, hardware and floating keyboards, composition, VoiceOver, large text, Reduce Motion and interruption. Start with a clean, offline disposable library. Record actual SHA, configuration, fixture, OS, device, scope, counts, sizes, hashes and observed results separately. Check Cancel and the next key, Undo, Redo, search, fresh launch and independent peer state. Naming stays in the parent or cell until explicit open per BL-17, BL-13 and DT-20.
+
+| Check | Procedure and required observations |
+|---|---|
+| E01 · BK-05 | Remove the directory, then one required file. Require a specific error, no handoff and a successful retry after repair. |
+| E02 · BK-07, BK-11 | Deny legacy audio and shared writes separately. Inspect installed bytes before opening. Missing data or false success blocks recovery acceptance. |
+| E03 · BM-16 | Tamper with a hash-named original and shadow it in the other root. Reject both. Preserve two placements, captions and markup when bytes agree. |
+| E04 · AC-07, AC-08, AC-09 | Restore private and linked boards. Compare nested names and media, edit one copy, reopen and verify no Home item or standalone fallback. |
+| E05 · IT-11, IT-13 | Start each modern shortcut, dismiss, change pane, edit or change format away and back while a view loads. Replay a stale callback last. Require only reviewed bytes. |
+| E06 · IT-07, IT-08 | Select RED1 and BLUE3 around OMIT2, then partial styled text and an object. Compare A, A plus G, root alone, whole and deleted A. Check ROOT5 and CHILD5. Inspect title-off file, metadata and link targets. Never include B in A. |
+| E07 · IT-14, AC-10, AC-11 | Compare print and the reviewed PDF in two readers. Test Letter and A4 both ways, first, middle and final sheets, consecutive and trailing breaks, child starts, nested links and returns. Resize a paired photo at the page limit and one point either side. |
+| E08 · DT-20, DT-22, DT-23, DT-24 | Use A1 through D1 values 10, 20, 30, 14. Verify SUM(A1:C1) = 60 and SUM(A1,B1,D1) = 44 in the editable copy. Keep blank titles, linked and copied cells, independent edits, summary exclusion and the last wrapped row. |
+| E09 · IT-10, BM-17 | Check TextBundle on disk. Resolve all relative paths, compare attachment bytes and flattened markup, reject missing or changed assets and path escapes. Exclude unmarked originals and sibling assets. |
+| E10 · IT-14, DS-07, DS-12 | Decode RTF, Markdown, HTML and text. Compare copy and print, emphasis, labels, escaped text, code, equations and breaks. Confirm declared flattening. |
+| E11 · IT-14 | Decode fixed-ratio and Fit Document PNG. Exceed 10,000 pixels. Verify crop disclosure before sharing and compare full PDF. |
+| E12 · IT-09, CL-85, CL-86 | Prove Blue present when enabled, Mira, BODY6 and hidden fields absent. Try 19/20/21 rows, 7/8/9 fields, 159/160/161 characters, repeated groups, hidden lanes and temporary search. Change saved revision without changing values. Revoke, delete a view and refresh. |
+| E13 · CL-82, CL-83, CL-84 | Separately compare saved-view CSV and consented complete JSON. Check quoted newlines, inert leading equals, negatives, types and relation IDs. |
+| E14 · CL-70, CL-87 | Remove external targets in fresh storage. Confirm references survive, missing dependencies are explained and no unrelated values travel. |
+| E15 · BK-11, BK-14 | Interrupt staging, cancel sharing, deny provider access and inject a write failure. Check previous bytes and cleanup. Use an isolated provider and controlled faults only. |
+| E16 · BK-08, CL-88 | Exercise preserved legacy JSON, v2, future versions, corrupt inputs, duplicate IDs and renamed files. Record unsupported versions separately. Never overwrite an original. |
+| E17 · BK-15, BL-06 | Restore offline without the source or caches. Inspect every asset, metadata, tasks and graph, edit, restart and re-export. Compare placement IDs and remapped references with read-back bytes. |
+| E18 · BK-15, IX-18, IX-19 | Start equal-title exports from opposite panes. Cancel one and revoke access to the other. Verify distinct staging and destination bytes where supported. No saved claim on handoff. |
+| E19 · ST-05, CL-86 | Measure memory, input delay, time and cancellation for long text, tall and wide tables, dense views and large files. Inspect final content. Keep 5k, 10k and 50k device profiles open. |
+| E20 · IX-19, PF-30 | Compare handwritten, standalone board, Library, Classic and mirror-off controls before and after. Reopen legacy data in optimized Release. |
+
 ## Docs Phase 09
 
 The inventory is 552 permanent cases, 451 hosted methods, 299 package methods and 44 portable tests. Require individual results in [DocsSourceAndMathR79Tests](iOS/DocsSourceAndMathR79Tests.swift) (guarded by `test_phase9_requires_individual_code_math_and_markdown_results`) alongside [DocsCodeCatalogTests](../Packages/VeritasKit/Tests/VeritasKitTests/DocsCodeCatalogTests.swift), [MarkdownImporterTests](../Packages/VeritasKit/Tests/VeritasKitTests/MarkdownImporterTests.swift), [TextBlockContentTests](../Packages/VeritasKit/Tests/VeritasKitTests/TextBlockContentTests.swift), [DocsSourceAndSketchTests](../Packages/VeritasKit/Tests/VeritasKitTests/DocsSourceAndSketchTests.swift), [DocsInsertionWorkflowTests](iOS/DocsInsertionWorkflowTests.swift), and the full suite in Debug and Release (plus `table_tests.py` in Debug and Release). The portable guard checks missing results and invariants only.

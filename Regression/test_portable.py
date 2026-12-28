@@ -641,6 +641,24 @@ class EvidenceTests(unittest.TestCase):
         ):
             self.assertIn(needle, text, f"Missing Phase 08 invariant: {label}")
 
+    def test_phase10_requires_individual_output_and_recovery_results(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for method in (
+            "testPhase10ReviewRefusesStaleRowsAndHiddenFilenames",
+            "testPhase10TrailingBreakAndTallGridKeepLastPrintedLine",
+            "testPhase10PreviewBytesAndCopyUseOnlyAcceptedScope",
+            "testPhase10BundleRejectsShortAndMislabeledFiles",
+            "testPhase10VerifiedArchiveRecoversAndKeepsEqualTitlePriorCopy",
+            "testPhase10ArchiveRejectsFutureSchemaAndDanglingBoard",
+            "testPhase10CapEdgesAndSameValuesWithNewRevision",
+            "testPhase10PrivateBoardSurvivesIsolatedRestartEditAndReexport",
+        ):
+            case = ("DocsScopedExportTests", method)
+            self.assertIn(case, inventory)
+            with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                verify_results(summary, inventory, inventory - {case})
+
     def test_phase9_requires_individual_code_math_and_markdown_results(self):
         root = Path(__file__).resolve().parents[1]
         inventory = test_inventory(Path(__file__).parent / "iOS")

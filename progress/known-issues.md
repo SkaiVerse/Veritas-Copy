@@ -1,5 +1,11 @@
 # Veritas known issues
 
+## Docs Phase 10 · 2026-12-28
+
+IT-11, IT-13, IT-14, BK-14 and BK-15 remain open on Apple. Prior source review missed hidden output names, mixed menu routes, a saved-view change between preview and share, trailing empty PDF sheets and a 400-point cell measurement cap. Test rapid changes, attachment failures, final printed lines and read-back on this candidate. Long card labels may shorten, fixed PNG uses the first page and Fit Document has a 10,000-pixel cap. Profile synchronous UIKit rendering and TextBundle work, archive encoding and peak memory on large fixtures.
+
+Shared installation can still ignore audio errors or return a name after a failed import. Its reader does not enforce a v2-only gate. Metadata-only remapping can strand names inside private board drafts. Modern Docs rejects an unverifiable preparation. A clean offline restore after interruption and provider save remain unverified. Any shared remediation requires separate review.
+
 ## Docs Phase 09 · 2026-12-28
 
 AC-16 and IT-12 remain unverified on Apple/iPad (`Needs device`). Verify actual Swift compilation (including `import FileParsers` in `DocsSourceAndMathR79Tests.swift`, `VeritasTableObject.setHeaders`, `DocsCodeGutterView`, `DocsActiveLineTextView`, and `DocsSynchronizedCodeEditor`), `@MainActor` isolation, `451` hosted / `299` package XCTest runs (including 4 new hosted tests in `DocsSourceAndMathR79Tests` and 8 new package tests across `DocsCodeCatalogTests` and `MarkdownImporterTests`), `table_tests.py` Debug/Release, real soft-wrapped line-number alignment and active-line band across scroll/zoom/rotation, all 37 languages and 19 themes (incl. `Darcula`/`Dracula`) + unknown ID round-trip, `DocsPendingInstallationRetryBanner` single-install Retry, pinned equation preview + `x^2` → `\frac{x^2}{` → Cancel recovery, and isolated Docs `Import Markdown…` (BOM/CRLF/Unicode, unclosed fences, missing offline image, Cancel zero-Undo, and untouched TXT/CSV/RTF/DOCX/PDF/Library picker). Earlier Phase 00–08 device checks and 5k/10k/50k Instruments profiles remain open. Mermaid remains intentionally unenabled per [docs-mermaid-and-code-contract.md](docs-mermaid-and-code-contract.md). Offline `@ast-grep/lang-swift` was unavailable; a full Swift lexer delimiter balance audit checks all created/modified Swift files.

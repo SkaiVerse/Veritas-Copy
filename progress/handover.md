@@ -2,6 +2,25 @@
 
 ## Resume here
 
+### Docs Phase 10 on codex/craft-tables · IT-11, IT-13, IT-14, BK-14, BK-15 · 2026-12-28
+
+Clean parent `f1b675fe4ab25ab2a5069a9ff47f6a94db0ba90c`. One local `[Phase-10]` candidate. Use `git log -1 --format="%H %s"` and the Phase 10 Live checkpoint to match it. No other work at intake, no push, external CI, release, Phase 11 or R8.
+
+- OUT01.1 routes the modern shortcuts through review. Hidden titles no longer name files. The sheet invalidates every option generation and rechecks the saved revision and visible projection before delivery. Recheck IT-07, IT-08, IT-09, IT-10 and IT-11 with IT-13.
+- OUT02.1 shares the reviewed bytes across preview, copy, print and ordinary files. It uses editor Letter margins, defers breaks to the next content, splits long table rows, bands wide tables, repeats fitting headers and verifies TextBundle sidecars. Check IT-14, AC-10, AC-11, DS-07, DS-12 and DS-15.
+- OUT03.1 confirms full scope separately and reopens a unique staged v2 archive against the committed Doc and owned hashes. The initial raw string check was corrected to use the editor's divider projection. Private board references requiring unverifiable remaps block preparation. Keep BK-13, BK-14 and BK-15 open. Shared write failures and version handling remain separate. No new persisted format or changes to the global installer.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows intermediate | IT-11 | `D:/Softwares/Python/python.exe -B Regression/check.py` | Failed | First intermediate run passed unit tests then rejected missing handover. Milestone entry added and retry passed. |
+| Windows 10.0.26100 x64, Python 3.11.9 | DA-01, IT-13, IT-14, BK-15 | `D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --check`, `git diff --check HEAD` | Passed | 45 portable tests. 555 catalogue entries, 459 hosted and 299 package methods inventoried. Local Swift syntax parser reported no errors in seven files. See Live evidence 09 and subsequent checks for this attempt. |
+| Isolated Windows fixtures | IT-11, BK-14 | `D:/Softwares/Python/python.exe -B controls.py` in Phase 10 Live evidence | Passed | Fixture controls only. See matrix.json for separate limitations, including unexecuted rendering and application recovery. |
+| Package and table tests | BL-06, CL-70, CL-87, CL-88, CL-89, DT-20, DT-22, DT-23, DT-24 | `swift test --package-path Packages/VeritasKit` and `python3 Regression/table_tests.py` | Unverified | Swift missing on Windows. |
+| iPad simulator Debug and Release, unsigned Release build | IT-13, IT-14, BK-15, DA-01, PF-30 | `python3 Regression/check.py --full` | Unverified | Windows equivalent exited 1 after green portable tests at missing Swift. No Xcode, XcodeGen, xcrun or simulator. |
+| Physical iPad and offline recovery | AC-07, AC-08, AC-09, BK-05, BK-07, BK-08, BK-11, BM-11, BM-16, BM-17, CL-55, CL-56, CL-57, CL-58, CL-59, CL-60, CL-82, CL-83, CL-84, CL-85, CL-86, CL-103, IT-04, IT-05, IT-06, IX-18, IX-19, KA-08, ST-03, ST-05 | [E01–E20](../Regression/README.md#docs-phase-10) with P10-D1-D5-v1 and the IDs above | Unverified | No matched device, build, readers or isolated provider. Prior device obligations including B01.2 and Collection profiles stay open. |
+
+Stop for owner review. On a matched Mac, first run the full check and require all hosted methods individually in both configurations and a successful Release build. Then inspect real output, protected controls and clean-store restore. On divergence stop affected delivery and retain prior verified files. Review and revert only the Phase 10 commit on a copy to return to the parent. No schema rollback.
+
 ### Docs Phase 09 on codex/craft-tables · AC-16, IT-12 · 2026-12-28
 
 Clean base `7ae3d6a35bb325eee0b45b304db22e90e907e5e0`. One local `[Phase-9]` candidate; no push, CI job, release, Phase 10 or R8. Check `git log -1 --oneline` and the Live checkpoint for the exact candidate SHA.

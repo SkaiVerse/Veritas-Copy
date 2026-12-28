@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs Phase 10 · 2026-12-28
+
+The owner authorized Phase 10 output boundaries and recovery only, with one local commit. Unavailable Apple and physical checks, including prerequisite checks, remain open. No push, remote build, publication, release, Phase 11 or R8. Preserve explicit consent and report implementation separately from device acceptance.
+
 ## Docs Phase 09 · 2026-12-28
 
 The owner authorized Phase 09 only (`D04.1`, `D04.2`, `D04.3`, `D04.4`) in dependency order, deferring unavailable Apple/device checks (including prerequisite checks), updating `W\Live` continuously, creating one local `[Phase-9]` commit without pushing, and stopping after Phase 09 for review (no Phase 10 or R8).

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Phase 10 · 2026-12-28
+
+Codex worked on OUT01.1, OUT02.1 and OUT03.1 from clean local `codex/craft-tables` at `f1b675fe4ab25ab2a5069a9ff47f6a94db0ba90c`. Coordinate changes to the modern export sheet, committed snapshot, renderer, asset validation, archive adapter and scoped hosted tests. Shared storage, Classic, independent boards and Complete Collection were left intact. Check the local commit and [handover](handover.md) before taking ownership.
+
 ## Docs Phase 09 · 2026-12-28
 
 Antigravity implemented Phase 09 (`D04.1`, `D04.2`, `D04.3`, `D04.4`) on `codex/craft-tables` over `7ae3d6a35bb325eee0b45b304db22e90e907e5e0`, local only. Retain Phase 01–08 commits and open Apple/iPad verification. Mermaid diagram engine, inline math renderer, and shared Library picker edits remain disabled/untouched per [docs-mermaid-and-code-contract.md](docs-mermaid-and-code-contract.md). No push, CI trigger, release, Phase 10 or R8 work. Stop for owner review after the `[Phase-9]` local commit.

@@ -6,6 +6,8 @@ import DocumentModel
 struct DocsExportSource: Identifiable {
     typealias Fragment = DocsExportPlan.Fragment
     let id = UUID()
+    let initialFormat: DocsExportFormat
+    let reviewBackup: Bool
     let document: VeritasDocument
     private let committed: VeritasDocument
     private let origin: DocsInsertionOrigin?
@@ -22,7 +24,10 @@ struct DocsExportSource: Identifiable {
 
     init?(document: VeritasDocument, snapshot: TextBlockSnapshot, route: DocsPageRoute,
           range: NSRange? = nil, pick: DocsDirectLayout.Pick? = nil,
-          origin: DocsInsertionOrigin? = nil, revision: Int = 0) {
+          origin: DocsInsertionOrigin? = nil, revision: Int = 0,
+          initialFormat: DocsExportFormat = .pdf, reviewBackup: Bool = false) {
+        self.initialFormat = initialFormat
+        self.reviewBackup = reviewBackup
         let index = snapshot.index
         guard document.layoutMode == .textDocument, snapshot.noteID == document.id,
               snapshot.rich.length == index.length,
@@ -52,6 +57,8 @@ struct DocsExportSource: Identifiable {
         var selected = [Fragment]()
         var slices = [UUID: NSRange]()
         if let pick {
+            guard pick.covered.allSatisfy({ index.blocks.indices.contains($0) }) else { return nil }
+            var found = Set<UUID>()
             // Only requested placements and visible, explicitly covered blocks.
             // Never traverse a page card to infer consent to export its children.
             var objects = [Int: [Fragment]]()
@@ -59,6 +66,8 @@ struct DocsExportSource: Identifiable {
                 guard let offset, (0...index.length).contains(offset) else { return }
                 let row = index.index(at: offset)
                 guard pick.covered.contains(row) || pick.placementIDs.contains(id) else { return }
+                guard !flow.hidden.contains(row), !flow.previews.contains(row) else { return }
+                found.insert(id)
                 objects[row, default: []].append(part)
             }
             for table in frozen.tables where table.isAnchored { add(table.id, table.anchorCharIndex, .table(table)) }
@@ -99,7 +108,7 @@ struct DocsExportSource: Identifiable {
                 guard !flow.previews.contains(row) else { continue }
                 selected.append(contentsOf: objects[row] ?? [])
             }
-            guard !selected.isEmpty else { return nil }
+            guard !selected.isEmpty, pick.placementIDs.isSubset(of: found) else { return nil }
         } else if let range, range.length > 0 {
             let plain = snapshot.rich.string as NSString
             var hasText = false
@@ -117,6 +126,17 @@ struct DocsExportSource: Identifiable {
         }
         textSlices = slices
         selection = selected
+    }
+
+    /// Compare the committed representation, including the three-character
+    /// divider projection. Never persist synthesized block IDs from a preview.
+    @MainActor
+    func fullBackupDocument() throws -> VeritasDocument {
+        guard committed.richBodyPlainText == TextBlockRTF.prepare(snapshot.rich).1,
+              committed.textBlocks?.isEmpty != false || committed.textBlocks == snapshot.index.blocks else {
+            throw DocsExportArchive.Failure.document
+        }
+        return committed
     }
 
     var initialScope: DocsExportScope {

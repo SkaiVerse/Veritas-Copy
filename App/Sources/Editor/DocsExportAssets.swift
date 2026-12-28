@@ -1,15 +1,17 @@
 import UIKit
+import CryptoKit
 import PencilKit
 import DocumentModel
 
 enum DocsExportAssetError: LocalizedError {
     case unavailable
     var errorDescription: String? {
-        "An asset in this scope is missing or unreadable. No TextBundle was shared. Check the files and retry."
+        "An included asset or link could not be verified. Check the original and retry. Nothing was shared."
     }
 }
 
-extension DocsExportPayload {
+/// Local to Docs output. A file URL alone is never evidence of a complete copy.
+enum DocsExportFiles {
     static func localAsset(_ filename: String, directory: URL) -> URL? {
         guard !filename.isEmpty, filename != ".", filename != "..",
               !filename.contains("/"), !filename.contains("\\"), !filename.contains("\0") else { return nil }
@@ -22,12 +24,65 @@ extension DocsExportPayload {
         return url
     }
 
+    struct Fingerprint: Equatable {
+        let count: Int64
+        let digest: Data
+    }
+
+    static func fingerprint(_ url: URL) throws -> Fingerprint {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hash = SHA256()
+        var count: Int64 = 0
+        while let chunk = try handle.read(upToCount: 256 * 1024), !chunk.isEmpty {
+            try Task.checkCancellation()
+            hash.update(data: chunk)
+            count += Int64(chunk.count)
+        }
+        let digest = Data(hash.finalize())
+        if VeritasLibraryStore.isContentAddressedAssetName(url.lastPathComponent) {
+            let hex = digest.map { String(format: "%02x", $0) }.joined()
+            guard url.deletingPathExtension().lastPathComponent.lowercased() == hex else {
+                throw DocsExportAssetError.unavailable
+            }
+        }
+        return Fingerprint(count: count, digest: digest)
+    }
+
+    static func stage(_ data: Data, filename: String) throws -> URL {
+        guard !data.isEmpty, !filename.isEmpty, !filename.contains("/"), !filename.contains("\\"),
+              !filename.contains("\0"), filename != ".", filename != ".." else {
+            throw CollectionExportError.rendering
+        }
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        do {
+            let url = root.appendingPathComponent(filename)
+            try data.write(to: url, options: .atomic)
+            try Task.checkCancellation()
+            guard try Data(contentsOf: url, options: .mappedIfSafe) == data else { throw DocsExportAssetError.unavailable }
+            return url
+        } catch {
+            try? fm.removeItem(at: root)
+            throw error
+        }
+    }
+}
+
+extension DocsExportPayload {
+    static func localAsset(_ filename: String, directory: URL) -> URL? {
+        DocsExportFiles.localAsset(filename, directory: directory)
+    }
+
     /// Flatten markup before sharing so the original unmarked photo is not in the bundle.
     static func photo(_ item: VeritasImageObject, directory: URL) -> UIImage? {
         guard let url = localAsset(item.assetFilename, directory: directory),
-              let base = PDFAndExportManager.cachedDownsampledImage(at: url, maxPixelEdge: 2048) else { return nil }
+              (try? DocsExportFiles.fingerprint(url)) != nil,
+              let base = PDFAndExportManager.downsampledImage(at: url, maxPixelEdge: 2048) else { return nil }
         guard let filename = item.markupFilename else { return base }
         guard let ink = localAsset(filename, directory: directory),
+              (try? DocsExportFiles.fingerprint(ink)) != nil,
               let data = try? Data(contentsOf: ink), let drawing = try? PKDrawing(data: data) else { return nil }
         let canvas: CGRect
         if let width = item.markupCanvasWidth, let height = item.markupCanvasHeight,
@@ -56,9 +111,15 @@ extension DocsExportPayload {
         var complete = false
         defer { if !complete { try? fm.removeItem(at: container) } }
         try fm.createDirectory(at: assets, withIntermediateDirectories: true)
+        func writeChecked(_ bytes: Data, to url: URL) throws {
+            try bytes.write(to: url, options: .atomic)
+            guard try Data(contentsOf: url, options: .mappedIfSafe) == bytes else { throw DocsExportAssetError.unavailable }
+        }
         var paths = [UUID: String]()
         for (index, part) in fragments.enumerated() {
-            func target(_ id: UUID, ext: String) -> URL {
+            try Task.checkCancellation()
+            func target(_ id: UUID, ext: String) throws -> URL {
+                guard paths[id] == nil else { throw DocsExportAssetError.unavailable }
                 let name = "item-\(index + 1)." + ext
                 paths[id] = "assets/" + name
                 return assets.appendingPathComponent(name)
@@ -68,23 +129,31 @@ extension DocsExportPayload {
                 guard let src = Self.localAsset(file.assetFilename, directory: directory) else { throw DocsExportAssetError.unavailable }
                 let ext = src.pathExtension
                 let valid = (1...16).contains(ext.count) && ext.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-                try fm.copyItem(at: src, to: target(file.id, ext: valid ? ext : "bin"))
+                let expected = try DocsExportFiles.fingerprint(src)
+                let destination = try target(file.id, ext: valid ? ext : "bin")
+                guard expected.count == file.byteCount else { throw DocsExportAssetError.unavailable }
+                try fm.copyItem(at: src, to: destination)
+                guard try DocsExportFiles.fingerprint(destination) == expected else { throw DocsExportAssetError.unavailable }
             case .image(let image):
                 guard let png = Self.photo(image, directory: directory)?.pngData() else { throw DocsExportAssetError.unavailable }
-                try png.write(to: target(image.id, ext: "png"), options: .atomic)
+                try writeChecked(png, to: target(image.id, ext: "png"))
             case .sketch(let sketch):
                 guard let src = Self.localAsset(sketch.drawingFilename, directory: directory),
+                      (try? DocsExportFiles.fingerprint(src)) != nil,
                       let drawing = try? PKDrawing(data: Data(contentsOf: src)) else { throw DocsExportAssetError.unavailable }
                 let rect = CGRect(x: 0, y: 0, width: sketch.canvasWidth, height: sketch.canvasHeight)
                 guard let data = drawing.image(from: rect, scale: 1).pngData() else { throw DocsExportAssetError.unavailable }
-                try data.write(to: target(sketch.id, ext: "png"), options: .atomic)
+                try writeChecked(data, to: target(sketch.id, ext: "png"))
             default: continue
             }
         }
         let info = ["version": 2, "type": "net.daringfireball.markdown", "transient": false,
                     "creatorIdentifier": "com.veritas.notes"] as [String: Any]
-        try JSONSerialization.data(withJSONObject: info).write(to: bundle.appendingPathComponent("info.json"), options: .atomic)
-        try Data(text(.markdown, assets: paths).utf8).write(to: bundle.appendingPathComponent("text.md"), options: .atomic)
+        try writeChecked(JSONSerialization.data(withJSONObject: info), to: bundle.appendingPathComponent("info.json"))
+        let body = text(.markdown, assets: paths)
+        guard paths.values.allSatisfy({ body.contains("(\($0))") }) else { throw DocsExportAssetError.unavailable }
+        try writeChecked(Data(body.utf8), to: bundle.appendingPathComponent("text.md"))
+        try Task.checkCancellation()
         complete = true
         return bundle
     }

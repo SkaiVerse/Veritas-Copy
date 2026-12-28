@@ -28,7 +28,8 @@ struct DocsExportPayload {
         self.previews = scoped
     }
 
-    var title: String { source.title(options.scope) }
+    // Show Title also governs filenames, TextBundle directory names and print jobs.
+    var title: String { options.showTitle ? source.title(options.scope) : "Document" }
 
     func pdf(directory: URL) -> Data {
         DocsExportRenderer.renderPDF(title: title, body: "", document: source.document, options: options,
@@ -39,7 +40,11 @@ struct DocsExportPayload {
     /// Reuse PDF pagination so an image export includes media, tables and markup.
     /// Bound the bitmap and identify cropping explicitly in the preview.
     func png(directory: URL) -> DocsExportRenderer.ImageRenderResult? {
-        guard let doc = PDFDocument(data: pdf(directory: directory)), let first = doc.page(at: 0) else { return nil }
+        png(from: pdf(directory: directory))
+    }
+
+    private func png(from bytes: Data) -> DocsExportRenderer.ImageRenderResult? {
+        guard let doc = PDFDocument(data: bytes), let first = doc.page(at: 0) else { return nil }
         let spec = options.imageCanvasSize
         let size = first.bounds(for: .mediaBox).size
         let width = CGFloat(spec.width)
@@ -69,6 +74,48 @@ struct DocsExportPayload {
             }
         }
         return .init(image: image, wasTruncated: spec.fixedHeight == nil ? total > height : doc.pageCount > 1)
+    }
+
+    /// Prepare once in memory. Print, copy and sharing use the reviewed bytes.
+    enum Artifact {
+        case pdf(Data)
+        case image(Data, UIImage, Bool)
+        case rich(Data, NSAttributedString)
+        case text(String)
+
+        var bytes: Data {
+            switch self {
+            case .pdf(let data), .image(let data, _, _), .rich(let data, _): return data
+            case .text(let value): return Data(value.utf8)
+            }
+        }
+    }
+
+    func render(directory: URL) throws -> Artifact {
+        switch options.format {
+        case .pdf, .image:
+            var failed = false
+            let bytes = DocsExportRenderer.renderPDF(title: title, body: "", document: source.document,
+                options: options, assetDirectory: directory, activePageID: source.pageID, payload: self,
+                onIncompleteRender: { failed = true })
+            guard !failed else { throw DocsExportAssetError.unavailable }
+            guard (PDFDocument(data: bytes)?.pageCount ?? 0) > 0 else { throw CollectionExportError.rendering }
+            if options.format == .pdf { return .pdf(bytes) }
+            guard let result = png(from: bytes), let data = result.image.pngData() else {
+                throw CollectionExportError.rendering
+            }
+            return .image(data, result.image, result.wasTruncated)
+        case .markdown: return .text(text(.markdown))
+        case .html: return .text(text(.html))
+        case .plainText: return .text(text(.plain))
+        case .rtf:
+            let rich = richText()
+            let bytes = try rich.data(from: NSRange(location: 0, length: rich.length),
+                                      documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+            let decoded = try NSAttributedString(data: bytes, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                                 documentAttributes: nil)
+            return .rich(bytes, decoded)
+        }
     }
 
     enum Style { case plain, markdown, html }

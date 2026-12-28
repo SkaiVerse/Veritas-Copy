@@ -290,7 +290,7 @@ private struct DocsSheetWindow: ViewModifier {
     }
 }
 
-private enum TextDocPageMetrics {
+enum TextDocPageMetrics {
     static let pageWidth: CGFloat = 612
     static let pageHeight: CGFloat = 792
     static let sideMargin: CGFloat = 54
@@ -1672,7 +1672,7 @@ public struct TextDocumentEditorView: View {
                                isCurrent: {
                                    ownsActivePane && exportSource?.id == source.id && document.id == textDocSessionID &&
                                    source.matches(document, origin: insertionOrigin, revision: externalDocumentUndoNonce)
-                               }, onExportVeritas: onExportVeritas)
+                               })
             }
             .sheet(item: $sketchTicket, onDismiss: {
                 if sketchTicket == nil, let pending = pendingMediaRequest, pending.option.kind == .sketch {
@@ -5201,38 +5201,40 @@ public struct TextDocumentEditorView: View {
 
     // MARK: - Top Navigation & Menu Chrome
 
+    private func reviewDocsExport(_ format: DocsExportFormat = .pdf, backup: Bool = false) {
+        guard ownsActivePane, !railHasDraft, textFlushBox.pendingBody == nil, document.id == textDocSessionID,
+              let selected = textFlushBox.currentSelection?(), textFlushBox.flushForNavigation?() == true,
+              selected == textFlushBox.currentSelection?(), let snapshot = textFlushBox.snapshot?(),
+              let source = DocsExportSource(document: document, snapshot: snapshot, route: route,
+                                            range: selected, origin: insertionOrigin,
+                                            revision: externalDocumentUndoNonce,
+                                            initialFormat: format, reviewBackup: backup) else {
+            showToast("Finish editing and reopen Export from the intended page or selection.")
+            return
+        }
+        exportSource = source
+    }
+
     @ViewBuilder private var exportItems: some View {
         if !classicToolbars {
-            Button {
-                guard ownsActivePane, document.id == textDocSessionID,
-                      let selected = textFlushBox.currentSelection?(), textFlushBox.flushForNavigation?() == true,
-                      selected == textFlushBox.currentSelection?(), let snapshot = textFlushBox.snapshot?(),
-                      let source = DocsExportSource(document: document, snapshot: snapshot, route: route,
-                                                    range: selected, origin: insertionOrigin,
-                                                    revision: externalDocumentUndoNonce) else {
-                    showToast("The page or selection changed. Reopen Export from the intended page.")
-                    return
-                }
-                exportSource = source
-            } label: {
+            Button { reviewDocsExport() } label: {
                 Label("Export & Preview…", systemImage: "square.and.arrow.up.on.square")
             }
             Divider()
         }
-        Button { exportDocumentRTF() } label: {
+        Button { if classicToolbars { exportDocumentRTF() } else { reviewDocsExport(.rtf) } } label: {
             Label("Export as Document (.rtf)", systemImage: "doc.text")
         }
-        Button { exportDocumentMarkdown() } label: {
+        Button { if classicToolbars { exportDocumentMarkdown() } else { reviewDocsExport(.markdown) } } label: {
             Label("Export as Markdown (.md)", systemImage: "doc.plaintext")
         }
         Divider()
-        Button { onExportPDF() } label: {
+        Button { if classicToolbars { onExportPDF() } else { reviewDocsExport(.pdf) } } label: {
             Label("Export as PDF", systemImage: "doc.richtext")
         }
-        Button { onExportVeritas() } label: {
+        Button { if classicToolbars { onExportVeritas() } else { reviewDocsExport(backup: true) } } label: {
             Label("Export Full Veritas Note (.veritas)", systemImage: "archivebox")
         }
-
     }
 
     @ViewBuilder private var viewItems: some View {
