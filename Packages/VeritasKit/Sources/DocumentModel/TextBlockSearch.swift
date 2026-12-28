@@ -4,7 +4,7 @@ public enum TextBlockSearch {
     /// Extra typed rows only. The original rich body, table and image rows keep
     /// their existing FTS treatment. Never expand standalone linked boards here.
     /// Live Doc-owned private boards referenced by a block route through the parent Doc.
-    public static func terms(in note: VeritasDocument) -> [String] {
+    public static func terms(in note: VeritasDocument, includePrivateBoards: Bool = true) -> [String] {
         guard note.layoutMode == .textDocument, note.deletedAt == nil else { return [] }
         var terms = [String]()
         var seen = Set<String>()
@@ -21,7 +21,7 @@ public enum TextBlockSearch {
         for block in note.textBlocks ?? [] {
             if let value = source(block) {
                 add(value)
-            } else if case .whiteboard(let boardID) = block.content,
+            } else if includePrivateBoards, case .whiteboard(let boardID) = block.content,
                       let board = boardsByID[boardID] {
                 add(board.title)
                 if let body = board.searchableText {
@@ -37,6 +37,18 @@ public enum TextBlockSearch {
         case .code(_, let text), .equation(let text): return text
         default: return nil
         }
+    }
+
+    public static func destination(in note: VeritasDocument, boardID: UUID, revision: Int) -> TextBlockAddress? {
+        guard note.layoutMode == .textDocument, note.deletedAt == nil,
+              let entries = note.docsPrivateBoards?.filter({ $0.id == boardID }),
+              entries.count == 1, entries[0].isSupportedSchema, entries[0].revision == revision else { return nil }
+        let matches = (note.textBlocks ?? []).filter { block in
+            if case .whiteboard(let id) = block.content { return id == boardID }
+            return false
+        }
+        guard matches.count == 1 else { return nil }
+        return TextBlockAddress(noteID: note.id, blockID: matches[0].id)
     }
 
     /// Look up the current paragraph on open. FTS rows have no TextKit offsets.

@@ -10,6 +10,8 @@ public struct HandwritingSearchHit: Identifiable, Hashable, Sendable {
     /// Normalized page coordinates (0.0...1.0) matching Vision/PDF text bounding box.
     public let normalizedRect: RectD
     public let matchedText: String
+    public let privateBoardID: UUID?
+    public let privateBoardRevision: Int?
     public let sourceType: String
 
     public init(
@@ -27,7 +29,17 @@ public struct HandwritingSearchHit: Identifiable, Hashable, Sendable {
         self.pageIndex = pageIndex
         self.normalizedRect = normalizedRect
         self.matchedText = matchedText
-        self.sourceType = sourceType
+        let fields = sourceType.split(separator: "|", omittingEmptySubsequences: false)
+        if fields.count == 4, fields[1] == "board", fields[0] == "typed" || fields[0] == "handwriting",
+           let id = UUID(uuidString: String(fields[2])), let revision = Int(fields[3]) {
+            self.sourceType = String(fields[0])
+            privateBoardID = id
+            privateBoardRevision = revision
+        } else {
+            self.sourceType = sourceType
+            privateBoardID = nil
+            privateBoardRevision = nil
+        }
     }
 }
 
@@ -35,6 +47,11 @@ public struct RecognizedPageSnippet: Codable, Hashable, Sendable {
     public let text: String
     public let normalizedRect: RectD
     public let sourceType: String
+
+    /// Only the existing unindexed source field carries the parent-local destination.
+    public static func boardSource(_ type: String, _ board: DocsPrivateBoard) -> String {
+        "\(type)|board|\(board.id.uuidString)|\(board.revision)"
+    }
 
     public init(text: String, normalizedRect: RectD, sourceType: String = "handwriting") {
         self.text = text
@@ -58,6 +75,12 @@ public struct IndexedPageSourceKey: Hashable, Sendable {
 /// On-device SQLite FTS5 full-text index storing recognized handwriting, typed text, and PDF text
 /// alongside normalized spatial bounding boxes for instant search-and-highlight navigation.
 public final class SQLiteFTS5Index {
+    // Use the public source family for filters and purges. Preserve full tags on reads.
+    private static let family = """
+    (CASE WHEN source_type GLOB 'typed|board|*' THEN 'typed'
+          WHEN source_type GLOB 'handwriting|board|*' THEN 'handwriting'
+          ELSE source_type END)
+    """
     private var db: OpaquePointer?
     private let queue = DispatchQueue(label: "com.veritas.search.fts5")
 
@@ -132,7 +155,7 @@ public final class SQLiteFTS5Index {
                     return true
                 }
             }
-            let sql = "SELECT 1 FROM search_fts WHERE note_id = ? AND page_index = ? AND source_type = ? LIMIT 1;"
+            let sql = "SELECT 1 FROM search_fts WHERE note_id = ? AND page_index = ? AND \(Self.family) = ? LIMIT 1;"
             var stmt: OpaquePointer?
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return false }
             defer { sqlite3_finalize(stmt) }
@@ -189,7 +212,7 @@ public final class SQLiteFTS5Index {
                 let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
                 if let types = deletingOnlySourceTypes, !types.isEmpty {
                     let placeholders = Array(repeating: "?", count: types.count).joined(separator: ", ")
-                    let deleteSQL = "DELETE FROM search_fts WHERE note_id = ? AND page_index = ? AND source_type IN (\(placeholders));"
+                    let deleteSQL = "DELETE FROM search_fts WHERE note_id = ? AND page_index = ? AND \(Self.family) IN (\(placeholders));"
                     var delStmt: OpaquePointer?
                     guard sqlite3_prepare_v2(db, deleteSQL, -1, &delStmt, nil) == SQLITE_OK else {
                         throw lastError()
@@ -240,7 +263,7 @@ public final class SQLiteFTS5Index {
             try execute("BEGIN IMMEDIATE TRANSACTION;")
             do {
                 let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-                let deleteSQL = "DELETE FROM search_fts WHERE note_id = ? AND source_type = ?;"
+                let deleteSQL = "DELETE FROM search_fts WHERE note_id = ? AND \(Self.family) = ?;"
                 var delStmt: OpaquePointer?
                 guard sqlite3_prepare_v2(db, deleteSQL, -1, &delStmt, nil) == SQLITE_OK else {
                     throw lastError()
@@ -381,7 +404,7 @@ public final class SQLiteFTS5Index {
             if !results.isEmpty {
                 return results
             }
-            let sql = "SELECT DISTINCT note_id, page_index, source_type FROM search_fts;"
+            let sql = "SELECT DISTINCT note_id, page_index, \(Self.family) FROM search_fts;"
             var stmt: OpaquePointer?
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
             defer { sqlite3_finalize(stmt) }
@@ -456,7 +479,7 @@ public final class SQLiteFTS5Index {
                     }
                 }
                 if !pageSourceEntries.isEmpty {
-                    let sql = "DELETE FROM search_fts WHERE note_id = ? AND page_index = ? AND source_type = ?;"
+                    let sql = "DELETE FROM search_fts WHERE note_id = ? AND page_index = ? AND \(Self.family) = ?;"
                     var stmt: OpaquePointer?
                     guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw lastError() }
                     defer { sqlite3_finalize(stmt) }
@@ -525,7 +548,7 @@ public final class SQLiteFTS5Index {
     private func runFTSQuery(matchExpr: String, noteIDFilter: UUID?, sourceTypes: Set<String>?, limit: Int) throws -> [HandwritingSearchHit] {
         let sortedTypes = sourceTypes?.sorted() ?? []
         let filterClause = noteIDFilter != nil ? "AND note_id = ?" : ""
-        let srcClause = sortedTypes.isEmpty ? "" : "AND source_type IN (\(Array(repeating: "?", count: sortedTypes.count).joined(separator: ", ")))"
+        let srcClause = sortedTypes.isEmpty ? "" : "AND \(Self.family) IN (\(Array(repeating: "?", count: sortedTypes.count).joined(separator: ", ")))"
         let sql = """
         SELECT note_id, note_title, page_index, norm_x, norm_y, norm_w, norm_h, source_type, content
         FROM search_fts
@@ -561,7 +584,7 @@ public final class SQLiteFTS5Index {
         var whereParts: [String] = []
         if noteIDFilter != nil { whereParts.append("note_id = ?") }
         if !sortedTypes.isEmpty {
-            whereParts.append("source_type IN (\(Array(repeating: "?", count: sortedTypes.count).joined(separator: ", ")))")
+            whereParts.append("\(Self.family) IN (\(Array(repeating: "?", count: sortedTypes.count).joined(separator: ", ")))")
         }
         let filterClause = whereParts.isEmpty ? "" : "WHERE " + whereParts.joined(separator: " AND ")
         let sql = """

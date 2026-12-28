@@ -2,6 +2,21 @@
 
 ## Resume here
 
+### Docs Phase 07 audit follow-up · BM-20, DI-16, AC-15 · 2026-12-28
+
+On codex/craft-tables, parent b1a2db4c2038334a03de55030ecb41c214c170af. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **D01.1** Prepare downsampled assets within the loader limit, map temporary bytes and release decoded selections before confirmation.
+- **D01.2** Reserve all three minimum widths before distributing space by aspect. Exercise every extreme placement.
+- **D01.3** Inspect file availability off the main thread on presentation, reactivation and retry. Discard cancelled results.
+- **D02.1** Refuse editing on failed decode or changed sketch source. Preserve the filename for unchanged ink and keep the finite sheet pending parity proof.
+- **D02.2** Reviewed saved, cleared and fallback previews. Standalone and private visual parity remains unverified.
+- **D02.3** Tag private typed and handwriting rows by board ID and revision in both index paths. Preserve source filters, reject stale destinations and check payload and language before OCR cache use.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 51 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Run delayed ordered batches under memory and disk pressure. Check file states, audio recovery, sketch no-op and original-byte recovery, previews, equal titles, OCR language, filtered hits, reindex and deletion. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase. Existing FTS schema and external board route retained. Finite replacement requires native parity and compatible recovery evidence.
+
 ### Docs Phase 06 audit follow-up · CL-108, CL-109, CL-110, DS-16 · 2026-12-28
 
 On codex/craft-tables, parent 6f6bba87aaddab311b10f54e07a0d80c42f8fd2a. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

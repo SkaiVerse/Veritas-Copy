@@ -3,18 +3,45 @@ import DocumentModel
 
 /// D01.1: Ordered multi-photo picker outcome retaining selection order and 1-based failed slots.
 struct DocsPhotoBatchResult {
-    let orderedImages: [UIImage]
+    let prepared: [DocsPreparedPhoto]
+    var orderedImages: [UIImage] { prepared.compactMap { UIImage(data: $0.data, scale: $0.scale) } }
     let failedPositions: [Int]
     let totalCount: Int
 
     var hasFailures: Bool { !failedPositions.isEmpty }
-    var isEmpty: Bool { orderedImages.isEmpty }
+    var isEmpty: Bool { prepared.isEmpty }
     var failureSummary: String {
         guard !failedPositions.isEmpty else { return "" }
         let labels = failedPositions.map(String.init).joined(separator: ", ")
         return failedPositions.count == 1
             ? "Photo \(labels) could not be loaded."
             : "Photos \(labels) could not be loaded."
+    }
+}
+
+/// Prepare once within the concurrency limit. The temporary file is unlinked
+/// after mapping. Dropping the batch releases the mapping even on cancel.
+struct DocsPreparedPhoto {
+    let data: Data
+    let fileExtension: String
+    let size: CGSize
+    let scale: CGFloat
+
+    init?(_ image: UIImage, mapped: Bool) {
+        guard let asset = PDFAndExportManager.preparedImageAssetData(from: image) else { return nil }
+        if mapped {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: file) }
+            do {
+                try asset.data.write(to: file, options: .completeFileProtection)
+                data = try Data(contentsOf: file, options: .alwaysMapped)
+            } catch { return nil }
+        } else {
+            data = asset.data
+        }
+        fileExtension = asset.fileExtension
+        size = image.size
+        scale = image.scale
     }
 }
 
@@ -25,7 +52,7 @@ enum DocsPhotoBatchLoader {
         let lock = NSLock()
         var nextIndex = 0
         var inFlight = 0
-        var results: [Int: UIImage] = [:]
+        var results: [Int: DocsPreparedPhoto] = [:]
         var finished = false
     }
 
@@ -38,7 +65,7 @@ enum DocsPhotoBatchLoader {
         let total = max(0, count)
         guard total > 0 else {
             DispatchQueue.main.async {
-                completion(DocsPhotoBatchResult(orderedImages: [], failedPositions: [], totalCount: 0))
+                completion(DocsPhotoBatchResult(prepared: [], failedPositions: [], totalCount: 0))
             }
             return
         }
@@ -60,7 +87,7 @@ enum DocsPhotoBatchLoader {
                 let assembled = DocsPhotoBatchOrdering.assemble(totalCount: total, resultsByIndex: state.results)
                 state.results.removeAll(keepingCapacity: false)
                 finishedResult = DocsPhotoBatchResult(
-                    orderedImages: assembled.items,
+                    prepared: assembled.items,
                     failedPositions: assembled.failedPositions,
                     totalCount: assembled.totalCount
                 )
@@ -69,11 +96,12 @@ enum DocsPhotoBatchLoader {
 
             for index in toLaunch {
                 loadItem(index) { image in
+                    let photo = autoreleasepool { image.flatMap { DocsPreparedPhoto($0, mapped: true) } }
                     state.lock.lock()
-                    if let image { state.results[index] = image }
+                    if let photo { state.results[index] = photo }
                     state.inFlight -= 1
                     state.lock.unlock()
-                    pump()
+                    DispatchQueue.global(qos: .userInitiated).async { pump() }
                 }
             }
 
@@ -134,12 +162,18 @@ struct DocsPhotoRows {
                 let usableWidth = max(180, width - gap * CGFloat(row.count - 1))
                 let aspects = row.map { max(0.35, min(3.5, CGFloat($0.rect.width) / max(1, CGFloat($0.rect.height)))) }
                 let aspectSum = max(0.5, aspects.reduce(0, +))
-                let rawWidths = aspects.map { usableWidth * ($0 / aspectSum) }
+                // Reserve every undersized lane before distributing the rest.
+                var remaining = usableWidth
+                var weight = aspectSum
+                var widths = Array(repeating: CGFloat(44), count: aspects.count)
+                for i in aspects.indices.sorted(by: { aspects[$0] < aspects[$1] }) {
+                    widths[i] = max(44, remaining * aspects[i] / weight)
+                    remaining -= widths[i]
+                    weight -= aspects[i]
+                }
                 let commonHeight = max(70, min(260, usableWidth / aspectSum))
                 var cursorX: CGFloat = 0
-                let frames: [CGRect] = rawWidths.enumerated().map { idx, rw in
-                    let isLast = idx == rawWidths.count - 1
-                    let w = isLast ? max(1, width - cursorX) : max(44, rw)
+                let frames: [CGRect] = widths.map { w in
                     let f = CGRect(x: cursorX, y: 0, width: w, height: commonHeight)
                     cursorX += w + gap
                     return f

@@ -109,6 +109,7 @@ final class DocsMediaR77Tests: XCTestCase {
         wait(for: [expected], timeout: 3.0)
         XCTAssertLessThanOrEqual(maxActive, 2)
         XCTAssertEqual(captured?.failedPositions, [2])
+        XCTAssertEqual(captured?.prepared.count, 4)
         XCTAssertEqual(captured?.totalCount, 5)
         XCTAssertEqual(captured?.orderedImages.map(\.size.width), [100, 120, 130, 140])
     }
@@ -130,6 +131,21 @@ final class DocsMediaR77Tests: XCTestCase {
         XCTAssertEqual(layout.slots[trio[1].id]?.leader, trio[0].id)
         XCTAssertEqual(layout.slots[trio[2].id]?.leader, trio[0].id)
         XCTAssertLessThanOrEqual(try XCTUnwrap(layout.slots[trio[2].id]).frame.maxX, 420.1)
+
+        for wide in 0..<3 {
+            var extremes = trio
+            for index in extremes.indices {
+                extremes[index].rect = RectD(x: 0, y: 0, width: index == wide ? 350 : 35, height: 100)
+            }
+            for width: CGFloat in [300, 320, 504] {
+                let row = DocsPhotoRows(extremes, width: width, captions: [:])
+                let frames = try extremes.map { try XCTUnwrap(row.slots[$0.id]).frame }
+                XCTAssertTrue(frames.allSatisfy { $0.width >= 44 })
+                XCTAssertEqual(frames[1].minX - frames[0].maxX, 12, accuracy: 0.001)
+                XCTAssertEqual(frames[2].minX - frames[1].maxX, 12, accuracy: 0.001)
+                XCTAssertEqual(frames[2].maxX, width, accuracy: 0.001)
+            }
+        }
 
         // Separating one photo leaves the remaining two paired.
         let afterSeparate = try XCTUnwrap(DocsPhotoRows.edit(.separate, id: trio[1].id, images: trio, visible: visible))

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import PencilKit
 import Combine
 import UniformTypeIdentifiers
 import DocumentModel
@@ -513,7 +514,6 @@ public struct TextDocumentEditorView: View {
     @State private var quickLookTarget: DocsFileAttachment?
     @State private var renameFileTarget: DocsFileAttachment?
     @State private var renameFileDraft = ""
-    @State private var fileAvailabilityCache: [String: DocsFileAvailability] = [:]
     @State private var fileAvailabilityRetryNonce = 0
     @State private var audioSnapshotBeforeQuickLook: (noteID: UUID, url: URL, time: Double, wasPlaying: Bool)?
     @State private var reloadingLinkCardIDs = Set<UUID>()
@@ -1601,13 +1601,15 @@ public struct TextDocumentEditorView: View {
             }
             .sheet(item: $quickLookTarget, onDismiss: finishQuickLookDismissal) { file in
                 let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
-                let availability = resolvedFileAvailability(for: file, url: url, includeMediaProbe: true)
-                DocsQuickLookSheet(
-                    url: url,
-                    title: file.displayName,
-                    availability: availability,
-                    onRetry: { retryFileAvailability(for: file) }
-                )
+                DocsFileProbe(url: url, ext: file.fileExtension, media: true, retry: fileAvailabilityRetryNonce) { availability in
+                    DocsQuickLookSheet(
+                        url: url,
+                        title: file.displayName,
+                        availability: availability,
+                        onRetry: { fileAvailabilityRetryNonce &+= 1 }
+                    )
+                }
+                .id(file.assetFilename)
             }
             .fullScreenCover(item: $viewerImageTarget) { target in
                 let liveTarget = document.images.first(where: { $0.id == target.id }) ?? target
@@ -1689,9 +1691,24 @@ public struct TextDocumentEditorView: View {
             }
             .sheet(item: $editingSketch) { sketch in
                 let url = PDFAndExportManager.resolveAssetURL(filename: sketch.drawingFilename, assetDirectory: assetDirectory)
-                let existing = try? Data(contentsOf: url)
-                DocsSketchSheet(title: sketch.title, background: sketch.background, existingData: existing) { title, background, data in
-                    saveSketch(existingID: sketch.id, title: title, background: background, data: data)
+                if let existing = try? Data(contentsOf: url), let original = try? PKDrawing(data: existing) {
+                    DocsSketchSheet(title: sketch.title, background: sketch.background, drawing: original) { title, background, data in
+                        guard ownsActivePane, editingSketch == sketch, document.id == textDocSessionID,
+                              !docViewMode.isReadOnly, document.docsSketches?.filter({ $0.id == sketch.id }) == [sketch],
+                              (try? Data(contentsOf: url)) == existing else { return false }
+                        let unchanged = original.dataRepresentation() == data
+                        if unchanged, sketch.title == title, sketch.background == background { return true }
+                        return saveSketch(existingID: sketch.id, title: title, background: background, data: data,
+                                          preserveFilename: unchanged)
+                    }
+                } else {
+                    ContentUnavailableView {
+                        Label("Sketch unavailable", systemImage: "pencil.slash")
+                    } description: {
+                        Text("The original drawing could not be read. Restore the file before editing.")
+                    } actions: {
+                        Button("Close") { editingSketch = nil }
+                    }
                 }
             }
             .sheet(item: $fileTicket, onDismiss: finishFileDismissal) { ticket in
@@ -2102,7 +2119,6 @@ public struct TextDocumentEditorView: View {
         viewerImageTarget = nil
         renameFileTarget = nil
         renameFileDraft = ""
-        fileAvailabilityCache.removeAll()
         audioSnapshotBeforeQuickLook = nil
         sketchTicket = nil
         exportSource = nil
@@ -9220,20 +9236,33 @@ public struct TextDocumentEditorView: View {
                                           anchor: caret, cells: template.cells)
                 updated.tables.append(object)
                 placedID = object.id
-            case .images(let images):
-                guard !images.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
-                for image in images {
-                    guard let asset = PDFAndExportManager.preparedImageAssetData(from: image) else { throw CocoaError(.fileReadCorruptFile) }
+            case .images, .preparedPhotos:
+                let count: Int
+                switch result {
+                case .images(let images): count = images.count
+                case .preparedPhotos(let batch): count = batch.count
+                default: throw TextBlockError.stale
+                }
+                guard count > 0 else { throw CocoaError(.fileReadCorruptFile) }
+                for index in 0..<count {
+                    let asset: DocsPreparedPhoto
+                    switch result {
+                    case .images(let images):
+                        guard let photo = DocsPreparedPhoto(images[index], mapped: false) else { throw CocoaError(.fileReadCorruptFile) }
+                        asset = photo
+                    case .preparedPhotos(let batch): asset = batch[index]
+                    default: throw TextBlockError.stale
+                    }
                     let filename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
                     let width = min(280, Double(effectiveColumnWidth))
-                    let height = min(360, width * Double(image.size.height / max(1, image.size.width)))
+                    let height = min(360, width * Double(asset.size.height / max(1, asset.size.width)))
                     updated.images.append(.init(assetFilename: filename,
                                                 rect: RectD(x: 0, y: insertion.y, width: width, height: height),
                                                 pageIndex: 0, textWrapMode: .wrapSquare, placement: .anchored, anchorCharIndex: caret))
                 }
-                placedID = updated.images[updated.images.count - images.count].id
-                if !classicToolbars, request.option.kind == .image, images.count > 1 {
-                    let start = updated.images.count - images.count
+                placedID = updated.images[updated.images.count - count].id
+                if !classicToolbars, request.option.kind == .image, count > 1 {
+                    let start = updated.images.count - count
                     DocsPhotoRows.pairBatch(&updated.images, startingAt: start)
                 }
             case .excerpt:
@@ -9663,21 +9692,23 @@ public struct TextDocumentEditorView: View {
                 )
             case .file(let file):
                 let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
-                let availability = resolvedFileAvailability(for: file, url: url, includeMediaProbe: false)
-                DocsFileAttachmentCard(
-                    attachment: file,
-                    fileURL: availability == .missing ? nil : url,
-                    availability: availability,
-                    palette: palette,
-                    readOnly: docViewMode.isReadOnly,
-                    openPreview: { openFileQuickLook(file) },
-                    onRetry: { retryFileAvailability(for: file) },
-                    onRename: {
-                        renameFileDraft = file.displayName
-                        renameFileTarget = file
-                    },
-                    remove: { removeAttachedFile(id: file.id) }
-                )
+                DocsFileProbe(url: url, ext: file.fileExtension, media: false, retry: fileAvailabilityRetryNonce) { availability in
+                    DocsFileAttachmentCard(
+                        attachment: file,
+                        fileURL: availability == .missing ? nil : url,
+                        availability: availability,
+                        palette: palette,
+                        readOnly: docViewMode.isReadOnly,
+                        openPreview: { openFileQuickLook(file) },
+                        onRetry: { fileAvailabilityRetryNonce &+= 1 },
+                        onRename: {
+                            renameFileDraft = file.displayName
+                            renameFileTarget = file
+                        },
+                        remove: { removeAttachedFile(id: file.id) }
+                    )
+                }
+                .id(file.assetFilename)
             case .link(let card):
                 DocsRichLinkCardView(
                     card: card,
@@ -10107,39 +10138,6 @@ public struct TextDocumentEditorView: View {
         }
     }
 
-    private func resolvedFileAvailability(
-        for file: DocsFileAttachment,
-        url: URL,
-        includeMediaProbe: Bool
-    ) -> DocsFileAvailability {
-        let key = "\(file.assetFilename)#\(fileAvailabilityRetryNonce)#\(includeMediaProbe ? 1 : 0)"
-        if let cached = fileAvailabilityCache[key] {
-            return cached
-        }
-        return DocsFileAvailabilityResolver.inspect(
-            url: url,
-            fileExtension: file.fileExtension,
-            includeMediaProbe: includeMediaProbe
-        )
-    }
-
-    private func retryFileAvailability(for file: DocsFileAttachment) {
-        let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
-        let next = DocsFileAvailabilityResolver.inspect(
-            url: url,
-            fileExtension: file.fileExtension,
-            includeMediaProbe: true
-        )
-        fileAvailabilityRetryNonce += 1
-        fileAvailabilityCache["\(file.assetFilename)#\(fileAvailabilityRetryNonce)#0"] = next
-        fileAvailabilityCache["\(file.assetFilename)#\(fileAvailabilityRetryNonce)#1"] = next
-        if let status = next.statusLabel {
-            showToast(status)
-        } else {
-            showToast("File is ready")
-        }
-    }
-
     private func openFileQuickLook(_ file: DocsFileAttachment) {
         rememberKeyboard(.preview)
         if audioManager.isPlaying, let url = audioManager.activeTrackURL {
@@ -10315,7 +10313,7 @@ public struct TextDocumentEditorView: View {
         }
     }
 
-    private func saveSketch(existingID: UUID?, title: String, background: DocsSketchBackground, data: Data) -> Bool {
+    private func saveSketch(existingID: UUID?, title: String, background: DocsSketchBackground, data: Data, preserveFilename: Bool = false) -> Bool {
         let pending = (existingID == nil && pendingMediaRequest?.option.kind == .sketch) ? pendingMediaRequest : nil
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return false }
         do {
@@ -10336,7 +10334,8 @@ public struct TextDocumentEditorView: View {
                     showToast("Sketch no longer exists in this document.")
                     return false
                 }
-                let filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
+                let filename = preserveFilename ? list[idx].drawingFilename :
+                    try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
                 pushDocUndo()
                 list[idx].title = title
                 list[idx].background = background

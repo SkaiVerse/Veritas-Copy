@@ -44,7 +44,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
     }
 
-    private static let textIndexVersion = "text-blocks-2"
+    private static let textIndexVersion = "text-blocks-3-private-destinations"
 
     private struct ReconcileNoteMeta: Decodable {
         let hasTextMetadata: Bool
@@ -756,17 +756,17 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         let boards = livePrivateBoards(in: document)
         guard !boards.isEmpty else { return [] }
         var out: [RecognizedPageSnippet] = []
-        var seen = Set<String>()
-        func add(_ text: String) {
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { return }
-            out.append(RecognizedPageSnippet(
-                text: trimmed,
-                normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84),
-                sourceType: "typed"
-            ))
-        }
         for board in boards {
+            var seen = Set<String>()
+            func add(_ text: String) {
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { return }
+                out.append(RecognizedPageSnippet(
+                    text: trimmed,
+                    normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84),
+                    sourceType: RecognizedPageSnippet.boardSource("typed", board)
+                ))
+            }
             add(board.title)
             if let searchable = board.searchableText, !searchable.isEmpty {
                 add(searchable)
@@ -781,28 +781,28 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         let boards = livePrivateBoards(in: document)
         guard !boards.isEmpty else { return [] }
         var out: [RecognizedPageSnippet] = []
-        let safeLang = document.handwritingLanguage
-            .replacingOccurrences(of: "_", with: "-")
-            .replacingOccurrences(of: "/", with: "-")
-
         for board in boards {
+            guard let payload = loadPrivateBoardPayload(board, parentID: document.id),
+                  !payload.strokes.isEmpty else { continue }
+            let safeLang = payload.handwritingLanguage
+                .replacingOccurrences(of: "_", with: "-")
+                .replacingOccurrences(of: "/", with: "-")
+
             let safePayload = board.payloadFilename
                 .replacingOccurrences(of: "/", with: "_")
                 .replacingOccurrences(of: ":", with: "_")
-            let cacheURL = imageOCRCacheDirectory.appendingPathComponent("privboard_\(board.id.uuidString)_\(safePayload)_\(safeLang).json")
+            let cacheURL = imageOCRCacheDirectory.appendingPathComponent("privboard_\(board.id.uuidString)_\(board.revision)_\(safePayload)_\(safeLang).json")
             if let cachedData = try? Data(contentsOf: cacheURL),
                let cached = try? JSONDecoder().decode([ImageOCREntry].self, from: cachedData) {
                 for entry in cached where !entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     out.append(RecognizedPageSnippet(
                         text: entry.text,
                         normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84),
-                        sourceType: "handwriting"
+                        sourceType: RecognizedPageSnippet.boardSource("handwriting", board)
                     ))
                 }
                 continue
             }
-            guard let payload = loadPrivateBoardPayload(board, parentID: document.id),
-                  !payload.strokes.isEmpty else { continue }
             let unionBounds = payload.strokes.dropFirst().reduce(payload.strokes[0].bounds) { $0.union($1.bounds) }
             let pageSize = CGSize(width: max(200.0, unionBounds.width + 72.0), height: max(200.0, unionBounds.height + 72.0))
             let originX = unionBounds.x - 36.0
@@ -834,7 +834,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 out.append(RecognizedPageSnippet(
                     text: entry.text,
                     normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84),
-                    sourceType: "handwriting"
+                    sourceType: RecognizedPageSnippet.boardSource("handwriting", board)
                 ))
             }
         }
@@ -865,7 +865,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
 
         if pageIndex == 0 && document.layoutMode == .textDocument {
-            for term in TextBlockSearch.terms(in: document) {
+            for term in TextBlockSearch.terms(in: document, includePrivateBoards: false) {
                 snippets.append(RecognizedPageSnippet(text: term, normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84), sourceType: "typed"))
             }
             let richBody = document.richBodyPlainText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1203,6 +1203,13 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             )
         }
 
+        // A page refresh replaces all rows in each refreshed family.
+        if pageIndex == 0, document.layoutMode == .textDocument {
+            snippets.append(contentsOf: privateBoardTypedSnippets(for: document))
+            if shouldIndexHandwriting {
+                snippets.append(contentsOf: privateBoardHandwritingSnippets(for: document))
+            }
+        }
         var deleteTypes: Set<String> = ["typed", "media", "image"]
         if shouldIndexPDF { deleteTypes.insert("pdf") }
         if shouldIndexHandwriting { deleteTypes.insert("handwriting") }

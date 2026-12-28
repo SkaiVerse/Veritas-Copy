@@ -3,6 +3,45 @@ import DocumentModel
 @testable import SearchCore
 
 final class FTS5SearchTests: XCTestCase {
+    func testPrivateBoardSourcesFilterReplaceAndRouteEqualTextByRevision() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let index = try SQLiteFTS5Index(databaseURL: dir.appendingPathComponent("boards.sqlite3"))
+        let boards = ["a", "b"].map { DocsPrivateBoard(title: "Echo", payloadFilename: $0 + ".json") }
+        let blocks = boards.map { TextBlock(content: .whiteboard($0.id)) }
+        var note = VeritasDocument(title: "Parent", layoutMode: .textDocument, richBodyPlainText: "A\nB")
+        note.docsPrivateBoards = boards
+        note.textBlocks = blocks
+        XCTAssertFalse(TextBlockSearch.terms(in: note, includePrivateBoards: false).contains("Echo"))
+        for type in ["typed", "handwriting"] {
+            let snippets = boards.map { board in
+                RecognizedPageSnippet(text: "Echo", normalizedRect: RectD(x: 0, y: 0, width: 1, height: 1),
+                                      sourceType: RecognizedPageSnippet.boardSource(type, board))
+            }
+            try index.replaceNoteSourceType(noteID: note.id, noteTitle: note.title, sourceType: type,
+                                            pageSnippets: [(pageIndex: 0, snippets: snippets)])
+        }
+        for type in ["typed", "handwriting"] {
+            let hits = try index.search(query: "Echo", sourceTypes: [type])
+            XCTAssertEqual(hits.count, 2)
+            XCTAssertEqual(Set(hits.compactMap(\.privateBoardID)), Set(boards.map(\.id)))
+            for hit in hits {
+                XCTAssertEqual(hit.sourceType, type)
+                XCTAssertEqual(hit.noteID, note.id)
+                let id = try XCTUnwrap(hit.privateBoardID)
+                let revision = try XCTUnwrap(hit.privateBoardRevision)
+                let position = try XCTUnwrap(boards.firstIndex { $0.id == id })
+                XCTAssertEqual(TextBlockSearch.destination(in: note, boardID: id, revision: revision)?.blockID,
+                               blocks[position].id)
+                XCTAssertNil(TextBlockSearch.destination(in: note, boardID: id, revision: revision + 1))
+            }
+            try index.replaceNoteSourceType(noteID: note.id, noteTitle: note.title, sourceType: type, pageSnippets: [])
+            XCTAssertTrue(try index.search(query: "Echo", sourceTypes: [type]).isEmpty)
+        }
+        note.textBlocks = []
+        XCTAssertNil(TextBlockSearch.destination(in: note, boardID: boards[0].id, revision: 1))
+    }
+
     func testHandwritingFTS5BoundingBoxSearchAndFuzzyMatch() throws {
         let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let dbURL = tmpDir.appendingPathComponent("test_fts5.sqlite3")

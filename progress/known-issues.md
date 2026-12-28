@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 07 audit follow-up · BM-20, DI-16, AC-15 · 2026-12-28
+
+Run delayed ordered batches under memory and disk pressure. Check file states, audio recovery, sketch no-op and original-byte recovery, previews, equal titles, OCR language, filtered hits, reindex and deletion. Existing FTS schema and external board route retained. Finite replacement requires native parity and compatible recovery evidence. Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 06 audit follow-up · CL-108, CL-109, CL-110, DS-16 · 2026-12-28
 
 Rebuild a scrolled placement while a duplicate membership is open, sort before return and test filtered-away recovery. Verify accessibility type, visible Add, the fourth card and the pinned gutter.  Hardware, earlier failures and dependent acceptance remain open.

@@ -2322,8 +2322,16 @@ public struct LibraryRootView: View {
         pendingTaskJump = nil
         if loaded.layoutMode == .textDocument {
             pendingSearchJump = nil
-            if hit.sourceType == "typed",
-               let address = TextBlockSearch.destination(in: loaded, matched: hit.matchedText, query: globalSearchQuery) {
+            if let id = hit.privateBoardID {
+                guard let revision = hit.privateBoardRevision,
+                      let address = TextBlockSearch.destination(in: loaded, boardID: id, revision: revision) else {
+                    globalSearchHits.removeAll { $0.id == hit.id }
+                    recoveryNoticeMessage = "This board changed. Search again to find its current location."
+                    return
+                }
+                pendingTaskJump = TextBlockJump(address: address)
+            } else if hit.sourceType == "typed",
+                      let address = TextBlockSearch.destination(in: loaded, matched: hit.matchedText, query: globalSearchQuery) {
                 pendingTaskJump = TextBlockJump(address: address)
             }
         } else {

@@ -482,3 +482,7 @@ Cut two adjacent page cells, paste in the last column and retry in a valid range
 ## Docs Phase 06 audit follow-up · CL-108, CL-109, CL-110, DS-16 · 2026-12-28
 
 Rebuild a scrolled placement while a duplicate membership is open, sort before return and test filtered-away recovery. Verify accessibility type, visible Add, the fourth card and the pinned gutter. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).
+
+## Docs Phase 07 audit follow-up · BM-20, DI-16, AC-15 · 2026-12-28
+
+Run delayed ordered batches under memory and disk pressure. Check file states, audio recovery, sketch no-op and original-byte recovery, previews, equal titles, OCR language, filtered hits, reindex and deletion. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).

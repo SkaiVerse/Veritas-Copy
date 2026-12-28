@@ -8,6 +8,33 @@ import DocumentModel
 
 // MARK: - D01.3: File Availability Inspection
 
+/// Each presentation checks the current provider state. Discard responses
+/// from canceled probes when a placement, source or retry changes.
+struct DocsFileProbe<Content: View>: View {
+    let url: URL
+    let ext: String
+    let media: Bool
+    let retry: Int
+    @ViewBuilder let content: (DocsFileAvailability) -> Content
+    @State private var result: DocsFileAvailability?
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        Group {
+            if let result { content(result) }
+            else { ProgressView("Checking file") }
+        }
+        .task(id: "\(url.absoluteString)#\(ext)#\(retry)#\(phase == .active)") {
+            guard phase == .active else { return }
+            let location = url, fileType = ext, probe = media
+            let value = await Task.detached(priority: .utility) {
+                DocsFileAvailabilityResolver.inspect(url: location, fileExtension: fileType, includeMediaProbe: probe)
+            }.value
+            if !Task.isCancelled { result = value }
+        }
+    }
+}
+
 enum DocsFileAvailabilityResolver {
     private static let audioExtensions: Set<String> = ["mp3", "m4a", "wav", "aac", "ogg", "flac", "aiff"]
     private static let videoExtensions: Set<String> = ["mp4", "mov", "m4v", "webm", "mkv", "avi"]

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 07 audit follow-up
+
+Prepare downsampled assets within the loader limit, map temporary bytes and release decoded selections before confirmation. Reserve all three minimum widths before distributing space by aspect. Exercise every extreme placement. Inspect file availability off the main thread on presentation, reactivation and retry. Discard cancelled results. Refuse editing on failed decode or changed sketch source. Preserve the filename for unchanged ink and keep the finite sheet pending parity proof. Reviewed saved, cleared and fallback previews. Standalone and private visual parity remains unverified. Tag private typed and handwriting rows by board ID and revision in both index paths. Preserve source filters, reject stale destinations and check payload and language before OCR cache use.
+
 ## Docs Phase 06 audit follow-up
 
 Direct insertion keeps the existing two-stage creation path. View switch failures retain the existing saved-view recovery banner. Schema 5 stays in place pending approved migration and verified downgrade recovery. The parent now carries a record return token across card remounts. View, pane, search, groups and horizontal offset are validated and restored. Use stable group and record IDs after a sort. Rich editing remains disabled. Preserved the separation of temporary search and saved-view totals. Table, gallery and board feed measured stack dimensions into the capped layout. Until layout publishes a measurement the existing estimate remains available.

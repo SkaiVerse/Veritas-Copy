@@ -883,12 +883,12 @@ struct DocsSketchSheet: View {
     init(
         title: String = "Sketch",
         background: DocsSketchBackground = .blank,
-        existingData: Data? = nil,
+        drawing: PKDrawing = PKDrawing(),
         onSave: @escaping (String, DocsSketchBackground, Data) -> Bool
     ) {
         _title = State(initialValue: title)
         _background = State(initialValue: background)
-        _drawing = State(initialValue: existingData.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing())
+        _drawing = State(initialValue: drawing)
         self.onSave = onSave
     }
 

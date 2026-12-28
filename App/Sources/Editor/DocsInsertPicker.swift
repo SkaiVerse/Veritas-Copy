@@ -90,6 +90,7 @@ enum DocsInsertResult {
     case table(VeritasTableObject)
     case collection(DocsCollectionPlacement)
     case images([UIImage])
+    case preparedPhotos([DocsPreparedPhoto])
     case source(VeritasDocument)
     case task(TextTaskDraft, Bool)
     case content(TextBlockContent)
@@ -183,7 +184,7 @@ struct DocsInsertPicker: View {
             }
         case .image:
             DocsOrderedPhotoPickerStep(
-                commitImages: { submit(.images($0)) },
+                commitImages: { submit(.preparedPhotos($0)) },
                 cancel: cancel
             )
         case .imageFile:
@@ -317,7 +318,7 @@ struct DocsInsertPicker: View {
 /// D01.1: Ordered unlimited photo picker step for Docs only, surfacing failed 1-based positions
 /// with explicit partial acceptance or Retry instead of silently dropping unreadable items.
 private struct DocsOrderedPhotoPickerStep: View {
-    let commitImages: ([UIImage]) -> Void
+    let commitImages: ([DocsPreparedPhoto]) -> Void
     let cancel: () -> Void
 
     @State private var pickerAttempt = 0
@@ -328,17 +329,17 @@ private struct DocsOrderedPhotoPickerStep: View {
             NavigationStack {
                 ContentUnavailableView {
                     Label(
-                        partial.orderedImages.isEmpty ? "Could Not Load Photos" : "Some Photos Failed",
+                        partial.prepared.isEmpty ? "Could Not Load Photos" : "Some Photos Failed",
                         systemImage: "photo.badge.exclamationmark"
                     )
                 } description: {
-                    Text(partial.failureSummary + (partial.orderedImages.isEmpty
+                    Text(partial.failureSummary + (partial.prepared.isEmpty
                         ? " No photos were inserted."
                         : " Valid photos remain in your selected order."))
                 } actions: {
-                    if !partial.orderedImages.isEmpty {
-                        Button("Insert \(partial.orderedImages.count) Valid \(partial.orderedImages.count == 1 ? "Photo" : "Photos")") {
-                            let images = partial.orderedImages
+                    if !partial.prepared.isEmpty {
+                        Button("Insert \(partial.prepared.count) Valid \(partial.prepared.count == 1 ? "Photo" : "Photos")") {
+                            let images = partial.prepared
                             pendingPartial = nil
                             commitImages(images)
                         }
@@ -359,17 +360,17 @@ private struct DocsOrderedPhotoPickerStep: View {
             }
         } else {
             PhotoLibraryPickerView(
+                onSelect: { _ in cancel() }, // ordered selection uses onBatchResult
                 selectionLimit: 0,
                 ordered: true,
                 autoDismiss: false,
-                onSelect: commitImages,
                 onBatchResult: { batch in
                     if batch.isEmpty && !batch.hasFailures {
                         cancel()
                     } else if batch.hasFailures {
                         pendingPartial = batch
                     } else {
-                        commitImages(batch.orderedImages)
+                        commitImages(batch.prepared)
                     }
                 },
                 onCancel: cancel
