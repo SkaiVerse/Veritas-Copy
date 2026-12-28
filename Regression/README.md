@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Build 335 · AC-15 · 2026-12-28
+
+Run python3 Regression/check.py --full on a matched Mac. Require DocsMediaR77Tests.testIncompletePhotoOnlyPrivatePreviewCanRetry in Debug and Release. On iPad run AC-15 and BM-20 in single and both Split panes. Check missing and corrupt originals, retry with restored bytes, intentional clearing, rotated content and unchanged standalone thumbnails.
+
 ## Build 334 · BM-19 · 2026-12-28
 
 Run python3 Regression/check.py --full on a matched Mac. Require testR3DirectDragTeardownPreservesOtherPaneAndIgnoresStaleRelease in DocsInsertionWorkflowTests and all hosted results in Debug and Release. On iPad exercise BM-18 and BM-19 in single and both Split panes. Interrupt during edge scroll, replace the surface, resign active, cancel and disappear. Check no edit on cancellation, one Undo on commit, unchanged peer, typing, pinch and pan after the last release.

@@ -198,7 +198,7 @@ enum DocsPrivateBoardStore {
         let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
             bg.setFill()
             ctx.fill(CGRect(origin: .zero, size: size))
-            complete = LibraryRootView.drawWhiteboardOverview(
+            complete = CachedNoteThumbnailView.drawWhiteboardOverview(
                 doc: board,
                 cg: ctx.cgContext,
                 size: size,

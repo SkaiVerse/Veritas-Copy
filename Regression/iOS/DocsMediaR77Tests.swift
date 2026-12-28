@@ -30,10 +30,22 @@ final class DocsMediaR77Tests: XCTestCase {
         let url = store.globalAssetURL(for: asset)
         try fm.removeItem(at: url)
         guard case .unavailable = preview() else { return XCTFail("Cache concealed a missing image") }
+        let missing = DocsPrivateBoardStore.renderPreviewPNG(for: board, store: store, parentID: owner)
+        XCTAssertNil(missing.png)
+        XCTAssertFalse(missing.isEmpty, "An unavailable asset must not clear the last saved preview")
         try Data("bad".utf8).write(to: url)
         guard case .unavailable = preview() else { return XCTFail("Corrupt image looked current") }
         try photo.write(to: url, options: .atomic)
         guard case .available = preview() else { return XCTFail("Retry must use the restored file") }
+        let restored = DocsPrivateBoardStore.renderPreviewPNG(for: board, store: store, parentID: owner)
+        XCTAssertFalse(restored.isEmpty)
+        let png = try XCTUnwrap(restored.png)
+        XCTAssertNotNil(UIImage(data: png))
+
+        board.images.removeAll()
+        let cleared = DocsPrivateBoardStore.renderPreviewPNG(for: board, store: store, parentID: owner)
+        XCTAssertNil(cleared.png)
+        XCTAssertTrue(cleared.isEmpty)
     }
 
     @MainActor

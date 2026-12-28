@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Build 335 · AC-15 · 2026-12-28
+
+Use the thumbnail type that declares the overview renderer. Preserve the distinction between incomplete and empty boards when saving previews.
+
 ## Build 334 · BM-19 · 2026-12-28
 
 Keep tracker writes on the main actor. Preserve immediate gesture cleanup. Never capture the dying surface or unconditionally clear the shared flag in a queued callback.

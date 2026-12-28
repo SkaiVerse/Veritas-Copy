@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Build 335 · AC-15 · 2026-12-28
+
+The owner shared build 335 for correction. Keep the change local and retain the R8 hold.
+
 ## Build 334 · BM-19 · 2026-12-28
 
 The owner shared build 334 for correction. Preserve local-only publication limits.

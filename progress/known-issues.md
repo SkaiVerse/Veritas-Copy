@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Build 335 · AC-15 · 2026-12-28
+
+Build 335 step 107, Xcode 26.6 Debug arm64 iPad simulator. LibraryRootView does not declare drawWhiteboardOverview. One compiler error was repeated and testing was cancelled with exit 65. The step log lacks a checkout SHA. Other warnings remain in CollectionDraftView, TextDocumentEditorView, DocsMediaAndLinks and DocsPageStyleDock. Verify optional backdrop handling independently. Run python3 Regression/check.py --full on a matched Mac. Require DocsMediaR77Tests.testIncompletePhotoOnlyPrivatePreviewCanRetry in Debug and Release. On iPad run AC-15 and BM-20 in single and both Split panes. Check missing and corrupt originals, retry with restored bytes, intentional clearing, rotated content and unchanged standalone thumbnails.
+
 ## Build 334 · BM-19 · 2026-12-28
 
 Build 334 step 107, Xcode 26.6 Debug arm64 iPad simulator. Swift rejected the direct write to the main-actor resize flag in nonisolated Surface.deinit. The repeated diagnostic is one compile error. Testing was cancelled. The log lacks a checkout SHA. A separate Swift 6 compatibility warning for NSLayoutManagerDelegate on TextDocRichTextView.Coordinator remains open. No change to TextKit or shared Ink. Run python3 Regression/check.py --full on a matched Mac. Require testR3DirectDragTeardownPreservesOtherPaneAndIgnoresStaleRelease in DocsInsertionWorkflowTests and all hosted results in Debug and Release. On iPad exercise BM-18 and BM-19 in single and both Split panes. Interrupt during edge scroll, replace the surface, resign active, cancel and disappear. Check no edit on cancellation, one Undo on commit, unchanged peer, typing, pinch and pan after the last release.

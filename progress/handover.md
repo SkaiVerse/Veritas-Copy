@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### Docs Phase 7 · Build 335 · AC-15 BM-20 · 2026-12-28
+
+D02.2 on codex/craft-tables, parent 9dd679d18f98fe4d04194368b3d921ad39dad8cf. Local fix only. No push, remote CI or R8.
+
+Build 335 step 107, Xcode 26.6 Debug arm64 iPad simulator. LibraryRootView does not declare drawWhiteboardOverview. One compiler error was repeated and testing was cancelled with exit 65. The step log lacks a checkout SHA. DocsPrivateBoardStore calls CachedNoteThumbnailView.drawWhiteboardOverview, the existing nonisolated static renderer in LibraryRootView.swift. The parent asset directory, completion result and standalone cache path are unchanged. Other warnings remain in CollectionDraftView, TextDocumentEditorView, DocsMediaAndLinks and DocsPageStyleDock. Verify optional backdrop handling independently.
+
+Windows 10.0.26100, Python 3.11.9. python -B Regression/check.py passed 56 tests. python -B Regression/check.py --full repeated portable checks and exited 1 at missing Swift. git diff --check and node parseAudit.cjs passed. Syntax only. Package, Xcode, simulator, Release and physical iPad results remain open.
+
+Run python3 Regression/check.py --full on a matched Mac. Require DocsMediaR77Tests.testIncompletePhotoOnlyPrivatePreviewCanRetry in Debug and Release. On iPad run AC-15 and BM-20 in single and both Split panes. Check missing and corrupt originals, retry with restored bytes, intentional clearing, rotated content and unchanged standalone thumbnails. Preserve the B01.1 and B01.2 holds and earlier IT-12 and BM-19 checks. If authorized, revert only this correction against its parent and repeat AC-15 and BM-20 on disposable copies.
+
 ### Docs Phase 3 · Build 334 · BM-19 BM-18 · 2026-12-28
 
 U03.3 on codex/craft-tables, parent 85d98dbe10c6c0aa3c87347b2a1c94394cd84715. Local fix only. No push, remote CI or R8.

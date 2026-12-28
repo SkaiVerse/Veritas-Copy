@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Build 335 · AC-15 · 2026-12-28
+
+Codex on codex/craft-tables corrected the preview call locally. No change to Library or standalone rendering. See [handover](handover.md).
+
 ## Build 334 · BM-19 · 2026-12-28
 
 Codex on codex/craft-tables addressed the Docs block teardown compiler error locally. Apple confirmation remains open. See [handover](handover.md).

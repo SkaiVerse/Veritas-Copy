@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Build 335 · AC-15 · 2026-12-28
+
+DocsPrivateBoardStore calls CachedNoteThumbnailView.drawWhiteboardOverview, the existing nonisolated static renderer in LibraryRootView.swift. The parent asset directory, completion result and standalone cache path are unchanged.
+
 ## Build 334 · BM-19 · 2026-12-28
 
 DocsDirectResizeLocks tracks one UUID per active Docs lift or sweep. stop releases synchronously before checking active state. The deinit fallback passes only the outstanding UUID to the main actor. Removing an old owner cannot clear another Docs drag, and duplicate releases are ignored.
