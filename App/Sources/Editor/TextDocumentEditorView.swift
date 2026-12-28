@@ -11044,8 +11044,9 @@ final class WordUndoTextView: UITextView {
         onStyle?(.indent(key.input == "[" ? -1 : 1), nil)
     }
 
+    // A cached command can be delivered after the other pane takes focus.
     @objc private func handleShortcut(_ key: UIKeyCommand) {
-        guard markedTextRange == nil, !isSlashMenuOpen, let input = key.input,
+        guard isFirstResponder, markedTextRange == nil, !isSlashMenuOpen, let input = key.input,
               let item = TextNoteShortcut(rawValue: input), item.allowed(readOnly: isReadOnly) else { return }
         onShortcut?(item)
     }
@@ -11061,42 +11062,42 @@ final class WordUndoTextView: UITextView {
     }
 
     @objc private func dismissFloatingRail() {
-        guard !isSlashMenuOpen, markedTextRange == nil else { return }
+        guard isFirstResponder, !isSlashMenuOpen, markedTextRange == nil else { return }
         closeFloatingRail?()
     }
 
     @objc private func exitFocus() {
-        guard writingFocus, !isReadOnly, !isSlashMenuOpen, markedTextRange == nil else { return }
+        guard isFirstResponder, writingFocus, !isReadOnly, !isSlashMenuOpen, markedTextRange == nil else { return }
         onShortcut?(.focus)
     }
 
     @objc private func handleHardwareUndo() {
-        guard !isReadOnly, markedTextRange == nil else { return }
+        guard isFirstResponder, !isReadOnly, markedTextRange == nil else { return }
         onHardwareUndo?()
     }
 
     @objc private func handleHardwareRedo() {
-        guard !isReadOnly, markedTextRange == nil else { return }
+        guard isFirstResponder, !isReadOnly, markedTextRange == nil else { return }
         onHardwareRedo?()
     }
 
     @objc private func handleSlashDown() {
-        guard isSlashMenuOpen, !isReadOnly, markedTextRange == nil else { return }
+        guard isFirstResponder, isSlashMenuOpen, !isReadOnly, markedTextRange == nil else { return }
         onSlashMoveSelection?(1)
     }
 
     @objc private func handleSlashUp() {
-        guard isSlashMenuOpen, !isReadOnly, markedTextRange == nil else { return }
+        guard isFirstResponder, isSlashMenuOpen, !isReadOnly, markedTextRange == nil else { return }
         onSlashMoveSelection?(-1)
     }
 
     @objc private func handleSlashConfirm() {
-        guard isSlashMenuOpen, !isReadOnly, markedTextRange == nil else { return }
+        guard isFirstResponder, isSlashMenuOpen, !isReadOnly, markedTextRange == nil else { return }
         onSlashConfirm?()
     }
 
     @objc private func handleSlashDismiss() {
-        guard isSlashMenuOpen, !isReadOnly, markedTextRange == nil else { return }
+        guard isFirstResponder, isSlashMenuOpen, !isReadOnly, markedTextRange == nil else { return }
         onSlashDismiss?()
     }
 }

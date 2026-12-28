@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs Phase 11 · 2026-12-28
+
+The owner authorized Q01.1, Q02.1 and Q02.2 only, including local implementation, tests, individual deferrals and one local commit. Stop for review. No push, external CI, release or R8. Keep all earlier unverified obligations open and distinguish functional limits from missing Apple evidence.
+
 ## Docs Phase 10 · 2026-12-28
 
 The owner authorized Phase 10 output boundaries and recovery only, with one local commit. Unavailable Apple and physical checks, including prerequisite checks, remain open. No push, remote build, publication, release, Phase 11 or R8. Preserve explicit consent and report implementation separately from device acceptance.

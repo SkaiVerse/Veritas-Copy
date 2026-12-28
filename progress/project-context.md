@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 11 · 2026-12-28
+
+Hardware shortcuts in WordUndoTextView now recheck the current responder when delivering a cached selector. See [TextKeyboardHistoryTests](../Regression/iOS/TextKeyboardHistoryTests.swift) for two mounted views and [DocsScopedExportTests](../Regression/iOS/DocsScopedExportTests.swift) for raw document, v2 and restart coverage. [Profile comparison](../Regression/docs_profiles.py) reads manually instrumented physical Release runs. See the [interaction and performance protocol](../Regression/README.md#docs-phase-11) before collecting data.
+
 ## Docs Phase 10 · 2026-12-28
 
 Modern Docs menu and block exports enter `DocsExportSource` with a pane-local route and revision. `DocsExportRequest.review` accepts exactly the saved placements of the chosen scope. `DocsExportSheet.deliver` compares the current projection with the accepted one before copy, print, TextBundle or share. `DocsExportPayload.render` holds a single in-memory artifact. `DocsExportRenderer` uses the editor's Letter margins and paginates tall cells.

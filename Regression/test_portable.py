@@ -641,6 +641,24 @@ class EvidenceTests(unittest.TestCase):
         ):
             self.assertIn(needle, text, f"Missing Phase 08 invariant: {label}")
 
+    def test_phase11_requires_both_responder_results(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for method in ("testPhase11CachedKeysFollowResponderAcrossPaneSwitch",
+                       "testPhase11SlashAndFocusEscapeRespectCompositionAndInterruption"):
+            case = ("TextKeyboardHistoryTests", method)
+            self.assertIn(case, inventory)
+            with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                verify_results(summary, inventory, inventory - {case})
+
+    def test_phase11_requires_archive_restart_result(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        case = ("DocsScopedExportTests", "testPhase11RawDocumentToArchiveAndRestartKeepsCodeIdentity")
+        self.assertIn(case, inventory)
+        with self.assertRaisesRegex(SystemExit, case[1]):
+            verify_results(summary, inventory, inventory - {case})
+
     def test_phase10_requires_individual_output_and_recovery_results(self):
         inventory = test_inventory(Path(__file__).parent / "iOS")
         summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)

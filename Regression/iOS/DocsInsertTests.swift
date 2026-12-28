@@ -452,6 +452,8 @@ final class DocsInsertTests: XCTestCase {
     @MainActor
     func testReceivingTextViewOwnsNavigationAndEscape() throws {
         let view = WordUndoTextView()
+        let restore = try mountDocsKeyboard(view)
+        defer { restore() }
         view.isSlashMenuOpen = true
         var events = [Int]()
         view.onSlashMoveSelection = { events.append($0) }

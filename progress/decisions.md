@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs Phase 11 · 2026-12-28
+
+For KA-01, the receiver must still own input when the hardware action arrives. Keep the existing Reading, composition, slash and history guards and touch paths. Compare matched device traces by event and fixture. A missing run or a stale result blocks that conclusion. Preserve explicit page opening, direct Collection defaults, plain record storage, existing task ownership and offline rendering. No migration or installer changes here.
+
 ## Docs Phase 10 · 2026-12-28
 
 An export shortcut selects a format in the review sheet. It cannot widen a selection. Hidden titles use neutral output names. Reload the saved projection before delivery even when a notification has not arrived. A revision change requires review again, even if displayed values match. Preserve saved filters, default-off consent, 20 records, eight fields and 160 characters per value. Keep Complete Collection independent.

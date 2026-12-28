@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 11 · 2026-12-28
+
+KA-01, KA-02 and KA-06 remain open on Apple. Previous detached selector tests did not transfer the responder before delivery. Confirm the mounted positives, switch, first character, marked text and accessibility path. Check the large-note jump and all 5k, 10k and 50k profiles on hardware. A raw synthetic note cannot prove a genuine older backup survives editing. Shared archive version handling, silent audio or asset installation failures and nested board remapping still need separate review. Preserve existing data. See [handover](handover.md).
+
 ## Docs Phase 10 · 2026-12-28
 
 IT-11, IT-13, IT-14, BK-14 and BK-15 remain open on Apple. Prior source review missed hidden output names, mixed menu routes, a saved-view change between preview and share, trailing empty PDF sheets and a 400-point cell measurement cap. Test rapid changes, attachment failures, final printed lines and read-back on this candidate. Long card labels may shorten, fixed PNG uses the first page and Fit Document has a 10,000-pixel cap. Profile synchronous UIKit rendering and TextBundle work, archive encoding and peak memory on large fixtures.

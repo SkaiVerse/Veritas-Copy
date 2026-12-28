@@ -567,6 +567,45 @@ final class DocsScopedExportTests: XCTestCase {
         }
     }
 
+    func testPhase11RawDocumentToArchiveAndRestartKeepsCodeIdentity() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("source"))
+        let old = TextBlock(content: .code(.plain, "  x = 1\n// café 👋"))
+        var extended = TextBlock(content: .code(.plain, "  /future"))
+        extended.codeLanguageID = "future-language"
+        extended.codeThemeID = "future-theme"
+        var note = VeritasDocument(title: "Compatibility", layoutMode: .textDocument,
+                                   richBodyPlainText: "Code\nCode")
+        note.textBlocks = [old, extended]
+        // Exercise the raw pre-bundle input path with an omitted pair and an unfamiliar pair.
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let raw = try encoder.encode(note)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        let blocks = try XCTUnwrap(object["textBlocks"] as? [[String: Any]])
+        let first = try XCTUnwrap(blocks.first)
+        XCTAssertNil(first["codeLanguageID"])
+        XCTAssertNil(first["codeThemeID"])
+        let input = try PDFAndExportManager.importVeritasArchive(from: raw)
+        XCTAssertTrue(input.assets.isEmpty)
+        XCTAssertEqual(input.document.textBlocks, [old, extended])
+
+        let file = try await DocsExportArchive.prepare(input.document, directory: store.assetDirectory(for: note.id))
+        defer { try? fm.removeItem(at: file.deletingLastPathComponent()) }
+        let bytes = try Data(contentsOf: file)
+        try DocsExportArchive.checkVersion(bytes)
+        let output = try PDFAndExportManager.importVeritasArchive(from: bytes)
+        XCTAssertTrue(output.assets.isEmpty)
+        XCTAssertEqual(output.document.id, note.id)
+        let destination = root.appendingPathComponent("restored")
+        try VeritasLibraryStore(rootDirectory: destination).saveDocument(output.document)
+        let reopened = try VeritasLibraryStore(rootDirectory: destination).loadDocument(id: note.id)
+        XCTAssertEqual(reopened.textBlocks, [old, extended])
+        XCTAssertEqual(reopened.richBodyPlainText, note.richBodyPlainText)
+    }
+
     func testPhase10PrivateBoardSurvivesIsolatedRestartEditAndReexport() async throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

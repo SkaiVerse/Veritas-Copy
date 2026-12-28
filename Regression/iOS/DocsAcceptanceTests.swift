@@ -297,6 +297,8 @@ final class DocsAcceptanceTests: XCTestCase {
     @MainActor
     func testMarkedBodyDoesNotDispatchCachedHistoryKeys() throws {
         let view = WordUndoTextView()
+        let restore = try mountDocsKeyboard(view)
+        defer { restore() }
         var history: [String] = []
         view.onHardwareUndo = { history.append("undo") }
         view.onHardwareRedo = { history.append("redo") }

@@ -573,7 +573,7 @@ IT-10 reopened for [Build 325](docs-q9.md#build-325). The renderer annotation al
 
 | ID | Action | Required result |
 |---|---|---|
-| KA-01 | Focus the body in each pane and use Control-Command shortcuts for blocks, dates, backlinks, task details and Focus. | Only the first responder acts. Use the existing sheet and document checks. |
+| KA-01 | Focus the body in each pane and use Control-Command shortcuts for blocks, dates, backlinks, task details and Focus. | Only the first responder acts. Use the existing sheet and document checks. Cache each shortcut, Escape, slash navigation, Undo and Redo on A. Transfer focus to B, explicitly deliver to A and require no action. Return to A, repeat and type K once. Check both directions and marked text. |
 | KA-02 | Press Escape during slash selection, composition and in Focus mode. | Give the slash menu and text input priority. Exit Focus when safe. |
 | KA-03 | Use Reading with hardware undo, gesture redo, Replace and Insert. | Keep navigation, selection, Find and Copy. Do not mutate the note. |
 | KA-04 | Use VoiceOver and accessibility text sizes in Pages and Blocks and the toolbar. | Identify break, code and equation cards, paragraph actions, view controls and history by name. |

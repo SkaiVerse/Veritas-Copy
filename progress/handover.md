@@ -2,6 +2,27 @@
 
 ## Resume here
 
+### Docs Phase 11 on codex/craft-tables · KA-01, KA-02, KA-06, ST-06, ST-07 · 2026-12-28
+
+Clean parent `aa61fa9ab5bd05a99f3e69058176021381fdc619`. Resolve the one local [Phase-11] commit with `git log -1 --format="%H %s"` and match the Live candidate ledger. No push, external CI, release or R8. The 555 cases are an inventory. All device acceptance remains open.
+
+- Q01.1 reopened KA-01 and related KA-02 and KA-06. Explicitly delivering a previously discovered key could still invoke the old pane's closure. Nine WordUndoTextView selectors now check isFirstResponder before dispatch. Four formerly detached positive fixtures mount an active receiver. Test the other pane, marked text, Reading, recovery and immediately typing K. No touch, gesture, history storage or Split routing changes.
+- Q02.1 added [the paired profile tool](../Regression/docs_profiles.py) and four synthetic parser controls. No performance measurements, tuning or device conclusions. Capture matched physical Release runs for short and long notes and each Collection size. Report cold and warm distributions and worst trace markers separately.
+- Q02.2 reconciled all 59 assignments and the catalogue. The archived 523 IDs are retained with 32 later additions. Current CL-96, BL-13, DT-20 and KA-01 expectations govern. Added raw input through v2 to a fresh store with omitted and unknown code IDs. Optional code language, theme and private board search metadata need older-reader checks. No new persisted fields.
+- Preserve [record migration](docs-record-body-contract.md), [planning](docs-planning-contract.md) and [diagram](docs-mermaid-and-code-contract.md) holds. Plain record editing leaves the rich surface incomplete. Shared installation can suppress failed writes, accept unreviewed versions or miss nested remaps. Keep recovery blocked on uncertainty. No change to priors or earlier acceptance.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows 10.0.26100 x64, Python 3.11.9 | DA-01, PF-30, ST-07 | `D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --check`, `git diff --check HEAD` | Passed | 51 portable tests including missing-method detection and parser controls. Five changed Swift files parsed locally. No type checking. |
+| Windows fixture controls | BK-14, BK-15, IT-13, IT-14 | Rerun the isolated P10-D1-D5-v1 controls for E01 through E20 | Passed | Phase 11 Live evidence 09 records individual fixture limitations. App output and restore unverified. |
+| Local audit | ST-07 | Reconcile historical event IDs, steps and evidence | Passed | Initial one-row-per-ID assumption failed on shared Phase 4 and 5 proofs. Rechecked by journal position and assignment. Preserved all rows. |
+| Swift package and focused tables, Debug and Release | ST-01, ST-02, CL-38, CL-50, CL-61, DT-20, DT-24 | `swift test --package-path Packages/VeritasKit` and `python3 Regression/table_tests.py`, each also with `-c release` | Unverified | No Swift or swiftc. Check 299 package method declarations against execution, including legacy fixtures and scale controls. |
+| XcodeGen, hosted simulator Debug and Release, unsigned Release | KA-01, KA-02, KA-03, KA-06, KA-09, AC-16, BK-15 | `python3 Regression/check.py --full` | Unverified | Windows equivalent exited 1 at missing Swift after 51 passed. No Xcode, XcodeGen, xcrun or simulator. Require 462 hosted methods in each configuration including all three new methods. |
+| Matched iPad, P11-v1 | KA-04, KA-05, KA-07, KA-08, BM-08, DS-01, DS-08, DT-09, IX-11, IX-12, IX-18, IX-19, IX-26, BL-13, BL-17, ST-03, ST-04, ST-05, ST-06 | [Interruption, continuous workflow and physical profiles](../Regression/README.md#docs-phase-11) plus each earlier row | Unverified | B01.1 needs build provenance and BOOT331 cold replay. B01.2 blocked. Verify every pane, accessibility setting, keyboard path and real trace. No matched iPad or Instruments. |
+| Actual output and isolated recovery | IT-11, IT-13, IT-14, BK-05, BK-07, BK-11, BK-14, BK-15, AC-07, AC-08, AC-09 | [E01–E20](../Regression/README.md#docs-phase-10) plus read, write, retry and reopen | Unverified | No matched app, provider, reader, printer or genuine prior-file replay. Require exact exclusions, bytes and hashes. |
+
+Stop for owner review. At the exact commit, first run the full check on a matched Mac with Xcode 16+, XcodeGen and an iOS 17+ iPad simulator. Require every method and the unsigned Release build, then the focused and physical checks. Inspect TextKeyboardHistoryTests.testPhase11CachedKeysFollowResponderAcrossPaneSwitch and WordUndoTextView.handleShortcut first on a focus failure. Stop on data loss, crossing panes, unsafe output or missing proof. Preserve prior files and evidence. On a copy, review and revert only the Phase 11 commit to return to the parent. No schema rollback.
+
 ### Docs Phase 10 on codex/craft-tables · IT-11, IT-13, IT-14, BK-14, BK-15 · 2026-12-28
 
 Clean parent `f1b675fe4ab25ab2a5069a9ff47f6a94db0ba90c`. One local `[Phase-10]` candidate. Use `git log -1 --format="%H %s"` and the Phase 10 Live checkpoint to match it. No other work at intake, no push, external CI, release, Phase 11 or R8.
