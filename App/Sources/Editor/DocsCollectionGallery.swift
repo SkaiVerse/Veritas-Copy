@@ -10,6 +10,8 @@ struct DocsCollectionGallery: View {
     @Binding var collapsedGroups: Set<CollectionValue?>
     let selectedRecord: UUID?
     let readOnly: Bool
+    var onClearSearch: (() -> Void)? = nil
+    var onOpenRecordWithOrigin: ((UUID, String?, Int?) -> Void)? = nil
     let onOpenRecord: (UUID) -> Void
     let onDuplicateRecord: (UUID) -> Void
     let onDeleteRecord: (UUID) -> Void
@@ -62,9 +64,9 @@ struct DocsCollectionGallery: View {
                             }
                             if !isGrouped || !collapsedGroups.contains(group.id) {
                                 LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
-                                    ForEach(rows) { row in
+                                    ForEach(Array(rows.enumerated()), id: \.element.id) { localIndex, row in
                                         let record = projection.item.records[row.index]
-                                        card(record)
+                                        card(record, groupKey: String(describing: group.id), rowIndex: localIndex)
                                             .id(record.id)
                                     }
                                     if !readOnly && !isGrouped {
@@ -86,13 +88,26 @@ struct DocsCollectionGallery: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(projection.view.configuration.filters.isEmpty && searchQuery.isEmpty
-                 ? "No records yet." : "No matching records.")
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let message: String
+        if !trimmed.isEmpty {
+            message = "No matching records for “\(trimmed)”."
+        } else if !projection.view.configuration.filters.isEmpty {
+            message = "No records match the current filters."
+        } else {
+            message = "No records yet."
+        }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(message)
                 .font(.subheadline).foregroundStyle(palette.secondaryText)
-            if !readOnly {
-                Button("Add Record", systemImage: "plus") { onAddRecord(nil) }
-                    .buttonStyle(.bordered)
+            HStack(spacing: 8) {
+                if !trimmed.isEmpty, let onClearSearch {
+                    Button("Clear Search", action: onClearSearch)
+                        .buttonStyle(.bordered)
+                } else if !readOnly {
+                    Button("Add Record", systemImage: "plus") { onAddRecord(nil) }
+                        .buttonStyle(.bordered)
+                }
             }
         }
         .padding(.vertical, 16)
@@ -118,7 +133,7 @@ struct DocsCollectionGallery: View {
         .accessibilityValue(closed ? "Collapsed" : "Expanded")
     }
 
-    private func card(_ record: CollectionRecord) -> some View {
+    private func card(_ record: CollectionRecord, groupKey: String, rowIndex: Int) -> some View {
         let fields = projection.result.fields
         let titleField = fields.first
         let titleText = titleField.flatMap { $0.display(record.values[$0.id]) } ?? ""
@@ -127,7 +142,13 @@ struct DocsCollectionGallery: View {
         let isSelected = selectedRecord == record.id
 
         return Button {
-            if !readOnly { onOpenRecord(record.id) }
+            if !readOnly {
+                if let onOpenRecordWithOrigin {
+                    onOpenRecordWithOrigin(record.id, groupKey, rowIndex)
+                } else {
+                    onOpenRecord(record.id)
+                }
+            }
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 previewArea(record)

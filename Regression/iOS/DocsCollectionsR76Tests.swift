@@ -66,4 +66,258 @@ final class DocsCollectionsR76Tests: XCTestCase {
             XCTFail("Expected self-relation to remain populated and remapped to copied ID")
         }
     }
+
+    // C01.1 / CL-96, CL-98, CL-108: Direct creation skips setup form, preserves single receipt on failure, cleans placed IDs.
+    @MainActor
+    func testPhase6DirectCollectionCreationAndPendingInspection() async throws {
+        enum SimulatedFailure: Error { case noteSave }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let noteID = UUID()
+
+        for layout in [CollectionSavedView.Layout.table, .gallery, .kanban] {
+            var placedIDs = Set<UUID>()
+            let receipt = try await DocsCollectionPlacement.createDirect(
+                note: noteID, layout: layout, in: store, check: {}, commit: { ticket in
+                    placedIDs.insert(ticket.id)
+                }
+            )
+            XCTAssertEqual(receipt.layout, layout)
+            XCTAssertEqual(placedIDs, [receipt.id])
+            let loaded = try await store.collections.load(id: receipt.collectionID)
+            XCTAssertEqual(loaded.records.count, 3)
+            let inspect = DocsCollectionPlacement.inspectPending(in: store, note: noteID, placed: placedIDs)
+            XCTAssertTrue(inspect.pending.isEmpty)
+            XCTAssertEqual(inspect.damagedCount, 0)
+            XCTAssertFalse(inspect.loadFailed)
+        }
+
+        // Stale check before stage must write zero Collections and zero receipts.
+        let beforeCount = try await store.collections.list().count
+        let staleNote = UUID()
+        do {
+            _ = try await DocsCollectionPlacement.createDirect(
+                note: staleNote, layout: .table, in: store,
+                check: { throw CollectionPlacementError.stale },
+                commit: { _ in XCTFail("Commit must not run after stale check") }
+            )
+            XCTFail("Expected stale error")
+        } catch CollectionPlacementError.stale {}
+        let afterStaleCount = try await store.collections.list().count
+        XCTAssertEqual(afterStaleCount, beforeCount)
+        XCTAssertTrue(DocsCollectionPlacement.inspectPending(in: store, note: staleNote, placed: []).pending.isEmpty)
+
+        // Failed note write after stage keeps exactly one pending receipt for Retry without duplicating.
+        let retryNote = UUID()
+        do {
+            _ = try await DocsCollectionPlacement.createDirect(
+                note: retryNote, layout: .gallery, in: store,
+                check: {}, commit: { _ in throw SimulatedFailure.noteSave }
+            )
+            XCTFail("Expected note save failure")
+        } catch SimulatedFailure.noteSave {}
+        let broken = root.appendingPathComponent("DocsCollectionInsertions")
+            .appendingPathComponent(retryNote.uuidString).appendingPathComponent("broken.json")
+        try Data([0xff]).write(to: broken)
+        let pending = DocsCollectionPlacement.inspectPending(in: store, note: retryNote, placed: [])
+        XCTAssertEqual(pending.pending.count, 1)
+        XCTAssertEqual(pending.damagedCount, 1)
+        XCTAssertFalse(pending.loadFailed)
+        let placedAfterCleanup = DocsCollectionPlacement.inspectPending(
+            in: store, note: retryNote, placed: [pending.pending[0].id]
+        )
+        XCTAssertTrue(placedAfterCleanup.pending.isEmpty)
+        XCTAssertEqual(placedAfterCleanup.damagedCount, 1)
+    }
+
+    // C01.2 / CL-40, CL-102, CL-108: One data set across views and placement-local ordering.
+    @MainActor
+    func testPhase6PlacementLocalViewOrderAndIndependentViews() async throws {
+        var seed = try DocsCollectionPlacement.starter("Fruit", layout: .table)
+        let gallery = CollectionSavedView(name: "Gallery", layout: .gallery)
+        var board = CollectionSavedView(name: "Board", layout: .kanban)
+        board.configuration.grouping = CollectionSort(seed.fields[1].id)
+        seed.views.append(contentsOf: [gallery, board])
+        let recordIDs = Set(seed.records.map(\.id))
+
+        XCTAssertNotNil(DocsCollectionViewNaming.duplicateConflict(" gallery ", existingViews: seed.views))
+        XCTAssertNil(DocsCollectionViewNaming.duplicateConflict("Weekly", existingViews: seed.views))
+
+        let options = seed.views.map {
+            DocsCollectionViewOption(id: $0.id, name: $0.name, layout: $0.layout, isFavorite: $0.docsFavorite == true)
+        }
+        let customOrder = [board.id, seed.views[0].id, gallery.id]
+        XCTAssertEqual(DocsCollectionViewNaming.ordered(options, placementOrder: customOrder).map(\.id), customOrder)
+
+        for view in seed.views {
+            let proj = try await DocsCollectionInlineProjection.make(seed, viewID: view.id)
+            let projectedIDs = Set(proj.result.groups.flatMap(\.rows).map(\.id))
+            XCTAssertEqual(projectedIDs, recordIDs)
+        }
+    }
+
+    // C01.3 / CL-101, CL-109: Legacy pageText compatibility, future schema rejection and duplicate safety.
+    func testPhase6LegacyRecordBodyCompatibilityAndFutureSchemaRejection() throws {
+        let title = CollectionField(name: "Title", kind: .text)
+        let rel = CollectionField(name: "Self", kind: .relation)
+        let empty = CollectionRecord(values: [title.id: .text("Empty")])
+        var richPlain = CollectionRecord(values: [title.id: .text("Unicode")], pageText: "Line 1\nمرحبا 🌊\nLine 3")
+        let base = VeritasCollection(name: "Legacy", fields: [title, rel], records: [empty], views: [CollectionSavedView(name: "All")])
+        XCTAssertEqual(base.schemaVersion, 1)
+
+        var withPlain = VeritasCollection(name: "Legacy", fields: [title, rel], records: [empty, richPlain], views: [CollectionSavedView(name: "All")])
+        withPlain.records[1].values[rel.id] = .relation([CollectionRelation(collectionID: withPlain.id, recordID: richPlain.id)])
+        richPlain = withPlain.records[1]
+        XCTAssertEqual(withPlain.schemaVersion, 3)
+        let encoded = try JSONEncoder().encode(withPlain)
+        let decoded = try JSONDecoder().decode(VeritasCollection.self, from: encoded)
+        XCTAssertEqual(decoded.records[1].pageText, "Line 1\nمرحبا 🌊\nLine 3")
+
+        // Future schema 6 must throw unsupportedSchema instead of silently dropping data.
+        var futureObj = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        futureObj["schemaVersion"] = 6
+        let futureData = try JSONSerialization.data(withJSONObject: futureObj)
+        XCTAssertThrowsError(try JSONDecoder().decode(VeritasCollection.self, from: futureData)) { error in
+            XCTAssertEqual(error as? CollectionValidationError, .unsupportedSchema(6))
+        }
+
+        // Mismatched schema version (claiming schema 2 while carrying pageText) must fail closed.
+        var mismatchObj = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        mismatchObj["schemaVersion"] = 2
+        let mismatchData = try JSONSerialization.data(withJSONObject: mismatchObj)
+        XCTAssertThrowsError(try JSONDecoder().decode(VeritasCollection.self, from: mismatchData)) { error in
+            XCTAssertEqual(error as? CollectionValidationError, .invalidMetadata)
+        }
+
+        // Duplication creates independent IDs, remaps self-links, and preserves plain pageText.
+        let copy = try withPlain.duplicate(named: "Legacy Copy")
+        XCTAssertEqual(copy.records[1].pageText, richPlain.pageText)
+        XCTAssertNotEqual(copy.records[1].id, richPlain.id)
+        if case .relation(let links) = copy.records[1].values[copy.fields[1].id] {
+            XCTAssertEqual(links, [CollectionRelation(collectionID: copy.id, recordID: copy.records[1].id)])
+        } else {
+            XCTFail("Expected duplicated self-link to remap to copy ID")
+        }
+    }
+
+    // C01.4 / CL-99, CL-109: Record origin preserves return state and flags filtered-out records.
+    @MainActor
+    func testPhase6RecordOriginRoundTripAndFilteredOutState() async throws {
+        let nameField = CollectionField(name: "Name", kind: .text)
+        let scoreField = CollectionField(name: "Score", kind: .number)
+        let apple = CollectionRecord(values: [nameField.id: .text("Apple"), scoreField.id: .number(10)])
+        var view = CollectionSavedView(name: "High", layout: .table)
+        view.configuration.filters = [.init(scoreField.id, .greaterOrEqual, .number(14))]
+        let item = VeritasCollection(name: "Items", fields: [nameField, scoreField], records: [apple], views: [view])
+
+        let placementID = UUID()
+        let origin = DocsRecordOrigin(
+            placementID: placementID,
+            viewID: view.id,
+            recordID: apple.id,
+            groupOccurrence: "nil",
+            rowIndex: 2,
+            horizontalOffset: 128,
+            searchQuery: "App",
+            isSearching: true,
+            collapsedGroups: [nil],
+            isSecondaryPane: true
+        )
+        XCTAssertEqual(origin.placementID, placementID)
+        XCTAssertEqual(origin.horizontalOffset, 128)
+        XCTAssertTrue(origin.isSecondaryPane)
+        XCTAssertEqual(origin.collapsedGroups, [nil])
+
+        let snapshot = try await CollectionTablePresentation.make(item, view: view, savedRecord: apple.id)
+        XCTAssertTrue(snapshot.filteredOut)
+        XCTAssertTrue(snapshot.pageOrder.isEmpty)
+    }
+
+    // C02.1 / CL-59, CL-82, CL-103, CL-110: Summary scopes + Blue/Mira/BODY6 privacy across exports.
+    func testPhase6SummaryScopesAndBlueMiraPrivacyAcrossExports() throws {
+        let amount = CollectionField(name: "Amount", kind: .number)
+        let tags = CollectionField(name: "Tags", kind: .multipleChoice, choices: [
+            .init(name: "A"), .init(name: "B")
+        ])
+        let grouped = CollectionRecord(values: [
+            amount.id: .number(16),
+            tags.id: .multipleChoice(tags.choices.map(\.id))
+        ])
+        let rows: [CollectionRecord] = [12, 13, 14, 15].map {
+            CollectionRecord(values: [amount.id: .number(Double($0))])
+        } + [grouped, CollectionRecord(values: [:])]
+        var numView = CollectionSavedView(name: "Filtered")
+        numView.configuration.filters = [.init(amount.id, .greaterOrEqual, .number(14))]
+        numView.configuration.grouping = CollectionSort(tags.id)
+        numView.configuration.summaries = [
+            CollectionSummary(amount.id, .sum, scope: .visible)
+        ]
+        let numItem = VeritasCollection(name: "Totals", fields: [amount, tags], records: rows, views: [numView])
+        let visibleResult = try CollectionViewEvaluator.evaluate(numItem, view: numView)
+        XCTAssertEqual(visibleResult.count, 3)
+        XCTAssertEqual(visibleResult.summaries[amount.id], .number(45))
+
+        var allView = numView
+        allView.configuration.summaries = [CollectionSummary(amount.id, .sum, scope: .all)]
+        let allResult = try CollectionViewEvaluator.evaluate(numItem, view: allView)
+        XCTAssertEqual(allResult.summaries[amount.id], .number(70))
+
+        // Blue/Mira/BODY6 privacy fixture across preview and Collection exports.
+        let nameField = CollectionField(name: "Name", kind: .text)
+        let secretField = CollectionField(name: "Internal", kind: .text)
+        let blue = CollectionRecord(values: [nameField.id: .text("Blue"), secretField.id: .text("HIDDEN_BLUE")])
+        let mira = CollectionRecord(values: [nameField.id: .text("Mira")], pageText: "BODY6")
+        var blueView = CollectionSavedView(name: "BlueOnly")
+        blueView.configuration.filters = [.init(nameField.id, .equals, .text("Blue"))]
+        blueView.configuration.presentation.hidden = [secretField.id]
+        let privacyItem = VeritasCollection(name: "Privacy", fields: [nameField, secretField],
+                                            records: [blue, mira], views: [blueView])
+
+        let previewRows = try DocsExportRows(item: privacyItem, viewID: blueView.id)
+        XCTAssertTrue(previewRows.text.contains("Blue"))
+        XCTAssertFalse(previewRows.text.contains("Mira"))
+        XCTAssertFalse(previewRows.text.contains("BODY6"))
+        XCTAssertFalse(previewRows.text.contains("HIDDEN_BLUE"))
+
+        let viewExport = try CollectionExport(privacyItem, scope: .view(blueView.id)).readableText()
+        XCTAssertTrue(viewExport.contains("Blue"))
+        XCTAssertFalse(viewExport.contains("Mira"))
+        XCTAssertFalse(viewExport.contains("BODY6"))
+        XCTAssertFalse(viewExport.contains("HIDDEN_BLUE"))
+
+        let completeExport = try CollectionExport(privacyItem, scope: .complete).readableText()
+        XCTAssertTrue(completeExport.contains("Blue"))
+        XCTAssertTrue(completeExport.contains("Mira"))
+        XCTAssertTrue(completeExport.contains("BODY6"))
+    }
+
+    // C03.1 / CL-92, CL-104, CL-105, CL-110: Sizing for 0/1/3/4 items, Add tile, preview modes, hidden lanes & banner.
+    func testPhase6CollectionSizingForZeroOneThreeFourItemsAndAddTile() {
+        let emptyTable = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 0)
+        XCTAssertEqual(emptyTable, 202)
+        let withBanner = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 1, hasBanner: true)
+        let noBanner = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 1, hasBanner: false)
+        XCTAssertEqual(withBanner - noBanner, 28)
+
+        let threeNoAdd = DocsCollectionSizing.height(
+            for: .large, layout: .gallery, rowCount: 3, columnWidth: 720, cardSize: .medium, includeAddTile: false
+        )
+        let threeWithAdd = DocsCollectionSizing.height(
+            for: .large, layout: .gallery, rowCount: 3, columnWidth: 720, cardSize: .medium, includeAddTile: true
+        )
+        XCTAssertGreaterThan(threeWithAdd, threeNoAdd)
+
+        let noPreview = DocsCollectionSizing.height(
+            for: .large, layout: .gallery, rowCount: 1, columnWidth: 720, cardSize: .medium, previewMode: .none
+        )
+        let immersive = DocsCollectionSizing.height(
+            for: .large, layout: .gallery, rowCount: 1, columnWidth: 720, cardSize: .medium, previewMode: .immersive
+        )
+        XCTAssertLessThan(noPreview, immersive)
+
+        let boardPlain = DocsCollectionSizing.height(for: .large, layout: .kanban, rowCount: 1, hasHiddenLanes: false)
+        let boardHidden = DocsCollectionSizing.height(for: .large, layout: .kanban, rowCount: 1, hasHiddenLanes: true)
+        XCTAssertEqual(boardHidden - boardPlain, 24)
+    }
 }

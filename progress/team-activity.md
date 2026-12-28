@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Phase 06 · 2026-12-28
+
+Antigravity implemented Phase 06 (`C01.1`, `C01.2`, `C01.3`, `C01.4`, `C02.1`, `C03.1`) on `codex/craft-tables` over `6593442aef61166604fd49a6018aeb2653d6db00`, local only. Retain Phase 01–05 commits and open Apple/iPad verification. Rich record-body schema 6+ writes remain disabled pending separate approval. No push, CI trigger, release, Phase 07 or R8 work. Stop for owner review after the `[Phase-6]` local commit.
+
 ## Docs Phase 05 · 2026-12-28
 
 Antigravity implemented Phase 05 (`T01.1`, `T01.2`, `T02.1`, `T03.1`, `T03.2`) on `codex/craft-tables` over `570e590a3a3501eea91ab8da198bc56c6ef27667`, local only. Retain Phase 01–04 commits and open Apple/iPad verification. No push, CI trigger, release, Phase 06 or R8 work. Stop for owner review after the `[Phase-5]` local commit.

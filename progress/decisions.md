@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs Phase 06 · 2026-12-28
+
+Route modern Docs `/collection`, `/gallery`, and `/kanban` directly through `DocsCollectionPlacement.createDirect` (skipping the configuration sheet with keyboard dismissed, per Clip-05 and owner direct-create decision), while routing pending/damaged receipts to `DocsCollectionStart` recovery, preserving Classic's setup sheet, and keeping `Link Existing Collection…` + pending recovery inside `CollectionPlacementSheet.manager`. Updated `CL-96` accordingly while retaining counts, Undo/Redo, and field naming in setup/Configure. Keep `CollectionModel.currentSchemaVersion = 5` and rich nested record-body writes disabled until separate approval satisfies [docs-record-body-contract.md](docs-record-body-contract.md); never downgrade rich records to plain `pageText`. Catch post-save view-switch failures in `commit` so sheets dismiss rather than duplicating saved views. Pin `DocsCollectionTable`'s left gutter via one outer horizontal-scroll preference read to keep zero vertical and zero horizontal drift without iOS 18-only APIs.
+
 ## Docs Phase 05 · 2026-12-28
 
 Keep `DocsCellSlashCommand.allCases` at its exact 13 stable codes (`C01–C13`) and `DocsCellSlashState.filtered` unchanged so existing assertions remain intact; expose cell `Page` creation through `DocsCellSlashEntry` / `filteredEntries` / `acceptsPage` routed to explicit-open `createCellPage` (leaving the originating cell selected until tapped, per `DT-20` / `N03.1`). Reuse `DocsStyleScope.clamp` to make `DocsFormulaBar` draggable over the active pane without document reflow. Preserve `docsColumnIDs` and `docsColumnSummaries` inside `VeritasTableObject.applyGrid(from:)` so `DocsTableBar` summary footer edits persist. Keep `docsCode` cleared whenever a font face or `"Default Font"` is chosen in `DocsTableFormat` so checkmarks and rendered typefaces agree across Back navigation. Zero schema migrations.

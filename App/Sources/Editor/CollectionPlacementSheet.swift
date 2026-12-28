@@ -23,6 +23,11 @@ struct CollectionPlacementSheet: View {
     @EnvironmentObject private var backupManager: FilesFolderBackupManager
     @Environment(\.dismiss) private var dismiss
     @State private var replacing: CollectionReference?
+    @State private var addingExisting = false
+    @State private var pendingTickets: [DocsCollectionPlacement] = []
+    @State private var pendingDamaged = 0
+    @State private var pendingNames: [UUID: String] = [:]
+    @State private var retryingPendingID: UUID?
     @State private var exporting = false
     @State private var removing: CollectionReference?
     @State private var editing: CollectionReference?
@@ -34,6 +39,8 @@ struct CollectionPlacementSheet: View {
                 ContentUnavailableView("This note changed", systemImage: "arrow.triangle.2.circlepath")
             } else if let replacing {
                 chooser(replacing)
+            } else if addingExisting {
+                chooser(nil)
             } else {
                 switch request.action {
                 case .insert: chooser(nil)
@@ -70,6 +77,7 @@ struct CollectionPlacementSheet: View {
             dismiss()
         } catch {
             replacing = nil
+            addingExisting = false
             failure = error.localizedDescription
         }
     }
@@ -95,14 +103,90 @@ struct CollectionPlacementSheet: View {
         }
     }
 
+    private func anchorOffset() -> Int {
+        if case .text(let offset) = request.anchor { return offset }
+        return 0
+    }
+
+    private func reloadPending() async {
+        guard note.layoutMode == .textDocument else {
+            pendingTickets = []
+            pendingDamaged = 0
+            pendingNames = [:]
+            return
+        }
+        let placed = Set(note.collectionReferences.map(\.id))
+        let inspection = DocsCollectionPlacement.inspectPending(in: store, note: request.noteID, placed: placed)
+        var names = [UUID: String]()
+        for ticket in inspection.pending {
+            if let item = try? await store.collections.load(id: ticket.collectionID),
+               (try? ticket.validate(item)) != nil {
+                names[ticket.id] = item.name
+            }
+        }
+        guard !Task.isCancelled else { return }
+        pendingTickets = inspection.pending
+        pendingDamaged = inspection.damagedCount + (inspection.loadFailed ? 1 : 0)
+        pendingNames = names
+    }
+
     private func manager(_ selected: CollectionReference?) -> some View {
         let links = selected.map { [$0] } ?? note.collectionReferences
         return NavigationStack {
             CollectionPreviewProvider(store: store.collections, references: links) { previews, retry in
                 List {
                     Section {
+                        if selected == nil {
+                            Button("Link Existing Collection…", systemImage: "link.badge.plus") {
+                                addingExisting = true
+                            }
+                        }
                         Button("Export Note with Previews…", systemImage: "square.and.arrow.up") { exporting = true }
                             .disabled(links.isEmpty)
+                    }
+                    if note.layoutMode == .textDocument && (!pendingTickets.isEmpty || pendingDamaged > 0) {
+                        Section("Pending Recovery") {
+                            if pendingDamaged > 0 {
+                                Label("\(pendingDamaged) unreadable pending link(s). Check Library → Collections.",
+                                      systemImage: "exclamationmark.triangle")
+                                    .font(.caption).foregroundStyle(.orange)
+                            }
+                            ForEach(pendingTickets) { ticket in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(pendingNames[ticket.id] ?? "Unavailable Collection").font(.subheadline.bold())
+                                    Text(ticket.layout.rawValue.capitalized + " · " + String(ticket.collectionID.uuidString.prefix(6)))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    HStack {
+                                        if pendingNames[ticket.id] != nil {
+                                            Button("Retry placement") {
+                                                guard retryingPendingID == nil else { return }
+                                                retryingPendingID = ticket.id
+                                                Task { @MainActor in
+                                                    defer { retryingPendingID = nil }
+                                                    do {
+                                                        let current = try await store.collections.load(id: ticket.collectionID)
+                                                        try await ticket.publish(in: store, revision: current.revision, note: request.noteID) { receipt in
+                                                            try commit(.init(noteID: request.noteID, original: nil, replacement: receipt.reference(at: anchorOffset())))
+                                                        }
+                                                        dismiss()
+                                                    } catch {
+                                                        failure = collectionErrorMessage(error)
+                                                        await reloadPending()
+                                                    }
+                                                }
+                                            }
+                                            .buttonStyle(.borderedProminent)
+                                            .disabled(retryingPendingID != nil)
+                                        }
+                                        Button("Dismiss") {
+                                            try? ticket.forget(in: store)
+                                            Task { await reloadPending() }
+                                        }
+                                        .disabled(retryingPendingID != nil)
+                                    }
+                                }
+                            }
+                        }
                     }
                     ForEach(links) { link in
                         controls(link, preview: previews[.init(link)]) { retry(link.collectionID) }
@@ -110,6 +194,7 @@ struct CollectionPlacementSheet: View {
                 }
             }
             .navigationTitle("Collections in this note")
+            .task(id: request.id) { await reloadPending() }
             .sheet(isPresented: $exporting) {
                 CollectionExportSheet(source: .note(note, links, store, matchTheme))
             }

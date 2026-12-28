@@ -1,9 +1,17 @@
 import SwiftUI
 import DocumentModel
 
+private struct DocsTableHScrollOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 /// Real browsable inline Table for modern Docs Collections (8L.3b, V21 & V27).
 /// Header, rows and summary footer share one horizontal ScrollView so columns and
-/// summaries stay aligned while scrolling, with the `#` / row-number / `+` gutter pinned.
+/// summaries stay aligned while scrolling, with the `#` / row-number / `+` gutter
+/// counter-offset pinned horizontally (DS-16) and zero vertical drift.
 struct DocsCollectionTable: View {
     let projection: DocsCollectionInlineProjection
     let palette: VeritasThemePalette
@@ -13,6 +21,9 @@ struct DocsCollectionTable: View {
     let readOnly: Bool
     let isExpanded: Bool
     var showFooter: Bool = true
+    var onClearSearch: (() -> Void)? = nil
+    var onHorizontalOffsetChange: ((CGFloat) -> Void)? = nil
+    var onOpenRecordWithOrigin: ((UUID, String?, Int?) -> Void)? = nil
     let onOpenRecord: (UUID) -> Void
     let onDuplicateRecord: (UUID) -> Void
     let onDeleteRecord: (UUID) -> Void
@@ -22,6 +33,7 @@ struct DocsCollectionTable: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var baseColumnWidth: CGFloat = 152
+    @State private var pinnedGutterOffset: CGFloat = 0
 
     private var gutterWidth: CGFloat { 36 }
     private var trailingPlusWidth: CGFloat { 34 }
@@ -72,15 +84,21 @@ struct DocsCollectionTable: View {
 
                 // Outer horizontal ScrollView keeps header, rows and footer at 0.0 pt horizontal drift;
                 // inner vertical ScrollView pins header & summary footer to the viewport (8P.6 / P12 / R10).
+                // One outer preference read pins the `#`/`1..N`/`+` gutter horizontally (DS-16).
                 ScrollView(.horizontal, showsIndicators: isExpanded) {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 0) {
-                            Text("#")
-                                .font(.caption.weight(.medium)).monospacedDigit()
-                                .foregroundStyle(palette.secondaryText)
-                                .frame(width: gutterWidth, height: headerHeight)
-                                .background(Color.secondary.opacity(0.08))
-                            Divider().frame(height: headerHeight)
+                            HStack(spacing: 0) {
+                                Text("#")
+                                    .font(.caption.weight(.medium)).monospacedDigit()
+                                    .foregroundStyle(palette.secondaryText)
+                                    .frame(width: gutterWidth, height: headerHeight)
+                                    .background(Color.secondary.opacity(0.08))
+                                    .background(palette.cardBackground)
+                                Divider().frame(height: headerHeight)
+                            }
+                            .offset(x: pinnedGutterOffset)
+                            .zIndex(2)
                             headerRow(fields, extra: extraPerCol)
                         }
                         Divider()
@@ -88,16 +106,25 @@ struct DocsCollectionTable: View {
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 if totalMatched == 0 {
                                     HStack(spacing: 0) {
-                                        Color.clear.frame(width: gutterWidth, height: 56)
-                                        Divider().frame(height: 56)
+                                        HStack(spacing: 0) {
+                                            palette.cardBackground.frame(width: gutterWidth, height: 56)
+                                            Divider().frame(height: 56)
+                                        }
+                                        .offset(x: pinnedGutterOffset)
+                                        .zIndex(2)
                                         emptyState(extra: extraPerCol, fields: fields)
                                     }
                                 } else {
                                     ForEach(groupsWithRows, id: \.group.id) { entry in
                                         if isGrouped, let gf = groupedField {
                                             HStack(spacing: 0) {
-                                                Color.secondary.opacity(0.10).frame(width: gutterWidth, height: 30)
-                                                Divider().frame(height: 30)
+                                                HStack(spacing: 0) {
+                                                    palette.cardBackground.frame(width: gutterWidth, height: 30)
+                                                        .overlay(Color.secondary.opacity(0.10).allowsHitTesting(false))
+                                                    Divider().frame(height: 30)
+                                                }
+                                                .offset(x: pinnedGutterOffset)
+                                                .zIndex(2)
                                                 groupHeader(entry.group, field: gf, visibleCount: entry.rows.count)
                                             }
                                         }
@@ -105,19 +132,31 @@ struct DocsCollectionTable: View {
                                             ForEach(Array(entry.rows.enumerated()), id: \.element.id) { localIndex, row in
                                                 let record = projection.item.records[row.index]
                                                 let isSelected = selectedRecord == record.id
+                                                let groupKey = String(describing: entry.group.id)
                                                 HStack(spacing: 0) {
-                                                    Button {
-                                                        if !readOnly { onOpenRecord(record.id) }
-                                                    } label: {
-                                                        Text("\(localIndex + 1)")
-                                                            .font(.caption.monospacedDigit())
-                                                            .foregroundStyle(palette.secondaryText)
-                                                            .frame(width: gutterWidth, height: rowHeight)
-                                                            .background(isSelected ? Color.cyan.opacity(palette.isDark ? 0.16 : 0.12) : Color.clear)
+                                                    HStack(spacing: 0) {
+                                                        Button {
+                                                            if !readOnly {
+                                                                if let onOpenRecordWithOrigin {
+                                                                    onOpenRecordWithOrigin(record.id, groupKey, localIndex)
+                                                                } else {
+                                                                    onOpenRecord(record.id)
+                                                                }
+                                                            }
+                                                        } label: {
+                                                            Text("\(localIndex + 1)")
+                                                                .font(.caption.monospacedDigit())
+                                                                .foregroundStyle(palette.secondaryText)
+                                                                .frame(width: gutterWidth, height: rowHeight)
+                                                                .background(isSelected ? Color.cyan.opacity(palette.isDark ? 0.16 : 0.12) : Color.clear)
+                                                                .background(palette.cardBackground)
+                                                        }
+                                                        .buttonStyle(.plain)
+                                                        .accessibilityHidden(true)
+                                                        Divider().frame(height: rowHeight).opacity(0.55)
                                                     }
-                                                    .buttonStyle(.plain)
-                                                    .accessibilityHidden(true)
-                                                    Divider().frame(height: rowHeight).opacity(0.55)
+                                                    .offset(x: pinnedGutterOffset)
+                                                    .zIndex(2)
                                                     dataRow(row, displayNumber: localIndex + 1, fields: fields, extra: extraPerCol, groupID: entry.group.id)
                                                 }
                                                 Divider().opacity(0.55)
@@ -130,24 +169,44 @@ struct DocsCollectionTable: View {
                         if showFooter {
                             Divider()
                             HStack(spacing: 0) {
-                                Button {
-                                    if !readOnly { onAddRecord(nil) }
-                                } label: {
-                                    Image(systemName: "plus").font(.caption.weight(.medium))
-                                        .frame(width: gutterWidth, height: footerHeight)
-                                        .contentShape(Rectangle())
+                                HStack(spacing: 0) {
+                                    Button {
+                                        if !readOnly { onAddRecord(nil) }
+                                    } label: {
+                                        Image(systemName: "plus").font(.caption.weight(.medium))
+                                            .frame(width: gutterWidth, height: footerHeight)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(palette.secondaryText)
+                                    .background(Color.secondary.opacity(0.04))
+                                    .background(palette.cardBackground)
+                                    .disabled(readOnly)
+                                    .accessibilityLabel("Add row")
+                                    Divider().frame(height: footerHeight)
                                 }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(palette.secondaryText)
-                                .background(Color.secondary.opacity(0.04))
-                                .disabled(readOnly)
-                                .accessibilityLabel("Add row")
-                                Divider().frame(height: footerHeight)
+                                .offset(x: pinnedGutterOffset)
+                                .zIndex(2)
                                 footerRow(fields, extra: extraPerCol)
                             }
                         }
                     }
                     .frame(minWidth: gutterWidth + 1 + totalDataWidth + trailingPlusWidth, alignment: .leading)
+                    .background(
+                        GeometryReader { geo in
+                            Color.clear.preference(
+                                key: DocsTableHScrollOffsetKey.self,
+                                value: max(0, -geo.frame(in: .named("docsCollectionTableHScroll")).minX)
+                            )
+                        }
+                    )
+                }
+                .coordinateSpace(name: "docsCollectionTableHScroll")
+                .onPreferenceChange(DocsTableHScrollOffsetKey.self) { next in
+                    if abs(pinnedGutterOffset - next) > 0.5 {
+                        pinnedGutterOffset = next
+                        onHorizontalOffsetChange?(next)
+                    }
                 }
             }
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.cardBorder.opacity(0.85)).allowsHitTesting(false))
@@ -216,19 +275,27 @@ struct DocsCollectionTable: View {
     }
 
     private func emptyState(extra: CGFloat, fields: [CollectionField]) -> some View {
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let message: String
-        if !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            message = "No matching records for “\(searchQuery)”."
+        if !trimmed.isEmpty {
+            message = "No matching records for “\(trimmed)”."
         } else if !projection.view.configuration.filters.isEmpty {
             message = "No records match the current filters."
         } else {
             message = "No records yet. Tap + to add one."
         }
-        return Text(message)
-            .font(.caption)
-            .foregroundStyle(palette.secondaryText)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        return HStack(spacing: 10) {
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(palette.secondaryText)
+            if !trimmed.isEmpty, let onClearSearch {
+                Button("Clear Search", action: onClearSearch)
+                    .font(.caption.weight(.medium))
+                    .buttonStyle(.borderless)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
     }
 
     private func groupHeader(_ group: CollectionViewResult.Group, field: CollectionField, visibleCount: Int) -> some View {
@@ -261,7 +328,13 @@ struct DocsCollectionTable: View {
         let record = projection.item.records[row.index]
         let isSelected = selectedRecord == record.id
         return Button {
-            if !readOnly { onOpenRecord(record.id) }
+            if !readOnly {
+                if let onOpenRecordWithOrigin {
+                    onOpenRecordWithOrigin(record.id, String(describing: groupID), displayNumber - 1)
+                } else {
+                    onOpenRecord(record.id)
+                }
+            }
         } label: {
             HStack(spacing: 0) {
                 ForEach(Array(fields.enumerated()), id: \.element.id) { index, field in
@@ -443,6 +516,9 @@ struct DocsSummaryFooterCell: View {
             HStack(spacing: 5) {
                 Spacer(minLength: 2)
                 if let rule, let result {
+                    Text(rule.scope == .visible ? "MATCH" : "ALL")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(palette.secondaryText.opacity(isSearchActive ? 0.95 : 0.72))
                     Text(rule.operation.docsShortCode)
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(palette.secondaryText.opacity(0.85))

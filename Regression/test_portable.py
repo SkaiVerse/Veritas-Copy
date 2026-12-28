@@ -570,6 +570,22 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
                 verify_results(summary, inventory, inventory - {case})
 
+    def test_phase6_requires_individual_collection_and_record_results(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for method in (
+            "testPhase6DirectCollectionCreationAndPendingInspection",
+            "testPhase6PlacementLocalViewOrderAndIndependentViews",
+            "testPhase6LegacyRecordBodyCompatibilityAndFutureSchemaRejection",
+            "testPhase6RecordOriginRoundTripAndFilteredOutState",
+            "testPhase6SummaryScopesAndBlueMiraPrivacyAcrossExports",
+            "testPhase6CollectionSizingForZeroOneThreeFourItemsAndAddTile",
+        ):
+            case = ("DocsCollectionsR76Tests", method)
+            self.assertIn(case, inventory)
+            with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                verify_results(summary, inventory, inventory - {case})
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",

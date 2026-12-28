@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs Phase 06 · 2026-12-28
+
+The owner authorized Phase 06 only (`C01.1`, `C01.2`, `C01.3`, `C01.4`, `C02.1`, `C03.1`) in dependency order, deferring unavailable Apple/device checks (including prerequisite checks), updating `W\Live` continuously, creating one local `[Phase-6]` commit without pushing, and stopping after Phase 06 for review (no Phase 07 or R8).
+
 ## Docs Phase 05 · 2026-12-28
 
 The owner authorized Phase 05 only (`T01.1`, `T01.2`, `T02.1`, `T03.1`, `T03.2`) in dependency order, deferring unavailable Apple/device checks (including prerequisite checks), updating `W\Live` continuously, creating one local `[Phase-5]` commit without pushing, and stopping after Phase 05 for review (no Phase 06 or R8).

@@ -36,33 +36,62 @@ enum DocsCollectionSizing {
         columnWidth: CGFloat? = nil,
         cardSize: CollectionViewConfiguration.DocsCardSize = .medium,
         showFooter: Bool = true,
-        accessibilitySize: Bool = false
+        accessibilitySize: Bool = false,
+        previewMode: CollectionViewConfiguration.DocsPreviewMode = .immersive,
+        includeAddTile: Bool = false,
+        hasHiddenLanes: Bool = false,
+        hasBanner: Bool = false
     ) -> CGFloat {
         let cap = maxHeight(for: size, classic: classic)
         guard !classic else { return cap }
-        let chrome = cardHeaderHeight + cardPadding + cardStackGap + (isSearching ? searchBarHeight : 0)
+        let chrome = cardHeaderHeight + cardPadding + cardStackGap
+            + (isSearching ? searchBarHeight : 0)
+            + (hasBanner ? 28 : 0)
         let contentHeight: CGFloat
         switch layout {
         case .table:
-            let rows = max(1, rowCount)
+            let rowsHeight: CGFloat = rowCount <= 0 ? 56 : CGFloat(rowCount) * tableRowHeight
             let groups = isGrouped ? CGFloat(max(0, groupCount)) * tableGroupHeaderHeight : 0
             let footer = showFooter ? tableFooterHeight : 0
-            contentHeight = tableHeaderHeight + CGFloat(rows) * tableRowHeight + groups + footer + 2
+            contentHeight = tableHeaderHeight + rowsHeight + groups + footer + 2
         case .gallery:
-            let columns: Int
-            if accessibilitySize {
-                columns = 1
-            } else if let columnWidth, columnWidth.isFinite, columnWidth > 0 {
-                let minCard = CGFloat(cardSize.minCardWidth)
-                columns = max(1, Int(floor((columnWidth + 10) / (minCard + 10))))
+            if rowCount <= 0 {
+                contentHeight = 108
             } else {
-                columns = 2
+                let columns: Int
+                if accessibilitySize {
+                    columns = 1
+                } else if let columnWidth, columnWidth.isFinite, columnWidth > 0 {
+                    let minCard = CGFloat(cardSize.minCardWidth)
+                    columns = max(1, Int(floor((columnWidth + 10) / (minCard + 10))))
+                } else {
+                    columns = 2
+                }
+                let cardHeight: CGFloat
+                switch previewMode {
+                case .none:
+                    cardHeight = 76
+                case .document:
+                    switch cardSize {
+                    case .small: cardHeight = 108
+                    case .medium: cardHeight = 128
+                    case .large: cardHeight = 152
+                    }
+                case .immersive:
+                    switch cardSize {
+                    case .small: cardHeight = 120
+                    case .medium: cardHeight = 148
+                    case .large: cardHeight = 184
+                    }
+                }
+                let tileCount = rowCount + (includeAddTile && !isGrouped ? 1 : 0)
+                let rows = max(1, Int(ceil(Double(max(1, tileCount)) / Double(columns))))
+                contentHeight = CGFloat(rows) * cardHeight + CGFloat(max(0, rows - 1)) * 10 + 16
             }
-            let rows = max(1, Int(ceil(Double(max(1, rowCount)) / Double(columns))))
-            contentHeight = CGFloat(rows) * 148 + CGFloat(max(0, rows - 1)) * 10 + 16
         case .kanban:
             let maxCards = max(1, rowCount)
-            contentHeight = 42 + CGFloat(min(maxCards, 4)) * 92 + 44
+            let hiddenNotice: CGFloat = hasHiddenLanes ? 24 : 0
+            contentHeight = hiddenNotice + 42 + CGFloat(min(maxCards, 4)) * 92 + 44
         }
         return min(cap, max(minimumCardHeight, chrome + contentHeight))
     }
@@ -146,6 +175,52 @@ struct DocsCollectionPlacement: Codable, Identifiable, Equatable {
             }
             return receipt
         }
+    }
+
+    struct PendingInspection: Equatable {
+        let pending: [DocsCollectionPlacement]
+        let damagedCount: Int
+        let loadFailed: Bool
+    }
+
+    /// Inspects receipts for `note`, dropping any IDs already saved on the note so they never replay.
+    static func inspectPending(in store: VeritasLibraryStore, note: UUID, placed: Set<UUID>) -> PendingInspection {
+        var damaged = 0
+        do {
+            let receipts = try pending(in: store, note: note) { damaged += 1 }
+            var remaining = [DocsCollectionPlacement]()
+            for receipt in receipts {
+                if placed.contains(receipt.id) {
+                    try? receipt.forget(in: store)
+                } else {
+                    remaining.append(receipt)
+                }
+            }
+            return PendingInspection(pending: remaining, damagedCount: damaged, loadFailed: false)
+        } catch {
+            return PendingInspection(pending: [], damagedCount: damaged, loadFailed: true)
+        }
+    }
+
+    /// Pane-owned direct creation path shared by slash, `+` and blank-block Collection insertion.
+    /// Uses the same `stage` receipt and `publish` revalidation contract as the setup sheet.
+    @MainActor
+    static func createDirect(
+        note: UUID,
+        name: String = "Collection",
+        layout: CollectionSavedView.Layout,
+        title: String = "Title",
+        items: String = "Items",
+        in store: VeritasLibraryStore,
+        check: () throws -> Void,
+        commit: (DocsCollectionPlacement) throws -> Void
+    ) async throws -> DocsCollectionPlacement {
+        let draft = try starter(name, layout: layout, title: title, items: items)
+        guard let view = draft.views.first else { throw SetupError.changed }
+        let ticket = Self(note: note, item: draft, view: view)
+        let saved = try await ticket.stage(draft, in: store, check: check)
+        try await ticket.publish(in: store, revision: saved.revision, note: note, commit: commit)
+        return ticket
     }
 
     /// Removing a receipt never removes a Collection, even if a note save failed.

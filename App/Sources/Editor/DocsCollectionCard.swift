@@ -4,6 +4,7 @@ import DocumentModel
 struct DocsRecordDestination {
     let link: CollectionReference
     let route: DocsCollectionRoute
+    var origin: DocsRecordOrigin? = nil
 }
 
 struct DocsCollectionRoute: Identifiable {
@@ -79,6 +80,7 @@ struct DocsCollectionCard: View {
     let context: DocsRecordContext
     let presentPage: (DocsRecordDestination) -> Void
     let selectedRecord: UUID?
+    var isSecondaryPane: Bool = false
     var onSelectPlacement: (() -> Void)? = nil
     var onMeasuredHeight: ((CGFloat) -> Void)? = nil
 
@@ -137,7 +139,11 @@ struct DocsCollectionCard: View {
             columnWidth: measuredCardWidth,
             cardSize: projection.view.configuration.docsCardSize ?? .medium,
             showFooter: DocsCollectionViewNaming.showsCalculationRow(placementStyle),
-            accessibilitySize: typeSize.isAccessibilitySize
+            accessibilitySize: typeSize.isAccessibilitySize,
+            previewMode: projection.view.configuration.docsPreviewMode ?? .immersive,
+            includeAddTile: !readOnly && layout == .gallery,
+            hasHiddenLanes: projection.hiddenLaneCount > 0,
+            hasBanner: uiState.returnBanner != nil
         )
         return height + (showsViewTabs ? 10 : 0)
     }
@@ -190,7 +196,12 @@ struct DocsCollectionCard: View {
         }
         .animation(reduce ? nil : .easeOut(duration: 0.18), value: link.viewID)
         .sheet(item: $route) { target in
-            DocsCollectionTool(link: link, route: target, context: context, history: $history)
+            DocsCollectionTool(link: link, route: target, context: context, history: $history,
+                               origin: uiState.lastRecordOrigin,
+                               saved: { id, message in
+                                   uiState.activeRecordID = message == nil ? id : nil
+                                   uiState.returnBanner = message
+                               })
                 .tint(palette.accentBlue).preferredColorScheme(palette.isDark ? .dark : .light)
         }
         .sheet(item: $popover, onDismiss: {
@@ -219,6 +230,7 @@ struct DocsCollectionCard: View {
                 history: $history,
                 uiState: $uiState,
                 noteID: noteID,
+                isSecondaryPane: isSecondaryPane,
                 changePlacement: change,
                 onWriteBelow: writeBelow,
                 onManagePlacement: { present(.manage(link)) },
@@ -302,6 +314,9 @@ struct DocsCollectionCard: View {
                     }
                 if uiState.isSearching {
                     searchBar(projection)
+                }
+                if let banner = uiState.returnBanner {
+                    returnBannerView(banner)
                 }
                 if proxy.size.height >= 165 && !typeSize.isAccessibilitySize {
                     contentArea(projection)
@@ -575,6 +590,11 @@ struct DocsCollectionCard: View {
                 readOnly: readOnly,
                 isExpanded: false,
                 showFooter: DocsCollectionViewNaming.showsCalculationRow(placementStyle),
+                onClearSearch: { uiState.searchQuery = "" },
+                onHorizontalOffsetChange: { uiState.horizontalOffset = $0 },
+                onOpenRecordWithOrigin: { id, groupKey, rowIndex in
+                    open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
+                },
                 onOpenRecord: { open(.record($0), revision: projection.item.revision) },
                 onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
                 onDeleteRecord: { removal = ($0, projection.item.revision) },
@@ -590,6 +610,10 @@ struct DocsCollectionCard: View {
                 collapsedGroups: $uiState.collapsedGroups,
                 selectedRecord: uiState.activeRecordID ?? selectedRecord,
                 readOnly: readOnly,
+                onClearSearch: { uiState.searchQuery = "" },
+                onOpenRecordWithOrigin: { id, groupKey, rowIndex in
+                    open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
+                },
                 onOpenRecord: { open(.record($0), revision: projection.item.revision) },
                 onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
                 onDeleteRecord: { removal = ($0, projection.item.revision) },
@@ -602,6 +626,10 @@ struct DocsCollectionCard: View {
                 searchQuery: uiState.searchQuery,
                 selectedRecord: uiState.activeRecordID ?? selectedRecord,
                 readOnly: readOnly,
+                onClearSearch: { uiState.searchQuery = "" },
+                onOpenRecordWithOrigin: { id, groupKey, rowIndex in
+                    open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
+                },
                 onOpenRecord: { open(.record($0), revision: projection.item.revision) },
                 onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
                 onDeleteRecord: { removal = ($0, projection.item.revision) },
@@ -704,13 +732,43 @@ struct DocsCollectionCard: View {
         }
     }
 
-    private func open(_ action: DocsCollectionRoute.Action, revision: UUID) {
+    private func returnBannerView(_ message: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "info.circle").font(.caption).foregroundStyle(palette.accentBlue)
+            Text(message).font(.caption).foregroundStyle(palette.primaryText).lineLimit(2)
+            Spacer(minLength: 4)
+            Button { uiState.returnBanner = nil } label: {
+                Image(systemName: "xmark.circle.fill").font(.caption).foregroundStyle(palette.secondaryText)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss message")
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(palette.accentBlue.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func open(_ action: DocsCollectionRoute.Action, revision: UUID,
+                      groupOccurrence: String? = nil, rowIndex: Int? = nil) {
         guard !readOnly, !working else { return }
         let request = DocsCollectionRoute(action: action, revision: revision)
         switch action {
         case .record(let id):
+            let origin = DocsRecordOrigin(
+                placementID: link.id,
+                viewID: link.viewID,
+                recordID: id,
+                groupOccurrence: groupOccurrence,
+                rowIndex: rowIndex,
+                horizontalOffset: uiState.horizontalOffset,
+                searchQuery: uiState.searchQuery,
+                isSearching: uiState.isSearching,
+                collapsedGroups: uiState.collapsedGroups,
+                isSecondaryPane: isSecondaryPane
+            )
+            uiState.lastRecordOrigin = origin
             uiState.activeRecordID = id
-            presentPage(.init(link: link, route: request))
+            uiState.returnBanner = nil
+            presentPage(.init(link: link, route: request, origin: origin))
         case .add, .duplicate:
             presentPage(.init(link: link, route: request))
         default:
@@ -739,12 +797,17 @@ struct DocsCollectionCard: View {
         )
         history = outcome.history
         backup.scheduleAutoSync(store: store)
+        cache.invalidate(link.collectionID)
         if switchToNewView, case .addView(let added) = edit, outcome.item.views.contains(where: { $0.id == added.id }) {
             var replacement = link
             replacement.viewID = added.id
-            try change(.init(noteID: noteID, original: link, replacement: replacement))
+            do {
+                try change(.init(noteID: noteID, original: link, replacement: replacement))
+            } catch {
+                // Keep the sheet dismissible so retrying never duplicates an already-saved view (C01.2).
+                uiState.returnBanner = "Saved view “\(added.name)”, but could not switch this placement. Choose it from the view menu instead of creating another view."
+            }
         }
-        cache.invalidate(link.collectionID)
     }
 
     private func applyPlacementStyle(_ nextStyle: DocsPlacementStyle?) {
@@ -947,6 +1010,7 @@ struct DocsCollectionExpanded: View {
     @Binding var history: CollectionEditingSession?
     @Binding var uiState: DocsCollectionUIState
     let noteID: UUID
+    var isSecondaryPane: Bool = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.horizontalSizeClass) private var sizeClass
     let changePlacement: (CollectionPlacementChange) throws -> Void
@@ -972,14 +1036,31 @@ struct DocsCollectionExpanded: View {
         NavigationStack {
             Group {
                 if case let .available(projection) = cache.states[previewKey] {
+                    let orderedViews = DocsCollectionViewNaming.ordered(
+                        projection.allViews, placementOrder: link.placement?.docsStyle?.viewOrder
+                    )
                     VStack(spacing: 10) {
-                        if projection.allViews.count > 1 && sizeClass == .regular && !typeSize.isAccessibilitySize {
-                            DocsViewTabs(options: projection.allViews, selected: link.viewID) { id in
+                        if orderedViews.count > 1 && sizeClass == .regular && !typeSize.isAccessibilitySize {
+                            DocsViewTabs(options: orderedViews, selected: link.viewID) { id in
                                 switchView(id, revision: projection.item.revision)
                             }.disabled(working)
                         }
                         if uiState.isSearching {
                             searchBar
+                        }
+                        if let banner = uiState.returnBanner {
+                            HStack(spacing: 8) {
+                                Image(systemName: "info.circle").foregroundStyle(palette.accentBlue)
+                                Text(banner).font(.caption).foregroundStyle(palette.primaryText)
+                                Spacer()
+                                Button { uiState.returnBanner = nil } label: {
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(palette.secondaryText)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Dismiss message")
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(palette.accentBlue.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
                         }
                         expandedContent(projection)
                     }
@@ -1003,7 +1084,7 @@ struct DocsCollectionExpanded: View {
                         }
                         ToolbarItem(placement: .principal) {
                             Menu {
-                                ForEach(projection.allViews) { option in
+                                ForEach(orderedViews) { option in
                                     Button {
                                         switchView(option.id, revision: projection.item.revision)
                                     } label: {
@@ -1090,7 +1171,12 @@ struct DocsCollectionExpanded: View {
             }
         }
         .fullScreenCover(item: $route) { target in
-            DocsCollectionTool(link: link, route: target, context: context, history: $history)
+            DocsCollectionTool(link: link, route: target, context: context, history: $history,
+                               origin: uiState.lastRecordOrigin,
+                               saved: { id, message in
+                                   uiState.activeRecordID = message == nil ? id : nil
+                                   uiState.returnBanner = message
+                               })
                 .tint(palette.accentBlue).preferredColorScheme(palette.isDark ? .dark : .light)
         }
         .confirmationDialog("Delete this item from every view?", isPresented: Binding(
@@ -1153,6 +1239,11 @@ struct DocsCollectionExpanded: View {
                 projection: projection, palette: palette, searchQuery: uiState.searchQuery,
                 collapsedGroups: $uiState.collapsedGroups, selectedRecord: uiState.activeRecordID,
                 readOnly: false, isExpanded: true,
+                onClearSearch: { uiState.searchQuery = "" },
+                onHorizontalOffsetChange: { uiState.horizontalOffset = $0 },
+                onOpenRecordWithOrigin: { id, groupKey, rowIndex in
+                    open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
+                },
                 onOpenRecord: { open(.record($0), revision: projection.item.revision) },
                 onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
                 onDeleteRecord: { removal = ($0, projection.item.revision) },
@@ -1165,6 +1256,10 @@ struct DocsCollectionExpanded: View {
                 projection: projection, palette: palette, searchQuery: uiState.searchQuery,
                 collapsedGroups: $uiState.collapsedGroups, selectedRecord: uiState.activeRecordID,
                 readOnly: false,
+                onClearSearch: { uiState.searchQuery = "" },
+                onOpenRecordWithOrigin: { id, groupKey, rowIndex in
+                    open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
+                },
                 onOpenRecord: { open(.record($0), revision: projection.item.revision) },
                 onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
                 onDeleteRecord: { removal = ($0, projection.item.revision) },
@@ -1174,6 +1269,10 @@ struct DocsCollectionExpanded: View {
             DocsCollectionBoard(
                 projection: projection, palette: palette, searchQuery: uiState.searchQuery,
                 selectedRecord: uiState.activeRecordID, readOnly: false,
+                onClearSearch: { uiState.searchQuery = "" },
+                onOpenRecordWithOrigin: { id, groupKey, rowIndex in
+                    open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
+                },
                 onOpenRecord: { open(.record($0), revision: projection.item.revision) },
                 onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
                 onDeleteRecord: { removal = ($0, projection.item.revision) },
@@ -1270,8 +1369,24 @@ struct DocsCollectionExpanded: View {
         catch { if !Task.isCancelled { cache.publish(previewKey, state: .unreadable, generation: gen) } }
     }
 
-    private func open(_ action: DocsCollectionRoute.Action, revision: UUID) {
-        if case .record(let id) = action { uiState.activeRecordID = id }
+    private func open(_ action: DocsCollectionRoute.Action, revision: UUID,
+                      groupOccurrence: String? = nil, rowIndex: Int? = nil) {
+        if case .record(let id) = action {
+            uiState.lastRecordOrigin = DocsRecordOrigin(
+                placementID: link.id,
+                viewID: link.viewID,
+                recordID: id,
+                groupOccurrence: groupOccurrence,
+                rowIndex: rowIndex,
+                horizontalOffset: uiState.horizontalOffset,
+                searchQuery: uiState.searchQuery,
+                isSearching: uiState.isSearching,
+                collapsedGroups: uiState.collapsedGroups,
+                isSecondaryPane: isSecondaryPane
+            )
+            uiState.activeRecordID = id
+            uiState.returnBanner = nil
+        }
         route = DocsCollectionRoute(action: action, revision: revision)
     }
 
@@ -1282,12 +1397,16 @@ struct DocsCollectionExpanded: View {
             store: store, currentHistory: history, verifyNewRelations: true)
         history = outcome.history
         backup.scheduleAutoSync(store: store)
+        cache.invalidate(link.collectionID)
         if switchToNewView, case .addView(let added) = edit, outcome.item.views.contains(where: { $0.id == added.id }) {
             var replacement = link
             replacement.viewID = added.id
-            try changePlacement(.init(noteID: noteID, original: link, replacement: replacement))
+            do {
+                try changePlacement(.init(noteID: noteID, original: link, replacement: replacement))
+            } catch {
+                uiState.returnBanner = "Saved view “\(added.name)”, but could not switch this placement. Choose it from the view menu instead of creating another view."
+            }
         }
-        cache.invalidate(link.collectionID)
     }
 
     private func toggleFavorite(_ projection: DocsCollectionInlineProjection) {
@@ -1416,6 +1535,7 @@ struct DocsCollectionTool: View {
     let context: DocsRecordContext
     private var store: VeritasLibraryStore { context.store }
     @Binding var history: CollectionEditingSession?
+    var origin: DocsRecordOrigin? = nil
     var close: ((TextBlockAddress?) -> Void)? = nil
     var saved: ((UUID, String?) -> Void)? = nil
     var canSave: () -> Bool = { true }
@@ -1493,7 +1613,7 @@ struct DocsCollectionTool: View {
     }
 
     private func record(_ target: CollectionRecordPage) -> some View {
-        DocsRecordPage(target, context: context, close: close) { try await save($0, in: target.item) }
+        DocsRecordPage(target, context: context, origin: origin, close: close) { try await save($0, in: target.item) }
     }
 
     private func search(_ item: VeritasCollection, _ snapshot: CollectionTablePresentation) -> some View {

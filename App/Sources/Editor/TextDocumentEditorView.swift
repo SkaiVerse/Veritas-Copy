@@ -3431,7 +3431,8 @@ public struct TextDocumentEditorView: View {
 
     private func presentRecord(_ target: DocsRecordDestination) {
         guard recordDestination == nil, !docViewMode.isReadOnly, document.id == textDocSessionID,
-              document.collectionReferences.contains(target.link), docsFormula == nil else { return }
+              document.collectionReferences.contains(target.link), docsFormula == nil,
+              (target.origin == nil || target.origin?.isSecondaryPane == isSplitSecondary) else { return }
         textFlushBox.flush?()
         if textFlushBox.activeView?.isFirstResponder == true && textFlushBox.endBodyEditing?() != true { return }
         store.flushPendingSaves(for: document.id)
@@ -3445,17 +3446,18 @@ public struct TextDocumentEditorView: View {
             if let target = recordDestination {
                 DocsCollectionTool(link: target.link, route: target.route,
                                    context: DocsRecordContext(store: store, summaries: textSummaries, openBlock: openBlock),
-                                   history: $collectionHistory, close: { address in
+                                   history: $collectionHistory, origin: target.origin, close: { address in
                     guard recordDestination?.route.id == target.route.id else { return }
                     withAnimation(recordMotion) { recordDestination = nil }
                     if let address { openBlock?(address) }
                 }, saved: { id, message in
                     guard recordDestination?.route.id == target.route.id else { return }
-                    lastRecord = (target.link.id, id)
+                    lastRecord = message == nil ? (target.link.id, id) : nil
                     if let message { showToast(message) }
                 }, canSave: {
                     recordDestination?.route.id == target.route.id && !docViewMode.isReadOnly &&
-                        document.id == textDocSessionID && document.collectionReferences.contains(target.link)
+                        document.id == textDocSessionID && document.collectionReferences.contains(target.link) &&
+                        (target.origin == nil || target.origin?.isSecondaryPane == isSplitSecondary)
                 })
                 .id(target.route.id)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -3491,6 +3493,7 @@ public struct TextDocumentEditorView: View {
                                                    context: DocsRecordContext(store: store, summaries: textSummaries),
                                                    presentPage: presentRecord,
                                                    selectedRecord: lastRecord?.placement == link.id ? lastRecord?.record : nil,
+                                                   isSecondaryPane: isSplitSecondary,
                                                    onMeasuredHeight: { height in
                                                        if abs((collectionMeasuredHeights[link.id] ?? -1) - height) > 0.5 {
                                                            collectionMeasuredHeights[link.id] = height
@@ -8688,7 +8691,8 @@ public struct TextDocumentEditorView: View {
                     insertion.selectedBlock = target.index.blocks[target.caret].id
                 }
                 let inline = !classicToolbars && [.page, .card, .toggle].contains(option.kind)
-                if inline && textFlushBox.endBodyEditing?() != true { throw TextBlockError.stale }
+                let directCollection = !classicToolbars && [.collection, .gallery, .kanban].contains(option.kind)
+                if (inline || directCollection) && textFlushBox.endBodyEditing?() != true { throw TextBlockError.stale }
                 let request = DocsInsertRequest(insertion: insertion, option: option, target: target, inlineTitle: inline,
                                                 blockID: insertion.boundary?.reserved.id ?? capturedActiveBlockID(),
                                                 routePath: self.route.path)
@@ -8702,6 +8706,8 @@ public struct TextDocumentEditorView: View {
                     if let size = option.dimensions {
                         showToast("Inserted \(size.rows)×\(size.columns) table (follows text)")
                     }
+                } else if directCollection {
+                    startDirectCollection(request, layout: option.layout ?? .table)
                 } else {
                     presentedInsertionID = request.id
                     showingInsertPicker = !request.inlineTitle
@@ -8711,6 +8717,55 @@ public struct TextDocumentEditorView: View {
             resetInsert()
             if let retry, retry.slash != nil { restoreCancelledSlash(retry) }
             showToast(error.localizedDescription)
+        }
+    }
+
+    @MainActor
+    private func startDirectCollection(_ request: DocsInsertRequest, layout: CollectionSavedView.Layout) {
+        let owner = request.target.noteID
+        let placed = Set(document.collectionReferences.map(\.id))
+        let storeRef = store
+        Task { @MainActor in
+            let inspection = DocsCollectionPlacement.inspectPending(in: storeRef, note: owner, placed: placed)
+            guard insertRequest?.id == request.id, request.routePath == route.path,
+                  presentedInsertionID == nil, !showingInsertPicker else { return }
+            if !inspection.pending.isEmpty || inspection.damagedCount > 0 || inspection.loadFailed {
+                presentedInsertionID = request.id
+                showingInsertPicker = true
+                return
+            }
+            do {
+                _ = try await DocsCollectionPlacement.createDirect(
+                    note: owner,
+                    layout: layout,
+                    in: storeRef,
+                    check: {
+                        guard insertRequest?.id == request.id, request.routePath == route.path,
+                              presentedInsertionID == nil, !showingInsertPicker else {
+                            throw TextBlockError.stale
+                        }
+                        try validateInsertion(request.insertion)
+                    },
+                    commit: { receipt in
+                        try finishInsertion(.collection(receipt), request: request)
+                    }
+                )
+            } catch {
+                guard insertRequest?.id == request.id else { return }
+                let after = DocsCollectionPlacement.inspectPending(
+                    in: storeRef, note: owner,
+                    placed: Set(document.collectionReferences.map(\.id))
+                )
+                if !after.pending.isEmpty || after.damagedCount > 0 {
+                    // Collection may already exist on disk; route to recovery so Retry never duplicates it.
+                    presentedInsertionID = request.id
+                    showingInsertPicker = true
+                } else {
+                    insertRequest = nil
+                    restoreCancelledSlash(request.insertion)
+                }
+                showToast(collectionErrorMessage(error))
+            }
         }
     }
 

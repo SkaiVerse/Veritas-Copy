@@ -2,6 +2,21 @@ import SwiftUI
 import UIKit
 import DocumentModel
 
+/// Captured return state when opening a Collection record (C01.4).
+/// Restores placement, view, group occurrence, row, scroll, search, collapsed groups, and pane.
+struct DocsRecordOrigin: Equatable, Sendable {
+    let placementID: UUID
+    let viewID: UUID
+    let recordID: UUID
+    let groupOccurrence: String?
+    let rowIndex: Int?
+    let horizontalOffset: CGFloat
+    let searchQuery: String
+    let isSearching: Bool
+    let collapsedGroups: Set<CollectionValue?>
+    let isSecondaryPane: Bool
+}
+
 /// Transient per-placement UI state preserved across inline <-> expanded transitions (V35).
 /// Never persisted inside the shared Collection or document undo history.
 struct DocsCollectionUIState: Equatable {
@@ -11,6 +26,9 @@ struct DocsCollectionUIState: Equatable {
     var activeRecordID: UUID?
     var scrollRowID: String?
     var scrollColumnID: UUID?
+    var horizontalOffset: CGFloat = 0
+    var lastRecordOrigin: DocsRecordOrigin?
+    var returnBanner: String?
 }
 
 /// Revision- and generation-keyed projection cache for mounted modern Docs Collection cards.

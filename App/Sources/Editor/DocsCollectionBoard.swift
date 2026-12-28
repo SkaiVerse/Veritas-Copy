@@ -22,6 +22,8 @@ struct DocsCollectionBoard: View {
     let searchQuery: String
     let selectedRecord: UUID?
     let readOnly: Bool
+    var onClearSearch: (() -> Void)? = nil
+    var onOpenRecordWithOrigin: ((UUID, String?, Int?) -> Void)? = nil
     let onOpenRecord: (UUID) -> Void
     let onDuplicateRecord: (UUID) -> Void
     let onDeleteRecord: (UUID) -> Void
@@ -43,6 +45,10 @@ struct DocsCollectionBoard: View {
 
     var body: some View {
         if let field = boardField {
+            let trimmedSearch = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            let visibleMatched = projection.visibleGroups.reduce(0) {
+                $0 + projection.matchingRows(in: $1, query: searchQuery).count
+            }
             VStack(alignment: .leading, spacing: 6) {
                 if projection.hiddenLaneCount > 0 {
                     Button {
@@ -56,15 +62,44 @@ struct DocsCollectionBoard: View {
                     .buttonStyle(.plain)
                 }
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 10) {
-                        ForEach(Array(projection.visibleGroups.enumerated()), id: \.element.id) { index, group in
-                            laneView(group, field: field, index: index)
-                                .frame(width: laneWidth)
-                        }
+                if projection.visibleGroups.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("All columns are hidden. Totals and exports still include all matching records.")
+                            .font(.caption).foregroundStyle(palette.secondaryText)
+                        Button("Manage Columns", action: onOpenGroupSettings)
+                            .buttonStyle(.bordered)
                     }
-                    .padding(.vertical, 2)
+                    .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+                } else {
+                    if !trimmedSearch.isEmpty && visibleMatched == 0 {
+                        HStack(spacing: 8) {
+                            Text("No matching cards for “\(trimmedSearch)”.")
+                                .font(.caption).foregroundStyle(palette.secondaryText)
+                            if let onClearSearch {
+                                Button("Clear Search", action: onClearSearch)
+                                    .font(.caption.weight(.medium))
+                                    .buttonStyle(.borderless)
+                            }
+                        }
+                    } else if projection.matchingCount == 0 && !projection.view.configuration.filters.isEmpty {
+                        Text("No records match the current filters.")
+                            .font(.caption).foregroundStyle(palette.secondaryText)
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 10) {
+                            ForEach(Array(projection.visibleGroups.enumerated()), id: \.element.id) { index, group in
+                                laneView(group, field: field, index: index)
+                                    .frame(width: laneWidth)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
                 }
+            }
+            .onDisappear {
+                targetedLaneKey = nil
+                draggingRecordID = nil
             }
             .confirmationDialog("Clear all choices for \(field.name)?", isPresented: Binding(
                 get: { clearingSource != nil }, set: { if !$0 { clearingSource = nil } }
@@ -118,9 +153,9 @@ struct DocsCollectionBoard: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 7) {
-                    ForEach(rows) { row in
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { localIndex, row in
                         let record = projection.item.records[row.index]
-                        boardCard(record, field: field, columnID: choiceID)
+                        boardCard(record, field: field, columnID: choiceID, groupKey: key, rowIndex: localIndex)
                     }
 
                     if !readOnly {
@@ -223,7 +258,8 @@ struct DocsCollectionBoard: View {
         }
     }
 
-    private func boardCard(_ record: CollectionRecord, field: CollectionField, columnID: UUID?) -> some View {
+    private func boardCard(_ record: CollectionRecord, field: CollectionField, columnID: UUID?,
+                           groupKey: String, rowIndex: Int) -> some View {
         let source = CollectionCardSource(item: projection.item, viewID: projection.view.id, recordID: record.id, column: columnID)
         let fields = projection.result.fields
         let titleField = fields.first
@@ -234,7 +270,13 @@ struct DocsCollectionBoard: View {
         let isDragging = draggingRecordID == record.id
 
         return Button {
-            if !readOnly { onOpenRecord(record.id) }
+            if !readOnly {
+                if let onOpenRecordWithOrigin {
+                    onOpenRecordWithOrigin(record.id, groupKey, rowIndex)
+                } else {
+                    onOpenRecord(record.id)
+                }
+            }
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(titleText.isEmpty ? "Title" : titleText)

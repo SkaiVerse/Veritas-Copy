@@ -6,6 +6,7 @@ import DocumentModel
 /// One draft per presented record. Schema edits stay local until the row is saved.
 struct DocsRecordPage: View {
     let context: DocsRecordContext
+    let origin: DocsRecordOrigin?
     let close: ((TextBlockAddress?) -> Void)?
     let save: @MainActor (CollectionEdit) async throws -> Void
     @State private var draft: DocsRecordDraft
@@ -29,9 +30,11 @@ struct DocsRecordPage: View {
     private enum Exit { case cancel, move(Int) }
 
     init(_ page: CollectionRecordPage, context: DocsRecordContext,
+         origin: DocsRecordOrigin? = nil,
          close: ((TextBlockAddress?) -> Void)? = nil,
          save: @escaping @MainActor (CollectionEdit) async throws -> Void) {
         self.context = context
+        self.origin = origin
         self.close = close
         self.save = save
         _draft = State(initialValue: DocsRecordDraft(page))
@@ -215,6 +218,10 @@ struct DocsRecordPage: View {
                     .buttonStyle(.plain).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
                     .transition(reduce ? .identity : .scale(scale: 0.94, anchor: .topLeading).combined(with: .opacity))
             }
+            Text("Plain record text owned by this record. Rich block editing remains disabled until storage migration is approved.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .padding(.top, 8)
         }.animation(motion, value: command != nil)
     }
 

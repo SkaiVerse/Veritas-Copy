@@ -244,16 +244,15 @@ struct DocsCollectionStart: View {
 
     @MainActor private func reload() async {
         do {
-            var unreadable = false
-            let receipts = try Ticket.pending(in: store, note: owner) { unreadable = true }
-            var remaining = [Ticket]()
+            let inspection = Ticket.inspectPending(in: store, note: owner, placed: picker.placed)
+            guard !inspection.loadFailed else { throw Ticket.SetupError.damaged }
             var names = [UUID: String]()
-            for receipt in receipts {
-                if picker.placed.contains(receipt.id) { try receipt.forget(in: store); continue }
-                remaining.append(receipt)
+            for receipt in inspection.pending {
                 if let item = try? await store.collections.load(id: receipt.collectionID),
                    (try? receipt.validate(item)) != nil { names[receipt.id] = item.name }
             }
+            let unreadable = inspection.damagedCount > 0
+            let remaining = inspection.pending
             let entries = try await store.collections.list()
             try Task.checkCancellation()
             var rows = [Choice]()
