@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Build 333 · IT-12 · 2026-12-28
+
+Run swift test --package-path Packages/VeritasKit --filter MarkdownImporterTests on a matched Mac. Require both original failures and both new methods to pass, then run the complete Debug and Release suites. Replay IT-12 on iPad in single and both Split roles. Verify no edit on refusal, exact code and one Undo on success, unchanged TXT and CSV.
+
 ## Phase 9 · IT-12 AC-16 PF-30
 
 Exercise MarkdownImporterTests and DocsSourceAndMathR79Tests. Cancel unmatched brackets, repeated incomplete links and excess raw rows. Retain Unicode and the 10k grid. Compose and unmark without another key. Check gutter, selection, scroll and wrapped and unwrapped 70k lines. Profile the provisional limits on both devices. Keep results independent in single and both Split roles, both orientations, with cancellation, Undo, restart and peer checks. Use only synthetic libraries.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Build 333 · IT-12 · 2026-12-28
+
+Build 333 step 104 ran 310 Debug package tests with two Markdown failures. The log lacks a checkout SHA. A single zero in 41 00 42 43 was misread as evidence of UTF-16 before decoded NUL validation. An unclosed fence ending in a separator kept the synthetic empty line. Run swift test --package-path Packages/VeritasKit --filter MarkdownImporterTests on a matched Mac. Require both original failures and both new methods to pass, then run the complete Debug and Release suites. Replay IT-12 on iPad in single and both Split roles. Verify no edit on refusal, exact code and one Undo on success, unchanged TXT and CSV.
+
 ## Phase 11 · IX-26 CL-109 AC-16 PF-30 · 2026-12-28
 
 Run RestorePublicationTests, MarkdownImporterTests, the hosted writing, Collection, media, output and code suites and E01–E20. Interrupt between search families, then undo block removal. Check one Gallery scroll, unmark without selection movement and blank or unavailable previews separately. Keep matched 5k, 10k and 50k profiles, motion, VoiceOver, Reduced Motion and provider tests open. All Apple and physical acceptance remains open.

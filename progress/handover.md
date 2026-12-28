@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### Docs Phase 9 · Build 333 · IT-12 · 2026-12-28
+
+D04.4 on codex/craft-tables, parent 19fd0efec6967a8c2131b77d8e6c3bf345e533ca. Local fix only. No push, remote CI or R8.
+
+Build 333 step 104 ran 310 Debug package tests with two Markdown failures. The log lacks a checkout SHA. A single zero in 41 00 42 43 was misread as evidence of UTF-16 before decoded NUL validation. An unclosed fence ending in a separator kept the synthetic empty line. Both original assertions remain. MarkdownImporter now checks for repeated zero padding on the same byte parity in unmarked input before using PlainTextImporter. Ambiguous short text may need a UTF-16 BOM or UTF-8. Only unclosed code drops one terminal split component. Preserve intentional blank lines, spaces, warnings, cancellation and limits.
+
+Windows 10.0.26100, Python 3.11.9. python -B Regression/check.py passed 56 tests. python -B Regression/check.py --full repeated portable checks and exited 1 at missing Swift. git diff --check and node parseAudit.cjs passed. Syntax only. Package, Xcode, simulator, Release and physical iPad results remain open.
+
+Run swift test --package-path Packages/VeritasKit --filter MarkdownImporterTests on a matched Mac. Require both original failures and both new methods to pass, then run the complete Debug and Release suites. Replay IT-12 on iPad in single and both Split roles. Verify no edit on refusal, exact code and one Undo on success, unchanged TXT and CSV. Keep the prior B01.1 build identity checks and B01.2 hold. Preserve original files and compare against the parent on disposable copies. Revert only this correction if authorized and rerun IT-12, IT-04, IT-05, AC-05 and PF-30.
+
 ### Docs Phase 11 · IX-26 CL-109 AC-16 PF-30 · 2026-12-28
 
 Q01.1 Q02.1 Q02.2 on codex/craft-tables. Parent e818581cd2bc88ae23dfece3669f54aac4da8f82. The Live receipt identifies its local successor. No push, remote build, release or R8.

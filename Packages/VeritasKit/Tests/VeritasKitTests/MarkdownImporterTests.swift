@@ -143,6 +143,43 @@ final class MarkdownImporterTests: XCTestCase {
         XCTAssertEqual(eq.equationBlockCount, 1)
     }
 
+    func testMarkdownNULValidationPreservesUTF16AndRejectsAmbiguousBytes() throws {
+        let ambiguousOrBinary: [[UInt8]] = [
+            [0x00, 0x41, 0x42, 0x43], [0x41, 0x00, 0x00, 0x42],
+            [0xFF, 0xFE, 0x41, 0x00, 0x00, 0x00]
+        ]
+        for bytes in ambiguousOrBinary {
+            XCTAssertThrowsError(try MarkdownImporter.parse(data: Data(bytes)))
+        }
+        let unmarked: [[UInt8]] = [[0x41, 0, 0x42, 0], [0, 0x41, 0, 0x42]]
+        for bytes in unmarked {
+            let parsed = try MarkdownImporter.parse(data: Data(bytes))
+            XCTAssertEqual(parsed.blocks, [.paragraph(runs: [.init(text: "AB")])])
+        }
+        let marked: [[UInt8]] = [[0xFF, 0xFE, 0x41, 0], [0xFE, 0xFF, 0, 0x41]]
+        for bytes in marked {
+            let parsed = try MarkdownImporter.parse(data: Data(bytes))
+            XCTAssertFalse(parsed.blocks.isEmpty)
+        }
+    }
+
+    func testUnclosedFenceDropsOnlyTheFinalLineSeparator() throws {
+        for newline in ["\n", "\r\n", "\r"] {
+            let opening = "~~~swift" + newline
+            let line = "  print(1)  "
+            for (body, expected) in [("", ""), (line, line), (line + newline, line),
+                                     (line + newline + newline, line + "\n")] {
+                let parsed = try MarkdownImporter.parse(data: Data((opening + body).utf8))
+                XCTAssertEqual(parsed.blocks, [.codeBlock(languageID: "swift", source: expected, unclosed: true)])
+                XCTAssertTrue(parsed.warnings.contains { $0.contains("unclosed code") })
+            }
+            let closed = opening + line + newline + newline + "~~~" + newline
+            let parsed = try MarkdownImporter.parse(data: Data(closed.utf8))
+            XCTAssertEqual(parsed.blocks, [.codeBlock(languageID: "swift", source: line + "\n", unclosed: false)])
+            XCTAssertTrue(parsed.warnings.isEmpty)
+        }
+    }
+
     func testRejectsEmptyAndBinaryData() {
         XCTAssertThrowsError(try MarkdownImporter.parse(data: Data(), fallbackTitle: "Empty"))
         XCTAssertThrowsError(try MarkdownImporter.parse(data: Data([0x41, 0x00, 0x42, 0x43]), fallbackTitle: "Bin"))

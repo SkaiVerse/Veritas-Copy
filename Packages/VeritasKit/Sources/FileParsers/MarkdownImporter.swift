@@ -98,7 +98,20 @@ public enum MarkdownImporter {
         guard !data.isEmpty else {
             throw FileParseError.corruptFile("empty Markdown file")
         }
-        // Reject obvious binary payloads with unexpected NUL bytes unless UTF-16 BOM/parity applies.
+        // A lone NUL can make a short binary payload look like BOM-less UTF-16
+        // to the shared text importer. Require repeated padding on one byte parity
+        // before decoding unmarked Markdown, while leaving TXT and CSV unchanged.
+        if !data.starts(with: [0xFF, 0xFE]) && !data.starts(with: [0xFE, 0xFF]) {
+            var evenZeros = 0
+            var oddZeros = 0
+            for (offset, byte) in data.prefix(4096).enumerated() where byte == 0 {
+                if offset.isMultiple(of: 2) { evenZeros += 1 } else { oddZeros += 1 }
+                if evenZeros >= 2 || oddZeros >= 2 { break }
+            }
+            if evenZeros + oddZeros > 0 && max(evenZeros, oddZeros) < 2 {
+                throw FileParseError.corruptFile("ambiguous Markdown encoding. Save as UTF-8 or UTF-16 with a byte order mark")
+            }
+        }
         let text = try PlainTextImporter.decodeText(data)
         if text.unicodeScalars.contains(where: { $0.value == 0 }) {
             throw FileParseError.corruptFile("binary data in Markdown file")
@@ -183,6 +196,9 @@ public enum MarkdownImporter {
                     i += 1
                 }
                 if !closed {
+                    // A final separator creates one empty component at EOF.
+                    // Earlier blank lines and all whitespace in code are content.
+                    if codeLines.last == "" { codeLines.removeLast() }
                     warn("An unclosed code fence was preserved to the end of the file.")
                 }
                 blocks.append(.codeBlock(

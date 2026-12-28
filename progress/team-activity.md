@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Build 333 · IT-12 · 2026-12-28
+
+Codex on codex/craft-tables addressed the two reported Markdown failures locally. Apple confirmation remains open. See [handover](handover.md).
+
 ## Phase 11 · IX-26 CL-109 AC-16 PF-30 · 2026-12-28
 
 Codex reviewed Q01.1 Q02.1 Q02.2 on codex/craft-tables. Local only. See [handover](handover.md) for evidence and limits.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Build 333 · IT-12 · 2026-12-28
+
+MarkdownImporter now checks for repeated zero padding on the same byte parity in unmarked input before using PlainTextImporter. Ambiguous short text may need a UTF-16 BOM or UTF-8. Only unclosed code drops one terminal split component. Preserve intentional blank lines, spaces, warnings, cancellation and limits.
+
 ## Phase 11 · IX-26 CL-109 AC-16 PF-30 · 2026-12-28
 
 A01–A14 integration. Preserve unique parent and pane ownership across import, recovery, private search and Collection return. Write a retry signature before separate typed and handwriting transactions. Only the explicit return scrolls to a saved occurrence. Resume code styling after composition even when selection does not move. Keep U+2028 in one heading block. Preserve visible retry for incomplete previews and cancellation of staged Markdown.

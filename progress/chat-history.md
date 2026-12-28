@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Build 333 · IT-12 · 2026-12-28
+
+The owner wants shared build errors fixed by default. Keep existing publication limits. Build 333 reopened Markdown import.
+
 ## Phases 00–11 combined corrections
 
 The owner requested A01 through A14 in dependency order, one comprehensive review of affected workflows, current records and local commits. Defer unavailable Apple and physical verification individually. No push, remote execution or R8.

@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Build 333 · IT-12 · 2026-12-28
+
+Keep the stricter binary check local to Docs Markdown. Retain explicit byte order marks as encoding evidence and verify decoded NULs separately. Never trim fenced code wholesale.
+
 ## Phase 11 · IX-26 CL-109 AC-16 PF-30 · 2026-12-28
 
 A01–A14 integration. Preserve unique parent and pane ownership across import, recovery, private search and Collection return. Write a retry signature before separate typed and handwriting transactions. Only the explicit return scrolls to a saved occurrence. Resume code styling after composition even when selection does not move. Keep U+2028 in one heading block. Preserve visible retry for incomplete previews and cancellation of staged Markdown.
