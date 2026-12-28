@@ -2,6 +2,21 @@
 
 ## Resume here
 
+### Docs Phase 07 final remediation · AC-13 AC-15 IX-26 BM-20 · 2026-12-28
+
+On codex/craft-tables, parent 9fc9b46bea337baa44012a16a46f3d968c9d2f68. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **D01.1** Preserve ordered photo preparation.
+- **D01.2** Retain photo grouping until Phase 10 output alignment.
+- **D01.3** Keep media probes.
+- **D02.1** F12. Validate existing and installed bytes, then persist the note before history, model publication and dismissal.
+- **D02.2** F13. Render the current bounded payload regardless of cached PNG filename. Keep the prior image labeled on failure and distinguish empty boards.
+- **D02.3** Phase 04 handles tagged search provenance and interrupted refresh.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 55 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Deny sketch asset and note writes independently. Verify a retained drawing and valid retry. Remove, damage and stale the PNG, change ink, clear, switch panes and reopen. Measure mounted card cost. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 06 final remediation · CL-108 CL-109 CL-110 BL-17 · 2026-12-28
 
 On codex/craft-tables, parent 22ec8fc5c13dfcbd5614013049e7ed598c5b1a79. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

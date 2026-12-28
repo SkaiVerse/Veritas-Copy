@@ -1692,7 +1692,9 @@ public struct TextDocumentEditorView: View {
             }
             .sheet(item: $editingSketch) { sketch in
                 let url = PDFAndExportManager.resolveAssetURL(filename: sketch.drawingFilename, assetDirectory: assetDirectory)
-                if let existing = try? Data(contentsOf: url), let original = try? PKDrawing(data: existing) {
+                if let existing = try? Data(contentsOf: url),
+               (try? PDFAndExportManager.validateAsset(sketch.drawingFilename, bytes: existing)) != nil,
+               let original = try? PKDrawing(data: existing) {
                     DocsSketchSheet(title: sketch.title, background: sketch.background, drawing: original) { title, background, data in
                         guard ownsActivePane, editingSketch == sketch, document.id == textDocSessionID,
                               !docViewMode.isReadOnly, document.docsSketches?.filter({ $0.id == sketch.id }) == [sketch],
@@ -10364,7 +10366,7 @@ public struct TextDocumentEditorView: View {
         do {
             if let pending {
                 try validatePendingMediaInsertion(pending)
-                let filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
+                let filename = try PDFAndExportManager.installAsset("sketch.pkdrawing", bytes: data, directory: assetDirectory, store: store)
                 let sketch = DocsSketchObject(title: title, drawingFilename: filename, background: background,
                                               blockID: pending.blockID)
                 try commitMedia(.sketch(sketch), request: pending)
@@ -10372,6 +10374,8 @@ public struct TextDocumentEditorView: View {
                 showToast("Sketch added")
                 return true
             }
+            textFlushBox.flush?()
+            guard ownsActivePane, !docViewMode.isReadOnly, document.id == textDocSessionID else { throw TextBlockError.stale }
             var list = document.docsSketches ?? []
             if let existingID {
                 // 8P.2 / P11: Reject stale edits rather than silently creating a duplicate sketch.
@@ -10380,20 +10384,22 @@ public struct TextDocumentEditorView: View {
                     return false
                 }
                 let filename = preserveFilename ? list[idx].drawingFilename :
-                    try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
-                pushDocUndo()
+                    try PDFAndExportManager.installAsset("sketch.pkdrawing", bytes: data, directory: assetDirectory, store: store)
                 list[idx].title = title
                 list[idx].background = background
                 list[idx].drawingFilename = filename
                 list[idx].modifiedAt = Date()
             } else {
-                let filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
-                pushDocUndo()
+                let filename = try PDFAndExportManager.installAsset("sketch.pkdrawing", bytes: data, directory: assetDirectory, store: store)
                 list.append(DocsSketchObject(title: title, drawingFilename: filename, background: background, blockID: capturedActiveBlockID()))
             }
-            document.docsSketches = list
-            document.modifiedAt = Date()
-            onSaveDocument(document)
+            var updated = document
+            updated.docsSketches = list
+            updated.modifiedAt = Date()
+            try persistInsertion(updated)
+            pushDocUndo(alreadyFlushed: true)
+            document = updated
+            onSaveDocument(updated)
             showToast(existingID == nil ? "Sketch added" : "Sketch updated")
             return true
         } catch {

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 07 final remediation
+
+Preserve ordered photo preparation. Retain photo grouping until Phase 10 output alignment. Keep media probes. F12. Validate existing and installed bytes, then persist the note before history, model publication and dismissal. F13. Render the current bounded payload regardless of cached PNG filename. Keep the prior image labeled on failure and distinguish empty boards. Phase 04 handles tagged search provenance and interrupted refresh.
+
 ## Docs Phase 06 final remediation
 
 Keep insertion defaults. Maintain saved view identity. No migration or storage change. F11. Consume the matching parent token after the view resolves. Acknowledge state, lane, row and offset independently across remounts. Prevent stale queries and record positioning overriding later selection. Preserve measured sizing.

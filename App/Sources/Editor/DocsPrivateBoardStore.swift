@@ -70,6 +70,7 @@ enum DocsPrivateBoardStore {
             throw DocsPrivateBoardError.missingPayload
         }
         let data = try Data(contentsOf: url)
+        try PDFAndExportManager.validateAsset(entry.payloadFilename, bytes: data)
         let decoded: VeritasDocument
         do {
             decoded = try makeDecoder().decode(VeritasDocument.self, from: data)
@@ -219,6 +220,17 @@ enum DocsPrivateBoardStore {
         return UIImage(data: data)
     }
 
+    /// The current schema has no revision tag for a retained PNG. Only a
+    /// bounded render of this immutable payload establishes current artwork.
+    static func currentPreview(for entry: DocsPrivateBoard, parentID: UUID, store: VeritasLibraryStore,
+                               contentMatchesTheme: Bool) -> PreviewState {
+        guard let board = try? loadPayload(entry, parentID: parentID, store: store) else { return .unavailable }
+        guard DocsPrivateBoardRules.hasVisibleContent(in: board) else { return .empty }
+        guard let image = renderPreviewUIImage(for: board, store: store, contentMatchesTheme: contentMatchesTheme)
+        else { return .unavailable }
+        return .available(image)
+    }
+
     static func previewState(
         for entry: DocsPrivateBoard,
         parentID: UUID,
@@ -245,6 +257,8 @@ struct DocsPrivateBoardCard: View {
         let revision: Int
         let payloadFilename: String
         let previewFilename: String?
+        let owner: UUID
+        let matchesTheme: Bool
     }
 
     let entry: DocsPrivateBoard
@@ -255,14 +269,14 @@ struct DocsPrivateBoardCard: View {
     let open: () -> Void
     let manage: () -> Void
 
-    @State private var fallbackPreview: (key: PreviewKey, image: UIImage)?
+    @State private var renderedPreview: (key: PreviewKey, state: DocsPrivateBoardStore.PreviewState)?
 
     private var previewKey: PreviewKey {
         PreviewKey(
             id: entry.id,
             revision: entry.revision,
             payloadFilename: entry.payloadFilename,
-            previewFilename: entry.previewFilename
+            previewFilename: entry.previewFilename, owner: parentID, matchesTheme: contentMatchesTheme
         )
     }
 
@@ -271,14 +285,26 @@ struct DocsPrivateBoardCard: View {
             DocsPrivateBoardStore.resolveAssetURL(filename: entry.payloadFilename, parentID: parentID, store: store) != nil
     }
 
+    private var currentRender: DocsPrivateBoardStore.PreviewState? {
+        guard let renderedPreview, renderedPreview.key == previewKey else { return nil }
+        return renderedPreview.state
+    }
+
     private var preview: UIImage? {
-        if let saved = DocsPrivateBoardStore.previewImage(for: entry, parentID: parentID, store: store) {
-            return saved
+        switch currentRender {
+        case .available(let image)?: return image
+        case .empty?: return nil
+        default: return DocsPrivateBoardStore.previewImage(for: entry, parentID: parentID, store: store)
         }
-        if let fallback = fallbackPreview, fallback.key == previewKey {
-            return fallback.image
+    }
+
+    private var previewStatus: String? {
+        switch currentRender {
+        case .available?: return nil
+        case .empty?: return "Empty whiteboard"
+        case nil: return "Updating preview"
+        default: return preview == nil ? "Preview unavailable" : "Last saved preview"
         }
-        return nil
     }
 
     var body: some View {
@@ -337,6 +363,11 @@ struct DocsPrivateBoardCard: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(alignment: .topLeading) {
+                        if let previewStatus {
+                            Text(previewStatus).font(.caption).padding(6).background(.regularMaterial, in: Capsule())
+                        }
+                    }
                     .overlay(alignment: .bottomTrailing) {
                         Label("Open board", systemImage: "arrow.up.right")
                             .font(.caption.bold())
@@ -353,28 +384,15 @@ struct DocsPrivateBoardCard: View {
         .padding(10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .task(id: previewKey) {
-            // D02.2: Read-only bounded preview fallback for legacy boards missing `previewFilename`.
-            // Never mutates or rewrites the board; rejects stale returns if revision changed.
             let key = previewKey
-            guard payloadAvailable, key.previewFilename == nil else { return }
-            let capturedEntry = entry
-            let capturedParentID = parentID
-            let capturedStore = store
-            let capturedMatchesTheme = contentMatchesTheme
-            let rendered = await Task.detached(priority: .utility) { () -> UIImage? in
-                guard let loaded = try? DocsPrivateBoardStore.loadPayload(
-                    capturedEntry,
-                    parentID: capturedParentID,
-                    store: capturedStore
-                ) else { return nil }
-                return DocsPrivateBoardStore.renderPreviewUIImage(
-                    for: loaded,
-                    store: capturedStore,
-                    contentMatchesTheme: capturedMatchesTheme
-                )
+            guard payloadAvailable else { return }
+            let captured = entry, owner = parentID, library = store, matches = contentMatchesTheme
+            let result = await Task.detached(priority: .utility) {
+                DocsPrivateBoardStore.currentPreview(for: captured, parentID: owner, store: library,
+                                                     contentMatchesTheme: matches)
             }.value
-            guard !Task.isCancelled, previewKey == key, let rendered else { return }
-            fallbackPreview = (key, rendered)
+            guard !Task.isCancelled, previewKey == key else { return }
+            renderedPreview = (key, result)
         }
     }
 }

@@ -530,3 +530,7 @@ Cut page and formula in both orders, clip a row or column and retry. Check one m
 ## Docs Phase 06 final remediation · CL-108 CL-109 CL-110 BL-17 · 2026-12-28
 
 Change query and group after returning, remount, switch views and panes, then reopen and return a second time. Retain filtered state only for the active request. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).
+
+## Docs Phase 07 final remediation · AC-13 AC-15 IX-26 BM-20 · 2026-12-28
+
+Deny sketch asset and note writes independently. Verify a retained drawing and valid retry. Remove, damage and stale the PNG, change ink, clear, switch panes and reopen. Measure mounted card cost. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).

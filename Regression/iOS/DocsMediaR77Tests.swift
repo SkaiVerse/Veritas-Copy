@@ -5,6 +5,26 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsMediaR77Tests: XCTestCase {
+    @MainActor
+    func testDamagedDrawingAndStaleNamedPreviewAreNotCurrent() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let bytes = Data("drawing-control".utf8)
+        let dir = store.assetDirectory(for: UUID())
+        let name = try PDFAndExportManager.installAsset("sketch.pkdrawing", bytes: bytes, directory: dir, store: store)
+        try Data("damaged".utf8).write(to: store.globalAssetURL(for: name))
+        XCTAssertThrowsError(try PDFAndExportManager.installAsset("sketch.pkdrawing", bytes: bytes, directory: dir, store: store))
+        let board = DocsPrivateBoardRules.makeInitialBoard(title: "Empty")
+        let payload = try store.importDeduplicatedAssetDataOrThrow(DocsPrivateBoardStore.makeEncoder().encode(board),
+                                                                    fileExtension: "json")
+        let entry = DocsPrivateBoard(title: "Empty", payloadFilename: payload, previewFilename: "lost.png")
+        if case .empty = DocsPrivateBoardStore.currentPreview(for: entry, parentID: UUID(), store: store,
+                                                              contentMatchesTheme: false) {} else {
+            XCTFail("A missing named preview must not mask the current empty payload")
+        }
+    }
+
     func testBoardIndexSignatureDetectsInterruptedRefresh() {
         var board = DocsPrivateBoard(title: "A", payloadFilename: "one.json")
         let initial = VisionOCRIndexer.textIndexVersion([board])
