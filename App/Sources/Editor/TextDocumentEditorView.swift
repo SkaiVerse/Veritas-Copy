@@ -11733,18 +11733,16 @@ private struct TextDocRichTextView: UIViewRepresentable {
         let previous = context.coordinator.parent.route
         let projectionChanged = previous != route || context.coordinator.parent.projectsPages != projectsPages
         if changedNote || projectionChanged || isReadOnly { context.coordinator.clearBoundary() }
+        let manager = tv.layoutManager as? DocsFlowManager
+        if changedNote || UIAccessibility.isReduceMotionEnabled || tv.window == nil { manager?.endFold() }
         if previous != route && tv.window != nil {
-            if UIAccessibility.isReduceMotionEnabled {
-                tv.layer.removeAnimation(forKey: "sectionFold")
+            let changed = route.folded.symmetricDifference(previous.folded)
+            if UIAccessibility.isReduceMotionEnabled || changedNote {
                 tv.layer.removeAnimation(forKey: "pageNavigation")
-            } else if route.current == previous.current && route.folded != previous.folded {
-                tv.layer.removeAnimation(forKey: "sectionFold")
-                let fold = CATransition()
-                fold.type = .fade
-                fold.duration = DocsFoldMotion.duration
-                fold.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                tv.layer.add(fold, forKey: "sectionFold")
+            } else if route.current == previous.current, changed.count == 1, let id = changed.first {
+                manager?.prepareFold(id, index: context.coordinator.blockIndex)
             } else {
+                manager?.endFold()
                 tv.layer.removeAnimation(forKey: "pageNavigation")
                 let transition = CATransition()
                 if route.current == previous.current { transition.type = .fade }
@@ -12369,6 +12367,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                   storage.editedMask.contains(.editedCharacters) else { return }
             clearBoundary()
             parent.flushBox.pinnedJump = nil
+            (attachedTextView?.layoutManager as? DocsFlowManager)?.endFold()
             bodyEdit &+= 1
             let edited = storage.editedRange
             guard edited.location != NSNotFound, NSMaxRange(edited) <= storage.length else { return }
@@ -12568,7 +12567,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
             DispatchQueue.main.async { [weak self, weak tv] in
                 guard let self, let tv, self.flowVersion == version,
                       self.ownsLayout(tv, owner, revision, route) else { return }
-                if self.parent.pageRows != rows { self.parent.pageRows = rows }
+                let motion: Animation? = UIAccessibility.isReduceMotionEnabled || (tv.layoutManager as? DocsFlowManager)?.isFolding != true
+                    ? nil : .easeInOut(duration: DocsFoldMotion.duration)
+                if self.parent.pageRows != rows { withAnimation(motion) { self.parent.pageRows = rows } }
                 if self.parent.hiddenObjects != hidden { self.parent.hiddenObjects = hidden }
                 if self.parent.sectionGuides != guides { self.parent.sectionGuides = guides }
             }
@@ -15029,6 +15030,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             syncAnchoredObjects(parent.anchoredObjects, floatingRects: parent.exclusionRects, in: tv)
             tc.size = CGSize(width: max(200, parent.columnWidth - tv.textContainerInset.right), height: .greatestFiniteMagnitude)
             lm.ensureLayout(for: tc)
+            (lm as? DocsFlowManager)?.beginFoldAfterLayout()
             publishRows(in: tv)
             if parent.projectsPages { tagDecoration.refresh(tv, index: blockIndex, flow: flow) }
             else { tagDecoration.clear() }

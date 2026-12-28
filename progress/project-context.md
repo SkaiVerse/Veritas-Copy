@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 03 audit follow-up
+
+Preserved independent disclosure controls, empty state and first-line hit geometry. Fold motion uses the measured first following sibling and a reversible offset. It avoids a whole-view fade and commits no intermediate document state. Kept swipe and hold selection and Organizer access. Kept existing lift and guide validation. Preserved one move transaction and cancellation cleanup.
+
 ## Docs Phase 02 audit follow-up
 
 Width reflow prefers the visible active caret unless the user has panned or selected a range. Preserved TextKit sheet bounds and oversize windows. Preserved distinct manual breaks and cancellation. Automatic ink detection now preserves authored near-neutral colors. Literal black and white still lack an intent flag. Preserved panel and selection owners. Retained separate body and cell rankings and all 18 contexts for independent evaluation. Kept the existing reservation validation and literal code path. Return uses prevailing heading font coverage instead of relying on a single first run. Large regular body text no longer implies a heading.

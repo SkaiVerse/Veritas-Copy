@@ -127,6 +127,10 @@ final class DocsStructureR73Tests: XCTestCase {
     }
 
     func testPhase3FoldPreservesNestedDisclosureAndMotionReversal() throws {
+        XCTAssertEqual(DocsFoldMotion.remaining(delta: 80, fraction: 0), 80)
+        XCTAssertEqual(DocsFoldMotion.remaining(delta: 80, fraction: 0.5), 40)
+        XCTAssertEqual(DocsFoldMotion.remaining(delta: -40, fraction: 0.5), -20)
+        XCTAssertEqual(DocsFoldMotion.remaining(delta: -40, fraction: 1.2), 0)
         let fruits = TextBlock(kind: .section, depth: 0)
         let apple = TextBlock(kind: .section, depth: 1)
         let red = TextBlock(depth: 2)

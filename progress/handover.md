@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### Docs Phase 03 audit follow-up · DS-23, BM-18, BM-19 · 2026-12-28
+
+On codex/craft-tables, parent 384ef0982cdf04fa59bc43b23a06b04ade9d0205. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **U04.2** Preserved independent disclosure controls, empty state and first-line hit geometry.
+- **U04.3** Fold motion uses the measured first following sibling and a reversible offset. It avoids a whole-view fade and commits no intermediate document state.
+- **U03.1** Kept swipe and hold selection and Organizer access.
+- **U03.2** Kept existing lift and guide validation.
+- **U03.3** Preserved one move transaction and cancellation cleanup.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 51 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Interrupt and reverse a fold with a following paragraph, object and existing nested disclosure. Check the next key, VoiceOver, Reduce Motion, selection and a mixed-root drag. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 02 audit follow-up · DS-18, DS-21, DS-22, DI-15 · 2026-12-28
 
 On codex/craft-tables, parent f6b065a2f3bf4e2f42a76aba5bb2fd6574f520ad. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

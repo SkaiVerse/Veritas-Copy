@@ -216,6 +216,11 @@ struct DocsFoldMotion: Equatable {
 
     static let duration: CFTimeInterval = 0.22
 
+    static func remaining(delta: CGFloat, fraction: CGFloat) -> CGFloat {
+        let p = min(1, max(0, fraction))
+        return delta * (1 - p * p * (3 - 2 * p))
+    }
+
     private(set) var phase: Phase
 
     init(isCollapsed: Bool) {
@@ -344,8 +349,74 @@ struct DocsPageRow: Identifiable, Equatable {
 final class DocsFlowManager: NSLayoutManager {
     var suppressed = IndexSet()
 
+    // Animate the measured suffix only. Keep TextKit's final layout and storage stable.
+    private var pending: (first: Int, suffix: Int, y: CGFloat)?
+    private var moving: (first: Int, suffix: Int, delta: CGFloat, start: CFTimeInterval)?
+    private var display: CADisplayLink?
+    private var shift: CGFloat = 0
+    var isFolding: Bool { moving != nil }
+
+    func endFold() {
+        display?.invalidate()
+        display = nil
+        pending = nil
+        moving = nil
+        shift = 0
+    }
+
+    func prepareFold(_ id: UUID, index: TextBlockIndex) {
+        let prior = moving
+        let offset = shift
+        endFold()
+        guard let rows = DocsPageFlow.branchRange(for: id, in: index), !rows.isEmpty,
+              rows.upperBound < index.blocks.count, textStorage?.length == index.length else { return }
+        let suffix = index.starts[rows.upperBound]
+        guard suffix < index.length else { return }
+        let glyph = glyphIndexForCharacter(at: suffix)
+        let y = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
+        pending = (index.starts[rows.lowerBound], suffix, y + (prior?.suffix == suffix ? offset : 0))
+    }
+
+    func beginFoldAfterLayout() {
+        guard let captured = pending else { return }
+        pending = nil
+        guard let storage = textStorage, captured.suffix < storage.length else { return }
+        let glyph = glyphIndexForCharacter(at: captured.suffix)
+        let delta = captured.y - lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
+        guard delta.isFinite, abs(delta) > 0.5 else { return }
+        moving = (captured.first, captured.suffix, delta, CACurrentMediaTime())
+        shift = delta
+        let link = CADisplayLink(target: self, selector: #selector(stepFold(_:)))
+        display = link
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func stepFold(_ link: CADisplayLink) {
+        guard let motion = moving, let storage = textStorage, motion.suffix < storage.length else {
+            endFold()
+            return
+        }
+        let elapsed = CGFloat((link.targetTimestamp - motion.start) / DocsFoldMotion.duration)
+        shift = DocsFoldMotion.remaining(delta: motion.delta, fraction: elapsed)
+        if elapsed >= 1 { endFold() }
+        invalidateDisplay(forCharacterRange: NSRange(location: motion.first, length: storage.length - motion.first))
+    }
+
+    private func positioned(_ glyphs: NSRange, _ origin: CGPoint) -> [(NSRange, CGPoint)] {
+        guard let motion = moving, let storage = textStorage, storage.length > motion.suffix else {
+            return visibleRuns(glyphs).map { ($0, origin) }
+        }
+        let first = glyphIndexForCharacter(at: motion.first)
+        let suffix = glyphIndexForCharacter(at: motion.suffix)
+        let before = NSIntersectionRange(glyphs, NSRange(location: 0, length: first))
+        let after = NSIntersectionRange(glyphs, NSRange(location: suffix, length: numberOfGlyphs - suffix))
+        let moved = CGPoint(x: origin.x, y: origin.y + shift)
+        return visibleRuns(before).map { ($0, origin) } + visibleRuns(after).map { ($0, moved) }
+    }
+
     private func visibleRuns(_ glyphs: NSRange) -> [NSRange] {
-        guard !suppressed.isEmpty, glyphs.length > 0 else { return [glyphs] }
+        guard glyphs.length > 0 else { return [] }
+        guard !suppressed.isEmpty else { return [glyphs] }
         let chars = characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
         let region = IndexSet(integersIn: chars.location..<NSMaxRange(chars))
         return region.subtracting(suppressed).rangeView.compactMap { run in
@@ -356,11 +427,11 @@ final class DocsFlowManager: NSLayoutManager {
     }
 
     override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
-        for run in visibleRuns(glyphsToShow) { super.drawGlyphs(forGlyphRange: run, at: origin) }
+        for (run, point) in positioned(glyphsToShow, origin) { super.drawGlyphs(forGlyphRange: run, at: point) }
     }
 
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
-        for run in visibleRuns(glyphsToShow) { super.drawBackground(forGlyphRange: run, at: origin) }
+        for (run, point) in positioned(glyphsToShow, origin) { super.drawBackground(forGlyphRange: run, at: point) }
     }
 }
 

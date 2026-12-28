@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Phase 03 audit follow-up · DS-23, BM-18, BM-19 · 2026-12-28
+
+Codex reviewed U04.2, U04.3, U03.1, U03.2, U03.3 on codex/craft-tables. Local only. See [handover](handover.md) for checks, limits and recovery.
+
 ## Docs Phase 02 audit follow-up · DS-18, DS-21, DS-22, DI-15 · 2026-12-28
 
 Codex reviewed H02.1, H02.2, H02.3, U01.1, U01.2, U02.1, U02.2, U04.1 on codex/craft-tables. Local only. See [handover](handover.md) for checks, limits and recovery.

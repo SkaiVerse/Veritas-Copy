@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 03 audit follow-up · DS-23, BM-18, BM-19 · 2026-12-28
+
+Interrupt and reverse a fold with a following paragraph, object and existing nested disclosure. Check the next key, VoiceOver, Reduce Motion, selection and a mixed-root drag.  Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 02 audit follow-up · DS-18, DS-21, DS-22, DI-15 · 2026-12-28
 
 Rotate during typing, then after scrolling away. Paste authored gray and black, exercise mixed headings and lists, and compare every command context with actual mounted availability.  Hardware, earlier failures and dependent acceptance remain open.
