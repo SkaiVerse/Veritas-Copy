@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 06 audit follow-up · CL-108, CL-109, CL-110, DS-16 · 2026-12-28
+
+Rebuild a scrolled placement while a duplicate membership is open, sort before return and test filtered-away recovery. Verify accessibility type, visible Add, the fourth card and the pinned gutter.  Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 05 audit follow-up · DT-26, DT-27, KA-09 · 2026-12-28
 
 Cut two adjacent page cells, paste in the last column and retry in a valid range. Verify no partial history or changed clipboard mode. Check formula values 60 and 44 and transfer focus mid-command.  Hardware, earlier failures and dependent acceptance remain open.

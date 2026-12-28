@@ -2,6 +2,21 @@
 
 ## Resume here
 
+### Docs Phase 06 audit follow-up · CL-108, CL-109, CL-110, DS-16 · 2026-12-28
+
+On codex/craft-tables, parent 6f6bba87aaddab311b10f54e07a0d80c42f8fd2a. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **C01.1** Direct insertion keeps the existing two-stage creation path.
+- **C01.2** View switch failures retain the existing saved-view recovery banner.
+- **C01.3** Schema 5 stays in place pending approved migration and verified downgrade recovery.
+- **C01.4** The parent now carries a record return token across card remounts. View, pane, search, groups and horizontal offset are validated and restored. Use stable group and record IDs after a sort. Rich editing remains disabled.
+- **C02.1** Preserved the separation of temporary search and saved-view totals.
+- **C03.1** Table, gallery and board feed measured stack dimensions into the capped layout. Until layout publishes a measurement the existing estimate remains available.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 51 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Rebuild a scrolled placement while a duplicate membership is open, sort before return and test filtered-away recovery. Verify accessibility type, visible Add, the fourth card and the pinned gutter. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 05 audit follow-up · DT-26, DT-27, KA-09 · 2026-12-28
 
 On codex/craft-tables, parent dcd05706a37dcad7be211036e6a2926a2a1ae5f6. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

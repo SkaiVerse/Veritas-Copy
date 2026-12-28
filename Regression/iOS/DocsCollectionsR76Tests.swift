@@ -226,6 +226,18 @@ final class DocsCollectionsR76Tests: XCTestCase {
         )
         XCTAssertEqual(origin.placementID, placementID)
         XCTAssertEqual(origin.horizontalOffset, 128)
+        var state = DocsCollectionUIState()
+        let request = DocsRecordReturn(origin: origin)
+        state.restore(request, placement: placementID, view: view.id, secondary: false)
+        XCTAssertNil(state.activeRecordID)
+        state.restore(request, placement: placementID, view: view.id, secondary: true)
+        XCTAssertEqual(state.activeRecordID, apple.id)
+        XCTAssertEqual(state.horizontalOffset, 128)
+        XCTAssertEqual(state.searchQuery, "App")
+        XCTAssertEqual(state.scrollRowID, "nil-" + apple.id.uuidString)
+        XCTAssertEqual(state.restored?.origin.rowIndex, 2)
+        XCTAssertEqual(DocsCollectionSizing.height(for: .large, layout: .gallery, rowCount: 1,
+                                                 measuredContent: 301), 377)
         XCTAssertTrue(origin.isSecondaryPane)
         XCTAssertEqual(origin.collapsedGroups, [nil])
 

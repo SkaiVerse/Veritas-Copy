@@ -533,6 +533,7 @@ public struct TextDocumentEditorView: View {
     @State private var collectionHistory: CollectionEditingSession?
     @State private var recordDestination: DocsRecordDestination?
     @State private var lastRecord: (placement: UUID, record: UUID)?
+    @State private var recordReturn: DocsRecordReturn?
     @State private var selectedTableID: UUID?
     @State private var formulaDraft: TableFormulaDraft?
     @State private var docsFormula: DocsFormulaSession?
@@ -2123,6 +2124,7 @@ public struct TextDocumentEditorView: View {
         collectionHistory = nil
         recordDestination = nil
         lastRecord = nil
+        recordReturn = nil
         collectionMeasuredHeights.removeAll()
         cellSlashSession = nil
         gridPositions = DocsGridPositions()
@@ -3649,6 +3651,11 @@ public struct TextDocumentEditorView: View {
                                    context: DocsRecordContext(store: store, summaries: textSummaries, openBlock: openBlock),
                                    history: $collectionHistory, origin: target.origin, close: { address in
                     guard recordDestination?.route.id == target.route.id else { return }
+                    if let origin = target.origin, address == nil,
+                       lastRecord?.record == origin.recordID, document.collectionReferences.contains(target.link),
+                       origin.isSecondaryPane == isSplitSecondary {
+                        recordReturn = DocsRecordReturn(origin: origin)
+                    } else { recordReturn = nil }
                     withAnimation(recordMotion) { recordDestination = nil }
                     if let address { openBlock?(address) }
                 }, saved: { id, message in
@@ -3694,6 +3701,7 @@ public struct TextDocumentEditorView: View {
                                                    context: DocsRecordContext(store: store, summaries: textSummaries),
                                                    presentPage: presentRecord,
                                                    selectedRecord: lastRecord?.placement == link.id ? lastRecord?.record : nil,
+                                                   recordReturn: recordReturn?.origin.placementID == link.id ? recordReturn : nil,
                                                    isSecondaryPane: isSplitSecondary,
                                                    onMeasuredHeight: { height in
                                                        if abs((collectionMeasuredHeights[link.id] ?? -1) - height) > 0.5 {

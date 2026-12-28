@@ -23,6 +23,7 @@ struct DocsCollectionTable: View {
     var showFooter: Bool = true
     var onClearSearch: (() -> Void)? = nil
     var onHorizontalOffsetChange: ((CGFloat) -> Void)? = nil
+    var recordReturn: DocsRecordReturn? = nil
     var onOpenRecordWithOrigin: ((UUID, String?, Int?) -> Void)? = nil
     let onOpenRecord: (UUID) -> Void
     let onDuplicateRecord: (UUID) -> Void
@@ -165,7 +166,9 @@ struct DocsCollectionTable: View {
                                     }
                                 }
                             }
+                            .measuredCollectionBody(extra: headerHeight + (showFooter ? footerHeight : 0) + 2)
                         }
+                        .returningRecord(recordReturn, key: recordReturn?.origin.rowKey)
                         if showFooter {
                             Divider()
                             HStack(spacing: 0) {
@@ -192,6 +195,7 @@ struct DocsCollectionTable: View {
                         }
                     }
                     .frame(minWidth: gutterWidth + 1 + totalDataWidth + trailingPlusWidth, alignment: .leading)
+                    .background(DocsCollectionOffsetRestore(request: recordReturn).allowsHitTesting(false))
                     .background(
                         GeometryReader { geo in
                             Color.clear.preference(

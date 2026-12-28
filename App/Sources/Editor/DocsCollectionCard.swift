@@ -80,6 +80,8 @@ struct DocsCollectionCard: View {
     let context: DocsRecordContext
     let presentPage: (DocsRecordDestination) -> Void
     let selectedRecord: UUID?
+    var recordReturn: DocsRecordReturn? = nil
+    @State private var measuredBody: CGFloat = 0
     var isSecondaryPane: Bool = false
     var onSelectPlacement: (() -> Void)? = nil
     var onMeasuredHeight: ((CGFloat) -> Void)? = nil
@@ -143,7 +145,8 @@ struct DocsCollectionCard: View {
             previewMode: projection.view.configuration.docsPreviewMode ?? .immersive,
             includeAddTile: !readOnly && layout == .gallery,
             hasHiddenLanes: projection.hiddenLaneCount > 0,
-            hasBanner: uiState.returnBanner != nil
+            hasBanner: uiState.returnBanner != nil,
+            measuredContent: measuredBody
         )
         return height + (showsViewTabs ? 10 : 0)
     }
@@ -175,6 +178,13 @@ struct DocsCollectionCard: View {
                 cache.invalidate(id)
             }
         }
+        .onPreferenceChange(DocsCollectionContentHeight.self) { value in
+            if value.isFinite, abs(value - measuredBody) > 1 { measuredBody = value }
+        }
+        .onChange(of: recordReturn?.id, initial: true) { _, _ in
+            guard let request = recordReturn, !readOnly else { return }
+            uiState.restore(request, placement: link.id, view: link.viewID, secondary: isSecondaryPane)
+        }
         .onChange(of: selectedRecord, initial: true) { _, next in
             if let next { uiState.activeRecordID = next }
         }
@@ -182,6 +192,9 @@ struct DocsCollectionCard: View {
             if let next { onMeasuredHeight?(next) }
         }
         .onChange(of: link.viewID) { _, _ in
+            uiState.restored = nil
+            uiState.lastRecordOrigin = nil
+            measuredBody = 0
             uiState.collapsedGroups.removeAll()
         }
         .onChange(of: readOnly) { _, value in
@@ -592,6 +605,7 @@ struct DocsCollectionCard: View {
                 showFooter: DocsCollectionViewNaming.showsCalculationRow(placementStyle),
                 onClearSearch: { uiState.searchQuery = "" },
                 onHorizontalOffsetChange: { uiState.horizontalOffset = $0 },
+                recordReturn: uiState.restored,
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },
@@ -611,6 +625,7 @@ struct DocsCollectionCard: View {
                 selectedRecord: uiState.activeRecordID ?? selectedRecord,
                 readOnly: readOnly,
                 onClearSearch: { uiState.searchQuery = "" },
+                recordReturn: uiState.restored,
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },
@@ -627,6 +642,7 @@ struct DocsCollectionCard: View {
                 selectedRecord: uiState.activeRecordID ?? selectedRecord,
                 readOnly: readOnly,
                 onClearSearch: { uiState.searchQuery = "" },
+                recordReturn: uiState.restored,
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },
@@ -1170,7 +1186,13 @@ struct DocsCollectionExpanded: View {
                 cache.invalidate(id)
             }
         }
-        .fullScreenCover(item: $route) { target in
+        .fullScreenCover(item: $route, onDismiss: {
+            if let origin = uiState.lastRecordOrigin, origin.recordID == uiState.activeRecordID {
+                uiState.restore(DocsRecordReturn(origin: origin), placement: link.id,
+                                view: link.viewID, secondary: isSecondaryPane)
+                uiState.lastRecordOrigin = nil
+            }
+        }) { target in
             DocsCollectionTool(link: link, route: target, context: context, history: $history,
                                origin: uiState.lastRecordOrigin,
                                saved: { id, message in
@@ -1241,6 +1263,7 @@ struct DocsCollectionExpanded: View {
                 readOnly: false, isExpanded: true,
                 onClearSearch: { uiState.searchQuery = "" },
                 onHorizontalOffsetChange: { uiState.horizontalOffset = $0 },
+                recordReturn: uiState.restored,
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },
@@ -1257,6 +1280,7 @@ struct DocsCollectionExpanded: View {
                 collapsedGroups: $uiState.collapsedGroups, selectedRecord: uiState.activeRecordID,
                 readOnly: false,
                 onClearSearch: { uiState.searchQuery = "" },
+                recordReturn: uiState.restored,
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },
@@ -1270,6 +1294,7 @@ struct DocsCollectionExpanded: View {
                 projection: projection, palette: palette, searchQuery: uiState.searchQuery,
                 selectedRecord: uiState.activeRecordID, readOnly: false,
                 onClearSearch: { uiState.searchQuery = "" },
+                recordReturn: uiState.restored,
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },

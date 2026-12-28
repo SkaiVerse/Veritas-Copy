@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 06 audit follow-up
+
+Direct insertion keeps the existing two-stage creation path. View switch failures retain the existing saved-view recovery banner. Schema 5 stays in place pending approved migration and verified downgrade recovery. The parent now carries a record return token across card remounts. View, pane, search, groups and horizontal offset are validated and restored. Use stable group and record IDs after a sort. Rich editing remains disabled. Preserved the separation of temporary search and saved-view totals. Table, gallery and board feed measured stack dimensions into the capped layout. Until layout publishes a measurement the existing estimate remains available.
+
 ## Docs Phase 05 audit follow-up
 
 Docs cell key handlers now check the current responder, ownership and composition before delivery. Kept local grid controls and row and column identity. Formula suggestion navigation rejects detached fields, marked text and retired sessions. Preserved formatting-only clears and raw values. Paste validates all page destinations before applying any cell edits or consuming a cut. Added an overflow and retry test.

@@ -23,6 +23,7 @@ struct DocsCollectionBoard: View {
     let selectedRecord: UUID?
     let readOnly: Bool
     var onClearSearch: (() -> Void)? = nil
+    var recordReturn: DocsRecordReturn? = nil
     var onOpenRecordWithOrigin: ((UUID, String?, Int?) -> Void)? = nil
     let onOpenRecord: (UUID) -> Void
     let onDuplicateRecord: (UUID) -> Void
@@ -91,10 +92,12 @@ struct DocsCollectionBoard: View {
                             ForEach(Array(projection.visibleGroups.enumerated()), id: \.element.id) { index, group in
                                 laneView(group, field: field, index: index)
                                     .frame(width: laneWidth)
+                                .id(returnLaneKey(group.id))
                             }
                         }
                         .padding(.vertical, 2)
                     }
+                    .returningRecord(recordReturn, key: recordReturn?.origin.groupOccurrence)
                 }
             }
             .onDisappear {
@@ -120,6 +123,11 @@ struct DocsCollectionBoard: View {
             }
             .frame(maxWidth: .infinity, minHeight: 120)
         }
+    }
+
+    private func returnLaneKey(_ value: CollectionValue?) -> String {
+        if case .singleChoice(let id) = value { return laneKey(id) }
+        return laneKey(nil)
     }
 
     private func laneKey(_ choiceID: UUID?) -> String {
@@ -156,6 +164,7 @@ struct DocsCollectionBoard: View {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { localIndex, row in
                         let record = projection.item.records[row.index]
                         boardCard(record, field: field, columnID: choiceID, groupKey: key, rowIndex: localIndex)
+                            .id(key + "-" + record.id.uuidString)
                     }
 
                     if !readOnly {
@@ -173,7 +182,9 @@ struct DocsCollectionBoard: View {
                         .accessibilityLabel("Add record to \(title)")
                     }
                 }
+                .measuredCollectionBody(extra: 62)
             }
+            .returningRecord(recordReturn, key: key == recordReturn?.origin.groupOccurrence ? recordReturn?.origin.rowKey : nil)
         }
         .padding(10)
         .frame(maxHeight: .infinity, alignment: .top)

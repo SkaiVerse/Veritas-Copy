@@ -27,6 +27,23 @@ struct DocsCollectionUIState: Equatable {
     var scrollRowID: String?
     var scrollColumnID: UUID?
     var horizontalOffset: CGFloat = 0
+    var restored: DocsRecordReturn?
+
+    mutating func restore(_ request: DocsRecordReturn, placement: UUID, view: UUID, secondary: Bool) {
+        let origin = request.origin
+        let entry = origin.entry
+        guard entry.sourceCollectionLinkID == placement, entry.sourceViewID == view,
+              origin.isSecondaryPane == secondary, origin.horizontalOffset.isFinite else { return }
+        searchQuery = origin.searchQuery
+        isSearching = origin.isSearching
+        collapsedGroups = origin.collapsedGroups
+        activeRecordID = entry.destinationID
+        horizontalOffset = max(0, origin.horizontalOffset)
+        scrollRowID = origin.rowKey
+        lastRecordOrigin = origin
+        restored = request
+    }
+
     var lastRecordOrigin: DocsRecordOrigin?
     var returnBanner: String?
 }
@@ -221,5 +238,73 @@ enum DocsCollectionEditRunner {
         }
         let updated = try await session.committing(edit, to: store.collections, verifyNewRelations: verifyNewRelations)
         return (updated.item, updated)
+    }
+}
+
+extension DocsRecordOrigin {
+    var entry: DocsPageEntryRoute {
+        .recordPage(parentID: nil, destinationID: recordID, sourceBlockID: nil,
+                    collectionLinkID: placementID, viewID: viewID, routePath: [])
+    }
+
+    var rowKey: String? {
+        guard let groupOccurrence, (rowIndex ?? 0) >= 0 else { return nil }
+        // Never redirect to another record occupying the old numeric index after a sort.
+        return groupOccurrence + "-" + recordID.uuidString
+    }
+}
+
+struct DocsRecordReturn: Equatable {
+    let id = UUID()
+    let origin: DocsRecordOrigin
+}
+
+struct DocsCollectionContentHeight: PreferenceKey {
+    static var defaultValue: CGFloat { 0 }
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+extension View {
+    func measuredCollectionBody(extra: CGFloat = 0) -> some View {
+        background(GeometryReader { geometry in
+            Color.clear.preference(key: DocsCollectionContentHeight.self, value: geometry.size.height + extra)
+        })
+    }
+    func returningRecord(_ request: DocsRecordReturn?, key: String?) -> some View {
+        ScrollViewReader { reader in
+            self.onChange(of: request?.id, initial: true) { _, _ in
+                if let key, request != nil { reader.scrollTo(key, anchor: .center) }
+            }
+        }
+    }
+}
+
+/// Attached to the horizontal content, outside the rows' vertical scroll view.
+struct DocsCollectionOffsetRestore: UIViewRepresentable {
+    let request: DocsRecordReturn?
+    final class Marker: UIView {
+        var pending: DocsRecordReturn?
+        var applied: UUID?
+        override func didMoveToWindow() { super.didMoveToWindow(); restore() }
+        override func layoutSubviews() { super.layoutSubviews(); restore() }
+        func restore() {
+            guard window != nil, let request = pending, request.id != applied else { return }
+            var ancestor = superview
+            while let view = ancestor {
+                if let scroll = view as? UIScrollView {
+                    guard scroll.bounds.width > 0, scroll.contentSize.width > 0 else { return }
+                    let end = max(0, scroll.contentSize.width - scroll.bounds.width)
+                    applied = request.id
+                    scroll.contentOffset.x = min(end, max(0, request.origin.horizontalOffset))
+                    return
+                }
+                ancestor = view.superview
+            }
+        }
+    }
+    func makeUIView(context: Context) -> Marker { Marker() }
+    func updateUIView(_ marker: Marker, context: Context) {
+        marker.pending = request
+        marker.setNeedsLayout()
     }
 }

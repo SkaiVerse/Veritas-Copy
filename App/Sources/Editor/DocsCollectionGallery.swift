@@ -11,6 +11,7 @@ struct DocsCollectionGallery: View {
     let selectedRecord: UUID?
     let readOnly: Bool
     var onClearSearch: (() -> Void)? = nil
+    var recordReturn: DocsRecordReturn? = nil
     var onOpenRecordWithOrigin: ((UUID, String?, Int?) -> Void)? = nil
     let onOpenRecord: (UUID) -> Void
     let onDuplicateRecord: (UUID) -> Void
@@ -67,7 +68,7 @@ struct DocsCollectionGallery: View {
                                     ForEach(Array(rows.enumerated()), id: \.element.id) { localIndex, row in
                                         let record = projection.item.records[row.index]
                                         card(record, groupKey: String(describing: group.id), rowIndex: localIndex)
-                                            .id(record.id)
+                                            .id(String(describing: group.id) + "-" + record.id.uuidString)
                                     }
                                     if !readOnly && !isGrouped {
                                         addCardTile
@@ -78,10 +79,17 @@ struct DocsCollectionGallery: View {
                     }
                 }
                 .padding(.vertical, 4)
+                .measuredCollectionBody()
+            }
+            .onChange(of: recordReturn?.id, initial: true) { _, _ in
+                if let key = recordReturn?.origin.rowKey { proxy.scrollTo(key, anchor: .center) }
             }
             .onChange(of: selectedRecord, initial: true) { _, id in
-                if let id {
-                    proxy.scrollTo(id, anchor: .center)
+                guard let id, recordReturn?.origin.recordID != id else { return }
+                if let group = projection.result.groups.first(where: { group in
+                    projection.matchingRows(in: group, query: searchQuery).contains { projection.item.records[$0.index].id == id }
+                }) {
+                    proxy.scrollTo(String(describing: group.id) + "-" + id.uuidString, anchor: .center)
                 }
             }
         }

@@ -40,7 +40,8 @@ enum DocsCollectionSizing {
         previewMode: CollectionViewConfiguration.DocsPreviewMode = .immersive,
         includeAddTile: Bool = false,
         hasHiddenLanes: Bool = false,
-        hasBanner: Bool = false
+        hasBanner: Bool = false,
+        measuredContent: CGFloat = 0
     ) -> CGFloat {
         let cap = maxHeight(for: size, classic: classic)
         guard !classic else { return cap }
@@ -50,7 +51,7 @@ enum DocsCollectionSizing {
         let contentHeight: CGFloat
         switch layout {
         case .table:
-            let rowsHeight: CGFloat = rowCount <= 0 ? 56 : CGFloat(rowCount) * tableRowHeight
+            let rowsHeight: CGFloat = rowCount <= 0 ? 56 : CGFloat(rowCount) * (accessibilitySize ? 52 : tableRowHeight)
             let groups = isGrouped ? CGFloat(max(0, groupCount)) * tableGroupHeaderHeight : 0
             let footer = showFooter ? tableFooterHeight : 0
             contentHeight = tableHeaderHeight + rowsHeight + groups + footer + 2
@@ -93,7 +94,8 @@ enum DocsCollectionSizing {
             let hiddenNotice: CGFloat = hasHiddenLanes ? 24 : 0
             contentHeight = hiddenNotice + 42 + CGFloat(min(maxCards, 4)) * 92 + 44
         }
-        return min(cap, max(minimumCardHeight, chrome + contentHeight))
+        let resolved = measuredContent > 0 && measuredContent.isFinite ? measuredContent : contentHeight
+        return min(cap, max(minimumCardHeight, chrome + resolved))
     }
 }
 
