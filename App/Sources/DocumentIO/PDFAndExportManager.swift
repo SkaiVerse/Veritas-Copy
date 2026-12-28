@@ -577,7 +577,7 @@ public enum PDFAndExportManager {
     }
 
     /// Imports `.veritas` files created by any Veritas version (compressed v2 portable bundle OR legacy plain JSON).
-    public static func importVeritasArchive(from rawData: Data) throws -> (document: VeritasDocument, assets: [String: Data]) {
+    public static func importVeritasArchive(from rawData: Data, store: VeritasLibraryStore? = nil) throws -> (document: VeritasDocument, assets: [String: Data]) {
         let dec = JSONDecoder()
         dec.dateDecodingStrategy = .iso8601
 
@@ -601,13 +601,31 @@ public enum PDFAndExportManager {
             guard bundle.formatVersion == 2,
                   referencedAssetNames(in: bundle.document).isSubset(of: Set(bundle.assets.keys))
             else { throw CocoaError(.fileReadCorruptFile) }
+            guard bundle.document.isPrivateDocBoard != true else { throw DocsPrivateBoardError.libraryWriteBlocked }
+            try DocsPrivateBoardRules.validateManifest(in: bundle.document)
             var imported = bundle.document
             imported.sanitizeCanvasElements()
             return (imported, bundle.assets)
         }
         var doc = try dec.decode(VeritasDocument.self, from: payloadData)
+        guard doc.isPrivateDocBoard != true else { throw DocsPrivateBoardError.libraryWriteBlocked }
+        try DocsPrivateBoardRules.validateManifest(in: doc)
         doc.sanitizeCanvasElements()
-        return (doc, [:])
+        // A legacy raw note has no payload dictionary. Only a digest-named
+        // local asset can establish byte identity without a portable envelope.
+        var local: [String: Data] = [:]
+        if let store {
+            for name in referencedAssetNames(in: doc) {
+                guard VeritasLibraryStore.isContentAddressedAssetName(name),
+                      let url = DocsExportFiles.localAsset(name, directory: store.assetDirectory(for: doc.id)) else {
+                    throw CocoaError(.fileReadNoSuchFile)
+                }
+                let bytes = try Data(contentsOf: url)
+                try validateAsset(name, bytes: bytes)
+                local[name] = bytes
+            }
+        }
+        return (doc, local)
     }
 
     /// Installs restored archive/backup assets into shared `Assets/<sha256>.<ext>`
@@ -619,6 +637,8 @@ public enum PDFAndExportManager {
         assetDirectory: URL,
         store: VeritasLibraryStore
     ) throws {
+        guard document.isPrivateDocBoard != true else { throw DocsPrivateBoardError.libraryWriteBlocked }
+        try DocsPrivateBoardRules.validateManifest(in: document)
         var names = [String: String]()
         for name in referencedAssetNames(in: document) {
             guard let bytes = assets[name] else { throw CocoaError(.fileReadNoSuchFile) }
@@ -722,6 +742,8 @@ public enum PDFAndExportManager {
 
     static func finishRestore(_ document: inout VeritasDocument, names: [String: String],
                               directory: URL, store: VeritasLibraryStore) throws {
+        guard document.isPrivateDocBoard != true else { throw DocsPrivateBoardError.libraryWriteBlocked }
+        try DocsPrivateBoardRules.validateManifest(in: document)
         var candidate = document
         var remap = names
         let decoder = JSONDecoder()

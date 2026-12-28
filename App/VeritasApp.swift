@@ -13,6 +13,7 @@ public struct VeritasApp: App {
     @State private var calibrationPreset: InkCalibrationPreset
     @State private var editorDocument: VeritasDocument = VeritasDocument()
     @State private var isEditingNote: Bool = false
+    @State private var importFailure: String?
     @State private var pendingTaskJump: TextBlockJump?
     @State private var pendingSearchJump: (pageIndex: Int, normRect: RectD)?
     @State private var globalSearchQuery: String = ""
@@ -139,6 +140,9 @@ public struct VeritasApp: App {
             .onChange(of: manifest.settings.keepScreenAwake) { _, awake in
                 UIApplication.shared.isIdleTimerDisabled = awake
             }
+            .alert("Import failed", isPresented: Binding(get: { importFailure != nil }, set: { if !$0 { importFailure = nil } })) {
+                Button("OK") { importFailure = nil }
+            } message: { Text(importFailure ?? "") }
             .onOpenURL { url in
                 handleIncomingExternalFile(url: url)
             }
@@ -258,6 +262,17 @@ public struct VeritasApp: App {
 
     // MARK: - Open in Veritas (.veritas / .pdf)
 
+    private func publishIncoming(_ doc: VeritasDocument) throws {
+        store.flushPendingSaves()
+        var next = manifest
+        next.summaries.insert(NoteCardSummary(from: doc), at: 0)
+        try store.publishRestoredNotes([doc.id], manifest: next) { _ in doc }
+        manifest = next
+        LibraryThumbnailWarmScheduler.shared.warmNow(document: doc, store: store,
+            contentMatchesTheme: next.settings.contentMatchesTheme)
+        backupManager.scheduleAutoSync(store: store, delay: 1.5)
+    }
+
     private func handleIncomingExternalFile(url: URL) {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
@@ -281,7 +296,7 @@ public struct VeritasApp: App {
                     deduplicationStore: store
                 )
                 if doc.pages.isEmpty { doc.pages = [VeritasPage(index: 0)] }
-                saveUpdatedDocument(doc, immediate: true)
+                try publishIncoming(doc)
                 ocrIndexer.indexEntireDocument(doc)
                 pendingSearchJump = nil
                 editorDocument = doc
@@ -289,7 +304,7 @@ public struct VeritasApp: App {
                 AppLogManager.shared.log(.info, category: "PDF", "Opened external PDF \(url.lastPathComponent): \(doc.pages.count) pages")
             } else if ext == "veritas" || ext == "json" {
                 let data = try Data(contentsOf: url)
-                let imported = try PDFAndExportManager.importVeritasArchive(from: data)
+                let imported = try PDFAndExportManager.importVeritasArchive(from: data, store: store)
                 var doc = imported.document
                 doc.renewIdentityForCopy()
                 doc.modifiedAt = Date()
@@ -303,7 +318,7 @@ public struct VeritasApp: App {
                     assetDirectory: assetDir,
                     store: store
                 )
-                saveUpdatedDocument(doc, immediate: true)
+                try publishIncoming(doc)
                 ocrIndexer.indexEntireDocument(doc)
                 pendingSearchJump = nil
                 editorDocument = doc
@@ -312,6 +327,7 @@ public struct VeritasApp: App {
             }
             PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
         } catch {
+            importFailure = error.localizedDescription
             AppLogManager.shared.log(.error, category: "IMPORT", "Failed opening external file \(url.lastPathComponent): \(error.localizedDescription)")
         }
     }

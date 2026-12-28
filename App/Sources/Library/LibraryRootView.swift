@@ -2479,9 +2479,9 @@ public struct LibraryRootView: View {
                             AppLogManager.shared.log(.info, category: "PDF", "Imported PDF \(name): \(doc.pages.count) pages")
                         } else if ext == "veritas" || ext == "json" {
                             let data = try Data(contentsOf: url)
-                            let imported = try PDFAndExportManager.importVeritasArchive(from: data)
+                            let imported = try PDFAndExportManager.importVeritasArchive(from: data, store: libraryStore)
                             var restored = imported.document
-                            restored.id = UUID()
+                            restored.renewIdentityForCopy()
                             restored.subjectId = targetSubject
                             restored.modifiedAt = Date()
                             if cancelFlag.isCancelled { break }

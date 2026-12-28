@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Final Phases 00–11 remediation
+
+The owner requested local fixes for all 23 findings, records and phase commits. Keep Apple and physical checks open. No remote work or R8.
+
 ## Phase 00–11 audit response
 
 The owner authorized local remediation through Phase 11 and deferred unavailable evidence. Scope includes the shared version, required-asset, failed-write and nested restore fixes and private-board typed and handwriting destinations. Preserve existing formats and standalone search. No remote work, release or R8.

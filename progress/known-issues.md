@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 01 final remediation · BK-14 BK-15 DA-01 IT-12 DI-15 · 2026-12-28
+
+Test failed note and manifest writes, interrupted publication and startup rollback, stale same-size provider files, duplicate boards, missing and substituted notes, legacy raw recovery, Daily copies and genuine audio failure. Check both conflict and retry notices. Collection merges remain independent per file. Provider rollback depends on storage availability.  Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 11 audit follow-up · DS-23, DI-15, KA-09, ST-07, PF-30, BK-15 · 2026-12-28
 
 First identify the build and its protected peer. Run the package, workbook, hosted Debug and Release and unsigned Release checks, then the entire catalogue including the 570 motion rows and two separate five-repeat profiles. Replay the continuous workflow and verify recovered originals independently. The earlier Insert File crash lacks a matched device trace. No release or R8 acceptance. Revert only the affected phase in reverse dependency order on an isolated copy after protecting originals and verifying history. Hardware, earlier failures and dependent acceptance remain open.

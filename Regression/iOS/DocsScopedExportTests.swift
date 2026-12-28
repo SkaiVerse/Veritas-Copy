@@ -7,6 +7,59 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testRestoreRejectsPrivateRootDuplicateBoardsAndUnverifiedRawAssets() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        var note = VeritasDocument(title: "Copy", layoutMode: .textDocument)
+        let bytes = Data("verified".utf8)
+        let name = try store.importDeduplicatedAssetDataOrThrow(bytes, fileExtension: "pdf")
+        note.images = [VeritasImageObject(assetFilename: name, rect: RectD(x: 0, y: 0, width: 10, height: 10))]
+        let raw = try PDFAndExportManager.exportVeritasArchive(document: note)
+        XCTAssertThrowsError(try PDFAndExportManager.importVeritasArchive(from: raw, store: VeritasLibraryStore(rootDirectory: root.appendingPathComponent("Empty"))))
+        XCTAssertEqual(try PDFAndExportManager.importVeritasArchive(from: raw, store: store).assets[name], bytes)
+        try Data("different".utf8).write(to: store.globalAssetURL(for: name))
+        XCTAssertThrowsError(try PDFAndExportManager.importVeritasArchive(from: raw, store: store))
+        note.images = []
+        let board = DocsPrivateBoardRules.makeInitialBoard(title: "Private")
+        let privateRaw = try PDFAndExportManager.exportVeritasArchive(document: board)
+        XCTAssertThrowsError(try PDFAndExportManager.importVeritasArchive(from: privateRaw))
+        let entry = DocsPrivateBoard(title: "Board", payloadFilename: "board.json")
+        note.docsPrivateBoards = [entry, entry]
+        let duplicate = try PDFAndExportManager.exportVeritasArchive(document: note)
+        XCTAssertThrowsError(try PDFAndExportManager.importVeritasArchive(from: duplicate))
+    }
+
+    func testRestorePublicationRollsBackEarlierNoteAndKeepsManifest() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let old = VeritasDocument(title: "Original")
+        var changed = old
+        changed.title = "Replacement"
+        let second = VeritasDocument(title: "Second")
+        try store.saveDocument(old)
+        var catalog = VeritasLibraryStore.LibraryManifest()
+        catalog.summaries = [NoteCardSummary(from: old)]
+        try store.saveManifest(catalog)
+        let before = try Data(contentsOf: root.appendingPathComponent("manifest.json"))
+        catalog.summaries = [NoteCardSummary(from: changed), NoteCardSummary(from: second)]
+        var loaded = [UUID]()
+        XCTAssertThrowsError(try store.publishRestoredNotes([old.id, second.id], manifest: catalog) { id in
+            loaded.append(id)
+            guard id == old.id else { throw CocoaError(.fileWriteNoPermission) }
+            return changed
+        })
+        XCTAssertEqual(loaded, [old.id, second.id])
+        XCTAssertEqual(try store.loadDocument(id: old.id).title, old.title)
+        XCTAssertThrowsError(try store.loadDocument(id: second.id))
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("manifest.json")), before)
+        try store.publishRestoredNotes([old.id, second.id], manifest: catalog) { $0 == old.id ? changed : second }
+        XCTAssertEqual(try store.loadDocument(id: old.id).title, changed.title)
+        XCTAssertEqual(try store.loadDocument(id: second.id).title, second.title)
+    }
+
     private func fixture(range: NSRange? = nil) throws -> (DocsExportSource, CollectionReference, DocsExportRows) {
         let title = CollectionField(name: "Title", kind: .text)
         let privateField = CollectionField(name: "SECRET-FIELD", kind: .text)
@@ -181,22 +234,52 @@ final class DocsScopedExportTests: XCTestCase {
         let target = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("Target"))
         try source.saveManifest(.init())
         try target.saveManifest(.init())
-        let first = VeritasDocument(title: "First", layoutMode: .textDocument)
-        var missing = VeritasDocument(title: "Second", layoutMode: .textDocument)
+        let first = VeritasDocument(id: try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000001")),
+                                    title: "First", layoutMode: .textDocument)
+        var missing = VeritasDocument(id: try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000002")),
+                                      title: "Second", layoutMode: .textDocument)
+        let last = VeritasDocument(id: try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000003")),
+                                   title: "Third", layoutMode: .textDocument)
+        let data = Data("synthetic-photo".utf8)
+        let asset = try source.importDeduplicatedAssetDataOrThrow(data, fileExtension: "png")
+        missing.images = [VeritasImageObject(assetFilename: asset, rect: RectD(x: 0, y: 0, width: 100, height: 50))]
         try source.saveDocument(first)
         try source.saveDocument(missing)
+        try source.saveDocument(last)
         let manager = FilesFolderBackupManager()
         let staging = await manager.prepareBackupStagingFolder(store: source)
         let folder = try XCTUnwrap(staging)
         defer { manager.cleanupBackupStagingFolder() }
-        missing.images = [VeritasImageObject(assetFilename: "absent.png", rect: RectD(x: 0, y: 0, width: 100, height: 50))]
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
         let file = folder.url.appendingPathComponent("Notes/\(missing.id.uuidString).veritas.json")
-        try encoder.encode(missing).write(to: file, options: .atomic)
-        _ = await manager.restoreFromCloudFolder(from: folder.url, into: target)
+        let original = try Data(contentsOf: file)
+        try fm.removeItem(at: file)
+        var count = await manager.restoreFromCloudFolder(from: folder.url, into: target)
+        XCTAssertEqual(count, 0)
+        XCTAssertTrue(manager.statusMessage.contains("Incomplete backup"))
+        try Data(contentsOf: folder.url.appendingPathComponent("Notes/\(first.id.uuidString).veritas.json"))
+            .write(to: file)
+        count = await manager.restoreFromCloudFolder(from: folder.url, into: target)
+        XCTAssertEqual(count, 0)
+        XCTAssertTrue(manager.statusMessage.contains("identity or digest"))
+        try original.write(to: file, options: .atomic)
+        let bytes = folder.url.appendingPathComponent("Assets/" + asset)
+        try fm.removeItem(at: bytes)
+        count = await manager.restoreFromCloudFolder(from: folder.url, into: target)
+        XCTAssertEqual(count, 0)
+        XCTAssertTrue(manager.statusMessage.contains("Missing required asset: " + asset))
         XCTAssertThrowsError(try target.loadDocument(id: first.id))
         XCTAssertThrowsError(try target.loadDocument(id: missing.id))
+        XCTAssertThrowsError(try target.loadDocument(id: last.id))
+        try data.write(to: bytes)
+        count = await manager.restoreFromCloudFolder(from: folder.url, into: target)
+        XCTAssertEqual(count, 3)
+        XCTAssertEqual(try target.loadDocument(id: last.id).title, last.title)
+        XCTAssertEqual(try target.loadDocument(id: first.id).title, first.title)
+        XCTAssertEqual(try target.loadDocument(id: missing.id).images.first?.assetFilename, asset)
+        try fm.removeItem(at: source.globalAssetURL(for: asset))
+        let rejected = await manager.prepareBackupStagingFolder(store: source)
+        XCTAssertNil(rejected)
+        XCTAssertTrue(manager.statusMessage.contains("Missing required asset"))
     }
 
     func testAuditArchiveRejectsFutureIncompleteAndCorruptSources() throws {
@@ -248,11 +331,21 @@ final class DocsScopedExportTests: XCTestCase {
         var doc = try fixture().0.document
         let directory = store.assetDirectory(for: doc.id)
         let original = doc
+        XCTAssertThrowsError(try PDFAndExportManager.installAsset(
+            "test.m4a", bytes: bytes, directory: directory, store: store)) { error in
+            XCTAssertEqual((error as NSError).domain, NSCocoaErrorDomain)
+        }
         XCTAssertThrowsError(try PDFAndExportManager.installRestoredAssets(
             ["test.m4a": bytes, "private.pdf": bytes], into: &doc, assetDirectory: directory, store: store))
         XCTAssertEqual(doc, original)
         XCTAssertFalse(fm.fileExists(atPath: directory.appendingPathComponent("test.m4a").path))
         XCTAssertThrowsError(try Data(contentsOf: store.resolveAssetURL(filename: "private.pdf", noteID: doc.id)))
+        let writable = root.appendingPathComponent("Retry")
+        let retryStore = VeritasLibraryStore(rootDirectory: writable)
+        let retryDir = retryStore.assetDirectory(for: doc.id)
+        XCTAssertEqual(try PDFAndExportManager.installAsset("test.m4a", bytes: bytes,
+            directory: retryDir, store: retryStore), "test.m4a")
+        XCTAssertEqual(try Data(contentsOf: retryDir.appendingPathComponent("test.m4a")), bytes)
         XCTAssertEqual(try Data(contentsOf: blocked), previous)
         XCTAssertThrowsError(try store.loadDocument(id: doc.id))
     }

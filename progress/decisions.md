@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Final review · recovery boundaries
+
+Keep existing archive schemas and apply a local rollback journal to note and manifest publication. Collection imports retain independent conflict and failure reports after that publication. Require verified local digests for raw notes and preserve legitimate copy identities. Keep standalone search separate from private-board routing.
+
 ## Phase 11 · Audit follow-up boundaries
 
 Use the original schema and preserve previous readers. Shared restore and parent-scoped private-board search were separately approved for the audited defects. Calendar recovery uses Test 25. Keep the existing finite sheet until native parity and recovery are demonstrated. Hold rich record storage, Inbox, recurrence, description, completion log, new permissions and Mermaid. A source classification or a synthetic profile cannot pass a device gate.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 01 final remediation
+
+Retain existing file diagnostics pending matched crash replay. Preserve the picker reservation and single dismissal gates. Recheck direct formula Return with the Phase 05 field owner. Preserve mixed history availability and keyboard routing. Keep the original interleaved history and eviction limits. Preserve scoped output review and separate Collection consent. F01–06, F16, F21–22. Validate root identity, verified local raw assets, folder inventory, note digests and actual bytes. Journal note and manifest publication, defer independent Collection merges until it succeeds, renew Library copy identity and report failed Open In. Exercise direct denied audio installation and retry.
+
 ## Docs Phase 11 audit follow-up
 
 Cancel pending fold motion on editing, redraw the settled geometry after interruption and keep separate preview identities for repeated attachments. Added hosted interruption coverage. Compare matched assigned and every-tenth-unassigned profiles separately. Check distinct build labels, source fixtures, controls, trace references and blank inputs. Reconciled 55 body commands, 13 cell commands and 27 formula names in 18 contexts. Added exact command and category checks and require eight distinct hosted audit receipts. Preserve prior incidents.

@@ -162,6 +162,8 @@ public final class VeritasLibraryStore: @unchecked Sendable {
 
         try? FileManager.default.createDirectory(at: notesDirectory, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: assetsDirectory, withIntermediateDirectories: true)
+        do { try recoverNotePublication() }
+        catch { manifestRecoveryNoticeStorage = "Interrupted restore needs recovery. Keep the library and original backup intact and retry after storage becomes available." }
         try? FileManager.default.createDirectory(at: thumbnailsDirectory, withIntermediateDirectories: true)
     }
 
@@ -861,6 +863,107 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         cachedExcerptLinksByDocID[document.id] = newLinks
         guard oldLinks != newLinks else { return nil }
         return Set(oldLinks.map(\.sourceNoteID)).union(newLinks.map(\.sourceNoteID))
+    }
+
+    // The marker is written only after all before-images have reached disk. Removing
+    // it commits the batch. A killed process can repeat rollback on the next open.
+    private struct PublicationEntry: Codable {
+        let id: UUID?
+        let previous: String?
+        let replacement: String
+    }
+
+    private var publicationRoot: URL {
+        rootDirectory.appendingPathComponent(".restore-before", isDirectory: true)
+    }
+
+    private func recoverNotePublication() throws {
+        let fm = FileManager.default
+        let marker = publicationRoot.appendingPathComponent("pending.json")
+        guard fm.fileExists(atPath: marker.path) else { return }
+        let entries = try JSONDecoder().decode([PublicationEntry].self, from: Data(contentsOf: marker))
+        for item in entries.reversed() {
+            let target = item.id.map { noteURL(for: $0) } ?? manifestURL
+            let current = fm.fileExists(atPath: target.path) ? try Self.sha256Hex(ofFile: target) : nil
+            if current == item.previous { continue }
+            // Never overwrite later independent edits on a recovery retry.
+            guard current == item.replacement else { throw CocoaError(.fileReadCorruptFile) }
+            if let hash = item.previous {
+                let bytes = try Data(contentsOf: publicationRoot.appendingPathComponent(target.lastPathComponent))
+                guard Self.sha256Hex(of: bytes) == hash else { throw CocoaError(.fileReadCorruptFile) }
+                try bytes.write(to: target, options: .atomic)
+            } else {
+                try fm.removeItem(at: target)
+            }
+        }
+        try fm.removeItem(at: marker)
+        try? fm.removeItem(at: publicationRoot)
+    }
+
+    /// Serializes note replacement with manifest publication. The loader reads only
+    /// the caller's immutable staging files and must not call back into the store.
+    public func publishRestoredNotes(_ ids: [UUID], manifest: LibraryManifest,
+                                     load: (UUID) throws -> VeritasDocument) throws {
+        guard Set(ids).count == ids.count else { throw CocoaError(.fileReadCorruptFile) }
+        let fm = FileManager.default
+        try ioQueue.sync {
+            try recoverNotePublication()
+            guard pendingManifest == nil, ids.allSatisfy({ pendingDocSaves[$0] == nil }) else {
+                throw CocoaError(.fileWriteFileExists)
+            }
+            let root = publicationRoot
+            let marker = root.appendingPathComponent("pending.json")
+            if fm.fileExists(atPath: root.path) { try fm.removeItem(at: root) }
+            try fm.createDirectory(at: root, withIntermediateDirectories: false)
+            defer { if !fm.fileExists(atPath: marker.path) { try? fm.removeItem(at: root) } }
+            var entries = [PublicationEntry]()
+            func stage(_ data: Data, id: UUID?) throws {
+                let target = id.map { noteURL(for: $0) } ?? manifestURL
+                var hash: String?
+                if fm.fileExists(atPath: target.path) {
+                    let original = try Data(contentsOf: target)
+                    hash = Self.sha256Hex(of: original)
+                    let copy = root.appendingPathComponent(target.lastPathComponent)
+                    try original.write(to: copy, options: .atomic)
+                    guard try Self.sha256Hex(ofFile: copy) == hash else { throw CocoaError(.fileWriteUnknown) }
+                }
+                try data.write(to: root.appendingPathComponent("new-" + target.lastPathComponent), options: .atomic)
+                entries.append(PublicationEntry(id: id, previous: hash, replacement: Self.sha256Hex(of: data)))
+            }
+            for id in ids {
+                let note = try load(id)
+                guard note.id == id, note.isPrivateDocBoard != true else { throw CocoaError(.fileReadCorruptFile) }
+                try DocsPrivateBoardRules.validateManifest(in: note)
+                try stage(makeEncoder().encode(note), id: id)
+            }
+            try stage(makeEncoder().encode(manifest), id: nil)
+            try JSONEncoder().encode(entries).write(to: marker, options: .atomic)
+            do {
+                for item in entries {
+                    let target = item.id.map { noteURL(for: $0) } ?? manifestURL
+                    let bytes = try Data(contentsOf: root.appendingPathComponent("new-" + target.lastPathComponent))
+                    guard Self.sha256Hex(of: bytes) == item.replacement else { throw CocoaError(.fileReadCorruptFile) }
+                    try bytes.write(to: target, options: .atomic)
+                    guard try Self.sha256Hex(ofFile: target) == item.replacement else { throw CocoaError(.fileWriteUnknown) }
+                }
+                // Discard derived state before clearing the durable recovery marker.
+                if fm.fileExists(atPath: linksAndTagsIndexURL.path) { try fm.removeItem(at: linksAndTagsIndexURL) }
+                try fm.removeItem(at: marker)
+            } catch {
+                try recoverNotePublication()
+                throw error
+            }
+            pendingLinksTagsSave?.cancel()
+            pendingLinksTagsSave = nil
+            linksTagsLock.lock()
+            cachedLinksAndTagsIndex = nil
+            linksTagsLock.unlock()
+            for id in ids { cachedExcerptLinksByDocID[id] = nil }
+        }
+        scheduleDeferredLinksAndTagsRebuild()
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: Set(manifest.summaries.map(\.id)))
+        }
     }
 
     public func saveDocument(_ document: VeritasDocument) throws {

@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### Docs Phase 01 final remediation · BK-14 BK-15 DA-01 IT-12 DI-15 · 2026-12-28
+
+On codex/craft-tables, parent 74590e24f54abb5582a4dfc166529bbb9c43ff55. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **H03.1** Retain existing file diagnostics pending matched crash replay.
+- **H03.2** Preserve the picker reservation and single dismissal gates.
+- **H03.3** Recheck direct formula Return with the Phase 05 field owner.
+- **H01.1** Preserve mixed history availability and keyboard routing.
+- **H01.2** Keep the original interleaved history and eviction limits.
+- **H04.1** Preserve scoped output review and separate Collection consent.
+- **H04.2** F01–06, F16, F21–22. Validate root identity, verified local raw assets, folder inventory, note digests and actual bytes. Journal note and manifest publication, defer independent Collection merges until it succeeds, renew Library copy identity and report failed Open In. Exercise direct denied audio installation and retry.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 54 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Test failed note and manifest writes, interrupted publication and startup rollback, stale same-size provider files, duplicate boards, missing and substituted notes, legacy raw recovery, Daily copies and genuine audio failure. Check both conflict and retry notices. Collection merges remain independent per file. Provider rollback depends on storage availability. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 11 audit follow-up · DS-23, DI-15, KA-09, ST-07, PF-30, BK-15 · 2026-12-28
 
 On codex/craft-tables, parent 97481156c9396d879407031cdd62fa6c527dfe84. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
