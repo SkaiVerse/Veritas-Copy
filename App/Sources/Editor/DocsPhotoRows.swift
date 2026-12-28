@@ -1,9 +1,96 @@
 import UIKit
 import DocumentModel
 
-/// A group on two anchored photos is a presentation hint. Older readers still
-/// get two ordinary assets at the same paragraph. Never infer pairs on open.
+/// D01.1: Ordered multi-photo picker outcome retaining selection order and 1-based failed slots.
+struct DocsPhotoBatchResult {
+    let orderedImages: [UIImage]
+    let failedPositions: [Int]
+    let totalCount: Int
+
+    var hasFailures: Bool { !failedPositions.isEmpty }
+    var isEmpty: Bool { orderedImages.isEmpty }
+    var failureSummary: String {
+        guard !failedPositions.isEmpty else { return "" }
+        let labels = failedPositions.map(String.init).joined(separator: ", ")
+        return failedPositions.count == 1
+            ? "Photo \(labels) could not be loaded."
+            : "Photos \(labels) could not be loaded."
+    }
+}
+
+/// D01.1: Bounded concurrent loader that keeps picker selection order independent of
+/// completion timing and releases temporary encoded buffers immediately after downsampling.
+enum DocsPhotoBatchLoader {
+    private final class State: @unchecked Sendable {
+        let lock = NSLock()
+        var nextIndex = 0
+        var inFlight = 0
+        var results: [Int: UIImage] = [:]
+        var finished = false
+    }
+
+    static func loadOrdered(
+        count: Int,
+        maxConcurrency: Int = DocsPhotoBatchOrdering.maxConcurrentLoads,
+        loadItem: @escaping (Int, @escaping (UIImage?) -> Void) -> Void,
+        completion: @escaping (DocsPhotoBatchResult) -> Void
+    ) {
+        let total = max(0, count)
+        guard total > 0 else {
+            DispatchQueue.main.async {
+                completion(DocsPhotoBatchResult(orderedImages: [], failedPositions: [], totalCount: 0))
+            }
+            return
+        }
+        let limit = max(1, min(maxConcurrency, total))
+        let state = State()
+
+        func pump() {
+            var toLaunch: [Int] = []
+            var finishedResult: DocsPhotoBatchResult?
+
+            state.lock.lock()
+            while state.inFlight < limit && state.nextIndex < total {
+                toLaunch.append(state.nextIndex)
+                state.nextIndex += 1
+                state.inFlight += 1
+            }
+            if state.inFlight == 0 && state.nextIndex >= total && !state.finished {
+                state.finished = true
+                let assembled = DocsPhotoBatchOrdering.assemble(totalCount: total, resultsByIndex: state.results)
+                state.results.removeAll(keepingCapacity: false)
+                finishedResult = DocsPhotoBatchResult(
+                    orderedImages: assembled.items,
+                    failedPositions: assembled.failedPositions,
+                    totalCount: assembled.totalCount
+                )
+            }
+            state.lock.unlock()
+
+            for index in toLaunch {
+                loadItem(index) { image in
+                    state.lock.lock()
+                    if let image { state.results[index] = image }
+                    state.inFlight -= 1
+                    state.lock.unlock()
+                    pump()
+                }
+            }
+
+            if let finishedResult {
+                DispatchQueue.main.async { completion(finishedResult) }
+            }
+        }
+
+        pump()
+    }
+}
+
+/// A group on two or three anchored photos is a presentation hint. Older readers still
+/// get ordinary assets at the same paragraph. Never infer groups on open.
 struct DocsPhotoRows {
+    static let maxItemsPerRow = 3
+
     struct Slot {
         let frame: CGRect
         let leader: UUID?
@@ -17,27 +104,56 @@ struct DocsPhotoRows {
         guard width >= 300 else { slots = result; return }
         let groups = Dictionary(grouping: images.filter { $0.groupID != nil }, by: \.groupID)
         let gap: CGFloat = 12
-        let lane = (width - gap) / 2
-        for pair in groups.values where pair.count == 2 {
-            let first = pair[0], second = pair[1]
-            guard first.isAnchored, second.isAnchored, first.id != second.id,
-                  first.anchorCharIndex == second.anchorCharIndex,
-                  first.displaySize != .large, second.displaySize != .large else { continue }
-            func frame(_ image: VeritasImageObject, center: CGFloat) -> CGRect {
-                let original = max(90, CGFloat(image.rect.width))
-                let w = min(lane, original)
-                let h = max(70, CGFloat(image.rect.height) * w / original)
-                return CGRect(x: center - w / 2, y: 0, width: w, height: h)
-            }
-            let a = frame(first, center: lane / 2)
-            let b = frame(second, center: width - lane / 2)
+        for row in groups.values where row.count == 2 || row.count == 3 {
+            guard row.allSatisfy({ $0.isAnchored && $0.displaySize != .large }),
+                  Set(row.map(\.id)).count == row.count,
+                  let anchor = row[0].anchorCharIndex,
+                  row.allSatisfy({ $0.anchorCharIndex == anchor }) else { continue }
             func caption(_ image: VeritasImageObject) -> CGFloat {
                 guard image.caption?.isEmpty == false else { return 0 }
                 return captions[image.id] ?? 28
             }
-            let height = max(a.height + caption(first), b.height + caption(second))
-            result[first.id] = Slot(frame: a, leader: nil, height: height)
-            result[second.id] = Slot(frame: b, leader: first.id, height: height)
+            if row.count == 2 {
+                let first = row[0], second = row[1]
+                let lane = (width - gap) / 2
+                func frame(_ image: VeritasImageObject, center: CGFloat) -> CGRect {
+                    let original = max(90, CGFloat(image.rect.width))
+                    let w = min(lane, original)
+                    let h = max(70, CGFloat(image.rect.height) * w / original)
+                    return CGRect(x: center - w / 2, y: 0, width: w, height: h)
+                }
+                let a = frame(first, center: lane / 2)
+                let b = frame(second, center: width - lane / 2)
+                let height = max(a.height + caption(first), b.height + caption(second))
+                result[first.id] = Slot(frame: a, leader: nil, height: height)
+                result[second.id] = Slot(frame: b, leader: first.id, height: height)
+            } else {
+                // D01.2 / Clip-11: Three-photo row shares available width proportionally
+                // to aspect ratio so all three frames align cleanly across the row and
+                // never exceed `width` even for extreme panorama/portrait mixes.
+                let usableWidth = max(180, width - gap * CGFloat(row.count - 1))
+                let aspects = row.map { max(0.35, min(3.5, CGFloat($0.rect.width) / max(1, CGFloat($0.rect.height)))) }
+                let aspectSum = max(0.5, aspects.reduce(0, +))
+                let rawWidths = aspects.map { usableWidth * ($0 / aspectSum) }
+                let commonHeight = max(70, min(260, usableWidth / aspectSum))
+                var cursorX: CGFloat = 0
+                let frames: [CGRect] = rawWidths.enumerated().map { idx, rw in
+                    let isLast = idx == rawWidths.count - 1
+                    let w = isLast ? max(1, width - cursorX) : max(44, rw)
+                    let f = CGRect(x: cursorX, y: 0, width: w, height: commonHeight)
+                    cursorX += w + gap
+                    return f
+                }
+                let rowHeight = zip(row, frames).map { $0.1.height + caption($0.0) }.max() ?? commonHeight
+                let leaderID = row[0].id
+                for idx in row.indices {
+                    result[row[idx].id] = Slot(
+                        frame: frames[idx],
+                        leader: idx == 0 ? nil : leaderID,
+                        height: rowHeight
+                    )
+                }
+            }
         }
         slots = result
     }
@@ -77,39 +193,62 @@ struct DocsPhotoRows {
                 let a = images[lhs].anchorCharIndex ?? 0, b = images[rhs].anchorCharIndex ?? 0
                 return a == b ? lhs < rhs : a < b
             }
-            guard let j = previous, !images[j].isLocked, images[j].groupID == nil else { return nil }
-            let group = UUID()
-            updated[i].anchorCharIndex = images[j].anchorCharIndex
-            for index in [i, j] {
-                updated[index].groupID = group
-                updated[index].displaySize = .auto
+            guard let j = previous, !images[j].isLocked else { return nil }
+            let existingGroup = images[j].groupID
+            if let existingGroup {
+                let members = images.filter { $0.groupID == existingGroup }
+                guard members.count < maxItemsPerRow,
+                      members.allSatisfy({ $0.isAnchored && !$0.isLocked && visible.contains($0.id) }) else { return nil }
+                updated[i].anchorCharIndex = images[j].anchorCharIndex
+                updated[i].groupID = existingGroup
+                updated[i].displaySize = .auto
+                let moved = updated.remove(at: i)
+                guard let dest = updated.firstIndex(where: { $0.id == images[j].id }) else { return nil }
+                updated.insert(moved, at: dest + 1)
+            } else {
+                let group = UUID()
+                updated[i].anchorCharIndex = images[j].anchorCharIndex
+                for index in [i, j] {
+                    updated[index].groupID = group
+                    updated[index].displaySize = .auto
+                }
+                if i < j { updated.swapAt(i, j) }
             }
-            if i < j { updated.swapAt(i, j) }
         case .separate, .swap:
             guard let group = selected.groupID else { return nil }
-            let others = images.indices.filter { $0 != i && images[$0].groupID == group }
-            guard others.count <= 1 else { return nil }
-            if let j = others.first {
-                if !visible.contains(images[j].id) || !images[j].isAnchored || images[j].isLocked {
-                    // A peer moved to another page or was locked. Leave that asset alone.
-                    guard action == .separate else { return nil }
+            let memberIndices = images.indices.filter { images[$0].groupID == group }
+            guard memberIndices.count <= maxItemsPerRow else { return nil }
+            let others = memberIndices.filter { $0 != i }
+            if action == .separate {
+                if memberIndices.count >= 3 {
+                    // D01.2: Separating one photo from a 3-photo row leaves the other 2 paired cleanly.
                     updated[i].groupID = nil
                     return updated
                 }
-                if action == .swap {
-                    guard selected.anchorCharIndex == images[j].anchorCharIndex else { return nil }
-                    updated.swapAt(i, j)
-                    return updated
+                if let j = others.first {
+                    if !visible.contains(images[j].id) || !images[j].isAnchored || images[j].isLocked {
+                        updated[i].groupID = nil
+                        return updated
+                    }
+                    updated[j].groupID = nil
                 }
-                updated[j].groupID = nil
-            } else if action == .swap { return nil }
-            updated[i].groupID = nil
+                updated[i].groupID = nil
+                return updated
+            }
+            // .swap
+            guard let pos = memberIndices.firstIndex(of: i), others.count >= 1 else { return nil }
+            let peerIndex = pos + 1 < memberIndices.count ? memberIndices[pos + 1] : memberIndices[pos - 1]
+            let peer = images[peerIndex]
+            guard visible.contains(peer.id), peer.isAnchored, !peer.isLocked,
+                  selected.anchorCharIndex == peer.anchorCharIndex else { return nil }
+            updated.swapAt(i, peerIndex)
+            return updated
         }
         return updated
     }
 
     /// Pair an unlocked, ungrouped anchored image directly onto the leading or
-    /// trailing side of another unlocked, ungrouped anchored image in one edit.
+    /// trailing side of another unlocked anchored image (or into an existing 2-photo row).
     static func pair(dragged: UUID, beside target: UUID, trailing: Bool,
                      images: [VeritasImageObject], visible: Set<UUID>) -> [VeritasImageObject]? {
         guard dragged != target, visible.contains(dragged), visible.contains(target),
@@ -117,10 +256,15 @@ struct DocsPhotoRows {
               let t = images.firstIndex(where: { $0.id == target }) else { return nil }
         let a = images[d], b = images[t]
         guard a.isAnchored, b.isAnchored, !a.isLocked, !b.isLocked,
-              a.groupID == nil, b.groupID == nil,
+              a.groupID == nil,
               b.anchorCharIndex != nil else { return nil }
+        if let existingGroup = b.groupID {
+            let members = images.filter { $0.groupID == existingGroup }
+            guard members.count < maxItemsPerRow,
+                  members.allSatisfy({ $0.isAnchored && !$0.isLocked && visible.contains($0.id) }) else { return nil }
+        }
         var updated = images
-        let group = UUID()
+        let group = b.groupID ?? UUID()
         updated[d].anchorCharIndex = b.anchorCharIndex
         updated[d].groupID = group
         updated[d].displaySize = .auto

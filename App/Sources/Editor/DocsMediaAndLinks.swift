@@ -1,9 +1,50 @@
 import SwiftUI
 import UIKit
+import AVFoundation
 import PencilKit
 import QuickLook
 import UniformTypeIdentifiers
 import DocumentModel
+
+// MARK: - D01.3: File Availability Inspection
+
+enum DocsFileAvailabilityResolver {
+    private static let audioExtensions: Set<String> = ["mp3", "m4a", "wav", "aac", "ogg", "flac", "aiff"]
+    private static let videoExtensions: Set<String> = ["mp4", "mov", "m4v", "webm", "mkv", "avi"]
+
+    static func inspect(url: URL, fileExtension: String, includeMediaProbe: Bool = false) -> DocsFileAvailability {
+        let fm = FileManager.default
+        if let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
+           values.isUbiquitousItem == true,
+           values.ubiquitousItemDownloadingStatus != .current {
+            return .pendingDownload
+        }
+        guard fm.fileExists(atPath: url.path) else {
+            return .missing
+        }
+        guard fm.isReadableFile(atPath: url.path),
+              let handle = try? FileHandle(forReadingFrom: url) else {
+            return .unreadable
+        }
+        let header = (try? handle.read(upToCount: 16)) ?? Data()
+        try? handle.close()
+        let attrs = try? fm.attributesOfItem(atPath: url.path)
+        let fileSize = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+        if fileSize == 0 || header.isEmpty {
+            return .unreadable
+        }
+        if includeMediaProbe {
+            let ext = fileExtension.trimmingCharacters(in: CharacterSet(charactersIn: ". \t\r\n")).lowercased()
+            if audioExtensions.contains(ext) || videoExtensions.contains(ext) {
+                let asset = AVURLAsset(url: url)
+                if !asset.isPlayable {
+                    return .unsupportedPlayback
+                }
+            }
+        }
+        return .loaded
+    }
+}
 
 // MARK: - Explicit-Only Privacy-First Metadata Fetcher (Craft V45)
 
@@ -332,15 +373,182 @@ private struct DocsMarkupCanvasRepresentable: UIViewRepresentable {
     }
 }
 
+// MARK: - D01.2 / Clip-11 Full-Screen Image Viewer
+
+/// Black-backdrop viewer preserving orientation and original asset bytes.
+/// Display Fit/Fill and Auto/Large adjustments remain presentation metadata only.
+struct DocsImageViewerSheet: View {
+    let image: UIImage
+    let markupURL: URL?
+    let markupCanvasSize: CGSize?
+    let fit: DocsImageFit
+    let size: DocsImageSize
+    let caption: String
+    let readOnly: Bool
+    let setFit: (DocsImageFit) -> Void
+    let setSize: (DocsImageSize) -> Void
+    let openMarkup: () -> Void
+    let editCaption: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var zoomScale: CGFloat = 1.0
+    @GestureState private var pinchScale: CGFloat = 1.0
+
+    var body: some View {
+        let effectiveZoom = max(1.0, min(4.0, zoomScale * pinchScale))
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                GeometryReader { geo in
+                    ScrollView([.horizontal, .vertical], showsIndicators: false) {
+                        ZStack {
+                            if fit == .fill {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                            } else {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFit()
+                            }
+                            if let markupURL {
+                                DocsImageMarkupOverlay(
+                                    drawingURL: markupURL,
+                                    size: CGSize(
+                                        width: max(1, geo.size.width),
+                                        height: max(1, geo.size.height)
+                                    ),
+                                    canvasSize: markupCanvasSize,
+                                    isFill: fit == .fill
+                                )
+                            }
+                        }
+                        .frame(
+                            width: max(1, geo.size.width * effectiveZoom),
+                            height: max(1, geo.size.height * effectiveZoom)
+                        )
+                        .clipped()
+                    }
+                    .gesture(
+                        MagnificationGesture()
+                            .updating($pinchScale) { value, state, _ in state = value }
+                            .onEnded { value in
+                                zoomScale = max(1.0, min(4.0, zoomScale * value))
+                            }
+                    )
+                    .onTapGesture(count: 2) {
+                        zoomScale = zoomScale > 1.05 ? 1.0 : 2.0
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 8) {
+                    if !caption.isEmpty {
+                        Text(caption)
+                            .font(.caption)
+                            .foregroundStyle(Color.white.opacity(0.9))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(3)
+                            .padding(.horizontal, 16)
+                    }
+                    if !readOnly {
+                        HStack(spacing: 10) {
+                            Menu {
+                                Button { setFit(.fit) } label: {
+                                    Label("Fit", systemImage: fit == .fit ? "checkmark" : "arrow.down.right.and.arrow.up.left")
+                                }
+                                Button { setFit(.fill) } label: {
+                                    Label("Fill", systemImage: fit == .fill ? "checkmark" : "arrow.up.left.and.arrow.down.right")
+                                }
+                            } label: {
+                                Label(fit == .fit ? "Fit" : "Fill", systemImage: "aspectratio")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(Color.white.opacity(0.16), in: Capsule())
+                            }
+                            .foregroundStyle(.white)
+
+                            Menu {
+                                Button { setSize(.auto) } label: {
+                                    Label("Auto", systemImage: size == .auto ? "checkmark" : "rectangle.center.inset.filled")
+                                }
+                                Button { setSize(.large) } label: {
+                                    Label("Large", systemImage: size == .large ? "checkmark" : "rectangle.inset.filled")
+                                }
+                            } label: {
+                                Label(size == .auto ? "Auto" : "Large", systemImage: "arrow.left.and.right")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(Color.white.opacity(0.16), in: Capsule())
+                            }
+                            .foregroundStyle(.white)
+
+                            Button {
+                                dismiss()
+                                openMarkup()
+                            } label: {
+                                Label("Markup", systemImage: "pencil.tip.crop.circle")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(Color.white.opacity(0.16), in: Capsule())
+                            }
+                            .foregroundStyle(.white)
+
+                            Button {
+                                dismiss()
+                                editCaption()
+                            } label: {
+                                Label(caption.isEmpty ? "Caption" : "Edit", systemImage: "text.below.photo")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(Color.white.opacity(0.16), in: Capsule())
+                            }
+                            .foregroundStyle(.white)
+                        }
+                        .padding(.horizontal, 12)
+                    }
+                }
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity)
+                .background(.ultraThinMaterial)
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarBackground(Color.black.opacity(0.85), for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                        .foregroundStyle(.white)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
 // MARK: - Craft V12 / V38 / V44 Compact File Attachment Card & QuickLook Preview
 
 struct DocsFileAttachmentCard: View {
     let attachment: DocsFileAttachment
     let fileURL: URL?
+    var availability: DocsFileAvailability = .loaded
     let palette: VeritasThemePalette
     let readOnly: Bool
     let openPreview: () -> Void
+    var onRetry: (() -> Void)? = nil
+    var onRename: (() -> Void)? = nil
     let remove: () -> Void
+
+    private var effectiveAvailability: DocsFileAvailability {
+        fileURL == nil ? (availability == .loaded ? .missing : availability) : availability
+    }
+
+    private var isWarning: Bool { effectiveAvailability != .loaded }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -348,9 +556,9 @@ struct DocsFileAttachmentCard: View {
                 .fill(Color.primary.opacity(0.08))
                 .frame(width: 44, height: 48)
                 .overlay(
-                    Image(systemName: attachment.systemImage)
+                    Image(systemName: iconName)
                         .font(.title3.weight(.medium))
-                        .foregroundStyle(fileURL == nil ? Color.red : palette.accentBlue)
+                        .foregroundStyle(statusTint)
                 )
 
             VStack(alignment: .leading, spacing: 2) {
@@ -358,9 +566,9 @@ struct DocsFileAttachmentCard: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.primaryText)
                     .lineLimit(1)
-                Text(fileURL == nil ? "\(attachment.typeLabel) • Missing file" : attachment.typeLabel)
+                Text(statusLine)
                     .font(.caption)
-                    .foregroundStyle(fileURL == nil ? Color.red : palette.secondaryText)
+                    .foregroundStyle(isWarning ? statusTint : palette.secondaryText)
                     .lineLimit(1)
                 Text(attachment.humanReadableSize)
                     .font(.caption2)
@@ -370,15 +578,28 @@ struct DocsFileAttachmentCard: View {
 
             Spacer(minLength: 4)
 
+            if effectiveAvailability.canRetry, let onRetry {
+                Button("Retry", action: onRetry)
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+            }
+
             Menu {
                 Button("Preview", systemImage: "eye", action: openPreview)
-                    .disabled(fileURL == nil)
-                if let fileURL {
+                    .disabled(fileURL == nil || effectiveAvailability == .pendingDownload)
+                if effectiveAvailability.canRetry, let onRetry {
+                    Button("Retry Check", systemImage: "arrow.clockwise", action: onRetry)
+                }
+                if let fileURL, effectiveAvailability != .pendingDownload {
                     ShareLink(item: fileURL) {
                         Label("Share File", systemImage: "square.and.arrow.up")
                     }
                 }
                 if !readOnly {
+                    if let onRename {
+                        Button("Rename Display Name…", systemImage: "pencil", action: onRename)
+                    }
                     Divider()
                     Button("Remove from Doc", systemImage: "trash", role: .destructive, action: remove)
                 }
@@ -397,36 +618,105 @@ struct DocsFileAttachmentCard: View {
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.primary.opacity(0.10), lineWidth: 0.75)
+                .stroke(isWarning ? statusTint.opacity(0.45) : Color.primary.opacity(0.10), lineWidth: 0.75)
         )
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onTapGesture {
-            if fileURL != nil { openPreview() }
+            if fileURL != nil && effectiveAvailability != .pendingDownload {
+                openPreview()
+            }
         }
+    }
+
+    private var iconName: String {
+        switch effectiveAvailability {
+        case .loaded: return attachment.systemImage
+        case .pendingDownload: return "icloud.and.arrow.down"
+        case .unreadable: return "exclamationmark.triangle"
+        case .unsupportedPlayback: return "play.slash"
+        case .missing: return "doc.badge.exclamationmark"
+        }
+    }
+
+    private var statusTint: Color {
+        switch effectiveAvailability {
+        case .loaded: return palette.accentBlue
+        case .pendingDownload: return .orange
+        case .unsupportedPlayback: return .orange
+        case .unreadable, .missing: return .red
+        }
+    }
+
+    private var statusLine: String {
+        if let status = effectiveAvailability.statusLabel {
+            return "\(attachment.typeLabel) • \(status)"
+        }
+        return attachment.typeLabel
     }
 }
 
 struct DocsQuickLookSheet: View {
     let url: URL
     let title: String
+    var availability: DocsFileAvailability = .loaded
+    var onRetry: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            DocsQuickLookRepresentable(url: url)
-                .ignoresSafeArea(edges: .bottom)
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
+            Group {
+                if availability.isPreviewable {
+                    DocsQuickLookRepresentable(url: url)
+                        .ignoresSafeArea(edges: .bottom)
+                } else {
+                    ContentUnavailableView {
+                        Label(availability.statusLabel ?? "File unavailable", systemImage: availability == .unsupportedPlayback ? "play.slash" : "doc.badge.exclamationmark")
+                    } description: {
+                        Text(unavailableDetail)
+                    } actions: {
+                        if availability.canRetry, let onRetry {
+                            Button("Retry", action: onRetry)
+                                .buttonStyle(.borderedProminent)
+                        }
+                        if availability != .pendingDownload {
+                            ShareLink(item: url) {
+                                Label("Share Original File", systemImage: "square.and.arrow.up")
+                            }
+                            .buttonStyle(.bordered)
+                        }
                         Button("Done") { dismiss() }
                     }
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+                if availability != .pendingDownload {
                     ToolbarItem(placement: .topBarTrailing) {
                         ShareLink(item: url) {
                             Image(systemName: "square.and.arrow.up")
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private var unavailableDetail: String {
+        switch availability {
+        case .pendingDownload:
+            return "This file has not finished downloading locally. The attachment reference stays preserved."
+        case .unreadable:
+            return "This file could not be read. Its original bytes remain preserved in local assets."
+        case .unsupportedPlayback:
+            return "This media format cannot be played inline on this device. You can still share or export the original file."
+        case .missing:
+            return "The local asset file could not be found. The attachment record stays preserved so you can recover or remove it."
+        case .loaded:
+            return ""
         }
     }
 }

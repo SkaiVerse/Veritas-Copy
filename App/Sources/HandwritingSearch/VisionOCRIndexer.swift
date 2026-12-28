@@ -44,7 +44,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
     }
 
-    private static let textIndexVersion = "text-blocks-1"
+    private static let textIndexVersion = "text-blocks-2"
 
     private struct ReconcileNoteMeta: Decodable {
         let hasTextMetadata: Bool
@@ -652,7 +652,10 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 ? document.pages[pIdx]
                 : VeritasPage(index: pIdx)
             let originY = pageOriginY(for: pIdx, in: document)
-            let snips = Self.typedSnippets(for: document, pageIndex: pIdx, pageOriginY: originY, page: page)
+            var snips = Self.typedSnippets(for: document, pageIndex: pIdx, pageOriginY: originY, page: page)
+            if pIdx == 0, document.layoutMode == .textDocument {
+                snips.append(contentsOf: privateBoardTypedSnippets(for: document))
+            }
             if !snips.isEmpty {
                 pageSnippets.append((pageIndex: pIdx, snippets: snips))
             }
@@ -661,6 +664,14 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             try ftsIndex.replaceNoteSourceType(noteID: document.id, noteTitle: document.title,
                                                sourceType: "typed", pageSnippets: pageSnippets)
             if document.layoutMode == .textDocument {
+                // D02.3: Index recognized handwriting inside live Doc-owned private boards
+                // strictly under the parent Doc's `noteID`, never as a standalone board entry.
+                let boardInkSnippets = privateBoardHandwritingSnippets(for: document)
+                let inkPages: [(pageIndex: Int, snippets: [RecognizedPageSnippet])] = boardInkSnippets.isEmpty
+                    ? []
+                    : [(pageIndex: 0, snippets: boardInkSnippets)]
+                try ftsIndex.replaceNoteSourceType(noteID: document.id, noteTitle: document.title,
+                                                   sourceType: "handwriting", pageSnippets: inkPages)
                 ftsIndex.markPageSourceIndexed(noteID: document.id, pageIndex: 0, sourceType: "typed",
                                                signature: Self.textIndexVersion)
             }
@@ -707,6 +718,127 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             snippets.append(RecognizedPageSnippet(text: titleText, normalizedRect: RectD(x: nx, y: ny, width: nw, height: nh), sourceType: "media"))
         }
         return snippets
+    }
+
+    // MARK: - D02.3: Parent-Scoped Private Whiteboard Indexing
+
+    private func livePrivateBoards(in document: VeritasDocument) -> [DocsPrivateBoard] {
+        guard document.layoutMode == .textDocument,
+              document.deletedAt == nil,
+              let boards = document.docsPrivateBoards, !boards.isEmpty,
+              let blocks = document.textBlocks, !blocks.isEmpty else {
+            return []
+        }
+        let referenced = Set(blocks.compactMap { block -> UUID? in
+            if case .whiteboard(let id) = block.content { return id }
+            return nil
+        })
+        return boards.filter { $0.isSupportedSchema && referenced.contains($0.id) }
+    }
+
+    private func loadPrivateBoardPayload(_ entry: DocsPrivateBoard, parentID: UUID) -> VeritasDocument? {
+        let fm = FileManager.default
+        let globalURL = assetsRootDirectory.appendingPathComponent(entry.payloadFilename)
+        let legacyURL = assetsRootDirectory
+            .appendingPathComponent(parentID.uuidString, isDirectory: true)
+            .appendingPathComponent(entry.payloadFilename)
+        let url = fm.fileExists(atPath: globalURL.path) ? globalURL : legacyURL
+        guard fm.fileExists(atPath: url.path),
+              let data = try? Data(contentsOf: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let board = try? decoder.decode(VeritasDocument.self, from: data),
+              board.layoutMode == .whiteboard else { return nil }
+        return board
+    }
+
+    private func privateBoardTypedSnippets(for document: VeritasDocument) -> [RecognizedPageSnippet] {
+        let boards = livePrivateBoards(in: document)
+        guard !boards.isEmpty else { return [] }
+        var out: [RecognizedPageSnippet] = []
+        var seen = Set<String>()
+        func add(_ text: String) {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { return }
+            out.append(RecognizedPageSnippet(
+                text: trimmed,
+                normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84),
+                sourceType: "typed"
+            ))
+        }
+        for board in boards {
+            add(board.title)
+            if let searchable = board.searchableText, !searchable.isEmpty {
+                add(searchable)
+            } else if let payload = loadPrivateBoardPayload(board, parentID: document.id) {
+                add(DocsPrivateBoardRules.extractSearchableText(from: payload))
+            }
+        }
+        return out
+    }
+
+    private func privateBoardHandwritingSnippets(for document: VeritasDocument) -> [RecognizedPageSnippet] {
+        let boards = livePrivateBoards(in: document)
+        guard !boards.isEmpty else { return [] }
+        var out: [RecognizedPageSnippet] = []
+        let safeLang = document.handwritingLanguage
+            .replacingOccurrences(of: "_", with: "-")
+            .replacingOccurrences(of: "/", with: "-")
+
+        for board in boards {
+            let safePayload = board.payloadFilename
+                .replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: ":", with: "_")
+            let cacheURL = imageOCRCacheDirectory.appendingPathComponent("privboard_\(board.id.uuidString)_\(safePayload)_\(safeLang).json")
+            if let cachedData = try? Data(contentsOf: cacheURL),
+               let cached = try? JSONDecoder().decode([ImageOCREntry].self, from: cachedData) {
+                for entry in cached where !entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    out.append(RecognizedPageSnippet(
+                        text: entry.text,
+                        normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84),
+                        sourceType: "handwriting"
+                    ))
+                }
+                continue
+            }
+            guard let payload = loadPrivateBoardPayload(board, parentID: document.id),
+                  !payload.strokes.isEmpty else { continue }
+            let unionBounds = payload.strokes.dropFirst().reduce(payload.strokes[0].bounds) { $0.union($1.bounds) }
+            let pageSize = CGSize(width: max(200.0, unionBounds.width + 72.0), height: max(200.0, unionBounds.height + 72.0))
+            let originX = unionBounds.x - 36.0
+            let originY = unionBounds.y - 36.0
+            let shiftedStrokes = payload.strokes.map { stroke -> InkStroke in
+                var copy = stroke
+                copy.bounds = RectD(
+                    x: stroke.bounds.x - originX,
+                    y: stroke.bounds.y - originY,
+                    width: stroke.bounds.width,
+                    height: stroke.bounds.height
+                )
+                copy.segments = stroke.segments.map { seg in
+                    var s = seg
+                    s.p0 = Vec2(seg.p0.x - originX, seg.p0.y - originY)
+                    s.p1 = Vec2(seg.p1.x - originX, seg.p1.y - originY)
+                    s.cp1 = Vec2(seg.cp1.x - originX, seg.cp1.y - originY)
+                    s.cp2 = Vec2(seg.cp2.x - originX, seg.cp2.y - originY)
+                    return s
+                }
+                return copy
+            }
+            guard let rendered = renderStrokesForOCR(shiftedStrokes, pageSize: pageSize, pageOriginY: 0) else { continue }
+            let entries = recognizeImageLocalEntries(on: rendered.image, languageCode: payload.handwritingLanguage)
+            if let encoded = try? JSONEncoder().encode(entries) {
+                try? encoded.write(to: cacheURL, options: .atomic)
+            }
+            for entry in entries where !entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                out.append(RecognizedPageSnippet(
+                    text: entry.text,
+                    normalizedRect: RectD(x: 0.08, y: 0.08, width: 0.84, height: 0.84),
+                    sourceType: "handwriting"
+                ))
+            }
+        }
+        return out
     }
 
     private static func typedSnippets(

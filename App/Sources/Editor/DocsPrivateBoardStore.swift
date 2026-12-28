@@ -87,13 +87,19 @@ enum DocsPrivateBoardStore {
     /// Commits a revised private board draft into the parent Doc manifest using immutable
     /// SHA-256 asset staging. Rejects stale revisions, wrong owners, or removed entries
     /// without creating any standalone Library note.
+    /// - Parameters:
+    ///   - previewData: Newly rendered PNG bytes when available.
+    ///   - clearPreviewWhenEmpty: When `true` and `previewData == nil`, explicitly clears
+    ///     `previewFilename` (used only when the board truly has no visible content).
+    ///     When `false` and `previewData == nil`, retains the previous good preview.
     static func commit(
         _ draft: VeritasDocument,
         entry: DocsPrivateBoard,
         expectedRevision: Int,
         into parent: VeritasDocument,
         store: VeritasLibraryStore,
-        previewData: Data? = nil
+        previewData: Data? = nil,
+        clearPreviewWhenEmpty: Bool = false
     ) throws -> (updatedParent: VeritasDocument, updatedEntry: DocsPrivateBoard) {
         guard entry.isSupportedSchema else {
             throw DocsPrivateBoardError.unsupportedSchema(entry.schemaVersion)
@@ -117,16 +123,20 @@ enum DocsPrivateBoardStore {
         var previewFilename = boards[index].previewFilename
         if let previewData, !previewData.isEmpty {
             previewFilename = try store.importDeduplicatedAssetDataOrThrow(previewData, fileExtension: "png")
+        } else if clearPreviewWhenEmpty {
+            previewFilename = nil
         }
         let refs = PDFAndExportManager.referencedAssetNames(in: isolated)
             .sorted()
             .map(DocsPrivateBoard.AssetRef.init)
+        let extractedText = DocsPrivateBoardRules.extractSearchableText(from: isolated)
         var next = boards[index]
         next.title = isolated.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? next.title : isolated.title
         next.revision += 1
         next.payloadFilename = payloadFilename
         next.previewFilename = previewFilename
         next.assetRefs = refs
+        next.searchableText = extractedText.isEmpty ? nil : extractedText
         next.modifiedAt = isolated.modifiedAt
         boards[index] = next
 
@@ -134,6 +144,66 @@ enum DocsPrivateBoardStore {
         updatedParent.docsPrivateBoards = boards
         updatedParent.modifiedAt = isolated.modifiedAt
         return (updatedParent, next)
+    }
+
+    /// D02.2: Renders a bounded PNG preview of `board` fitted to its exact saved content
+    /// bounds (including off-center ink, rotated shapes, tables, and mind maps).
+    /// Returns `(nil, isEmpty: true)` when the board genuinely has zero visible content.
+    static func renderPreviewPNG(
+        for board: VeritasDocument,
+        store: VeritasLibraryStore,
+        contentMatchesTheme: Bool = false,
+        maxEdge: CGFloat = 560.0
+    ) -> (png: Data?, isEmpty: Bool) {
+        guard let image = renderPreviewUIImage(
+            for: board,
+            store: store,
+            contentMatchesTheme: contentMatchesTheme,
+            maxEdge: maxEdge
+        ) else {
+            return (nil, !DocsPrivateBoardRules.hasVisibleContent(in: board))
+        }
+        return (image.pngData(), false)
+    }
+
+    static func renderPreviewUIImage(
+        for board: VeritasDocument,
+        store: VeritasLibraryStore,
+        contentMatchesTheme: Bool = false,
+        maxEdge: CGFloat = 560.0
+    ) -> UIImage? {
+        guard let bounds = DocsPrivateBoardRules.contentBounds(in: board, padding: 32.0),
+              bounds.width > 0, bounds.height > 0 else {
+            return nil
+        }
+        let aspect = max(0.35, min(2.8, CGFloat(bounds.width / bounds.height)))
+        let size: CGSize = aspect >= 1.0
+            ? CGSize(width: maxEdge, height: max(120, (maxEdge / aspect).rounded()))
+            : CGSize(width: max(120, (maxEdge * aspect).rounded()), height: maxEdge)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2.0
+        format.opaque = true
+        let isPaperDark = board.paperColor.isDarkPaper
+        let bg = UIColor(rgba: board.paperColor.lightColor)
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            bg.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            LibraryRootView.drawWhiteboardOverview(
+                doc: board,
+                cg: ctx.cgContext,
+                size: size,
+                store: store,
+                isPaperDark: isPaperDark,
+                contentMatchesTheme: contentMatchesTheme
+            )
+        }
+    }
+
+    enum PreviewState {
+        case available(UIImage)
+        case empty
+        case unavailable
+        case unsupportedSchema(Int)
     }
 
     static func previewImage(
@@ -148,17 +218,53 @@ enum DocsPrivateBoardStore {
         }
         return UIImage(data: data)
     }
+
+    static func previewState(
+        for entry: DocsPrivateBoard,
+        parentID: UUID,
+        store: VeritasLibraryStore
+    ) -> PreviewState {
+        guard entry.isSupportedSchema else {
+            return .unsupportedSchema(entry.schemaVersion)
+        }
+        guard resolveAssetURL(filename: entry.payloadFilename, parentID: parentID, store: store) != nil else {
+            return .unavailable
+        }
+        if let saved = previewImage(for: entry, parentID: parentID, store: store) {
+            return .available(saved)
+        }
+        return .empty
+    }
 }
 
 /// Compact inline card for a Doc-owned private Whiteboard. Never queries Library summaries
 /// and never falls back to a standalone Library board when payload data is unavailable.
 struct DocsPrivateBoardCard: View {
+    private struct PreviewKey: Equatable {
+        let id: UUID
+        let revision: Int
+        let payloadFilename: String
+        let previewFilename: String?
+    }
+
     let entry: DocsPrivateBoard
     let parentID: UUID
     let store: VeritasLibraryStore
+    var contentMatchesTheme: Bool = false
     let readOnly: Bool
     let open: () -> Void
     let manage: () -> Void
+
+    @State private var fallbackPreview: (key: PreviewKey, image: UIImage)?
+
+    private var previewKey: PreviewKey {
+        PreviewKey(
+            id: entry.id,
+            revision: entry.revision,
+            payloadFilename: entry.payloadFilename,
+            previewFilename: entry.previewFilename
+        )
+    }
 
     private var payloadAvailable: Bool {
         entry.isSupportedSchema &&
@@ -166,7 +272,13 @@ struct DocsPrivateBoardCard: View {
     }
 
     private var preview: UIImage? {
-        DocsPrivateBoardStore.previewImage(for: entry, parentID: parentID, store: store)
+        if let saved = DocsPrivateBoardStore.previewImage(for: entry, parentID: parentID, store: store) {
+            return saved
+        }
+        if let fallback = fallbackPreview, fallback.key == previewKey {
+            return fallback.image
+        }
+        return nil
     }
 
     var body: some View {
@@ -240,5 +352,29 @@ struct DocsPrivateBoardCard: View {
         }
         .padding(10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .task(id: previewKey) {
+            // D02.2: Read-only bounded preview fallback for legacy boards missing `previewFilename`.
+            // Never mutates or rewrites the board; rejects stale returns if revision changed.
+            let key = previewKey
+            guard payloadAvailable, key.previewFilename == nil else { return }
+            let capturedEntry = entry
+            let capturedParentID = parentID
+            let capturedStore = store
+            let capturedMatchesTheme = contentMatchesTheme
+            let rendered = await Task.detached(priority: .utility) { () -> UIImage? in
+                guard let loaded = try? DocsPrivateBoardStore.loadPayload(
+                    capturedEntry,
+                    parentID: capturedParentID,
+                    store: capturedStore
+                ) else { return nil }
+                return DocsPrivateBoardStore.renderPreviewUIImage(
+                    for: loaded,
+                    store: capturedStore,
+                    contentMatchesTheme: capturedMatchesTheme
+                )
+            }.value
+            guard !Task.isCancelled, previewKey == key, let rendered else { return }
+            fallbackPreview = (key, rendered)
+        }
     }
 }

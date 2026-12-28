@@ -59,6 +59,9 @@ struct VeritasCanvasPaneView: View {
     let isDualCanvasSplit: Bool
     let isFocusedPane: Bool
     let hostsOwnChrome: Bool
+    /// D02.1: Shows the native Back chevron even in `.secondary` Split View when an
+    /// embedded Doc whiteboard (private or explicitly linked) is open in this pane.
+    var showBackForEmbeddedBoard: Bool = false
     let chromeInsets: PaneChromeInsets
     let initialSearchJump: (pageIndex: Int, normRect: RectD)?
     let splitHighlightJump: (nonce: UUID, noteID: UUID, pageIndex: Int, normRect: RectD)?
@@ -1723,7 +1726,7 @@ struct VeritasCanvasPaneView: View {
     @ViewBuilder
     private var paneOwnTopLeftCluster: some View {
         HStack(spacing: 6) {
-            if paneRole == .primary {
+            if paneRole == .primary || showBackForEmbeddedBoard {
                 Button(action: onDismissPrimary) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
@@ -1735,7 +1738,11 @@ struct VeritasCanvasPaneView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(showBackForEmbeddedBoard ? "Back to Doc" : "Back")
+                .accessibilityHint(showBackForEmbeddedBoard ? "Saves changes and returns to the invoking text block" : "")
+            }
 
+            if paneRole == .primary {
                 Button {
                     focusPane()
                     onToggleSwitcher()

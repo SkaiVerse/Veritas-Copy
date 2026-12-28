@@ -377,6 +377,28 @@ enum DocsInspectorProjection {
             ))
         }
 
+        // D02.3: Surface live Doc-owned private whiteboards strictly under the parent Doc.
+        if let boards = document.docsPrivateBoards, !boards.isEmpty {
+            let blocks = snapshot?.index.blocks ?? document.textBlocks ?? []
+            let blockByBoard = Dictionary(blocks.compactMap { block -> (UUID, UUID)? in
+                if case .whiteboard(let id) = block.content { return (id, block.id) }
+                return nil
+            }, uniquingKeysWith: { first, _ in first })
+            for board in boards where board.isSupportedSchema {
+                guard let blockID = blockByBoard[board.id] else { continue }
+                items.append(DocsInspectorAttachmentItem(
+                    id: "pwb-\(board.id.uuidString)",
+                    kind: .sketch,
+                    title: board.title.isEmpty ? "Whiteboard" : board.title,
+                    subtitle: "Private whiteboard",
+                    assetFilename: board.payloadFilename,
+                    url: nil,
+                    blockID: blockID,
+                    objectID: board.id
+                ))
+            }
+        }
+
         for card in document.docsLinkCards ?? [] {
             items.append(DocsInspectorAttachmentItem(
                 id: "lcd-\(card.id.uuidString)",
@@ -472,11 +494,20 @@ enum DocsInspectorProjection {
                               ancestorLabel: docTitle, source: .text(charLocation: 0, matchLength: 0)))
         }
         for (row, block) in index.blocks.enumerated() where allowed?.contains(row) != false {
-            guard let source = block.content?.source, options.contains(trimmed, in: source),
-                  !options.contains(trimmed, in: line(row)) else { continue }
-            hits.append(.init(id: "source-\(block.id)", title: String(source.prefix(120)), snippet: "Source",
-                              ancestorLabel: path(row), source: .text(charLocation: index.starts[row], matchLength: 0),
-                              blockID: block.id))
+            if let source = block.content?.source, options.contains(trimmed, in: source),
+               !options.contains(trimmed, in: line(row)) {
+                hits.append(.init(id: "source-\(block.id)", title: String(source.prefix(120)), snippet: "Source",
+                                  ancestorLabel: path(row), source: .text(charLocation: index.starts[row], matchLength: 0),
+                                  blockID: block.id))
+            } else if case .whiteboard(let boardID) = block.content,
+                      let board = DocsPrivateBoardRules.entry(for: boardID, in: document),
+                      let searchable = board.searchableText,
+                      options.contains(trimmed, in: searchable) {
+                hits.append(.init(id: "pwb-src-\(block.id)", title: board.title,
+                                  snippet: "Private whiteboard match",
+                                  ancestorLabel: path(row), source: .text(charLocation: index.starts[row], matchLength: 0),
+                                  blockID: block.id))
+            }
         }
         let positions = Dictionary(index.blocks.enumerated().map { ($0.element.id, $0.offset) },
                                    uniquingKeysWith: { first, _ in first })

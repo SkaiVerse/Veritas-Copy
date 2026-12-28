@@ -4276,26 +4276,9 @@ struct CachedNoteThumbnailView: View {
         isPaperDark: Bool,
         contentMatchesTheme: Bool
     ) {
-        // 1. Union bounds across every element on the canvas.
-        var boundsBox: RectD?
-        func include(_ r: RectD) {
-            boundsBox = boundsBox.map { $0.union(r) } ?? r
-        }
-        for s in doc.strokes { include(s.bounds) }
-        for sh in doc.shapes { include(sh.rect) }
-        for im in doc.images { include(im.rect) }
-        for st in doc.stickers { include(st.rect) }
-        for m in doc.mediaEmbeds { include(m.rect) }
-        for b in doc.textBoxes { include(b.rect) }
-        for pg in doc.pages where pg.pdfAssetFilename != nil {
-            include(RectD(x: pg.originX ?? 0.0, y: pg.originY ?? 0.0, width: pg.width, height: pg.height))
-        }
-        guard var bounds = boundsBox else { return }
-        let pad = 32.0
-        bounds.x -= pad
-        bounds.y -= pad
-        bounds.width += pad * 2
-        bounds.height += pad * 2
+        // 1. Union bounds across every element on the canvas (including rotated shapes,
+        //    connectors, tables, mind maps, tapes, pins, and PDF pages).
+        guard let bounds = DocsPrivateBoardRules.contentBounds(in: doc, padding: 32.0) else { return }
 
         let scale = min(
             Double(size.width) / max(bounds.width, 60.0),
@@ -4384,13 +4367,64 @@ struct CachedNoteThumbnailView: View {
                 continue
             }
             let r = rect(sh.rect)
-            if let fill = sh.fillColor {
-                cg.setFillColor(UIColor(rgba: fill).cgColor)
-                if sh.kind == .circle { cg.fillEllipse(in: r) } else { cg.fill(r) }
+            cg.saveGState()
+            if sh.rotation != 0, sh.rotation.isFinite {
+                cg.translateBy(x: r.midX, y: r.midY)
+                cg.rotate(by: CGFloat(sh.rotation))
+                let local = CGRect(x: -r.width * 0.5, y: -r.height * 0.5, width: r.width, height: r.height)
+                if let fill = sh.fillColor {
+                    cg.setFillColor(UIColor(rgba: fill).cgColor)
+                    if sh.kind == .circle { cg.fillEllipse(in: local) } else { cg.fill(local) }
+                }
+                cg.setStrokeColor(strokeColor.cgColor)
+                cg.setLineWidth(max(0.8, CGFloat(sh.strokeWidth * scale)))
+                if sh.kind == .circle { cg.strokeEllipse(in: local) } else { cg.stroke(local) }
+            } else {
+                if let fill = sh.fillColor {
+                    cg.setFillColor(UIColor(rgba: fill).cgColor)
+                    if sh.kind == .circle { cg.fillEllipse(in: r) } else { cg.fill(r) }
+                }
+                cg.setStrokeColor(strokeColor.cgColor)
+                cg.setLineWidth(max(0.8, CGFloat(sh.strokeWidth * scale)))
+                if sh.kind == .circle { cg.strokeEllipse(in: r) } else { cg.stroke(r) }
             }
-            cg.setStrokeColor(strokeColor.cgColor)
-            cg.setLineWidth(max(0.8, CGFloat(sh.strokeWidth * scale)))
-            if sh.kind == .circle { cg.strokeEllipse(in: r) } else { cg.stroke(r) }
+            cg.restoreGState()
+        }
+
+        // 4b. Tables & mind maps as miniature cards/nodes.
+        for table in doc.tables {
+            let r = rect(table.rect)
+            cg.saveGState()
+            if table.rotation != 0, table.rotation.isFinite {
+                cg.translateBy(x: r.midX, y: r.midY)
+                cg.rotate(by: CGFloat(table.rotation))
+                let local = CGRect(x: -r.width * 0.5, y: -r.height * 0.5, width: r.width, height: r.height)
+                cg.setFillColor(UIColor.white.withAlphaComponent(0.75).cgColor)
+                cg.fill(local)
+                cg.setStrokeColor(UIColor.black.withAlphaComponent(0.22).cgColor)
+                cg.setLineWidth(0.8)
+                cg.stroke(local)
+            } else {
+                cg.setFillColor(UIColor.white.withAlphaComponent(0.75).cgColor)
+                cg.fill(r)
+                cg.setStrokeColor(UIColor.black.withAlphaComponent(0.22).cgColor)
+                cg.setLineWidth(0.8)
+                cg.stroke(r)
+            }
+            cg.restoreGState()
+        }
+        for map in doc.mindMaps {
+            for node in map.nodes {
+                let c = pt(node.position)
+                let w = max(8, CGFloat(128.0 * scale))
+                let h = max(4, CGFloat(44.0 * scale))
+                let nr = CGRect(x: c.x - w * 0.5, y: c.y - h * 0.5, width: w, height: h)
+                cg.setFillColor(UIColor(rgba: node.color).withAlphaComponent(0.22).cgColor)
+                cg.fill(nr)
+                cg.setStrokeColor(UIColor(rgba: node.color).cgColor)
+                cg.setLineWidth(0.8)
+                cg.stroke(nr)
+            }
         }
 
         // 5. Text boxes as light cards.

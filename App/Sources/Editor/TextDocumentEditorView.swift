@@ -504,12 +504,18 @@ public struct TextDocumentEditorView: View {
     @State private var inspectorTab: DocsInspectorTab = .contents
     @State private var showPageInfo = false
     @State private var showDocsImageStyleID: UUID?
+    @State private var viewerImageTarget: VeritasImageObject?
     @State private var markupImageTarget: VeritasImageObject?
     @State private var captionImageTarget: VeritasImageObject?
     @State private var captionDraft = ""
     @State private var fileTicket: DocsMediaTicket?
     @State private var presentedFile: DocsFilePresentation?
     @State private var quickLookTarget: DocsFileAttachment?
+    @State private var renameFileTarget: DocsFileAttachment?
+    @State private var renameFileDraft = ""
+    @State private var fileAvailabilityCache: [String: DocsFileAvailability] = [:]
+    @State private var fileAvailabilityRetryNonce = 0
+    @State private var audioSnapshotBeforeQuickLook: (noteID: UUID, url: URL, time: Double, wasPlaying: Bool)?
     @State private var reloadingLinkCardIDs = Set<UUID>()
     @State private var exportSource: DocsExportSource?
     @State private var sketchTicket: DocsMediaTicket?
@@ -1514,9 +1520,74 @@ public struct TextDocumentEditorView: View {
                     ContentUnavailableView("Image Unavailable", systemImage: "photo.badge.exclamationmark")
                 }
             }
-            .sheet(item: $quickLookTarget, onDismiss: { returnFromPanel(.preview) }) { file in
+            .sheet(item: $quickLookTarget, onDismiss: finishQuickLookDismissal) { file in
                 let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
-                DocsQuickLookSheet(url: url, title: file.displayName)
+                let availability = resolvedFileAvailability(for: file, url: url, includeMediaProbe: true)
+                DocsQuickLookSheet(
+                    url: url,
+                    title: file.displayName,
+                    availability: availability,
+                    onRetry: { retryFileAvailability(for: file) }
+                )
+            }
+            .fullScreenCover(item: $viewerImageTarget) { target in
+                let liveTarget = document.images.first(where: { $0.id == target.id }) ?? target
+                let imgURL = PDFAndExportManager.resolveAssetURL(filename: liveTarget.assetFilename, assetDirectory: assetDirectory)
+                let markupURL: URL? = liveTarget.markupFilename.map {
+                    PDFAndExportManager.resolveAssetURL(filename: $0, assetDirectory: assetDirectory)
+                }
+                let markupCanvasSize: CGSize? = {
+                    if let cw = liveTarget.markupCanvasWidth, let ch = liveTarget.markupCanvasHeight, cw > 1, ch > 1 {
+                        return CGSize(width: cw, height: ch)
+                    }
+                    return nil
+                }()
+                if let uiImage = PDFAndExportManager.cachedDownsampledImage(at: imgURL, maxPixelEdge: 2048.0) {
+                    DocsImageViewerSheet(
+                        image: uiImage,
+                        markupURL: markupURL,
+                        markupCanvasSize: markupCanvasSize,
+                        fit: liveTarget.displayFit ?? .fit,
+                        size: liveTarget.displaySize ?? .auto,
+                        caption: liveTarget.caption ?? "",
+                        readOnly: docViewMode.isReadOnly,
+                        setFit: { setImageDisplayFit(id: liveTarget.id, fit: $0) },
+                        setSize: { setImageDisplaySize(id: liveTarget.id, size: $0) },
+                        openMarkup: {
+                            DispatchQueue.main.async { markupImageTarget = liveTarget }
+                        },
+                        editCaption: {
+                            DispatchQueue.main.async {
+                                captionDraft = liveTarget.caption ?? ""
+                                captionImageTarget = liveTarget
+                            }
+                        }
+                    )
+                } else {
+                    NavigationStack {
+                        ContentUnavailableView("Image Unavailable", systemImage: "photo.badge.exclamationmark")
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button("Done") { viewerImageTarget = nil }
+                                }
+                            }
+                    }
+                }
+            }
+            .alert("Rename File", isPresented: Binding(
+                get: { renameFileTarget != nil },
+                set: { if !$0 { renameFileTarget = nil } }
+            )) {
+                TextField("Display name", text: $renameFileDraft)
+                Button("Save") {
+                    if let target = renameFileTarget {
+                        renameAttachedFile(id: target.id, proposedName: renameFileDraft)
+                    }
+                    renameFileTarget = nil
+                }
+                Button("Cancel", role: .cancel) { renameFileTarget = nil }
+            } message: {
+                Text("Updates the display label in this Doc while preserving the original file extension and stored asset.")
             }
             .sheet(item: $exportSource) { source in
                 DocsExportSheet(source: source, store: store.collections, assetDirectory: assetDirectory,
@@ -1904,6 +1975,11 @@ public struct TextDocumentEditorView: View {
 
     private func resetForDocumentChange() {
         invalidateFile()
+        viewerImageTarget = nil
+        renameFileTarget = nil
+        renameFileDraft = ""
+        fileAvailabilityCache.removeAll()
+        audioSnapshotBeforeQuickLook = nil
         sketchTicket = nil
         exportSource = nil
         tagEdit = nil
@@ -3534,6 +3610,7 @@ public struct TextDocumentEditorView: View {
                     entry: privateEntry,
                     parentID: document.id,
                     store: store,
+                    contentMatchesTheme: settings.contentMatchesTheme,
                     readOnly: docViewMode.isReadOnly,
                     open: {
                         textFlushBox.flush?()
@@ -6663,6 +6740,7 @@ public struct TextDocumentEditorView: View {
         let w = frame.width, h = frame.height, cx = frame.midX
         let cy = displayTopY(id: imgObj.id, modelY: imgObj.rect.y, isAnchored: imgObj.isAnchored) + h * 0.5
 
+        let isDraggingProxy = (imagePreview?.original.id == imgObj.id && imagePreview?.resize == false)
         ZStack(alignment: .topLeading) {
             Group {
                 if let uiImage = PDFAndExportManager.cachedDownsampledImage(at: url, maxPixelEdge: 1800.0) {
@@ -6704,6 +6782,12 @@ public struct TextDocumentEditorView: View {
             .shadow(color: .black.opacity(isSel ? 0.20 : 0.08), radius: 6, y: 2)
             .contentShape(Rectangle())
             .accessibilityLabel(imgObj.caption?.isEmpty == false ? (imgObj.caption ?? "Photo") : "Photo")
+            .onTapGesture(count: 2) {
+                if !classicToolbars {
+                    selectedImageID = imgObj.id
+                    viewerImageTarget = imgObj
+                }
+            }
             .onTapGesture {
                 selectedTableID = nil
                 editingTableCell = nil
@@ -6771,6 +6855,8 @@ public struct TextDocumentEditorView: View {
             }
         }
         .frame(width: w, height: h, alignment: .topLeading)
+        .scaleEffect(isDraggingProxy ? 0.985 : 1.0)
+        .opacity(isDraggingProxy ? 0.88 : 1.0)
         .position(x: cx, y: cy)
         .animation(nil, value: imgObj.rect)
         .zIndex(isSel ? 30 : 12)
@@ -6881,6 +6967,17 @@ public struct TextDocumentEditorView: View {
                 }
             }
             if !classicToolbars {
+                Button {
+                    viewerImageTarget = imgObj
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        Text("View")
+                            .font(.caption2.weight(.semibold))
+                    }
+                }
+                .accessibilityLabel("View photo full screen")
+
                 if imgObj.isAnchored && !imgObj.isLocked {
                     photoLayoutActions(imgObj)
                 }
@@ -9340,13 +9437,19 @@ public struct TextDocumentEditorView: View {
                 )
             case .file(let file):
                 let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
-                let exists = FileManager.default.fileExists(atPath: url.path)
+                let availability = resolvedFileAvailability(for: file, url: url, includeMediaProbe: false)
                 DocsFileAttachmentCard(
                     attachment: file,
-                    fileURL: exists ? url : nil,
+                    fileURL: availability == .missing ? nil : url,
+                    availability: availability,
                     palette: palette,
                     readOnly: docViewMode.isReadOnly,
-                    openPreview: { rememberKeyboard(.preview); quickLookTarget = file },
+                    openPreview: { openFileQuickLook(file) },
+                    onRetry: { retryFileAvailability(for: file) },
+                    onRename: {
+                        renameFileDraft = file.displayName
+                        renameFileTarget = file
+                    },
                     remove: { removeAttachedFile(id: file.id) }
                 )
             case .link(let card):
@@ -9776,6 +9879,91 @@ public struct TextDocumentEditorView: View {
         } catch {
             showToast("Could not attach file: \(error.localizedDescription)")
         }
+    }
+
+    private func resolvedFileAvailability(
+        for file: DocsFileAttachment,
+        url: URL,
+        includeMediaProbe: Bool
+    ) -> DocsFileAvailability {
+        let key = "\(file.assetFilename)#\(fileAvailabilityRetryNonce)#\(includeMediaProbe ? 1 : 0)"
+        if let cached = fileAvailabilityCache[key] {
+            return cached
+        }
+        return DocsFileAvailabilityResolver.inspect(
+            url: url,
+            fileExtension: file.fileExtension,
+            includeMediaProbe: includeMediaProbe
+        )
+    }
+
+    private func retryFileAvailability(for file: DocsFileAttachment) {
+        let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
+        let next = DocsFileAvailabilityResolver.inspect(
+            url: url,
+            fileExtension: file.fileExtension,
+            includeMediaProbe: true
+        )
+        fileAvailabilityRetryNonce += 1
+        fileAvailabilityCache["\(file.assetFilename)#\(fileAvailabilityRetryNonce)#0"] = next
+        fileAvailabilityCache["\(file.assetFilename)#\(fileAvailabilityRetryNonce)#1"] = next
+        if let status = next.statusLabel {
+            showToast(status)
+        } else {
+            showToast("File is ready")
+        }
+    }
+
+    private func openFileQuickLook(_ file: DocsFileAttachment) {
+        rememberKeyboard(.preview)
+        if audioManager.isPlaying, let url = audioManager.activeTrackURL {
+            audioSnapshotBeforeQuickLook = (
+                noteID: document.id,
+                url: url,
+                time: audioManager.clock.currentTimeSeconds,
+                wasPlaying: true
+            )
+            audioManager.playOrPause(url: url)
+        } else {
+            audioSnapshotBeforeQuickLook = nil
+        }
+        quickLookTarget = file
+    }
+
+    private func finishQuickLookDismissal() {
+        let audioSnapshot = audioSnapshotBeforeQuickLook
+        audioSnapshotBeforeQuickLook = nil
+        if let audioSnapshot,
+           audioSnapshot.wasPlaying,
+           audioSnapshot.noteID == document.id,
+           !audioManager.isRecording,
+           !audioManager.isPlaying,
+           FileManager.default.fileExists(atPath: audioSnapshot.url.path) {
+            audioManager.playOrPause(url: audioSnapshot.url, seekTo: audioSnapshot.time)
+        }
+        returnFromPanel(.preview)
+    }
+
+    private func renameAttachedFile(id: UUID, proposedName: String) {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              var list = document.docsFiles,
+              let idx = list.firstIndex(where: { $0.id == id }) else { return }
+        let current = list[idx]
+        guard let nextName = DocsMediaValidation.displayRenamePreservingExtension(
+            current: current.displayName,
+            proposed: proposedName,
+            fileExtension: current.fileExtension
+        ) else {
+            showToast("File name cannot be blank.")
+            return
+        }
+        guard nextName != current.displayName else { return }
+        pushDocUndo()
+        list[idx].displayName = nextName
+        document.docsFiles = list
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        ocrIndexer.syncImagesImmediately(document: document)
     }
 
     private func removeAttachedFile(id: UUID) {

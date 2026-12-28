@@ -108,4 +108,77 @@ final class DocsPrivateBoardTests: XCTestCase {
         let blankTitle = DocsPrivateBoardRules.makeInitialBoard(title: "   ")
         XCTAssertEqual(blankTitle.title, "Whiteboard")
     }
+
+    func testPhase7ContentBoundsIncludesOffCenterInkAndRotatedShape() {
+        let empty = DocsPrivateBoardRules.makeInitialBoard(title: "Empty")
+        XCTAssertNil(DocsPrivateBoardRules.contentBounds(in: empty))
+        XCTAssertFalse(DocsPrivateBoardRules.hasVisibleContent(in: empty))
+
+        var board = DocsPrivateBoardRules.makeInitialBoard(title: "Rotated")
+        // Square at x:400, width:100, rotated 45 deg extends diagonally beyond x:500.
+        let square = ShapeObject(
+            kind: .rectangle,
+            rect: RectD(x: 400, y: 100, width: 100, height: 100),
+            rotation: .pi / 4.0,
+            strokeColor: .veritasBlue
+        )
+        board.shapes.append(square)
+        board.textBoxes.append(NoteTextBox(
+            rect: RectD(x: -220, y: 50, width: 120, height: 40),
+            text: "StarboardNote"
+        ))
+
+        let bounds = DocsPrivateBoardRules.contentBounds(in: board, padding: 0)
+        XCTAssertNotNil(bounds)
+        XCTAssertTrue(DocsPrivateBoardRules.hasVisibleContent(in: board))
+        if let bounds {
+            let expectedHalfDiag = hypot(50.0, 50.0)
+            XCTAssertGreaterThanOrEqual(bounds.maxX, 450.0 + expectedHalfDiag)
+            XCTAssertLessThanOrEqual(bounds.minX, -220.0)
+        }
+        XCTAssertEqual(DocsPrivateBoardRules.extractSearchableText(from: board), "StarboardNote")
+    }
+
+    func testPhase7ParentOnlySearchRoutesToOwningPrivateBoardBlock() throws {
+        let boardA = DocsPrivateBoard(
+            title: "Shapes",
+            payloadFilename: "a.json",
+            searchableText: "AlphaOval"
+        )
+        let boardB = DocsPrivateBoard(
+            title: "Shapes",
+            payloadFilename: "b.json",
+            searchableText: "CobaltRotatedSquare"
+        )
+        let standaloneID = UUID()
+        let blockA = TextBlock(content: .whiteboard(boardA.id))
+        let blockB = TextBlock(content: .whiteboard(boardB.id))
+        let blockExternal = TextBlock(content: .whiteboard(standaloneID))
+
+        var parent = VeritasDocument(title: "Project", layoutMode: .textDocument, richBodyPlainText: "A\nB\nC")
+        parent.docsPrivateBoards = [boardA, boardB]
+        parent.textBlocks = [blockA, blockB, blockExternal]
+
+        // Legacy decode with omitted searchableText still succeeds, and new field round-trips.
+        let encoded = try JSONEncoder().encode(parent)
+        let decodedParent = try JSONDecoder().decode(VeritasDocument.self, from: encoded)
+        XCTAssertEqual(decodedParent.docsPrivateBoards, [boardA, boardB])
+        let legacyBoard = DocsPrivateBoard(title: "Old", payloadFilename: "old.json")
+        let legacyData = try JSONEncoder().encode(legacyBoard)
+        let decodedLegacy = try JSONDecoder().decode(DocsPrivateBoard.self, from: legacyData)
+        XCTAssertNil(decodedLegacy.searchableText)
+
+        let terms = TextBlockSearch.terms(in: parent)
+        XCTAssertTrue(terms.contains("Shapes"))
+        XCTAssertTrue(terms.contains("AlphaOval"))
+        XCTAssertTrue(terms.contains("CobaltRotatedSquare"))
+
+        let dest = TextBlockSearch.destination(in: parent, matched: "CobaltRotatedSquare", query: "Cobalt")
+        XCTAssertEqual(dest, TextBlockAddress(noteID: parent.id, blockID: blockB.id))
+
+        // Removing blockB immediately removes CobaltRotatedSquare from parent search terms.
+        parent.textBlocks = [blockA, blockExternal]
+        XCTAssertFalse(TextBlockSearch.terms(in: parent).contains("CobaltRotatedSquare"))
+        XCTAssertNil(TextBlockSearch.destination(in: parent, matched: "CobaltRotatedSquare", query: "Cobalt"))
+    }
 }

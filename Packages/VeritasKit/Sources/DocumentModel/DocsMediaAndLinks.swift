@@ -254,4 +254,105 @@ public enum DocsMediaValidation {
             .replacingOccurrences(of: "&apos;", with: "'")
             .replacingOccurrences(of: "&nbsp;", with: " ")
     }
+
+    /// D01.3: Computes a safe display rename that preserves the original file extension
+    /// without touching `assetFilename` on disk. Returns `nil` for blank input.
+    public static func displayRenamePreservingExtension(
+        current: String,
+        proposed: String,
+        fileExtension: String
+    ) -> String? {
+        let trimmed = proposed
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+        guard !trimmed.isEmpty else { return nil }
+        let ext = fileExtension
+            .trimmingCharacters(in: CharacterSet(charactersIn: ". \t\r\n"))
+            .lowercased()
+        guard !ext.isEmpty else { return trimmed }
+        let suffix = ".\(ext)"
+        if trimmed.lowercased().hasSuffix(suffix) {
+            let base = trimmed.dropLast(suffix.count).trimmingCharacters(in: .whitespacesAndNewlines)
+            return base.isEmpty ? nil : "\(base)\(suffix)"
+        }
+        return "\(trimmed)\(suffix)"
+    }
 }
+
+/// D01.3: Distinguishes local availability and playback readiness for attached Docs files
+/// without mutating or removing the underlying immutable asset on disk.
+public enum DocsFileAvailability: Equatable, Sendable {
+    case loaded
+    case pendingDownload
+    case unreadable
+    case unsupportedPlayback
+    case missing
+
+    public var isPreviewable: Bool {
+        self == .loaded
+    }
+
+    public var statusLabel: String? {
+        switch self {
+        case .loaded: return nil
+        case .pendingDownload: return "Waiting for local download"
+        case .unreadable: return "Unreadable file"
+        case .unsupportedPlayback: return "Unsupported playback format"
+        case .missing: return "Missing file"
+        }
+    }
+
+    public var canRetry: Bool {
+        switch self {
+        case .pendingDownload, .unreadable, .missing: return true
+        case .loaded, .unsupportedPlayback: return false
+        }
+    }
+}
+
+/// D01.1: Pure ordering and partial-error helper for bounded concurrent multi-photo imports.
+/// Keeps original picker order regardless of async completion order and avoids logging filenames.
+public enum DocsPhotoBatchOrdering {
+    public static let maxConcurrentLoads = 2
+
+    public struct Assembled<Item> {
+        public let items: [Item]
+        public let failedPositions: [Int]
+        public let totalCount: Int
+
+        public var hasFailures: Bool { !failedPositions.isEmpty }
+        public var isEmpty: Bool { items.isEmpty }
+
+        public var failureSummary: String {
+            guard !failedPositions.isEmpty else { return "" }
+            let labels = failedPositions.map(String.init).joined(separator: ", ")
+            if failedPositions.count == 1 {
+                return "Photo \(labels) could not be loaded."
+            }
+            return "Photos \(labels) could not be loaded."
+        }
+    }
+
+    /// Assembles indexed load results (`0..<totalCount`) in strict picker selection order.
+    /// Any missing or `nil` slot is reported by its 1-based picker position.
+    public static func assemble<Item>(
+        totalCount: Int,
+        resultsByIndex: [Int: Item]
+    ) -> Assembled<Item> {
+        let count = max(0, totalCount)
+        var ordered: [Item] = []
+        ordered.reserveCapacity(count)
+        var failed: [Int] = []
+        for idx in 0..<count {
+            if let item = resultsByIndex[idx] {
+                ordered.append(item)
+            } else {
+                failed.append(idx + 1)
+            }
+        }
+        return Assembled(items: ordered, failedPositions: failed, totalCount: count)
+    }
+}
+
+extension DocsPhotoBatchOrdering.Assembled: Sendable where Item: Sendable {}

@@ -97,4 +97,69 @@ final class DocsMediaAndLinksTests: XCTestCase {
         XCTAssertEqual(decoded.docsLinkCards?.count, 1)
         XCTAssertEqual(decoded.docsLinkCards?.first?.displayStyle, .small)
     }
+
+    func testPhase7PhotoBatchOrderingPreservesSelectionOrderAndReportsFailedPositions() {
+        let assembled = DocsPhotoBatchOrdering.assemble(
+            totalCount: 5,
+            resultsByIndex: [4: "E", 2: "C", 0: "A", 3: "D"]
+        )
+        XCTAssertEqual(assembled.items, ["A", "C", "D", "E"])
+        XCTAssertEqual(assembled.failedPositions, [2])
+        XCTAssertTrue(assembled.hasFailures)
+        XCTAssertFalse(assembled.isEmpty)
+        XCTAssertEqual(assembled.failureSummary, "Photo 2 could not be loaded.")
+
+        let empty = DocsPhotoBatchOrdering.assemble(totalCount: 0, resultsByIndex: [Int: String]())
+        XCTAssertTrue(empty.isEmpty)
+        XCTAssertFalse(empty.hasFailures)
+
+        let multiFail = DocsPhotoBatchOrdering.assemble(totalCount: 3, resultsByIndex: [1: "B"])
+        XCTAssertEqual(multiFail.items, ["B"])
+        XCTAssertEqual(multiFail.failedPositions, [1, 3])
+        XCTAssertEqual(multiFail.failureSummary, "Photos 1, 3 could not be loaded.")
+    }
+
+    func testPhase7FileAvailabilityAndRenamePreserveExtensionAndIdentity() {
+        XCTAssertTrue(DocsFileAvailability.loaded.isPreviewable)
+        XCTAssertFalse(DocsFileAvailability.loaded.canRetry)
+        XCTAssertFalse(DocsFileAvailability.pendingDownload.isPreviewable)
+        XCTAssertTrue(DocsFileAvailability.pendingDownload.canRetry)
+        XCTAssertFalse(DocsFileAvailability.unreadable.isPreviewable)
+        XCTAssertTrue(DocsFileAvailability.unreadable.canRetry)
+        XCTAssertFalse(DocsFileAvailability.unsupportedPlayback.isPreviewable)
+        XCTAssertFalse(DocsFileAvailability.unsupportedPlayback.canRetry)
+        XCTAssertFalse(DocsFileAvailability.missing.isPreviewable)
+        XCTAssertTrue(DocsFileAvailability.missing.canRetry)
+
+        XCTAssertEqual(
+            DocsMediaValidation.displayRenamePreservingExtension(
+                current: "clip.mp4",
+                proposed: "Demo Cut",
+                fileExtension: "mp4"
+            ),
+            "Demo Cut.mp4"
+        )
+        XCTAssertEqual(
+            DocsMediaValidation.displayRenamePreservingExtension(
+                current: "clip.mp4",
+                proposed: "Demo Cut.MP4",
+                fileExtension: "mp4"
+            ),
+            "Demo Cut.mp4"
+        )
+        XCTAssertNil(
+            DocsMediaValidation.displayRenamePreservingExtension(
+                current: "clip.mp4",
+                proposed: "   ",
+                fileExtension: "mp4"
+            )
+        )
+        XCTAssertNil(
+            DocsMediaValidation.displayRenamePreservingExtension(
+                current: "clip.mp4",
+                proposed: ".mp4",
+                fileExtension: "mp4"
+            )
+        )
+    }
 }

@@ -2,15 +2,32 @@ import Foundation
 
 public enum TextBlockSearch {
     /// Extra typed rows only. The original rich body, table and image rows keep
-    /// their existing FTS treatment. Never expand an independent drawing here.
+    /// their existing FTS treatment. Never expand standalone linked boards here.
+    /// Live Doc-owned private boards referenced by a block route through the parent Doc.
     public static func terms(in note: VeritasDocument) -> [String] {
         guard note.layoutMode == .textDocument, note.deletedAt == nil else { return [] }
         var terms = [String]()
         var seen = Set<String>()
-        if let date = note.dailyDate { terms.append(date.key); seen.insert(date.key) }
+        func add(_ raw: String) {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { return }
+            terms.append(trimmed)
+        }
+        if let date = note.dailyDate { add(date.key) }
+        let boardsByID = Dictionary(
+            (note.docsPrivateBoards ?? []).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         for block in note.textBlocks ?? [] {
-            guard let value = source(block), !value.isEmpty, seen.insert(value).inserted else { continue }
-            terms.append(value)
+            if let value = source(block) {
+                add(value)
+            } else if case .whiteboard(let boardID) = block.content,
+                      let board = boardsByID[boardID] {
+                add(board.title)
+                if let body = board.searchableText {
+                    add(body)
+                }
+            }
         }
         return terms
     }
@@ -36,9 +53,29 @@ public enum TextBlockSearch {
             let range = (note.richBodyPlainText as NSString).range(of: phrase, options: [.caseInsensitive, .diacriticInsensitive])
             guard range.location != NSNotFound else { return nil }
             block = blocks[index.index(at: range.location)]
-        } else {
-            guard let match = blocks.first(where: { source($0) == matched }) else { return nil }
+        } else if let match = blocks.first(where: { source($0) == matched }) {
             block = match
+        } else {
+            // D02.3: Resolve hits coming from a live Doc-owned private whiteboard back to
+            // its exact `.whiteboard(board.id)` block inside the parent Doc.
+            let boardsByID = Dictionary(
+                (note.docsPrivateBoards ?? []).map { ($0.id, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            let phrase = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            let boardMatch = blocks.first(where: { candidate in
+                guard case .whiteboard(let boardID) = candidate.content,
+                      let board = boardsByID[boardID] else { return false }
+                let body = (board.searchableText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                return !body.isEmpty && (matched == body || (!phrase.isEmpty && matched.localizedCaseInsensitiveContains(phrase) && body.localizedCaseInsensitiveContains(phrase)))
+            }) ?? blocks.first(where: { candidate in
+                guard case .whiteboard(let boardID) = candidate.content,
+                      let board = boardsByID[boardID] else { return false }
+                let title = board.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                return matched == title || (!phrase.isEmpty && matched.localizedCaseInsensitiveContains(phrase) && title.localizedCaseInsensitiveContains(phrase))
+            })
+            guard let boardMatch else { return nil }
+            block = boardMatch
         }
         return TextBlockAddress(noteID: note.id, blockID: block.id)
     }

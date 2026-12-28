@@ -221,8 +221,15 @@ struct DocsDirectLayout: Identifiable {
            let dragged = images.first(where: { $0.id == pick.objects[0].id && $0.isAnchored && !$0.isLocked && $0.groupID == nil }),
            point.y >= rect.minY, point.y <= rect.maxY {
             let targetImg: VeritasImageObject? = {
+                func acceptsTarget(_ candidate: VeritasImageObject) -> Bool {
+                    guard candidate.id != dragged.id, candidate.isAnchored, !candidate.isLocked else { return false }
+                    guard let gid = candidate.groupID else { return true }
+                    let members = images.filter { $0.groupID == gid }
+                    return members.count < DocsPhotoRows.maxItemsPerRow &&
+                        members.allSatisfy { $0.isAnchored && !$0.isLocked }
+                }
                 if row.object {
-                    return images.first { $0.id == row.id && $0.id != dragged.id && $0.isAnchored && !$0.isLocked && $0.groupID == nil }
+                    return images.first { $0.id == row.id && acceptsTarget($0) }
                 }
                 let block = index.blocks[i]
                 guard block.kind == .paragraph, block.content == nil, block.task == nil,
@@ -231,8 +238,7 @@ struct DocsDirectLayout: Identifiable {
                     guard img.isAnchored, let off = img.anchorCharIndex else { return false }
                     return index.index(at: off) == i
                 }
-                guard rowImages.count == 1, let sole = rowImages.first,
-                      sole.id != dragged.id, !sole.isLocked, sole.groupID == nil else { return nil }
+                guard rowImages.count == 1, let sole = rowImages.first, acceptsTarget(sole) else { return nil }
                 return sole
             }()
             let xFraction = (point.x - rect.minX) / rect.width

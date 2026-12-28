@@ -24,6 +24,10 @@ public struct DocsPrivateBoard: Identifiable, Codable, Hashable, Sendable {
     public var payloadFilename: String
     public var previewFilename: String?
     public var assetRefs: [AssetRef]
+    /// D02.3: Derived plain text extracted from the board payload on commit so the
+    /// owning Doc can index and jump to this `.whiteboard` block without exposing a
+    /// standalone Library item or leaking content into ordinary exports.
+    public var searchableText: String?
     public var createdAt: Date
     public var modifiedAt: Date
 
@@ -35,6 +39,7 @@ public struct DocsPrivateBoard: Identifiable, Codable, Hashable, Sendable {
         payloadFilename: String,
         previewFilename: String? = nil,
         assetRefs: [AssetRef] = [],
+        searchableText: String? = nil,
         createdAt: Date = Date(),
         modifiedAt: Date = Date()
     ) {
@@ -45,6 +50,7 @@ public struct DocsPrivateBoard: Identifiable, Codable, Hashable, Sendable {
         self.payloadFilename = payloadFilename
         self.previewFilename = previewFilename
         self.assetRefs = assetRefs
+        self.searchableText = searchableText
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
     }
@@ -63,7 +69,7 @@ public struct DocsPrivateBoard: Identifiable, Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, schemaVersion, revision, payloadFilename, previewFilename, assetRefs, createdAt, modifiedAt
+        case id, title, schemaVersion, revision, payloadFilename, previewFilename, assetRefs, searchableText, createdAt, modifiedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -75,6 +81,7 @@ public struct DocsPrivateBoard: Identifiable, Codable, Hashable, Sendable {
         payloadFilename = try c.decode(String.self, forKey: .payloadFilename)
         previewFilename = try c.decodeIfPresent(String.self, forKey: .previewFilename)
         assetRefs = try c.decodeIfPresent([AssetRef].self, forKey: .assetRefs) ?? []
+        searchableText = try c.decodeIfPresent(String.self, forKey: .searchableText)
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt) ?? createdAt
     }
@@ -164,6 +171,7 @@ public enum DocsPrivateBoardRules {
                     payloadFilename: board.payloadFilename,
                     previewFilename: board.previewFilename,
                     assetRefs: board.assetRefs,
+                    searchableText: board.searchableText,
                     createdAt: now,
                     modifiedAt: now
                 )
@@ -179,5 +187,105 @@ public enum DocsPrivateBoardRules {
             copy.textBlocks = blocks
         }
         return copy
+    }
+
+    /// D02.2: Exact axis-aligned bounding box of `rect` rotated by `rotation` radians about its center.
+    public static func rotatedBoundingBox(rect: RectD, rotation: Double) -> RectD {
+        guard rotation != 0, rotation.isFinite else { return rect }
+        let cx = rect.x + rect.width * 0.5
+        let cy = rect.y + rect.height * 0.5
+        let hw = rect.width * 0.5
+        let hh = rect.height * 0.5
+        let c = cos(rotation)
+        let s = sin(rotation)
+        let dx = abs(hw * c) + abs(hh * s)
+        let dy = abs(hw * s) + abs(hh * c)
+        return RectD(x: cx - dx, y: cy - dy, width: dx * 2.0, height: dy * 2.0)
+    }
+
+    /// D02.2: Computes the complete union content bounds of a whiteboard including off-center ink,
+    /// rotated shapes/images/stickers/tables, connectors, mind maps, pins, tapes, and PDF pages.
+    public static func contentBounds(in document: VeritasDocument, padding: Double = 32.0) -> RectD? {
+        var boundsBox: RectD?
+        func include(_ r: RectD) {
+            guard r.x.isFinite, r.y.isFinite, r.width.isFinite, r.height.isFinite else { return }
+            boundsBox = boundsBox.map { $0.union(r) } ?? r
+        }
+        func includePoint(_ p: Vec2, pad: Double = 4.0) {
+            include(RectD(x: p.x - pad, y: p.y - pad, width: pad * 2.0, height: pad * 2.0))
+        }
+        for s in document.strokes { include(s.bounds) }
+        for sh in document.shapes {
+            let halfStroke = max(1.0, sh.strokeWidth * 0.5)
+            if sh.isConnectorLike {
+                if let ls = sh.lineStart { includePoint(ls, pad: halfStroke + 6.0) }
+                if let le = sh.lineEnd { includePoint(le, pad: halfStroke + 6.0) }
+                if let cp = sh.controlPoint { includePoint(cp, pad: halfStroke + 4.0) }
+                for wp in sh.orthogonalWaypoints ?? [] { includePoint(wp, pad: halfStroke + 4.0) }
+                let rb = rotatedBoundingBox(rect: sh.rect, rotation: sh.rotation)
+                include(RectD(x: rb.x - halfStroke, y: rb.y - halfStroke, width: rb.width + halfStroke * 2, height: rb.height + halfStroke * 2))
+            } else {
+                let rb = rotatedBoundingBox(rect: sh.rect, rotation: sh.rotation)
+                include(RectD(x: rb.x - halfStroke, y: rb.y - halfStroke, width: rb.width + halfStroke * 2, height: rb.height + halfStroke * 2))
+            }
+        }
+        for im in document.images { include(rotatedBoundingBox(rect: im.rect, rotation: im.rotation)) }
+        for st in document.stickers { include(rotatedBoundingBox(rect: st.rect, rotation: st.rotation)) }
+        for m in document.mediaEmbeds { include(rotatedBoundingBox(rect: m.rect, rotation: m.rotation)) }
+        for b in document.textBoxes { include(rotatedBoundingBox(rect: b.rect, rotation: b.rotation)) }
+        for t in document.tables { include(rotatedBoundingBox(rect: t.rect, rotation: t.rotation)) }
+        for map in document.mindMaps {
+            for node in map.nodes {
+                include(RectD(x: node.position.x - 64.0, y: node.position.y - 22.0, width: 128.0, height: 44.0))
+            }
+        }
+        for tp in document.tapes {
+            for p in tp.pathPoints { includePoint(p, pad: max(2.0, tp.thickness * 0.5)) }
+        }
+        for pin in document.pins {
+            includePoint(pin.position, pad: 14.0)
+        }
+        for pg in document.pages where pg.pdfAssetFilename != nil {
+            include(RectD(x: pg.originX ?? 0.0, y: pg.originY ?? 0.0, width: pg.width, height: pg.height))
+        }
+        guard var bounds = boundsBox else { return nil }
+        if padding > 0 {
+            bounds.x -= padding
+            bounds.y -= padding
+            bounds.width += padding * 2.0
+            bounds.height += padding * 2.0
+        }
+        return bounds
+    }
+
+    public static func hasVisibleContent(in document: VeritasDocument) -> Bool {
+        contentBounds(in: document, padding: 0) != nil
+    }
+
+    /// D02.3: Extracts searchable plain text contained inside a private whiteboard payload
+    /// (text boxes, table cells + formula displays, mind map nodes, pins, and media embed titles).
+    public static func extractSearchableText(from document: VeritasDocument) -> String {
+        var parts: [String] = []
+        var seen = Set<String>()
+        func add(_ raw: String) {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { return }
+            parts.append(trimmed)
+        }
+        for box in document.textBoxes { add(box.text) }
+        for table in document.tables {
+            let calc = TableCalculation(table)
+            for cell in table.cells {
+                add(cell.text)
+                let disp = calc.display(cell)
+                if disp != cell.text { add(disp) }
+            }
+        }
+        for map in document.mindMaps {
+            for node in map.nodes { add(node.text) }
+        }
+        for pin in document.pins { add(pin.title) }
+        for embed in document.mediaEmbeds { add(embed.title) }
+        return parts.joined(separator: "\n")
     }
 }

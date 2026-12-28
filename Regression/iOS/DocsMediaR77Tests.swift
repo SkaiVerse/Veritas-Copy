@@ -1,5 +1,6 @@
 import XCTest
 import CoreGraphics
+import UIKit
 import DocumentModel
 @testable import Veritas
 
@@ -64,5 +65,188 @@ final class DocsMediaR77Tests: XCTestCase {
         XCTAssertEqual(copiedExternalID, standaloneID)
         XCTAssertTrue(DocsPrivateBoardRules.isPrivate(id: copiedPrivID, in: copy))
         XCTAssertFalse(DocsPrivateBoardRules.isPrivate(id: standaloneID, in: copy))
+    }
+
+    private func syntheticImage(width: CGFloat = 120, height: CGFloat = 90) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { ctx in
+            UIColor.systemBlue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+    }
+
+    func testPhase7OrderedPhotoBatchLoaderRespectsConcurrencyAndSelectionOrder() {
+        let expected = expectation(description: "ordered batch completes")
+        let lock = NSLock()
+        var active = 0
+        var maxActive = 0
+        let images = (0..<5).map { idx in syntheticImage(width: CGFloat(100 + idx * 10), height: 80) }
+        var captured: DocsPhotoBatchResult?
+
+        DocsPhotoBatchLoader.loadOrdered(
+            count: 5,
+            maxConcurrency: 2,
+            loadItem: { index, done in
+                lock.lock()
+                active += 1
+                maxActive = max(maxActive, active)
+                lock.unlock()
+                let delay: TimeInterval = index == 1 ? 0.06 : Double(5 - index) * 0.01
+                DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
+                    lock.lock()
+                    active -= 1
+                    lock.unlock()
+                    done(index == 1 ? nil : images[index])
+                }
+            },
+            completion: { result in
+                captured = result
+                expected.fulfill()
+            }
+        )
+
+        wait(for: [expected], timeout: 3.0)
+        XCTAssertLessThanOrEqual(maxActive, 2)
+        XCTAssertEqual(captured?.failedPositions, [2])
+        XCTAssertEqual(captured?.totalCount, 5)
+        XCTAssertEqual(captured?.orderedImages.map(\.size.width), [100, 120, 130, 140])
+    }
+
+    func testPhase7ThreePhotoRowAspectRatioAndSeparateLeavesPair() throws {
+        let gid = UUID()
+        var p1 = VeritasImageObject(assetFilename: "1.png", rect: RectD(x: 0, y: 0, width: 320, height: 180), placement: .anchored, anchorCharIndex: 2)
+        var p2 = VeritasImageObject(assetFilename: "2.png", rect: RectD(x: 0, y: 0, width: 180, height: 240), placement: .anchored, anchorCharIndex: 2)
+        var p3 = VeritasImageObject(assetFilename: "3.png", rect: RectD(x: 0, y: 0, width: 240, height: 180), placement: .anchored, anchorCharIndex: 2)
+        p1.groupID = gid
+        p2.groupID = gid
+        let visible = Set([p1.id, p2.id, p3.id])
+
+        // Join a 3rd photo beside an existing 2-photo row.
+        let trio = try XCTUnwrap(DocsPhotoRows.pair(dragged: p3.id, beside: p2.id, trailing: true, images: [p1, p2, p3], visible: visible))
+        XCTAssertEqual(trio.compactMap(\.groupID), [gid, gid, gid])
+        let layout = DocsPhotoRows(trio, width: 420, captions: [:])
+        XCTAssertEqual(layout.slots.count, 3)
+        XCTAssertEqual(layout.slots[trio[1].id]?.leader, trio[0].id)
+        XCTAssertEqual(layout.slots[trio[2].id]?.leader, trio[0].id)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(layout.slots[trio[2].id]).frame.maxX, 420.1)
+
+        // Separating one photo leaves the remaining two paired.
+        let afterSeparate = try XCTUnwrap(DocsPhotoRows.edit(.separate, id: trio[1].id, images: trio, visible: visible))
+        XCTAssertNil(afterSeparate[1].groupID)
+        XCTAssertEqual(afterSeparate[0].groupID, gid)
+        XCTAssertEqual(afterSeparate[2].groupID, gid)
+    }
+
+    func testPhase7FileAvailabilityStatesAndSafeDisplayRename() throws {
+        let missingURL = FileManager.default.temporaryDirectory.appendingPathComponent("veritas-missing-\(UUID().uuidString).mp4")
+        XCTAssertEqual(DocsFileAvailabilityResolver.inspect(url: missingURL, fileExtension: "mp4"), .missing)
+
+        let emptyURL = FileManager.default.temporaryDirectory.appendingPathComponent("veritas-empty-\(UUID().uuidString).txt")
+        FileManager.default.createFile(atPath: emptyURL.path, contents: Data())
+        defer { try? FileManager.default.removeItem(at: emptyURL) }
+        XCTAssertEqual(DocsFileAvailabilityResolver.inspect(url: emptyURL, fileExtension: "txt"), .unreadable)
+
+        let validURL = FileManager.default.temporaryDirectory.appendingPathComponent("veritas-ok-\(UUID().uuidString).txt")
+        try Data("Hello".utf8).write(to: validURL)
+        defer { try? FileManager.default.removeItem(at: validURL) }
+        XCTAssertEqual(DocsFileAvailabilityResolver.inspect(url: validURL, fileExtension: "txt"), .loaded)
+
+        XCTAssertEqual(
+            DocsMediaValidation.displayRenamePreservingExtension(current: "video.mp4", proposed: "Cut 1", fileExtension: "mp4"),
+            "Cut 1.mp4"
+        )
+    }
+
+    @MainActor
+    func testPhase7PrivateBoardPreviewBoundsIncludeRotatedSquareAndKeepPreviousOnEmptyFlagFalse() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("veritas-p7-board-\(UUID().uuidString)")
+        let store = VeritasLibraryStore(rootDirectory: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let entry = try DocsPrivateBoardStore.stageNew(title: "Previewed", store: store)
+        var draft = try DocsPrivateBoardStore.loadPayload(entry, parentID: UUID(), store: store)
+        draft.shapes.append(ShapeObject(
+            kind: .rectangle,
+            rect: RectD(x: 320, y: 80, width: 100, height: 100),
+            rotation: .pi / 4.0,
+            strokeColor: .veritasBlue
+        ))
+        draft.textBoxes.append(NoteTextBox(
+            rect: RectD(x: -140, y: 40, width: 120, height: 36),
+            text: "UniqueBoardToken77"
+        ))
+
+        let rendered = DocsPrivateBoardStore.renderPreviewPNG(for: draft, store: store)
+        XCTAssertFalse(rendered.isEmpty)
+        let firstPNG = try XCTUnwrap(rendered.png)
+
+        var parent = VeritasDocument(title: "Parent", layoutMode: .textDocument, richBodyPlainText: "Board")
+        parent.docsPrivateBoards = [entry]
+        let rev2 = try DocsPrivateBoardStore.commit(
+            draft,
+            entry: entry,
+            expectedRevision: entry.revision,
+            into: parent,
+            store: store,
+            previewData: firstPNG
+        )
+        XCTAssertEqual(rev2.updatedEntry.searchableText, "UniqueBoardToken77")
+        let keptPreview = try XCTUnwrap(rev2.updatedEntry.previewFilename)
+
+        // When previewData is nil and clearPreviewWhenEmpty == false, keep last good preview.
+        let rev3 = try DocsPrivateBoardStore.commit(
+            draft,
+            entry: rev2.updatedEntry,
+            expectedRevision: rev2.updatedEntry.revision,
+            into: rev2.updatedParent,
+            store: store,
+            previewData: nil,
+            clearPreviewWhenEmpty: false
+        )
+        XCTAssertEqual(rev3.updatedEntry.previewFilename, keptPreview)
+
+        // When board is genuinely cleared and clearPreviewWhenEmpty == true, clear preview.
+        let rev4 = try DocsPrivateBoardStore.commit(
+            DocsPrivateBoardRules.makeInitialBoard(title: "Previewed", id: entry.id),
+            entry: rev3.updatedEntry,
+            expectedRevision: rev3.updatedEntry.revision,
+            into: rev3.updatedParent,
+            store: store,
+            previewData: nil,
+            clearPreviewWhenEmpty: true
+        )
+        XCTAssertNil(rev4.updatedEntry.previewFilename)
+        XCTAssertNil(rev4.updatedEntry.searchableText)
+    }
+
+    @MainActor
+    func testPhase7PrivateBoardParentOnlySearchMatchesSameTitleBoardWithoutLibraryLeak() throws {
+        let boardA = DocsPrivateBoard(title: "Canvas", payloadFilename: "a.json", searchableText: "OvalAlpha")
+        let boardB = DocsPrivateBoard(title: "Canvas", payloadFilename: "b.json", searchableText: "SquareOmega")
+        let blockA = TextBlock(content: .whiteboard(boardA.id))
+        let blockB = TextBlock(content: .whiteboard(boardB.id))
+        var parent = VeritasDocument(title: "Doc", layoutMode: .textDocument, richBodyPlainText: "A\nB")
+        parent.docsPrivateBoards = [boardA, boardB]
+        parent.textBlocks = [blockA, blockB]
+
+        let index = TextBlockIndex("A\nB", saved: [blockA, blockB])
+        let snapshot = TextBlockSnapshot(noteID: parent.id, index: index, rich: NSAttributedString(string: "A\nB"), caret: 0)
+        let attachments = DocsInspectorProjection.attachments(document: parent, snapshot: snapshot)
+        XCTAssertEqual(attachments.filter { $0.subtitle == "Private whiteboard" }.count, 2)
+
+        let findResult = DocsInspectorProjection.findWithLimit(
+            query: "SquareOmega",
+            document: parent,
+            snapshot: snapshot,
+            attachments: attachments,
+            limit: 50
+        )
+        XCTAssertEqual(findResult.hits.count, 1)
+        XCTAssertEqual(findResult.hits.first?.blockID, blockB.id)
+        XCTAssertEqual(
+            TextBlockSearch.destination(in: parent, matched: "SquareOmega", query: "SquareOmega"),
+            TextBlockAddress(noteID: parent.id, blockID: blockB.id)
+        )
     }
 }

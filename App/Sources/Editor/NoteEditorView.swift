@@ -197,9 +197,41 @@ public struct NoteEditorView: View {
         secondaryDocument == nil ? .primary : focusedPane
     }
 
+    /// D02.1: Resolves the document actually displayed in `role`, preferring an active
+    /// private Doc whiteboard draft so toolbars and Back target the canvas instead of
+    /// the hidden parent `.textDocument`.
+    private func effectiveDocument(for role: SplitPaneRole) -> VeritasDocument {
+        if let session = privateBoards[role] {
+            return session.draft
+        }
+        if role == .secondary, let sec = secondaryDocument {
+            return sec
+        }
+        return document
+    }
+
+    private func isEmbeddedBoardActive(in role: SplitPaneRole) -> Bool {
+        if privateBoards[role] != nil { return true }
+        return boardReturn[effectiveDocument(for: role).id] != nil
+    }
+
+    private func handleBackAction(for role: SplitPaneRole) {
+        if privateBoards[role] != nil {
+            returnFromPrivateBoard(role: role)
+            return
+        }
+        let activeDoc = effectiveDocument(for: role)
+        if let source = boardReturn[activeDoc.id] {
+            returnFromBoard(activeDoc.id, to: source, role: role)
+            return
+        }
+        dismissPrimaryEditor()
+    }
+
     private var isDualCanvasSplit: Bool {
-        guard let sec = secondaryDocument else { return false }
-        return document.layoutMode != .textDocument && sec.layoutMode != .textDocument
+        guard secondaryDocument != nil else { return false }
+        return effectiveDocument(for: .primary).layoutMode != .textDocument
+            && effectiveDocument(for: .secondary).layoutMode != .textDocument
     }
 
     /// Compact snapshot of the root editor's churn-sensitive state, built only when the
@@ -222,10 +254,7 @@ public struct NoteEditorView: View {
     }
 
     private var activeFocusedDocument: VeritasDocument {
-        if activeSplitRole == .secondary, let sec = secondaryDocument {
-            return sec
-        }
-        return document
+        effectiveDocument(for: activeSplitRole)
     }
 
     private var secondaryDocumentBinding: Binding<VeritasDocument>? {
@@ -264,7 +293,7 @@ public struct NoteEditorView: View {
                 splitPaneContainerView(rootSize: rootGeo.size)
                     .frame(width: rootGeo.size.width, height: rootGeo.size.height)
 
-                if shouldHostUnifiedRootChrome && document.layoutMode != .textDocument {
+                if shouldHostUnifiedRootChrome && effectiveDocument(for: .primary).layoutMode != .textDocument {
                     unifiedChromeOverlay(rootSize: rootGeo.size)
                         .frame(width: rootGeo.size.width, height: rootGeo.size.height)
                 } else {
@@ -550,6 +579,8 @@ public struct NoteEditorView: View {
         IsolatedEditorNode {
             if let session = privateBoards[role] {
                 let privateIdentity = "\(role.rawValue)_private_\(session.parentID.uuidString)_\(session.entry.id.uuidString)"
+                // D02.1: Use the native Veritas canvas toolbar and single existing Back chevron
+                // (`onDismissPrimary` -> `returnFromPrivateBoard`); no redundant Return pill.
                 canvasPaneView(
                     role: role,
                     documentBinding: privateBoardBinding(role: role, fallback: documentBinding),
@@ -557,40 +588,12 @@ public struct NoteEditorView: View {
                     privateBoard: true
                 )
                 .id(privateIdentity)
-                .overlay(alignment: .topTrailing) {
-                    let insets = chromeInsets(for: role, rootSize: rootSize)
-                    Button {
-                        returnFromPrivateBoard(role: role)
-                    } label: {
-                        Label("Return to Text", systemImage: "arrow.uturn.left")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .padding(.top, insets.top + 8)
-                    .padding(.trailing, insets.trailing + 16)
-                    .accessibilityLabel("Return to Text")
-                    .accessibilityHint("Saves this private whiteboard inside its Doc and returns to the text block")
-                }
             } else if doc.layoutMode == .textDocument {
                 textDocumentPaneView(role: role, documentBinding: documentBinding)
                     .id(paneIdentity)
             } else {
                 canvasPaneView(role: role, documentBinding: documentBinding, rootSize: rootSize)
                     .id(paneIdentity)
-                    .overlay(alignment: .topTrailing) {
-                        if let source = boardReturn[doc.id], pagesViewMode == .editing {
-                            let insets = chromeInsets(for: role, rootSize: rootSize)
-                            Button {
-                                returnFromBoard(doc.id, to: source, role: role)
-                            } label: {
-                                Label("Return to Text", systemImage: "arrow.uturn.left")
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                            .padding(.top, insets.top + 8)
-                            .padding(.trailing, insets.trailing + 16)
-                        }
-                    }
             }
         }
     }
@@ -645,6 +648,7 @@ public struct NoteEditorView: View {
             isDualCanvasSplit: isDualCanvasSplit,
             isFocusedPane: (!isSplit || focusedPane == role),
             hostsOwnChrome: hostsOwn,
+            showBackForEmbeddedBoard: privateBoard || boardReturn[docID] != nil,
             chromeInsets: hostsOwn ? .zero : chromeInsets(for: role, rootSize: rootSize),
             initialSearchJump: effectiveInitialJump,
             splitHighlightJump: splitHighlightJump,
@@ -678,6 +682,8 @@ public struct NoteEditorView: View {
             onDismissPrimary: {
                 if privateBoard {
                     returnFromPrivateBoard(role: role)
+                } else if let source = boardReturn[docID] {
+                    returnFromBoard(docID, to: source, role: role)
                 } else {
                     dismissPrimaryEditor()
                 }
@@ -685,6 +691,8 @@ public struct NoteEditorView: View {
             onToggleSwitcher: {
                 if privateBoard {
                     returnFromPrivateBoard(role: role)
+                } else if let source = boardReturn[docID] {
+                    returnFromBoard(docID, to: source, role: role)
                 } else {
                     focusedPane = role
                     withAnimation(.spring(response: 0.28)) { showNoteSwitcher.toggle() }
@@ -1207,8 +1215,11 @@ public struct NoteEditorView: View {
     @ViewBuilder
     private var topNavLeftCluster: some View {
         let summary = backlinksSummary(for: activeSplitRole)
+        let embeddedBack = isEmbeddedBoardActive(in: activeSplitRole)
         HStack(spacing: 6) {
-            Button(action: dismissPrimaryEditor) {
+            Button {
+                handleBackAction(for: activeSplitRole)
+            } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(palette.pillIcon)
@@ -1219,6 +1230,8 @@ public struct NoteEditorView: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(embeddedBack ? "Back to Doc" : "Back")
+            .accessibilityHint(embeddedBack ? "Saves changes and returns to the invoking text block" : "")
 
             Button {
                 withAnimation(.spring(response: 0.28)) { showNoteSwitcher.toggle() }
@@ -1233,7 +1246,7 @@ public struct NoteEditorView: View {
             }
             .buttonStyle(.plain)
 
-            if isDualCanvasSplit && document.layoutMode != .textDocument {
+            if isDualCanvasSplit && effectiveDocument(for: .primary).layoutMode != .textDocument {
                 let leftOpen = commandBus.state(for: .primary).showPageManager
                 Button {
                     focusedPane = .primary
@@ -2470,16 +2483,24 @@ public struct NoteEditorView: View {
         }
         if session.dirty {
             do {
+                let rendered = DocsPrivateBoardStore.renderPreviewPNG(
+                    for: session.draft,
+                    store: store,
+                    contentMatchesTheme: settings.contentMatchesTheme
+                )
                 let committed = try DocsPrivateBoardStore.commit(
                     session.draft,
                     entry: session.entry,
                     expectedRevision: session.expectedRevision,
                     into: parent,
-                    store: store
+                    store: store,
+                    previewData: rendered.png,
+                    clearPreviewWhenEmpty: rendered.isEmpty
                 )
                 try store.saveDocument(committed.updatedParent)
                 if role == .primary { document = committed.updatedParent } else { secondaryDocument = committed.updatedParent }
                 onSaveDocument(committed.updatedParent)
+                ocrIndexer.syncTypedContentImmediately(document: committed.updatedParent)
             } catch {
                 showToast(error.localizedDescription)
                 return
@@ -3209,6 +3230,13 @@ private struct ActivityShareSheet: UIViewControllerRepresentable {
 
 struct PhotoLibraryPickerView: UIViewControllerRepresentable {
     let onSelect: ([UIImage]) -> Void
+    /// D01.1: Default keeps legacy non-Docs callers at the original 4-photo limit.
+    /// Docs passes `selectionLimit: 0` (unlimited) and `ordered: true`.
+    var selectionLimit: Int = 4
+    var ordered: Bool = false
+    var autoDismiss: Bool = true
+    var onBatchResult: ((DocsPhotoBatchResult) -> Void)? = nil
+    var onCancel: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
@@ -3216,7 +3244,10 @@ struct PhotoLibraryPickerView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> PHPickerViewController {
         var config = PHPickerConfiguration(photoLibrary: .shared())
         config.filter = .images
-        config.selectionLimit = 4
+        config.selectionLimit = selectionLimit
+        if ordered {
+            config.selection = .ordered
+        }
         let picker = PHPickerViewController(configuration: config)
         picker.delegate = context.coordinator
         return picker
@@ -3225,41 +3256,92 @@ struct PhotoLibraryPickerView: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
 
     final class Coordinator: NSObject, PHPickerViewControllerDelegate {
-        private final class DataCollector: @unchecked Sendable {
-            let lock = NSLock()
-            var items: [Data] = []
-        }
+        private let finishLock = NSLock()
+        private var didFinish = false
 
         let parent: PhotoLibraryPickerView
         init(parent: PhotoLibraryPickerView) { self.parent = parent }
 
+        private func claimFinish() -> Bool {
+            finishLock.lock()
+            defer { finishLock.unlock() }
+            guard !didFinish else { return false }
+            didFinish = true
+            return true
+        }
+
         func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            guard claimFinish() else { return }
             guard !results.isEmpty else {
-                DispatchQueue.main.async { self.parent.dismiss() }
+                DispatchQueue.main.async {
+                    if let onCancel = self.parent.onCancel {
+                        onCancel()
+                    }
+                    if self.parent.autoDismiss {
+                        self.parent.dismiss()
+                    }
+                }
                 return
             }
+
+            let providers = results.map(\.itemProvider)
+            let targetOrdered = parent.ordered || parent.onBatchResult != nil
+            if targetOrdered {
+                DocsPhotoBatchLoader.loadOrdered(
+                    count: providers.count,
+                    maxConcurrency: DocsPhotoBatchOrdering.maxConcurrentLoads,
+                    loadItem: { index, done in
+                        let provider = providers[index]
+                        guard provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) else {
+                            done(nil)
+                            return
+                        }
+                        provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
+                            let image: UIImage? = autoreleasepool {
+                                guard let data else { return nil }
+                                return PDFAndExportManager.downsampledImage(data: data, maxPixelEdge: 2048.0)
+                            }
+                            done(image)
+                        }
+                    },
+                    completion: { batch in
+                        if let onBatchResult = self.parent.onBatchResult {
+                            onBatchResult(batch)
+                        } else if !batch.orderedImages.isEmpty {
+                            self.parent.onSelect(batch.orderedImages)
+                        }
+                        if self.parent.autoDismiss {
+                            self.parent.dismiss()
+                        }
+                    }
+                )
+                return
+            }
+
             let group = DispatchGroup()
-            let collector = DataCollector()
-            for r in results {
-                let provider = r.itemProvider
+            let collectorLock = NSLock()
+            var items: [Data] = []
+            for provider in providers {
                 if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
                     group.enter()
                     provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
                         if let data {
-                            collector.lock.lock()
-                            collector.items.append(data)
-                            collector.lock.unlock()
+                            collectorLock.lock()
+                            items.append(data)
+                            collectorLock.unlock()
                         }
                         group.leave()
                     }
                 }
             }
             group.notify(queue: .main) {
-                let images = collector.items.compactMap { PDFAndExportManager.downsampledImage(data: $0, maxPixelEdge: 2048.0) }
+                let images = items.compactMap { PDFAndExportManager.downsampledImage(data: $0, maxPixelEdge: 2048.0) }
                 if !images.isEmpty {
                     self.parent.onSelect(images)
                 }
-                self.parent.dismiss()
+                if self.parent.autoDismiss {
+                    self.parent.dismiss()
+                }
             }
         }
     }

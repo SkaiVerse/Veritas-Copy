@@ -175,7 +175,10 @@ struct DocsInsertPicker: View {
                 }
             }
         case .image:
-            PhotoLibraryPickerView { submit(.images($0)) }
+            DocsOrderedPhotoPickerStep(
+                commitImages: { submit(.images($0)) },
+                cancel: cancel
+            )
         case .imageFile:
             ImageFileDocumentPicker { url in
                 let accessed = url.startAccessingSecurityScopedResource()
@@ -301,5 +304,70 @@ struct DocsInsertPicker: View {
         guard current.deletedAt == nil, revision == nil || current.revision == revision,
               compatibleViews(in: current).contains(view) else { throw CollectionPlacementError.stale }
         try commit(.collection(DocsCollectionPlacement(note: request.target.noteID, item: current, view: view)))
+    }
+}
+
+/// D01.1: Ordered unlimited photo picker step for Docs only, surfacing failed 1-based positions
+/// with explicit partial acceptance or Retry instead of silently dropping unreadable items.
+private struct DocsOrderedPhotoPickerStep: View {
+    let commitImages: ([UIImage]) -> Void
+    let cancel: () -> Void
+
+    @State private var pickerAttempt = 0
+    @State private var pendingPartial: DocsPhotoBatchResult?
+
+    var body: some View {
+        if let partial = pendingPartial {
+            NavigationStack {
+                ContentUnavailableView {
+                    Label(
+                        partial.orderedImages.isEmpty ? "Could Not Load Photos" : "Some Photos Failed",
+                        systemImage: "photo.badge.exclamationmark"
+                    )
+                } description: {
+                    Text(partial.failureSummary + (partial.orderedImages.isEmpty
+                        ? " No photos were inserted."
+                        : " Valid photos remain in your selected order."))
+                } actions: {
+                    if !partial.orderedImages.isEmpty {
+                        Button("Insert \(partial.orderedImages.count) Valid \(partial.orderedImages.count == 1 ? "Photo" : "Photos")") {
+                            let images = partial.orderedImages
+                            pendingPartial = nil
+                            commitImages(images)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    Button("Pick Again") {
+                        pendingPartial = nil
+                        pickerAttempt += 1
+                    }
+                    .buttonStyle(.bordered)
+                    Button("Cancel", role: .cancel) {
+                        pendingPartial = nil
+                        cancel()
+                    }
+                }
+                .navigationTitle("Photo Selection")
+                .navigationBarTitleDisplayMode(.inline)
+            }
+        } else {
+            PhotoLibraryPickerView(
+                selectionLimit: 0,
+                ordered: true,
+                autoDismiss: false,
+                onSelect: commitImages,
+                onBatchResult: { batch in
+                    if batch.isEmpty && !batch.hasFailures {
+                        cancel()
+                    } else if batch.hasFailures {
+                        pendingPartial = batch
+                    } else {
+                        commitImages(batch.orderedImages)
+                    }
+                },
+                onCancel: cancel
+            )
+            .id(pickerAttempt)
+        }
     }
 }

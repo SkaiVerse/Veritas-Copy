@@ -586,6 +586,21 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
                 verify_results(summary, inventory, inventory - {case})
 
+    def test_phase7_requires_individual_media_and_private_board_results(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for method in (
+            "testPhase7OrderedPhotoBatchLoaderRespectsConcurrencyAndSelectionOrder",
+            "testPhase7ThreePhotoRowAspectRatioAndSeparateLeavesPair",
+            "testPhase7FileAvailabilityStatesAndSafeDisplayRename",
+            "testPhase7PrivateBoardPreviewBoundsIncludeRotatedSquareAndKeepPreviousOnEmptyFlagFalse",
+            "testPhase7PrivateBoardParentOnlySearchMatchesSameTitleBoardWithoutLibraryLeak",
+        ):
+            case = ("DocsMediaR77Tests", method)
+            self.assertIn(case, inventory)
+            with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                verify_results(summary, inventory, inventory - {case})
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",
