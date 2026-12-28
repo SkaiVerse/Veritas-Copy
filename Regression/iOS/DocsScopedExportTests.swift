@@ -44,6 +44,156 @@ final class DocsScopedExportTests: XCTestCase {
         return (source, active, try DocsExportRows(item: item, viewID: view.id))
     }
 
+    func testDisjointPayloadAndStaleRequests() throws {
+        let body = "RED1\nOMIT2\nBLUE3"
+        var doc = VeritasDocument(title: "OMIT2", layoutMode: .textDocument, richBodyPlainText: body)
+        let blocks = [TextBlock(), TextBlock(), TextBlock()]
+        doc.textBlocks = blocks
+        let snap = TextBlockSnapshot(noteID: doc.id, index: TextBlockIndex(body, saved: blocks),
+                                     rich: NSAttributedString(string: body), caret: 0)
+        let route = DocsPageRoute()
+        let origin = DocsInsertionOrigin(mount: UUID(), route: route, edit: 9, secondary: true)
+        var pick = DocsDirectLayout.Pick()
+        pick.covered = IndexSet([0, 2])
+        let source = try XCTUnwrap(DocsExportSource(document: doc, snapshot: snap, route: route,
+                                                    pick: pick, origin: origin, revision: 12))
+        XCTAssertTrue(source.matches(doc, origin: origin, revision: 12))
+        XCTAssertFalse(source.matches(doc, origin: origin, revision: 13))
+        XCTAssertFalse(source.matches(doc, origin: .init(mount: origin.mount, route: route, edit: 9,
+                                                          secondary: false), revision: 12))
+        XCTAssertNil(DocsExportSource(document: doc, snapshot: snap, route: route,
+                                     range: NSRange(location: NSNotFound, length: 0)))
+        XCTAssertNil(DocsExportSource(document: doc, snapshot: snap, route: route, pick: .init()))
+        var options = DocsExportOptions(scope: .selection)
+        let generation = UUID()
+        func current(_ id: UUID) -> DocsExportRequest {
+            DocsExportRequest(sourceID: source.id, generation: id, options: options, includeSubpages: false)
+        }
+        let old = current(generation)
+        XCTAssertNotEqual(old, current(UUID()))
+        options.scope = .wholeDocument
+        XCTAssertNotEqual(old, current(generation))
+        options = old.options
+        options.format = options.format == .pdf ? .html : .pdf
+        XCTAssertNotEqual(old, current(generation))
+        let output = DocsExportPayload(source: source, options: options, includeSubpages: false, previews: [:])
+        let rich = output.richText()
+        let bytes = try rich.data(from: NSRange(location: 0, length: rich.length),
+                                  documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+        let decoded = try NSAttributedString(data: bytes, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                             documentAttributes: nil)
+        let pdf = try XCTUnwrap(PDFDocument(data: output.pdf(directory: FileManager.default.temporaryDirectory)))
+        for text in [output.text(.plain), output.text(.html), output.text(.markdown), decoded.string, try XCTUnwrap(pdf.string)] {
+            XCTAssertTrue(text.contains("RED1"))
+            XCTAssertTrue(text.contains("BLUE3"))
+            XCTAssertFalse(text.contains("OMIT2"))
+        }
+    }
+
+    func testSavedFilterAndUnrelatedProjectionAreIsolated() throws {
+        let title = CollectionField(name: "Name", kind: .text)
+        var view = CollectionSavedView(name: "Selected")
+        view.configuration.filters = [.init(title.id, .equals, .text("Blue"))]
+        let item = VeritasCollection(name: "Colours", fields: [title], records: [
+            CollectionRecord(values: [title.id: .text("Blue")], pageText: "BODY6"),
+            CollectionRecord(values: [title.id: .text("Mira")])
+        ], views: [view])
+        let projection = try DocsExportRows(item: item, viewID: view.id)
+        XCTAssertEqual(projection.records, [["Blue"]])
+        let (source, link, _) = try fixture()
+        let options = DocsExportOptions(scope: .activePage, includeCollectionPreviews: true)
+        let wrong = DocsExportPayload(source: source, options: options, includeSubpages: true,
+                                      previews: [link.id: projection])
+        XCTAssertTrue(wrong.previews.isEmpty)
+        var doc = source.document
+        let matching = CollectionReference(collectionID: item.id, viewID: view.id, placement: link.placement)
+        try doc.setCollectionReferences([matching])
+        let updated = try XCTUnwrap(DocsExportSource(document: doc, snapshot: source.snapshot,
+                                                     route: DocsPageRoute(path: [try XCTUnwrap(source.pageID)])))
+        let output = DocsExportPayload(source: updated, options: options, includeSubpages: false,
+                                       previews: [matching.id: projection])
+        for text in [output.text(.plain), output.text(.html), output.text(.markdown), output.richText().string] {
+            XCTAssertTrue(text.contains("Blue"))
+            XCTAssertFalse(text.contains("Mira"))
+            XCTAssertFalse(text.contains("BODY6"))
+        }
+    }
+
+    /// Audit the bytes returned by the existing shared writer without publishing a note.
+    func testArchiveInventoryAndOfflineReopenInDisposableStore() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let (source, _, _) = try fixture()
+        let directory = root.appendingPathComponent("Assets/legacy")
+        let originals = ["a.pdf": Data("ONE".utf8), "private.pdf": Data("TWO!".utf8)]
+        func inventory(_ url: URL?) throws -> [String: Data] {
+            let bytes = try PDFAndExportManager.exportVeritasArchive(document: source.document, assetDirectory: url)
+            return try PDFAndExportManager.importVeritasArchive(from: bytes).assets
+        }
+        for url in [nil, directory] {
+            do {
+                let actual = try inventory(url)
+                XCTAssertNotEqual(actual, originals, "Missing sources cannot qualify for delivery")
+            } catch {
+                // A future strict writer can reject missing sources before producing bytes.
+            }
+        }
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        try originals["a.pdf"]?.write(to: directory.appendingPathComponent("a.pdf"))
+        try originals["private.pdf"]?.write(to: directory.deletingLastPathComponent().appendingPathComponent("private.pdf"))
+        try Data("OMIT2".utf8).write(to: directory.appendingPathComponent("unrelated.pdf"))
+        let bytes = try PDFAndExportManager.exportVeritasArchive(document: source.document, assetDirectory: directory)
+        var restored = try PDFAndExportManager.importVeritasArchive(from: bytes)
+        XCTAssertEqual(restored.assets, originals)
+        guard restored.assets == originals else { return }
+        let fresh = root.appendingPathComponent("offline")
+        let store = VeritasLibraryStore(rootDirectory: fresh)
+        let id = restored.document.id
+        let assets = restored.assets
+        PDFAndExportManager.installRestoredAssets(assets, into: &restored.document,
+                                                 assetDirectory: store.assetDirectory(for: id), store: store)
+        var remapped = [String: Data]()
+        for data in originals.values {
+            let name = VeritasLibraryStore.deduplicatedAssetFilename(for: data, fileExtension: "pdf")
+            remapped[name] = data
+            let actual = try Data(contentsOf: store.resolveAssetURL(filename: name, noteID: id))
+            XCTAssertEqual(actual, data)
+            guard actual == data else { return }
+        }
+        XCTAssertEqual(PDFAndExportManager.referencedAssetNames(in: restored.document), Set(remapped.keys))
+        restored.document.title = "Offline edit"
+        try store.saveDocument(restored.document)
+        let restarted = VeritasLibraryStore(rootDirectory: fresh)
+        let reopened = try restarted.loadDocument(id: id)
+        XCTAssertEqual(reopened.title, "Offline edit")
+        XCTAssertEqual(reopened.collectionReferences, source.document.collectionReferences)
+        let copy = try PDFAndExportManager.exportVeritasArchive(document: reopened,
+                                                               assetDirectory: restarted.assetDirectory(for: id))
+        XCTAssertEqual(try PDFAndExportManager.importVeritasArchive(from: copy).assets, remapped)
+    }
+
+    func testDeniedAssetWritesCannotPassReadBack() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let previous = Data("prior copy".utf8)
+        let blocked = root.appendingPathComponent("Assets")
+        try previous.write(to: blocked)
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let bytes = Data("file".utf8)
+        XCTAssertThrowsError(try store.importDeduplicatedAssetDataOrThrow(bytes, fileExtension: "pdf"))
+        var doc = try fixture().0.document
+        let directory = store.assetDirectory(for: doc.id)
+        PDFAndExportManager.installRestoredAssets(["test.m4a": bytes, "private.pdf": bytes], into: &doc,
+                                                 assetDirectory: directory, store: store)
+        XCTAssertFalse(fm.fileExists(atPath: directory.appendingPathComponent("test.m4a").path))
+        XCTAssertThrowsError(try Data(contentsOf: store.resolveAssetURL(filename: "private.pdf", noteID: doc.id)))
+        XCTAssertEqual(try Data(contentsOf: blocked), previous)
+        XCTAssertThrowsError(try store.loadDocument(id: doc.id))
+    }
+
     func testPreviewConsentAndScopeAcrossTextOutputs() throws {
         let (source, link, rows) = try fixture()
         XCTAssertEqual(source.initialScope, .activePage)

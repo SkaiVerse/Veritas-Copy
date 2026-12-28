@@ -7,6 +7,13 @@ struct DocsExportSource: Identifiable {
     typealias Fragment = DocsExportPlan.Fragment
     let id = UUID()
     let document: VeritasDocument
+    private let committed: VeritasDocument
+    private let origin: DocsInsertionOrigin?
+    private let revision: Int
+
+    func matches(_ live: VeritasDocument, origin: DocsInsertionOrigin, revision: Int) -> Bool {
+        self.origin == origin && self.revision == revision && live == committed
+    }
     let snapshot: TextBlockSnapshot
     let pageID: UUID?
     let selection: [Fragment]
@@ -14,7 +21,8 @@ struct DocsExportSource: Identifiable {
     private let textSlices: [UUID: NSRange]
 
     init?(document: VeritasDocument, snapshot: TextBlockSnapshot, route: DocsPageRoute,
-          range: NSRange? = nil, pick: DocsDirectLayout.Pick? = nil) {
+          range: NSRange? = nil, pick: DocsDirectLayout.Pick? = nil,
+          origin: DocsInsertionOrigin? = nil, revision: Int = 0) {
         let index = snapshot.index
         guard document.layoutMode == .textDocument, snapshot.noteID == document.id,
               snapshot.rich.length == index.length,
@@ -23,7 +31,17 @@ struct DocsExportSource: Identifiable {
         if let page = route.current {
             guard let row = lookup[page], index.blocks[row].kind == .page else { return nil }
         }
-        guard TextBlockIndex.valid(index.blocks) else { return nil }
+        guard TextBlockIndex.valid(index.blocks), origin == nil || origin?.route == route else { return nil }
+        var resolved = route
+        _ = resolved.reconcile(index)
+        guard resolved.path == route.path else { return nil }
+        if let range {
+            guard pick == nil, range.location != NSNotFound, range.location >= 0, range.location <= index.length,
+                  range.length >= 0, range.length <= index.length - range.location else { return nil }
+        }
+        committed = document
+        self.origin = origin
+        self.revision = revision
         var frozen = document
         frozen.textBlocks = index.blocks
         self.document = frozen
@@ -81,8 +99,6 @@ struct DocsExportSource: Identifiable {
             }
             guard !selected.isEmpty else { return nil }
         } else if let range, range.length > 0 {
-            guard range.location != NSNotFound, range.location >= 0, range.location <= index.length,
-                  range.length <= index.length - range.location else { return nil }
             let plain = snapshot.rich.string as NSString
             var hasText = false
             for row in flow.visible {
@@ -151,6 +167,9 @@ struct DocsExportSource: Identifiable {
 }
 
 struct DocsExportRows: Equatable, Sendable {
+    let collectionID: UUID
+    let viewID: UUID
+    let revision: UUID
     let title: String
     let headings: [String]
     let records: [[String]]
@@ -160,6 +179,9 @@ struct DocsExportRows: Equatable, Sendable {
 
     init(item: VeritasCollection, viewID: UUID) throws {
         try item.validate()
+        collectionID = item.id
+        self.viewID = viewID
+        revision = item.revision
         guard item.deletedAt == nil, var view = item.views.first(where: { $0.id == viewID }) else {
             throw CollectionExportError.unavailable
         }

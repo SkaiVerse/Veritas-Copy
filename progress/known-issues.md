@@ -1,5 +1,7 @@
 # Veritas known issues
 
+**[Docs Phase 01](handover.md) · 2026-12-28.** DI-14, KA-09 and IT-11 need Apple execution. The reported Insert File crash cause remains unconfirmed. BK-14 remains open. The shared archive writer can omit unavailable data, the installer can return a filename after a failed write, and nested board names need read-back verification. Review equal-title outputs, unsupported versions and prior-copy retention before relying on recovery.
+
 **Build 329 CI fixes (over `b65bbbf`):** Build 329 compiled cleanly and passed **394 / 399** hosted XCTests in Debug. Repaired `DocsPageBreakLayout.resolvedHeight` bottom-of-sheet overshoot (`836` vs `810`), Escape focus return in `DocsInsertPanel.InputField.Field.route(_:)` (resigns before `owner?.close()`), `InsertionRun.reopen(expected:)` in `testR1RejectedPassCannotConsumePendingTableOrStealFirstCell`, and `DocsStructureR73Tests` fail-closed `init` expectation. Apple Debug + Release rerun (**399/399**) and physical iPad verification remain open.
 
 [R7.11 candidate](docs-r7.11.md) closes the local R7 implementation sequence (`R7.1`–`R7.11`) after gating `DocsDailyTasksCard` on `accessibilityReduceMotion` (`R7.11-B`). Apple compilation (**399** hosted / **285** package methods), 5k/10k/50k live Collection profiles, live notifications, PDF reader/print checks, VoiceOver/Trackpad/Pencil gestures, and physical iPad verification remain open across all of R0–R7.11.

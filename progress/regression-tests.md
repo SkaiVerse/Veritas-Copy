@@ -242,6 +242,7 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 | BK-11 | Interrupt test backup or save | previous valid data recoverable. |
 | BK-12 | Update LiveContainer test installation | documents and assets accessible. |
 | BK-13 | Q8-02. Simulate stale history recovery, interruption, missing assets and low storage. | No live overwrite, removal or partial publication. Recovery is a separate copy. Storage needs approval. |
+| BK-14 | Audit missing, corrupt and duplicate assets, denied writes, remapped boards, missing external links and interrupted archive output. Reopen an offline copy and re-export. | Compare decoded bytes and graph. No false complete status, partial live note, orphaned private board or replacement of the last good copy. Require separate approval for shared fixes. |
 
 ## PF Performance and reliability
 
@@ -551,6 +552,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | IT-08 | Q8-01. Export root only, whole Doc, child with and without descendants, selection and a stale child. | Exclude forbidden sibling, hidden selection and ancestor. Never fall back on scope loss. Preserve hard breaks, links and returns. |
 | IT-09 | Q8-01. Opt into saved Collection previews. Change scope during load, retry missing views and compare shared placements, filters and hidden fields. | No default reads, stale rows, private body, relationship target, hidden field or ID placeholder. Preview matches shared output. |
 | IT-10 | Q8-01. Check rich runs, paired photos, files, drawings, captions and links across formats, print and TextBundle. | Preserve order and in-scope assets, disclose flattening, reject missing assets and unsafe paths. Cancel before sharing writes nothing. |
+| IT-11 | Select RED1 and BLUE3 around OMIT2. Filter to Blue with Mira and BODY6 present. Change scope, format, page or pane before completion and revoke consent. | Only approved bytes, never OMIT2, Mira or BODY6. Late and mismatched projections cannot deliver. Full archive requires separate consent in preview. |
 
 IT-10 reopened for [Build 325](docs-q9.md#build-325). The renderer annotation alone did not isolate its nested PDF helpers. Exercise scoped text, photos and sketches together in DocsScopedExportTests on Debug and Release. Portable checks cannot verify actor isolation or rendered output.
 
@@ -566,6 +568,7 @@ IT-10 reopened for [Build 325](docs-q9.md#build-325). The renderer annotation al
 | KA-06 | Switch, swap or close split documents during edits. Return and undo. | Document histories follow note IDs. Ignore late edits from a replaced pane. |
 | KA-07 | Interleave text, task, table and advanced block history around a switch. | Preserve identities, live UTF-16 offsets and chronological undo, redo and trimming. |
 | KA-08 | Q8-03. Audit Docs touch, keyboard, pointer, resizing, inbound and outbound transfers, shortcuts, calendar and reminders offline. | Preserve protected editors. Unsupported integrations stay inactive. No new permissions, targets or external services. |
+| KA-09 | Escape and reopen slash, cell, Find, style and preview. Type K, then alternate paste, row move, image and Bold7. Immediately undo and redo each edit, branch and reopen. | No reopened canceled token or stolen focus. Respect marked text and hidden keyboard. Ranges, stored emphasis and both history buttons track actual changes within depth and memory limits. Peer remains unchanged. |
 
 ## ST Large Text Notes and regression review
 
@@ -743,6 +746,7 @@ Build 279 passed BM-09 in Debug. Reopen BM-10 and DI-03, DI-06, DI-09, BL-13. Th
 | DI-11 | Check every stable action ID, date cancellation and insertion, Today, Focus, Block and Callout, font, decoration and color. Repeat near emoji and links. | The expected route handles each leaf, disabled capabilities explain how to proceed, and committed edits preserve adjacent rich text and undo in order. |
 | DI-12 | In modern Docs attach an immutable file (within and above the 250 MB safety cap), preview via QuickLook, convert a tapped URL to a rich card, switch `Small`/`Regular`/`Card`, and trigger explicit `Reload Link Info` online, offline and after deleting the card (V12, V44, V45). | Validated attachments deduplicate via `importDeduplicatedAssetDataOrThrow`, index in Inspector/Find and return from QuickLook. Link cards work offline with no silent auto-fetch; stale metadata arriving after deletion or note switch is discarded. |
 | DI-13 | Launch /calc and dismiss unused. Retry and insert once, undo, then change owner or query before insertion. | Unused query survives. A committed result replaces only the captured query and stale work fails safely. |
+| DI-14 | Open File by slash and toolbar. Select twice, deny access, swipe away, switch panes or pages and retry. Type Hello. | Each ticket finishes once. Only a current successful pick inserts. Focus returns to the original editable selection only when appropriate. Prior text survives reopen. |
 
 ### DI-01, DI-02, DI-04, DI-05, DI-09, DI-10 and DT-11 · R2 object boundaries
 

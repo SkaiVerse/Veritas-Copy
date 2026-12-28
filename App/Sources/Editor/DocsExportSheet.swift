@@ -577,18 +577,30 @@ enum DocsExportRenderer {
 
 }
 
+/// The source pins the owner, revision, page and selection. Generation also
+/// changes when the user revokes and then restores the same consent.
+struct DocsExportRequest: Equatable {
+    let sourceID: UUID
+    let generation: UUID
+    let options: DocsExportOptions
+    let includeSubpages: Bool
+}
+
 /// Frozen inputs keep preview, copy, print and sharing on the same pane revision.
 struct DocsExportSheet: View {
     let source: DocsExportSource
     let store: CollectionStore
     let assetDirectory: URL
+    let isCurrent: () -> Bool
     let onExportVeritas: () -> Void
     private var document: VeritasDocument { source.document }
 
-    init(source: DocsExportSource, store: CollectionStore, assetDirectory: URL, onExportVeritas: @escaping () -> Void) {
+    init(source: DocsExportSource, store: CollectionStore, assetDirectory: URL, isCurrent: @escaping () -> Bool,
+         onExportVeritas: @escaping () -> Void) {
         self.source = source
         self.store = store
         self.assetDirectory = assetDirectory
+        self.isCurrent = isCurrent
         self.onExportVeritas = onExportVeritas
         _options = State(initialValue: DocsExportOptions(scope: source.initialScope))
     }
@@ -601,7 +613,10 @@ struct DocsExportSheet: View {
     @State private var confirmFullBackup = false
     @State private var includeSubpages = true
     @State private var requestID = UUID()
-    @State private var completedID: UUID?
+    @State private var completed: DocsExportRequest?
+    private var request: DocsExportRequest {
+        DocsExportRequest(sourceID: source.id, generation: requestID, options: options, includeSubpages: includeSubpages)
+    }
     @State private var previews = [UUID: DocsExportRows]()
 
     private var availableScopes: [DocsExportScope] {
@@ -618,7 +633,7 @@ struct DocsExportSheet: View {
         }
     }
 
-    private var ready: Bool { !options.includeCollectionPreviews || completedID == requestID }
+    private var ready: Bool { isCurrent() && (!options.includeCollectionPreviews || completed == request) }
 
     private var payload: DocsExportPayload {
         DocsExportPayload(source: source, options: options, includeSubpages: includeSubpages,
@@ -637,14 +652,16 @@ struct DocsExportSheet: View {
     private func resetPreviews(enabled: Bool = false) {
         options.includeCollectionPreviews = enabled
         requestID = UUID()
-        completedID = nil
+        completed = nil
+        shareURL = nil
+        confirmFullBackup = false
         previews.removeAll()
         exportError = nil
         copiedFeedback = false
     }
 
     private var warnings: [String] {
-        var notes = [String]()
+        var notes = ["Linked notes, standalone boards and record bodies are excluded from this preview."]
         let parts = payload.fragments
         if !options.includeCollectionPreviews && !references.isEmpty {
             notes.append("Collection records are omitted until you enable previews.")
@@ -677,7 +694,8 @@ struct DocsExportSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        let frozen = request
+        return NavigationStack {
             GeometryReader { geo in
                 let wide = geo.size.width >= 680
                 if wide {
@@ -713,12 +731,13 @@ struct DocsExportSheet: View {
                 titleVisibility: .visible
             ) {
                 Button("Export Full Note (.veritas)") {
-                    dismiss()
+                    guard isCurrent() else { return }
                     onExportVeritas()
+                    dismiss()
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Editable .veritas backups always include the entire document and all its subpages, even when the preview is limited.")
+                Text("This exports the entire note, including all subpages and private attachments. Preview limits do not apply. Linked Collections and standalone boards remain references and need separate backups.")
             }
             .sheet(isPresented: Binding(
                 get: { shareURL != nil },
@@ -728,16 +747,15 @@ struct DocsExportSheet: View {
                     DocsActivityShareSheet(items: [shareURL])
                 }
             }
-            .task(id: requestID) {
-                guard options.includeCollectionPreviews else { return }
-                let id = requestID
+            .task(id: frozen) {
+                guard frozen.options.includeCollectionPreviews, frozen == request, isCurrent() else { return }
                 do {
                     let rows = try await DocsExportRows.load(references, store: store)
-                    guard !Task.isCancelled, id == requestID else { return }
+                    guard !Task.isCancelled, frozen == request, isCurrent() else { return }
                     previews = rows
-                    completedID = id
+                    completed = frozen
                 } catch {
-                    if !Task.isCancelled, id == requestID { resetPreviews() }
+                    if !Task.isCancelled, frozen == request, isCurrent() { resetPreviews() }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: CollectionStore.didChange)) { event in
@@ -753,7 +771,9 @@ struct DocsExportSheet: View {
 
     private var previewPane: some View {
         Group {
-            if !ready {
+            if !isCurrent() {
+                Text("The note or pane changed. Close Export and reopen it from the intended page.")
+            } else if !ready {
                 ProgressView("Preparing saved views...")
             } else {
                 let output = payload
@@ -934,13 +954,9 @@ struct DocsExportSheet: View {
                 }
 
                 Button("Export Full Note Backup (.veritas)", systemImage: "archivebox") {
-                    if options.scope == .wholeDocument && includeSubpages {
-                        dismiss()
-                        onExportVeritas()
-                    } else {
-                        confirmFullBackup = true
-                    }
+                    confirmFullBackup = true
                 }
+                .disabled(!isCurrent())
             }
 
             if let exportError {

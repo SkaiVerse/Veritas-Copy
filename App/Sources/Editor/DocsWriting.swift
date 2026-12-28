@@ -2,6 +2,36 @@ import UIKit
 import UniformTypeIdentifiers
 import DocumentModel
 
+/// Keep one chronological suffix. An evicted snapshot must never leave a
+/// timeline marker that would consume a newer edit of the same kind.
+struct DocsHistoryWindow {
+    var timeline: [TextDocUndoSource] = []
+    var documents = 0
+    var text = 0
+
+    init(_ sources: [TextDocUndoSource], documents sizes: [Int], text runs: [Int],
+         limit: Int = veritasUndoHistoryLimit, budget: Int = veritasUndoMemoryBudgetBytes) {
+        var remaining = budget
+        for source in sources.reversed() {
+            guard timeline.count < limit else { break }
+            let bytes: Int
+            switch source {
+            case .document:
+                guard documents < sizes.count else { continue }
+                bytes = sizes[sizes.count - 1 - documents]
+            case .text:
+                guard text < runs.count else { continue }
+                bytes = runs[runs.count - 1 - text]
+            }
+            guard timeline.isEmpty || bytes <= remaining else { break }
+            remaining -= bytes
+            timeline.append(source)
+            if source == .document { documents += 1 } else { text += 1 }
+        }
+        timeline.reverse()
+    }
+}
+
 enum DocsList: String, CaseIterable {
     case task = "Todo List", bullet = "Bullet List", number = "Numbered List", plain = "No List"
 }

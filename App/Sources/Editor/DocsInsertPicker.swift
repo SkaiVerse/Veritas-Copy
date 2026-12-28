@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import DocumentModel
+import os
 #if canImport(VisionKit) && !targetEnvironment(macCatalyst)
 import VisionKit
 #endif
@@ -9,6 +10,7 @@ import VisionKit
 /// Consumers must not mutate the editor during a callback.
 @MainActor
 protocol DocsInsertionObserver: AnyObject {
+    func fileStage(_ trace: DocsFileTrace)
     func captured(_ insertion: DocsInsertion, secondary: Bool, undoDepth: Int)
     func validated(_ id: UUID, choice: String, results: [String])
     func prepared(_ request: DocsInsertRequest)
@@ -24,6 +26,20 @@ protocol DocsInsertionObserver: AnyObject {
                      touched: UUID?, caret: UUID?, inBand: Bool?)
     func boundary(point: CGPoint, nearest: Int, fragment: CGRect, previous: UUID?, next: UUID?,
                   pending: [UUID: Int]?, offsets: [UUID: Int], scroll: CGPoint)
+}
+
+/// Only constructed for an attached test observer. Never capture URLs, text or filenames.
+struct DocsFileTrace {
+    enum Stage { case present, pick, cancel, stale, metadata, read, store, persist, failed, committed, dismiss, resumed }
+    let ticket: UUID
+    let operation: UUID?
+    let owner: UUID
+    let secondary: Bool
+    let revision: Int
+    let stage: Stage
+    let bodyFocused: Bool
+    let uptime = ProcessInfo.processInfo.systemUptime
+    let availableBytes = os_proc_available_memory()
 }
 
 enum DocsBodyCheckpoint: String {

@@ -1,5 +1,11 @@
 # Regression execution guide
 
+## Docs Phase 01
+
+The current inventory is 527 permanent cases, 409 hosted methods, 285 package methods and 36 portable tests. Run [DocsInsertionWorkflowTests](iOS/DocsInsertionWorkflowTests.swift) and [DocsScopedExportTests](iOS/DocsScopedExportTests.swift) in Debug and Release alongside the full suite. Check individual results, including the eleven methods guarded by `test_phase1_requires_individual_history_file_and_export_results`. The guard checks the runner only.
+
+Repeat DI-14, KA-09, IT-11 and BK-14 with the earlier insertion, keyboard, history, export and recovery rows. Use single, primary and secondary panes, both orientations, narrow split, Reading, marked text and hardware Escape. For files compare the slash and direct Attach File routes with a tiny local video and text control. Record last stage, available memory, pane, first character and reopened paragraph. Keep device diagnostics private. Use isolated offline roots for recovery. Compare actual archive inventory and bytes before and after restart. Keep prior outputs intact and do not deliver a test file to a provider.
+
 For [R7.11 input, accessibility, Split isolation and performance](../progress/docs-r7.11.md), require all 3 methods in [DocsAccessibilityAndSplitR711Tests](iOS/DocsAccessibilityAndSplitR711Tests.swift) (guarded by `test_r711_input_a11y_split_and_perf_require_individual_results`). The inventory now has **399** hosted methods, **285** package methods, and **35** portable tests. Keep all R0–R7.10 checks intact.
 
 For [R7.10 existing import and export workflows](../progress/docs-r7.10.md), require all 3 methods in [DocsExportR710Tests](iOS/DocsExportR710Tests.swift) (guarded by `test_r710_import_export_require_individual_results`). The inventory now has **396** hosted methods, **285** package methods, and **34** portable tests. Keep all R0–R7.9 checks intact.

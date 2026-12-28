@@ -85,6 +85,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
     public var onStartFormula: (() -> Void)?
     public var onBeginFirstEdit: (() -> Void)? = nil
     public var onCommit: (() -> Void)? = nil
+    private let cellSlashVisible: Bool?
     public var onCellSlashState: ((DocsCellSlashState?) -> Void)? = nil
     public var onCellSlashMove: ((Int) -> Void)? = nil
     public var onCellSlashConfirm: (() -> Void)? = nil
@@ -111,6 +112,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         onStartFormula: (() -> Void)? = nil,
         onBeginFirstEdit: (() -> Void)? = nil,
         onCommit: (() -> Void)? = nil,
+        cellSlashVisible: Bool? = nil,
         onCellSlashState: ((DocsCellSlashState?) -> Void)? = nil,
         onCellSlashMove: ((Int) -> Void)? = nil,
         onCellSlashConfirm: (() -> Void)? = nil,
@@ -136,6 +138,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         self.onStartFormula = onStartFormula
         self.onBeginFirstEdit = onBeginFirstEdit
         self.onCommit = onCommit
+        self.cellSlashVisible = docsInput ? cellSlashVisible : nil
         self.onCellSlashState = docsInput ? onCellSlashState : nil
         self.onCellSlashMove = docsInput ? onCellSlashMove : nil
         self.onCellSlashConfirm = docsInput ? onCellSlashConfirm : nil
@@ -192,6 +195,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
         uiView.onCellSlashMove = docsInput ? onCellSlashMove : nil
         uiView.onCellSlashConfirm = docsInput ? onCellSlashConfirm : nil
         uiView.onCellSlashDismiss = docsInput ? onCellSlashDismiss : nil
+        if cellSlashVisible == false && uiView.hasActiveCellSlash { uiView.dismissCellToken() }
         uiView.onPasteFormula = onPasteFormula
         uiView.onNavCommand = { [weak coordinator = context.coordinator, weak uiView] action in
             guard let uiView else { return }
@@ -406,12 +410,14 @@ public struct TableCellTextEditorView: UIViewRepresentable {
             parent.text = latest
             if parent.docsInput, let handler = parent.onCellSlashState {
                 let tv = textView as? TableCellUITextView
-                let state = DocsCellSlashState.detect(
+                var state = DocsCellSlashState.detect(
                     latest as NSString,
                     selection: textView.selectedRange,
                     marked: textView.markedTextRange != nil,
                     readOnly: false
                 )
+                if let location = tv?.literalSlash, state?.slashLocation == location { state = nil }
+                tv?.activeSlashLocation = state?.slashLocation
                 tv?.hasActiveCellSlash = (state != nil)
                 handler(state)
             }
@@ -425,6 +431,7 @@ public struct TableCellTextEditorView: UIViewRepresentable {
             guard parent.isCurrent() else { return false }
             guard let tv = textView as? TableCellUITextView else { return true }
             if parent.docsInput && (tv.markedTextRange != nil || tv.isPastingText) { return true }
+            if let token = tv.literalSlash, range.location <= token { tv.literalSlash = nil }
             if replacement == "=", !tv.isPastingText, tv.text.isEmpty,
                range.location == 0, range.length == 0, let start = parent.onStartFormula {
                 start()
@@ -495,6 +502,12 @@ public struct TableCellTextEditorView: UIViewRepresentable {
 public final class TableCellUITextView: UITextView {
     var docsInput = false
     var hasActiveCellSlash = false
+    fileprivate var literalSlash: Int?
+    fileprivate var activeSlashLocation: Int?
+    fileprivate func dismissCellToken() {
+        literalSlash = activeSlashLocation
+        hasActiveCellSlash = false
+    }
     var onCellSlashMove: ((Int) -> Void)?
     var onCellSlashConfirm: (() -> Void)?
     var onCellSlashDismiss: (() -> Void)?
@@ -653,7 +666,7 @@ public final class TableCellUITextView: UITextView {
 
     @objc private func handleSlashDismissKey() {
         guard docsInput && hasActiveCellSlash && !composing else { return }
-        hasActiveCellSlash = false
+        dismissCellToken()
         onCellSlashDismiss?()
     }
 }

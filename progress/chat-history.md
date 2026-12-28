@@ -1,5 +1,7 @@
 # Veritas conversation history
 
+**[Docs Phase 01](handover.md) · 2026-12-28.** The owner authorized the seven Phase 01 assignments in order, deferred unavailable device verification and requested a single local commit prefixed [Phase-1]. Stop for review without pushing or starting Phase 02.
+
 The owner authorized [Phase R7.11](docs-r7.11.md) only (`R7.11-A`–`E`: input, accessibility, Split isolation, and performance) on `codex/craft-tables` over `c2a6103`, keeping all protected areas untouched and all four owner holds in effect, committing locally with `[Phase: R7.11]`, no push, and stopping after R7.11.
 
 The owner authorized [Phase R7.10](docs-r7.10.md) only (`R7.10-A`–`D`: existing import and export workflows) on `codex/craft-tables` over `8ceff97`, keeping Handwritten Notes, Standalone Whiteboards, Library, shared backups, `CollectionExportSheet`, Home Quick Actions (`GAP-10`), and shared tags untouched, all four owner holds in effect, committing locally with `[Phase: R7.10]`, no push, and stopping before R7.11.

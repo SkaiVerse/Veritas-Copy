@@ -1,5 +1,7 @@
 # Veritas decisions
 
+**[Docs Phase 01](handover.md) · 2026-12-28.** Only an accepted ticket can publish a file. Check focus again after dismissal. Restore the mounted history snapshot before advancing its timeline. Keep both toolbar positions and require fresh consent after a saved view change. The full archive remains separate from scoped output.
+
 [R7.11](docs-r7.11.md) finishes the eleven-phase R7 Docs audit/repair sequence locally, gates the sole unguarded Docs `withAnimation` call in `DocsDailyTasksCard` on `accessibilityReduceMotion`, adds no extensions/entitlements/windows, leaves 5k/10k/50k live profiles honestly unverified on Windows, and stops without starting R8 or S phases.
 
 [R7.10](docs-r7.10.md) strictly enforces owner hold #1 (no new export-integrity release policy, recovery pipeline, archive redesign, or shared backup changes), discloses `20 records, 8 fields, and 160 characters per value` in `DocsExportSheet` (`R7.10-C`), verifies scope isolation, Letter/A4, R6 breaks, TextBundle staging, and private-board label policy (`R7.10-A/B/D` sound in source), and retains all four owner holds.

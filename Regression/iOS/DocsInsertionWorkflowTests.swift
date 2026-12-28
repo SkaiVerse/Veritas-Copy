@@ -138,6 +138,13 @@ private final class InsertionRun: ObservableObject, DocsInsertionObserver {
         mark("picker")
     }
 
+    var fileStages: [DocsFileTrace] = []
+    func fileStage(_ trace: DocsFileTrace) {
+        fileStages.append(trace)
+        mark("file.\(trace.stage)", "ticket=\(trace.ticket) owner=\(trace.owner) secondary=\(trace.secondary) " +
+             "revision=\(trace.revision) focused=\(trace.bodyFocused) uptime=\(trace.uptime) available=\(trace.availableBytes)")
+    }
+
     func dismissed() {
         picker = nil
         mark("dismiss")
@@ -800,6 +807,29 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testPhase1DismissedSlashStaysLiteralUntilNewToken() async throws {
+        for secondary in [false, true] {
+            try await mounted(try seed(), secondary: secondary) { run, body in
+                body.selectedRange = NSRange(location: prefix.utf16.count, length: 0)
+                let start = run.events.count
+                body.insertText("/table")
+                try await run.waitFor(["menu"], since: start)
+                try key(UIKeyCommand.inputEscape, in: body)
+                let typed = run.events.count
+                body.insertText("K")
+                try await run.waitFor(["saved"], since: typed)
+                XCTAssertFalse(body.isSlashMenuOpen)
+                XCTAssertEqual(body.textStorage.string, prefix + "/tableK" + suffix)
+                let fresh = run.events.count
+                body.selectedRange = NSRange(location: prefix.utf16.count, length: 7)
+                body.insertText("/file")
+                try await run.waitFor(["menu"], since: fresh)
+                XCTAssertTrue(body.isSlashMenuOpen)
+            }
+        }
+    }
+
+    @MainActor
     func testNewCellChooserEscapeFocusesTheReservedBlank() async throws {
         let initial = try seed()
         try await mounted(initial) { run, body in
@@ -897,6 +927,38 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             let reopened = try run.reopen()
             XCTAssertEqual(try decoded(reopened), text)
             XCTAssertEqual(reopened.textBlocks, initial.textBlocks)
+        }
+    }
+
+    @MainActor
+    func testPhase1ImmediateTextAndBoldRedoInBothRoles() async throws {
+        for secondary in [false, true] {
+            try await mounted(try seed(), secondary: secondary) { run, body in
+                let offset = prefix.utf16.count
+                let word = NSRange(location: offset, length: 5)
+                body.selectedRange = NSRange(location: offset, length: 0)
+                body.insertText("Bold7")
+                try key("z", in: body, modifiers: .command)
+                XCTAssertEqual(body.textStorage.string, prefix + suffix)
+                try key("z", in: body, modifiers: [.command, .shift])
+                XCTAssertEqual(body.textStorage.string, prefix + "Bold7" + suffix)
+                body.selectedRange = word
+                func bold(_ rich: NSAttributedString) throws -> Bool {
+                    let font = try XCTUnwrap(rich.attribute(.font, at: offset, effectiveRange: nil) as? UIFont)
+                    return font.fontDescriptor.symbolicTraits.contains(.traitBold)
+                }
+                let before = try bold(body.textStorage)
+                let apply = try XCTUnwrap(body.onStyle)
+                apply(.toggleBold, nil)
+                try key("z", in: body, modifiers: .command)
+                XCTAssertEqual(try bold(body.textStorage), before)
+                try key("z", in: body, modifiers: [.command, .shift])
+                XCTAssertEqual(body.selectedRange, word)
+                let bytes = try XCTUnwrap(try run.reopen().richBodyRTFData)
+                let rich = try NSAttributedString(data: bytes, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                                  documentAttributes: nil)
+                XCTAssertEqual(try bold(rich), !before)
+            }
         }
     }
 
@@ -1898,6 +1960,46 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testPhase1HistoryKeepsNewestMixedSuffixWithinBothLimits() {
+        let sources: [TextDocUndoSource] = [.document, .text, .document, .text]
+        let kept = DocsHistoryWindow(sources, documents: [7, 4], text: [2, 3], limit: 4, budget: 9)
+        XCTAssertEqual(kept.timeline, [.text, .document, .text])
+        XCTAssertEqual(kept.documents, 1)
+        XCTAssertEqual(kept.text, 2)
+        let trimmed = DocsHistoryWindow(sources, documents: [4], text: [2, 3], limit: 2, budget: 30)
+        XCTAssertEqual(trimmed.timeline, [.document, .text])
+        let large = DocsHistoryWindow(sources, documents: [7, 4], text: [2, 30], limit: 2, budget: 9)
+        XCTAssertEqual(large.timeline, [.text])
+    }
+
+    @MainActor
+    func testPhase1TableAndTypingBranchPreservesDocumentOrder() async throws {
+        try await mounted(try seed(), classic: true) { run, body in
+            let start = run.events.count
+            try await select("/3x4", run: run, body: body)
+            try await run.waitFor(["published"], since: start)
+            let saved = try await verify(run, body, since: start, expected: prefix + suffix, sheet: false)
+            let undo = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["reload"], since: undo)
+            XCTAssertTrue(run.note.tables.isEmpty)
+            XCTAssertEqual(body.textStorage.string, prefix + "/3x4" + suffix)
+            let redo = run.events.count
+            try key("z", in: body, modifiers: [.command, .shift])
+            try await run.waitFor(["reload"], since: redo)
+            XCTAssertEqual(run.note.tables, saved.tables)
+            body.selectedRange = NSRange(location: 0, length: 0)
+            body.insertText("Paste A")
+            try key("z", in: body, modifiers: .command)
+            XCTAssertEqual(body.textStorage.string, prefix + suffix)
+            body.insertText("Branch B")
+            try key("z", in: body, modifiers: [.command, .shift])
+            XCTAssertEqual(body.textStorage.string, "Branch B" + prefix + suffix)
+            XCTAssertEqual(run.note.tables.map(\.id), saved.tables.map(\.id))
+        }
+    }
+
+    @MainActor
     func testTablePickerAndDirectDimensions() async throws {
         for command in ["/table", "/3x4", "/1x1", "/9x9"] {
             try await mounted(try seed()) { run, body in
@@ -2260,12 +2362,98 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 XCTAssertEqual(try decoded(after), prefix + "/file" + suffix)
                 XCTAssertEqual(body.selectedRange, req.insertion.selection)
                 XCTAssertTrue((after.docsFiles ?? []).isEmpty)
+                XCTAssertEqual(run.fileStages.first?.stage, .present)
+                try await run.waitFor(["file.resumed"], since: dismissStart)
+                XCTAssertEqual(run.fileStages.map(\.stage).filter { $0 == .dismiss }.count, 1)
+                XCTAssertTrue(body.isFirstResponder)
+                XCTAssertEqual(Set(run.fileStages.map(\.ticket)).count, 1)
+                XCTAssertTrue(run.fileStages.allSatisfy { $0.owner == after.id && $0.secondary == secondary })
                 XCTAssertFalse(run.events.dropFirst(start).contains("published"))
+                let typed = run.events.count
+                body.insertText("Hello")
+                try await run.waitFor(["saved"], since: typed)
+                XCTAssertEqual(try run.reopen().richBodyPlainText, prefix + "/fileHello" + suffix)
+                XCTAssertFalse(body.isSlashMenuOpen)
             }
         }
     }
 
     // 8P.1 / P02 / R02: Pending DocsInsertRequest preserves immutable ownership context without mutating state.
+    @MainActor
+    func testPhase1FilePickAndReadFailureThroughDelegate() async throws {
+        for missing in [false, true] {
+            try await mounted(try seed(), secondary: missing) { run, body in
+                let url = run.store.rootDirectory.appendingPathComponent("control.txt")
+                let bytes = Data("synthetic control".utf8)
+                if !missing { try bytes.write(to: url) }
+                let start = run.events.count
+                try await select("/file", run: run, body: body)
+                try await run.waitFor(["file.present"], since: start)
+                let host = try XCTUnwrap(body.window?.rootViewController)
+                func picker(_ controller: UIViewController) -> UIDocumentPickerViewController? {
+                    if let result = controller as? UIDocumentPickerViewController { return result }
+                    for child in controller.children {
+                        if let result = picker(child) { return result }
+                    }
+                    return nil
+                }
+                let deadline = Date().addingTimeInterval(15)
+                var candidate: UIDocumentPickerViewController?
+                while candidate == nil && Date() < deadline {
+                    await Task.yield()
+                    if let panel = host.presentedViewController, panel.viewIfLoaded?.window != nil,
+                       !panel.isBeingPresented { candidate = picker(panel) }
+                }
+                let controller = try XCTUnwrap(candidate)
+                let delegate = try XCTUnwrap(controller.delegate)
+                delegate.documentPicker?(controller, didPickDocumentsAt: [url])
+                delegate.documentPicker?(controller, didPickDocumentsAt: [url])
+                try await run.waitFor(["file.resumed"], since: start)
+                let disk = try run.reopen()
+                let files = disk.docsFiles ?? []
+                XCTAssertEqual(files.count, missing ? 0 : 1)
+                XCTAssertEqual(run.fileStages.filter { $0.stage == .pick }.count, 1)
+                XCTAssertEqual(run.fileStages.filter { $0.stage == .dismiss }.count, 1)
+                XCTAssertTrue(run.fileStages.contains { $0.stage == (missing ? .failed : .committed) })
+                if !missing {
+                    let file = try XCTUnwrap(files.first)
+                    let saved = run.store.resolveAssetURL(filename: file.assetFilename, noteID: disk.id)
+                    XCTAssertEqual(try Data(contentsOf: saved), bytes)
+                }
+                let token = missing ? "/file" : ""
+                XCTAssertEqual(try decoded(disk), prefix + token + suffix)
+                XCTAssertTrue(body.isFirstResponder)
+                let typing = run.events.count
+                body.insertText("Hello")
+                try await run.waitFor(["saved"], since: typing)
+                XCTAssertEqual(try decoded(run.reopen()), prefix + token + "Hello" + suffix)
+            }
+        }
+    }
+
+    @MainActor
+    func testPhase1FileCallbackAndDismissalEachWinOnce() {
+        let ticket = DocsMediaTicket(operation: UUID(), owner: UUID(),
+            origin: DocsInsertionOrigin(mount: UUID(), route: DocsPageRoute(), edit: 0, secondary: false), revision: 1)
+        let stale = DocsFilePresentation(ticket: ticket, selection: NSRange(location: 2, length: 0),
+                                         block: nil, keyboard: true, modifiedAt: Date())
+        stale.invalidate()
+        XCTAssertFalse(stale.claim(ticket.id))
+        XCTAssertTrue(stale.dismiss())
+        for swipe in [false, true] {
+            let session = DocsFilePresentation(ticket: ticket, selection: NSRange(location: 2, length: 0),
+                                               block: nil, keyboard: true, modifiedAt: Date())
+            XCTAssertFalse(session.claim(UUID()))
+            if !swipe {
+                XCTAssertTrue(session.claim(ticket.id))
+                XCTAssertFalse(session.claim(ticket.id))
+            }
+            XCTAssertTrue(session.dismiss())
+            XCTAssertFalse(session.claim(ticket.id))
+            XCTAssertFalse(session.dismiss())
+        }
+    }
+
     @MainActor
     func testPendingMediaRequestPreservesImmutableContext() throws {
         let note = try seed()

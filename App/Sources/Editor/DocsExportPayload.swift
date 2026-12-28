@@ -14,11 +14,18 @@ struct DocsExportPayload {
          previews: [UUID: DocsExportRows]) {
         self.source = source
         self.options = options
-        self.previews = options.includeCollectionPreviews ? previews : [:]
-        fragments = source.fragments(options, includeSubpages: includeSubpages).filter {
+        let included = source.fragments(options, includeSubpages: includeSubpages).filter {
             if case .collection = $0 { return options.includeCollectionPreviews }
             return true
         }
+        fragments = included
+        var scoped = [UUID: DocsExportRows]()
+        for case .collection(let link, _) in included {
+            guard let rows = previews[link.id], rows.collectionID == link.collectionID,
+                  rows.viewID == link.viewID else { continue }
+            scoped[link.id] = rows
+        }
+        self.previews = scoped
     }
 
     var title: String { source.title(options.scope) }

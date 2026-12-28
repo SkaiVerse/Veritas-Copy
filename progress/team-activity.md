@@ -1,5 +1,7 @@
 # Veritas team activity
 
+**[Docs Phase 01](handover.md) · 2026-12-28.** Codex worked locally on codex/craft-tables from 97304736. The owner requested one local commit and review before any later phase. No push, remote job or shared storage changes. Device acceptance is open.
+
 [R7.11 input, accessibility, Split isolation and performance](docs-r7.11.md) follows `c2a6103` on `codex/craft-tables` (**final R7 sub-phase**, local only, no push). Surgical Reduce Motion fix in `DocsDailyTasksCard`, 3 new hosted tests (`DocsAccessibilityAndSplitR711Tests`, 399 total), portable inventory guard (35 total). Stop after R7.11; await explicit owner instruction before R8 or any next phase.
 
 [R7.10 existing import and export workflows](docs-r7.10.md) follows `8ceff97` on `codex/craft-tables`. Local only (no push). Surgical disclosure update in `DocsExportSheet`, 3 new hosted tests (`DocsExportR710Tests`, 396 total), portable inventory guard (34 total). Stop after R7.10; R7.11 awaits authorization.

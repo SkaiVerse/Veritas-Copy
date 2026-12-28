@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### Docs Phase 01 on codex/craft-tables · DI-14, KA-09, IT-11, BK-14 · 2026-12-28
+
+Base `97304736f4d22f74178fafe435d4750f76b76db0`, clean at intake. One owner-authorized local candidate. No push, CI, release, shared storage changes or subsequent phase. Use `git log -1 --oneline` and the Live checkpoint for the candidate identity.
+
+- H03.1–3 instrument the two file routes and claim a single presentation through dismissal. Preserve the typed query on failure, respect marked text and invalidate a stale focus return. Keep the earlier resign-before-close fix. The prior crash has no confirmed cause.
+- H01.1–2 read live history for buttons and shortcuts. Restore synchronously, finish pending cell edits before the next action, avoid no-op branches and bound the mixed timeline. Keep toolbar placement and pane-local history.
+- H04.1 binds requests to committed note, selection, owner, route, options and consent. Filter projections again at payload construction. Confirm a full archive separately. H04.2 is read-only. Missing inputs may be omitted, legacy audio writes can fail silently, shared import can return a name without bytes, and board metadata remap may leave stale nested names. The host uses title-based output and the shared reader lacks an explicit version gate. Require separate approval before changing those paths.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows 10.0.26100 x64, Python 3.11.9 | DA-01, PF-30 | `D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 36 portable tests, 527 catalogue entries, clean whitespace. 409 hosted and 285 package methods counted only. Swift parser found no syntax errors in the ten changed Swift files. See Phase 01 Live evidence 10.txt. |
+| Synthetic controls only | BK-13, BK-14, IT-11 | Run the Live evidence audit.py for E01–06 and E14–17 | Passed | Ten isolated Python controls, including missing bytes, invalid write targets, stale links and fresh-directory read-back. See Phase 01 Live session evidence 08.txt. No app or provider result. |
+| Package, simulator, Release and device | DI-01 through DI-14, KA-01 through KA-09, DT-01, DT-09 through DT-11, BL-10, BM-01 through BM-17, DS-01 through DS-11, IX-19, IT-04 through IT-11, CL-82 through CL-86, AC-10, AC-11, BK-05, BK-07, BK-11, BK-13, BK-14 | `python3 Regression/check.py --full` and [device procedure](../Regression/README.md#docs-phase-01) | Unverified | Windows lacks Swift, Xcode, XcodeGen, simulator and matched iPad. Check single and both split roles, prior paragraph, first key, rapid history, reopen, both orientations, Reading and actual derivative bytes. Verify the clean offline store separately. |
+
+Stop for owner review. If scope widens, halt delivery and retain prior outputs. For lost focus, order or data, preserve the failing trace and reverse the affected Phase 01 hunks on a reviewed copy. No schema migration is involved. See the [permanent cases](regression-tests.md).
+
 ### codex/craft-tables Input overlay toggles (Finger, Pencil, Pressed Keys) & remove Appetize CI step | DA-01, PF-30
 
 Over `7538f22df7aa738cc07c87f94b038dc69d5a5148`. Per owner request:

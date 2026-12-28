@@ -282,6 +282,43 @@ struct DocsMediaTicket: Identifiable {
     }
 }
 
+/// The delegate can fire twice or after interactive dismissal. Keep a single identity
+/// through the sheet transition, even when SwiftUI has already cleared its binding.
+@MainActor
+final class DocsFilePresentation {
+    let ticket: DocsMediaTicket
+    let selection: NSRange
+    let block: UUID?
+    let keyboard: Bool
+    let modifiedAt: Date
+    private(set) var invalidated = false
+    func invalidate() { invalidated = true }
+    var committedRevision: Int?
+    var committedCaret: Int?
+    private var claimed = false
+    private var dismissed = false
+
+    init(ticket: DocsMediaTicket, selection: NSRange, block: UUID?, keyboard: Bool, modifiedAt: Date) {
+        self.ticket = ticket
+        self.selection = selection
+        self.block = block
+        self.keyboard = keyboard
+        self.modifiedAt = modifiedAt
+    }
+
+    func claim(_ id: UUID) -> Bool {
+        guard id == ticket.id, !invalidated, !claimed, !dismissed else { return false }
+        claimed = true
+        return true
+    }
+
+    func dismiss() -> Bool {
+        guard !dismissed else { return false }
+        dismissed = true
+        return true
+    }
+}
+
 /// Ephemeral delivery to one mounted pane. Never persist scroll or focus requests.
 struct DocsInsertionReveal: Equatable {
     let operation: UUID
@@ -328,6 +365,7 @@ struct DocsInsertion: Identifiable {
     let anchors: [UUID: Int]
     var originalBody: (plain: String, rtf: Data?)?
     var origin: DocsInsertionOrigin?
+    var returnKeyboard = false
     var reservedBlock: UUID?
     var selectedBlock: UUID?
     var boundary: DocsWritingBoundary?

@@ -436,6 +436,7 @@ public struct TextDocumentEditorView: View {
     @State private var captionImageTarget: VeritasImageObject?
     @State private var captionDraft = ""
     @State private var fileTicket: DocsMediaTicket?
+    @State private var presentedFile: DocsFilePresentation?
     @State private var quickLookTarget: DocsFileAttachment?
     @State private var reloadingLinkCardIDs = Set<UUID>()
     @State private var exportSource: DocsExportSource?
@@ -707,11 +708,11 @@ public struct TextDocumentEditorView: View {
             Spacer()
             Button("Undo", systemImage: "arrow.uturn.backward", action: performUndo)
                 .labelStyle(.iconOnly)
-                .disabled(!canTextUndo && docUndoStack.isEmpty)
+                .disabled(!undoAvailable)
                 .frame(width: 44, height: 44)
             Button("Redo", systemImage: "arrow.uturn.forward", action: performRedo)
                 .labelStyle(.iconOnly)
-                .disabled(!canTextRedo && docRedoStack.isEmpty)
+                .disabled(!redoAvailable)
                 .frame(width: 44, height: 44)
         }
         .padding(.horizontal, 12)
@@ -740,11 +741,11 @@ public struct TextDocumentEditorView: View {
             HStack(spacing: 2) {
                 Button("Undo", systemImage: "arrow.uturn.backward", action: performUndo)
                     .labelStyle(.iconOnly)
-                    .disabled(!canTextUndo && docUndoStack.isEmpty)
+                    .disabled(!undoAvailable)
                     .frame(width: 36, height: 36)
                 Button("Redo", systemImage: "arrow.uturn.forward", action: performRedo)
                     .labelStyle(.iconOnly)
-                    .disabled(!canTextRedo && docRedoStack.isEmpty)
+                    .disabled(!redoAvailable)
                     .frame(width: 36, height: 36)
             }
             .font(.system(size: 14, weight: .medium))
@@ -1434,13 +1435,16 @@ public struct TextDocumentEditorView: View {
                     ContentUnavailableView("Image Unavailable", systemImage: "photo.badge.exclamationmark")
                 }
             }
-            .sheet(item: $quickLookTarget) { file in
+            .sheet(item: $quickLookTarget, onDismiss: { returnFromPanel(.preview) }) { file in
                 let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
                 DocsQuickLookSheet(url: url, title: file.displayName)
             }
             .sheet(item: $exportSource) { source in
                 DocsExportSheet(source: source, store: store.collections, assetDirectory: assetDirectory,
-                               onExportVeritas: onExportVeritas)
+                               isCurrent: {
+                                   ownsActivePane && exportSource?.id == source.id && document.id == textDocSessionID &&
+                                   source.matches(document, origin: insertionOrigin, revision: externalDocumentUndoNonce)
+                               }, onExportVeritas: onExportVeritas)
             }
             .sheet(item: $sketchTicket, onDismiss: {
                 if sketchTicket == nil, let pending = pendingMediaRequest, pending.option.kind == .sketch {
@@ -1461,23 +1465,10 @@ public struct TextDocumentEditorView: View {
                     saveSketch(existingID: sketch.id, title: title, background: background, data: data)
                 }
             }
-            .sheet(item: $fileTicket, onDismiss: {
-                if fileTicket == nil, let pending = pendingMediaRequest, pending.option.kind == .file {
-                    pendingMediaRequest = nil
-                    restoreCancelledSlash(pending.insertion)
-                    insertionObserver?.dismissed()
-                }
-            }) { ticket in
+            .sheet(item: $fileTicket, onDismiss: finishFileDismissal) { ticket in
                 DocsAttachFilePicker(
-                    onPick: { url in
-                        guard acceptsMedia(ticket, current: fileTicket) else { return }
-                        fileTicket = nil
-                        attachFile(url)
-                    },
-                    onCancel: {
-                        guard fileTicket?.id == ticket.id else { return }
-                        fileTicket = nil
-                    }
+                    onPick: { receiveFile($0, ticket: ticket) },
+                    onCancel: { receiveFile(nil, ticket: ticket) }
                 )
             }
             .alert("Image Caption", isPresented: Binding(
@@ -1601,6 +1592,9 @@ public struct TextDocumentEditorView: View {
             guard !Task.isCancelled else { return }
             withAnimation(selectionMotion) { showFocusBanner = false }
         }
+        .onChange(of: findVisible) { _, visible in
+            if !visible { returnFromPanel(.find) }
+        }
         .onChange(of: showCalculator) { _, visible in
             if !visible { calculatorInsertion = nil }
         }
@@ -1633,9 +1627,19 @@ public struct TextDocumentEditorView: View {
         }
         .onChange(of: railBridge?.focus()) { _, focus in
             if let origin = folderOrigin, origin.focus != focus { folderOrigin = nil }
-            if focus != railBridge?.role { tagEdit = nil }
+            if focus != railBridge?.role {
+                tagEdit = nil
+                textFlushBox.keyboardReturn = nil
+                textFlushBox.literalSlash = nil
+                invalidateFile()
+                exportSource = nil
+            }
         }
         .onChange(of: route.path) { _, path in
+            invalidateFile()
+            exportSource = nil
+            textFlushBox.keyboardReturn = nil
+            textFlushBox.literalSlash = nil
             if let reveal = insertionReveal, reveal.origin.route.path != path { cancelReveal(reveal) }
             if let origin = folderOrigin, origin.path != path { folderOrigin = nil }
             tagEdit = nil
@@ -1687,7 +1691,7 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: docViewMode) { _, mode in
-            if mode.isReadOnly { closeFormula(); dismissTableSelection() }
+            if mode.isReadOnly { invalidateFile(); closeFormula(); dismissTableSelection() }
             closeDirect()
             editWarning = nil
             styleTarget = nil
@@ -1781,6 +1785,7 @@ public struct TextDocumentEditorView: View {
         clearImagePreview()
         if !retired {
             textFlushBox.flush?()
+            finishCellHistory()
             persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
         }
         endRangeDrag()
@@ -1800,7 +1805,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func resetForDocumentChange() {
-        fileTicket = nil
+        invalidateFile()
         sketchTicket = nil
         exportSource = nil
         tagEdit = nil
@@ -1899,6 +1904,7 @@ public struct TextDocumentEditorView: View {
             quickIndex: { folder in liveQuickIndex(folder: folder) },
             prepareTag: { location in try prepareTag(location) },
             checkpoint: {
+                finishCellHistory()
                 checkpointNavigation()
                 persistSessionUndoToCommandBus(for: root)
             },
@@ -2818,11 +2824,12 @@ public struct TextDocumentEditorView: View {
                     tagEdit = edit
                 },
                 hasOppositeSplitPane: onSendLinkedExcerptToOtherPane != nil,
+                finishCellHistory: finishCellHistory,
                 onTextUndoPushed: {
                     canTextUndo = true
                     canTextRedo = false
                     docUndoTimeline.append(.text)
-                    if docUndoTimeline.count > veritasUndoHistoryLimit * 2 { docUndoTimeline.removeFirst() }
+                    boundHistory(redo: false)
                     discardAbandonedRedo()
                     persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
                 },
@@ -3837,9 +3844,11 @@ public struct TextDocumentEditorView: View {
                 showToast(error.localizedDescription)
             }
         }, exportSelection: {
-            guard directLayout?.id == layout.id, layout.accepts(document, revision: externalDocumentUndoNonce),
+            guard ownsActivePane, !ids.isEmpty, ids == directSelection, directLayout?.id == layout.id,
+                  layout.accepts(document, revision: externalDocumentUndoNonce),
                   let source = DocsExportSource(document: document, snapshot: layout.session.snapshot,
-                                                route: route, pick: pick) else {
+                                                route: route, pick: pick, origin: insertionOrigin,
+                                                revision: externalDocumentUndoNonce) else {
                 showToast("Select the blocks again before exporting.")
                 return
             }
@@ -4437,7 +4446,7 @@ public struct TextDocumentEditorView: View {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { throw CollectionPlacementError.stale }
         textFlushBox.flush?()
         let updated = try source.replacingTable(in: document, with: item)
-        pushDocUndo()
+        pushDocUndo(alreadyFlushed: true)
         document = updated
         selectedTableID = nil
         editingTableCell = nil
@@ -4448,12 +4457,16 @@ public struct TextDocumentEditorView: View {
     }
 
     private func commitCollection(_ change: CollectionPlacementChange) throws {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { throw CollectionPlacementError.stale }
-        guard let links = try change.updatedReferences(in: document) else { return }
-        pushDocUndo()
-        try document.setCollectionReferences(links)
-        document.modifiedAt = Date()
-        onSaveDocument(document)
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              railBridge?.lease.retired != true else { throw CollectionPlacementError.stale }
+        guard textFlushBox.flushForNavigation?() == true else { throw TextBlockError.cannotSave }
+        guard let links = try change.updatedReferences(in: document), links != document.collectionReferences else { return }
+        var updated = document
+        try updated.setCollectionReferences(links)
+        updated.modifiedAt = Date()
+        pushDocUndo(alreadyFlushed: true)
+        document = updated
+        onSaveDocument(updated)
     }
 
     private var collectionCommands: some View {
@@ -4567,11 +4580,12 @@ public struct TextDocumentEditorView: View {
     @ViewBuilder private var exportItems: some View {
         if !classicToolbars {
             Button {
-                let selected = textFlushBox.activeView?.selectedRange
-                textFlushBox.flush?()
-                guard document.id == textDocSessionID, let snapshot = textFlushBox.snapshot?(),
+                guard ownsActivePane, document.id == textDocSessionID,
+                      let selected = textFlushBox.currentSelection?(), textFlushBox.flushForNavigation?() == true,
+                      selected == textFlushBox.currentSelection?(), let snapshot = textFlushBox.snapshot?(),
                       let source = DocsExportSource(document: document, snapshot: snapshot, route: route,
-                                                    range: selected) else {
+                                                    range: selected, origin: insertionOrigin,
+                                                    revision: externalDocumentUndoNonce) else {
                     showToast("The page or selection changed. Reopen Export from the intended page.")
                     return
                 }
@@ -4592,7 +4606,7 @@ public struct TextDocumentEditorView: View {
             Label("Export as PDF", systemImage: "doc.richtext")
         }
         Button { onExportVeritas() } label: {
-            Label("Export Veritas Note (.veritas)", systemImage: "archivebox")
+            Label("Export Full Veritas Note (.veritas)", systemImage: "archivebox")
         }
 
     }
@@ -4733,9 +4747,9 @@ public struct TextDocumentEditorView: View {
     private var docsHistory: some View {
         Group {
             docsButton("Undo", "arrow.uturn.backward", performUndo)
-                .disabled(docViewMode.isReadOnly || (!canTextUndo && docUndoStack.isEmpty))
+                .disabled(!undoAvailable)
             docsButton("Redo", "arrow.uturn.forward", performRedo)
-                .disabled(docViewMode.isReadOnly || (!canTextRedo && docRedoStack.isEmpty))
+                .disabled(!redoAvailable)
         }
     }
 
@@ -4753,7 +4767,33 @@ public struct TextDocumentEditorView: View {
             .help(title)
     }
 
+    private var findVisible: Bool {
+        classicToolbars ? showSearchBar : (showOutlinePanel && railMode == .documents && inspectorTab == .find)
+    }
+
+    private func rememberKeyboard(_ panel: TextDocCoordinatorFlushBox.Panel) {
+        textFlushBox.keyboardReturn = nil
+        guard ownsActivePane, textFlushBox.hasCaret?() == true,
+              let range = textFlushBox.currentSelection?() else { return }
+        textFlushBox.keyboardReturn = (panel, document.id, insertionOrigin, externalDocumentUndoNonce, range)
+    }
+
+    private func returnFromPanel(_ panel: TextDocCoordinatorFlushBox.Panel) {
+        guard let saved = textFlushBox.keyboardReturn, saved.panel == panel else { return }
+        textFlushBox.keyboardReturn = nil
+        DispatchQueue.main.async {
+            guard textFlushBox.keyboardReturn == nil, saved.owner == document.id,
+                  saved.origin == insertionOrigin, saved.revision == externalDocumentUndoNonce,
+                  !findVisible, quickLookTarget == nil, !showDocsFormatting, !insertVisible,
+                  !showingInsertPicker, presentedFile == nil, canInsert,
+                  let body = textFlushBox.activeView, body.selectedRange == saved.range,
+                  !body.isFirstResponder else { return }
+            _ = resumeBody(body, at: saved.range)
+        }
+    }
+
     private func toggleFind() {
+        if !findVisible { rememberKeyboard(.find) }
         if classicToolbars {
             showSearchBar.toggle()
             if !showSearchBar {
@@ -4828,15 +4868,17 @@ public struct TextDocumentEditorView: View {
             if documentAreaWidth < 620 {
                 ControlGroup {
                     Button("Undo", systemImage: "arrow.uturn.backward", action: performUndo)
-                        .disabled(docViewMode.isReadOnly || (!canTextUndo && docUndoStack.isEmpty))
+                        .disabled(!undoAvailable)
                     Button("Redo", systemImage: "arrow.uturn.forward", action: performRedo)
-                        .disabled(docViewMode.isReadOnly || (!canTextRedo && docRedoStack.isEmpty))
+                        .disabled(!redoAvailable)
                 }
                 Menu("Export", systemImage: "square.and.arrow.up") { exportItems }
             }
             if !docViewMode.isReadOnly {
                 Button("Page Style", systemImage: "paintbrush", action: openPageStyle)
-                Button("Attach File", systemImage: "paperclip") { fileTicket = mediaTicket(nil) }
+                Button("Attach File", systemImage: "paperclip") {
+                    do { try presentFile(nil) } catch { showToast(error.localizedDescription) }
+                }
                 Button("New Sketch", systemImage: "scribble.variable") { sketchTicket = mediaTicket(nil) }
                 Menu("Text Size", systemImage: "textformat.size") {
                     Button("Zoom Out", systemImage: "minus.magnifyingglass") { adjustZoom(by: -TextDocZoom.step) }
@@ -4904,9 +4946,10 @@ public struct TextDocumentEditorView: View {
         if styleTarget != nil {
             DocsStylePanel(state: activeStyleSnapshot, dark: isPaperDark, copied: copiedFormat != nil,
                            command: styleCommand, convert: convertParagraph, copy: copyFormat,
-                           more: { showDocsFormatting = true }, close: { styleTarget = nil })
+                           more: { rememberKeyboard(.formatting); showDocsFormatting = true }, close: { styleTarget = nil })
                 .popover(isPresented: $showDocsFormatting) {
                     docsFormatting.presentationCompactAdaptation(.sheet)
+                            .onDisappear { returnFromPanel(.formatting) }
                 }
         } else {
             HStack(spacing: 0) {
@@ -4918,7 +4961,7 @@ public struct TextDocumentEditorView: View {
                 docsButton(bodyFocused ? "Hide Keyboard" : "Show Keyboard",
                            bodyFocused ? "keyboard.chevron.compact.down" : "keyboard") {
                     guard let body = textFlushBox.activeView, body.markedTextRange == nil else { return }
-                    if body.isFirstResponder { body.resignFirstResponder() }
+                    if body.isFirstResponder { textFlushBox.keyboardReturn = nil; body.resignFirstResponder() }
                     else { onOrganizeBlocks(); body.becomeFirstResponder() }
                 }
             }
@@ -5176,8 +5219,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private var topChromeBar: some View {
-        let undoAvailable = !docViewMode.isReadOnly && (canTextUndo || !docUndoStack.isEmpty)
-        let redoAvailable = !docViewMode.isReadOnly && (canTextRedo || !docRedoStack.isEmpty)
+
 
         return HStack(spacing: 8) {
             HStack(spacing: 4) {
@@ -7061,8 +7103,7 @@ public struct TextDocumentEditorView: View {
             let body = try DocsInsertionBody(updated, focus: nil, caret: 0, dark: isPaperDark,
                                              width: max(220, effectiveColumnWidth - 4))
             try persistInsertion(updated)
-            textFlushBox.endEditGroup?()
-            pushDocUndo()
+            pushDocUndo(alreadyFlushed: true)
             editingTableCell = nil
             document = updated
             reloadStructuredText(prepared: body)
@@ -7370,12 +7411,15 @@ public struct TextDocumentEditorView: View {
                         formulaDraft = TableFormulaDraft(documentID: document.id, table: table, cell: cell)
                     },
                     onBeginFirstEdit: {
-                        pushDocUndoDeferringRender()
+                        pushDocUndoDeferringRender(table: table.id, cell: cell)
                     },
                     onCommit: {
+                        guard document.id == documentID, railBridge?.lease.retired != true,
+                              document.tables.contains(where: { $0.id == table.id }) else { return }
                         document.modifiedAt = Date()
                         onSaveDocument(document)
                     },
+                    cellSlashVisible: classicToolbars ? nil : cellSlashSession?.cellID == cell.id,
                     onCellSlashState: classicToolbars ? nil : { state in
                         guard let state, !docViewMode.isReadOnly, document.id == documentID,
                               let liveTable = document.tables.first(where: { $0.id == table.id }),
@@ -7747,18 +7791,46 @@ public struct TextDocumentEditorView: View {
             textFlushBox.initialTextRedoStack.removeAll()
             textFlushBox.discardTextRedo?()
         }
+        textFlushBox.redoCosts.removeAll()
         canTextRedo = false
     }
 
+    private func boundHistory(redo: Bool) {
+        let docs = redo ? docRedoStack : docUndoStack
+        let timeline = redo ? docRedoTimeline : docUndoTimeline
+        let stacks = textFlushBox.exportTextUndoStacks?()
+        let runs = redo ? (stacks?.1 ?? textFlushBox.initialTextRedoStack) : (stacks?.0 ?? textFlushBox.initialTextUndoStack)
+        // Estimate a document once, not on every subsequent word boundary.
+        var costs = redo ? textFlushBox.redoCosts : textFlushBox.undoCosts
+        if costs.count > docs.count { costs.removeLast(costs.count - docs.count) }
+        for doc in docs.dropFirst(costs.count) { costs.append(veritasEstimatedUndoBytes(doc)) }
+        let window = DocsHistoryWindow(timeline, documents: costs, text: runs.map(\.estimatedBytes))
+        if window.text < runs.count { textFlushBox.limitHistory?(redo, window.text) }
+        if redo {
+            textFlushBox.redoCosts = Array(costs.suffix(window.documents))
+            if docs.count > window.documents { docRedoStack.removeFirst(docs.count - window.documents) }
+            if window.timeline != timeline { docRedoTimeline = window.timeline }
+        } else {
+            textFlushBox.undoCosts = Array(costs.suffix(window.documents))
+            if docs.count > window.documents { docUndoStack.removeFirst(docs.count - window.documents) }
+            if window.timeline != timeline { docUndoTimeline = window.timeline }
+        }
+    }
+
     private func pushDocUndo(alreadyFlushed: Bool = false) {
+        finishCellHistory()
+        textFlushBox.endEditGroup?()
         cellUndoGroup &+= 1
         // Insertion already flushed at capture. Re-encoding an old view after the
         // throwing save could enqueue the pre-insertion draft behind that save.
         if !alreadyFlushed { textFlushBox.flush?() }
-        docUndoStack.append(documentUndoSnapshot())
-        trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
+        recordDocumentHistory(documentUndoSnapshot())
+    }
+
+    private func recordDocumentHistory(_ snapshot: VeritasDocument) {
+        docUndoStack.append(snapshot)
         docUndoTimeline.append(.document)
-        if docUndoTimeline.count > veritasUndoHistoryLimit * 2 { docUndoTimeline.removeFirst() }
+        boundHistory(redo: false)
         discardAbandonedRedo()
         persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
     }
@@ -7768,18 +7840,26 @@ public struct TextDocumentEditorView: View {
     /// the `@State` write can never pump SwiftUI mid-keystroke and move the cell caret (the
     /// `"Formula"` → `"OrmulaF"` bug). Paired with `TableCellTextEditorView`'s
     /// `isCommittingLocalChange` guard, `updateUIView` therefore never resets the caret while typing.
-    private func pushDocUndoDeferringRender() {
+    private func pushDocUndoDeferringRender(table: UUID, cell: VeritasTableCell) {
+        finishCellHistory()
         textFlushBox.flush?()
-        let snapshot = documentUndoSnapshot()
+        textFlushBox.endEditGroup?()
+        let token = UUID()
+        textFlushBox.pendingCell = (token, documentUndoSnapshot(), table, cell)
         DispatchQueue.main.async {
-            guard self.textDocSessionID == snapshot.id, self.document.id == snapshot.id else { return }
-            self.docUndoStack.append(snapshot)
-            trimUndoHistory(&self.docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
-            self.docUndoTimeline.append(.document)
-            if self.docUndoTimeline.count > veritasUndoHistoryLimit * 2 { self.docUndoTimeline.removeFirst() }
-            self.discardAbandonedRedo()
-            self.persistSessionUndoToCommandBus(for: self.textDocSessionID ?? self.document.id)
+            guard textFlushBox.pendingCell?.token == token else { return }
+            finishCellHistory()
         }
+    }
+
+    private func finishCellHistory() {
+        guard let pending = textFlushBox.pendingCell else { return }
+        textFlushBox.pendingCell = nil
+        guard document.id == pending.note.id, textDocSessionID == pending.note.id,
+              railBridge?.lease.retired != true,
+              let table = document.tables.first(where: { $0.id == pending.table }),
+              table.cell(row: pending.cell.row, col: pending.cell.col).text != pending.cell.text else { return }
+        recordDocumentHistory(pending.note)
     }
 
     private func textChanged(in other: VeritasDocument) -> Bool {
@@ -7805,119 +7885,67 @@ public struct TextDocumentEditorView: View {
         ocrIndexer.syncTypedContentImmediately(document: document)
     }
 
-    private func performUndo() {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
-        if let reveal = insertionReveal { cancelReveal(reveal) }
-        styleTarget = nil
-        showDocsFormatting = false
-        cellUndoGroup &+= 1
-        textFlushBox.flush?()
-        while let lastKind = docUndoTimeline.last {
-            switch lastKind {
-            case .document:
-                guard let prev = docUndoStack.popLast() else {
-                    docUndoTimeline.removeLast()
-                    continue
-                }
-                docUndoTimeline.removeLast()
-                let rtfChanged = textChanged(in: prev)
-                docRedoStack.append(document)
-                trimUndoHistory(&docRedoStack, estimatedBytes: veritasEstimatedUndoBytes)
-                docRedoTimeline.append(.document)
-                document = prev
-                if rtfChanged { reloadStructuredText() }
-                onSaveDocument(document)
-                ocrIndexer.syncImagesImmediately(document: document)
-                persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
-                return
-
-            case .text:
-                guard let stacks = textFlushBox.exportTextUndoStacks?() else { return }
-                guard !stacks.0.isEmpty else {
-                    docUndoTimeline.removeLast()
-                    continue
-                }
-                docUndoTimeline.removeLast()
-                docRedoTimeline.append(.text)
-                persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
-                dispatchCommand(.undo)
-                return
-            }
-        }
-
-        // Fallback if stacks got out of sync
-        if let prev = docUndoStack.popLast() {
-            let rtfChanged = textChanged(in: prev)
-            docRedoStack.append(document)
-            trimUndoHistory(&docRedoStack, estimatedBytes: veritasEstimatedUndoBytes)
-            docRedoTimeline.append(.document)
-            document = prev
-            if rtfChanged { reloadStructuredText() }
-            onSaveDocument(document)
-            ocrIndexer.syncImagesImmediately(document: document)
-            persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
-        } else if canTextUndo {
-            docRedoTimeline.append(.text)
-            persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
-            dispatchCommand(.undo)
-        }
+    // The bindings invalidate SwiftUI. Mounted stacks are authoritative even
+    // when a second command arrives before the next view update.
+    private func historySource(redo: Bool) -> TextDocUndoSource? {
+        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
+              railBridge?.lease.retired != true else { return nil }
+        let timeline = redo ? docRedoTimeline : docUndoTimeline
+        let objects = redo ? !docRedoStack.isEmpty : !docUndoStack.isEmpty
+        let published = redo ? canTextRedo : canTextUndo
+        let stacks = textFlushBox.exportTextUndoStacks?()
+        let text = stacks.map { redo ? !$0.1.isEmpty : !$0.0.isEmpty } ?? published
+        if let last = timeline.last(where: { $0 == .document ? objects : text }) { return last }
+        if objects { return .document }
+        return text ? .text : nil
     }
 
-    private func performRedo() {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
+    private var undoAvailable: Bool { historySource(redo: false) != nil }
+    private var redoAvailable: Bool { historySource(redo: true) != nil }
+    private func performUndo() { moveHistory(redo: false) }
+    private func performRedo() { moveHistory(redo: true) }
+
+    private func moveHistory(redo: Bool) {
+        finishCellHistory()
+        guard let source = historySource(redo: redo), textFlushBox.activeView?.markedTextRange == nil,
+              !textFlushBox.submitting else { return }
         if let reveal = insertionReveal { cancelReveal(reveal) }
         styleTarget = nil
         showDocsFormatting = false
-        cellUndoGroup &+= 1
         textFlushBox.flush?()
-        while let lastKind = docRedoTimeline.last {
-            switch lastKind {
-            case .document:
-                guard let next = docRedoStack.popLast() else {
-                    docRedoTimeline.removeLast()
-                    continue
-                }
-                docRedoTimeline.removeLast()
-                let rtfChanged = textChanged(in: next)
-                docUndoStack.append(document)
-                trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
-                docUndoTimeline.append(.document)
-                document = next
-                if rtfChanged { reloadStructuredText() }
-                onSaveDocument(document)
-                ocrIndexer.syncImagesImmediately(document: document)
-                persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
-                return
-
-            case .text:
-                guard let stacks = textFlushBox.exportTextUndoStacks?() else { return }
-                guard !stacks.1.isEmpty else {
-                    docRedoTimeline.removeLast()
-                    continue
-                }
-                docRedoTimeline.removeLast()
-                docUndoTimeline.append(.text)
-                persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
-                dispatchCommand(.redo)
-                return
+        switch source {
+        case .text:
+            // Only advance the timeline after the same coordinator has restored its snapshot.
+            guard textFlushBox.moveTextHistory?(redo, document.id, externalDocumentUndoNonce) == true else { return }
+        case .document:
+            let restored: VeritasDocument
+            if redo {
+                guard let next = docRedoStack.popLast() else { return }
+                restored = next
+                docUndoStack.append(documentUndoSnapshot())
+                if !textFlushBox.redoCosts.isEmpty { textFlushBox.redoCosts.removeLast() }
+            } else {
+                guard let previous = docUndoStack.popLast() else { return }
+                restored = previous
+                docRedoStack.append(documentUndoSnapshot())
+                if !textFlushBox.undoCosts.isEmpty { textFlushBox.undoCosts.removeLast() }
             }
+            let reload = textChanged(in: restored)
+            document = restored
+            if reload { reloadStructuredText() }
+            onSaveDocument(restored)
+            ocrIndexer.syncImagesImmediately(document: restored)
         }
-
-        if let next = docRedoStack.popLast() {
-            let rtfChanged = textChanged(in: next)
-            docUndoStack.append(document)
-            trimUndoHistory(&docUndoStack, estimatedBytes: veritasEstimatedUndoBytes)
-            docUndoTimeline.append(.document)
-            document = next
-            if rtfChanged { reloadStructuredText() }
-            onSaveDocument(document)
-            ocrIndexer.syncImagesImmediately(document: document)
-            persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
-        } else if canTextRedo {
-            docUndoTimeline.append(.text)
-            persistSessionUndoToCommandBus(for: textDocSessionID ?? document.id)
-            dispatchCommand(.redo)
+        cellUndoGroup &+= 1
+        if redo {
+            if let i = docRedoTimeline.lastIndex(of: source) { docRedoTimeline.remove(at: i) }
+            docUndoTimeline.append(source)
+        } else {
+            if let i = docUndoTimeline.lastIndex(of: source) { docUndoTimeline.remove(at: i) }
+            docRedoTimeline.append(source)
         }
+        boundHistory(redo: !redo)
+        persistSessionUndoToCommandBus(for: document.id)
     }
 
     private func dispatchCommand(_ cmd: TextDocFormatCommand) {
@@ -8020,10 +8048,11 @@ public struct TextDocumentEditorView: View {
             guard visible.allows(selection, in: snapshot.index) else { throw TextBlockError.invalidSelection }
         }
         if let reveal = insertionReveal { cancelReveal(reveal) }
-        let insertion = DocsInsertion(source: snapshot, selection: selection, slash: slash,
+        var insertion = DocsInsertion(source: snapshot, selection: selection, slash: slash,
                                       revision: externalDocumentUndoNonce, y: Double(activeCursorY + 24), anchors: collectionOffsets,
                                       originalBody: (document.richBodyPlainText, document.richBodyRTFData),
                                       origin: insertionOrigin, boundary: slash == nil ? textFlushBox.boundary?() : nil)
+        insertion.returnKeyboard = textFlushBox.hasCaret?() == true
         insertionObserver?.captured(insertion, secondary: isSplitSecondary, undoDepth: docUndoTimeline.count)
         return insertion
     }
@@ -8046,6 +8075,7 @@ public struct TextDocumentEditorView: View {
     private func restoreCancelledSlash(_ insertion: DocsInsertion) {
         guard let body = textFlushBox.activeView, body.window != nil,
               (try? validateInsertion(insertion)) != nil else { return }
+        guard insertion.returnKeyboard || insertion.reservedBlock != nil else { return }
         if resumeBody(body, at: insertion.selection) { slashMenuState = insertion.slash }
     }
 
@@ -8054,7 +8084,8 @@ public struct TextDocumentEditorView: View {
     }
 
     private func resumeBody(_ body: UITextView, at selection: NSRange) -> Bool {
-        guard body.isEditable, body.markedTextRange == nil, !docViewMode.isReadOnly,
+        guard ownsActivePane, textFlushBox.activeView === body, body.window != nil,
+              body.isEditable, body.markedTextRange == nil, !docViewMode.isReadOnly,
               document.id == textDocSessionID, !isTitleFocused, editingTableCell == nil,
               selection.location != NSNotFound, NSMaxRange(selection) <= body.textStorage.length
         else { return false }
@@ -8081,9 +8112,12 @@ public struct TextDocumentEditorView: View {
     }
 
     private func cancelInsert() {
+        if insertMenu == nil, let slash = slashMenuState {
+            textFlushBox.literalSlash = (document.id, externalDocumentUndoNonce, route, slash.slashLocation)
+        }
         let original = insertMenu
         closeInsert()
-        guard let original, let body = textFlushBox.activeView,
+        guard let original, original.returnKeyboard || original.reservedBlock != nil, let body = textFlushBox.activeView,
               (try? validateInsertion(original)) != nil, body.window != nil else { return }
         _ = resumeBody(body, at: original.selection)
     }
@@ -8227,7 +8261,7 @@ public struct TextDocumentEditorView: View {
         if case .attachFile = result {
             pendingMediaRequest = request
             insertRequest = nil
-            fileTicket = mediaTicket(request.id)
+            try presentFile(request.id)
             return
         }
         if case .sketch = result {
@@ -8627,14 +8661,19 @@ public struct TextDocumentEditorView: View {
 
     private func modifyTable(id: UUID, _ mutate: (inout VeritasTableObject) -> Void) {
         guard let idx = document.tables.firstIndex(where: { $0.id == id && !$0.isLocked }) else { return }
-        pushDocUndo()
-        mutate(&document.tables[idx])
+        textFlushBox.flush?()
+        var updated = document.tables[idx]
+        mutate(&updated)
+        guard updated != document.tables[idx] else { return }
+        pushDocUndo(alreadyFlushed: true)
+        document.tables[idx] = updated
         document.modifiedAt = Date()
         onSaveDocument(document)
     }
 
     private func setImageWrapMode(id: UUID, mode: TextFlowWrapMode) {
         guard let idx = document.images.firstIndex(where: { $0.id == id }) else { return }
+        guard document.images[idx].textWrapMode != mode else { return }
         pushDocUndo()
         document.images[idx].textWrapMode = mode
         document.modifiedAt = Date()
@@ -8724,7 +8763,7 @@ public struct TextDocumentEditorView: View {
                     fileURL: exists ? url : nil,
                     palette: palette,
                     readOnly: docViewMode.isReadOnly,
-                    openPreview: { quickLookTarget = file },
+                    openPreview: { rememberKeyboard(.preview); quickLookTarget = file },
                     remove: { removeAttachedFile(id: file.id) }
                 )
             case .link(let card):
@@ -8909,6 +8948,7 @@ public struct TextDocumentEditorView: View {
     private func setImageDisplayFit(id: UUID, fit: DocsImageFit) {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID,
               let idx = document.images.firstIndex(where: { $0.id == id }) else { return }
+        guard document.images[idx].displayFit != fit else { return }
         pushDocUndo()
         document.images[idx].displayFit = fit
         document.modifiedAt = Date()
@@ -8918,6 +8958,7 @@ public struct TextDocumentEditorView: View {
     private func setImageDisplaySize(id: UUID, size: DocsImageSize) {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID,
               let idx = document.images.firstIndex(where: { $0.id == id }) else { return }
+        guard document.images[idx].displaySize != size else { return }
         pushDocUndo()
         document.images[idx].displaySize = size
         document.modifiedAt = Date()
@@ -8955,6 +8996,7 @@ public struct TextDocumentEditorView: View {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID,
               let idx = document.images.firstIndex(where: { $0.id == imageID }) else { return }
         let cleaned = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard document.images[idx].caption != (cleaned.isEmpty ? nil : cleaned) else { return }
         pushDocUndo()
         document.images[idx].caption = cleaned.isEmpty ? nil : cleaned
         document.modifiedAt = Date()
@@ -9005,7 +9047,97 @@ public struct TextDocumentEditorView: View {
         insertionObserver?.published(document, revision: externalDocumentUndoNonce, undoDepth: docUndoTimeline.count)
     }
 
-    private func attachFile(_ url: URL) {
+    private func traceFile(_ ticket: DocsMediaTicket, _ stage: DocsFileTrace.Stage) {
+        insertionObserver?.fileStage(DocsFileTrace(ticket: ticket.id, operation: ticket.operation,
+            owner: ticket.owner, secondary: ticket.origin.secondary, revision: ticket.revision,
+            stage: stage, bodyFocused: textFlushBox.activeView?.isFirstResponder == true))
+    }
+
+    private func invalidateFile() {
+        guard let session = presentedFile else { return }
+        session.invalidate()
+        traceFile(session.ticket, .stale)
+        fileTicket = nil
+    }
+
+    private func presentFile(_ operation: UUID?) throws {
+        guard presentedFile == nil, fileTicket == nil, document.id == textDocSessionID,
+              !docViewMode.isReadOnly, railBridge?.lease.retired != true,
+              pendingMediaRequest?.id == operation else { throw TextBlockError.stale }
+        if operation == nil {
+            guard textFlushBox.flushForNavigation?() == true else { throw TextBlockError.cannotSave }
+            textFlushBox.endEditGroup?()
+        }
+        guard let range = textFlushBox.currentSelection?() else { throw TextBlockError.stale }
+        let ticket = mediaTicket(operation)
+        let insertion = pendingMediaRequest?.insertion
+        let keyboard = insertion?.returnKeyboard ?? (textFlushBox.hasCaret?() == true)
+        let block = pendingMediaRequest?.blockID ?? capturedActiveBlockID()
+        guard textFlushBox.endBodyEditing?() == true else { throw TextBlockError.stale }
+        if operation == nil { onOrganizeBlocks() }
+        presentedFile = DocsFilePresentation(ticket: ticket, selection: range, block: block, keyboard: keyboard,
+                                              modifiedAt: document.modifiedAt)
+        traceFile(ticket, .present)
+        fileTicket = ticket
+    }
+
+    private var ownsActivePane: Bool {
+        railBridge?.lease.retired != true && (railBridge == nil || railBridge?.focus() == railBridge?.role)
+    }
+
+    private func fileStillCurrent(_ session: DocsFilePresentation) -> Bool {
+        presentedFile === session && !session.invalidated && session.modifiedAt == document.modifiedAt &&
+            ownsActivePane && !docViewMode.isReadOnly &&
+        textDocSessionID == document.id && textFlushBox.currentSelection?() == session.selection &&
+        acceptsMedia(session.ticket, current: fileTicket)
+    }
+
+    private func receiveFile(_ url: URL?, ticket: DocsMediaTicket) {
+        guard let session = presentedFile, session.claim(ticket.id) else {
+            traceFile(ticket, .stale)
+            return
+        }
+        defer { if fileTicket?.id == ticket.id { fileTicket = nil } }
+        guard fileStillCurrent(session) else { traceFile(ticket, .stale); return }
+        guard let url else { traceFile(ticket, .cancel); return }
+        traceFile(ticket, .pick)
+        attachFile(url, session: session)
+    }
+
+    private func finishFileDismissal() {
+        guard fileTicket == nil, let session = presentedFile, session.dismiss() else { return }
+        let ticket = session.ticket
+        let pending = pendingMediaRequest
+        if let operation = ticket.operation, pending?.id == operation { pendingMediaRequest = nil }
+        presentedFile = nil
+        traceFile(ticket, .dismiss)
+        insertionObserver?.dismissed()
+        guard session.keyboard, !session.invalidated else { return }
+        // The delegate never becomes first responder. Recheck the view after sheet teardown.
+        DispatchQueue.main.async {
+            guard presentedFile == nil, fileTicket == nil, pendingMediaRequest == nil,
+                  insertRequest == nil, insertMenu == nil, ownsActivePane,
+                  ticket.owner == document.id, ticket.origin == insertionOrigin,
+                  session.committedRevision != nil || session.modifiedAt == document.modifiedAt,
+                  (session.committedRevision ?? ticket.revision) == externalDocumentUndoNonce,
+                  let body = textFlushBox.activeView, textFlushBox.pendingBody == nil else { return }
+            if session.committedRevision == nil, let operation = ticket.operation {
+                guard let pending, pending.id == operation,
+                      (try? validateInsertion(pending.insertion)) != nil else { return }
+            }
+            let range = session.committedCaret.map { NSRange(location: $0, length: 0) } ?? session.selection
+            guard body.selectedRange == range else { return }
+            if session.committedRevision == nil, let slash = pending?.insertion.slash {
+                textFlushBox.literalSlash = (document.id, externalDocumentUndoNonce, route, slash.slashLocation)
+            }
+            if resumeBody(body, at: range) { traceFile(ticket, .resumed) }
+        }
+    }
+
+    private func attachFile(_ url: URL, session: DocsFilePresentation) {
+        let ticket = session.ticket
+        var committed = false
+        defer { traceFile(ticket, committed ? .committed : .failed) }
         let pending = pendingMediaRequest
         guard !docViewMode.isReadOnly, document.id == textDocSessionID,
               pending == nil || pending?.option.kind == .file else { return }
@@ -9013,37 +9145,47 @@ public struct TextDocumentEditorView: View {
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         do {
             if let pending { try validatePendingMediaInsertion(pending) }
+            traceFile(ticket, .metadata)
             let values = try url.resourceValues(forKeys: [.fileSizeKey, .nameKey])
             let byteCount = Int64(values.fileSize ?? 0)
             if let sizeError = DocsMediaValidation.validateAttachmentSize(bytes: byteCount) {
                 showToast(sizeError)
                 return
             }
+            traceFile(ticket, .read)
             let data = try Data(contentsOf: url, options: .mappedIfSafe)
             if let dataSizeError = DocsMediaValidation.validateAttachmentSize(bytes: Int64(data.count)) {
                 showToast(dataSizeError)
                 return
             }
             if let pending { try validatePendingMediaInsertion(pending) }
+            guard fileStillCurrent(session) else { throw TextBlockError.stale }
             let ext = url.pathExtension.isEmpty ? "bin" : url.pathExtension.lowercased()
+            traceFile(ticket, .store)
             let assetName = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: ext)
             let attachment = DocsFileAttachment(
                 assetFilename: assetName,
                 displayName: values.name ?? url.lastPathComponent,
                 fileExtension: ext,
                 byteCount: Int64(data.count),
-                blockID: pending?.blockID ?? capturedActiveBlockID()
+                blockID: session.block
             )
+            guard fileStillCurrent(session) else { throw TextBlockError.stale }
+            traceFile(ticket, .persist)
             if let pending {
                 try commitMedia(.file(attachment), request: pending)
+                if pending.insertion.changesBody { session.committedCaret = pending.target.offset }
             } else {
-                pushDocUndo()
-                var list = document.docsFiles ?? []
-                list.append(attachment)
-                document.docsFiles = list
-                document.modifiedAt = Date()
-                onSaveDocument(document)
+                var updated = document
+                updated.docsFiles = (updated.docsFiles ?? []) + [attachment]
+                updated.modifiedAt = Date()
+                try persistInsertion(updated)
+                pushDocUndo(alreadyFlushed: true)
+                document = updated
+                onSaveDocument(updated)
             }
+            session.committedRevision = externalDocumentUndoNonce
+            committed = true
             showToast("Attached \(attachment.displayName)")
         } catch {
             showToast("Could not attach file: \(error.localizedDescription)")
@@ -10150,6 +10292,9 @@ struct DocsBodyInstallation {
 private final class TextDocCoordinatorFlushBox {
     weak var activeView: UITextView?
     var mount = UUID()
+    var literalSlash: (owner: UUID, revision: Int, route: DocsPageRoute, location: Int)?
+    enum Panel { case find, formatting, preview }
+    var keyboardReturn: (panel: Panel, owner: UUID, origin: DocsInsertionOrigin, revision: Int, range: NSRange)?
     var submitting = false
     var latestCommand = 0
     var pendingBody: DocsBodyInstallation?
@@ -10168,6 +10313,11 @@ private final class TextDocCoordinatorFlushBox {
     var restoreTag: DocsTagLocation?
     var flushForNavigation: (() -> Bool)?
     var endEditGroup: (() -> Void)?
+    var pendingCell: (token: UUID, note: VeritasDocument, table: UUID, cell: VeritasTableCell)?
+    var limitHistory: ((Bool, Int) -> Void)?
+    var undoCosts: [Int] = []
+    var redoCosts: [Int] = []
+    var moveTextHistory: ((Bool, UUID, Int) -> Bool)?
     var discardTextRedo: (() -> Void)?
     var initialTextUndoStack: [TextDocUndoSnapshot] = []
     var initialTextRedoStack: [TextDocUndoSnapshot] = []
@@ -10248,6 +10398,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let onQuickEntry: () -> Void
     let onTag: (DocsTagEdit?) -> Void
     let hasOppositeSplitPane: Bool
+    let finishCellHistory: () -> Void
     let onTextUndoPushed: () -> Void
     let onTextUndoTrimmed: (Int) -> Void
     let onTriggerTwoFingerUndo: () -> Void
@@ -10284,6 +10435,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         tv.flowStorage = storage
         tv.reservesParagraphGaps = spaceParagraphs
         flushBox.mount = UUID()
+        flushBox.literalSlash = nil
+        flushBox.keyboardReturn = nil
         flushBox.activeView = tv
         tv.delegate = context.coordinator
         tv.layoutManager.delegate = context.coordinator
@@ -10407,6 +10560,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
         flushBox.focusAfter = { [weak coordinatorRef] in coordinatorRef?.focusAfter($0) == true }
         flushBox.boundary = { [weak coordinatorRef] in coordinatorRef?.currentBoundary() }
+        flushBox.limitHistory = { [weak coordinatorRef] redo, count in
+            coordinatorRef?.retainNewest(redo: redo, count: count)
+        }
+        flushBox.moveTextHistory = { [weak coordinatorRef, weak tv] redo, owner, revision in
+            guard let c = coordinatorRef, let tv, tv.markedTextRange == nil, tv.isEditable,
+                  c.owns(tv, owner, revision), c.parent.currentRoute() == c.parent.route else { return false }
+            return c.moveHistory(redo: redo, on: tv)
+        }
         flushBox.discardTextRedo = { [weak coordinatorRef] in coordinatorRef?.discardRedo() }
         flushBox.currentSelection = { [weak tv] in
             guard let tv, tv.markedTextRange == nil else { return nil }
@@ -11598,6 +11759,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             guard !isApplyingUndoRedo else { return true }
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return false }
+            if let token = parent.flushBox.literalSlash, range.location <= token.location {
+                parent.flushBox.literalSlash = nil
+            }
             if writing != nil, textView.markedTextRange == nil {
                 if range == textView.selectedRange && !text.isEmpty { _ = beginWriting(text, in: textView) }
                 else { clearBoundary() }
@@ -12492,6 +12656,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         // MARK: - Word-by-Word Undo / Redo & Link / Heading Helpers
 
+        func retainNewest(redo: Bool, count: Int) {
+            if redo { redoStack.removeFirst(max(0, redoStack.count - count)) }
+            else { undoStack.removeFirst(max(0, undoStack.count - count)) }
+        }
+
         func discardRedo() { redoStack.removeAll() }
 
         func exportedUndoStacks() -> ([TextDocUndoSnapshot], [TextDocUndoSnapshot]) {
@@ -12514,6 +12683,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
             trimUndoHistory(&undoStack) { $0.estimatedBytes }
             let dropped = previousCount - undoStack.count
             if dropped > 0 { parent.onTextUndoTrimmed(dropped) }
+        }
+
+        func moveHistory(redo: Bool, on tv: UITextView) -> Bool {
+            guard redo ? !redoStack.isEmpty : !undoStack.isEmpty else { return false }
+            if redo { performRedo(on: tv) } else { performUndo(on: tv) }
+            return true
         }
 
         func performUndo(on tv: UITextView) {
@@ -12567,7 +12742,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
             sanitizeLinkTypingAttributesIfNeeded(in: tv, forceStripLink: tv.textStorage.length == 0)
             savedSelectionRange = tv.selectedRange
-            saveAttributedText(from: tv)
+            saveAttributedText(from: tv, synchronous: true)
             syncStyleSnapshot(from: tv)
             recomputeHeightAndHeadings(for: tv)
             updateCursorAndSlashMenu(in: tv)
@@ -12582,6 +12757,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         private func recordTextUndo(_ snap: TextDocUndoSnapshot, for tv: UITextView, clearRedo: Bool = true) {
             installedBody = nil
             firstEditRange = nil
+            parent.finishCellHistory()
             undoStack.append(snap)
             trimTextUndo()
             if clearRedo {
@@ -13120,7 +13296,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let r = !redoStack.isEmpty
             if deferToNextRunloop {
                 DispatchQueue.main.async {
-                    guard self.attachedTextView === tv else { return }
+                    guard self.owns(tv, self.parent.noteID, self.parent.externalDocumentUndoNonce) else { return }
                     self.syncUndoRedoState(from: tv)
                 }
             } else {
@@ -13189,7 +13365,16 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     self.parent.caretCharLocation = loc
                 }
                 let visible = self.parent.slashEnabled && tv.isFirstResponder && tv.markedTextRange == nil
-                let next = visible ? foundSlash : nil
+                // A queued selection update may have been captured before Escape.
+                if let token = self.parent.flushBox.literalSlash {
+                    if token.owner != owner || token.revision != version || token.route != route ||
+                        token.location >= ns.length || ns.character(at: token.location) != 47 ||
+                        (foundSlash != nil && token.location != foundSlash?.slashLocation) {
+                        self.parent.flushBox.literalSlash = nil
+                    }
+                }
+                let suppressed = foundSlash.map { self.parent.flushBox.literalSlash?.location == $0.slashLocation } ?? false
+                let next = visible && !suppressed ? foundSlash : nil
                 if self.parent.slashState != next { self.parent.slashState = next }
             }
         }
@@ -13567,10 +13752,12 @@ private struct DocsAttachFilePicker: UIViewControllerRepresentable {
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            controller.viewIfLoaded?.endEditing(true)
             if let first = urls.first { onPick(first) } else { onCancel() }
         }
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            controller.viewIfLoaded?.endEditing(true)
             onCancel()
         }
     }
