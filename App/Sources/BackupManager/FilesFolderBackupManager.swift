@@ -267,7 +267,8 @@ public final class FilesFolderBackupManager: ObservableObject {
                     guard let id = UUID(uuidString: rawID) else { throw CocoaError(.fileReadCorruptFile) }
                     let doc = try store.loadDocument(id: id)
                     let directory = store.assetDirectory(for: id)
-                    guard doc.id == id else { throw CocoaError(.fileReadCorruptFile) }
+                    guard doc.id == id, doc.isPrivateDocBoard != true else { throw CocoaError(.fileReadCorruptFile) }
+                    try DocsPrivateBoardRules.validateManifest(in: doc)
                     for name in PDFAndExportManager.referencedAssetNames(in: doc) {
                         guard let url = DocsExportFiles.localAsset(name, directory: directory) else {
                             throw CocoaError(.fileReadNoSuchFile)
@@ -286,6 +287,7 @@ public final class FilesFolderBackupManager: ObservableObject {
                     }
                     docs.append(doc)
                 }
+                try Self.checkBackupInventory(docs.map(\.id), manifest: manifest)
                 var customStickers: [String: Data] = [:]
                 if fm.fileExists(atPath: store.stickersDirectory.path) {
                     for url in try fm.contentsOfDirectory(at: store.stickersDirectory, includingPropertiesForKeys: [.isRegularFileKey]) {
@@ -894,6 +896,37 @@ public final class FilesFolderBackupManager: ObservableObject {
         return try (readResult?.get()) ?? Data(contentsOf: url)
     }
 
+    /// A provider error must not be read as a legacy folder without a manifest.
+    nonisolated private static func existingManifest(in root: URL) throws -> Data? {
+        var coordinationError: NSError?
+        var listing: Result<[URL], Error>?
+        let coordinator = NSFileCoordinator()
+        coordinator.coordinate(readingItemAt: root, options: .withoutChanges, error: &coordinationError) { directory in
+            listing = Result { try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let listing else { throw CocoaError(.fileReadUnknown) }
+        let files = try listing.get()
+        if let file = files.first(where: { $0.lastPathComponent == "manifest.json" }) {
+            return try coordinatedReadData(at: file)
+        }
+        if let placeholder = files.first(where: { $0.lastPathComponent == ".manifest.json.icloud" }) {
+            return try coordinatedReadData(at: resolveLogicalUbiquitousEntry(placeholder))
+        }
+        let expected = root.appendingPathComponent("manifest.json")
+        guard FileManager.default.fileExists(atPath: expected.path) else { return nil }
+        return try coordinatedReadData(at: expected)
+    }
+
+    nonisolated private static func checkBackupInventory(_ ids: [UUID], manifest: VeritasLibraryStore.LibraryManifest) throws {
+        let found = Set(ids)
+        guard ids.count == found.count, manifest.summaries.allSatisfy({ found.contains($0.id) }) else {
+            throw NSError(domain: "VeritasBackup", code: 24, userInfo: [
+                NSLocalizedDescriptionKey: "Incomplete local library. Check missing or duplicate note files before backing up."
+            ])
+        }
+    }
+
     /// Enumerates a directory through `NSFileCoordinator` so cloud File Providers
     /// (iCloud Drive, Google Drive, OneDrive, Dropbox) materialize directory entries.
     nonisolated private static func coordinatedDirectoryContents(
@@ -1073,8 +1106,7 @@ public final class FilesFolderBackupManager: ObservableObject {
 
         let manifestDst = backupDir.appendingPathComponent("manifest.json")
         let previousManifest: CloudBackupManifest? = try {
-            guard fm.fileExists(atPath: manifestDst.path) else { return nil }
-            let bytes = try coordinatedReadData(at: manifestDst)
+            guard let bytes = try existingManifest(in: backupDir) else { return nil }
             let dec = makeFlexibleBackupDecoder()
             if let current = try? dec.decode(CloudBackupManifest.self, from: bytes) {
                 guard (1...3).contains(current.schemaVersion) else { throw CocoaError(.fileReadCorruptFile) }
@@ -1093,6 +1125,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         }
         // Resolve the complete local closure before touching any published note.
         // Shared names are read once per owner and verified again at delivery.
+        let libraryManifest = store.loadManifestOrBootstrap()
         let localNotes = try fm.contentsOfDirectory(at: store.notesDirectory, includingPropertiesForKeys: nil)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -1137,6 +1170,7 @@ public final class FilesFolderBackupManager: ObservableObject {
             noteRecords.append(BackupManifestNoteRecord(id: doc.id, filename: file.lastPathComponent,
                 title: doc.title, modifiedAt: doc.modifiedAt, contentSHA256: VeritasLibraryStore.sha256Hex(of: bytes)))
         }
+        try checkBackupInventory(noteRecords.map(\.id), manifest: libraryManifest)
         let totalNotes = noteRecords.count
         var uploadedNotes = 0
         var uploadedAssets = 0
@@ -1209,11 +1243,9 @@ public final class FilesFolderBackupManager: ObservableObject {
         let staged = try LibraryCollectionBackup.stage(from: store.collections,
                                                        replacing: previousManifest?.collections) { filename, data in
             let dst = collectionDir.appendingPathComponent(filename)
-            if fm.fileExists(atPath: dst.path), try coordinatedReadData(at: dst) == data { return }
-            try coordinatedWriteData(data, to: dst, atomicReplacement: true)
+            _ = try deliver(data, to: dst)
         }
         let collections = staged.preservingMissing(from: previousManifest?.collections)
-        let libraryManifest = store.loadManifestOrBootstrap()
         let cloudManifest = CloudBackupManifest(
             schemaVersion: collections.hashes.isEmpty ? 2 : 3,
             lastBackupTimestamp: Date(),
@@ -1604,16 +1636,11 @@ public final class FilesFolderBackupManager: ObservableObject {
 
         // Load backup manifest if available (supports both v2 CloudBackupManifest & v1 LibraryManifest)
         let dec = makeFlexibleBackupDecoder()
-        let backupManifestURL = backupRoot.appendingPathComponent("manifest.json")
         var remoteLibManifest: VeritasLibraryStore.LibraryManifest?
         var collectionIndex: LibraryCollectionBackup?
         var invalidIndex = false
-        let manifestFileEntries = deduplicatedLogicalEntries(in: backupRoot)
-        let resolvedManifestURL = manifestFileEntries.first(where: { $0.lastPathComponent == "manifest.json" }) ?? backupManifestURL
         var inventory: [String: BackupManifestNoteRecord]?
-        if manifestFileEntries.contains(where: { $0.lastPathComponent == "manifest.json" }) ||
-            fm.fileExists(atPath: backupManifestURL.path) {
-            let mData = try coordinatedReadData(at: resolvedManifestURL)
+        if let mData = try existingManifest(in: backupRoot) {
             struct Version: Decodable { let schemaVersion: Int? }
             let version = try dec.decode(Version.self, from: mData)
             if let schema = version.schemaVersion {

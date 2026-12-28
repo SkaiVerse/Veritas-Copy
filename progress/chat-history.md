@@ -2,6 +2,10 @@
 
 ## Final Phases 00–11 remediation
 
+The owner requested all 23 final re-audit findings in dependency order, updated records and local commits. Keep unavailable Apple and device checks open. No push, external build, release or R8.
+
+## Final Phases 00–11 remediation
+
 The owner requested local fixes for all 23 findings, records and phase commits. Keep Apple and physical checks open. No remote work or R8.
 
 ## Phase 00–11 audit response

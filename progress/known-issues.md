@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 11 final remediation · BK-14 BK-15 PF-30 AC-16 BM-20 · 2026-12-28
+
+Bind a trusted build to the exact candidate and resume B01.1 first. Verify interruption and recovery at every boundary, missing source, refused provider listing and successful retry. Replay all 59 assignments including 555 catalogue rows, with independent observations for every open device, profiling and Apple check.  Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 10 final remediation · BM-20 IT-14 BK-14 · 2026-12-28
 
 Compare editor, PDF and Print after separating the middle photo, swapping, undoing and reopening. Inspect captions and breaks, selected versus excluded content and the complete E01–E20 recovery matrix.  Hardware, earlier failures and dependent acceptance remain open.

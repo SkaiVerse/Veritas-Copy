@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 11 final remediation
+
+Reviewed gesture interruptions, translated fold tiles, private previews and one-shot Collection returns. The remaining preview helper now also reads the current payload. No device motion claim. Reviewed visible code styling and bounded Markdown staging. Keep startup, frame pacing, input, memory, cancellation and long-line costs open until measured on both device classes. F02 and F05. Require readable provider inventory and all catalogued source files before complete backup. Check Collection deliveries with byte readback. Added restart cases for all four interrupted note and manifest boundaries plus retry. All F01–F23 have local changes. The first working --full attempt preceded this handover and stopped at the handover guard. Rerun after recording the change.
+
 ## Docs Phase 10 final remediation
 
 Keep review, scope and fragment membership fixed before print grouping. No inclusion of outside assets or change to other formats. F19. Reassemble valid anchored photo groups in print order on a render copy. The middle singleton and both captions survive separation, swap and decoding. Different anchors and page breaks terminate grouping. Carry forward Phase 01 preflight, recoverable note publication and readback. Archive formats and separate Collection policy unchanged.

@@ -7,6 +7,28 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testBackupRefusesMissingCataloguedNoteAcrossDestinations() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = VeritasLibraryStore(rootDirectory: root)
+        let missing = VeritasDocument(title: "Missing source")
+        try source.saveManifest(.init(summaries: [NoteCardSummary(from: missing)]))
+        let manager = FilesFolderBackupManager()
+        defer { manager.cleanupBackupStagingFolder() }
+        let folder = await manager.prepareBackupStagingFolder(store: source)
+        XCTAssertNil(folder)
+        XCTAssertTrue(manager.statusMessage.contains("Incomplete local library"))
+        let zip = await manager.preparePortableZipBackup(store: source)
+        XCTAssertNil(zip)
+        XCTAssertTrue(manager.statusMessage.contains("Incomplete local library"))
+        let archive = await manager.prepareSingleFileCloudBackup(store: source)
+        XCTAssertNil(archive)
+        XCTAssertTrue(manager.statusMessage.contains("Incomplete local library"))
+        try source.saveDocument(missing)
+        let retry = await manager.prepareBackupStagingFolder(store: source)
+        XCTAssertEqual(retry?.count, 1)
+    }
+
     @MainActor
     func testSeparatedMiddleKeepsPeerCaptionsThroughEditorAndPrint() throws {
         let group = UUID()

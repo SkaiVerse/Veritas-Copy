@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Final re-audit · data and interaction limits
+
+Daily refuses a move before mutation if the source owns attachments. Preserve an empty identified destination paragraph. Print groups photos on a scoped copy only. Markdown file staging accepts up to 8 MiB and 20,000 grid cells including padding and headers across tables. These provisional limits cover the existing large grid fixture and need measurement. Code retains the existing 65,536-unit token limit. Install visible attributes in slices of up to 4,096 UTF-16 units. Profile the worker and UI separately. No new file format or persisted settings.
+
 ## Final review · recovery boundaries
 
 Keep existing archive schemas and apply a local rollback journal to note and manifest publication. Collection imports retain independent conflict and failure reports after that publication. Require verified local digests for raw notes and preserve legitimate copy identities. Keep standalone search separate from private-board routing.

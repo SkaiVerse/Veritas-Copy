@@ -239,13 +239,7 @@ enum DocsPrivateBoardStore {
         guard entry.isSupportedSchema else {
             return .unsupportedSchema(entry.schemaVersion)
         }
-        guard resolveAssetURL(filename: entry.payloadFilename, parentID: parentID, store: store) != nil else {
-            return .unavailable
-        }
-        if let saved = previewImage(for: entry, parentID: parentID, store: store) {
-            return .available(saved)
-        }
-        return .empty
+        return currentPreview(for: entry, parentID: parentID, store: store, contentMatchesTheme: false)
     }
 }
 

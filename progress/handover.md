@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Phase 11 final remediation · BK-14 BK-15 PF-30 AC-16 BM-20 · 2026-12-28
+
+On codex/craft-tables, parent 43ce9027b5f51a376be34fbf5b753e79c492211c. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **Q01.1** Reviewed gesture interruptions, translated fold tiles, private previews and one-shot Collection returns. The remaining preview helper now also reads the current payload. No device motion claim.
+- **Q02.1** Reviewed visible code styling and bounded Markdown staging. Keep startup, frame pacing, input, memory, cancellation and long-line costs open until measured on both device classes.
+- **Q02.2** F02 and F05. Require readable provider inventory and all catalogued source files before complete backup. Check Collection deliveries with byte readback. Added restart cases for all four interrupted note and manifest boundaries plus retry. All F01–F23 have local changes. The first working --full attempt preceded this handover and stopped at the handover guard. Rerun after recording the change.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 55 portable tests. git diff --check passed. Local grammar parse passed. Regression/check.py --full repeated portable checks and stopped at missing Swift. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Bind a trusted build to the exact candidate and resume B01.1 first. Verify interruption and recovery at every boundary, missing source, refused provider listing and successful retry. Replay all 59 assignments including 555 catalogue rows, with independent observations for every open device, profiling and Apple check. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 10 final remediation · BM-20 IT-14 BK-14 · 2026-12-28
 
 On codex/craft-tables, parent 3a4183067fd141f0272718722379048d2743255f. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

@@ -18,7 +18,10 @@ final class DocsMediaR77Tests: XCTestCase {
         let board = DocsPrivateBoardRules.makeInitialBoard(title: "Empty")
         let payload = try store.importDeduplicatedAssetDataOrThrow(DocsPrivateBoardStore.makeEncoder().encode(board),
                                                                     fileExtension: "json")
-        let entry = DocsPrivateBoard(title: "Empty", payloadFilename: payload, previewFilename: "lost.png")
+        let entry = DocsPrivateBoard(id: board.id, title: "Empty", payloadFilename: payload, previewFilename: "lost.png")
+        if case .empty = DocsPrivateBoardStore.previewState(for: entry, parentID: UUID(), store: store) {} else {
+            XCTFail("A stale named image cannot establish current content")
+        }
         if case .empty = DocsPrivateBoardStore.currentPreview(for: entry, parentID: UUID(), store: store,
                                                               contentMatchesTheme: false) {} else {
             XCTFail("A missing named preview must not mask the current empty payload")
