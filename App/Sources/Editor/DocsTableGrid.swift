@@ -74,6 +74,30 @@ struct DocsGridLayout {
         return visible
     }
 
+    /// Visible content-space rectangle beneath the sticky column header rail.
+    /// Keeps the cell-actions trigger aligned with un-occluded cells whether
+    /// the table starts inside the viewport (`top >= 0`) or scrolls past it (`top < 0`).
+    static func visibleContentRect(offsetX: CGFloat, top: CGFloat, viewportWidth: CGFloat,
+                                   viewportHeight: CGFloat, zoom: CGFloat) -> CGRect {
+        let scale = max(0.01, zoom)
+        let visibleTop = max(0, -top / scale)
+        let visibleBottom = (-top + viewportHeight) / scale - Self.rail
+        return CGRect(x: offsetX, y: visibleTop,
+                      width: max(0, viewportWidth),
+                      height: max(0, visibleBottom - visibleTop))
+    }
+
+    /// Adaptive selection tint readable on light, dark and custom paper surfaces.
+    static func selectionTint(darkPaper: Bool) -> Color {
+        darkPaper
+            ? Color(red: 0.25, green: 0.80, blue: 1.0)
+            : Color(red: 0.02, green: 0.56, blue: 0.84)
+    }
+
+    static func ruleColor(darkPaper: Bool) -> Color {
+        darkPaper ? Color.white.opacity(0.30) : Color.secondary.opacity(0.42)
+    }
+
     /// Keep the ellipsis on an actual visible member, including sparse selections.
     func menuBox(_ range: VeritasTableCellRange, visible: CGRect) -> CGRect? {
         func clipped(_ scope: VeritasTableCellRange) -> CGRect? {
@@ -268,6 +292,7 @@ private struct DocsGridOrigin: UIViewRepresentable {
     let positions: DocsGridPositions?
 
     final class Marker: UIView {
+        var tableID: UUID?
         var onLayout: (() -> Void)?
         override func layoutSubviews() {
             super.layoutSubviews()
@@ -277,13 +302,23 @@ private struct DocsGridOrigin: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIView {
         let view = Marker()
+        view.tableID = table
         positions?.register(view, table: table)
         view.onLayout = { [weak positions, table] in positions?.restore(table) }
         view.isUserInteractionEnabled = false
         scroll.marker = view
         return view
     }
-    func updateUIView(_ view: UIView, context: Context) { scroll.marker = view }
+    func updateUIView(_ view: UIView, context: Context) {
+        if let marker = view as? Marker {
+            if marker.tableID != table {
+                marker.tableID = table
+                positions?.register(marker, table: table)
+            }
+            marker.onLayout = { [weak positions, table] in positions?.restore(table) }
+        }
+        scroll.marker = view
+    }
 }
 
 struct DocsTableGrid: View {
@@ -310,6 +345,7 @@ struct DocsTableGrid: View {
     let dragging: (Bool) -> Void
     var formula: DocsFormulaSession? = nil
     var positions: DocsGridPositions? = nil
+    var darkPaper: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var scroll = DocsGridScroll()
     @Namespace private var contentSpace
@@ -319,7 +355,10 @@ struct DocsTableGrid: View {
     @GestureState private var active = false
 
     private var rail: CGFloat { DocsGridLayout.rail }
-    private var tint: Color { Color(red: 0.08, green: 0.73, blue: 0.98) }
+    private var tint: Color { DocsGridLayout.selectionTint(darkPaper: darkPaper) }
+    private var railBackground: Color { darkPaper ? Color.white.opacity(0.08) : Color.black.opacity(0.045) }
+    private var railForeground: Color { darkPaper ? Color.white.opacity(0.76) : Color.secondary }
+    private var ruleColor: Color { DocsGridLayout.ruleColor(darkPaper: darkPaper) }
     private var motion: Animation? { reduce ? nil : .spring(response: 0.24, dampingFraction: 0.9) }
     private var enabled: Bool { !reading && !table.isLocked && formula == nil }
     private var current: VeritasTableCellRange? {
@@ -349,10 +388,10 @@ struct DocsTableGrid: View {
         } label: {
             Text(name).font(.caption.weight(.medium).monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.6)
-                .foregroundStyle(highlighted ? tint : Color.secondary)
+                .foregroundStyle(highlighted ? tint : railForeground)
                 .frame(width: row ? rail : layout.columns.width(index),
                        height: row ? layout.rowHeight(index) : rail)
-                .background(highlighted ? tint.opacity(0.13) : Color.clear)
+                .background(highlighted ? tint.opacity(darkPaper ? 0.22 : 0.14) : Color.clear)
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(!enabled)
             .accessibilityLabel((row ? "Select row " : "Select column ") + name)
@@ -425,7 +464,7 @@ struct DocsTableGrid: View {
             if enabled && mode == .normal && editing == nil {
                 let endLeft = scope.extentCol < scope.anchorCol
                 let endTop = scope.extentRow < scope.anchorRow
-                Circle().fill(tint).overlay(Circle().stroke(.white, lineWidth: 1))
+                Circle().fill(tint).overlay(Circle().stroke(darkPaper ? Color(white: 0.12) : .white, lineWidth: 1.5))
                     .frame(width: 10, height: 10)
                     .frame(width: 24, height: 24).contentShape(Rectangle())
                     .highPriorityGesture(drag(from: .init(row: scope.anchorRow, col: scope.anchorCol)))
@@ -465,9 +504,10 @@ struct DocsTableGrid: View {
             if enabled && selection != nil {
                 GeometryReader { proxy in
                     let x = -proxy.frame(in: .named(viewportSpace)).minX
-                    let y = -top / max(zoom, 0.01)
-                    let visible = CGRect(x: x, y: y, width: layout.viewport,
-                                         height: max(0, viewportHeight / max(zoom, 0.01) - rail))
+                    let visible = DocsGridLayout.visibleContentRect(
+                        offsetX: x, top: top, viewportWidth: layout.viewport,
+                        viewportHeight: viewportHeight, zoom: zoom
+                    )
                     cellActions(visible: visible)
                 }
             }
@@ -522,7 +562,7 @@ struct DocsTableGrid: View {
                 .overlay(alignment: .trailing) { Divider().opacity(0.45) }
             }
         }
-        .background(Color.secondary.opacity(0.06))
+        .background(railBackground)
         .overlay(alignment: .top) { Divider() }
     }
 
@@ -542,15 +582,15 @@ struct DocsTableGrid: View {
                     if layout.showsSummaryFooter {
                         Text("Σ")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(railForeground)
                             .frame(width: rail, height: DocsGridLayout.footerHeight)
-                            .background(Color.secondary.opacity(0.08))
+                            .background(railBackground)
                             .position(x: rail / 2, y: rail + layout.height + DocsGridLayout.footerHeight / 2)
                             .accessibilityLabel("Summary row")
                     }
                 }
                 .frame(width: rail, height: layout.totalHeight)
-                .background(Color.secondary.opacity(0.06))
+                .background(railBackground)
                 .overlay(alignment: .top) {
                     grip().allowsHitTesting(formula == nil).accessibilityHidden(formula != nil).frame(width: rail, height: rail).background(.regularMaterial).offset(y: sticky)
                 }
@@ -574,8 +614,8 @@ struct DocsTableGrid: View {
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay {
             RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(selected && selection == nil ? tint : Color.secondary.opacity(0.28),
-                              lineWidth: selected && selection == nil ? 1.6 : 0.6)
+                .strokeBorder(selected && selection == nil ? tint : ruleColor,
+                              lineWidth: selected && selection == nil ? 1.8 : 0.8)
                 .allowsHitTesting(false)
         }
         .overlay(alignment: .bottomTrailing) {
@@ -602,7 +642,10 @@ struct DocsTableGrid: View {
         .onChange(of: inset) { _, _ in if editing != nil || formula != nil { reveal() } }
         // Changing suggestion rows must not scroll a distant reference back to the destination.
         .onChange(of: viewportHeight) { _, _ in if editing != nil { reveal() } }
-        .onChange(of: keyboard) { _, _ in if editing != nil || formula != nil { reveal() } }
+        .onChange(of: keyboard) { _, _ in
+            if draft != nil { finishDrag() }
+            if editing != nil || formula != nil { reveal() }
+        }
         .onChange(of: layout.viewport) { _, _ in finishDrag(); reveal() }
         .onChange(of: table) { _, _ in finishDrag(); if !enabled { showingMenu = false } }
         .onChange(of: layout.height) { _, _ in if editing != nil { reveal() } }

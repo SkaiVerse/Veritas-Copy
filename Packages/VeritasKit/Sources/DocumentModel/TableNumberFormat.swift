@@ -90,6 +90,8 @@ public extension VeritasTableObject {
         guard !isLocked, id == updated.id, rows == updated.rows, columns == updated.columns else { return }
         cells = updated.cells
         columnWidths = updated.columnWidths
+        docsColumnIDs = updated.docsColumnIDs
+        docsColumnSummaries = updated.docsColumnSummaries
         bandColor = updated.bandColor
         headerColor = updated.headerColor
         borderColor = updated.borderColor

@@ -101,6 +101,59 @@ public struct DocsCellSlashItem: Identifiable, Equatable, Sendable {
     public var id: String { command.id }
 }
 
+/// Extends the cell slash menu with the explicit-open `Page` creation route
+/// while keeping `DocsCellSlashCommand.allCases` at its exact 13 stable codes (`C01`–`C13`).
+public struct DocsCellSlashEntry: Identifiable, Equatable, Sendable {
+    public enum Target: Equatable, Sendable {
+        case command(DocsCellSlashCommand)
+        case createPage
+    }
+
+    public let target: Target
+    public let isEnabled: Bool
+    public let disabledReason: String?
+
+    public var id: String {
+        switch target {
+        case .command(let cmd): return cmd.id
+        case .createPage: return "createPage"
+        }
+    }
+
+    public var code: String {
+        switch target {
+        case .command(let cmd): return cmd.code
+        case .createPage: return "page"
+        }
+    }
+
+    public var title: String {
+        switch target {
+        case .command(let cmd): return cmd.title
+        case .createPage: return "Page"
+        }
+    }
+
+    public var symbol: String {
+        switch target {
+        case .command(let cmd): return cmd.symbol
+        case .createPage: return "doc.badge.plus"
+        }
+    }
+
+    public init(_ item: DocsCellSlashItem) {
+        self.target = .command(item.command)
+        self.isEnabled = item.isEnabled
+        self.disabledReason = item.disabledReason
+    }
+
+    public init(target: Target, isEnabled: Bool, disabledReason: String? = nil) {
+        self.target = target
+        self.isEnabled = isEnabled
+        self.disabledReason = disabledReason
+    }
+}
+
 public struct DocsCellSlashState: Equatable, Sendable {
     private let source: String
     public let slashLocation: Int
@@ -167,6 +220,40 @@ public struct DocsCellSlashState: Equatable, Sendable {
             let (enabled, reason) = availability(cmd, row: row, col: col, rows: rows, columns: columns)
             return DocsCellSlashItem(command: cmd, isEnabled: enabled, disabledReason: reason)
         }
+    }
+
+    /// Returns matching `C01`–`C13` commands plus the `Page` cell-creation route
+    /// (matched by `page`, `subpage`, `child`, or `doc`, and excluded from `/ins`).
+    public static func filteredEntries(
+        query: String,
+        row: Int,
+        col: Int,
+        rows: Int,
+        columns: Int,
+        canCreatePage: Bool = true,
+        pageDisabledReason: String? = nil
+    ) -> [DocsCellSlashEntry] {
+        var q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if q.hasPrefix("/") { q.removeFirst() }
+        var entries = filtered(query: query, row: row, col: col, rows: rows, columns: columns)
+            .map(DocsCellSlashEntry.init)
+        let pageKeywords = ["page", "subpage", "child", "doc"]
+        let pageExact = q.isEmpty || q == "page"
+        let pagePrefix = !pageExact && "page".hasPrefix(q)
+        let pageRelated = !pageExact && !pagePrefix && pageKeywords.contains { $0.hasPrefix(q) }
+        if pageExact || pagePrefix || pageRelated {
+            let pageEntry = DocsCellSlashEntry(
+                target: .createPage,
+                isEnabled: canCreatePage,
+                disabledReason: canCreatePage ? nil : pageDisabledReason
+            )
+            if !q.isEmpty && (pageExact || pagePrefix) {
+                entries.insert(pageEntry, at: 0)
+            } else {
+                entries.append(pageEntry)
+            }
+        }
+        return entries
     }
 
     private static func availability(
@@ -283,14 +370,50 @@ struct DocsCellSlashSession: Equatable {
                                            rows: table.rows, columns: table.columns)
             .contains { $0.command == command && $0.isEnabled }
     }
+    func acceptsPage(in table: VeritasTableObject) -> Bool {
+        guard table.id == tableID, !table.isLocked,
+              (0..<table.rows).contains(row), (0..<table.columns).contains(col) else { return false }
+        let cell = table.cell(row: row, col: col)
+        let text = cell.text as NSString
+        guard cell.id == cellID, table.canEditCell(cell), cell.docsPageID == nil,
+              cell.isFormula != true, cell.spreadsheetFormula == nil,
+              DocsCellSlashState.detect(text, selection: NSRange(location: NSMaxRange(state.range), length: 0)) == state
+        else { return false }
+        return DocsCellSlashState.filteredEntries(query: state.query, row: row, col: col,
+                                                  rows: table.rows, columns: table.columns,
+                                                  canCreatePage: true)
+            .contains { $0.target == .createPage && $0.isEnabled }
+    }
 }
 
 struct DocsCellSlashBar: View {
-    let items: [DocsCellSlashItem]
+    let entries: [DocsCellSlashEntry]
     let query: String
     let highlight: Int
-    let choose: (DocsCellSlashItem) -> Void
+    let choose: (DocsCellSlashEntry) -> Void
     let close: () -> Void
+
+    init(entries: [DocsCellSlashEntry], query: String, highlight: Int,
+         choose: @escaping (DocsCellSlashEntry) -> Void, close: @escaping () -> Void) {
+        self.entries = entries
+        self.query = query
+        self.highlight = highlight
+        self.choose = choose
+        self.close = close
+    }
+
+    init(items: [DocsCellSlashItem], query: String, highlight: Int,
+         choose: @escaping (DocsCellSlashItem) -> Void, close: @escaping () -> Void) {
+        self.entries = items.map(DocsCellSlashEntry.init)
+        self.query = query
+        self.highlight = highlight
+        self.choose = { entry in
+            if case .command(let cmd) = entry.target {
+                choose(DocsCellSlashItem(command: cmd, isEnabled: entry.isEnabled, disabledReason: entry.disabledReason))
+            }
+        }
+        self.close = close
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -307,7 +430,7 @@ struct DocsCellSlashBar: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             Divider()
-            if items.isEmpty {
+            if entries.isEmpty {
                 Text("No matching cell commands")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -315,31 +438,31 @@ struct DocsCellSlashBar: View {
             } else {
                 ScrollView(.vertical, showsIndicators: true) {
                     VStack(spacing: 2) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                        ForEach(Array(entries.enumerated()), id: \.element.id) { idx, entry in
                             Button {
-                                if item.isEnabled { choose(item) }
+                                if entry.isEnabled { choose(entry) }
                             } label: {
                                 HStack(spacing: 10) {
-                                    Image(systemName: item.command.symbol)
+                                    Image(systemName: entry.symbol)
                                         .font(.caption.weight(.semibold))
                                         .frame(width: 24, height: 24)
                                         .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
-                                    Text(item.command.title)
+                                    Text(entry.title)
                                         .font(.subheadline.weight(idx == highlight ? .semibold : .regular))
                                     Spacer(minLength: 4)
-                                    if let reason = item.disabledReason {
+                                    if let reason = entry.disabledReason {
                                         Text(reason).font(.caption2).foregroundStyle(.secondary)
                                     }
                                 }
-                                .foregroundStyle(item.isEnabled ? .primary : .secondary)
+                                .foregroundStyle(entry.isEnabled ? .primary : .secondary)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
-                                .background(idx == highlight && item.isEnabled ? Color.accentColor.opacity(0.14) : Color.clear,
+                                .background(idx == highlight && entry.isEnabled ? Color.accentColor.opacity(0.14) : Color.clear,
                                             in: RoundedRectangle(cornerRadius: 8))
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .disabled(!item.isEnabled)
+                            .disabled(!entry.isEnabled)
                         }
                     }
                     .padding(6)

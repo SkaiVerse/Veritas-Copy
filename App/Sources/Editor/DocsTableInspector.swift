@@ -61,6 +61,13 @@ extension VeritasTableCellRange {
     }
 }
 
+private struct DocsInspectorDimming: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+    func body(content: Content) -> some View {
+        content.opacity(isEnabled ? 1.0 : 0.36)
+    }
+}
+
 struct DocsTableInspector: View {
     enum Panel: String {
         case content = "Add Content", links = "Link to Page"
@@ -180,6 +187,7 @@ struct DocsTableInspector: View {
             }
             .frame(maxWidth: .infinity, minHeight: 72)
             .background(active ? Color.cyan.opacity(0.2) : Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
+            .modifier(DocsInspectorDimming())
         }.accessibilityAddTraits(active ? .isSelected : [])
     }
 
@@ -197,6 +205,7 @@ struct DocsTableInspector: View {
             .padding(.horizontal, 9).frame(minHeight: 40)
             .background(Color.secondary.opacity(centered || (detail != nil && panel == detail) ? 0.12 : 0),
                         in: RoundedRectangle(cornerRadius: 9))
+            .modifier(DocsInspectorDimming())
             .contentShape(Rectangle())
         }
     }

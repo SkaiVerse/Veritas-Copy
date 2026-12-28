@@ -382,13 +382,23 @@ struct DocsTableBar: View {
         let last = indices.last ?? first
         let name = rows ? "Row" : "Column"
         return Menu(name) {
-            Button(rows ? "Insert Row Above" : "Insert Column Left") { insert(rows, first) }
-            Button(rows ? "Insert Row Below" : "Insert Column Right") { insert(rows, last + 1) }
-            if indices.count == 1 {
-                Button(rows ? "Move Row Up" : "Move Column Left") { move(rows, first, first - 1) }
-                    .disabled(first == 0)
-                Button(rows ? "Move Row Down" : "Move Column Right") { move(rows, first, first + 1) }
-                    .disabled(first == count - 1)
+            Button(rows ? "Insert Row Above" : "Insert Column Left") {
+                if selection != nil { runStructure(.insert(before: true), rows: rows) }
+                else { insert(rows, first) }
+            }
+            Button(rows ? "Insert Row Below" : "Insert Column Right") {
+                if selection != nil { runStructure(.insert(before: false), rows: rows) }
+                else { insert(rows, last + 1) }
+            }
+            if selection != nil && !indices.isEmpty {
+                Button(rows ? (indices.count == 1 ? "Move Row Up" : "Move Rows Up")
+                            : (indices.count == 1 ? "Move Column Left" : "Move Columns Left")) {
+                    runStructure(.move(backward: true), rows: rows)
+                }.disabled(first == 0)
+                Button(rows ? (indices.count == 1 ? "Move Row Down" : "Move Rows Down")
+                            : (indices.count == 1 ? "Move Column Right" : "Move Columns Right")) {
+                    runStructure(.move(backward: false), rows: rows)
+                }.disabled(last == count - 1)
             }
             if !rows {
                 Button("Reset Column Width") { change { $0.resetColumnWidth(first) } }
@@ -410,15 +420,15 @@ struct DocsTableBar: View {
         }
     }
 
+    private func runStructure(_ op: DocsTableEdit.Operation, rows: Bool) {
+        guard !table.isLocked, let selection, selection.fits(table),
+              let result = DocsTableEdit.run(op, rows: rows, table: table, range: selection) else { return }
+        perform(.structure(result))
+    }
+
     private func insert(_ rows: Bool, _ index: Int) {
         change(keep: false) { grid in
             if rows { grid.insertRow(at: index) } else { grid.insertColumn(at: index) }
-        }
-    }
-
-    private func move(_ rows: Bool, _ from: Int, _ to: Int) {
-        change(keep: false) { grid in
-            if rows { grid.moveRow(from: from, to: to) } else { grid.moveColumn(from: from, to: to) }
         }
     }
 

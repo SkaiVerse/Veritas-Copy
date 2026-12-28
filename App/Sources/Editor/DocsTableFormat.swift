@@ -211,10 +211,19 @@ struct DocsTableFormat: View {
         }.buttonStyle(.plain)
     }
 
+    private func effectiveFontName(_ cell: VeritasTableCell) -> String? {
+        cell.docsCode == true ? DocsTableFace.mono.rawValue : cell.docsFont
+    }
+
+    private func setFontFace(_ name: String?) {
+        draft.applyDocsTrait(\.docsFont, value: name, range: range)
+        draft.applyDocsTrait(\.docsCode, value: nil, range: range)
+    }
+
     private var cellPanel: some View {
         let cells = samples
         let alignments = Set(cells.map(\.alignmentRaw))
-        let names = Set(cells.map(\.docsFont))
+        let names = Set(cells.map(effectiveFontName))
         let formats = Set(cells.map(\.numberFormat))
         let firstFormat: TableNumberFormat? = formats.first ?? nil
         let format = formats.count > 1 ? "Mixed" : (firstFormat?.kind.rawValue.capitalized ?? "Plain Text")
@@ -279,14 +288,14 @@ struct DocsTableFormat: View {
     }
 
     private var fontPanel: some View {
-        let names = Set(samples.map(\.docsFont))
+        let names = Set(samples.map(effectiveFontName))
         let sizes = Set(samples.map(\.fontSize))
         let size: Double = sizes.count == 1 ? sizes.first ?? 15 : 15
         return VStack(spacing: 2) {
-            check("Default Font", selected: names == [nil]) { draft.applyDocsTrait(\.docsFont, value: nil, range: range) }
+            check("Default Font", selected: names == [nil]) { setFontFace(nil) }
             ForEach(DocsTableFace.allCases, id: \.self) { face in
                 check(face.rawValue, selected: names == [face.rawValue]) {
-                    draft.applyDocsTrait(\.docsFont, value: face.rawValue, range: range)
+                    setFontFace(face.rawValue)
                 }
             }
             Stepper(sizes.count > 1 ? "Size · Mixed" : "Size · \(size.formatted()) pt",

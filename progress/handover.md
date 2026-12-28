@@ -2,6 +2,23 @@
 
 ## Resume here
 
+### Docs Phase 05 on codex/craft-tables · DT-25, DT-26, DT-27 · 2026-12-28
+
+Clean base `570e590a3a3501eea91ab8da198bc56c6ef27667`. One local `[Phase-5]` candidate; no push, CI job, release, Phase 06 or R8. Check `git log -1 --oneline` and the Live checkpoint for the exact candidate SHA.
+
+- **T01.1 (grid entry, contrast & selection):** Added `DocsGridLayout.visibleContentRect`, `selectionTint(darkPaper:)`, and `ruleColor(darkPaper:)` in `DocsTableGrid.swift` (with default `darkPaper: Bool = false`); fixed `grid(_:top:)` clipping below the sticky rail; re-registered `DocsGridOrigin` in `updateUIView`; cancelled active autoscroll on keyboard change; wired `darkPaper: isPaperDark` and explicit `cellSlashSession = nil` cleanup in `selectGridCell` / `dismissTableSelection` in `TextDocumentEditorView.swift`.
+- **T01.2 (structure controls & summary footer persistence):** Added `DocsInspectorDimming` in `DocsTableInspector.swift` so disabled rows/tiles visibly dim under `.buttonStyle(.plain)` while preserving red enabled destructive rows; routed `DocsTableBar.axisMenu` insert/move through `DocsTableEdit.run` to keep row/column/sparse selection identities; fixed `VeritasTableObject.applyGrid(from:)` in `TableNumberFormat.swift` to preserve `docsColumnIDs` and `docsColumnSummaries` (previously silently dropped by `DocsTableBar`'s `Column Summary Footer` `change(keep: true)` path).
+- **T02.1 (movable floating formula panel & pick safety):** Made `DocsFormulaBar.swift` draggable over the active pane using the shared `DocsStyleScope.clamp` grip pattern (`"Move formula panel"`, `"Reset position"`) with zero document reflow and touch pass-through to reference cells underneath; added bounds/underflow check before applying `.systemPurple` highlight on `buffer.pick` in `DocsFormulaField.updateUIView`.
+- **T03.1 (format/code checkmark sync):** Derived `effectiveFontName` from `docsCode == true ? "Mono" : docsFont` and cleared `docsCode = nil` in `setFontFace` inside `DocsTableFormat.swift` so font checkmarks and rendered typefaces agree across Back navigation; verified INR currency, decimals, fill, copy/paste independence, `clearFormatting` numeric preservation, and separate `resetColumnWidth`.
+- **T03.2 (cell slash Page route & page-cell isolation):** Preserved `DocsCellSlashCommand.allCases` at its exact 13 codes (`C01–C13`) and added `DocsCellSlashEntry`, `filteredEntries`, `acceptsPage`, and `DocsCellSlashBar` entry support in `DocsCellSlash.swift`; wired `cellSlashEntries` and `applyCellPageSlash` in `TextDocumentEditorView.swift` routing `/page` through explicit-open `createCellPage` (leaving cell selected until tapped); cleared `editingTableCell`, `isFormula`, and `spreadsheetFormula` on `createCellPage`, `copyPageCells`, and `replaceCells` page assignments.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows 10.0.26100 x64, Python 3.11.9 | DA-01, PF-30 | `D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --check HEAD`, delimiter & call-site audit | Passed | Pending final rerun below (`542` catalogue entries, `40` portable tests including `test_phase5_requires_individual_table_and_formula_results`). `433` hosted and `285` package methods are inventory only. |
+| Apple package, simulator, Release and device | DT-25, DT-26, DT-27, DI-04, DT-01..07, DT-09..24, BL-05, BL-06, BL-14, IX-16 | `python3 Regression/check.py --full` and [device procedure](../Regression/README.md#docs-phase-05) | Unverified | No Swift, Xcode, XcodeGen, simulator or iPad available here. Prior Phase 00–04 device checks also remain open. Start with `DocsTablesR75Tests`, `DocsTableTests`, `DocsTableInspectorTests`, `DocsFormulaTests`, `DocsCellPageTests`, `DocsRowsAndMediaTests`, `DocsParityTests`, light/dark/custom paper grids, draggable `DocsFormulaBar` (`60`/`44`), Test 34 INR copy/clear, and `/page` cell creation/copy isolation. |
+
+Stop for owner review. If a regression is confirmed, retain evidence and revert only commit `570e590`'s Phase 05 successor to return cleanly to `570e590a3a3501eea91ab8da198bc56c6ef27667`. Keep Phase 01–04 commits and original documents intact.
+
 ### Docs Phase 04 on codex/craft-tables · IX-26, BL-17, DS-24 · 2026-12-28
 
 Clean base `f0f0f64978341bb6bad83b9669959b4e3a4fd053`. One local `[Phase-4]` candidate; no push, CI job, release, Phase 05 or R8. Check `git log -1 --oneline` and the Live checkpoint for the exact candidate SHA.

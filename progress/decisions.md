@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs Phase 05 · 2026-12-28
+
+Keep `DocsCellSlashCommand.allCases` at its exact 13 stable codes (`C01–C13`) and `DocsCellSlashState.filtered` unchanged so existing assertions remain intact; expose cell `Page` creation through `DocsCellSlashEntry` / `filteredEntries` / `acceptsPage` routed to explicit-open `createCellPage` (leaving the originating cell selected until tapped, per `DT-20` / `N03.1`). Reuse `DocsStyleScope.clamp` to make `DocsFormulaBar` draggable over the active pane without document reflow. Preserve `docsColumnIDs` and `docsColumnSummaries` inside `VeritasTableObject.applyGrid(from:)` so `DocsTableBar` summary footer edits persist. Keep `docsCode` cleared whenever a font face or `"Default Font"` is chosen in `DocsTableFormat` so checkmarks and rendered typefaces agree across Back navigation. Zero schema migrations.
+
 ## Docs Phase 04 · 2026-12-28
 
 Enforce the owner's explicit-open decision on both page creation flows: inline `/page` and `/card` run `continuation(after:)` and stay in the parent document, and `createCellPage` keeps focus on the originating table cell until explicitly tapped (`DT-20`, `BL-13`). Updated `testThreeNestedPagesUseLiveChildAndDistinctIDs` and `testPageTwiceWithChildTypingAndReopen` explicitly to match. Keep `pinnedJump` active across sidebar close, rotation, and Reading width reflow while clearing it immediately on user scroll, edit, explicit Back, or document swap (rejecting Craft's `12-A`/`12-B` return-to-top defect). Key outline and heading jumps by committed block ID with active-route highlighting, preserve exact duplicate match ranges on jump, and share `DocsPageEntryRoute` across child/card/cell/record surfaces with no schema changes. Keep `DocsPageDraft.resetToOriginal()` preserving legacy `.tight` spacing when `original == nil`.

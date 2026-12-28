@@ -1,5 +1,11 @@
 # Regression execution guide
 
+## Docs Phase 05
+
+The inventory is 542 permanent cases, 433 hosted methods, 285 package methods and 40 portable tests. Require individual results in [DocsTablesR75Tests](iOS/DocsTablesR75Tests.swift) (guarded by `test_phase5_requires_individual_table_and_formula_results`) alongside [DocsTableTests](iOS/DocsTableTests.swift), [DocsTableInspectorTests](iOS/DocsTableInspectorTests.swift), [DocsFormulaTests](iOS/DocsFormulaTests.swift), [DocsCellPageTests](iOS/DocsCellPageTests.swift), [DocsRowsAndMediaTests](iOS/DocsRowsAndMediaTests.swift), [DocsParityTests](iOS/DocsParityTests.swift) and the full suite in Debug and Release. The portable guard checks missing results only.
+
+Run [DT-25, DT-26 and DT-27](../progress/regression-tests.md) together with prior affected IDs (`DI-04`, `DT-01..07`, `DT-09..24`, `BL-05`, `BL-06`, `BL-14`, `IX-16`) in single, primary and secondary panes, portrait and landscape, narrow Split, light/dark/custom paper, hardware/software keyboard, and Reading. Verify adaptive selection tint and un-occluded ellipsis bounds when scrolling past sticky rails, disabled row dimming in `DocsTableInspector`, `DocsTableBar` structure edits preserving selection, `applyGrid` preserving `docsColumnSummaries`, draggable `DocsFormulaBar` clamping without page reflow or lost references (`60`/`44` on `[10, 20, 30, 14]`), `docsCode` -> `docsFont` clearing and INR format/fill copy/clear independence, and cell slash `/page` routing to explicit-open `createCellPage` while preserving all 13 `C01–C13` codes. Keep recordings and logs outside Git.
+
 ## Docs Phase 04
 
 The inventory is 539 permanent cases, 428 hosted methods, 285 package methods and 39 portable tests. Require individual results in [DocsNavigationR71Tests](iOS/DocsNavigationR71Tests.swift), [DocsStructureR73Tests](iOS/DocsStructureR73Tests.swift), [DocsStylesR74Tests](iOS/DocsStylesR74Tests.swift) and [DocsInsertionWorkflowTests](iOS/DocsInsertionWorkflowTests.swift) (guarded by `test_phase4_requires_individual_navigation_and_page_surface_results`) alongside the full suite in Debug and Release. The portable guard checks missing results only.

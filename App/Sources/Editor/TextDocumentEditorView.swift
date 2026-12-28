@@ -1075,19 +1075,18 @@ public struct TextDocumentEditorView: View {
                               let liveTable = document.tables.first(where: { $0.id == slash.tableID }),
                               formulaDraft == nil, editingTableCell == VeritasTableCellSelection(tableID: slash.tableID, row: slash.row, col: slash.col),
                               slash.documentID == document.id, slash.revision == externalDocumentUndoNonce {
-                        let items = DocsCellSlashState.filtered(
-                            query: slash.state.query,
-                            row: slash.row,
-                            col: slash.col,
-                            rows: liveTable.rows,
-                            columns: liveTable.columns
-                        )
+                        let entries = cellSlashEntries(for: slash, in: liveTable)
                         LazyTypeErasedNode {
                             DocsCellSlashBar(
-                                items: items,
+                                entries: entries,
                                 query: slash.state.query,
                                 highlight: slash.highlight,
-                                choose: { item in applyCellSlash(item.command, session: slash) },
+                                choose: { entry in
+                                    switch entry.target {
+                                    case .command(let cmd): applyCellSlash(cmd, session: slash)
+                                    case .createPage: applyCellPageSlash(session: slash)
+                                    }
+                                },
                                 close: { if cellSlashSession == slash { cellSlashSession = nil } }
                             )
                         }
@@ -7125,6 +7124,7 @@ public struct TextDocumentEditorView: View {
         selectedTableID = table.id
         if !same { setGridMode(.normal) }
         editingTableCell = nil
+        cellSlashSession = nil
         selectedTableRange = mode.pick(table.id, at: point, previous: prior, shift: shift, toggle: toggle)
         if selectedTableRange == nil {
             dismissTableSelection()
@@ -7177,7 +7177,7 @@ public struct TextDocumentEditorView: View {
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityHint("Open page"))
         }
-        let color = table.hasCustomBorder ? tableColor(table.borderColor) : Color.secondary.opacity(0.36)
+        let color = table.hasCustomBorder ? tableColor(table.borderColor) : DocsGridLayout.ruleColor(darkPaper: isPaperDark)
         return AnyView(inlineTableCell(table: table, row: row, col: col, borderColor: color)
             .allowsHitTesting(!docViewMode.isReadOnly && !table.isLocked)
             .overlay {
@@ -7236,7 +7236,7 @@ public struct TextDocumentEditorView: View {
                   imagePreview == nil, tablePreview == nil, !isTextDocRangeDragActive,
                   document.tables.first(where: { $0.id == original.id }) == original else { return }
             modifyTable(id: original.id) { $0.applyGrid(from: updated) }
-        }, dragging: { gridDragActive = $0 }, formula: formula, positions: gridPositions)
+        }, dragging: { gridDragActive = $0 }, formula: formula, positions: gridPositions, darkPaper: isPaperDark)
         .allowsHitTesting(docsFormula == nil || formula != nil)
         .accessibilityHidden(docsFormula != nil && formula == nil)
         .background(isPaperDark ? Color(white: 0.125) : Color.white, in: RoundedRectangle(cornerRadius: 6))
@@ -7518,11 +7518,14 @@ public struct TextDocumentEditorView: View {
 
     private func createCellPage(_ table: VeritasTableObject, cell: VeritasTableCell) {
         do {
+            guard cell.docsPageID == nil else { throw TextBlockError.stale }
             var edit = try pageEdit(table)
             guard let i = edit.note.tables.firstIndex(where: { $0.id == table.id }) else { throw TextBlockError.stale }
             let target = try edit.create(from: cell)
             var linked = cell
             linked.docsPageID = target.page
+            linked.isFormula = nil
+            linked.spreadsheetFormula = nil
             edit.note.tables[i].updateCell(linked)
             let updated = try edit.finish()
             let body = try DocsInsertionBody(updated, focus: target.page, caret: 0, dark: isPaperDark,
@@ -7533,6 +7536,7 @@ public struct TextDocumentEditorView: View {
             rememberParent(target.page)
             // Owner explicit-open decision (DT-20 / N03.1): stay on the table cell
             // showing the new page preview until the user explicitly taps to open it.
+            editingTableCell = nil
             commitStructuredEdit(updated, focus: target.page, prepared: body, revealFocus: false)
             selectedTableID = table.id
             selectedTableRange = .init(tableID: table.id, anchorRow: linked.row, anchorCol: linked.col)
@@ -7549,6 +7553,8 @@ public struct TextDocumentEditorView: View {
                 guard let source = targets[address] else { continue }
                 var cell = result.cell(row: address.row, col: address.col)
                 cell.docsPageID = try edit.clone(source)
+                cell.isFormula = nil
+                cell.spreadsheetFormula = nil
                 result.updateCell(cell)
             }
             if duplicate {
@@ -7603,6 +7609,7 @@ public struct TextDocumentEditorView: View {
                     cell.docsPageID = id
                     cell.text = catalog[id]?.title ?? cell.text
                     cell.isFormula = nil
+                    cell.spreadsheetFormula = nil
                     result.updateCell(cell)
                 }
                 editingTableCell = nil
@@ -7636,6 +7643,7 @@ public struct TextDocumentEditorView: View {
 
     private func dismissTableSelection() {
         editingTableCell = nil
+        cellSlashSession = nil
         selectedTableID = nil
         selectedTableRange = nil
         setGridMode(.normal)
@@ -7905,22 +7913,19 @@ public struct TextDocumentEditorView: View {
                     onCellSlashMove: classicToolbars ? nil : { delta in
                         guard var session = cellSlashSession, session.cellID == cell.id,
                               let liveTable = document.tables.first(where: { $0.id == session.tableID }) else { return }
-                        let count = DocsCellSlashState.filtered(
-                            query: session.state.query, row: session.row, col: session.col,
-                            rows: liveTable.rows, columns: liveTable.columns
-                        ).count
+                        let count = cellSlashEntries(for: session, in: liveTable).count
                         session.highlight = TextDocSlashOption.moved(session.highlight, by: delta, count: count)
                         cellSlashSession = session
                     },
                     onCellSlashConfirm: classicToolbars ? nil : {
                         guard let session = cellSlashSession, session.cellID == cell.id,
                               let liveTable = document.tables.first(where: { $0.id == session.tableID }) else { return }
-                        let items = DocsCellSlashState.filtered(
-                            query: session.state.query, row: session.row, col: session.col,
-                            rows: liveTable.rows, columns: liveTable.columns
-                        )
-                        if items.indices.contains(session.highlight), items[session.highlight].isEnabled {
-                            applyCellSlash(items[session.highlight].command, session: session)
+                        let entries = cellSlashEntries(for: session, in: liveTable)
+                        if entries.indices.contains(session.highlight), entries[session.highlight].isEnabled {
+                            switch entries[session.highlight].target {
+                            case .command(let cmd): applyCellSlash(cmd, session: session)
+                            case .createPage: applyCellPageSlash(session: session)
+                            }
                         } else {
                             cellSlashSession = nil
                         }
@@ -9120,6 +9125,40 @@ public struct TextDocumentEditorView: View {
         setGridMode(.normal)
         selectedTableRange = VeritasTableCellRange(tableID: tbl.id, anchorRow: 0, anchorCol: 0)
         editingTableCell = tbl.cell(row: 0, col: 0).isFormula == true ? nil : VeritasTableCellSelection(tableID: tbl.id, row: 0, col: 0)
+    }
+
+    private func cellSlashEntries(for session: DocsCellSlashSession, in table: VeritasTableObject) -> [DocsCellSlashEntry] {
+        let cell = table.cell(row: session.row, col: session.col)
+        let reason: String?
+        if cell.docsPageID != nil { reason = "Already a page" }
+        else if cell.isFormula == true || cell.spreadsheetFormula != nil { reason = "Clear formula first" }
+        else { reason = nil }
+        return DocsCellSlashState.filteredEntries(
+            query: session.state.query,
+            row: session.row,
+            col: session.col,
+            rows: table.rows,
+            columns: table.columns,
+            canCreatePage: !table.isLocked && reason == nil,
+            pageDisabledReason: reason
+        )
+    }
+
+    private func applyCellPageSlash(session: DocsCellSlashSession) {
+        guard cellSlashSession == session else { return }
+        cellSlashSession = nil
+        guard !classicToolbars, !docViewMode.isReadOnly,
+              editingTableCell == VeritasTableCellSelection(tableID: session.tableID, row: session.row, col: session.col),
+              document.id == session.documentID,
+              externalDocumentUndoNonce == session.revision,
+              let liveTable = document.tables.first(where: { $0.id == session.tableID }),
+              session.acceptsPage(in: liveTable) else { return }
+        var cleaned = liveTable.cell(row: session.row, col: session.col)
+        cleaned.text = DocsCellSlashState.strippedText(cleaned.text, state: session.state)
+            .trimmingCharacters(in: .whitespaces)
+        // Strip the live slash token cleanly inside the private copy (leaving the
+        // original table untouched if page conversion throws or fails validation).
+        createCellPage(liveTable, cell: cleaned)
     }
 
     private func applyCellSlash(_ command: DocsCellSlashCommand, session: DocsCellSlashSession) {

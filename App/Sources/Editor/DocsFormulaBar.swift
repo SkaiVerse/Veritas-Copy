@@ -168,8 +168,11 @@ private struct DocsFormulaField: UIViewRepresentable {
             }
             if let pick = buffer.pick {
                 let length = pick.token.utf16.count
-                string.addAttribute(.foregroundColor, value: UIColor.systemPurple,
-                                    range: NSRange(location: buffer.selection.location - length, length: length))
+                let start = buffer.selection.location - length
+                if length > 0, start >= 0, start + length <= string.length {
+                    string.addAttribute(.foregroundColor, value: UIColor.systemPurple,
+                                        range: NSRange(location: start, length: length))
+                }
             }
             field.attributedText = string
             coordinator.rendered = buffer.source
@@ -239,6 +242,9 @@ struct DocsFormulaBar: View {
     @State private var discard = false
     @State private var submitted = false
     @State private var highlighted: String?
+    @State private var panel = CGSize.zero
+    @State private var offset = CGSize.zero
+    @GestureState private var drag = CGSize.zero
 
     private struct Request: Equatable {
         let source: String
@@ -385,7 +391,42 @@ struct DocsFormulaBar: View {
 
     var body: some View {
         let request = Request(source: buffer.source, closing: buffer.closedCandidate, locale: locale, dragging: session.dragging)
-        return VStack(spacing: 3) {
+        let translation = CGSize(width: offset.width + drag.width, height: offset.height + drag.height)
+        return GeometryReader { pane in
+            formulaCard(paneSize: pane.size, request: request)
+                .background {
+                    GeometryReader { geometry in
+                        Color.clear.onChange(of: geometry.size, initial: true) { _, size in panel = size }
+                    }
+                }
+                .offset(DocsStyleScope.clamp(translation, panel: panel, pane: pane.size))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .onChange(of: pane.size) { _, newSize in
+                    offset = DocsStyleScope.clamp(offset, panel: panel, pane: newSize)
+                }
+        }
+    }
+
+    private func formulaCard(paneSize: CGSize, request: Request) -> some View {
+        VStack(spacing: 3) {
+            Capsule()
+                .fill(.secondary.opacity(0.45))
+                .frame(width: 40, height: 5)
+                .frame(width: 84, height: 18)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                        .updating($drag) { value, state, _ in state = value.translation }
+                        .onEnded { value in
+                            offset = DocsStyleScope.clamp(
+                                CGSize(width: offset.width + value.translation.width,
+                                       height: offset.height + value.translation.height),
+                                panel: panel, pane: paneSize
+                            )
+                        }
+                )
+                .accessibilityLabel("Move formula panel")
+                .accessibilityAction(named: Text("Reset position")) { offset = .zero }
             HStack(spacing: 6) {
                 Button {
                     if buffer.source != draft.initialSource { discard = true } else { cancel() }

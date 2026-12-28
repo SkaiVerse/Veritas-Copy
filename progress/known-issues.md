@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 05 · 2026-12-28
+
+DT-25, DT-26 and DT-27 remain unverified on Apple/iPad (`Needs device`). Verify actual Swift compilation, `@MainActor` isolation, `433` hosted / `285` package XCTest runs (including 5 new Phase 05 tests in `DocsTablesR75Tests`), adaptive grid contrast on light/dark/custom paper, sticky-rail ellipsis bounds, disabled inspector row dimming, `DocsTableBar` summary footer persistence, draggable `DocsFormulaBar` clamping and touch pass-through to reference cells, `60`/`44` live formula row moves and malformed cancel, `docsCode` -> `docsFont` clearing across Back, INR copy/clear independence, and `/page` cell slash creation/copy isolation. Earlier Phase 00–04 device checks remain open. `@ast-grep/lang-swift` was unavailable in local npm cache on this host (delimiter balance and manual Swift call-site audits performed).
+
 ## Docs Phase 04 · 2026-12-28
 
 IX-26, BL-17 and DS-24 remain unverified on Apple/iPad (`Needs device`). Verify actual Swift compilation, `@MainActor` isolation, `428` hosted / `285` package XCTest runs (including updated explicit-open tests in `DocsInsertionWorkflowTests`), real `End123` viewport stability across two Find and two Outline rail closures with images loaded above / rotation / Split / Reading, duplicate `#orchid` exact selection, inline `/page` `Weekly` + immediate `NOW` typing, `createCellPage` cell focus preservation, reversible `DocsPageStyleDock` cancel/apply/undo, and Focus exit typing. Earlier Phase 00–03 device checks remain open. Offline `@ast-grep/lang-swift` was unavailable in local npm cache on this host (delimiter balance and manual Swift call-site audits passed).
