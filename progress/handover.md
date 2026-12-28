@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### Docs Phase 08 audit follow-up · TK-23, WD-14, DI-11 · 2026-12-28
+
+On codex/craft-tables, parent d28d853417b39b2341fa096b00e6cf9ff40ecf70. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **D03.1** Preserve the moved paragraph ID, materialize legacy identity, read back the destination and save removal before reporting success. Reject a repeat ID and surface interrupted moves.
+- **D03.2** Retain separate existing-day and explicit creation paths, stale-target and duplicate-day refusal and blank override.
+- **D03.3** Use scheduled civil day for dated Completed. Test mismatched Daily, due and reminder while preserving All Completed.
+- **D03.4** No new Inbox, recurrence, history, descriptions, alerts or permission requests. Existing notification checks remain open.
+
+Windows 10.0.26100, Python 3.11.9. Initial portable run failed on the obsolete Completed on label. Aligned the assertion with Test 25 and added a scheduled-day check. Regression/check.py passed 51 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Interrupt between saves, reopen both notes and retry the same block. Check equal-title moves, independent Undo, DST, empty and duplicate days, missing templates, unauthorized alerts, stale peers and all completed recovery. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase. Cross-document persistence and Undo remain non-atomic. Inspect both owners after interruption and avoid automated deletion.
+
 ### Docs Phase 07 audit follow-up · BM-20, DI-16, AC-15 · 2026-12-28
 
 On codex/craft-tables, parent b1a2db4c2038334a03de55030ecb41c214c170af. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

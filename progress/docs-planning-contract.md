@@ -15,13 +15,13 @@ No unapproved Inbox, recurrence, description, or dated completion-log schema fie
   - Browsing `DocsCalendarView`, `DailyNoteSheet`, or `DocsDayLink` never creates notes or triggers template lookups.
   - `DocsCalendarView` resolves and validates `DocsDayTaskDestination` (`.existingDoc`, `.existingDaily`, or explicit opt-in `.newDaily`) **before** any template lookup.
   - Scheduling a task into an existing non-daily Doc sets `details.scheduled` without creating a Daily Note or loading a Daily template.
-  - `Move to Daily Note` saves the destination **first** (`saveExternalCapture`) before removing the source block. Cross-document Undo is **not** atomic: if the app terminates after destination persistence and before source removal, inspect both owners before retrying. Never delete by title.
+  - `Move to Daily Note` saves the destination **first** (`saveExternalCapture`) before removing the source block. Cross-document Undo is **not** atomic: if the app terminates after destination persistence and before source removal, inspect both owners before retrying. Materialize the source identity, verify the saved destination, then persist removal. Another append of the same block ID stops with an inspection message. Never delete by title.
 - **Completed recovery (`D03.3`):**
-  - `DocsPlannedTask.ordered(on:rows:zone:)` and `DocsPlannedTask.completed(on:rows:zone:)` share one internal `matching(_:rows:completed:zone:)` rule and one deterministic sort (`title → noteTitle → noteID → ordinal`), so open and completed counts and rows never disagree.
+  - `DocsPlannedTask.ordered(on:rows:zone:)` and `DocsPlannedTask.completed(on:rows:zone:)` share one internal `matching(_:rows:completed:zone:)` rule and one deterministic sort (`title → noteTitle → noteID → ordinal`), with separate inclusion criteria. Open matches any badge. Completed matches scheduled civil day only (owner Test 25). Due, reminder and Daily alone never establish completion time.
   - `DocsPlannedTask.allCompleted(rows:)` exposes unscheduled completed tasks alongside dated ones.
   - Completed tasks remain stored at their original source block and are surfaced explicitly with live counts in:
     - `DocsInspectorSidebar` Tasks tab (`Open (N)` / `Completed (N)` segmented view, pure view state in `DocsRailMemory.showCompletedTasks`).
-    - `DocsCalendarView` (`Completed on YYYY-MM-DD` and `View All Completed Tasks`, including `0` / empty and yesterday states).
+    - `DocsCalendarView` (`Completed tasks scheduled for YYYY-MM-DD` and `View All Completed Tasks`, including `0` / empty and yesterday states).
     - `DocsDailyTasksCard` (`Completed Tasks` disclosure with count and empty state).
     - `TextTaskList` (`View Completed Tasks (N)` quick action derived from the same `TextTaskRow.select(..., filter: .completed, ...)` rule).
   - Completing a task inline in modern Docs shows a transient `"Completed · <title> · View completed · Undo"` banner (`TaskCompletionNotice`), guarded by `document.id`, `docUndoTimeline.count`, `document.richBodyPlainText`, `!docViewMode.isReadOnly`, and `undoAvailable`.

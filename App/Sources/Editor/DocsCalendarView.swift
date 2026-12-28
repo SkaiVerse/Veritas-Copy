@@ -200,7 +200,7 @@ struct DocsCalendarView: View {
                 } else {
                     DisclosureGroup(isExpanded: $showCompletedOnDay) {
                         if completedOnDay.isEmpty {
-                            Text("No completed tasks for \(selectedDay.key).")
+                            Text("No completed tasks scheduled for \(selectedDay.key).")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else {
@@ -210,7 +210,7 @@ struct DocsCalendarView: View {
                         }
                     } label: {
                         HStack {
-                            Text("Completed on \(selectedDay.key)")
+                            Text("Completed tasks scheduled for \(selectedDay.key)")
                             Spacer()
                             Text("\(completedOnDay.count)")
                                 .font(.caption.weight(.semibold))

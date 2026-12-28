@@ -19,6 +19,13 @@ public struct TextBlock: Identifiable, Codable, Hashable, Sendable {
     public internal(set) var kind: Kind
     public internal(set) var depth: Int
 
+    /// Keep the existing identity when a paragraph changes owners.
+    public func movedToDocumentRoot() -> Self {
+        var moved = self
+        moved.depth = 0
+        return moved
+    }
+
     public init(kind: Kind = .paragraph, depth: Int = 0, content: TextBlockContent? = nil) {
         self.content = content
         id = UUID()

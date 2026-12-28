@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 08 audit follow-up · TK-23, WD-14, DI-11 · 2026-12-28
+
+Interrupt between saves, reopen both notes and retry the same block. Check equal-title moves, independent Undo, DST, empty and duplicate days, missing templates, unauthorized alerts, stale peers and all completed recovery. Cross-document persistence and Undo remain non-atomic. Inspect both owners after interruption and avoid automated deletion. Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 07 audit follow-up · BM-20, DI-16, AC-15 · 2026-12-28
 
 Run delayed ordered batches under memory and disk pressure. Check file states, audio recovery, sketch no-op and original-byte recovery, previews, equal titles, OCR language, filtered hits, reindex and deletion. Existing FTS schema and external board route retained. Finite replacement requires native parity and compatible recovery evidence. Hardware, earlier failures and dependent acceptance remain open.

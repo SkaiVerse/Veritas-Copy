@@ -4866,11 +4866,34 @@ public struct TextDocumentEditorView: View {
             completed: extracted.completed,
             isTask: isTask,
             richContent: extracted.richContent,
+            moving: snapshot.index.blocks[row],
             to: destination
         )
-        // Destination-first write: if saving the destination fails, the source block stays intact.
-        // Cross-document Undo is NOT atomic: if interrupted after this write, inspect both owners before retrying.
+        // Materialize legacy IDs before either owner can be reopened after a crash.
+        guard ownsActivePane, !docViewMode.isReadOnly else { throw TextBlockError.stale }
+        try checkSnapshot(snapshot, immediate: true)
+        if document.textBlocks == nil {
+            var original = document
+            original.textBlocks = snapshot.index.blocks
+            try persistInsertion(original)
+            document = original
+            onSaveDocument(original)
+        }
+        let original = document
+        let movingID = snapshot.index.blocks[row].id
         try saveExternalCapture(destination, expected: expectedDestination)
+        do {
+            let saved = try store.loadDocument(id: destination.id)
+            guard saved.deletedAt == nil, saved.dailyDate == day, saved.richBodyPlainText == destination.richBodyPlainText,
+                  saved.textBlocks?.last?.id == movingID, ownsActivePane, document == original,
+                  !docViewMode.isReadOnly else { throw DocsPlanningError.inspectMove }
+            try checkSnapshot(snapshot, immediate: true)
+            guard document == original else { throw DocsPlanningError.inspectMove }
+            try persistInsertion(extracted.sourceAfterRemoval)
+        } catch {
+            // Never delete a persisted copy or automatically append another on retry.
+            throw DocsPlanningError.inspectMove
+        }
 
         let focusID = extracted.sourceAfterRemoval.textBlocks?.first?.id ?? UUID()
         commitStructuredEdit(extracted.sourceAfterRemoval, focus: focusID)

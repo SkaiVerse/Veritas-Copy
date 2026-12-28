@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## D03.3 · TK-23 scheduled recovery
+
+Owner Test 25 supersedes shared badge inclusion for the dated Completed list. Only scheduled tasks appear on that day. Retain badges, open matching and all-completed recovery. A completion timestamp and history remain proposals.
+
 ## Docs audit remediation · 2026-12-28
 
 The owner approved scoped archive version checks, missing-asset handling, failed installs and nested reference repairs across shared restore, plus exact private-board search destinations without changing standalone search or storage schemas. Preserve legacy raw reads. Record migration, new planning data and diagram rendering remain held. Local phase commits only.

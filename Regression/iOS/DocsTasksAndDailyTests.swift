@@ -145,10 +145,18 @@ final class DocsTasksAndDailyTests: XCTestCase {
             taskDetails: extracted.taskDetails,
             completed: extracted.completed,
             isTask: true,
+            moving: b2,
             to: dest
         )
         XCTAssertTrue(dest.richBodyPlainText.contains("○ Move me"))
         XCTAssertEqual(dest.textBlocks?.first?.task?.priority, .high)
+        XCTAssertEqual(dest.textBlocks?.first?.id, b2.id)
+        XCTAssertThrowsError(try DocsTaskMutation.appendingMovedItem(title: "Move me", taskDetails: b2.task,
+                                                                    completed: false, isTask: true, moving: b2, to: dest))
+        let peer = try DocsTaskMutation.appendingMovedItem(title: "Move me", taskDetails: nil,
+                                                          completed: false, isTask: true, moving: TextBlock(depth: 2), to: dest)
+        XCTAssertEqual(peer.textBlocks?.count, 2)
+        XCTAssertEqual(peer.textBlocks?.last?.depth, 0)
         XCTAssertEqual(dest.dailyDate, tomorrow)
     }
 

@@ -150,6 +150,14 @@ final class DocsPlanningR78Tests: XCTestCase {
 
         let allDone = DocsPlannedTask.allCompleted(rows: rows + rows)
         XCTAssertEqual(allDone.map(\.row.title), ["Buy milk", "Unscheduled done"])
+        // Owner Test 25. Daily, due and reminder cannot substitute for a schedule.
+        note.dailyDate = thursday
+        b1.task = .init(scheduled: anchor, due: thursday.date(in: zone), reminder: thursday.date(in: zone))
+        note.textBlocks = [b0, b1, b2]
+        let reloaded = TextTaskRow.rows(in: note)
+        XCTAssertTrue(DocsPlannedTask.completed(on: thursday, rows: reloaded, zone: zone).isEmpty)
+        XCTAssertEqual(DocsPlannedTask.completed(on: friday, rows: reloaded, zone: zone).count, 1)
+        XCTAssertEqual(DocsPlannedTask.allCompleted(rows: reloaded).count, 2)
         XCTAssertEqual(allDone.last?.badges, ["Unscheduled"])
     }
 

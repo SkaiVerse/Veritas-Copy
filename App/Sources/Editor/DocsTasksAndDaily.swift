@@ -195,6 +195,7 @@ enum DocsTaskMutation {
         completed: Bool,
         isTask: Bool,
         richContent: NSAttributedString? = nil,
+        moving: TextBlock? = nil,
         to destination: VeritasDocument
     ) throws -> VeritasDocument {
         let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -233,7 +234,9 @@ enum DocsTaskMutation {
         }
 
         var nextBlocks = existingBlocks
-        var newBlock = TextBlock(kind: .paragraph, depth: 0)
+        var newBlock = moving?.movedToDocumentRoot() ?? TextBlock(kind: .paragraph, depth: 0)
+        guard newBlock.kind == .paragraph, newBlock.content == nil else { throw TextBlockError.invalidSelection }
+        guard !existingBlocks.contains(where: { $0.id == newBlock.id }) else { throw DocsPlanningError.inspectMove }
         newBlock.task = (isTask && taskDetails != nil && taskDetails != TextBlockTask()) ? taskDetails : nil
         if existingPlain.isEmpty {
             nextBlocks = [newBlock]

@@ -19,7 +19,7 @@ enum DocsDayLink {
 }
 
 enum DocsPlanningError: LocalizedError {
-    case choose, template, peer, link, image, changed
+    case choose, template, peer, link, image, changed, inspectMove
     var errorDescription: String? {
         switch self {
         case .choose: return "Choose the exact Daily Note for this date."
@@ -27,6 +27,7 @@ enum DocsPlanningError: LocalizedError {
         case .peer: return "This Doc is open in the other pane. Use Quick Entry there or choose another destination."
         case .link: return "Enter a complete http or https address."
         case .image: return "Choose a readable image."
+        case .inspectMove: return "The Daily Note may already contain this item. Check both documents before retrying."
         case .changed: return "The destination changed. Check the destination and try again."
         }
     }
@@ -151,6 +152,9 @@ struct DocsPlannedTask: Identifiable, Equatable {
         return rows.compactMap { row -> Self? in
             guard row.completed == completed, seen.insert(row.id).inserted else { return nil }
             var badges = [String]()
+            if completed {
+                guard let scheduled = row.details.scheduled, TextNoteDay(scheduled, zone: zone) == day else { return nil }
+            }
             if row.dailyDate == day { badges.append("Daily") }
             for (label, date) in [("Scheduled", row.details.scheduled), ("Due", row.details.due),
                                   ("Reminder", row.details.reminder)] {
@@ -179,7 +183,7 @@ struct DocsPlannedTask: Identifiable, Equatable {
         sorted(on(day, rows: rows, zone: zone))
     }
 
-    /// Uses the exact same day-matching rule as `ordered(on:rows:zone:)` so open and completed counts never diverge.
+    /// Owner Test 25 uses scheduled civil day. No completion timestamp is inferred.
     static func completed(on day: TextNoteDay, rows: [TextTaskRow], zone: TimeZone = .current) -> [Self] {
         sorted(matching(day, rows: rows, completed: true, zone: zone))
     }

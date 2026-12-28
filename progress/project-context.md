@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 08 audit follow-up
+
+Preserve the moved paragraph ID, materialize legacy identity, read back the destination and save removal before reporting success. Reject a repeat ID and surface interrupted moves. Retain separate existing-day and explicit creation paths, stale-target and duplicate-day refusal and blank override. Use scheduled civil day for dated Completed. Test mismatched Daily, due and reminder while preserving All Completed. No new Inbox, recurrence, history, descriptions, alerts or permission requests. Existing notification checks remain open.
+
 ## Docs Phase 07 audit follow-up
 
 Prepare downsampled assets within the loader limit, map temporary bytes and release decoded selections before confirmation. Reserve all three minimum widths before distributing space by aspect. Exercise every extreme placement. Inspect file availability off the main thread on presentation, reactivation and retry. Discard cancelled results. Refuse editing on failed decode or changed sketch source. Preserve the filename for unchanged ink and keep the finite sheet pending parity proof. Reviewed saved, cleared and fallback previews. Standalone and private visual parity remains unverified. Tag private typed and handwriting rows by board ID and revision in both index paths. Preserve source filters, reject stale destinations and check payload and language before OCR cache use.
