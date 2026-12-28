@@ -256,51 +256,42 @@ public final class FilesFolderBackupManager: ObservableObject {
                 store.flushPendingSaves()
 
                 let manifest = store.loadManifestOrBootstrap()
-                let files = (try? FileManager.default.contentsOfDirectory(at: store.notesDirectory, includingPropertiesForKeys: nil)) ?? []
+                let fm = FileManager.default
+                let files = fm.fileExists(atPath: store.notesDirectory.path)
+                    ? try fm.contentsOfDirectory(at: store.notesDirectory, includingPropertiesForKeys: nil) : []
                 var docs: [VeritasDocument] = []
                 var assetsMap: [String: [String: Data]] = [:]
-
+                var globalAssets: [String: Data] = [:]
                 for file in files where file.lastPathComponent.hasSuffix(".veritas.json") {
                     let rawID = file.lastPathComponent.replacingOccurrences(of: ".veritas.json", with: "")
-                    guard let noteID = UUID(uuidString: rawID),
-                          let doc = try? store.loadDocument(id: noteID) else { continue }
-                    docs.append(doc)
-                    let assetDir = store.assetDirectory(for: doc.id)
-                    if FileManager.default.fileExists(atPath: assetDir.path) {
-                        var noteAssets: [String: Data] = [:]
-                        let assetFiles = (try? FileManager.default.contentsOfDirectory(at: assetDir, includingPropertiesForKeys: nil)) ?? []
-                        for af in assetFiles where af.isFileURL {
-                            if let bytes = try? Data(contentsOf: af) {
-                                noteAssets[af.lastPathComponent] = bytes
-                            }
+                    guard let id = UUID(uuidString: rawID) else { throw CocoaError(.fileReadCorruptFile) }
+                    let doc = try store.loadDocument(id: id)
+                    let directory = store.assetDirectory(for: id)
+                    guard doc.id == id else { throw CocoaError(.fileReadCorruptFile) }
+                    for name in PDFAndExportManager.referencedAssetNames(in: doc) {
+                        guard let url = DocsExportFiles.localAsset(name, directory: directory) else {
+                            throw CocoaError(.fileReadNoSuchFile)
                         }
-                        if !noteAssets.isEmpty {
-                            assetsMap[doc.id.uuidString] = noteAssets
+                        let bytes = try Data(contentsOf: url)
+                        try PDFAndExportManager.validateAsset(name, bytes: bytes)
+                        if url.standardizedFileURL == store.globalAssetURL(for: name).standardizedFileURL {
+                            let local = directory.appendingPathComponent(name)
+                            if fm.fileExists(atPath: local.path), try Data(contentsOf: local) != bytes {
+                                throw CocoaError(.fileReadCorruptFile)
+                            }
+                            globalAssets[name] = bytes
+                        } else {
+                            assetsMap[id.uuidString, default: [:]][name] = bytes
                         }
                     }
+                    docs.append(doc)
                 }
-
-                var referencedNames = Set<String>()
-                for doc in docs {
-                    referencedNames.formUnion(PDFAndExportManager.referencedAssetNames(in: doc))
-                }
-                var globalAssets: [String: Data] = [:]
-                for name in referencedNames {
-                    let url = store.globalAssetURL(for: name)
-                    guard FileManager.default.fileExists(atPath: url.path),
-                          let bytes = try? Data(contentsOf: url) else { continue }
-                    globalAssets[name] = bytes
-                }
-
                 var customStickers: [String: Data] = [:]
-                if let stickerFiles = try? FileManager.default.contentsOfDirectory(at: store.stickersDirectory, includingPropertiesForKeys: [.isDirectoryKey]) {
-                    for sf in stickerFiles {
-                        let isDir = (try? sf.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-                        let name = sf.lastPathComponent
-                        if isDir || name.hasPrefix(".") { continue }
-                        if let bytes = try? Data(contentsOf: sf) {
-                            customStickers[name] = bytes
-                        }
+                if fm.fileExists(atPath: store.stickersDirectory.path) {
+                    for url in try fm.contentsOfDirectory(at: store.stickersDirectory, includingPropertiesForKeys: [.isRegularFileKey]) {
+                        guard !url.lastPathComponent.hasPrefix("."),
+                              try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+                        customStickers[url.lastPathComponent] = try Data(contentsOf: url)
                     }
                 }
 
@@ -412,10 +403,9 @@ public final class FilesFolderBackupManager: ObservableObject {
 
         // 2. Legacy/v2 .veritasbackup archive
         if let backup = try? dec.decode(VeritasFullLibraryBackup.self, from: payloadData) {
-            guard backup.formatVersion <= 3, backup.formatVersion < 3 || backup.collectionFiles != nil else {
+            guard (1...3).contains(backup.formatVersion), backup.formatVersion < 3 || backup.collectionFiles != nil else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            let collections = store.collections.restoreLegacyBackupFiles(backup.collectionFiles, policy: conflictPolicy)
             var currentManifest = store.loadManifestOrBootstrap()
             mergeCatalogMetadata(from: backup.manifest, into: &currentManifest)
 
@@ -423,23 +413,7 @@ public final class FilesFolderBackupManager: ObservableObject {
             var restoredCount = 0
             var unreadableSkippedCount = 0
 
-            var globalRemap: [String: String] = [:]
-            if let globalAssets = backup.globalAssets {
-                for (name, bytes) in globalAssets {
-                    let ext = (name as NSString).pathExtension.lowercased()
-                    if VeritasLibraryStore.isContentAddressedAssetName(name) {
-                        let dst = store.globalAssetURL(for: name)
-                        if !FileManager.default.fileExists(atPath: dst.path) {
-                            try? FileManager.default.createDirectory(at: store.assetsDirectory, withIntermediateDirectories: true)
-                            try? bytes.write(to: dst, options: .atomic)
-                        }
-                    } else {
-                        let mapped = store.importDeduplicatedAssetData(bytes, fileExtension: ext.isEmpty ? "pdf" : ext)
-                        if mapped != name { globalRemap[name] = mapped }
-                    }
-                }
-            }
-
+            var prepared: [VeritasDocument] = []
             let archivedCards = NoteCardSummary.latestByID(backup.manifest.summaries)
             for restoredDoc in backup.documents {
                 var doc = restoredDoc
@@ -453,17 +427,23 @@ public final class FilesFolderBackupManager: ObservableObject {
                     }
                     continue
                 }
-                if let noteAssets = backup.assetsByNoteID[doc.id.uuidString], !noteAssets.isEmpty {
-                    PDFAndExportManager.installRestoredAssets(
-                        noteAssets,
-                        into: &doc,
-                        assetDirectory: store.assetDirectory(for: doc.id),
-                        store: store
-                    )
+                let local = backup.assetsByNoteID[doc.id.uuidString] ?? [:]
+                var inputs = [String: Data]()
+                for name in PDFAndExportManager.referencedAssetNames(in: doc) {
+                    if let first = local[name], let other = backup.globalAssets?[name], first != other {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                    inputs[name] = local[name] ?? backup.globalAssets?[name]
                 }
-                if !globalRemap.isEmpty {
-                    remapAssetFilenames(in: &doc, using: globalRemap)
-                }
+                try PDFAndExportManager.installRestoredAssets(inputs, into: &doc,
+                    assetDirectory: store.assetDirectory(for: restoredDoc.id), store: store)
+                prepared.append(doc)
+            }
+            for (name, bytes) in backup.customStickers ?? [:] {
+                try PDFAndExportManager.installOriginal(name, bytes: bytes, directory: store.stickersDirectory)
+            }
+            let collections = store.collections.restoreLegacyBackupFiles(backup.collectionFiles, policy: conflictPolicy)
+            for doc in prepared {
                 try store.saveDocument(doc)
                 invalidateRestoredNoteCaches(doc.id, store: store)
                 // A legacy manifest may predate the document's layout and calendar keys.
@@ -477,15 +457,6 @@ public final class FilesFolderBackupManager: ObservableObject {
             }
             currentManifest.summaries = Array(existingSummariesByID.values)
             try store.saveManifest(currentManifest)
-            if let stickers = backup.customStickers, !stickers.isEmpty {
-                try? FileManager.default.createDirectory(at: store.stickersDirectory, withIntermediateDirectories: true)
-                for (name, bytes) in stickers {
-                    let dst = store.stickersDirectory.appendingPathComponent(name)
-                    if !FileManager.default.fileExists(atPath: dst.path) {
-                        try? bytes.write(to: dst, options: .atomic)
-                    }
-                }
-            }
             let conflictNotice: String? = unreadableSkippedCount > 0
                 ? "Skipped \(unreadableSkippedCount) unreadable local note(s) while restoring from \(sourceName) under '\(conflictPolicy.rawValue)'. Switch conflict policy to Overwrite Local to replace them."
                 : nil
@@ -501,14 +472,8 @@ public final class FilesFolderBackupManager: ObservableObject {
         if manifest.summaries.contains(where: { $0.id == doc.id }) {
             doc.renewIdentityForCopy()
         }
-        if !imported.assets.isEmpty {
-            PDFAndExportManager.installRestoredAssets(
-                imported.assets,
-                into: &doc,
-                assetDirectory: store.assetDirectory(for: doc.id),
-                store: store
-            )
-        }
+        let directory = store.assetDirectory(for: doc.id)
+        try PDFAndExportManager.installRestoredAssets(imported.assets, into: &doc, assetDirectory: directory, store: store)
         // Re-home to a real folder so an imported note can never be invisible in the library grid.
         let validSubjectIDs = Set(manifest.subjects.map(\.id))
         if doc.subjectId == nil || !validSubjectIDs.contains(doc.subjectId!) {
@@ -1710,55 +1675,19 @@ public final class FilesFolderBackupManager: ObservableObject {
 
         // 1. Copy missing assets FIRST and deduplicate any non-content-addressed files by SHA-256 against local Assets/
         var copiedAssets = 0
-        var assetRemap: [String: String] = [:]
+        var globalSources: [String: URL] = [:]
+        var localSources: [UUID: [String: URL]] = [:]
         if directoryExistsCoordinated(assetsBackup) {
-            let assetEntries = deduplicatedLogicalEntries(in: assetsBackup, keys: [.isDirectoryKey])
-            try fm.createDirectory(at: store.assetsDirectory, withIntermediateDirectories: true)
-            let audioExtensions: Set<String> = ["m4a", "mp3", "wav", "aac", "caf"]
-            for entry in assetEntries {
-                let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-                if isDir {
-                    guard UUID(uuidString: entry.lastPathComponent) != nil else { continue }
-                    let localNoteAssetDir = store.assetsDirectory.appendingPathComponent(entry.lastPathComponent, isDirectory: true)
-                    let subFiles = deduplicatedLogicalEntries(in: entry)
-                    for sf in subFiles {
-                        let name = sf.lastPathComponent
-                        if name.hasPrefix(".") { continue }
-                        let ext = sf.pathExtension.lowercased()
-                        guard let bytes = try? coordinatedReadData(at: sf) else { continue }
-                        if audioExtensions.contains(ext) && !VeritasLibraryStore.isContentAddressedAssetName(name) {
-                            let localDst = localNoteAssetDir.appendingPathComponent(name)
-                            if fm.fileExists(atPath: localDst.path) { continue }
-                            try fm.createDirectory(at: localNoteAssetDir, withIntermediateDirectories: true)
-                            try bytes.write(to: localDst, options: .atomic)
-                            copiedAssets += 1
-                        } else {
-                            let mapped = store.importDeduplicatedAssetData(bytes, fileExtension: ext.isEmpty ? "pdf" : ext)
-                            if mapped != name { assetRemap[name] = mapped }
-                            copiedAssets += 1
-                        }
+            for entry in deduplicatedLogicalEntries(in: assetsBackup, keys: [.isDirectoryKey]) {
+                let name = entry.lastPathComponent
+                if name.hasPrefix(".") { continue }
+                if try entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
+                    guard let owner = UUID(uuidString: name) else { continue }
+                    for file in deduplicatedLogicalEntries(in: entry) where !file.lastPathComponent.hasPrefix(".") {
+                        localSources[owner, default: [:]][file.lastPathComponent] = file
                     }
-                } else if !entry.lastPathComponent.hasPrefix(".") {
-                    let name = entry.lastPathComponent
-                    if VeritasLibraryStore.isContentAddressedAssetName(name) {
-                        let dst = store.globalAssetURL(for: name)
-                        if fm.fileExists(atPath: dst.path) {
-                            continue
-                        }
-                        if let bytes = try? coordinatedReadData(at: entry) {
-                            try bytes.write(to: dst, options: .atomic)
-                            copiedAssets += 1
-                        }
-                    } else {
-                        let ext = entry.pathExtension.lowercased()
-                        if let bytes = try? coordinatedReadData(at: entry) {
-                            let digestName = "\(VeritasLibraryStore.sha256Hex(of: bytes)).\(ext.isEmpty ? "bin" : ext)"
-                            let existedBefore = fm.fileExists(atPath: store.globalAssetURL(for: digestName).path)
-                            let mapped = store.importDeduplicatedAssetData(bytes, fileExtension: ext.isEmpty ? "bin" : ext)
-                            if mapped != name { assetRemap[name] = mapped }
-                            if !existedBefore { copiedAssets += 1 }
-                        }
-                    }
+                } else {
+                    globalSources[name] = entry
                 }
             }
         }
@@ -1769,15 +1698,11 @@ public final class FilesFolderBackupManager: ObservableObject {
             let stickerEntries = deduplicatedLogicalEntries(in: stickersBackup, keys: [.isDirectoryKey])
             try fm.createDirectory(at: store.stickersDirectory, withIntermediateDirectories: true)
             for entry in stickerEntries {
-                let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
                 let name = entry.lastPathComponent
-                if isDir || name.hasPrefix(".") { continue }
-                let dst = store.stickersDirectory.appendingPathComponent(name)
-                if fm.fileExists(atPath: dst.path) { continue }
-                if let bytes = try? coordinatedReadData(at: entry) {
-                    try bytes.write(to: dst, options: .atomic)
-                    copiedAssets += 1
-                }
+                guard !name.hasPrefix("."), try entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory != true else { continue }
+                let existed = fm.fileExists(atPath: store.stickersDirectory.appendingPathComponent(name).path)
+                try PDFAndExportManager.installOriginal(name, bytes: coordinatedReadData(at: entry), directory: store.stickersDirectory)
+                if !existed { copiedAssets += 1 }
             }
         }
 
@@ -1815,9 +1740,24 @@ public final class FilesFolderBackupManager: ObservableObject {
                 skippedNotes += 1
                 continue
             }
-            if !assetRemap.isEmpty {
-                remapAssetFilenames(in: &incoming, using: assetRemap)
+            let directory = store.assetDirectory(for: incoming.id)
+            var installed = [String: String]()
+            for name in PDFAndExportManager.referencedAssetNames(in: incoming) {
+                let local = localSources[incoming.id]?[name]
+                guard let source = local ?? globalSources[name] else { throw CocoaError(.fileReadNoSuchFile) }
+                let bytes = try coordinatedReadData(at: source)
+                if local != nil, let shared = globalSources[name], try coordinatedReadData(at: shared) != bytes {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                let ext = source.pathExtension.isEmpty ? "pdf" : source.pathExtension
+                let digest = VeritasLibraryStore.deduplicatedAssetFilename(for: bytes, fileExtension: ext)
+                let existed = fm.fileExists(atPath: store.globalAssetURL(for: digest).path)
+                let localExisted = fm.fileExists(atPath: directory.appendingPathComponent(name).path)
+                let mapped = try PDFAndExportManager.installAsset(name, bytes: bytes, directory: directory, store: store)
+                installed[name] = mapped
+                if !(mapped == digest ? existed : localExisted) { copiedAssets += 1 }
             }
+            try PDFAndExportManager.finishRestore(&incoming, names: installed, directory: directory, store: store)
             if incoming.deletedAt == nil {
                 if let sid = incoming.subjectId, validSubjectIDs.contains(sid) {
                     // Keep valid subject folder
@@ -1895,44 +1835,6 @@ public final class FilesFolderBackupManager: ObservableObject {
         for d in remote.dividers where !existingDividerIDs.contains(d.id) {
             current.dividers.append(d)
             existingDividerIDs.insert(d.id)
-        }
-    }
-
-    nonisolated private static func remapAssetFilenames(in document: inout VeritasDocument, using remap: [String: String]) {
-        for idx in document.pages.indices {
-            if let old = document.pages[idx].pdfAssetFilename, let new = remap[old] {
-                document.pages[idx].pdfAssetFilename = new
-            }
-        }
-        for idx in document.images.indices {
-            let old = document.images[idx].assetFilename
-            if let new = remap[old] {
-                document.images[idx].assetFilename = new
-            }
-        }
-        for idx in document.stickers.indices {
-            if let old = document.stickers[idx].customAssetFilename, let new = remap[old] {
-                document.stickers[idx].customAssetFilename = new
-            }
-        }
-        for idx in document.mediaEmbeds.indices {
-            if let old = document.mediaEmbeds[idx].assetFilename, let new = remap[old] {
-                document.mediaEmbeds[idx].assetFilename = new
-            }
-            if let oldT = document.mediaEmbeds[idx].thumbnailFilename, let newT = remap[oldT] {
-                document.mediaEmbeds[idx].thumbnailFilename = newT
-            }
-        }
-        for idx in document.audioTracks.indices {
-            let old = document.audioTracks[idx].filename
-            if let new = remap[old] {
-                document.audioTracks[idx].filename = new
-            }
-        }
-        document.remapTextCover(remap)
-        if var cover = document.coverSpec, let oldCover = cover.customImageFilename, let newCover = remap[oldCover] {
-            cover.customImageFilename = newCover
-            document.coverSpec = cover
         }
     }
 

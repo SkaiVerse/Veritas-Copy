@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs audit remediation · 2026-12-28
+
+The owner approved scoped archive version checks, missing-asset handling, failed installs and nested reference repairs across shared restore, plus exact private-board search destinations without changing standalone search or storage schemas. Preserve legacy raw reads. Record migration, new planning data and diagram rendering remain held. Local phase commits only.
+
 ## Docs Phase 11 · 2026-12-28
 
 For KA-01, the receiver must still own input when the hardware action arrives. Keep the existing Reading, composition, slash and history guards and touch paths. Compare matched device traces by event and fixture. A missing run or a stale result blocks that conclusion. Preserve explicit page opening, direct Collection defaults, plain record storage, existing task ownership and offline rendering. No migration or installer changes here.

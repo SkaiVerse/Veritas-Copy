@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 01 audit follow-up
+
+Insert File still needs a matched crash trace. Existing picker diagnostics remain available. Preserved the single-claim file session and dismissal gates. Chooser key delivery now requires the current responder, window and composition state. Kept live stack availability and toolbar positions. Kept mixed history order and eviction checks. Preserved reviewed selection and view boundaries. Mutable TextBundle assets are addressed in Phase 10. The v2 reader rejects unsupported and incomplete envelopes. Legacy raw decoding remains. Required assets are read back before use. Nested board remapping validates the decoded graph. Folder lookups are owner-specific.
+
 ## Docs Phase 11 · 2026-12-28
 
 Hardware shortcuts in WordUndoTextView now recheck the current responder when delivering a cached selector. See [TextKeyboardHistoryTests](../Regression/iOS/TextKeyboardHistoryTests.swift) for two mounted views and [DocsScopedExportTests](../Regression/iOS/DocsScopedExportTests.swift) for raw document, v2 and restart coverage. [Profile comparison](../Regression/docs_profiles.py) reads manually instrumented physical Release runs. See the [interaction and performance protocol](../Regression/README.md#docs-phase-11) before collecting data.

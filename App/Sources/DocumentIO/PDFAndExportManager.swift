@@ -553,20 +553,18 @@ public enum PDFAndExportManager {
 
         if let assetDirectory {
             var bundledAssets: [String: Data] = [:]
-            // Bundle ONLY files the document actually references (checked in the legacy
-            // per-note folder first, then the shared content-addressed Assets root) so we
-            // never sweep unreferenced orphan files into the archive.
-            let globalDirectory = assetDirectory.deletingLastPathComponent()
-            for name in Self.referencedAssetNames(in: document) {
-                let legacyURL = assetDirectory.appendingPathComponent(name)
-                if let data = try? Data(contentsOf: legacyURL) {
-                    bundledAssets[name] = data
-                    continue
+            for name in referencedAssetNames(in: document) {
+                guard let file = DocsExportFiles.localAsset(name, directory: assetDirectory) else {
+                    throw CocoaError(.fileReadNoSuchFile)
                 }
-                let globalURL = globalDirectory.appendingPathComponent(name)
-                if let data = try? Data(contentsOf: globalURL) {
-                    bundledAssets[name] = data
+                let bytes = try Data(contentsOf: file)
+                try validateAsset(name, bytes: bytes)
+                let local = assetDirectory.appendingPathComponent(name)
+                if file.standardizedFileURL != local.standardizedFileURL,
+                   FileManager.default.fileExists(atPath: local.path) {
+                    try verifyFile(local, bytes: bytes)
                 }
+                bundledAssets[name] = bytes
             }
             let bundle = VeritasPortableBundle(formatVersion: 2, document: document, assets: bundledAssets)
             let raw = try enc.encode(bundle)
@@ -590,7 +588,19 @@ public enum PDFAndExportManager {
             payloadData = rawData
         }
 
-        if let bundle = try? dec.decode(VeritasPortableBundle.self, from: payloadData) {
+        struct Envelope: Decodable {
+            enum Keys: String, CodingKey { case formatVersion, document, assets }
+            let wrapped: Bool
+            init(from decoder: Decoder) throws {
+                let fields = try decoder.container(keyedBy: Keys.self)
+                wrapped = fields.contains(.formatVersion) || fields.contains(.document) || fields.contains(.assets)
+            }
+        }
+        if try dec.decode(Envelope.self, from: payloadData).wrapped {
+            let bundle = try dec.decode(VeritasPortableBundle.self, from: payloadData)
+            guard bundle.formatVersion == 2,
+                  referencedAssetNames(in: bundle.document).isSubset(of: Set(bundle.assets.keys))
+            else { throw CocoaError(.fileReadCorruptFile) }
             var imported = bundle.document
             imported.sanitizeCanvasElements()
             return (imported, bundle.assets)
@@ -608,21 +618,122 @@ public enum PDFAndExportManager {
         into document: inout VeritasDocument,
         assetDirectory: URL,
         store: VeritasLibraryStore
-    ) {
-        guard !assets.isEmpty else { return }
+    ) throws {
+        var names = [String: String]()
+        for name in referencedAssetNames(in: document) {
+            guard let bytes = assets[name] else { throw CocoaError(.fileReadNoSuchFile) }
+            names[name] = try installAsset(name, bytes: bytes, directory: assetDirectory, store: store)
+        }
+        try finishRestore(&document, names: names, directory: assetDirectory, store: store)
+    }
 
-        var remap: [String: String] = [:]
-        let audioExtensions: Set<String> = ["m4a", "mp3", "wav", "aac", "caf"]
-        for (name, bytes) in assets {
-            let ext = (name as NSString).pathExtension.lowercased()
-            if audioExtensions.contains(ext) && !VeritasLibraryStore.isContentAddressedAssetName(name) {
-                try? FileManager.default.createDirectory(at: assetDirectory, withIntermediateDirectories: true)
-                try? bytes.write(to: assetDirectory.appendingPathComponent(name), options: .atomic)
-            } else {
-                remap[name] = store.importDeduplicatedAssetData(bytes, fileExtension: ext.isEmpty ? "pdf" : ext)
+    static func validateAsset(_ name: String, bytes: Data) throws {
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"),
+              !name.contains("\\"), !name.contains("\0"), !bytes.isEmpty else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        if VeritasLibraryStore.isContentAddressedAssetName(name),
+           (name as NSString).deletingPathExtension.lowercased() != VeritasLibraryStore.sha256Hex(of: bytes) {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+    }
+
+    private static func verifyFile(_ url: URL, bytes: Data) throws {
+        let attributes = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard attributes.isRegularFile == true, attributes.isSymbolicLink != true,
+              try Data(contentsOf: url, options: .mappedIfSafe) == bytes else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+    }
+
+    static func installOriginal(_ name: String, bytes: Data, directory: URL) throws {
+        try validateAsset(name, bytes: bytes)
+        let url = directory.appendingPathComponent(name)
+        let fm = FileManager.default
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard try directory.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true
+        else { throw CocoaError(.fileWriteNoPermission) }
+        if !fm.fileExists(atPath: url.path) {
+            try bytes.write(to: url, options: .withoutOverwriting)
+        }
+        try verifyFile(url, bytes: bytes)
+    }
+
+    static func installAsset(_ name: String, bytes: Data, directory: URL, store: VeritasLibraryStore) throws -> String {
+        try validateAsset(name, bytes: bytes)
+        let ext = (name as NSString).pathExtension.lowercased()
+        if ["m4a", "mp3", "wav", "aac", "caf"].contains(ext),
+           !VeritasLibraryStore.isContentAddressedAssetName(name) {
+            try installOriginal(name, bytes: bytes, directory: directory)
+            try verifyFile(resolveAssetURL(filename: name, assetDirectory: directory), bytes: bytes)
+            return name
+        }
+        let mapped = try store.importDeduplicatedAssetDataOrThrow(bytes, fileExtension: ext.isEmpty ? "pdf" : ext)
+        try verifyFile(store.globalAssetURL(for: mapped), bytes: bytes)
+        return mapped
+    }
+
+    /// Keep unknown JSON fields and literal user text intact when a legacy board references
+    /// a renamed asset. Only persisted filename fields may change. Compare the decoded graph.
+    private static func remappedBoard(_ bytes: Data, names: [String: String], expected: VeritasDocument) throws -> Data {
+        let filenameKeys: Set<String> = ["assetFilename", "pdfAssetFilename", "markupFilename",
+            "customAssetFilename", "thumbnailFilename", "filename", "drawingFilename", "coverFilename",
+            "backdropFilename", "customImageFilename", "backgroundFilename"]
+        func rewrite(_ value: Any) -> Any {
+            if let array = value as? [Any] { return array.map(rewrite) }
+            guard var object = value as? [String: Any] else { return value }
+            for (key, child) in object {
+                if filenameKeys.contains(key), let previous = child as? String, let mapped = names[previous] {
+                    object[key] = mapped
+                } else if child is [String: Any] || child is [Any] {
+                    object[key] = rewrite(child)
+                }
+            }
+            return object
+        }
+        let raw = try JSONSerialization.jsonObject(with: bytes)
+        let updated = try JSONSerialization.data(withJSONObject: rewrite(raw), options: [.sortedKeys])
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard try decoder.decode(VeritasDocument.self, from: updated) == expected else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return updated
+    }
+
+    static func finishRestore(_ document: inout VeritasDocument, names: [String: String],
+                              directory: URL, store: VeritasLibraryStore) throws {
+        var candidate = document
+        var remap = names
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        for entry in document.docsPrivateBoards ?? [] {
+            guard entry.schemaVersion == DocsPrivateBoard.currentSchemaVersion,
+                  let payload = names[entry.payloadFilename],
+                  let url = DocsExportFiles.localAsset(payload, directory: directory)
+            else { throw CocoaError(.fileReadCorruptFile) }
+            let raw = try Data(contentsOf: url)
+            var board = try decoder.decode(VeritasDocument.self, from: raw)
+            let nested = referencedAssetNames(in: board)
+            guard board.isPrivateDocBoard == true, board.layoutMode == .whiteboard,
+                  board.docsPrivateBoards?.isEmpty != false,
+                  nested == Set(entry.assetRefs.map(\.assetFilename)),
+                  nested.allSatisfy({ names[$0] != nil }) else { throw CocoaError(.fileReadCorruptFile) }
+            if nested.contains(where: { names[$0] != $0 }) {
+                applyAssetNames(names, to: &board)
+                let newBytes = try remappedBoard(raw, names: names, expected: board)
+                remap[entry.payloadFilename] = try installAsset("board.json", bytes: newBytes,
+                                                                directory: directory, store: store)
             }
         }
-        guard !remap.isEmpty else { return }
+        applyAssetNames(remap, to: &candidate)
+        let expected = Set(referencedAssetNames(in: document).compactMap { remap[$0] })
+        guard referencedAssetNames(in: document).allSatisfy({ remap[$0] != nil }),
+              referencedAssetNames(in: candidate) == expected else { throw CocoaError(.fileReadCorruptFile) }
+        document = candidate
+    }
+
+    private static func applyAssetNames(_ remap: [String: String], to document: inout VeritasDocument) {
         for idx in document.pages.indices {
             if let old = document.pages[idx].pdfAssetFilename, let new = remap[old] {
                 document.pages[idx].pdfAssetFilename = new

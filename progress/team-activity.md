@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Phase 01 audit follow-up · BK-14, BK-15, IT-11, KA-09, DI-14 · 2026-12-28
+
+Codex reviewed H03.1, H03.2, H03.3, H01.1, H01.2, H04.1, H04.2 on codex/craft-tables. Local only. See [handover](handover.md) for checks, limits and recovery.
+
 ## Docs Phase 11 · 2026-12-28
 
 Codex on local codex/craft-tables after aa61fa9 changed Docs hardware delivery, keyboard fixtures, archive restart tests, the profile comparison tool and its tests. Coordinate any edits to WordUndoTextView and the hosted suites against the local Phase 11 commit. No shared store, renderer, CI, project or schema edits. Check [handover](handover.md) for remaining work and local provenance.

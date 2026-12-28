@@ -2478,7 +2478,7 @@ public struct LibraryRootView: View {
                             restored.modifiedAt = Date()
                             if cancelFlag.isCancelled { break }
                             let assetDir = libraryStore.assetDirectory(for: restored.id)
-                            PDFAndExportManager.installRestoredAssets(
+                            try PDFAndExportManager.installRestoredAssets(
                                 imported.assets,
                                 into: &restored,
                                 assetDirectory: assetDir,

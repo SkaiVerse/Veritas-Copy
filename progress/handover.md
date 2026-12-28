@@ -2,6 +2,22 @@
 
 ## Resume here
 
+### Docs Phase 01 audit follow-up · BK-14, BK-15, IT-11, KA-09, DI-14 · 2026-12-28
+
+On codex/craft-tables, parent 81d17c777a7a3b10cf2c11a3865578f274656978. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **H03.1** Insert File still needs a matched crash trace. Existing picker diagnostics remain available.
+- **H03.2** Preserved the single-claim file session and dismissal gates.
+- **H03.3** Chooser key delivery now requires the current responder, window and composition state.
+- **H01.1** Kept live stack availability and toolbar positions.
+- **H01.2** Kept mixed history order and eviction checks.
+- **H04.1** Preserved reviewed selection and view boundaries. Mutable TextBundle assets are addressed in Phase 10.
+- **H04.2** The v2 reader rejects unsupported and incomplete envelopes. Legacy raw decoding remains. Required assets are read back before use. Nested board remapping validates the decoded graph. Folder lookups are owner-specific.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 51 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Exercise denied audio, corrupt deduplicated data, unreadable inputs, future envelopes and nested boards on copies. Reopen offline. Replay delayed Escape, picker cancellation and mixed history. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase. A multi-note restore is not a single filesystem transaction. Inspect both stores after interruption. The preliminary gate required the handover entry before it could finish.
+
 ### Docs Phase 11 on codex/craft-tables · KA-01, KA-02, KA-06, ST-06, ST-07 · 2026-12-28
 
 Clean parent `aa61fa9ab5bd05a99f3e69058176021381fdc619`. Resolve the one local [Phase-11] commit with `git log -1 --format="%H %s"` and match the Live candidate ledger. No push, external CI, release or R8. The 555 cases are an inventory. All device acceptance remains open.

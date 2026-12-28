@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs audit follow-up · 2026-12-28
+
+Resolve available Phase 00–11 findings in dependency order. Preserve Apple, simulator and physical-device obligations until the exact build has evidence. The owner authorized the scoped restore and board-search fixes recorded in [decisions](decisions.md). Stop before R8 without pushing.
+
 ## Docs Phase 11 · 2026-12-28
 
 The owner authorized Q01.1, Q02.1 and Q02.2 only, including local implementation, tests, individual deferrals and one local commit. Stop for review. No push, external CI, release or R8. Keep all earlier unverified obligations open and distinguish functional limits from missing Apple evidence.

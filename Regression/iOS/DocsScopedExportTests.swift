@@ -151,7 +151,7 @@ final class DocsScopedExportTests: XCTestCase {
         let store = VeritasLibraryStore(rootDirectory: fresh)
         let id = restored.document.id
         let assets = restored.assets
-        PDFAndExportManager.installRestoredAssets(assets, into: &restored.document,
+        try PDFAndExportManager.installRestoredAssets(assets, into: &restored.document,
                                                  assetDirectory: store.assetDirectory(for: id), store: store)
         var remapped = [String: Data]()
         for data in originals.values {
@@ -173,6 +173,41 @@ final class DocsScopedExportTests: XCTestCase {
         XCTAssertEqual(try PDFAndExportManager.importVeritasArchive(from: copy).assets, remapped)
     }
 
+    func testAuditArchiveRejectsFutureIncompleteAndCorruptSources() throws {
+        let doc = try fixture().0.document
+        let raw = try PDFAndExportManager.exportVeritasArchive(document: doc)
+        let object = try JSONSerialization.jsonObject(with: raw)
+        for version in [2, 900] {
+            let payload = try JSONSerialization.data(withJSONObject: [
+                "formatVersion": version, "document": object, "assets": [:] as [String: String]
+            ] as [String: Any])
+            XCTAssertThrowsError(try PDFAndExportManager.importVeritasArchive(from: payload))
+        }
+        let empty = VeritasDocument(title: "Control", layoutMode: .textDocument)
+        let control = try PDFAndExportManager.exportVeritasArchive(document: empty)
+        let future = try JSONSerialization.data(withJSONObject: [
+            "formatVersion": 900, "document": try JSONSerialization.jsonObject(with: control),
+            "assets": [:] as [String: String]
+        ] as [String: Any])
+        XCTAssertThrowsError(try PDFAndExportManager.importVeritasArchive(from: future))
+        XCTAssertEqual(try PDFAndExportManager.importVeritasArchive(from: control).document.id, empty.id)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let directory = store.assetDirectory(for: doc.id)
+        XCTAssertThrowsError(try PDFAndExportManager.exportVeritasArchive(document: doc, assetDirectory: directory))
+        let bytes = Data("expected".utf8)
+        let name = try store.importDeduplicatedAssetDataOrThrow(bytes, fileExtension: "pdf")
+        try Data("corrupt".utf8).write(to: store.globalAssetURL(for: name))
+        XCTAssertThrowsError(try PDFAndExportManager.installAsset(name, bytes: bytes, directory: directory, store: store))
+        XCTAssertThrowsError(try PDFAndExportManager.installAsset("../escape.m4a", bytes: bytes, directory: directory, store: store))
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let audio = directory.appendingPathComponent("legacy.m4a")
+        try Data("prior".utf8).write(to: audio)
+        XCTAssertThrowsError(try PDFAndExportManager.installAsset("legacy.m4a", bytes: bytes, directory: directory, store: store))
+        XCTAssertEqual(try Data(contentsOf: audio), Data("prior".utf8))
+    }
+
     func testDeniedAssetWritesCannotPassReadBack() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -186,8 +221,10 @@ final class DocsScopedExportTests: XCTestCase {
         XCTAssertThrowsError(try store.importDeduplicatedAssetDataOrThrow(bytes, fileExtension: "pdf"))
         var doc = try fixture().0.document
         let directory = store.assetDirectory(for: doc.id)
-        PDFAndExportManager.installRestoredAssets(["test.m4a": bytes, "private.pdf": bytes], into: &doc,
-                                                 assetDirectory: directory, store: store)
+        let original = doc
+        XCTAssertThrowsError(try PDFAndExportManager.installRestoredAssets(
+            ["test.m4a": bytes, "private.pdf": bytes], into: &doc, assetDirectory: directory, store: store))
+        XCTAssertEqual(doc, original)
         XCTAssertFalse(fm.fileExists(atPath: directory.appendingPathComponent("test.m4a").path))
         XCTAssertThrowsError(try Data(contentsOf: store.resolveAssetURL(filename: "private.pdf", noteID: doc.id)))
         XCTAssertEqual(try Data(contentsOf: blocked), previous)
@@ -633,7 +670,7 @@ final class DocsScopedExportTests: XCTestCase {
         let offline = VeritasLibraryStore(rootDirectory: fresh)
         let assets = copy.assets
         let directory = offline.assetDirectory(for: parent.id)
-        PDFAndExportManager.installRestoredAssets(assets, into: &copy.document, assetDirectory: directory, store: offline)
+        try PDFAndExportManager.installRestoredAssets(assets, into: &copy.document, assetDirectory: directory, store: offline)
         let entry = try XCTUnwrap(copy.document.docsPrivateBoards?.first)
         var edited = try DocsPrivateBoardStore.loadPayload(entry, parentID: parent.id, store: offline)
         XCTAssertEqual(edited.images.map(\.assetFilename), [name, name])

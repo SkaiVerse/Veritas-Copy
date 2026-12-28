@@ -297,7 +297,7 @@ public struct VeritasApp: App {
                     doc.subjectId = manifest.subjects.first(where: { $0.name == "Welcome" })?.id ?? manifest.subjects.first?.id
                 }
                 let assetDir = store.assetDirectory(for: doc.id)
-                PDFAndExportManager.installRestoredAssets(
+                try PDFAndExportManager.installRestoredAssets(
                     imported.assets,
                     into: &doc,
                     assetDirectory: assetDir,

@@ -242,7 +242,7 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 | BK-11 | Interrupt test backup or save | previous valid data recoverable. |
 | BK-12 | Update LiveContainer test installation | documents and assets accessible. |
 | BK-13 | Q8-02. Simulate stale history recovery, interruption, missing assets and low storage. | No live overwrite, removal or partial publication. Recovery is a separate copy. Storage needs approval. |
-| BK-14 | Audit missing, corrupt and duplicate assets, denied writes, remapped boards, missing external links and interrupted archive output. Reopen an offline copy and re-export. | Compare decoded bytes and graph. No false complete status, partial live note, orphaned private board or replacement of the last good copy. Require separate approval for shared fixes. |
+| BK-14 | Audit missing, corrupt and duplicate assets, denied writes, remapped boards, missing external links and interrupted archive output. Reopen an offline copy and re-export. | Compare decoded bytes and graph. No false complete status, partial live note, orphaned private board or replacement of the last good copy. Require separate approval for shared fixes. Reopen against a future or incomplete v2 envelope, denied legacy audio, corrupt existing digest and duplicate local names. Require an unchanged failed owner and a nested board whose literal title survives remapping. |
 | BK-15 | Confirm full backup from a partial modern Doc. Change panes, cancel, corrupt a required file, shadow an asset and repeat with equal titles. Reload a board with duplicate nested images offline, edit and export again. | Only a complete checked v2 copy can reach sharing. Preserve prior files and placement identity. No hidden Collection data or standalone board. Keep shared restore failures open under BK-14. |
 
 ## PF Performance and reliability
@@ -581,7 +581,7 @@ IT-10 reopened for [Build 325](docs-q9.md#build-325). The renderer annotation al
 | KA-06 | Switch, swap or close split documents during edits. Return and undo. | Document histories follow note IDs. Ignore late edits from a replaced pane. |
 | KA-07 | Interleave text, task, table and advanced block history around a switch. | Preserve identities, live UTF-16 offsets and chronological undo, redo and trimming. |
 | KA-08 | Q8-03. Audit Docs touch, keyboard, pointer, resizing, inbound and outbound transfers, shortcuts, calendar and reminders offline. | Preserve protected editors. Unsupported integrations stay inactive. No new permissions, targets or external services. |
-| KA-09 | Escape and reopen slash, cell, Find, style and preview. Type K, then alternate paste, row move, image and Bold7. Immediately undo and redo each edit, branch and reopen. | No reopened canceled token or stolen focus. Respect marked text and hidden keyboard. Ranges, stored emphasis and both history buttons track actual changes within depth and memory limits. Peer remains unchanged. |
+| KA-09 | Escape and reopen slash, cell, Find, style and preview. Type K, then alternate paste, row move, image and Bold7. Immediately undo and redo each edit, branch and reopen. | No reopened canceled token or stolen focus. Respect marked text and hidden keyboard. Ranges, stored emphasis and both history buttons track actual changes within depth and memory limits. Peer remains unchanged. Replay the chooser Escape after responder transfer. The obsolete field must ignore it. |
 
 ## ST Large Text Notes and regression review
 

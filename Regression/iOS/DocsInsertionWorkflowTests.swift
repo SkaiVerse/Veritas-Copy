@@ -844,6 +844,11 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(escape.action), to: field, from: escape, for: nil))
             XCTAssertTrue(body.isFirstResponder)
             XCTAssertEqual(body.selectedRange, NSRange(location: "Heading\n".utf16.count, length: 0))
+            // A second delivery from the detached chooser must not close a new owner.
+            XCTAssertFalse(field.isFirstResponder)
+            _ = UIApplication.shared.sendAction(try XCTUnwrap(escape.action), to: field, from: escape, for: nil)
+            XCTAssertTrue(body.isFirstResponder)
+            XCTAssertEqual(run.note.textBlocks, reserved)
             let typed = run.events.count
             body.insertText("Kept")
             XCTAssertTrue(body.resignFirstResponder())

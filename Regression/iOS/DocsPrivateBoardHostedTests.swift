@@ -114,6 +114,32 @@ final class DocsPrivateBoardHostedTests: XCTestCase {
     }
 
     @MainActor
+    func testAuditLegacyBoardRemapsNestedFilenameWithoutChangingLiteralTitle() throws {
+        let (store, root) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var board = VeritasDocument(title: "prior.png", layoutMode: .whiteboard)
+        board.isPrivateDocBoard = true
+        board.images = [VeritasImageObject(assetFilename: "prior.png", rect: RectD(x: 0, y: 0, width: 80, height: 60))]
+        let bytes = Data("image".utf8)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let raw = try encoder.encode(board)
+        var parent = VeritasDocument(title: "Owner", layoutMode: .textDocument)
+        parent.docsPrivateBoards = [DocsPrivateBoard(title: board.title, payloadFilename: "prior.json",
+            assetRefs: [.init(assetFilename: "prior.png")])]
+        let folder = store.assetDirectory(for: parent.id)
+        try PDFAndExportManager.installRestoredAssets(["prior.json": raw, "prior.png": bytes],
+            into: &parent, assetDirectory: folder, store: store)
+        let entry = try XCTUnwrap(parent.docsPrivateBoards?.first)
+        let loaded = try DocsPrivateBoardStore.loadPayload(entry, parentID: parent.id, store: store)
+        let name = VeritasLibraryStore.deduplicatedAssetFilename(for: bytes, fileExtension: "png")
+        XCTAssertEqual(loaded.title, "prior.png")
+        XCTAssertEqual(loaded.images.first?.assetFilename, name)
+        XCTAssertEqual(entry.assetRefs.first?.assetFilename, name)
+        XCTAssertEqual(try Data(contentsOf: store.globalAssetURL(for: name)), bytes)
+    }
+
+    @MainActor
     func testR4PortableArchiveBundlesAndRemapsPrivateBoardAssets() throws {
         let (store, root) = makeTempStore()
         let (restoreStore, restoreRoot) = makeTempStore()
@@ -134,7 +160,7 @@ final class DocsPrivateBoardHostedTests: XCTestCase {
         var (restoredDoc, assets) = try PDFAndExportManager.importVeritasArchive(from: archive)
         XCTAssertNotNil(assets[entry.payloadFilename])
 
-        PDFAndExportManager.installRestoredAssets(assets, into: &restoredDoc, assetDirectory: restoreStore.assetDirectory(for: restoredDoc.id), store: restoreStore)
+        try PDFAndExportManager.installRestoredAssets(assets, into: &restoredDoc, assetDirectory: restoreStore.assetDirectory(for: restoredDoc.id), store: restoreStore)
         let restoredEntry = try XCTUnwrap(restoredDoc.docsPrivateBoards?.first)
         let loaded = try DocsPrivateBoardStore.loadPayload(restoredEntry, parentID: restoredDoc.id, store: restoreStore)
         XCTAssertEqual(loaded.title, "Archived Board")

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 01 audit follow-up · BK-14, BK-15, IT-11, KA-09, DI-14 · 2026-12-28
+
+Exercise denied audio, corrupt deduplicated data, unreadable inputs, future envelopes and nested boards on copies. Reopen offline. Replay delayed Escape, picker cancellation and mixed history. A multi-note restore is not a single filesystem transaction. Inspect both stores after interruption. The preliminary gate required the handover entry before it could finish. Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 11 · 2026-12-28
 
 KA-01, KA-02 and KA-06 remain open on Apple. Previous detached selector tests did not transfer the responder before delivery. Confirm the mounted positives, switch, first character, marked text and accessibility path. Check the large-note jump and all 5k, 10k and 50k profiles on hardware. A raw synthetic note cannot prove a genuine older backup survives editing. Shared archive version handling, silent audio or asset installation failures and nested board remapping still need separate review. Preserve existing data. See [handover](handover.md).
