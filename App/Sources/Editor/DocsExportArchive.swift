@@ -72,7 +72,7 @@ enum DocsExportArchive {
         return items
     }
 
-    static func checkBoard(_ entry: DocsPrivateBoard, bytes: Data) throws {
+    static func checkBoard(_ entry: DocsPrivateBoard, bytes: Data, verifiedAssets: [String: Data] = [:]) throws {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard entry.schemaVersion == DocsPrivateBoard.currentSchemaVersion,
@@ -82,9 +82,11 @@ enum DocsExportArchive {
         // A duplicated parent may legitimately have a new manifest ID for the
         // same immutable draft. Nested names must survive the shared installer.
         let nested = PDFAndExportManager.referencedAssetNames(in: board)
-        guard nested == Set(entry.assetRefs.map(\.assetFilename)),
-              nested.allSatisfy({ VeritasLibraryStore.isContentAddressedAssetName($0) && $0 == $0.lowercased() })
-        else { throw Failure.board }
+        guard nested == Set(entry.assetRefs.map(\.assetFilename)) else { throw Failure.board }
+        if !nested.allSatisfy({ VeritasLibraryStore.isContentAddressedAssetName($0) && $0 == $0.lowercased() }) {
+            do { try PDFAndExportManager.validateBoardRemap(board, bytes: bytes, verified: verifiedAssets) }
+            catch { throw Failure.board }
+        }
     }
 
     static func checkVersion(_ bytes: Data) throws {
@@ -154,7 +156,7 @@ enum DocsExportArchive {
         }
         for board in doc.docsPrivateBoards ?? [] {
             guard let draft = restored.assets[board.payloadFilename] else { throw Failure.board }
-            try checkBoard(board, bytes: draft)
+            try checkBoard(board, bytes: draft, verifiedAssets: restored.assets)
         }
         try Task.checkCancellation()
         checked = true

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 10 audit follow-up · IT-13, IT-14, BK-14, BK-15 · 2026-12-28
+
+Run E01–E20 against fresh stores. Change same-size originals, check captions and last printed page, folder failure, denied writes, interruption, offline restart and an older reader. Verify independent Collection notices. Multiple final saves are not atomic. Restored assets may remain unreferenced after failure. Preserve the last good store, inspect the manifest and both owners before retrying. Unreadable folder notes and independent Collection failures retain separate notices. Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 09 audit follow-up · AC-16, IT-12, IX-01 · 2026-12-28
 
 Exercise long code lines, IME and rapid style changes, stale callbacks, all language and theme labels, equation failure, picker A–B–A, full-grid import, cancellation and single Undo. Formatting and Markdown conversion still involve main-thread UIKit work. Profile latency and memory. No remote content fetch. Hardware, earlier failures and dependent acceptance remain open.

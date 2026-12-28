@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Phase 10 audit follow-up · IT-13, IT-14, BK-14, BK-15 · 2026-12-28
+
+On codex/craft-tables, parent c3ed9878f3531fc3b240ecd3ec4411ef21f30ac3. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **OUT01.1** Capture hashes for included sidecars before Markdown review. Validate the actual raw or rendered inputs and staged attachments and reject source drift before sharing.
+- **OUT02.1** Render adjacent grouped photos at a common anchor in up to three lanes. Keep every caption, stop at intervening blocks and retain disclosed page and image limits.
+- **OUT03.1** Exercise nested legacy remaps against verified bundle bytes. Reject unknown folder schema, conflicting identities and private standalone owners. Stage transformed folder notes before publishing them.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 51 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Run E01–E20 against fresh stores. Change same-size originals, check captions and last printed page, folder failure, denied writes, interruption, offline restart and an older reader. Verify independent Collection notices. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase. Multiple final saves are not atomic. Restored assets may remain unreferenced after failure. Preserve the last good store, inspect the manifest and both owners before retrying. Unreadable folder notes and independent Collection failures retain separate notices.
+
 ### Docs Phase 09 audit follow-up · AC-16, IT-12, IX-01 · 2026-12-28
 
 On codex/craft-tables, parent 948544267a35d7b56858d8fb262fb9a921d7dd6a. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

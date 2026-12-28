@@ -237,7 +237,7 @@ enum DocsExportRenderer {
 
             @MainActor
             func drawPhotos(_ photos: [VeritasImageObject]) {
-                let lane = photos.count == 2 ? (contentWidth - 12) / 2 : contentWidth
+                let lane = (contentWidth - 12 * CGFloat(photos.count - 1)) / CGFloat(photos.count)
                 let images = photos.map { DocsExportPayload.photo($0, directory: assetDirectory) }
                 let sizes = images.map { image -> CGSize in
                     guard let image else { return CGSize(width: lane, height: 44) }
@@ -270,7 +270,8 @@ enum DocsExportRenderer {
                 atFreshPage = false
                 for i in photos.indices {
                     guard let caption = photos[i].caption, !caption.isEmpty else { continue }
-                    let prefix = photos.count == 2 ? (i == 0 ? "Left: " : "Right: ") : ""
+                    let prefix = photos.count == 3 ? ["Left: ", "Center: ", "Right: "][i] :
+                        (photos.count == 2 ? (i == 0 ? "Left: " : "Right: ") : "")
                     drawPaginatedText(prefix + caption, font: UIFont.italicSystemFont(ofSize: 10.5), color: mutedColor)
                     cursorY += 4
                 }
@@ -371,9 +372,9 @@ enum DocsExportRenderer {
 
             let bodyFont = UIFont.systemFont(ofSize: options.format == .image ? CGFloat(options.fontSize.bodyPointSize) : 12.5)
             var pendingBreak = false
-            var consumedPartner = false
+            var nextFragment = 0
             for (position, fragment) in fragments.enumerated() {
-                if consumedPartner { consumedPartner = false; continue }
+                if position < nextFragment { continue }
                 if case .pageBreak = fragment {
                     pendingBreak = !atFreshPage
                     continue
@@ -442,16 +443,10 @@ enum DocsExportRenderer {
                     cursorY += 6
                 case .table(let table):
                     drawTableGrid(table)
-                case .image(let imgObj):
-                    if position + 1 < fragments.count, case .image(let next) = fragments[position + 1],
-                       imgObj.groupID != nil, imgObj.groupID == next.groupID,
-                       imgObj.isAnchored, next.isAnchored, imgObj.anchorCharIndex == next.anchorCharIndex,
-                       imgObj.displaySize != .large, next.displaySize != .large {
-                        drawPhotos([imgObj, next])
-                        consumedPartner = true
-                    } else {
-                        drawPhotos([imgObj])
-                    }
+                case .image:
+                    let row = DocsExportPayload.photoRow(at: position, in: fragments)
+                    drawPhotos(row)
+                    nextFragment = position + row.count
                 case .file(let file):
                     let kb = max(1, Int((Double(file.byteCount) / 1024.0).rounded()))
                     drawBadge(label: "Attachment: \(file.displayName)",
@@ -648,6 +643,7 @@ struct DocsExportReview {
     let request: DocsExportRequest
     let payload: DocsExportPayload
     let references: [CollectionReference]
+    var bundlePins: [String: DocsExportFiles.Fingerprint]?
 
     func accepts(_ latest: DocsExportRequest, current: [UUID: DocsExportRows]) -> Bool {
         request == latest && payload.previews == current
@@ -760,6 +756,9 @@ struct DocsExportSheet: View {
                 switch part { case .image, .sketch: return true; default: return false }
             }) {
             notes.append("Images and sketches use text labels here. TextBundle also includes visual assets.")
+        }
+        if options.format == .markdown, review != nil, review?.bundlePins == nil {
+            notes.append("TextBundle needs every included file. Restore missing or changed assets and reopen Export.")
         }
         if options.scope == .selection {
             notes.append("Text selections include visible text only. Block selections also include their visible attachments.")
@@ -879,9 +878,16 @@ struct DocsExportSheet: View {
                 rows = try await DocsExportRows.load(references, store: store)
             }
             guard !Task.isCancelled, frozen == request, isCurrent() else { return }
-            guard let accepted = frozen.review(source, rows: rows) else {
+            guard var accepted = frozen.review(source, rows: rows) else {
                 exportError = DocsExportRows.unavailable
                 return
+            }
+            if frozen.options.format == .markdown {
+                let parts = accepted.payload.fragments, directory = assetDirectory
+                accepted.bundlePins = try? await Task.detached(priority: .utility) {
+                    try DocsExportFiles.bundleFingerprints(parts, directory: directory)
+                }.value
+                guard !Task.isCancelled, frozen == request, isCurrent() else { return }
             }
             let rendered = try accepted.payload.render(directory: assetDirectory)
             guard !Task.isCancelled, frozen == request, isCurrent() else { return }
@@ -909,7 +915,9 @@ struct DocsExportSheet: View {
             }
             switch action {
             case .share: try performExport(accepted.payload, artifact: artifact)
-            case .bundle: shareURL = try accepted.payload.writeBundle(directory: assetDirectory)
+            case .bundle:
+                guard let pins = accepted.bundlePins else { throw DocsExportAssetError.unavailable }
+                shareURL = try accepted.payload.writeBundle(directory: assetDirectory, reviewed: pins)
             case .copy:
                 guard case .text(let text) = artifact else { return }
                 UIPasteboard.general.string = text
@@ -1098,7 +1106,7 @@ struct DocsExportSheet: View {
                         Label("Export TextBundle (.textbundle)", systemImage: "shippingbox")
                             .frame(maxWidth: .infinity)
                     }
-                    .disabled(!ready)
+                    .disabled(!ready || review?.bundlePins == nil)
                 }
 
                 if options.format == .pdf {

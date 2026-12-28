@@ -413,6 +413,10 @@ public final class FilesFolderBackupManager: ObservableObject {
             var restoredCount = 0
             var unreadableSkippedCount = 0
 
+            guard Set(backup.documents.map(\.id)).count == backup.documents.count,
+                  !backup.documents.contains(where: { $0.isPrivateDocBoard == true }) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             var prepared: [VeritasDocument] = []
             let archivedCards = NoteCardSummary.latestByID(backup.manifest.summaries)
             for restoredDoc in backup.documents {
@@ -1645,7 +1649,11 @@ public final class FilesFolderBackupManager: ObservableObject {
         let manifestFileEntries = deduplicatedLogicalEntries(in: backupRoot)
         let resolvedManifestURL = manifestFileEntries.first(where: { $0.lastPathComponent == "manifest.json" }) ?? backupManifestURL
         if let mData = try? coordinatedReadData(at: resolvedManifestURL) {
-            if let cloud = try? dec.decode(CloudBackupManifest.self, from: mData) {
+            struct Version: Decodable { let schemaVersion: Int? }
+            let version = try dec.decode(Version.self, from: mData)
+            if let schema = version.schemaVersion {
+                guard (1...3).contains(schema) else { throw CocoaError(.fileReadCorruptFile) }
+                let cloud = try dec.decode(CloudBackupManifest.self, from: mData)
                 remoteLibManifest = cloud.libraryManifest
                 invalidIndex = !cloud.supportsCollectionRestore
                 if !invalidIndex { collectionIndex = cloud.collections }
@@ -1661,10 +1669,6 @@ public final class FilesFolderBackupManager: ObservableObject {
                 NSLocalizedDescriptionKey: "No readable notes or Collection index. Check the folder and download it in Files before retrying."
             ])
         }
-        let collections = collectionIndex?.restore(into: store.collections, policy: conflictPolicy) { filename in
-            try coordinatedReadData(at: collectionDir.appendingPathComponent(filename))
-        } ?? CollectionRestoreReport()
-
         var currentManifest = store.loadManifestOrBootstrap()
         if let remoteLibManifest {
             mergeCatalogMetadata(from: remoteLibManifest, into: &currentManifest)
@@ -1710,6 +1714,13 @@ public final class FilesFolderBackupManager: ObservableObject {
         var restoredNotes = 0
         var skippedNotes = 0
         var unreadableSkippedCount = 0
+        // Stage one transformed note at a time. A later missing or corrupt asset
+        // must fail before publishing any note or restoring linked Collections.
+        let staging = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: staging) }
+        var prepared = [(id: UUID, url: URL, digest: String)]()
+        var incomingIDs = Set<UUID>()
         var failedBackupNotes = 0
         for file in noteFiles {
             let data: Data
@@ -1727,6 +1738,9 @@ public final class FilesFolderBackupManager: ObservableObject {
                 failedBackupNotes += 1
                 AppLogManager.shared.log(.warning, category: "BACKUP", "Failed decoding backup note \(file.lastPathComponent): \(error.localizedDescription)")
                 continue
+            }
+            guard incoming.isPrivateDocBoard != true, incomingIDs.insert(incoming.id).inserted else {
+                throw CocoaError(.fileReadCorruptFile)
             }
             incoming.sanitizeCanvasElements()
             let localNoteURL = store.notesDirectory.appendingPathComponent("\(incoming.id.uuidString).veritas.json")
@@ -1765,6 +1779,22 @@ public final class FilesFolderBackupManager: ObservableObject {
                     incoming.subjectId = fallbackSubjectID
                 }
             }
+            let staged = staging.appendingPathComponent(incoming.id.uuidString)
+            let bytes = try JSONEncoder().encode(incoming)
+            try bytes.write(to: staged, options: [.atomic, .completeFileProtection])
+            guard try Data(contentsOf: staged) == bytes else { throw CocoaError(.fileWriteUnknown) }
+            prepared.append((incoming.id, staged, VeritasLibraryStore.sha256Hex(of: bytes)))
+        }
+
+        let collections = collectionIndex?.restore(into: store.collections, policy: conflictPolicy) { filename in
+            try coordinatedReadData(at: collectionDir.appendingPathComponent(filename))
+        } ?? CollectionRestoreReport()
+
+        for item in prepared {
+            let bytes = try Data(contentsOf: item.url)
+            guard VeritasLibraryStore.sha256Hex(of: bytes) == item.digest else { throw CocoaError(.fileReadCorruptFile) }
+            let incoming = try JSONDecoder().decode(VeritasDocument.self, from: bytes)
+            guard incoming.id == item.id else { throw CocoaError(.fileReadCorruptFile) }
             try store.saveDocument(incoming)
             invalidateRestoredNoteCaches(incoming.id, store: store)
             var summary = NoteCardSummary(from: incoming)

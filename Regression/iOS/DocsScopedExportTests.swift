@@ -173,6 +173,32 @@ final class DocsScopedExportTests: XCTestCase {
         XCTAssertEqual(try PDFAndExportManager.importVeritasArchive(from: copy).assets, remapped)
     }
 
+    func testFolderPreparesAllRequiredAssetsBeforePublishingNotes() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let source = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("Source"))
+        let target = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("Target"))
+        try source.saveManifest(.init())
+        try target.saveManifest(.init())
+        let first = VeritasDocument(title: "First", layoutMode: .textDocument)
+        var missing = VeritasDocument(title: "Second", layoutMode: .textDocument)
+        try source.saveDocument(first)
+        try source.saveDocument(missing)
+        let manager = FilesFolderBackupManager()
+        let staging = await manager.prepareBackupStagingFolder(store: source)
+        let folder = try XCTUnwrap(staging)
+        defer { manager.cleanupBackupStagingFolder() }
+        missing.images = [VeritasImageObject(assetFilename: "absent.png", rect: RectD(x: 0, y: 0, width: 100, height: 50))]
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let file = folder.url.appendingPathComponent("Notes/\(missing.id.uuidString).veritas.json")
+        try encoder.encode(missing).write(to: file, options: .atomic)
+        _ = await manager.restoreFromCloudFolder(from: folder.url, into: target)
+        XCTAssertThrowsError(try target.loadDocument(id: first.id))
+        XCTAssertThrowsError(try target.loadDocument(id: missing.id))
+    }
+
     func testAuditArchiveRejectsFutureIncompleteAndCorruptSources() throws {
         let doc = try fixture().0.document
         let raw = try PDFAndExportManager.exportVeritasArchive(document: doc)
@@ -387,7 +413,11 @@ final class DocsScopedExportTests: XCTestCase {
         XCTAssertNil(DocsExportPayload.localAsset("../private.pdf", directory: assets))
         let bytes = Data([1, 2, 3])
         try bytes.write(to: assets.appendingPathComponent("a.pdf"))
-        let bundle = try output.writeBundle(directory: assets)
+        let reviewed = try DocsExportFiles.bundleFingerprints(output.fragments, directory: assets)
+        try Data([3, 2, 1]).write(to: assets.appendingPathComponent("a.pdf"))
+        XCTAssertThrowsError(try output.writeBundle(directory: assets, reviewed: reviewed))
+        try bytes.write(to: assets.appendingPathComponent("a.pdf"))
+        let bundle = try output.writeBundle(directory: assets, reviewed: reviewed)
         defer { try? FileManager.default.removeItem(at: bundle.deletingLastPathComponent()) }
         let text = try String(contentsOf: bundle.appendingPathComponent("text.md"), encoding: .utf8)
         let files = try FileManager.default.contentsOfDirectory(atPath: bundle.appendingPathComponent("assets").path)
@@ -444,6 +474,24 @@ final class DocsScopedExportTests: XCTestCase {
         let off = try XCTUnwrap(ticket().review(source, rows: [:]))
         XCTAssertFalse(off.payload.text(.plain).contains("Public <Item>"))
         XCTAssertTrue(off.references.isEmpty)
+    }
+
+    func testPrintGroupsOnlyContiguousPhotosAtOneAnchor() {
+        let group = UUID()
+        let row = (0..<3).map { n -> VeritasImageObject in
+            var image = VeritasImageObject(assetFilename: "\(n).png", rect: RectD(x: 0, y: 0, width: 200, height: 120),
+                                           placement: .anchored, anchorCharIndex: 1)
+            image.groupID = group
+            return image
+        }
+        var fragments = row.map { DocsExportPlan.Fragment.image($0) }
+        XCTAssertEqual(DocsExportPayload.photoRow(at: 0, in: fragments).map(\.id), row.map(\.id))
+        fragments[1] = .pageBreak(blockID: nil)
+        XCTAssertEqual(DocsExportPayload.photoRow(at: 0, in: fragments).count, 1)
+        var other = row[2]
+        other.anchorCharIndex = 2
+        fragments[1] = .image(other)
+        XCTAssertEqual(DocsExportPayload.photoRow(at: 0, in: fragments).count, 1)
     }
 
     func testPhase10TrailingBreakAndTallGridKeepLastPrintedLine() throws {

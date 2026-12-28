@@ -701,6 +701,25 @@ public enum PDFAndExportManager {
         return updated
     }
 
+    /// Exercise the same reference rewrite on verified legacy bytes without installing files.
+    static func validateBoardRemap(_ board: VeritasDocument, bytes: Data, verified: [String: Data]) throws {
+        var names = [String: String]()
+        for name in referencedAssetNames(in: board) {
+            guard let data = verified[name] else { throw CocoaError(.fileReadNoSuchFile) }
+            try validateAsset(name, bytes: data)
+            let ext = (name as NSString).pathExtension.lowercased()
+            if ["m4a", "mp3", "wav", "aac", "caf"].contains(ext),
+               !VeritasLibraryStore.isContentAddressedAssetName(name) {
+                names[name] = name
+            } else {
+                names[name] = VeritasLibraryStore.deduplicatedAssetFilename(for: data, fileExtension: ext.isEmpty ? "pdf" : ext)
+            }
+        }
+        var expected = board
+        applyAssetNames(names, to: &expected)
+        _ = try remappedBoard(bytes, names: names, expected: expected)
+    }
+
     static func finishRestore(_ document: inout VeritasDocument, names: [String: String],
                               directory: URL, store: VeritasLibraryStore) throws {
         var candidate = document

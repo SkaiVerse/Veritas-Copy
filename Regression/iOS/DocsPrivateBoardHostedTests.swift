@@ -128,6 +128,9 @@ final class DocsPrivateBoardHostedTests: XCTestCase {
         parent.docsPrivateBoards = [DocsPrivateBoard(title: board.title, payloadFilename: "prior.json",
             assetRefs: [.init(assetFilename: "prior.png")])]
         let folder = store.assetDirectory(for: parent.id)
+        let manifest = try XCTUnwrap(parent.docsPrivateBoards?.first)
+        XCTAssertThrowsError(try DocsExportArchive.checkBoard(manifest, bytes: raw))
+        try DocsExportArchive.checkBoard(manifest, bytes: raw, verifiedAssets: ["prior.png": bytes])
         try PDFAndExportManager.installRestoredAssets(["prior.json": raw, "prior.png": bytes],
             into: &parent, assetDirectory: folder, store: store)
         let entry = try XCTUnwrap(parent.docsPrivateBoards?.first)

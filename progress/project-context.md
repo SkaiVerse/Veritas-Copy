@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 10 audit follow-up
+
+Capture hashes for included sidecars before Markdown review. Validate the actual raw or rendered inputs and staged attachments and reject source drift before sharing. Render adjacent grouped photos at a common anchor in up to three lanes. Keep every caption, stop at intervening blocks and retain disclosed page and image limits. Exercise nested legacy remaps against verified bundle bytes. Reject unknown folder schema, conflicting identities and private standalone owners. Stage transformed folder notes before publishing them.
+
 ## Docs Phase 09 audit follow-up
 
 Cancel superseded work on a serial tokenizer. Validate generation, exact source and marked text before applying colors. Grow the unwrapped container with source length. Retain all 37 language and 19 theme entries, fallbacks and unknown IDs. Shared token families still need representative samples. Retain editable equation source, last-valid preview and invalid-source recovery. Mermaid remains a proposal. Reserve the original insertion through picker dismissal and review. Validate RTF before persistence. Fill grids in linear order and warn while retaining overflow values.

@@ -24,7 +24,7 @@ enum DocsExportFiles {
         return url
     }
 
-    struct Fingerprint: Equatable {
+    struct Fingerprint: Equatable, Sendable {
         let count: Int64
         let digest: Data
     }
@@ -47,6 +47,35 @@ enum DocsExportFiles {
             }
         }
         return Fingerprint(count: count, digest: digest)
+    }
+
+    static func bundleFingerprints(_ fragments: [DocsExportPlan.Fragment], directory: URL) throws -> [String: Fingerprint] {
+        var result = [String: Fingerprint]()
+        func add(_ name: String) throws {
+            if result[name] != nil { return }
+            guard let url = localAsset(name, directory: directory) else { throw DocsExportAssetError.unavailable }
+            result[name] = try fingerprint(url)
+        }
+        for part in fragments {
+            switch part {
+            case .file(let file):
+                try add(file.assetFilename)
+                guard result[file.assetFilename]?.count == file.byteCount else { throw DocsExportAssetError.unavailable }
+            case .image(let image):
+                try add(image.assetFilename)
+                if let ink = image.markupFilename { try add(ink) }
+            case .sketch(let sketch): try add(sketch.drawingFilename)
+            default: continue
+            }
+        }
+        return result
+    }
+
+    static func checkedBytes(_ url: URL, expected: Fingerprint?) throws -> Data {
+        let data = try Data(contentsOf: url)
+        guard let expected, Int64(data.count) == expected.count,
+              Data(SHA256.hash(data: data)) == expected.digest else { throw DocsExportAssetError.unavailable }
+        return data
     }
 
     static func stage(_ data: Data, filename: String) throws -> URL {
@@ -75,15 +104,39 @@ extension DocsExportPayload {
         DocsExportFiles.localAsset(filename, directory: directory)
     }
 
+    static func photoRow(at position: Int, in fragments: [DocsExportPlan.Fragment]) -> [VeritasImageObject] {
+        guard fragments.indices.contains(position), case .image(let first) = fragments[position] else { return [] }
+        guard let group = first.groupID, let anchor = first.anchorCharIndex,
+              first.isAnchored, first.displaySize != .large else { return [first] }
+        var row = [first]
+        for part in fragments.dropFirst(position + 1).prefix(DocsPhotoRows.maxItemsPerRow - 1) {
+            guard case .image(let next) = part, next.groupID == group, next.isAnchored,
+                  next.anchorCharIndex == anchor, next.displaySize != .large,
+                  !row.contains(where: { $0.id == next.id }) else { break }
+            row.append(next)
+        }
+        return row
+    }
+
     /// Flatten markup before sharing so the original unmarked photo is not in the bundle.
-    static func photo(_ item: VeritasImageObject, directory: URL) -> UIImage? {
-        guard let url = localAsset(item.assetFilename, directory: directory),
-              (try? DocsExportFiles.fingerprint(url)) != nil,
-              let base = PDFAndExportManager.downsampledImage(at: url, maxPixelEdge: 2048) else { return nil }
+    static func photo(_ item: VeritasImageObject, directory: URL,
+                      reviewed: [String: DocsExportFiles.Fingerprint]? = nil) -> UIImage? {
+        guard let url = localAsset(item.assetFilename, directory: directory) else { return nil }
+        let base: UIImage
+        if let reviewed {
+            guard let bytes = try? DocsExportFiles.checkedBytes(url, expected: reviewed[item.assetFilename]),
+                  let image = PDFAndExportManager.downsampledImage(data: bytes, maxPixelEdge: 2048) else { return nil }
+            base = image
+        } else {
+            guard (try? DocsExportFiles.fingerprint(url)) != nil,
+                  let image = PDFAndExportManager.downsampledImage(at: url, maxPixelEdge: 2048) else { return nil }
+            base = image
+        }
         guard let filename = item.markupFilename else { return base }
         guard let ink = localAsset(filename, directory: directory),
-              (try? DocsExportFiles.fingerprint(ink)) != nil,
-              let data = try? Data(contentsOf: ink), let drawing = try? PKDrawing(data: data) else { return nil }
+              let expected = reviewed?[filename] ?? (try? DocsExportFiles.fingerprint(ink)),
+              let data = try? DocsExportFiles.checkedBytes(ink, expected: expected),
+              let drawing = try? PKDrawing(data: data) else { return nil }
         let canvas: CGRect
         if let width = item.markupCanvasWidth, let height = item.markupCanvasHeight,
            width.isFinite, height.isFinite, width > 1, height > 1 {
@@ -101,7 +154,8 @@ extension DocsExportPayload {
         }
     }
 
-    func writeBundle(directory: URL) throws -> URL {
+    func writeBundle(directory: URL, reviewed: [String: DocsExportFiles.Fingerprint]? = nil) throws -> URL {
+        let pins = try reviewed ?? DocsExportFiles.bundleFingerprints(fragments, directory: directory)
         let fm = FileManager.default
         let container = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let name = DocsExportBuilder.sanitizedFilename(title: title, format: .markdown)
@@ -129,18 +183,18 @@ extension DocsExportPayload {
                 guard let src = Self.localAsset(file.assetFilename, directory: directory) else { throw DocsExportAssetError.unavailable }
                 let ext = src.pathExtension
                 let valid = (1...16).contains(ext.count) && ext.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-                let expected = try DocsExportFiles.fingerprint(src)
+                guard let expected = pins[file.assetFilename] else { throw DocsExportAssetError.unavailable }
                 let destination = try target(file.id, ext: valid ? ext : "bin")
                 guard expected.count == file.byteCount else { throw DocsExportAssetError.unavailable }
                 try fm.copyItem(at: src, to: destination)
                 guard try DocsExportFiles.fingerprint(destination) == expected else { throw DocsExportAssetError.unavailable }
             case .image(let image):
-                guard let png = Self.photo(image, directory: directory)?.pngData() else { throw DocsExportAssetError.unavailable }
+                guard let png = Self.photo(image, directory: directory, reviewed: pins)?.pngData() else { throw DocsExportAssetError.unavailable }
                 try writeChecked(png, to: target(image.id, ext: "png"))
             case .sketch(let sketch):
                 guard let src = Self.localAsset(sketch.drawingFilename, directory: directory),
-                      (try? DocsExportFiles.fingerprint(src)) != nil,
-                      let drawing = try? PKDrawing(data: Data(contentsOf: src)) else { throw DocsExportAssetError.unavailable }
+                      let ink = try? DocsExportFiles.checkedBytes(src, expected: pins[sketch.drawingFilename]),
+                      let drawing = try? PKDrawing(data: ink) else { throw DocsExportAssetError.unavailable }
                 let rect = CGRect(x: 0, y: 0, width: sketch.canvasWidth, height: sketch.canvasHeight)
                 guard let data = drawing.image(from: rect, scale: 1).pngData() else { throw DocsExportAssetError.unavailable }
                 try writeChecked(data, to: target(sketch.id, ext: "png"))
@@ -153,6 +207,9 @@ extension DocsExportPayload {
         let body = text(.markdown, assets: paths)
         guard paths.values.allSatisfy({ body.contains("(\($0))") }) else { throw DocsExportAssetError.unavailable }
         try writeChecked(Data(body.utf8), to: bundle.appendingPathComponent("text.md"))
+        guard try DocsExportFiles.bundleFingerprints(fragments, directory: directory) == pins else {
+            throw DocsExportAssetError.unavailable
+        }
         try Task.checkCancellation()
         complete = true
         return bundle
