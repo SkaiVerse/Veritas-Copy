@@ -601,6 +601,46 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
                 verify_results(summary, inventory, inventory - {case})
 
+    def test_phase8_requires_individual_planning_and_completed_results(self):
+        root = Path(__file__).resolve().parents[1]
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for method in (
+            "testPhase8DayTaskDestinationResolvesWithoutTemplateLookupOrImplicitDaily",
+            "testPhase8CompletedTasksShareDayRuleAndIncludeUnscheduled",
+            "testPhase8DailyTaskCountMatchesCompletedAndOpenPartitions",
+        ):
+            case = ("DocsPlanningR78Tests", method)
+            self.assertIn(case, inventory)
+            with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                verify_results(summary, inventory, inventory - {case})
+
+        planning = (root / "App/Sources/Editor/DocsPlanning.swift").read_text(encoding="utf-8")
+        calendar = (root / "App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
+        quick = (root / "App/Sources/Editor/DocsQuickEntry.swift").read_text(encoding="utf-8")
+        sidebar = (root / "App/Sources/Editor/DocsInspectorSidebar.swift").read_text(encoding="utf-8")
+        task_list = (root / "App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
+        editor = (root / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        contract = (root / "progress/docs-planning-contract.md").read_text(encoding="utf-8")
+        for needle, text, label in (
+            ("var requiresTemplateLookup: Bool", planning, "DocsDayTaskDestination.requiresTemplateLookup"),
+            ("static func completed(", planning, "DocsPlannedTask.completed"),
+            ("static func allCompleted(", planning, "DocsPlannedTask.allCompleted"),
+            ("DocsTaskDestinationResolver.validate(", calendar, "DocsCalendarView pre-template validation"),
+            ("Completed on \\(selectedDay.key)", calendar, "DocsCalendarView day completed section"),
+            ("View All Completed Tasks", calendar, "DocsCalendarView all completed section"),
+            ("isSelectedPageMissing", quick, "DocsQuickEntry stale page guard"),
+            ('Label("Owner:', quick, "DocsQuickEntry explicit owner label"),
+            ("Open (\\(openItems.count))", sidebar, "DocsInspectorSidebar Open tab count"),
+            ("Completed (\\(completedItems.count))", sidebar, "DocsInspectorSidebar Completed tab count"),
+            ("View Completed Tasks", task_list, "TextTaskList View Completed Tasks link"),
+            ("Show in Document", task_list, "TextTaskList Show in Document label"),
+            ("TaskCompletionNotice", editor, "TextDocumentEditorView completion undo banner"),
+            ("View completed", editor, "TextDocumentEditorView View completed action"),
+            ("Proposal only (not enabled)", contract, "docs-planning-contract unenabled new schema"),
+        ):
+            self.assertIn(needle, text, f"Missing Phase 08 invariant: {label}")
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",

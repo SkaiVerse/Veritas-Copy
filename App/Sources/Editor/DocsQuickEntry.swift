@@ -13,6 +13,7 @@ struct DocsQuickEntry: View {
     @State private var owner: UUID
     @State private var page: UUID?
     @State private var pages = [DocsQuickRow]()
+    @State private var pagesLoadedForOwner: UUID?
     @State private var daily: Bool
     @State private var date: Date
     @State private var chosen: UUID?
@@ -40,6 +41,36 @@ struct DocsQuickEntry: View {
 
     private var day: TextNoteDay { TextNoteDay(date) }
     private var matches: [NoteCardSummary] { DailyNoteIndex(folders.docs).entries[day] ?? [] }
+    private var isSelectedPageMissing: Bool {
+        guard !daily, let page, pagesLoadedForOwner == owner else { return false }
+        return !pages.contains { row in
+            if case .page(let address) = row.target { return address.blockID == page }
+            return false
+        }
+    }
+    private var ownerDescription: String {
+        if daily {
+            if let chosen, let card = matches.first(where: { $0.id == chosen }) {
+                return "Daily Note · \(DocsDailyPlan.label(card, folders: folders))"
+            }
+            if matches.isEmpty {
+                return "New Daily Note · \(day.key) (created on Save)"
+            }
+            return "Choose a Daily Note for \(day.key)"
+        }
+        guard let card = folders.byID[owner] else { return "Unavailable document" }
+        let docLabel = "\(card.title) · \(folders.path(card))"
+        if let page {
+            if let row = pages.first(where: {
+                if case .page(let address) = $0.target { return address.blockID == page }
+                return false
+            }) {
+                return "\(docLabel) › \(row.title)"
+            }
+            return isSelectedPageMissing ? "\(docLabel) › Unavailable page" : "\(docLabel) › Selected page"
+        }
+        return "\(docLabel) (Root)"
+    }
     private var target: DocsCaptureTarget {
         guard daily else { return .doc(owner, page) }
         return .daily(day, chosen)
@@ -81,6 +112,9 @@ struct DocsQuickEntry: View {
                         if daily && draft.details.scheduled == nil {
                             Text("Scheduled for \(day.key) unless you choose another date.").font(.caption)
                         }
+                        Label("Owner: \(ownerDescription)", systemImage: daily ? "calendar" : "folder")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 if let failure { Text(failure).foregroundStyle(.red) }
@@ -93,9 +127,9 @@ struct DocsQuickEntry: View {
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { saving = true }
+                    Button(failure == nil ? "Save" : "Retry") { saving = true }
                         .keyboardShortcut(.return, modifiers: .command)
-                        .disabled(saving || (daily && matches.count > 1 && chosen == nil) ||
+                        .disabled(saving || isSelectedPageMissing || (daily && matches.count > 1 && chosen == nil) ||
                                   (draft.kind == .image ? draft.photo == nil : draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 }
             }
@@ -106,8 +140,12 @@ struct DocsQuickEntry: View {
             }
             .onChange(of: draft.kind) { _, kind in typing = kind != .image }
             .onChange(of: owner) { _, _ in page = nil; failure = nil }
+            .onChange(of: daily) { _, _ in failure = nil }
+            .onChange(of: chosen) { _, _ in failure = nil }
+            .onChange(of: page) { _, _ in failure = nil }
             .onChange(of: day) { _, _ in
                 chosen = matches.count == 1 ? matches[0].id : nil
+                failure = nil
             }
             .onChange(of: matches.map(\.id)) { _, ids in
                 if let chosen, !ids.contains(chosen) { failure = DocsPlanningError.changed.localizedDescription }
@@ -183,6 +221,14 @@ struct DocsQuickEntry: View {
                         }
                     }
                 }.pickerStyle(.navigationLink)
+                if isSelectedPageMissing {
+                    Text("Selected page is unavailable. Choose Root of Doc or another page before saving.")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+                Label(ownerDescription, systemImage: "mappin.and.ellipse")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -199,6 +245,7 @@ struct DocsQuickEntry: View {
 
     @MainActor private func loadPages() async {
         pages = []
+        pagesLoadedForOwner = nil
         let id = owner
         let rows: [DocsQuickRow]
         if id == current { rows = currentPages() }
@@ -209,5 +256,6 @@ struct DocsQuickEntry: View {
             rows = index.rows
         } else { return }
         pages = DocsQuickIndex.distinguish(rows.filter { if case .page = $0.target { return true }; return false })
+        pagesLoadedForOwner = id
     }
 }

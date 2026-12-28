@@ -551,6 +551,14 @@ public struct TextDocumentEditorView: View {
     @State private var showMultiCellFillPopover = false
     @State private var selectedImageID: UUID?
     @State private var toastMessage: String?
+    private struct TaskCompletionNotice: Equatable {
+        let id = UUID()
+        let noteID: UUID
+        let timelineDepth: Int
+        let plainText: String
+        let title: String
+    }
+    @State private var taskCompletionNotice: TaskCompletionNotice?
     @State private var measuredTextHeight: CGFloat = 480
     @State private var documentAreaWidth: CGFloat = 700
     @State private var activeScrollY: CGFloat = 0
@@ -1227,6 +1235,61 @@ public struct TextDocumentEditorView: View {
                     .padding(.bottom, toastMessage != nil ? 66 : 28)
                 }
                 .zIndex(69)
+            }
+
+            if let notice = taskCompletionNotice, !writingFocus {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.accentBlue)
+                        Text(notice.title.isEmpty ? "Completed" : "Completed · \(notice.title)")
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                        Button("View completed") {
+                            taskCompletionNotice = nil
+                            inspectorTab = .tasks
+                            railMemory.showCompletedTasks = true
+                            selectRail(.documents)
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.accentBlue)
+                        .buttonStyle(.plain)
+                        Button("Undo") {
+                            guard document.id == notice.noteID,
+                                  docUndoTimeline.count == notice.timelineDepth,
+                                  document.richBodyPlainText == notice.plainText,
+                                  !docViewMode.isReadOnly,
+                                  undoAvailable else {
+                                taskCompletionNotice = nil
+                                showToast("Document changed. Use Undo to step back.")
+                                return
+                            }
+                            taskCompletionNotice = nil
+                            performUndo()
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.primaryText)
+                        .buttonStyle(.plain)
+                        Button {
+                            taskCompletionNotice = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(palette.secondaryText)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss completed task notice")
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.ultraThickMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(palette.cardBorder, lineWidth: 1))
+                    .shadow(radius: 6)
+                    .padding(.bottom, toastMessage != nil ? 66 : 28)
+                }
+                .zIndex(68)
             }
 
             if let toastMessage {
@@ -1975,6 +2038,7 @@ public struct TextDocumentEditorView: View {
 
     private func resetForDocumentChange() {
         invalidateFile()
+        taskCompletionNotice = nil
         viewerImageTarget = nil
         renameFileTarget = nil
         renameFileDraft = ""
@@ -4450,9 +4514,34 @@ public struct TextDocumentEditorView: View {
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return }
+        let rowInfo: (wasCompleted: Bool, title: String)? = snapshot.index.blocks
+            .firstIndex(where: { $0.id == blockID })
+            .map { row in
+                let raw = snapshot.titles[row].trimmingCharacters(in: .whitespaces)
+                let wasDone = TextBlockTask.completion(raw)
+                    ?? (raw.hasPrefix("✓ ") || raw.hasPrefix("- [x] ") || raw.hasPrefix("- [X] "))
+                return (wasDone, DocsInspectorProjection.stripTaskPrefix(raw))
+            }
         do {
             let updated = try DocsTaskMutation.toggleTaskCompletion(blockID: blockID, in: document, snapshot: snapshot)
             commitStructuredEdit(updated, focus: blockID)
+            if let rowInfo {
+                if !rowInfo.wasCompleted {
+                    let notice = TaskCompletionNotice(
+                        noteID: updated.id,
+                        timelineDepth: docUndoTimeline.count,
+                        plainText: updated.richBodyPlainText,
+                        title: rowInfo.title
+                    )
+                    taskCompletionNotice = notice
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
+                        if taskCompletionNotice?.id == notice.id { taskCompletionNotice = nil }
+                    }
+                } else {
+                    taskCompletionNotice = nil
+                    showToast("Task reopened")
+                }
+            }
         } catch {
             showToast(error.localizedDescription)
         }
@@ -4656,6 +4745,8 @@ public struct TextDocumentEditorView: View {
             richContent: extracted.richContent,
             to: destination
         )
+        // Destination-first write: if saving the destination fails, the source block stays intact.
+        // Cross-document Undo is NOT atomic: if interrupted after this write, inspect both owners before retrying.
         try saveExternalCapture(destination, expected: expectedDestination)
 
         let focusID = extracted.sourceAfterRemoval.textBlocks?.first?.id ?? UUID()

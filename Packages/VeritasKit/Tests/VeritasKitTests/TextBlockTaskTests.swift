@@ -84,4 +84,64 @@ final class TextBlockTaskTests: XCTestCase {
         // Rollover task keeps original schedule & is not falsely marked overdue.
         XCTAssertTrue(TextTaskRow.select(rows, filter: .overdue, order: .due, now: now, calendar: cal).isEmpty)
     }
+
+    // Phase 08 D03.4: 48-slot reminder cap, address deduplication, completed exclusion and non-Veritas preservation.
+    func testReminderPendingCapsAt48DeduplicatesByAddressAndExcludesCompleted() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var note = VeritasDocument(title: "Queue", layoutMode: .textDocument, richBodyPlainText: "")
+        var lines: [String] = []
+        var blocks: [TextBlock] = []
+        for idx in 0..<55 {
+            lines.append("○ Task \(idx)")
+            var block = TextBlock()
+            block.task = .init(reminder: now.addingTimeInterval(Double(idx + 1) * 60))
+            blocks.append(block)
+        }
+        lines.append("☑ Done reminder")
+        var doneBlock = TextBlock()
+        doneBlock.task = .init(reminder: now.addingTimeInterval(15))
+        blocks.append(doneBlock)
+        lines.append("○ Past reminder")
+        var pastBlock = TextBlock()
+        pastBlock.task = .init(reminder: now.addingTimeInterval(-60))
+        blocks.append(pastBlock)
+
+        note.richBodyPlainText = lines.joined(separator: "\n")
+        note.textBlocks = blocks
+        let rows = TextTaskRow.rows(in: note)
+        let alarms = rows.compactMap(TextBlockReminder.init)
+        XCTAssertEqual(alarms.count, 56) // completed row excluded; past row still produced before pending()
+
+        // Duplicate one address with a later timestamp and confirm only the earliest fires.
+        let duplicateLater = try XCTUnwrap(TextTaskRow.rows(in: {
+            var copy = note
+            copy.textBlocks?[0].task?.reminder = now.addingTimeInterval(50_000)
+            return copy
+        }()).compactMap(TextBlockReminder.init).first)
+        let pending = TextBlockReminder.pending(alarms + [duplicateLater], now: now)
+        XCTAssertEqual(pending.count, 48)
+        XCTAssertEqual(Set(pending.map(\.address)).count, 48)
+        XCTAssertEqual(pending.first?.time, Date(timeIntervalSince1970: floor(now.addingTimeInterval(60).timeIntervalSince1970)))
+        XCTAssertFalse(pending.contains(where: { $0.address.blockID == doneBlock.id }))
+        XCTAssertFalse(pending.contains(where: { $0.address.blockID == pastBlock.id }))
+
+        let staleID = TextBlockReminder.prefix + UUID().uuidString + "." + UUID().uuidString + ".1"
+        let externalID = "other.system.notification"
+        let obsolete = TextBlockReminder.obsolete([pending[0].id, staleID, externalID], keeping: pending)
+        XCTAssertEqual(obsolete, [staleID])
+    }
+
+    // Phase 08 D03.3: Completed filter and count share one inclusion rule including unscheduled rows.
+    func testCompletedFilterAndCountAgreeIncludingUnscheduledTasks() {
+        var note = VeritasDocument(title: "Mixed", layoutMode: .textDocument, richBodyPlainText: "○ Open\n☑ Unscheduled Done\n☑ Scheduled Done")
+        var blocks = TextBlockIndex(note.richBodyPlainText).blocks
+        blocks[2].task = .init(scheduled: Date(timeIntervalSince1970: 1_800_000_000))
+        note.textBlocks = blocks
+        let rows = TextTaskRow.rows(in: note)
+        let openRows = TextTaskRow.select(rows, filter: .open, order: .note)
+        let completedRows = TextTaskRow.select(rows, filter: .completed, order: .note)
+        XCTAssertEqual(openRows.map(\.title), ["Open"])
+        XCTAssertEqual(completedRows.map(\.title), ["Unscheduled Done", "Scheduled Done"])
+        XCTAssertTrue(Set(openRows.map(\.id)).isDisjoint(with: Set(completedRows.map(\.id))))
+    }
 }

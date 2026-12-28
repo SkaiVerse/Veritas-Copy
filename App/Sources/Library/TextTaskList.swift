@@ -21,6 +21,7 @@ struct TextTaskList: View {
         NavigationStack {
             TimelineView(.everyMinute) { time in
                 let matches = TextTaskRow.select(rows, filter: filter, order: order, query: query, now: time.date, selectedDate: selectedDate)
+                let completedCount = TextTaskRow.select(rows, filter: .completed, order: order, query: query, now: time.date, selectedDate: selectedDate).count
                 List {
                     Section {
                         Picker("Show", selection: $filter) {
@@ -36,6 +37,26 @@ struct TextTaskList: View {
                         Picker("Sort by", selection: $order) {
                             ForEach(TextTaskRow.Order.allCases, id: \.rawValue) { option in
                                 Text(option.rawValue).tag(option)
+                            }
+                        }
+                        if filter == .completed {
+                            Button {
+                                filter = .open
+                            } label: {
+                                Label("Back to Open Tasks", systemImage: "checklist")
+                            }
+                        } else {
+                            Button {
+                                filter = .completed
+                            } label: {
+                                HStack {
+                                    Label("View Completed Tasks", systemImage: "checkmark.circle")
+                                    Spacer()
+                                    Text("\(completedCount)")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                        .monospacedDigit()
+                                }
                             }
                         }
                     } footer: { Text("Open a task in its Text Note to edit or complete it. Template sources are excluded.") }
@@ -89,9 +110,10 @@ struct TextTaskList: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(row.title.isEmpty ? "Untitled task" : row.title)
                             .font(.headline).strikethrough(row.completed).foregroundStyle(.primary)
-                        Text(row.noteTitle + " · " + row.details.priority.rawValue.capitalized + " priority")
+                        Text("Origin: " + row.noteTitle + (row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
                             .font(.subheadline).foregroundStyle(.secondary)
-                        if let day = row.dailyDate { Text("Daily Note · \(day.key)") }
+                        Text(row.details.priority.rawValue.capitalized + " priority")
+                            .font(.caption).foregroundStyle(.secondary)
                         if let start = row.details.scheduled { Text("Scheduled \(start.formatted())") }
                         if let due = row.details.due {
                             Text("Due \(due.formatted())").foregroundStyle(!row.completed && due < now ? Color.red : Color.secondary)
@@ -106,7 +128,9 @@ struct TextTaskList: View {
             .accessibilityHint("Open task details in the note")
             Button { follow(row, edit: false) } label: {
                 Image(systemName: "arrow.up.right.square").frame(width: 44, height: 44)
-            }.accessibilityLabel("Show original paragraph")
+            }
+            .accessibilityLabel("Show in Document")
+            .accessibilityHint("Navigate to the original task block without opening Task Details")
         }
         .buttonStyle(.borderless)
     }

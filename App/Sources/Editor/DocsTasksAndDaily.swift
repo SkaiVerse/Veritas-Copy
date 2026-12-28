@@ -406,7 +406,7 @@ struct DocsDailyTasksCard: View {
                 }
             }
 
-            if !completedTasks.isEmpty {
+            if !tasks.isEmpty || !completedTasks.isEmpty {
                 Button {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { showCompleted.toggle() }
                 } label: {
@@ -431,9 +431,16 @@ struct DocsDailyTasksCard: View {
                 .buttonStyle(.plain)
 
                 if showCompleted {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(completedTasks) { item in
-                            compactTaskRow(item)
+                    if completedTasks.isEmpty {
+                        Text("No completed tasks in this daily note yet.")
+                            .font(.caption2)
+                            .foregroundStyle(palette.secondaryText)
+                            .padding(.vertical, 2)
+                    } else {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(completedTasks) { item in
+                                compactTaskRow(item)
+                            }
                         }
                     }
                 }
@@ -569,7 +576,7 @@ struct DocsTaskDetailsSheet: View {
                             TextField("Task title", text: $titleText, axis: .vertical)
                                 .font(.headline)
                                 .lineLimit(1...4)
-                            Text(ancestorPath)
+                            Label("Owner: \(ancestorPath)", systemImage: "folder")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

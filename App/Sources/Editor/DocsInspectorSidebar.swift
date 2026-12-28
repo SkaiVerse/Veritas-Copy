@@ -286,10 +286,13 @@ struct DocsInspectorSidebar: View {
         .padding(.trailing, 8)
     }
 
-    // MARK: - Tasks (V11 0:16, 0:38)
+    // MARK: - Tasks (V11 0:16, 0:38; Phase 08 D03.3 Completed destination)
 
     private var tasksTab: some View {
-        let grouped = Dictionary(grouping: taskItems, by: \.ancestorLabel)
+        let openItems = taskItems.filter { !$0.isCompleted }
+        let completedItems = taskItems.filter(\.isCompleted)
+        let visibleItems = memory.showCompletedTasks ? completedItems : openItems
+        let grouped = Dictionary(grouping: visibleItems, by: \.ancestorLabel)
         let keys = grouped.keys.sorted()
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 6) {
@@ -307,8 +310,18 @@ struct DocsInspectorSidebar: View {
                         .accessibilityLabel("Add task")
                     }
                 }
-                if taskItems.isEmpty {
-                    emptyCopy("Tasks inside this document will appear here.")
+                Picker("Task list", selection: $memory.showCompletedTasks) {
+                    Text("Open (\(openItems.count))").tag(false)
+                    Text("Completed (\(completedItems.count))").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 4)
+                .padding(.bottom, 2)
+
+                if visibleItems.isEmpty {
+                    emptyCopy(memory.showCompletedTasks
+                              ? "No completed tasks in this document yet."
+                              : "No open tasks in this document.")
                 } else {
                     ForEach(keys, id: \.self) { group in
                         Text(group)

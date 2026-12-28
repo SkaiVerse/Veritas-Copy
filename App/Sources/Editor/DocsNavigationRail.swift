@@ -35,6 +35,7 @@ struct DocsRailLayout {
 struct DocsRailMemory {
     var foldedIDs = Set<UUID>()
     var showReplace = false
+    var showCompletedTasks = false
     var findBodyLimit = DocsInspectorProjection.defaultBodyFindLimit
     var outlineRow: UUID?
     var taskRow: UUID?

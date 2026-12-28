@@ -58,15 +58,98 @@ enum DocsDailyPlan {
     }
 }
 
+enum DocsDayTaskDestination: Hashable, Identifiable {
+    case existingDoc(UUID)
+    case existingDaily(UUID)
+    case newDaily(TextNoteDay)
+
+    var id: String {
+        switch self {
+        case .existingDoc(let id): return "doc:\(id.uuidString)"
+        case .existingDaily(let id): return "daily:\(id.uuidString)"
+        case .newDaily(let day): return "new-daily:\(day.key)"
+        }
+    }
+
+    var targetOwnerID: UUID? {
+        switch self {
+        case .existingDoc(let id), .existingDaily(let id): return id
+        case .newDaily: return nil
+        }
+    }
+
+    /// Template lookup is forbidden unless the user explicitly opts into creating a new Daily Note.
+    var requiresTemplateLookup: Bool {
+        if case .newDaily = self { return true }
+        return false
+    }
+}
+
+enum DocsTaskDestinationResolver {
+    static func availableDocs(in summaries: [NoteCardSummary]) -> [NoteCardSummary] {
+        NoteCardSummary.latestByID(summaries).values
+            .filter { $0.deletedAt == nil && $0.isTextDocument && $0.dailyDate == nil }
+            .sorted { lhs, rhs in
+                let titleOrder = lhs.title.localizedStandardCompare(rhs.title)
+                if titleOrder != .orderedSame { return titleOrder == .orderedAscending }
+                if lhs.modifiedAt != rhs.modifiedAt { return lhs.modifiedAt > rhs.modifiedAt }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+    }
+
+    /// Prefers a single existing Daily Note for the day, otherwise an explicit non-daily Doc.
+    /// Never implicitly selects a new Daily Note or the first of multiple conflicting Daily Notes.
+    static func defaultDestination(
+        dailyMatches: [NoteCardSummary],
+        docs: [NoteCardSummary],
+        preferredDocID: UUID? = nil
+    ) -> DocsDayTaskDestination? {
+        if dailyMatches.count == 1 { return .existingDaily(dailyMatches[0].id) }
+        if let preferredDocID, docs.contains(where: { $0.id == preferredDocID }) {
+            return .existingDoc(preferredDocID)
+        }
+        if let firstDoc = docs.first { return .existingDoc(firstDoc.id) }
+        return nil
+    }
+
+    static func validate(
+        _ destination: DocsDayTaskDestination,
+        day: TextNoteDay,
+        summaries: [NoteCardSummary]
+    ) throws -> DocsCaptureTarget {
+        let latest = NoteCardSummary.latestByID(summaries)
+        switch destination {
+        case .existingDoc(let id):
+            guard let card = latest[id], card.deletedAt == nil, card.isTextDocument, card.dailyDate == nil else {
+                throw DocsPlanningError.changed
+            }
+            return .doc(id, nil)
+        case .existingDaily(let id):
+            _ = try DocsDailyPlan.choice(day, id: id, in: DailyNoteIndex(summaries))
+            return .daily(day, id)
+        case .newDaily(let targetDay):
+            guard targetDay == day, (DailyNoteIndex(summaries).entries[day] ?? []).isEmpty else {
+                throw DocsPlanningError.changed
+            }
+            return .daily(day, nil)
+        }
+    }
+}
+
 struct DocsPlannedTask: Identifiable, Equatable {
     let row: TextTaskRow
     let badges: [String]
     var id: String { row.id }
 
-    static func on(_ day: TextNoteDay, rows: [TextTaskRow], zone: TimeZone = .current) -> [Self] {
+    private static func matching(
+        _ day: TextNoteDay,
+        rows: [TextTaskRow],
+        completed: Bool,
+        zone: TimeZone
+    ) -> [Self] {
         var seen = Set<String>()
         return rows.compactMap { row -> Self? in
-            guard !row.completed, seen.insert(row.id).inserted else { return nil }
+            guard row.completed == completed, seen.insert(row.id).inserted else { return nil }
             var badges = [String]()
             if row.dailyDate == day { badges.append("Daily") }
             for (label, date) in [("Scheduled", row.details.scheduled), ("Due", row.details.due),
@@ -77,8 +160,8 @@ struct DocsPlannedTask: Identifiable, Equatable {
         }
     }
 
-    static func ordered(on day: TextNoteDay, rows: [TextTaskRow], zone: TimeZone = .current) -> [Self] {
-        on(day, rows: rows, zone: zone).sorted { lhs, rhs in
+    private static func sorted(_ items: [Self]) -> [Self] {
+        items.sorted { lhs, rhs in
             let titleOrder = lhs.row.title.localizedStandardCompare(rhs.row.title)
             if titleOrder != .orderedSame { return titleOrder == .orderedAscending }
             let noteOrder = lhs.row.noteTitle.localizedStandardCompare(rhs.row.noteTitle)
@@ -86,6 +169,34 @@ struct DocsPlannedTask: Identifiable, Equatable {
             if lhs.row.noteID != rhs.row.noteID { return lhs.row.noteID.uuidString < rhs.row.noteID.uuidString }
             return lhs.row.ordinal < rhs.row.ordinal
         }
+    }
+
+    static func on(_ day: TextNoteDay, rows: [TextTaskRow], zone: TimeZone = .current) -> [Self] {
+        matching(day, rows: rows, completed: false, zone: zone)
+    }
+
+    static func ordered(on day: TextNoteDay, rows: [TextTaskRow], zone: TimeZone = .current) -> [Self] {
+        sorted(on(day, rows: rows, zone: zone))
+    }
+
+    /// Uses the exact same day-matching rule as `ordered(on:rows:zone:)` so open and completed counts never diverge.
+    static func completed(on day: TextNoteDay, rows: [TextTaskRow], zone: TimeZone = .current) -> [Self] {
+        sorted(matching(day, rows: rows, completed: true, zone: zone))
+    }
+
+    /// Unscheduled completed tasks stay recoverable from the Completed destination alongside dated ones.
+    static func allCompleted(rows: [TextTaskRow]) -> [Self] {
+        var seen = Set<String>()
+        let items = rows.compactMap { row -> Self? in
+            guard row.completed, seen.insert(row.id).inserted else { return nil }
+            var badges = [String]()
+            if let day = row.dailyDate { badges.append("Daily \(day.key)") }
+            if row.details.scheduled != nil { badges.append("Scheduled") }
+            if row.details.due != nil { badges.append("Due") }
+            if row.details.reminder != nil { badges.append("Reminder") }
+            return Self(row: row, badges: badges.isEmpty ? ["Unscheduled"] : badges)
+        }
+        return sorted(items)
     }
 }
 

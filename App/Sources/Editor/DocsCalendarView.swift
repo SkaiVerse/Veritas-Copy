@@ -28,19 +28,22 @@ struct DocsCalendarView: View {
     @State private var refresh = 0
     @State private var isLoadingTasks = true
     @State private var composing: Composer?
-    @State private var choosing = false
+    @State private var showCompletedOnDay = false
+    @State private var showAllCompleted = false
     @State private var blank = false
+    @State private var notice: String?
     @State private var request: Request?
     @State private var failure: String?
 
     private struct Composer: Identifiable {
         let id = UUID()
         let day: TextNoteDay
-        let card: NoteCardSummary?
-        let source: VeritasDocument?
+        let dailyMatches: [NoteCardSummary]
+        let docs: [NoteCardSummary]
+        let initialDestination: DocsDayTaskDestination?
     }
     private enum Request: Equatable {
-        case open(UUID), create, add(UUID?)
+        case open(UUID), create
     }
     private struct Revision: Equatable {
         let cards: [NoteCardSummary]
@@ -55,6 +58,7 @@ struct DocsCalendarView: View {
     private var today: TextNoteDay { TextNoteDay(Date()) }
     private var selectedDate: Date { selectedDay.date() ?? Date() }
     private var matches: [NoteCardSummary] { index.entries[selectedDay] ?? [] }
+    private var nonDailyDocs: [NoteCardSummary] { DocsTaskDestinationResolver.availableDocs(in: summaries) }
     private var writable: Bool { browseTask == nil || capture != nil }
 
     var body: some View {
@@ -95,24 +99,39 @@ struct DocsCalendarView: View {
                             Label(DocsDailyPlan.label(card, folders: folders), systemImage: "doc.text")
                         }
                     }
-                    if writable {
-                        if matches.isEmpty {
-                            if !template.isEmpty { Toggle("Use blank instead of default", isOn: $blank) }
-                            Button("Create Daily Note", systemImage: "plus.circle") { request = .create }
-                        }
+                    if writable && matches.isEmpty {
+                        if !template.isEmpty { Toggle("Use blank instead of default", isOn: $blank) }
+                        Button("Create Daily Note", systemImage: "plus.circle") { request = .create }
+                    } else if !writable && matches.isEmpty {
+                        Text("No Daily Note for this day.").foregroundStyle(.secondary)
+                    }
+                }
+                if writable {
+                    Section {
                         Button("Add Task for \(selectedDay.key)", systemImage: "checklist") {
-                            if matches.count > 1 { choosing = true }
-                            else { request = .add(matches.count == 1 ? matches[0].id : nil) }
+                            failure = nil
+                            notice = nil
+                            let currentMatches = matches
+                            let currentDocs = nonDailyDocs
+                            let initial = DocsTaskDestinationResolver.defaultDestination(
+                                dailyMatches: currentMatches,
+                                docs: currentDocs
+                            )
+                            composing = Composer(
+                                day: selectedDay,
+                                dailyMatches: currentMatches,
+                                docs: currentDocs,
+                                initialDestination: initial
+                            )
                         }
-                        .confirmationDialog("Choose Daily Note", isPresented: $choosing) {
-                            ForEach(matches) { card in
-                                Button(DocsDailyPlan.label(card, folders: folders)) { request = .add(card.id) }
-                            }
-                            Button("Cancel", role: .cancel) {}
-                        }
+                    } footer: {
+                        Text("Choose an existing Document to schedule a task for \(selectedDay.key) without creating a Daily Note.")
                     }
                 }
                 plannedWork
+                if let notice {
+                    Section { Text(notice).foregroundStyle(.secondary).font(.caption) }
+                }
                 if let failure {
                     Section { Text(failure).foregroundStyle(.red).font(.caption) }
                 }
@@ -122,6 +141,11 @@ struct DocsCalendarView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .task(id: revision) { await reload() }
+            .onChange(of: selectedDay) { _, _ in
+                notice = nil
+                failure = nil
+                showCompletedOnDay = false
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 scan = DocsTaskScan()
                 refresh += 1
@@ -138,34 +162,102 @@ struct DocsCalendarView: View {
                 catch { failure = error.localizedDescription }
             }
             .sheet(item: $composing) { draft in
-                DocsQuickTaskComposer(destinationLabel: draft.card.map { DocsDailyPlan.label($0, folders: folders) }
-                    ?? "New Daily Note · \(draft.day.key)") { title, details in
-                    try addTask(draft, title: title, details: details)
+                DocsCalendarTaskSheet(
+                    day: draft.day,
+                    dailyMatches: draft.dailyMatches,
+                    docs: draft.docs,
+                    folders: folders,
+                    defaultTemplateKey: template,
+                    initialDestination: draft.initialDestination
+                ) { destination, title, details, useBlank in
+                    try await addTask(draft, destination: destination, title: title, details: details, useBlank: useBlank)
                 }
             }
         }
     }
 
     private var plannedWork: some View {
-        Section("Planned Work") {
-            if isLoadingTasks { ProgressView() }
-            else {
-                if scan.failed > 0 {
-                    Button("Partial results · \(scan.failed) unreadable Docs · Retry") { refresh += 1 }
+        let allRows = scan.entries.values.flatMap(\.rows)
+        let openItems = DocsPlannedTask.ordered(on: selectedDay, rows: allRows)
+        let completedOnDay = DocsPlannedTask.completed(on: selectedDay, rows: allRows)
+        let allCompleted = DocsPlannedTask.allCompleted(rows: allRows)
+        return Group {
+            Section("Planned Work") {
+                if isLoadingTasks { ProgressView() }
+                else {
+                    if scan.failed > 0 {
+                        Button("Partial results · \(scan.failed) unreadable Docs · Retry") { refresh += 1 }
+                    }
+                    if openItems.isEmpty { Text("No open tasks found for this day.").foregroundStyle(.secondary) }
+                    ForEach(openItems) { item in
+                        plannedTaskButton(item)
+                    }
                 }
-                let items = DocsPlannedTask.ordered(on: selectedDay, rows: scan.entries.values.flatMap(\.rows))
-                if items.isEmpty { Text("No open tasks found for this day.").foregroundStyle(.secondary) }
-                ForEach(items) { item in
-                    Button { openTask(item.row) } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.row.title)
-                            Text(item.row.noteTitle).font(.caption).foregroundStyle(.secondary)
-                            Text(item.badges.joined(separator: " · ")).font(.caption.bold())
+            }
+            Section("Completed Tasks") {
+                if isLoadingTasks {
+                    ProgressView()
+                } else {
+                    DisclosureGroup(isExpanded: $showCompletedOnDay) {
+                        if completedOnDay.isEmpty {
+                            Text("No completed tasks for \(selectedDay.key).")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(completedOnDay) { item in
+                                plannedTaskButton(item)
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text("Completed on \(selectedDay.key)")
+                            Spacer()
+                            Text("\(completedOnDay.count)")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
+                    DisclosureGroup(isExpanded: $showAllCompleted) {
+                        if allCompleted.isEmpty {
+                            Text("No completed tasks across active Documents.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(allCompleted) { item in
+                                plannedTaskButton(item)
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text("View All Completed Tasks")
+                            Spacer()
+                            Text("\(allCompleted.count)")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
                         }
                     }
                 }
             }
         }
+    }
+
+    private func plannedTaskButton(_ item: DocsPlannedTask) -> some View {
+        Button { openTask(item.row) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.row.title)
+                    .strikethrough(item.row.completed)
+                    .foregroundStyle(item.row.completed ? .secondary : .primary)
+                Text("Origin: \(item.row.noteTitle)" + (item.row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(item.badges.joined(separator: " · "))
+                    .font(.caption.bold())
+                    .foregroundStyle(item.row.completed ? .secondary : .primary)
+            }
+        }
+        .accessibilityHint("Show in Document")
     }
 
     @MainActor private func reload() async {
@@ -206,43 +298,73 @@ struct DocsCalendarView: View {
             let note = try DailyNoteWorkflow.make(day: day, subject: subject, paper: paper, narrow: narrow, template: source)
             try openDaily(note, true)
             dismiss()
-        case .add(let id):
-            guard writable else { throw TextBlockError.stale }
-            let source = try await DocsDailyPlan.template(id == nil ? key : "", store: store)
-            try Task.checkCancellation()
-            let card = try DocsDailyPlan.choice(day, id: id, in: index)
-            composing = Composer(day: day, card: card, source: source)
         }
     }
 
-    @MainActor private func addTask(_ draft: Composer, title: String, details: TextBlockTask) throws {
+    /// Resolves and validates destination BEFORE any template lookup.
+    /// Template loading runs exclusively when the user explicitly selects `.newDaily`.
+    @MainActor private func addTask(
+        _ draft: Composer,
+        destination: DocsDayTaskDestination,
+        title: String,
+        details: TextBlockTask,
+        useBlank: Bool
+    ) async throws {
         guard writable, selectedDay == draft.day, composing?.id == draft.id else { throw DocsPlanningError.changed }
-        let card = try DocsDailyPlan.choice(draft.day, id: draft.card?.id, in: index)
+        let target = try DocsTaskDestinationResolver.validate(destination, day: draft.day, summaries: summaries)
+        let source: VeritasDocument?
+        if destination.requiresTemplateLookup {
+            source = try await DocsDailyPlan.template(useBlank ? "" : template, store: store)
+            try Task.checkCancellation()
+            guard selectedDay == draft.day, composing?.id == draft.id else { throw DocsPlanningError.changed }
+            _ = try DocsTaskDestinationResolver.validate(destination, day: draft.day, summaries: summaries)
+        } else {
+            source = nil
+        }
+
         var payload = DocsCapture(kind: .task, text: title, details: details)
         if payload.details.scheduled == nil { payload.details.scheduled = draft.day.date() }
+
         if let capture {
-            try capture(.daily(draft.day, card?.id), payload, draft.source)
-        } else {
-            guard browseTask == nil else { throw TextBlockError.stale }
-            let note: VeritasDocument
-            if let card {
-                note = try store.loadDocument(id: card.id)
-                guard note.id == card.id, note.dailyDate == draft.day, note.isContentTemplate != true else {
-                    throw DocsPlanningError.changed
-                }
-            } else {
-                note = try DailyNoteWorkflow.make(day: draft.day, subject: subject, paper: paper, narrow: narrow,
-                                                  template: draft.source)
+            try capture(target, payload, source)
+            dismiss()
+            return
+        }
+
+        guard browseTask == nil else { throw TextBlockError.stale }
+        switch destination {
+        case .existingDoc(let id):
+            let note = try store.loadDocument(id: id)
+            guard note.id == id, note.deletedAt == nil, note.layoutMode == .textDocument,
+                  note.isContentTemplate != true, note.dailyDate == nil else {
+                throw DocsPlanningError.changed
             }
             let result = try payload.append(to: note, snapshot: DocsCapture.snapshot(note), page: nil)
-            if card != nil {
-                guard try store.loadDocument(id: note.id) == note else { throw DocsPlanningError.changed }
-                try store.saveDocument(result.note)
-            }
-            try openDaily(result.note, card == nil)
+            guard try store.loadDocument(id: note.id) == note else { throw DocsPlanningError.changed }
+            try store.saveDocument(result.note)
             TextTaskAlerts.shared.changed(result.note)
+            scan = DocsTaskScan()
+            refresh += 1
+            notice = "Scheduled in \(note.title.isEmpty ? "Document" : note.title) for \(draft.day.key) without creating a Daily Note."
+        case .existingDaily(let id):
+            let note = try store.loadDocument(id: id)
+            guard note.id == id, note.deletedAt == nil, note.layoutMode == .textDocument,
+                  note.dailyDate == draft.day, note.isContentTemplate != true else {
+                throw DocsPlanningError.changed
+            }
+            let result = try payload.append(to: note, snapshot: DocsCapture.snapshot(note), page: nil)
+            guard try store.loadDocument(id: note.id) == note else { throw DocsPlanningError.changed }
+            try store.saveDocument(result.note)
+            try openDaily(result.note, false)
+            TextTaskAlerts.shared.changed(result.note)
+            dismiss()
+        case .newDaily(let day):
+            let note = try DailyNoteWorkflow.make(day: day, subject: subject, paper: paper, narrow: narrow, template: source)
+            let result = try payload.append(to: note, snapshot: DocsCapture.snapshot(note), page: nil)
+            try openDaily(result.note, true)
+            TextTaskAlerts.shared.changed(result.note)
+            dismiss()
         }
-        dismiss()
     }
 
     private func openTask(_ row: TextTaskRow) {
@@ -257,5 +379,153 @@ struct DocsCalendarView: View {
             }
             dismiss()
         } catch { failure = error.localizedDescription }
+    }
+}
+
+private struct DocsCalendarTaskSheet: View {
+    let day: TextNoteDay
+    let dailyMatches: [NoteCardSummary]
+    let docs: [NoteCardSummary]
+    let folders: DocsFolders
+    let defaultTemplateKey: String
+    let commit: (DocsDayTaskDestination, String, TextBlockTask, Bool) async throws -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var titleFocused: Bool
+    @State private var selectedDestination: DocsDayTaskDestination?
+    @State private var title = ""
+    @State private var details: TextBlockTask
+    @State private var useBlank = false
+    @State private var saving = false
+    @State private var failure: String?
+
+    init(
+        day: TextNoteDay,
+        dailyMatches: [NoteCardSummary],
+        docs: [NoteCardSummary],
+        folders: DocsFolders,
+        defaultTemplateKey: String,
+        initialDestination: DocsDayTaskDestination?,
+        commit: @escaping (DocsDayTaskDestination, String, TextBlockTask, Bool) async throws -> Void
+    ) {
+        self.day = day
+        self.dailyMatches = dailyMatches
+        self.docs = docs
+        self.folders = folders
+        self.defaultTemplateKey = defaultTemplateKey
+        self.commit = commit
+        _selectedDestination = State(initialValue: initialDestination)
+        _details = State(initialValue: TextBlockTask(scheduled: day.date()))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Destination") {
+                    Picker("Owner", selection: $selectedDestination) {
+                        Text("Choose destination…").tag(nil as DocsDayTaskDestination?)
+                        ForEach(docs) { card in
+                            Text("Doc · \(card.title) · \(folders.path(card)) · \(card.id.uuidString.prefix(6))")
+                                .tag(Optional(DocsDayTaskDestination.existingDoc(card.id)))
+                        }
+                        ForEach(dailyMatches) { card in
+                            Text("Daily · \(DocsDailyPlan.label(card, folders: folders))")
+                                .tag(Optional(DocsDayTaskDestination.existingDaily(card.id)))
+                        }
+                        if dailyMatches.isEmpty {
+                            Text("New Daily Note · \(day.key)")
+                                .tag(Optional(DocsDayTaskDestination.newDaily(day)))
+                        }
+                    }
+                    .pickerStyle(.navigationLink)
+                    if case .newDaily = selectedDestination, !defaultTemplateKey.isEmpty {
+                        Toggle("Use blank instead of default template", isOn: $useBlank)
+                    }
+                    Text(destinationNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("Task") {
+                    TextField("What needs to be done?", text: $title, axis: .vertical)
+                        .focused($titleFocused)
+                        .lineLimit(1...3)
+                    Picker("Priority", selection: $details.priority) {
+                        ForEach(TextBlockTask.Priority.allCases, id: \.rawValue) { p in
+                            Text(p.rawValue.capitalized).tag(p)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section("Dates & Alerts") {
+                    dateToggle("Schedule", icon: "calendar", components: .date, value: $details.scheduled)
+                    dateToggle("Deadline", icon: "flag", components: .date, value: $details.due)
+                    dateToggle("Remind Me", icon: "bell", components: [.date, .hourAndMinute], value: $details.reminder)
+                    Text("Deadline and Reminder are independent from Schedule.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if let failure {
+                    Section { Text(failure).foregroundStyle(.red).font(.caption) }
+                }
+            }
+            .disabled(saving)
+            .interactiveDismissDisabled(saving)
+            .navigationTitle("Add Task")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(failure == nil ? "Add" : "Retry") { saving = true }
+                        .disabled(saving || selectedDestination == nil ||
+                                  title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onAppear { titleFocused = true }
+            .onChange(of: selectedDestination) { _, _ in failure = nil }
+            .task(id: saving) {
+                guard saving else { return }
+                defer { saving = false }
+                guard let destination = selectedDestination else { return }
+                do {
+                    try await commit(destination, title, details, useBlank)
+                    dismiss()
+                } catch is CancellationError {}
+                catch { failure = error.localizedDescription }
+            }
+        }
+    }
+
+    private var destinationNote: String {
+        switch selectedDestination {
+        case .existingDoc:
+            return "Saves into the chosen Document with Schedule set for \(day.key). No Daily Note is created."
+        case .existingDaily:
+            return "Adds directly to this existing Daily Note."
+        case .newDaily:
+            return "Explicitly creates a new Daily Note for \(day.key) on Save."
+        case nil:
+            return dailyMatches.count > 1
+                ? "Multiple Daily Notes share \(day.key). Choose a Document or one specific Daily Note."
+                : "Choose an existing Document or explicitly opt into creating a new Daily Note."
+        }
+    }
+
+    @ViewBuilder
+    private func dateToggle(_ label: String, icon: String, components: DatePickerComponents, value: Binding<Date?>) -> some View {
+        Toggle(isOn: Binding(
+            get: { value.wrappedValue != nil },
+            set: { value.wrappedValue = $0 ? (components.contains(.hourAndMinute) ? Date().addingTimeInterval(3600) : (day.date() ?? Date())) : nil }
+        )) {
+            Label(label, systemImage: icon)
+        }
+        if let date = value.wrappedValue {
+            DatePicker(label, selection: Binding(get: { value.wrappedValue ?? date }, set: { value.wrappedValue = $0 }),
+                       displayedComponents: components)
+                .labelsHidden()
+                .accessibilityLabel(label)
+        }
     }
 }

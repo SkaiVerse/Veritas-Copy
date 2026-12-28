@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Phase 08 · 2026-12-28
+
+Antigravity implemented Phase 08 (`D03.1`, `D03.2`, `D03.3`, `D03.4`) on `codex/craft-tables` over `8bf9096cf43b4a96744dffb19060b2aacd904a13`, local only. Retain Phase 01–07 commits and open Apple/iPad verification. New Inbox, recurrence, description, and dated completion-log schemas remain disabled per [docs-planning-contract.md](docs-planning-contract.md). No push, CI trigger, release, Phase 09 or R8 work. Stop for owner review after the `[Phase-8]` local commit.
+
 ## Docs Phase 07 · 2026-12-28
 
 Antigravity implemented Phase 07 (`D01.1`, `D01.2`, `D01.3`, `D02.1`, `D02.2`, `D02.3`) on `codex/craft-tables` over `eda7abeac0beeee957e5140e78bf2473e7308c91`, local only. Retain Phase 01–06 commits and open Apple/iPad verification. No push, CI trigger, release, Phase 08 or R8 work. Stop for owner review after the `[Phase-7]` local commit.
