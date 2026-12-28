@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Phase 10 · BK-14 BK-15 · 2026-12-28
+
+A01 through A06, A13 and A14. Use the same private graph validation for direct portable export and scoped recovery. Raw JSON interchange retains its prior behavior. Restrict successful cleanup to app-owned input. Finish only the exact provider marker for the current transaction.
+
 ## Phase 9 · IT-12 AC-16 PF-30 · 2026-12-28
 
 Bound Markdown staging and keep code line maps during composition. A11 A12. The parser reuses delimiter searches, polls cancellation, limits raw rows and rejects more than 131,072 lines, 20,000 blocks or 65,536 inline runs before review. The original 8 MiB and 20,000 cell limits remain. Staging yields to input, rechecks ownership and propagates serialization errors. Code line maps remain visible during composition, tokens resume on unmark and active-line paint uses visible fragments.

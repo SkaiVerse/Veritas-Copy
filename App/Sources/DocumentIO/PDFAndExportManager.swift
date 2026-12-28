@@ -566,6 +566,12 @@ public enum PDFAndExportManager {
                 }
                 bundledAssets[name] = bytes
             }
+            guard document.isPrivateDocBoard != true else { throw DocsPrivateBoardError.libraryWriteBlocked }
+            try DocsPrivateBoardRules.validateManifest(in: document)
+            for board in document.docsPrivateBoards ?? [] {
+                guard let payload = bundledAssets[board.payloadFilename] else { throw CocoaError(.fileReadNoSuchFile) }
+                try DocsExportArchive.checkBoard(board, bytes: payload, verifiedAssets: bundledAssets)
+            }
             let bundle = VeritasPortableBundle(formatVersion: 2, document: document, assets: bundledAssets)
             let raw = try enc.encode(bundle)
             if let compressed = try? (raw as NSData).compressed(using: .zlib) {
@@ -853,26 +859,17 @@ public enum PDFAndExportManager {
 
     /// Deletes redundant copies left inside the app's `Documents/Inbox` or `-Inbox` temp folders by "Open in..." / picker so Files app shows no duplicate PDF.
     public static func cleanupInboxDuplicateIfNeeded(url: URL) {
-        let stdPath = url.standardizedFileURL.path
-        let tmpRoot = FileManager.default.temporaryDirectory.standardizedFileURL.path
-        if stdPath.contains("/Documents/Inbox/") ||
-           stdPath.contains("\\Documents\\Inbox\\") ||
-           stdPath.contains("-Inbox/") ||
-           stdPath.hasPrefix(tmpRoot) {
-            try? FileManager.default.removeItem(at: url)
-        }
-    }
-
-    /// Sweeps any leftover files inside `Documents/Inbox` on launch so LiveContainer / Files shows zero duplicate imports.
-    public static func cleanupAllInboxDuplicates() {
         let fm = FileManager.default
-        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
-        let inbox = docs.appendingPathComponent("Inbox", isDirectory: true)
-        guard fm.fileExists(atPath: inbox.path) else { return }
-        if let items = try? fm.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil) {
-            for item in items {
-                try? fm.removeItem(at: item)
-            }
+        guard url.isFileURL, let documents = fm.urls(for: .documentDirectory, in: .userDomainMask).first,
+              let attributes = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              attributes.isRegularFile == true, attributes.isSymbolicLink != true else { return }
+        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let inbox = documents.appendingPathComponent("Inbox", isDirectory: true)
+        // Only remove a successful import's app-owned copy, never similarly named provider folders.
+        if [inbox, fm.temporaryDirectory].contains(where: {
+            path.hasPrefix($0.resolvingSymlinksInPath().standardizedFileURL.path + "/")
+        }) {
+            try? fm.removeItem(at: url)
         }
     }
 

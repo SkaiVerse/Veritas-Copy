@@ -574,3 +574,7 @@ Compare editor, PDF and Print after separating the middle photo, swapping, undoi
 ## Docs Phase 11 final remediation · BK-14 BK-15 PF-30 AC-16 BM-20 · 2026-12-28
 
 Bind a trusted build to the exact candidate and resume B01.1 first. Verify interruption and recovery at every boundary, missing source, refused provider listing and successful retry. Replay all 59 assignments including 555 catalogue rows, with independent observations for every open device, profiling and Apple check. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).
+
+## Phase 10 · BK-14 BK-15 · 2026-12-28
+
+Run RestorePublicationTests and DocsScopedExportTests. Fail encoding over a readable note, refuse the catalog and retry once. Remove a peer file and try recovery by a different library. Verify intact peer bytes and prior catalog. Reject missing and extra board references on folder, ZIP, direct portable and full backup. Correct the graph and verify offline assets. Use disposable copies. Require cold reopen, Undo where applicable, interruption, single, primary and secondary, both orientations and unchanged peer. Keep independent outcomes.

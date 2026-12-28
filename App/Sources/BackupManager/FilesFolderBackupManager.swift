@@ -1149,6 +1149,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         private let scratch: URL
         private let receipts: URL
         private var changes = [Change]()
+        private var preparedMarker: Data?
         private var targets = Set<String>()
         private static let fm = FileManager.default
 
@@ -1252,10 +1253,22 @@ public final class FilesFolderBackupManager: ObservableObject {
             if let coordination { throw coordination }
             if let creation { throw creation }
             guard try Self.existing(marker) == data else { throw CocoaError(.fileWriteUnknown) }
+            preparedMarker = data
         }
 
-        private static func finish(_ changes: [Change], root: URL) throws {
-            try remove(root.appendingPathComponent(markerName))
+        private static func finish(_ changes: [Change], root: URL, marker: Data) throws {
+            let url = root.appendingPathComponent(markerName)
+            var coordination: NSError?
+            var removal: Error?
+            NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &coordination) { current in
+                do {
+                    guard try Data(contentsOf: current) == marker else { throw CocoaError(.fileWriteFileExists) }
+                    try fm.removeItem(at: current)
+                } catch { removal = error }
+            }
+            if let coordination { throw coordination }
+            if let removal { throw removal }
+            guard try existing(url) == nil else { throw CocoaError(.fileWriteUnknown) }
             for hash in Set(changes.compactMap(\.previous)) {
                 if let url = try? before(hash, in: root), let bytes = try? existing(url), digest(bytes) == hash {
                     FilesFolderBackupManager.coordinatedRemoveItem(at: url)
@@ -1281,7 +1294,7 @@ public final class FilesFolderBackupManager: ObservableObject {
                     try write(bytes, to: url)
                 } else { try remove(url) }
             }
-            try finish(pending, root: root)
+            try finish(pending, root: root, marker: data)
             try? fm.removeItem(at: receipt)
         }
 
@@ -1300,12 +1313,13 @@ public final class FilesFolderBackupManager: ObservableObject {
                         try Self.write(bytes, to: url)
                     } else { try Self.remove(url) }
                 }
-                let marker = directory.appendingPathComponent(Self.markerName)
-                guard let data = try Self.existing(marker) else { throw CocoaError(.fileReadNoSuchFile) }
-                try Self.finish(changes, root: directory)
+                guard let data = preparedMarker else { throw CocoaError(.fileReadCorruptFile) }
+                try Self.finish(changes, root: directory, marker: data)
                 try? Self.fm.removeItem(at: receipts.appendingPathComponent(VeritasLibraryStore.sha256Hex(of: data)))
             } catch {
-                try Self.recover(in: directory, receipts: receipts)
+                if let data = preparedMarker, try Self.existing(directory.appendingPathComponent(Self.markerName)) == data {
+                    try Self.recover(in: directory, receipts: receipts)
+                }
                 throw error
             }
         }

@@ -3,6 +3,36 @@ import XCTest
 @testable import DocumentModel
 
 final class RestorePublicationTests: XCTestCase {
+    func testImportedCopyRequiresCatalogAndFailedSaveKeepsReadablePredecessor() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let catalog = root.appendingPathComponent("manifest.json")
+        let doc = VeritasDocument(title: "Imported")
+        try fm.createDirectory(at: catalog, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try store.publishImportedCopy(doc, catalog: .init()))
+        XCTAssertFalse(fm.fileExists(atPath: store.noteURL(for: doc.id).path))
+        try fm.removeItem(at: catalog)
+        try store.saveManifest(.init())
+        let published = try store.publishImportedCopy(doc, catalog: .init())
+        XCTAssertEqual(published.summaries.map(\.id), [doc.id])
+        XCTAssertThrowsError(try store.publishImportedCopy(doc, catalog: published))
+        let previous = try Data(contentsOf: store.noteURL(for: doc.id))
+        var pending = doc
+        pending.title = "Pending"
+        pending.pages = [VeritasPage(index: 0)]
+        pending.pages[0].width = .nan
+        store.scheduleSaveDocument(pending, debounce: 600)
+        XCTAssertThrowsError(try store.restoreSnapshot(for: [doc.id]))
+        XCTAssertThrowsError(try store.loadDocument(id: doc.id))
+        XCTAssertEqual(try Data(contentsOf: store.noteURL(for: doc.id)), previous)
+        pending.pages[0].width = 612
+        store.scheduleSaveDocument(pending, debounce: 600)
+        try store.flushPendingSavesOrThrow()
+        XCTAssertEqual(try store.loadDocument(id: doc.id).title, "Pending")
+    }
+
     func testDeniedFlushRetainsSnapshotAndRetriesWithoutAnotherEdit() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

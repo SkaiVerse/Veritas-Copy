@@ -30,6 +30,8 @@ final class DocsScopedExportTests: XCTestCase {
         let manager = FilesFolderBackupManager()
         for invalid in [missing, extra] {
             try store.saveDocument(invalid)
+            XCTAssertThrowsError(try PDFAndExportManager.exportVeritasArchive(
+                document: invalid, assetDirectory: store.assetDirectory(for: invalid.id)))
             let folder = await manager.prepareBackupStagingFolder(store: store)
             let zip = await manager.preparePortableZipBackup(store: store)
             let single = await manager.prepareSingleFileCloudBackup(store: store)
@@ -38,6 +40,9 @@ final class DocsScopedExportTests: XCTestCase {
             XCTAssertNil(single)
         }
         try store.saveDocument(valid)
+        let bytes = try PDFAndExportManager.exportVeritasArchive(document: valid, assetDirectory: store.assetDirectory(for: valid.id))
+        let restored = try PDFAndExportManager.importVeritasArchive(from: bytes)
+        XCTAssertEqual(restored.assets[name], data)
         let folder = await manager.prepareBackupStagingFolder(store: store)
         XCTAssertNotNil(folder)
         manager.cleanupBackupStagingFolder()
@@ -65,6 +70,9 @@ final class DocsScopedExportTests: XCTestCase {
         try transaction.stage(changed, at: note)
         try transaction.prepare()
         try changed.write(to: note, options: .atomic)
+        XCTAssertThrowsError(try FilesFolderBackupManager.FolderPublication.recover(
+            in: directory, receipts: first.rootDirectory.appendingPathComponent("BackupReceipts")))
+        XCTAssertEqual(try Data(contentsOf: note), changed)
         try FilesFolderBackupManager.FolderPublication.recover(in: directory, receipts: second.rootDirectory.appendingPathComponent("BackupReceipts"))
         XCTAssertEqual(try Data(contentsOf: note), old)
         let target = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("C"))
@@ -73,6 +81,12 @@ final class DocsScopedExportTests: XCTestCase {
         XCTAssertEqual(count, 2)
         XCTAssertEqual(try target.loadDocument(id: a.id).title, "A")
         XCTAssertEqual(try target.loadDocument(id: b.id).title, "B")
+        let catalog = directory.appendingPathComponent("manifest.json")
+        let prior = try Data(contentsOf: catalog)
+        try fm.removeItem(at: note)
+        XCTAssertThrowsError(try FilesFolderBackupManager.publishFolder(to: directory, store: second))
+        XCTAssertEqual(try Data(contentsOf: catalog), prior)
+        try old.write(to: note)
         try first.deleteDocumentPermanently(id: a.id)
         try first.saveManifest(.init())
         try FilesFolderBackupManager.publishFolder(to: directory, store: first)

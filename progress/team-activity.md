@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Phase 10 · BK-14 BK-15 · 2026-12-28
+
+Codex reviewed OUT03.1 on codex/craft-tables. Local only. See [handover](handover.md) for evidence and limits.
+
 ## Phase 9 · IT-12 AC-16 PF-30 · 2026-12-28
 
 Codex · D04.1 D04.2 D04.4 · codex/craft-tables. Local changes only. See [handover](handover.md) for checks and rollback.

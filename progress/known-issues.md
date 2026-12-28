@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Phase 10 · BK-14 BK-15 · 2026-12-28
+
+Run RestorePublicationTests and DocsScopedExportTests. Fail encoding over a readable note, refuse the catalog and retry once. Remove a peer file and try recovery by a different library. Verify intact peer bytes and prior catalog. Reject missing and extra board references on folder, ZIP, direct portable and full backup. Correct the graph and verify offline assets. All Apple and physical acceptance remains open.
+
 ## Phase 9 · IT-12 AC-16 PF-30 · 2026-12-28
 
 Exercise MarkdownImporterTests and DocsSourceAndMathR79Tests. Cancel unmatched brackets, repeated incomplete links and excess raw rows. Retain Unicode and the 10k grid. Compose and unmark without another key. Check gutter, selection, scroll and wrapped and unwrapped 70k lines. Profile the provisional limits on both devices. Apple and physical acceptance remain open.

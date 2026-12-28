@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Phase 10 · BK-14 BK-15 · 2026-12-28
+
+OUT03.1 on codex/craft-tables. Parent d9b98163ab1f476ff888cba25fe8ae937bb237ec. The Live receipt identifies its local successor. No push, remote build, release or R8.
+
+A01 through A06, A13 and A14. Use the same private graph validation for direct portable export and scoped recovery. Raw JSON interchange retains its prior behavior. Restrict successful cleanup to app-owned input. Finish only the exact provider marker for the current transaction.
+
+Windows 10.0.26100 x64 with Python 3.11.9 and Git 2.56.0. python -B Regression/check.py passed 55 tests. git diff --check and node parseAudit.cjs passed. Syntax only. python -B Regression/check.py --full repeated portable tests and exited 1 at missing Swift. No Swift, XcodeGen, Xcode, iPad or Instruments. Preserve each separate package, simulator, Release, provider and physical requirement. See [guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Run RestorePublicationTests and DocsScopedExportTests. Fail encoding over a readable note, refuse the catalog and retry once. Remove a peer file and try recovery by a different library. Verify intact peer bytes and prior catalog. Reject missing and extra board references on folder, ZIP, direct portable and full backup. Correct the graph and verify offline assets.
+
+Next bind each full SHA and build 331 to their own log, binary hash, installed identity and OS. Replay P11-v1 and BOOT331 on disposable copies. Compare two warm returns and offline cold reopen, including stable IDs, bold APPLE, 12 and 13, Once exactly once and unchanged peer. Keep B01.2 blocked. Preserve before-images and known-good originals. Isolate failures on the recorded parent and revert only authorized changes in reverse dependency order. Never reset the shared checkout.
+
 ### Docs Phase 9 · IT-12 AC-16 PF-30 · 2026-12-28
 
 D04.1 D04.2 D04.4 on codex/craft-tables, parent 9be7f28171d196714500a38de956b5e8ca4a4726. Candidate is its local successor in the recovery session. No push, remote CI, publication or R8.
