@@ -44,29 +44,51 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
     }
 
-    static func textIndexVersion(_ boards: [DocsPrivateBoard]?) -> String {
-        let version = "text-blocks-3-private-destinations"
-        guard let boards, !boards.isEmpty else { return version }
-        let stamp = boards.map { "\($0.id.uuidString):\($0.revision):\($0.payloadFilename)" }.sorted().joined(separator: "|")
-        return version + ":" + VeritasLibraryStore.sha256Hex(of: Data(stamp.utf8))
+    private static func reachable(_ boards: [DocsPrivateBoard]?, blocks: [TextBlock]) -> [DocsPrivateBoard] {
+        guard let boards, !boards.isEmpty else { return [] }
+        var count = [UUID: Int]()
+        for block in blocks {
+            if case .whiteboard(let id) = block.content { count[id, default: 0] += 1 }
+        }
+        let grouped = Dictionary(grouping: boards, by: \.id)
+        return boards.filter { $0.isSupportedSchema && count[$0.id] == 1 && grouped[$0.id]?.count == 1 }
+    }
+
+    static func textIndexVersion(_ boards: [DocsPrivateBoard]?, blocks: [TextBlock]? = nil,
+                                 complete: Bool = true) -> String {
+        guard complete else { return "private-boards-retry" }
+        let version = "text-blocks-4-live-private-destinations"
+        let live = blocks.map { reachable(boards, blocks: $0) } ?? boards ?? []
+        guard !live.isEmpty else { return version }
+        let stamp = live.sorted { $0.id.uuidString < $1.id.uuidString }.map {
+            [$0.id.uuidString, String($0.revision), $0.payloadFilename, $0.title, $0.searchableText ?? ""]
+        }
+        guard let bytes = try? JSONEncoder().encode(stamp) else { return "private-boards-retry" }
+        return version + ":" + VeritasLibraryStore.sha256Hex(of: bytes)
     }
 
     private struct ReconcileNoteMeta: Decodable {
         let hasTextMetadata: Bool
         let textVersion: String
+        let liveBoards: [DocsPrivateBoard]
         let id: UUID
         let deletedAt: Date?
         let pages: [ReconcilePageMeta]
         let images: [ReconcileImageMeta]
 
         enum CodingKeys: String, CodingKey {
-            case id, deletedAt, pages, images, textBlocks, dailyDate, docsPrivateBoards
+            case id, deletedAt, pages, images, textBlocks, dailyDate, docsPrivateBoards, layoutMode
         }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            hasTextMetadata = c.contains(.textBlocks) || c.contains(.dailyDate) || c.contains(.docsPrivateBoards)
-            textVersion = VisionOCRIndexer.textIndexVersion(try c.decodeIfPresent([DocsPrivateBoard].self, forKey: .docsPrivateBoards))
+            let textDoc = (try? c.decode(CanvasLayoutMode.self, forKey: .layoutMode)) == .textDocument
+            hasTextMetadata = textDoc || c.contains(.textBlocks) || c.contains(.dailyDate) || c.contains(.docsPrivateBoards)
+            let boards = try c.decodeIfPresent([DocsPrivateBoard].self, forKey: .docsPrivateBoards)
+            let blocks: [TextBlock] = boards?.isEmpty == false ? try c.decodeIfPresent([TextBlock].self, forKey: .textBlocks) ?? [] : []
+            let live = VisionOCRIndexer.reachable(boards, blocks: blocks)
+            liveBoards = live
+            textVersion = VisionOCRIndexer.textIndexVersion(live)
             id = try c.decode(UUID.self, forKey: .id)
             deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
             pages = try c.decodeIfPresent([ReconcilePageMeta].self, forKey: .pages) ?? []
@@ -422,7 +444,8 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 activeMetaByID[meta.id] = meta
                 // Upgrade old typed rows once, on the same serial queue as edits.
                 if meta.hasTextMetadata,
-                   ftsIndex.indexedPageSignature(noteID: meta.id, pageIndex: 0, sourceType: "typed") != meta.textVersion,
+                   (ftsIndex.indexedPageSignature(noteID: meta.id, pageIndex: 0, sourceType: "typed") != meta.textVersion ||
+                    meta.liveBoards.contains { self.loadPrivateBoardPayload($0, parentID: meta.id) == nil }),
                    let note = try? decoder.decode(VeritasDocument.self, from: data), note.layoutMode == .textDocument {
                     self.syncTypedContentLocked(document: note)
                 }
@@ -455,11 +478,15 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                     staleNoteIDs.insert(key.noteIDString)
                     continue
                 }
-                if key.pageIndex < 0 || key.pageIndex >= meta.pages.count {
+                if key.pageIndex < 0 || key.pageIndex >= max(meta.hasTextMetadata ? 1 : 0, meta.pages.count) {
                     stalePages.append((key.noteIDString, key.pageIndex))
                     continue
                 }
                 if key.sourceType == "pdf" {
+                    guard meta.pages.indices.contains(key.pageIndex) else {
+                        stalePageSources.append((key.noteIDString, key.pageIndex, "pdf"))
+                        continue
+                    }
                     let page = meta.pages[key.pageIndex]
                     let hasValidPDF = (page.pdfAssetFilename?.isEmpty == false)
                         && page.pdfPageIndex != nil
@@ -673,14 +700,15 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             if document.layoutMode == .textDocument {
                 // D02.3: Index recognized handwriting inside live Doc-owned private boards
                 // strictly under the parent Doc's `noteID`, never as a standalone board entry.
-                let boardInkSnippets = privateBoardHandwritingSnippets(for: document)
+                var complete = true
+                let boardInkSnippets = privateBoardHandwritingSnippets(for: document, complete: &complete)
                 let inkPages: [(pageIndex: Int, snippets: [RecognizedPageSnippet])] = boardInkSnippets.isEmpty
                     ? []
                     : [(pageIndex: 0, snippets: boardInkSnippets)]
                 try ftsIndex.replaceNoteSourceType(noteID: document.id, noteTitle: document.title,
                                                    sourceType: "handwriting", pageSnippets: inkPages)
                 ftsIndex.markPageSourceIndexed(noteID: document.id, pageIndex: 0, sourceType: "typed",
-                                               signature: Self.textIndexVersion(document.docsPrivateBoards))
+                                               signature: Self.textIndexVersion(livePrivateBoards(in: document), complete: complete))
             }
         } catch {
             AppLogManager.shared.log(.error, category: "OCR", "Could not refresh the typed search index")
@@ -730,28 +758,21 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     // MARK: - D02.3: Parent-Scoped Private Whiteboard Indexing
 
     private func livePrivateBoards(in document: VeritasDocument) -> [DocsPrivateBoard] {
-        guard document.layoutMode == .textDocument,
-              document.deletedAt == nil,
-              let boards = document.docsPrivateBoards, !boards.isEmpty,
-              let blocks = document.textBlocks, !blocks.isEmpty else {
-            return []
-        }
-        let referenced = Set(blocks.compactMap { block -> UUID? in
-            if case .whiteboard(let id) = block.content { return id }
-            return nil
-        })
-        return boards.filter { $0.isSupportedSchema && referenced.contains($0.id) }
+        guard document.layoutMode == .textDocument, document.deletedAt == nil else { return [] }
+        return Self.reachable(document.docsPrivateBoards, blocks: document.textBlocks ?? [])
     }
 
     private func loadPrivateBoardPayload(_ entry: DocsPrivateBoard, parentID: UUID) -> VeritasDocument? {
         let fm = FileManager.default
+        guard !entry.payloadFilename.contains("/"), !entry.payloadFilename.contains("\\") else { return nil }
         let globalURL = assetsRootDirectory.appendingPathComponent(entry.payloadFilename)
         let legacyURL = assetsRootDirectory
             .appendingPathComponent(parentID.uuidString, isDirectory: true)
             .appendingPathComponent(entry.payloadFilename)
         let url = fm.fileExists(atPath: globalURL.path) ? globalURL : legacyURL
         guard fm.fileExists(atPath: url.path),
-              let data = try? Data(contentsOf: url) else { return nil }
+              let data = try? Data(contentsOf: url),
+              (try? PDFAndExportManager.validateAsset(entry.payloadFilename, bytes: data)) != nil else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let board = try? decoder.decode(VeritasDocument.self, from: data),
@@ -784,13 +805,13 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         return out
     }
 
-    private func privateBoardHandwritingSnippets(for document: VeritasDocument) -> [RecognizedPageSnippet] {
+    private func privateBoardHandwritingSnippets(for document: VeritasDocument, complete: inout Bool) -> [RecognizedPageSnippet] {
         let boards = livePrivateBoards(in: document)
         guard !boards.isEmpty else { return [] }
         var out: [RecognizedPageSnippet] = []
         for board in boards {
-            guard let payload = loadPrivateBoardPayload(board, parentID: document.id),
-                  !payload.strokes.isEmpty else { continue }
+            guard let payload = loadPrivateBoardPayload(board, parentID: document.id) else { complete = false; continue }
+            guard !payload.strokes.isEmpty else { continue }
             let safeLang = payload.handwritingLanguage
                 .replacingOccurrences(of: "_", with: "-")
                 .replacingOccurrences(of: "/", with: "-")
@@ -798,7 +819,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             let safePayload = board.payloadFilename
                 .replacingOccurrences(of: "/", with: "_")
                 .replacingOccurrences(of: ":", with: "_")
-            let cacheURL = imageOCRCacheDirectory.appendingPathComponent("privboard_\(board.id.uuidString)_\(board.revision)_\(safePayload)_\(safeLang).json")
+            let cacheURL = imageOCRCacheDirectory.appendingPathComponent("privboard_v2_\(board.id.uuidString)_\(board.revision)_\(safePayload)_\(safeLang).json")
             if let cachedData = try? Data(contentsOf: cacheURL),
                let cached = try? JSONDecoder().decode([ImageOCREntry].self, from: cachedData) {
                 for entry in cached where !entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -832,8 +853,12 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 }
                 return copy
             }
-            guard let rendered = renderStrokesForOCR(shiftedStrokes, pageSize: pageSize, pageOriginY: 0) else { continue }
-            let entries = recognizeImageLocalEntries(on: rendered.image, languageCode: payload.handwritingLanguage)
+            guard let rendered = renderStrokesForOCR(shiftedStrokes, pageSize: pageSize, pageOriginY: 0) else { complete = false; continue }
+            var failed = false
+            let entries = recognizeImageLocalEntries(on: rendered.image, languageCode: payload.handwritingLanguage) {
+                failed = true
+            }
+            if failed { complete = false; continue }
             if let encoded = try? JSONEncoder().encode(entries) {
                 try? encoded.write(to: cacheURL, options: .atomic)
             }
@@ -995,9 +1020,13 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             return !ftsIndex.hasIndexedSourceType(noteID: document.id, pageIndex: pageIndex, sourceType: "pdf")
         }()
 
-        let hwSignature = Self.handwritingSignature(for: pageStrokes)
+        let boardVersion = hasTextDocBody ? Self.textIndexVersion(livePrivateBoards(in: document)) : nil
+        let hwSignature = Self.handwritingSignature(for: pageStrokes) + (boardVersion.map { ":" + $0 } ?? "")
         let shouldIndexHandwriting: Bool = {
             if forcePDFReindex || forceHandwritingReindex { return true }
+            if let boardVersion, ftsIndex.indexedPageSignature(noteID: document.id, pageIndex: 0, sourceType: "typed") != boardVersion {
+                return true
+            }
             let storedSig = ftsIndex.indexedPageSignature(noteID: document.id, pageIndex: pageIndex, sourceType: "handwriting")
             if let storedSig {
                 return storedSig != hwSignature
@@ -1211,27 +1240,32 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
 
         // A page refresh replaces all rows in each refreshed family.
+        var boardsComplete = true
         if pageIndex == 0, document.layoutMode == .textDocument {
             snippets.append(contentsOf: privateBoardTypedSnippets(for: document))
             if shouldIndexHandwriting {
-                snippets.append(contentsOf: privateBoardHandwritingSnippets(for: document))
+                snippets.append(contentsOf: privateBoardHandwritingSnippets(for: document, complete: &boardsComplete))
             }
         }
         var deleteTypes: Set<String> = ["typed", "media", "image"]
         if shouldIndexPDF { deleteTypes.insert("pdf") }
         if shouldIndexHandwriting { deleteTypes.insert("handwriting") }
-        try? ftsIndex.replacePageIndex(
-            noteID: document.id,
-            noteTitle: document.title,
-            pageIndex: pageIndex,
-            snippets: snippets,
-            deletingOnlySourceTypes: deleteTypes
-        )
+        do {
+            try ftsIndex.replacePageIndex(noteID: document.id, noteTitle: document.title, pageIndex: pageIndex,
+                                          snippets: snippets, deletingOnlySourceTypes: deleteTypes)
+        } catch {
+            AppLogManager.shared.log(.error, category: "OCR", "Could not publish page search rows")
+            return performedExpensiveWork
+        }
+        if let boardVersion, shouldIndexHandwriting {
+            ftsIndex.markPageSourceIndexed(noteID: document.id, pageIndex: 0, sourceType: "typed",
+                                           signature: boardsComplete ? boardVersion : "private-boards-retry")
+        }
         if shouldIndexPDF {
             ftsIndex.markPageSourceIndexed(noteID: document.id, pageIndex: pageIndex, sourceType: "pdf", signature: "1")
         }
         if shouldIndexHandwriting {
-            ftsIndex.markPageSourceIndexed(noteID: document.id, pageIndex: pageIndex, sourceType: "handwriting", signature: hwSignature)
+            ftsIndex.markPageSourceIndexed(noteID: document.id, pageIndex: pageIndex, sourceType: "handwriting", signature: boardsComplete ? hwSignature : "private-boards-retry")
         }
         // Only an expensive page advances the rate clock; cheap pages must never throttle.
         if performedExpensiveWork {
@@ -1319,7 +1353,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         return entries
     }
 
-    private func recognizeImageLocalEntries(on cgImage: CGImage, languageCode: String) -> [ImageOCREntry] {
+    private func recognizeImageLocalEntries(on cgImage: CGImage, languageCode: String, onFailure: () -> Void = {}) -> [ImageOCREntry] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -1330,6 +1364,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         guard (try? handler.perform([request])) != nil,
               let observations = request.results else {
+            onFailure()
             return []
         }
 

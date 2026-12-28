@@ -28,6 +28,18 @@ final class DocsMediaR77Tests: XCTestCase {
         }
     }
 
+    func testLiveBoardMembershipAndUnavailablePayloadInvalidateBothFamilies() {
+        let board = DocsPrivateBoard(title: "A", payloadFilename: "one.json")
+        let live = [TextBlock(content: .whiteboard(board.id))]
+        let removed = VisionOCRIndexer.textIndexVersion([board], blocks: [])
+        let ready = VisionOCRIndexer.textIndexVersion([board], blocks: live)
+        XCTAssertNotEqual(removed, ready)
+        XCTAssertEqual(removed, VisionOCRIndexer.textIndexVersion(nil, blocks: []))
+        XCTAssertNotEqual(ready, VisionOCRIndexer.textIndexVersion([board], blocks: live, complete: false))
+        XCTAssertEqual(ready, VisionOCRIndexer.textIndexVersion([board], blocks: live, complete: true))
+        XCTAssertEqual(removed, VisionOCRIndexer.textIndexVersion([board], blocks: live + live))
+    }
+
     func testBoardIndexSignatureDetectsInterruptedRefresh() {
         var board = DocsPrivateBoard(title: "A", payloadFilename: "one.json")
         let initial = VisionOCRIndexer.textIndexVersion([board])

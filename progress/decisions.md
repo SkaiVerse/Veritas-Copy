@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Phase 4 · IX-26 AC-15 · 2026-12-28
+
+Track live private board membership and retry incomplete indexing. A07 and A09. Index only uniquely reachable board placements. Version both refresh paths against active IDs, searchable metadata, revisions and payload names. Incomplete payload, render or Vision work stays retryable. Check soft-break Outline ownership with search navigation. No standalone schema change.
+
 ## Phase 2 · BM-06 IX-26 · 2026-12-28
 
 Use persisted paragraph ranges for soft-break headings. A09. Return, Outline and snapshot use one TextBlockIndex range, excluding paragraph terminators. Preserve soft breaks, saved IDs and list commands.

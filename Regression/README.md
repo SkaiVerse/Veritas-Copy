@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Phase 4 · IX-26 AC-15
+
+Run DocsMediaR77Tests and DocsWritingR72Tests. Remove and undo the only board block while retaining its descriptor, interrupt indexing, make bytes unavailable and restore them. Require exact typed and ink destinations on reopen without typing. Verify search on each side of a soft break. Keep results independent in single and both Split roles, both orientations, with cancellation, Undo, restart and peer checks. Use only synthetic libraries.
+
 ## Phase 2 · BM-06 IX-26
 
 Exercise testSoftBreakKeepsOneHeadingOwner. Reverse short bold and longer body runs around U+2028 and check both caret positions. Require one Outline identity per block, consistent Return and folding, no ID churn after reopen. Keep results independent in single and both Split roles, both orientations, with cancellation, Undo, restart and peer checks. Use only synthetic libraries.
