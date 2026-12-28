@@ -29,6 +29,12 @@ struct DocsCollectionUIState: Equatable {
     var horizontalOffset: CGFloat = 0
     var restored: DocsRecordReturn?
 
+    mutating func toggleRecord(_ id: UUID) {
+        let deselect = activeRecordID == id
+        clearRecordSelection()
+        if !deselect { activeRecordID = id }
+    }
+
     mutating func clearRecordSelection() {
         activeRecordID = nil
         scrollRowID = nil

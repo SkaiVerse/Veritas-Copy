@@ -4,6 +4,15 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsTablesR75Tests: XCTestCase {
+    func testTableRemovalDescribesTheWholeGridAfterSelectingOneCell() {
+        let table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 300, height: 144), rows: 3, columns: 4)
+        let first = DocsPickMode.normal.pick(table.id, at: .init(row: 1, col: 1), previous: nil)
+        XCTAssertEqual(first?.cellCount, 1)
+        XCTAssertTrue(table.docsRemovalMessage.contains("3 rows, 4 columns"))
+        let next = DocsPickMode.cells.pick(table.id, at: .init(row: 2, col: 3), previous: first)
+        XCTAssertEqual(next?.cellCount, 2)
+        XCTAssertEqual(table.cells.count, 12)
+    }
     func testR75FormulaRangeAndCellsEvaluate60And44AndLowercaseInsert() {
         var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 400, height: 120), rows: 2, columns: 4)
         table.updateCell(VeritasTableCell(row: 0, col: 0, text: "10"))

@@ -24,6 +24,7 @@ struct DocsCollectionTable: View {
     var onClearSearch: (() -> Void)? = nil
     var onHorizontalOffsetChange: ((CGFloat) -> Void)? = nil
     var recordReturn: DocsRecordReturn? = nil
+    var onSelectRecord: ((UUID) -> Void)? = nil
     var onOpenRecordWithOrigin: ((UUID, String?, Int?) -> Void)? = nil
     let onOpenRecord: (UUID) -> Void
     let onDuplicateRecord: (UUID) -> Void
@@ -138,22 +139,30 @@ struct DocsCollectionTable: View {
                                                     HStack(spacing: 0) {
                                                         Button {
                                                             if !readOnly {
-                                                                if let onOpenRecordWithOrigin {
-                                                                    onOpenRecordWithOrigin(record.id, groupKey, localIndex)
-                                                                } else {
-                                                                    onOpenRecord(record.id)
-                                                                }
+                                                                if let onSelectRecord { onSelectRecord(record.id) }
+                                                                else if let onOpenRecordWithOrigin { onOpenRecordWithOrigin(record.id, groupKey, localIndex) }
+                                                                else { onOpenRecord(record.id) }
                                                             }
                                                         } label: {
-                                                            Text("\(localIndex + 1)")
-                                                                .font(.caption.monospacedDigit())
-                                                                .foregroundStyle(palette.secondaryText)
-                                                                .frame(width: gutterWidth, height: rowHeight)
-                                                                .background(isSelected ? Color.cyan.opacity(palette.isDark ? 0.16 : 0.12) : Color.clear)
-                                                                .background(palette.cardBackground)
+                                                            ZStack {
+                                                                if isSelected {
+                                                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                                                                } else {
+                                                                    Text("\(localIndex + 1)").font(.caption.monospacedDigit())
+                                                                        .foregroundStyle(palette.secondaryText)
+                                                                        .frame(width: 24, height: 24)
+                                                                        .overlay(Circle().stroke(palette.cardBorder))
+                                                                }
+                                                            }
+                                                            .frame(width: gutterWidth, height: rowHeight)
+                                                            .background(palette.cardBackground)
+                                                            .contentShape(Rectangle())
                                                         }
                                                         .buttonStyle(.plain)
-                                                        .accessibilityHidden(true)
+                                                        .disabled(readOnly)
+                                                        .accessibilityLabel("Row \(localIndex + 1)")
+                                                        .accessibilityHint(onSelectRecord == nil ? "Open record page" : "Toggle selection")
+                                                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                                                         Divider().frame(height: rowHeight).opacity(0.55)
                                                     }
                                                     .offset(x: pinnedGutterOffset)

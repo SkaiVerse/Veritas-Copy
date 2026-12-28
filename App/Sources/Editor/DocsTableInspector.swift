@@ -240,6 +240,9 @@ struct DocsTableInspector: View {
                     update { $0.clearFormatting { range.contains(row: $0, col: $1) } }
                 }
             }
+            row("Delete Table", "trash", destructive: true) {
+                confirm("Delete table?", table.docsRemovalMessage) { send(.remove) }
+            }
             row("Clear Cell Contents", "delete.left", destructive: true) {
                 clear(cut: false)
             }

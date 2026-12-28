@@ -1,5 +1,14 @@
 # Regression execution guide
 
+## Build 340 device follow-up · PF-30 CL-108 BM-18 DT-07 DS-19 · 2026-12-28
+
+Run python3 Regression/check.py --full on a matched Mac. Require the package suite and all 496 hosted methods separately in Debug and Release. Repeat on a physical iPad with the optimized binary, recording the exact SHA, build and matching symbols. Run in single, primary and secondary panes, both rotations, with software and hardware keyboards, Classic controls, Reading, Reduce Motion and unchanged peer checks.
+
+1. In a disposable two-page Doc insert Table Collection, Gallery and Kanban via slash and both Insert menu sizes with the keyboard visible. Reopen, switch views, repeat, cancel and retry a pending receipt. Check exactly one durable placement, no crash and no duplicate. Exercise Undo, Redo and restart. Preserve a matching symbolicated report privately if it exits.
+2. Swipe an inactive paragraph, continue into another row, tap individual circles and clear the last selection. Test the visible Select Block action, hold on objects, drag cancellation, scrolling, IME and active-row protections. Select Collection blocks separately from their records. Tap row numbers and card circles, then open via the row body. Check filters, record return and horizontal scrolling.
+3. Tap the table grip and individual cells. Drag a range, toggle disjoint cells and repeat with a narrow pane. Use the fixed trash button and the cell inspector. Cancel once, then confirm, Undo and reopen. Check locked grids and retained page links.
+4. Insert Page Break via slash and toolbar, type immediately and repeat beside a tall table. Check the animated gap in Pageless, physical sheet boundary in Pages, control alignment, removal, interrupted motion, Undo and PDF pagination.
+
 ## Build 339 · BL-17 · 2026-12-28
 
 On a matching Mac run python3 Regression/check.py --full. Check DocsInsertionWorkflowTests.testPageTwiceWithChildTypingAndReopen and DocsInsertTests.testDetectionUsesLiveUTF16Boundaries in Debug and Release, including teardown. Require the package suite and all 491 hosted methods in each configuration. On iPad repeat in single and both Split panes with both keyboard types, undo, redo, archive restore, cold reopen and unchanged peer. Type NOW immediately after naming the first page. Confirm NOW/page stays literal and /page on the next blank line opens the picker. Confirm both page IDs and parent continuations survive.

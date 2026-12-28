@@ -2677,7 +2677,25 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 body.selectedRange = NSRange(location: 0, length: 0)
                 let start = run.events.count
                 XCTAssertEqual(body.onBodyAction?(.select), true)
-                try await Task.sleep(nanoseconds: 80_000_000)
+                let host = try XCTUnwrap(body.window?.rootViewController?.view)
+                let deadline = Date().addingTimeInterval(5)
+                var mountedSurface: DocsDirectSurface.Surface?
+                repeat {
+                    await Task.yield()
+                    host.layoutIfNeeded()
+                    mountedSurface = self.descendants(DocsDirectSurface.Surface.self, in: host).first
+                } while mountedSurface == nil && Date() < deadline
+                let surface = try XCTUnwrap(mountedSurface)
+                let rows = surface.model.rows
+                guard rows.count == 3 else { return XCTFail("Expected three selectable rows") }
+                XCTAssertEqual(surface.input.selection, [rows[0].id])
+                for index in [2, 0, 2] {
+                    let point = DocsActiveRowGeometry.circleCenter(in: rows[index].rect, zoom: surface.model.zoom)
+                    XCTAssertTrue(surface.hitTest(point, with: nil) === surface)
+                    surface.toggleSelection(at: point)
+                    if index == 0 { XCTAssertEqual(surface.input.selection, [rows[2].id]) }
+                }
+                XCTAssertTrue(surface.input.selection.isEmpty)
                 // Selecting and dismissing must leave document content and locks untouched.
                 XCTAssertFalse(VeritasFingerModifierTracker.shared.isActivelyResizingElement)
                 XCTAssertFalse(run.events.dropFirst(start).contains("saved"))

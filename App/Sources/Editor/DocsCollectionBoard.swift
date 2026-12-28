@@ -24,6 +24,7 @@ struct DocsCollectionBoard: View {
     let readOnly: Bool
     var onClearSearch: (() -> Void)? = nil
     var recordReturn: DocsRecordReturn? = nil
+    var onSelectRecord: ((UUID) -> Void)? = nil
     var onOpenRecordWithOrigin: ((UUID, String?, Int?) -> Void)? = nil
     let onOpenRecord: (UUID) -> Void
     let onDuplicateRecord: (UUID) -> Void
@@ -294,6 +295,7 @@ struct DocsCollectionBoard: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(titleText.isEmpty ? palette.secondaryText : palette.primaryText)
                     .lineLimit(2)
+                .padding(.trailing, !readOnly && onSelectRecord != nil ? 28 : 0)
 
                 if !shownFields.isEmpty {
                     HStack(spacing: 4) {
@@ -331,6 +333,11 @@ struct DocsCollectionBoard: View {
             .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
             .onAppear { draggingRecordID = record.id }
             .onDisappear { if draggingRecordID == record.id { draggingRecordID = nil } }
+        }
+        .overlay(alignment: .topTrailing) {
+            if !readOnly, let onSelectRecord {
+                DocsRecordSelectionButton(selected: isSelected) { onSelectRecord(record.id) }
+            }
         }
         .contextMenu {
             if !readOnly {

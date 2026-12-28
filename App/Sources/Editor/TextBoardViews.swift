@@ -98,27 +98,55 @@ struct TextBoardCard: View {
     }
 }
 
+/// The sheet backdrop already supplies the physical gap in Pages. In
+/// continuous layouts the cut opens inside its own TextKit exclusion.
 struct TextBreakCard: View {
     let readOnly: Bool
+    let dark: Bool
+    let onSheet: Bool
+    let animate: Bool
+    let showPages: () -> Void
     let remove: () -> Void
-    private var rule: some View {
-        Rectangle().stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            .foregroundStyle(.secondary).frame(height: 1)
-    }
+    let settled: () -> Void
+    @State private var opened = false
+
     var body: some View {
-        HStack {
-            rule
-            Label("Page break", systemImage: "doc.on.doc").font(.caption.bold()).fixedSize()
-                .accessibilityLabel("Page break. Starts a new printed page.")
-            rule
+        ZStack(alignment: .trailing) {
+            if !onSheet {
+                LinearGradient(colors: dark
+                               ? [Color.black, Color(white: 0.09), Color(white: 0.09), Color.black]
+                               : [Color(white: 0.76), Color(white: 0.91), Color(white: 0.91), Color(white: 0.80)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: animate && !opened ? 0 : 32)
+                    .allowsHitTesting(false)
+                    .accessibilityLabel("Page break")
+            }
             if !readOnly {
-                Button("Remove", action: remove)
-                    .font(.caption)
-                    .frame(minHeight: 32)
-                    .accessibilityLabel("Remove page break")
+                Menu {
+                    if !onSheet {
+                        Button("Show in Pages", systemImage: "doc.on.doc", action: showPages)
+                    }
+                    Button("Remove Page Break", systemImage: "scissors", role: .destructive, action: remove)
+                } label: {
+                    Image(systemName: "scissors")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(dark ? Color.white : Color(white: 0.22))
+                        .frame(width: 36, height: 28)
+                        .background(.regularMaterial, in: Capsule())
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Page break actions")
+                .accessibilityAction(named: Text("Remove page break")) { remove() }
             }
         }
-        .padding(.horizontal, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .onAppear {
+            guard animate else { return }
+            withAnimation(.easeOut(duration: DocsPageBreakLayout.duration)) {
+                opened = true
+            } completion: {
+                settled()
+            }
+        }
     }
 }

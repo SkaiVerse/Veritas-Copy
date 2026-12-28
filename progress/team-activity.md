@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Build 340 device follow-up · PF-30 CL-108 BM-18 DT-07 DS-19 · 2026-12-28
+
+Codex prepared build 340 device fixes on codex/craft-tables from bcc27d77e81fcb2d08ab0aa6036e6e3646051e78. Scope is the Docs editor, hosted tests and records. See [handover](handover.md) and Live for verification. No raw diagnostic files in Git.
+
 ## Build 339 · BL-17 · 2026-12-28
 
 Codex prepared a hosted test correction on codex/craft-tables from 0197b988d1cd21b5086d30476735093dfd7c2473. See [handover](handover.md) and the Live receipt. No production change.

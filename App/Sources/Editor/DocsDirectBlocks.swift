@@ -192,6 +192,16 @@ struct DocsDirectLayout: Identifiable {
         return i
     }
 
+    /// Give the small circle a finger-sized target without claiming the
+    /// whitespace between paragraphs in the writing column.
+    func selectionHit(_ point: CGPoint) -> Int? {
+        if let row = hit(point) { return row }
+        guard let i = nearest(point), zoom.isFinite, zoom > 0 else { return nil }
+        let box = rows[i].rect
+        let center = DocsActiveRowGeometry.circleCenter(in: box, zoom: zoom)
+        return abs(point.x - center.x) <= 22 / zoom && abs(point.y - center.y) <= 22 / zoom ? i : nil
+    }
+
     /// Continuous sweep hit test that bridges inter-row gaps and trailing gutter
     /// circles so multi-row selection never stalls between paragraphs or photos.
     func sweepRow(at point: CGPoint) -> Int? {
@@ -550,9 +560,14 @@ struct DocsDirectSurface: UIViewRepresentable {
         }
 
         @objc private func tap(_ gesture: UITapGestureRecognizer) {
-            guard !active, let i = model.hit(gesture.location(in: self)) else { return }
+            toggleSelection(at: gesture.location(in: self))
+        }
+
+        func toggleSelection(at point: CGPoint) {
+            guard !active, let i = model.selectionHit(point) else { return }
             let priorCount = input.selection.count
             let next = model.sweep(input.selection, from: i, through: i)
+            paint(next)
             input.selection = next
             animateSelectionFade(exiting: next.count < priorCount)
             if next.isEmpty { input.cancelPickup() }
@@ -596,6 +611,7 @@ struct DocsDirectSurface: UIViewRepresentable {
                 // an already selected origin.
                 if gesture === hold && !model.pick(input.selection).contains(row) {
                     let next = input.selection.union([row.id])
+                    paint(next)
                     input.selection = next
                     animateSelectionFade(exiting: false)
                     return

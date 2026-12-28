@@ -140,6 +140,18 @@ struct TextDocAnchoredObject: Equatable {
 /// Prevents phantom blank sheets when a break lands near or exactly at a sheet boundary.
 enum DocsPageBreakLayout {
     static let sheetGap: CGFloat = 18
+    static let cutHeight: CGFloat = 72
+
+    // Anchored objects report the exclusion top plus its padding. A Pages
+    // gutter is one top margin and half the gap above the next text origin.
+    static func cutCenter(anchor: CGFloat, padding: CGFloat, sheets: DocsSheetGeometry?) -> CGFloat {
+        guard let sheets else { return anchor + cutHeight / 2 }
+        let top = max(0, anchor - padding)
+        let page = floor(top / sheets.stride)
+        let atOrigin = page >= 1 && top - page * sheets.stride <= 1
+        let next = (atOrigin ? page : page + 1) * sheets.stride
+        return next - sheets.margin - sheetGap / 2
+    }
     static let duration: TimeInterval = 0.24
 
     static func landing(_ id: UUID, in blocks: [TextBlock]) -> UUID? {
@@ -298,6 +310,30 @@ enum TextDocPageMetrics {
     static var textWidth: CGFloat { pageWidth - sideMargin * 2 }
 }
 
+/// Keep bulky, infrequently presented editor values off the main stack.
+/// Each assignment replaces the whole value so SwiftUI observes the same
+/// state changes as an optional @State, including mutations via a Binding.
+@propertyWrapper
+struct DocsPresentationState<Value>: DynamicProperty {
+    private final class Stored {
+        let value: Value
+        init(_ value: Value) { self.value = value }
+    }
+
+    @State private var stored: Stored? = nil
+
+    init() {}
+
+    var wrappedValue: Value? {
+        get { stored?.value }
+        nonmutating set { stored = newValue.map { Stored($0) } }
+    }
+
+    var projectedValue: Binding<Value?> {
+        Binding(get: { wrappedValue }, set: { wrappedValue = $0 })
+    }
+}
+
 public struct TextDocumentEditorView: View {
     @Binding public var document: VeritasDocument
     @Binding public var settings: VeritasSettings
@@ -327,9 +363,9 @@ public struct TextDocumentEditorView: View {
     private let openDaily: ((VeritasDocument, Bool) throws -> Void)?
     @State private var showDailyNotes = false
     @State private var selectedDailyDay: TextNoteDay?
-    @State private var calculatorInsertion: DocsInsertion?
+    @DocsPresentationState private var calculatorInsertion: DocsInsertion?
     @State private var showQuickTaskComposer = false
-    @State private var moveToDailyTarget: TextBlockSnapshot?
+    @DocsPresentationState private var moveToDailyTarget: TextBlockSnapshot?
     @State private var showBlockBacklinks = false
     @State private var findLinks: DocsFindState?
     @State private var quickSeed = ""
@@ -384,19 +420,19 @@ public struct TextDocumentEditorView: View {
         !classicToolbars ? pageDraft?.coverPhoto : nil
     }
     private let textSummaries: [NoteCardSummary]
-    @State private var advancedTarget: AdvancedTextRequest?
-    @State private var taskTarget: TextBlockSnapshot?
-    @State private var templateTarget: TextBlockSnapshot?
+    @DocsPresentationState private var advancedTarget: AdvancedTextRequest?
+    @DocsPresentationState private var taskTarget: TextBlockSnapshot?
+    @DocsPresentationState private var templateTarget: TextBlockSnapshot?
     @Binding private var blockJump: TextBlockJump?
     var insertionObserver: DocsInsertionObserver?
     private let onOrganizeBlocks: () -> Void
     private let openBlock: ((TextBlockAddress) -> Void)?
-    @State private var blockBrowser: TextBlockSnapshot?
-    @State private var directLayout: DocsDirectLayout?
+    @DocsPresentationState private var blockBrowser: TextBlockSnapshot?
+    @DocsPresentationState private var directLayout: DocsDirectLayout?
     @State private var directSelection = Set<UUID>()
     @State private var directLift = false
     @Environment(\.accessibilityReduceMotion) private var reduceSelectionMotion
-    @State private var blockSession: DocsBlockSession?
+    @DocsPresentationState private var blockSession: DocsBlockSession?
     @State private var editWarning: DocsEditWarning?
     @State private var foldedBlocks: Set<UUID> = []
     @State private var route = DocsPageRoute()
@@ -408,10 +444,11 @@ public struct TextDocumentEditorView: View {
     @State private var cellOrigins = [UUID: DocsCellOrigin]()
     @State private var gridPositions = DocsGridPositions()
     @State private var parentPositions = [UUID: DocsPagePosition]()
-    @State private var cardRequest: DocsCardRequest?
+    @DocsPresentationState private var cardRequest: DocsCardRequest?
     @State private var pageReturn: DocsPagePosition?
     @State private var pageAdvance: UUID?
     @State private var openingSheet: Int?
+    @State private var enteringBreak: UUID?
     @State private var breakMotionKey = UUID()
     @State private var pageLanding: UUID?
     private var projectsPages: Bool { !classicToolbars }
@@ -439,7 +476,7 @@ public struct TextDocumentEditorView: View {
     @State private var searchCommandNonce: Int = 0
     @State private var activeCaretLocation: Int = 0
     @State private var mediaHeights = [UUID: CGFloat]()
-    @State private var replacementPhoto: VeritasImageObject?
+    @DocsPresentationState private var replacementPhoto: VeritasImageObject?
     @State private var captionHeights = [UUID: CGFloat]()
     @State private var anchoredYById: [UUID: CGFloat] = [:]
     @State private var anchorResolutionRequests: [TextDocAnchorRequest] = []
@@ -462,14 +499,14 @@ public struct TextDocumentEditorView: View {
     @State private var activeStyleSnapshot = TextDocStyleSnapshot()
     @AppStorage("veritas.docs.classicToolbars") private var classicToolbars = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var pageDraft: DocsPageDraft?
+    @DocsPresentationState private var pageDraft: DocsPageDraft?
     @State private var docsKeyboardInset: CGFloat = 0
     @State private var floatingKeyboard: CGRect?
     @Namespace private var docsPaneSpace
     @State private var showDocsFormatting = false
-    @State private var styleTarget: DocsInsertion?
+    @DocsPresentationState private var styleTarget: DocsInsertion?
     @State private var copiedFormat: DocsFormat?
-    @State private var inlineRequest: DocsInlineRequest?
+    @DocsPresentationState private var inlineRequest: DocsInlineRequest?
     @State private var showFontPicker = false
     // View mode / zoom / outline. Presentation-only and persisted app-globally (UserDefaults),
     // never written onto the document, so `.veritas` notes and backups are unaffected.
@@ -505,42 +542,42 @@ public struct TextDocumentEditorView: View {
     @State private var inspectorTab: DocsInspectorTab = .contents
     @State private var showPageInfo = false
     @State private var showDocsImageStyleID: UUID?
-    @State private var viewerImageTarget: VeritasImageObject?
-    @State private var markupImageTarget: VeritasImageObject?
-    @State private var captionImageTarget: VeritasImageObject?
+    @DocsPresentationState private var viewerImageTarget: VeritasImageObject?
+    @DocsPresentationState private var markupImageTarget: VeritasImageObject?
+    @DocsPresentationState private var captionImageTarget: VeritasImageObject?
     @State private var captionDraft = ""
     @State private var fileTicket: DocsMediaTicket?
     @State private var presentedFile: DocsFilePresentation?
-    @State private var quickLookTarget: DocsFileAttachment?
-    @State private var renameFileTarget: DocsFileAttachment?
+    @DocsPresentationState private var quickLookTarget: DocsFileAttachment?
+    @DocsPresentationState private var renameFileTarget: DocsFileAttachment?
     @State private var renameFileDraft = ""
     @State private var fileAvailabilityRetryNonce = 0
     @State private var audioSnapshotBeforeQuickLook: (noteID: UUID, url: URL, time: Double, wasPlaying: Bool)?
     @State private var reloadingLinkCardIDs = Set<UUID>()
-    @State private var exportSource: DocsExportSource?
+    @DocsPresentationState private var exportSource: DocsExportSource?
     @State private var sketchTicket: DocsMediaTicket?
-    @State private var editingSketch: DocsSketchObject?
+    @DocsPresentationState private var editingSketch: DocsSketchObject?
     @State private var fontSearchQuery = ""
     @State private var customQuickColors: [ColorRGBA]? = Self.loadPersistedQuickColors()
     @State private var editingQuickSwatchIndex: Int?
     @State private var swatchDraftColor: Color = .blue
-    @State private var collectionRequest: CollectionPlacementRequest?
+    @DocsPresentationState private var collectionRequest: CollectionPlacementRequest?
     @State private var insertionReveal: DocsInsertionReveal?
     @State private var failedInstallation: UUID?
     @State private var retryInstallation = 0
-    @State private var markdownPicker: DocsInsertion?
-    @State private var pickedMarkdown: DocsMarkdownRequest?
-    @State private var readingMarkdown: DocsMarkdownRequest?
-    @State private var pendingMarkdownReview: DocsMarkdownReview?
-    @State private var stagedMarkdownImport: DocsMarkdownReview?
+    @DocsPresentationState private var markdownPicker: DocsInsertion?
+    @DocsPresentationState private var pickedMarkdown: DocsMarkdownRequest?
+    @DocsPresentationState private var readingMarkdown: DocsMarkdownRequest?
+    @DocsPresentationState private var pendingMarkdownReview: DocsMarkdownReview?
+    @DocsPresentationState private var stagedMarkdownImport: DocsMarkdownReview?
     @State private var collectionHistory: CollectionEditingSession?
-    @State private var recordDestination: DocsRecordDestination?
+    @DocsPresentationState private var recordDestination: DocsRecordDestination?
     @State private var lastRecord: (placement: UUID, record: UUID)?
     @State private var recordReturn: DocsRecordReturn?
     @State private var selectedTableID: UUID?
-    @State private var formulaDraft: TableFormulaDraft?
+    @DocsPresentationState private var formulaDraft: TableFormulaDraft?
     @State private var docsFormula: DocsFormulaSession?
-    @State private var cellSlashSession: DocsCellSlashSession?
+    @DocsPresentationState private var cellSlashSession: DocsCellSlashSession?
     @State private var formulaResults: [UUID: TableCalculation] = [:]
     @State private var cellUndoGroup = 0
     @State private var editingTableCell: VeritasTableCellSelection?
@@ -552,7 +589,7 @@ public struct TextDocumentEditorView: View {
     @State private var isPickingRange = false
     private var isTextDocRangeDragActive: Bool { classicRangeDrag || gridDragActive }
     @GestureState private var tableTransformActive = false
-    @State private var tablePreview: TableTransformDraft?
+    @DocsPresentationState private var tablePreview: TableTransformDraft?
     @State private var tableStartY: Double?
     @State private var showMultiCellFillPopover = false
     @State private var selectedImageID: UUID?
@@ -575,14 +612,14 @@ public struct TextDocumentEditorView: View {
     @State private var slashMenuState: TextDocSlashState?
     @State private var insertNavigation = DocsInsertNavigation()
     @State private var menuCaret: CGRect = .zero
-    @State private var insertMenu: DocsInsertion?
+    @DocsPresentationState private var insertMenu: DocsInsertion?
     @State private var insertQuery = ""
     @State private var insertExpanded = false
-    @State private var insertRequest: DocsInsertRequest?
-    @State private var pendingMediaRequest: DocsInsertRequest?
+    @DocsPresentationState private var insertRequest: DocsInsertRequest?
+    @DocsPresentationState private var pendingMediaRequest: DocsInsertRequest?
     @State private var presentedInsertionID: UUID?
     @State private var showingInsertPicker = false
-    @State private var insertLinkTarget: DocsInsertion?
+    @DocsPresentationState private var insertLinkTarget: DocsInsertion?
     @State private var collectionMeasuredHeights: [UUID: CGFloat] = [:]
     @State private var activeCursorY: CGFloat = 120
     @State private var activeRowRect: CGRect = .zero
@@ -601,7 +638,7 @@ public struct TextDocumentEditorView: View {
     @State private var activeExportTask: Task<Void, Never>? = nil
 
     // Drag tracking for free-moving images & tables inside document space
-    @State private var imagePreview: DocsImageDraft?
+    @DocsPresentationState private var imagePreview: DocsImageDraft?
     @GestureState private var imageTransformActive = false
 
     @FocusState private var isTitleFocused: Bool
@@ -1937,7 +1974,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private var editorWithSession: some View {
-        editorWithFocus
+        LazyTypeErasedNode { editorWithFocus }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             closeDirect()
             editWarning = nil
@@ -1989,7 +2026,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private var editorWithDocumentChanges: some View {
-        editorWithSession
+        LazyTypeErasedNode { editorWithSession }
         .onChange(of: document.id) { _, _ in
             resetForDocumentChange()
         }
@@ -2004,6 +2041,9 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: externalDocumentUndoNonce) { _, _ in
+            if let id = enteringBreak, document.textBlocks?.contains(where: { $0.id == id }) != true {
+                stopBreakMotion()
+            }
             tagEdit = nil
             swapTag = nil
             setGridMode(.normal)
@@ -2023,6 +2063,7 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: docViewMode) { _, mode in
+            stopBreakMotion()
             if mode.isReadOnly { invalidateFile(); closeFormula(); dismissTableSelection() }
             closeDirect()
             editWarning = nil
@@ -2040,7 +2081,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private var editorWithContentChanges: some View {
-        editorWithDocumentChanges
+        LazyTypeErasedNode { editorWithDocumentChanges }
         .onChange(of: pageRows) { _, rows in
             for row in rows where row.block.kind == .page && parentNames[row.id] != row.title {
                 parentNames[row.id] = row.title
@@ -2061,7 +2102,7 @@ public struct TextDocumentEditorView: View {
     }
 
     public var body: some View {
-        editorWithContentChanges
+        LazyTypeErasedNode { editorWithContentChanges }
         .onChange(of: selectedTableID) { _, newID in
             if newID == nil || selectedTableRange?.tableID != newID {
                 selectedTableRange = nil
@@ -3044,7 +3085,7 @@ public struct TextDocumentEditorView: View {
         }.max() ?? 0
         let advancedBottom = (document.textBlocks ?? []).reduce(CGFloat.zero) { bottom, block in
             guard let content = block.content, let y = anchoredYById[block.id] else { return bottom }
-            return max(bottom, y + content.previewHeight)
+            return max(bottom, y + previewHeight(content))
         }
         let maxObjBottom = max(
             max(mediaBottom, max(collectionBottom, advancedBottom)),
@@ -3188,6 +3229,7 @@ public struct TextDocumentEditorView: View {
                 closeFloatingRail: !classicToolbars && showOutlinePanel && !writingFocus &&
                     !DocsRailLayout(paneWidth: documentAreaWidth).docked ? closeRail : nil,
                 allowBlockSwipe: canSelectBlock && !classicToolbars && !docViewMode.isReadOnly,
+                directSelectionID: { directLayout?.id },
                 bodyFocused: $bodyFocused,
                 selectBlock: { offset in selectInline(at: offset) },
                 beginDirectSwipe: { offset in selectInlineReturning(at: offset) },
@@ -3290,7 +3332,10 @@ public struct TextDocumentEditorView: View {
             )
             .frame(width: effectiveColumnWidth, height: stageHeight, alignment: .topLeading)
 
-            .allowsHitTesting(directLayout == nil && docsFormula == nil && insertRequest?.inlineTitle != true)
+            // Disabling the original hit view mid-pan cancels the initiating swipe.
+            // DocsDirectSurface sits above it and owns new touches during selection.
+            .allowsHitTesting(docsFormula == nil && insertRequest?.inlineTitle != true)
+            .accessibilityHidden(directLayout != nil)
 
             let sidebarInset: CGFloat = railInset(documentAreaWidth)
             if bodyFocused && !classicToolbars && canSelectBlock && !docViewMode.isReadOnly &&
@@ -3644,7 +3689,9 @@ public struct TextDocumentEditorView: View {
         }
         for block in document.textBlocks ?? [] {
             guard let y = tops[block.id], let content = block.content else { continue }
-            frames[block.id] = CGRect(x: 0, y: y, width: effectiveColumnWidth, height: content.previewHeight)
+            let height = previewHeight(content)
+            frames[block.id] = CGRect(x: 0, y: previewCenter(content, at: y) - height / 2,
+                                      width: effectiveColumnWidth, height: height)
         }
         observer.layout(owner: document.id, revision: externalDocumentUndoNonce, route: route.path,
                         frames: frames, view: body)
@@ -3738,7 +3785,9 @@ public struct TextDocumentEditorView: View {
     }
 
     private var collectionPreviews: some View {
-        CollectionPreviewProvider(store: store.collections, references: document.collectionReferences, docs: !classicToolbars) { previews, retry in
+        // The modern card owns its projection and its retry cache. Only Classic
+        // needs a separate preview fetch.
+        CollectionPreviewProvider(store: store.collections, references: classicToolbars ? document.collectionReferences : [], docs: false) { previews, retry in
             ZStack(alignment: .topLeading) {
                 ForEach(document.collectionReferences) { link in
                     if !hiddenObjects.contains(link.id), let y = anchoredYById[link.id] {
@@ -3751,23 +3800,29 @@ public struct TextDocumentEditorView: View {
                                                       movable: false, readOnly: docViewMode.isReadOnly,
                                                       present: presentCollection, retry: { retry(link.collectionID) }, docs: true)
                             } else {
-                                DocsCollectionCard(link: link, preview: previews[.init(link)], palette: palette,
-                                                   store: store, history: $collectionHistory,
-                                                   readOnly: docViewMode.isReadOnly, present: presentCollection,
-                                                   retry: { retry(link.collectionID) }, change: commitCollection,
-                                                   noteID: document.id, writeBelow: { writeAfterCollection(link) },
-                                                   context: DocsRecordContext(store: store, summaries: textSummaries),
-                                                   presentPage: presentRecord,
-                                                   recordReturn: recordReturn?.origin.placementID == link.id ? recordReturn : nil,
-                                                   consumeReturn: { token in
-                                                       if recordReturn?.id == token { recordReturn = nil }
-                                                   },
-                                                   isSecondaryPane: isSplitSecondary,
-                                                   onMeasuredHeight: { height in
-                                                       if abs((collectionMeasuredHeights[link.id] ?? -1) - height) > 0.5 {
-                                                           collectionMeasuredHeights[link.id] = height
-                                                       }
-                                                   })
+                                LazyTypeErasedNode {
+                                    DocsCollectionCard(link: link, preview: previews[.init(link)], palette: palette,
+                                                       store: store, history: $collectionHistory,
+                                                       readOnly: docViewMode.isReadOnly, present: presentCollection,
+                                                       retry: { retry(link.collectionID) }, change: commitCollection,
+                                                       noteID: document.id, writeBelow: { writeAfterCollection(link) },
+                                                       context: DocsRecordContext(store: store, summaries: textSummaries),
+                                                       presentPage: presentRecord,
+                                                       recordReturn: recordReturn?.origin.placementID == link.id ? recordReturn : nil,
+                                                       consumeReturn: { token in
+                                                           if recordReturn?.id == token { recordReturn = nil }
+                                                       },
+                                                       isSecondaryPane: isSplitSecondary,
+                                                       onSelectPlacement: {
+                                                           guard document.collectionReferences.contains(link) else { return }
+                                                           selectInline(at: link.position(in: document).textIndex, object: link.id)
+                                                       },
+                                                       onMeasuredHeight: { height in
+                                                           if abs((collectionMeasuredHeights[link.id] ?? -1) - height) > 0.5 {
+                                                               collectionMeasuredHeights[link.id] = height
+                                                           }
+                                                       })
+                                }
                             }
                         }
                         .frame(width: width, height: cardHeight)
@@ -3785,12 +3840,22 @@ public struct TextDocumentEditorView: View {
         })
     }
 
+    private func previewHeight(_ content: TextBlockContent) -> CGFloat {
+        content == .pageBreak && sheets == nil ? DocsPageBreakLayout.cutHeight : content.previewHeight
+    }
+
+    private func previewCenter(_ content: TextBlockContent, at y: CGFloat) -> CGFloat {
+        content == .pageBreak
+            ? DocsPageBreakLayout.cutCenter(anchor: y, padding: 8, sheets: sheets)
+            : y + content.previewHeight / 2
+    }
+
     private var advancedPreviews: some View {
         ForEach((document.textBlocks ?? []).filter { $0.content != nil }) { block in
             if let content = block.content, let y = anchoredYById[block.id] {
                 advancedCard(content, id: block.id, codeLanguageID: block.codeLanguageID, codeThemeID: block.codeThemeID)
-                .frame(width: effectiveColumnWidth, height: content.previewHeight)
-                .position(x: effectiveColumnWidth / 2, y: y + content.previewHeight / 2)
+                .frame(width: effectiveColumnWidth, height: previewHeight(content))
+                .position(x: effectiveColumnWidth / 2, y: previewCenter(content, at: y))
             }
         }
     }
@@ -3822,7 +3887,12 @@ public struct TextDocumentEditorView: View {
                 }, manage: { presentAdvancedContent(content, existing: id) })
             }
         case .pageBreak:
-            TextBreakCard(readOnly: docViewMode.isReadOnly) { changePageBreak(existing: id) }
+            TextBreakCard(readOnly: docViewMode.isReadOnly, dark: isPaperDark,
+                          onSheet: sheets != nil, animate: enteringBreak == id && !reduceSelectionMotion,
+                          showPages: { setViewMode(.pages) },
+                          remove: { changePageBreak(existing: id) },
+                          settled: { if enteringBreak == id { enteringBreak = nil } })
+                .id(breakMotionKey)
         default:
             AdvancedTextPreview(
                 content: content,
@@ -3855,7 +3925,8 @@ public struct TextDocumentEditorView: View {
     }
 
     private func stopBreakMotion() {
-        guard openingSheet != nil || textFlushBox.breakAnimator != nil else { return }
+        guard enteringBreak != nil || openingSheet != nil || textFlushBox.breakAnimator != nil else { return }
+        enteringBreak = nil
         textFlushBox.breakAnimator?.stopAnimation(true)
         textFlushBox.breakAnimator = nil
         openingSheet = nil
@@ -4597,6 +4668,8 @@ public struct TextDocumentEditorView: View {
             }
             if audioManager.isRecording { docsButton("Stop recording", "stop.circle.fill", toggleAudioRecording) }
             Spacer()
+            Text("\(directLayout?.pick(directSelection).count ?? 0) selected")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(palette.primaryText)
             Button(action: closeDirect) {
                 Image(systemName: "checkmark").font(.title3.weight(.medium)).foregroundStyle(.white)
                     .frame(width: 36, height: 36)
@@ -5266,7 +5339,7 @@ public struct TextDocumentEditorView: View {
                 // Resolve against the live index, including unsaved typing and divider attachments.
                 let stride = docViewMode == .pages && content == .pageBreak
                     ? DocsPageBreakLayout.sheetStride(columnWidth: effectiveColumnWidth) : 0
-                specs.append(.init(id: block.id, charIndex: -1, height: content.previewHeight, gap: 8, sheetStride: stride))
+                specs.append(.init(id: block.id, charIndex: -1, height: previewHeight(content), gap: 8, sheetStride: stride))
             }
         }
         return specs
@@ -5802,7 +5875,9 @@ public struct TextDocumentEditorView: View {
                     Button(audioManager.isRecording ? "Stop recording" : "Record audio", action: toggleAudioRecording)
                     Menu("View") { viewItems }
                 } label: { docsGlyph("ellipsis").rotationEffect(.degrees(90)) }.accessibilityLabel("More")
-                let room = max(0, min(166, (documentAreaWidth - 435) / 2))
+                docsButton("Select Block", "checkmark.circle") { selectInline() }
+                    .disabled(!canSelectBlock)
+                let room = max(0, min(166, (documentAreaWidth - 486) / 2))
                 Spacer().frame(width: room)
                 Menu {
                     ForEach(DocsRule.allCases, id: \.self) { rule in
@@ -7465,7 +7540,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func tableGesture(_ table: VeritasTableObject, resize: Bool) -> some Gesture {
-        DragGesture(minimumDistance: 2, coordinateSpace: .named("TextDocStageSpace"))
+        DragGesture(minimumDistance: resize || classicToolbars ? 2 : 10, coordinateSpace: .named("TextDocStageSpace"))
             .updating($tableTransformActive) { _, active, _ in active = true }
             .onChanged { value in
                 guard directLayout == nil, !table.isLocked, imagePreview == nil, !isTextDocRangeDragActive,
@@ -7567,7 +7642,8 @@ public struct TextDocumentEditorView: View {
         Image(systemName: table.isLocked ? "lock.fill" : "circle.grid.2x2.fill")
             .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
             .frame(width: DocsGridLayout.rail, height: DocsGridLayout.rail).contentShape(Rectangle())
-            .gesture(tableGesture(table, resize: false))
+            .gesture(tableGesture(table, resize: false),
+                     including: selectedTableID == table.id && !table.isLocked ? .all : .subviews)
             .simultaneousGesture(TapGesture().onEnded {
                 guard textFlushBox.endBodyEditing?() == true else { return }
                 selectWholeTable(table.id)
@@ -9108,7 +9184,7 @@ public struct TextDocumentEditorView: View {
                 }
                 let inline = !classicToolbars && [.page, .card, .toggle].contains(option.kind)
                 let directCollection = !classicToolbars && [.collection, .gallery, .kanban].contains(option.kind)
-                if (inline || directCollection) && textFlushBox.endBodyEditing?() != true { throw TextBlockError.stale }
+                if inline && textFlushBox.endBodyEditing?() != true { throw TextBlockError.stale }
                 let request = DocsInsertRequest(insertion: insertion, option: option, target: target, inlineTitle: inline,
                                                 blockID: insertion.boundary?.reserved.id ?? capturedActiveBlockID(),
                                                 routePath: self.route.path)
@@ -9140,8 +9216,25 @@ public struct TextDocumentEditorView: View {
     private func startDirectCollection(_ request: DocsInsertRequest, layout: CollectionSavedView.Layout) {
         let owner = request.target.noteID
         let placed = Set(document.collectionReferences.map(\.id))
+        AppLogManager.shared.log(.info, category: "TEXTDOC",
+                                 "Direct collection requested. Editor value bytes \(MemoryLayout<TextDocumentEditorView>.size)")
         let storeRef = store
         Task { @MainActor in
+            // Resigning can synchronously lay out the whole editor through
+            // TextInputUI. Unwind the SwiftUI tap and preparation frames first.
+            // An abandoned request must never dismiss a newer responder.
+            guard insertRequest?.id == request.id, request.routePath == route.path,
+                  owner == document.id, ownsActivePane,
+                  presentedInsertionID == nil, !showingInsertPicker,
+                  (try? validateInsertion(request.insertion)) != nil,
+                  textFlushBox.endBodyEditing?() == true else {
+                if insertRequest?.id == request.id {
+                    insertRequest = nil
+                    showToast("Selection changed. Insert the Collection again.")
+                }
+                return
+            }
+            AppLogManager.shared.log(.info, category: "TEXTDOC", "Direct collection ended body editing")
             let inspection = DocsCollectionPlacement.inspectPending(in: storeRef, note: owner, placed: placed)
             guard insertRequest?.id == request.id, request.routePath == route.path,
                   presentedInsertionID == nil, !showingInsertPicker else { return }
@@ -9164,6 +9257,7 @@ public struct TextDocumentEditorView: View {
                     },
                     commit: { receipt in
                         try finishInsertion(.collection(receipt), request: request)
+                        AppLogManager.shared.log(.info, category: "TEXTDOC", "Direct collection published")
                     }
                 )
             } catch {
@@ -9435,6 +9529,7 @@ public struct TextDocumentEditorView: View {
             pageAdvance = stayInParent ? focus : landing
             if landing != nil {
                 stopBreakMotion()
+                if !reduceSelectionMotion && sheets == nil { enteringBreak = focus }
                 if !reduceSelectionMotion, let sheets {
                     openingSheet = Int(floor(max(0, activeCursorY) / sheets.stride)) + 1
                 }
@@ -11551,6 +11646,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let writingFocus: Bool
     let closeFloatingRail: (() -> Void)?
     let allowBlockSwipe: Bool
+    let directSelectionID: () -> UUID?
     @Binding var bodyFocused: Bool
     let selectBlock: (Int) -> Void
     let beginDirectSwipe: (Int) -> DocsDirectLayout?
@@ -11636,7 +11732,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             top: 6,
             left: 0,
             bottom: 160,
-            right: DocsActiveRowGeometry.trailingReserve(columnWidth: columnWidth, zoom: 1, enabled: allowBlockSwipe && !isReadOnly)
+            right: DocsActiveRowGeometry.trailingReserve(columnWidth: columnWidth, zoom: 1, enabled: projectsPages && !isReadOnly)
         )
         tv.textContainer.lineFragmentPadding = 0
         tv.allowsEditingTextAttributes = true
@@ -11899,7 +11995,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         let targetRightInset = DocsActiveRowGeometry.trailingReserve(
             columnWidth: columnWidth,
             zoom: 1,
-            enabled: allowBlockSwipe && !isReadOnly
+            enabled: projectsPages && !isReadOnly
         )
         if abs(tv.textContainerInset.right - targetRightInset) > 0.5 {
             var inset = tv.textContainerInset
@@ -12893,10 +12989,17 @@ private struct TextDocRichTextView: UIViewRepresentable {
             case .began:
                 swipeDirect = nil
             case .changed:
-                guard let start = swipeStart, parent.allowBlockSwipe, !parent.isReadOnly,
+                // Once the overlay opens, new swipes are disabled. The original
+                // recognizer may continue only for the layout it actually created.
+                guard let start = swipeStart, !parent.isReadOnly,
+                      DocsBlockSession.acceptsSwipe(enter: parent.allowBlockSwipe,
+                                                    active: swipeDirect?.layout.id, current: parent.directSelectionID()),
                       tv.markedTextRange == nil, tv.selectedRange.length == 0,
                       parent.isCurrent(start.note, start.revision) else {
-                    if swipeDirect != nil { parent.finishDirectSwipe([], false); swipeDirect = nil }
+                    if let active = swipeDirect, parent.directSelectionID() == active.layout.id {
+                        parent.finishDirectSwipe([], false)
+                    }
+                    swipeDirect = nil
                     swipeStart = nil
                     return
                 }
@@ -12942,7 +13045,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     swipeDirect = nil
                 }
                 if let active = swipeDirect {
-                    parent.finishDirectSwipe(active.current, !active.current.isEmpty)
+                    guard parent.directSelectionID() == active.layout.id else { return }
+                    let valid = !parent.isReadOnly && tv.markedTextRange == nil &&
+                        swipeStart.map { parent.isCurrent($0.note, $0.revision) } == true
+                    parent.finishDirectSwipe(active.current, valid && !active.current.isEmpty)
                     return
                 }
                 guard let start = swipeStart,
@@ -12967,10 +13073,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 if tv.isFirstResponder { tv.resignFirstResponder() }
                 parent.selectBlock(start.offset)
             case .cancelled, .failed:
-                if swipeDirect != nil {
+                if let active = swipeDirect, parent.directSelectionID() == active.layout.id {
                     parent.finishDirectSwipe([], false)
-                    swipeDirect = nil
                 }
+                swipeDirect = nil
                 traceInput(.cancelled, at: pan.location(in: tv), offset: swipeStart?.offset)
                 swipeStart = nil
             default: break

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Build 340 device follow-up · PF-30 CL-108 BM-18 DT-07 DS-19 · 2026-12-28
+
+The owner reports a crash adding a Collection, selection failures across blocks, tables and records, no discoverable table removal and a labeled line where a page cut was expected. Build 340 launch logs and the supplied MetricKit report show a thread-zero SIGSEGV in the stack guard during a SwiftUI update nested in keyboard handling. The exact Swift function is unsymbolicated. No SHA is recorded in the report. A separate backup write failed with a permission error. No evidence connects it to the crash. Treat PF-30, CL-108, BM-18, DT-07 and DS-19 as open until the matched Apple run. Confirm backup destination access independently before relying on a new backup. Existing B01.1 and B01.2 holds remain.
+
 ## Build 339 · BL-17 · 2026-12-28
 
 Build 339 step 107 ran 491 Debug simulator methods in Xcode 26.6. 490 passed, including 21 of the 22 prior failures and the new first-edit case. Only testPageTwiceWithChildTypingAndReopen failed. The menu timeout was followed by an unexpected InvalidTransition (removedFromContainer). Exit 65. No checkout SHA or Release result in the step. Build 338 restored the earlier undo path. The next command exposed an occupied line in the fixture. Verify both passes and independently check for a remaining teardown error on the corrected SHA.

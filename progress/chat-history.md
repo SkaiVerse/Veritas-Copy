@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Build 340 device follow-up · PF-30 CL-108 BM-18 DT-07 DS-19 · 2026-12-28
+
+The owner reported build 340 failures on the installed app and clarified that tap and swipe selection problems affect paragraphs, tables and Collection records. Treat the iPad behavior as unresolved until verified on the corrected build. Keep release and R8 on hold.
+
 ## Build 339 · BL-17 · 2026-12-28
 
 The owner shared build 339 under the standing instruction to fix, commit and push build errors. Release and R8 remain on hold.

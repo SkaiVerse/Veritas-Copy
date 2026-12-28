@@ -1,5 +1,11 @@
 # Veritas project context
 
+## Build 340 device follow-up · PF-30 CL-108 BM-18 DT-07 DS-19 · 2026-12-28
+
+Moved direct Collection keyboard dismissal into the existing main actor task with request, owner, route, responder and insertion checks before storage work. SwiftUI stores large transient editor values indirectly and builds modifier groups and card content separately. Only Classic also needs a preview provider fetch. Kept receipt recovery and the shared item transaction. Added content-free insertion milestones.
+
+The first horizontal swipe disabled its own eligibility, changed wrapping and could lose its receiving view. Preserve the text inset, keep the original view mounted and accept updates only from the initiating layout. Expand circle hit targets and show a selection count. Route Select to the placement, expose inline and expanded record selection separately from opening, and keep ordinary cell taps and drags distinct. Expose confirmed Delete Table outside the scrolling strip and in the cell inspector. Pageless now reserves an opening gap and Pages places the control at the sheet gutter. The scissors menu offers removal and a switch to Pages where applicable.
+
 ## Build 339 · BL-17 · 2026-12-28
 
 N03.1 leaves typing in the parent. After archive restore the first continuation contains NOW. The old second slot at UTF-16 offset 29 produced NOW/page, which TextDocSlashState.detect correctly leaves literal. The repeated-page fixture now reserves a second blank line. Both commands must start on empty lines and the final archive must preserve both pages and both NOW runs. Only this test requests the additional blank paragraph. Editor and persistence code are unchanged.

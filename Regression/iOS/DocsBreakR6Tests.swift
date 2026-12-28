@@ -25,6 +25,23 @@ final class DocsBreakR6Tests: XCTestCase {
         XCTAssertEqual(page.start(1456, height: 20), 1620)
     }
 
+    func testManualCutTracksTheActualGutterAndPagelessExclusion() {
+        let sheets = DocsSheetGeometry(width: 504)
+        for top: CGFloat in [0, 210, 647, 810] {
+            let y = DocsPageBreakLayout.cutCenter(anchor: top + 8, padding: 8, sheets: sheets)
+            XCTAssertEqual(y + sheets.margin, 792 + DocsPageBreakLayout.sheetGap / 2)
+        }
+        let mark = TextDocAnchoredObject(id: UUID(), charIndex: 1,
+                                         height: DocsPageBreakLayout.cutHeight, gap: 8)
+        var paths: [CGRect] = []
+        let tops = TextDocAnchoredObject.resolve([mark], width: 504, lineBottom: { _ in 200 },
+                                                  exclude: { paths.append($0) })
+        XCTAssertEqual(paths.count, 1)
+        XCTAssertEqual(paths.first?.height, 88)
+        XCTAssertEqual(tops[mark.id], 208)
+        XCTAssertEqual(DocsPageBreakLayout.cutCenter(anchor: 208, padding: 8, sheets: nil), 244)
+    }
+
     func testPhase2BreakLandingRequiresAnEditableFollowingRow() {
         let item = TextBlock(content: .pageBreak)
         let line = TextBlock()

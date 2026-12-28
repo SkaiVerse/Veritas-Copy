@@ -1,6 +1,25 @@
 import SwiftUI
 import DocumentModel
 
+/// Keep selection independent of opening the record or dragging a board card.
+struct DocsRecordSelectionButton: View {
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                .background(.regularMaterial, in: Circle())
+                .frame(width: 36, height: 36).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(selected ? "Deselect record" : "Select record")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
 struct DocsRecordDestination {
     let link: CollectionReference
     let route: DocsCollectionRoute
@@ -155,7 +174,7 @@ struct DocsCollectionCard: View {
         let state = activeState
         Group {
             if case let .available(projection) = state {
-                cardShell(projection)
+                LazyTypeErasedNode { cardShell(projection) }
             } else if case .missingCollection = state {
                 fallbackCard(.missingCollection)
             } else if case .missingView = state {
@@ -319,7 +338,7 @@ struct DocsCollectionCard: View {
                 DocsViewTabs.fits(count: projection.allViews.count, width: proxy.size.width,
                                   accessibility: typeSize.isAccessibilitySize)
             VStack(alignment: .leading, spacing: 8) {
-                header(projection, compact: compact, tabs: tabs)
+                LazyTypeErasedNode { header(projection, compact: compact, tabs: tabs) }
                     .onChange(of: tabs, initial: true) { _, visible in showsViewTabs = visible }
                     .onChange(of: proxy.size.width, initial: true) { _, width in
                         if width.isFinite, width > 0, abs((measuredCardWidth ?? -1) - width) > 2 {
@@ -333,7 +352,7 @@ struct DocsCollectionCard: View {
                     returnBannerView(banner)
                 }
                 if proxy.size.height >= 165 && !typeSize.isAccessibilitySize {
-                    contentArea(projection)
+                    LazyTypeErasedNode { contentArea(projection) }
                 } else {
                     Button { expanded = true } label: {
                         Label("Open \(projection.matchingCount) records", systemImage: projection.view.layout.symbol)
@@ -512,6 +531,9 @@ struct DocsCollectionCard: View {
 
     private func compactActionsMenu(_ projection: DocsCollectionInlineProjection) -> some View {
         Menu {
+            if !readOnly, let onSelectPlacement {
+                Button("Select Collection", systemImage: "checkmark.circle", action: onSelectPlacement)
+            }
             Button("Search", systemImage: "magnifyingglass") {
                 uiState.isSearching.toggle()
                 if !uiState.isSearching { uiState.searchQuery = "" }
@@ -607,6 +629,7 @@ struct DocsCollectionCard: View {
                 onClearSearch: { uiState.searchQuery = "" },
                 onHorizontalOffsetChange: { uiState.horizontalOffset = $0 },
                 recordReturn: uiState.restored,
+                onSelectRecord: { uiState.toggleRecord($0) },
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },
@@ -627,6 +650,7 @@ struct DocsCollectionCard: View {
                 readOnly: readOnly,
                 onClearSearch: { uiState.searchQuery = "" },
                 recordReturn: uiState.restored,
+                onSelectRecord: { uiState.toggleRecord($0) },
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },
@@ -644,6 +668,7 @@ struct DocsCollectionCard: View {
                 readOnly: readOnly,
                 onClearSearch: { uiState.searchQuery = "" },
                 recordReturn: uiState.restored,
+                onSelectRecord: { uiState.toggleRecord($0) },
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },
@@ -1265,6 +1290,7 @@ struct DocsCollectionExpanded: View {
                 onClearSearch: { uiState.searchQuery = "" },
                 onHorizontalOffsetChange: { uiState.horizontalOffset = $0 },
                 recordReturn: uiState.restored,
+                onSelectRecord: { uiState.toggleRecord($0) },
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },
@@ -1282,6 +1308,7 @@ struct DocsCollectionExpanded: View {
                 readOnly: false,
                 onClearSearch: { uiState.searchQuery = "" },
                 recordReturn: uiState.restored,
+                onSelectRecord: { uiState.toggleRecord($0) },
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },
@@ -1296,6 +1323,7 @@ struct DocsCollectionExpanded: View {
                 selectedRecord: uiState.activeRecordID, readOnly: false,
                 onClearSearch: { uiState.searchQuery = "" },
                 recordReturn: uiState.restored,
+                onSelectRecord: { uiState.toggleRecord($0) },
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },

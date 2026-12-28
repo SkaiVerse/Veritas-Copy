@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### Docs Phase 11 · Build 340 device follow-up · PF-09 PF-30 CL-108 CL-109 BM-03 BM-12 BM-18 BM-19 DT-07 DT-17 DT-21 DT-25 DS-12 DS-18 DS-19 IT-14 DA-01 · 2026-12-28
+
+Q02.2 on codex/craft-tables from bcc27d77e81fcb2d08ab0aa6036e6e3646051e78. Standing build correction push to this branch. See Live session 20261228T213933Z_Q02.2_Codex_010 for the publication receipt. No release or R8.
+
+The owner reports a crash adding a Collection, selection failures across blocks, tables and records, no discoverable table removal and a labeled line where a page cut was expected. Build 340 launch logs and the supplied MetricKit report show a thread-zero SIGSEGV in the stack guard during a SwiftUI update nested in keyboard handling. The exact Swift function is unsymbolicated. No SHA is recorded in the report. A separate backup write failed with a permission error. No evidence connects it to the crash.
+
+Moved direct Collection keyboard dismissal into the existing main actor task with request, owner, route, responder and insertion checks before storage work. SwiftUI stores large transient editor values indirectly and builds modifier groups and card content separately. Only Classic also needs a preview provider fetch. Kept receipt recovery and the shared item transaction. Added content-free insertion milestones.
+
+The first horizontal swipe disabled its own eligibility, changed wrapping and could lose its receiving view. Preserve the text inset, keep the original view mounted and accept updates only from the initiating layout. Expand circle hit targets and show a selection count. Route Select to the placement, expose inline and expanded record selection separately from opening, and keep ordinary cell taps and drags distinct. Expose confirmed Delete Table outside the scrolling strip and in the cell inspector. Pageless now reserves an opening gap and Pages places the control at the sheet gutter. The scissors menu offers removal and a switch to Pages where applicable.
+
+Windows 10.0.26100, Python 3.11.9. Kept all 491 prior hosted methods, strengthened the mounted selection test and added five methods covering storage size, swipe ownership, record selection, table scope and gutter geometry. python -B Regression/check.py passed 56 tests. python -B Regression/check.py --full repeated portable checks and exited 1 at missing Swift. git diff --check and node parseAudit.cjs passed. Syntax only. Package, Xcode, simulator, Release and physical iPad results remain open.
+
+Run python3 Regression/check.py --full on a matched Mac. Require the package suite and all 496 hosted methods separately in Debug and Release. Repeat on a physical iPad with the optimized binary, recording the exact SHA, build and matching symbols. Run in single, primary and secondary panes, both rotations, with software and hardware keyboards, Classic controls, Reading, Reduce Motion and unchanged peer checks. Follow the [device matrix](../Regression/README.md). Retain B01.1 and B01.2 holds. Rollback by reverting this correction as a unit and reopening these cases. No stored data migration.
+
 ### Docs Phase 11 · Build 339 · BL-17 DI-06 DI-09 KA-09 DA-01 · 2026-12-28
 
 Q02.2 on codex/craft-tables from 0197b988d1cd21b5086d30476735093dfd7c2473. Owner authorized build-fix pushes. Live session 20261228T210439Z_Q02.2_Codex_009 records the method comparison, fixture evidence and publication SHA. No release or R8.

@@ -455,7 +455,7 @@ struct DocsTableGrid: View {
         if let scope = current, !scope.isArbitrarySet {
             let box = layout.box(scope)
             RoundedRectangle(cornerRadius: 3)
-                .fill(tint.opacity(scope.isMultiCell ? 0.14 : 0))
+                .fill(tint.opacity(scope.isMultiCell ? 0.14 : 0.10))
                 .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(tint, lineWidth: 1.6))
                 .frame(width: box.width, height: box.height)
                 .position(x: box.midX, y: box.midY)

@@ -1,5 +1,11 @@
 # Veritas decisions
 
+## Build 340 device follow-up · PF-30 CL-108 BM-18 DT-07 DS-19 · 2026-12-28
+
+PF-30 applies during keyboard transitions as well as at launch. Use optional value replacement behind SwiftUI state and keep one mounted editor. Resigning the keyboard inside the original gesture call stack can force nested layout. Retain the original insertion ticket and revalidate after unwinding. Preserve modern creation, Classic recovery, and shared data ownership.
+
+Separate swipe entry from ongoing ownership. Keep normal record opening available alongside explicit selection. Table removal requires confirmation and the current unlocked table. Preserve Pageless as continuous editing with a visible manual gap. Pages keeps its print stride. No mode switch on insertion, no format or export changes.
+
 ## Build 339 · BL-17 · 2026-12-28
 
 Preserve the line-start slash rule and explicit page activation. In the repeated-page test the first NOW occupies the previously assumed blank line. Use a separate blank paragraph for the next command and test NOW/page as ordinary prose. Keep all history, picker, ownership and persistence assertions and the existing timeout.

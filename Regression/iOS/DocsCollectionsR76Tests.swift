@@ -4,6 +4,32 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testTappingRecordSelectionDoesNotReuseNavigationOrClearSearch() {
+        var state = DocsCollectionUIState()
+        let first = UUID(), other = UUID()
+        state.searchQuery = "Blue"
+        state.isSearching = true
+        state.horizontalOffset = 86
+        state.scrollRowID = "old"
+        state.toggleRecord(first)
+        XCTAssertEqual(state.activeRecordID, first)
+        XCTAssertNil(state.scrollRowID)
+        state.toggleRecord(other)
+        XCTAssertEqual(state.activeRecordID, other)
+        state.toggleRecord(other)
+        XCTAssertNil(state.activeRecordID)
+        XCTAssertTrue(state.isSearching)
+        XCTAssertEqual(state.searchQuery, "Blue")
+        XCTAssertEqual(state.horizontalOffset, 86)
+    }
+
+    @MainActor
+    func testEditorPresentationStorageDoesNotInlineInsertionSnapshots() {
+        XCTAssertLessThan(MemoryLayout<DocsPresentationState<DocsInsertRequest>>.size,
+                          MemoryLayout<DocsInsertRequest>.size)
+        XCTAssertEqual(MemoryLayout<DocsPresentationState<DocsInsertRequest>>.size,
+                       MemoryLayout<DocsPresentationState<UUID>>.size)
+    }
     func testR76GallerySizingRespectsAccessibilitySingleColumnAndRowCounts() {
         let wideThreeCol = DocsCollectionSizing.height(
             for: .large, layout: .gallery, rowCount: 3, columnWidth: 720, cardSize: .medium, accessibilitySize: false

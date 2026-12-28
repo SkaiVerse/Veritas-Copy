@@ -76,6 +76,11 @@ struct DocsBlockSession: Identifiable {
         }
     }
 
+    static func acceptsSwipe(enter: Bool, active: UUID?, current: UUID?) -> Bool {
+        if let active { return current == active }
+        return enter && current == nil
+    }
+
     /// Only a horizontal, single-finger gesture away from the navigation edges
     /// may claim a paragraph. Native selection and composition always win.
     static func maySwipe(start: CGFloat, width: CGFloat, velocity: CGPoint, selected: NSRange,

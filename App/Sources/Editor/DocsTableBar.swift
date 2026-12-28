@@ -98,6 +98,12 @@ private struct DocsTableButtonStyle: ButtonStyle {
     }
 }
 
+extension VeritasTableObject {
+    var docsRemovalMessage: String {
+        "Remove the whole table (\(rows) rows, \(columns) columns) and its contents? You can undo this."
+    }
+}
+
 /// The bar belongs to the receiving pane and never scales with the document.
 struct DocsTableBar: View {
     let table: VeritasTableObject
@@ -211,6 +217,15 @@ struct DocsTableBar: View {
                 .font(.subheadline.weight(.medium))
                 .fixedSize(horizontal: true, vertical: false)
             }
+            // Destructive table actions must stay reachable even when the
+            // horizontal strip is scrolled or the pane is narrow.
+            if modern && !table.isLocked {
+                Button(role: .destructive, action: requestTableRemoval) {
+                    Image(systemName: "trash").foregroundStyle(.red)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Delete Table")
+            }
             Button { perform(modern && mode != .normal ? .mode(.normal) : .close) } label: {
                 Image(systemName: "checkmark").bold().frame(width: 34, height: 34)
                     .foregroundStyle(modern ? Color.white : Color.accentColor)
@@ -323,6 +338,14 @@ struct DocsTableBar: View {
         }
     }
 
+    private func requestTableRemoval() {
+        guard !table.isLocked, valid(table, selection) else { return }
+        confirm("Delete table?", table.docsRemovalMessage) {
+            guard valid(table, selection) else { return }
+            send(.remove)
+        }
+    }
+
     private var tableMenu: some View {
         Menu {
             Button(table.isLocked ? "Unlock Table" : "Lock Table") { perform(.lock) }
@@ -333,11 +356,7 @@ struct DocsTableBar: View {
                 if let convertTable {
                     Button("Convert Table to Collection…") { if valid(table, selection) { convertTable(table) } }
                 }
-                Button("Delete Table", role: .destructive) {
-                    confirm("Delete table?", "\(table.rows) rows, \(table.columns) columns and all contents.") {
-                        perform(.remove)
-                    }
-                }
+                Button("Delete Table", role: .destructive, action: requestTableRemoval)
             }
         } label: { Label(table.isLocked ? "Locked" : "Table", systemImage: "tablecells") }
     }

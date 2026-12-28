@@ -12,6 +12,7 @@ struct DocsCollectionGallery: View {
     let readOnly: Bool
     var onClearSearch: (() -> Void)? = nil
     var recordReturn: DocsRecordReturn? = nil
+    var onSelectRecord: ((UUID) -> Void)? = nil
     var onOpenRecordWithOrigin: ((UUID, String?, Int?) -> Void)? = nil
     let onOpenRecord: (UUID) -> Void
     let onDuplicateRecord: (UUID) -> Void
@@ -182,6 +183,11 @@ struct DocsCollectionGallery: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .topTrailing) {
+            if !readOnly, let onSelectRecord {
+                DocsRecordSelectionButton(selected: isSelected) { onSelectRecord(record.id) }
+            }
+        }
         .contextMenu {
             if !readOnly {
                 Button("Edit Properties", systemImage: "slider.horizontal.3") { onOpenRecord(record.id) }

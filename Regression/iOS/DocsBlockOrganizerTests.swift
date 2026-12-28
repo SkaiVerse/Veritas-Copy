@@ -542,6 +542,17 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testSwipeContinuesOnlyInItsOwnSelectionSurface() {
+        let layout = UUID()
+        XCTAssertTrue(DocsBlockSession.acceptsSwipe(enter: true, active: nil, current: nil))
+        XCTAssertTrue(DocsBlockSession.acceptsSwipe(enter: false, active: layout, current: layout))
+        XCTAssertFalse(DocsBlockSession.acceptsSwipe(enter: false, active: layout, current: nil))
+        XCTAssertFalse(DocsBlockSession.acceptsSwipe(enter: true, active: layout, current: UUID()))
+        XCTAssertFalse(DocsBlockSession.acceptsSwipe(enter: true, active: nil, current: layout))
+        XCTAssertFalse(DocsBlockSession.acceptsSwipe(enter: false, active: nil, current: nil))
+    }
+
+    @MainActor
     func testPhase3SweepBridgesGapsAndOmitsMiddleRow() throws {
         let blocks = [TextBlock(), TextBlock(), TextBlock(), TextBlock()]
         let body = "RED1\nOMIT2\nBLUE3\nEnd"
@@ -556,6 +567,9 @@ final class DocsBlockOrganizerTests: XCTestCase {
         let ids = blocks.map(\.id)
         // 12 pt gap between RED1 (maxY=30) and OMIT2 (minY=42) must stay continuous during sweep.
         XCTAssertNil(layout.hit(CGPoint(x: 40, y: 36)))
+        XCTAssertNil(layout.selectionHit(CGPoint(x: 40, y: 36)))
+        XCTAssertEqual(layout.selectionHit(CGPoint(x: 304, y: 32)), 0)
+        XCTAssertEqual(layout.selectionHit(CGPoint(x: 304, y: 40)), 1)
         XCTAssertNotNil(layout.sweepRow(at: CGPoint(x: 40, y: 36)))
         XCTAssertNotNil(layout.sweepRow(at: CGPoint(x: 344, y: 15)))
         let range = layout.sweep([], from: 0, through: 2)
