@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Build 337 · DT-22 · 2026-12-28
+
+All three paths retain isFormula = nil. The VeritasTableCell property observer in DocumentModel clears the imported formula snapshot. Removed the redundant cross-module assignments. No changes to the model, schema, import, page identities or undo.
+
 ## Build 336 · CL-109 · 2026-12-28
 
 The CL-109 test now creates the selection-only request before checking scroll ownership. It also checks that applying that request leaves scrollRowID nil. All original assertions remain. Application code is unchanged.

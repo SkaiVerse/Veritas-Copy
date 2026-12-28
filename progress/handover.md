@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### Docs Phase 5 · Build 337 · DT-20 DT-22 DT-23 · 2026-12-28
+
+T03.2 on codex/craft-tables, parent 2afc880d2a22a23a1f8635b0c8b7459fd229cb29. Owner authorized build-fix pushes. Verify the exact remote revision in the Live receipt. No release or R8.
+
+Build 337 step 107 stopped before Debug simulator tests in Xcode 26.6. The editor tried to use the internal spreadsheetFormula setter in createCellPage, copyPageCells and replaceCells. The log lacks a checkout SHA. All three paths retain isFormula = nil. The VeritasTableCell property observer in DocumentModel clears the imported formula snapshot. Removed the redundant cross-module assignments. No changes to the model, schema, import, page identities or undo. TableCellPageTests covers the reset before and after JSON round-trip, preserving the literal title and dependent calculations.
+
+Windows 10.0.26100, Python 3.11.9. Checked all three resets and no external setter use. python -B Regression/check.py passed 56 tests. python -B Regression/check.py --full repeated portable checks and exited 1 at missing Swift. git diff --check and node parseAudit.cjs passed. Syntax only. Package, Xcode, simulator, Release and physical iPad results remain open.
+
+Run swift test --package-path Packages/VeritasKit --filter TableCellPageTests and python3 Regression/check.py --full on a matched Mac. Run the focused table suite in Debug and Release. In each pane verify DT-20 through DT-23, including formula-looking page titles, clone versus link, cancel, Undo and offline reopen. Use python3 Regression/table_tests.py -c debug and python3 Regression/table_tests.py -c release -Xswiftc -enable-testing. Retain earlier independent acceptance holds. If authorized, revert this commit only and repeat DT-20 through DT-23 on disposable copies.
+
 ### Docs Phase 6 · Build 336 · CL-109 CL-99 · 2026-12-28
 
 C01.4 on codex/craft-tables, parent f1cc852bbc58993844d25500a909b92d1a35275e. Local test fix only. No push, remote CI or R8.

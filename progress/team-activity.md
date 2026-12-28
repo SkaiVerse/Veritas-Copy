@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Build 337 · DT-22 · 2026-12-28
+
+Codex on codex/craft-tables prepared the build 337 correction for publication to the same branch. See [handover](handover.md) and the Live receipt for the exact SHA.
+
 ## Build 336 · CL-109 · 2026-12-28
 
 Codex corrected the Collection test on codex/craft-tables. No changes to Collection implementation or schema. See [handover](handover.md).

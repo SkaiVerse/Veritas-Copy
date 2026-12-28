@@ -31,6 +31,32 @@ final class TableCellPageTests: XCTestCase {
         XCTAssertEqual(renamed.display(at: .init(1, 0)), "2")
     }
 
+    func testPageCellDropsImportedFormulaMetadataBeforeAndAfterReopen() throws {
+        var table = grid()
+        var cell = table.cell(row: 0, col: 0)
+        cell.importSpreadsheetFormula("SUM(B1)", worksheet: "Data", worksheetRow: 0,
+                                      localRows: [0: 0], columns: 3, cachedValue: "8")
+        XCTAssertEqual(cell.spreadsheetFormula?.cachedValue, "8")
+        XCTAssertEqual(cell.isFormula, true)
+
+        let page = UUID()
+        cell.docsPageID = page
+        cell.text = "=1+1"
+        cell.isFormula = nil
+        XCTAssertNil(cell.spreadsheetFormula)
+        table.updateCell(cell)
+
+        let reopened = try JSONDecoder().decode(VeritasTableObject.self, from: JSONEncoder().encode(table))
+        let linked = reopened.cell(row: 0, col: 0)
+        XCTAssertEqual(linked.id, cell.id)
+        XCTAssertEqual(linked.docsPageID, page)
+        XCTAssertNil(linked.isFormula)
+        XCTAssertNil(linked.spreadsheetFormula)
+        let calculation = TableCalculation(reopened)
+        XCTAssertEqual(calculation.display(at: .init(1, 1)), "=1+1")
+        XCTAssertEqual(calculation.display(at: .init(0, 2)), "8")
+    }
+
     func testOptionalIdentitySurvivesCodingSortingAndStyleReset() throws {
         var table = grid()
         let old = try JSONEncoder().encode(table)

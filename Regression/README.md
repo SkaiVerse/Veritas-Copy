@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Build 337 · DT-22 · 2026-12-28
+
+Run swift test --package-path Packages/VeritasKit --filter TableCellPageTests and python3 Regression/check.py --full on a matched Mac. Run the focused table suite in Debug and Release. In each pane verify DT-20 through DT-23, including formula-looking page titles, clone versus link, cancel, Undo and offline reopen.
+
 ## Build 336 · CL-109 · 2026-12-28
 
 Run python3 Regression/check.py --full on a matched Mac. Require DocsCollectionsR76Tests.testPhase6RecordOriginRoundTripAndFilteredOutState in Debug and Release. Verify single and both Split panes on iPad. Add and Duplicate should select once without restoring a saved row. An explicit Gallery return should scroll once, including after remount.

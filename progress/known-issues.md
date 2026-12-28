@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Build 337 · DT-22 · 2026-12-28
+
+Build 337 step 107 stopped before Debug simulator tests in Xcode 26.6. The editor tried to use the internal spreadsheetFormula setter in createCellPage, copyPageCells and replaceCells. The log lacks a checkout SHA. Run swift test --package-path Packages/VeritasKit --filter TableCellPageTests and python3 Regression/check.py --full on a matched Mac. Run the focused table suite in Debug and Release. In each pane verify DT-20 through DT-23, including formula-looking page titles, clone versus link, cancel, Undo and offline reopen. Separate compiler warnings remain outside the failing paths.
+
 ## Build 336 · CL-109 · 2026-12-28
 
 Build 336 step 107 stopped at Debug simulator compilation in Xcode 26.6. DocsCollectionsR76Tests used added before declaring it. No hosted tests ran and the log lacks a checkout SHA. Separate warnings remain in TextDocumentEditorView, PencilKitWritingSurface and DocsMediaAndLinks. Run python3 Regression/check.py --full on a matched Mac. Require DocsCollectionsR76Tests.testPhase6RecordOriginRoundTripAndFilteredOutState in Debug and Release. Verify single and both Split panes on iPad. Add and Duplicate should select once without restoring a saved row. An explicit Gallery return should scroll once, including after remount.

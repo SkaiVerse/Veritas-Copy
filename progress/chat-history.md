@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Build 337 · DT-22 · 2026-12-28
+
+The owner wants build fixes committed and pushed to the working branch with remote SHA verification. Build 337 covers table page cells. R8 remains on hold.
+
 ## Build 336 · CL-109 · 2026-12-28
 
 The owner shared build 336 for correction under the standing local-only instructions.

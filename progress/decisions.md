@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Build 337 · DT-22 · 2026-12-28
+
+Keep spreadsheetFormula writable only within DocumentModel. Use the public isFormula reset when attaching a page. Test that the cached formula is gone before encoding and stays gone after reopening.
+
 ## Build 336 · CL-109 · 2026-12-28
 
 Keep selection-only checks with their request setup. Verify saved scroll ownership and the resulting state separately. A grammar check cannot prove Swift declaration order.

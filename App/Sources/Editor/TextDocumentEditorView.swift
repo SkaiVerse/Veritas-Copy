@@ -7940,7 +7940,6 @@ public struct TextDocumentEditorView: View {
             var linked = cell
             linked.docsPageID = target.page
             linked.isFormula = nil
-            linked.spreadsheetFormula = nil
             edit.note.tables[i].updateCell(linked)
             let updated = try edit.finish()
             let body = try DocsInsertionBody(updated, focus: target.page, caret: 0, dark: isPaperDark,
@@ -7969,7 +7968,6 @@ public struct TextDocumentEditorView: View {
                 var cell = result.cell(row: address.row, col: address.col)
                 cell.docsPageID = try edit.clone(source)
                 cell.isFormula = nil
-                cell.spreadsheetFormula = nil
                 result.updateCell(cell)
             }
             if duplicate {
@@ -8024,7 +8022,6 @@ public struct TextDocumentEditorView: View {
                     cell.docsPageID = id
                     cell.text = catalog[id]?.title ?? cell.text
                     cell.isFormula = nil
-                    cell.spreadsheetFormula = nil
                     result.updateCell(cell)
                 }
                 editingTableCell = nil
