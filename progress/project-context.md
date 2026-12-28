@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Phase 9 · IT-12 AC-16 PF-30 · 2026-12-28
+
+A11 A12. The parser reuses delimiter searches, polls cancellation, limits raw rows and rejects more than 131,072 lines, 20,000 blocks or 65,536 inline runs before review. The original 8 MiB and 20,000 cell limits remain. Staging yields to input, rechecks ownership and propagates serialization errors. Code line maps remain visible during composition, tokens resume on unmark and active-line paint uses visible fragments.
+
 ## Phase 7 · AC-15 BM-20 · 2026-12-28
 
 A10, A07 and A13. Resolve legacy board assets through the owner. Validate nested inventory and render current image bytes. Propagate incomplete photo or PDF rendering to the card. Preserve labeled prior previews and intentional empty state. Retry on demand. Standalone thumbnails keep their cache.

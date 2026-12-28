@@ -2,6 +2,29 @@ import XCTest
 @testable import FileParsers
 
 final class MarkdownImporterTests: XCTestCase {
+    func testUnmatchedDelimitersKeepUnicodeAndRejectExcessConstruction() throws {
+        let raw = String(repeating: "[", count: 65_536) + "🙂 ] literal"
+        XCTAssertEqual(try MarkdownImporter.parse(data: Data(raw.utf8)).blocks, [.paragraph(runs: [.init(text: raw)])])
+        let suffix = String(repeating: "[x](", count: 10_000)
+        XCTAssertEqual(try MarkdownImporter.parse(data: Data(suffix.utf8)).blocks, [.paragraph(runs: [.init(text: suffix)])])
+        for text in [String(repeating: "x\n", count: MarkdownImporter.maxBlocks + 1),
+                     String(repeating: "|a", count: MarkdownImporter.maxGridCells + 1) + "\n|---|",
+                     String(repeating: "*a* ", count: MarkdownImporter.maxInlineRuns + 1)] {
+            XCTAssertThrowsError(try MarkdownImporter.parse(data: Data(text.utf8)))
+        }
+    }
+
+    func testCancelledInlineWorkCannotPublish() async throws {
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try MarkdownImporter.parse(data: Data(repeating: 91, count: 65_536))
+        }
+        do {
+            _ = try await task.value
+            XCTFail("Cancelled parse returned a document")
+        } catch is CancellationError {}
+    }
+
     func testRaggedGridStopsBeforeExpansionAndTextCallersRetainSource() throws {
         let header = String(repeating: "|列", count: 2000) + "|\n"
         let separator = String(repeating: "|---", count: 2000) + "|\n"

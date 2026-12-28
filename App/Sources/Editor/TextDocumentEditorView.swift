@@ -4005,9 +4005,11 @@ public struct TextDocumentEditorView: View {
             guard readingMarkdown?.id == request.id else { return }
             guard ownsActivePane else { throw TextBlockError.stale }
             try validateInsertion(request.insertion)
-            let staged = try DocsMarkdownImportBridge.stage(parsed, from: request.url,
+            let staged = try await DocsMarkdownImportBridge.stage(parsed, from: request.url,
                 dark: isPaperDark, width: max(220, effectiveColumnWidth - 4))
             try Task.checkCancellation()
+            guard readingMarkdown?.id == request.id, ownsActivePane else { throw TextBlockError.stale }
+            try validateInsertion(request.insertion)
             pendingMarkdownReview = DocsMarkdownReview(insertion: request.insertion, staged: staged)
         } catch {
             if !Task.isCancelled, readingMarkdown?.id == request.id { showToast(error.localizedDescription) }

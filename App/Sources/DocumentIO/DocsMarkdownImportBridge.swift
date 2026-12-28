@@ -49,16 +49,10 @@ enum DocsMarkdownImportBridge {
         return try MarkdownImporter.parse(data: data, fallbackTitle: fallbackTitle)
     }
 
-    static func stage(_ parsed: ParsedMarkdownDocument, from url: URL, dark: Bool, width: CGFloat) throws -> StagedMarkdownImport {
+    static func stage(_ parsed: ParsedMarkdownDocument, from url: URL, dark: Bool, width: CGFloat) async throws -> StagedMarkdownImport {
         try Task.checkCancellation()
-        var remaining = MarkdownImporter.maxGridCells
-        for case let .table(headers, rows) in parsed.blocks {
-            let width = max(1, headers.count)
-            guard rows.count < remaining / width else { throw MarkdownImporter.Limit.grid }
-            remaining -= (rows.count + 1) * width
-        }
         let fallbackTitle = url.deletingPathExtension().lastPathComponent
-        let doc = buildDocument(from: parsed, fallbackTitle: fallbackTitle, dark: dark, width: width)
+        let doc = try await buildDocument(from: parsed, fallbackTitle: fallbackTitle, dark: dark, width: width)
         return StagedMarkdownImport(
             sourceFilename: url.lastPathComponent,
             parsed: parsed,
@@ -72,7 +66,25 @@ enum DocsMarkdownImportBridge {
         fallbackTitle: String,
         dark: Bool,
         width: CGFloat
-    ) -> VeritasDocument {
+    ) async throws -> VeritasDocument {
+        try Task.checkCancellation()
+        guard parsed.blocks.count <= MarkdownImporter.maxBlocks else { throw MarkdownImporter.Limit.structure }
+        var remaining = MarkdownImporter.maxGridCells
+        var runsLeft = MarkdownImporter.maxInlineRuns
+        for item in parsed.blocks {
+            switch item {
+            case let .table(headers, rows):
+                let columns = max(1, headers.count)
+                guard rows.count < remaining / columns, rows.allSatisfy({ $0.count <= columns }) else {
+                    throw MarkdownImporter.Limit.grid
+                }
+                remaining -= (rows.count + 1) * columns
+            case let .paragraph(runs), let .heading(_, runs), let .listItem(_, _, _, runs), let .blockquote(runs):
+                guard runs.count <= runsLeft else { throw MarkdownImporter.Limit.structure }
+                runsLeft -= runs.count
+            default: break
+            }
+        }
         let fg: UIColor = dark
             ? UIColor(white: 0.93, alpha: 1)
             : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
@@ -82,9 +94,10 @@ enum DocsMarkdownImportBridge {
         var tables = [VeritasTableObject]()
         var runningUTF16 = 0
 
-        func styledRuns(_ runs: [ParsedMarkdownDocument.InlineRun], size: CGFloat, baseBold: Bool = false, italicPrefix: Bool = false) -> NSMutableAttributedString {
+        func styledRuns(_ runs: [ParsedMarkdownDocument.InlineRun], size: CGFloat, baseBold: Bool = false, italicPrefix: Bool = false) async throws -> NSMutableAttributedString {
             let line = NSMutableAttributedString()
-            for run in runs {
+            for (index, run) in runs.enumerated() {
+                if index > 0 && index.isMultiple(of: 256) { await Task.yield(); try Task.checkCancellation() }
                 var traits: UIFontDescriptor.SymbolicTraits = []
                 if baseBold || run.bold { traits.insert(.traitBold) }
                 if italicPrefix || run.italic { traits.insert(.traitItalic) }
@@ -114,7 +127,8 @@ enum DocsMarkdownImportBridge {
             runningUTF16 += attr.length
         }
 
-        for item in parsed.blocks {
+        for (index, item) in parsed.blocks.enumerated() {
+            if index.isMultiple(of: 64) { await Task.yield(); try Task.checkCancellation() }
             switch item {
             case let .heading(level, runs):
                 let size: CGFloat
@@ -124,15 +138,15 @@ enum DocsMarkdownImportBridge {
                 case 3: size = 18
                 default: size = 16
                 }
-                let attr = styledRuns(runs, size: size, baseBold: true)
+                let attr = try await styledRuns(runs, size: size, baseBold: true)
                 let block = TextBlock(kind: level <= 2 ? .section : .paragraph, depth: 0)
                 appendLine(attr, block: block)
 
             case let .paragraph(runs):
-                appendLine(styledRuns(runs, size: 15.5), block: TextBlock())
+                appendLine(try await styledRuns(runs, size: 15.5), block: TextBlock())
 
             case let .blockquote(runs):
-                let quoted = styledRuns(runs, size: 15.5, italicPrefix: true)
+                let quoted = try await styledRuns(runs, size: 15.5, italicPrefix: true)
                 quoted.insert(NSAttributedString(string: "│ ", attributes: [.font: UIFont.systemFont(ofSize: 15.5), .foregroundColor: UIColor.secondaryLabel]), at: 0)
                 appendLine(quoted, block: TextBlock())
 
@@ -146,7 +160,7 @@ enum DocsMarkdownImportBridge {
                 } else {
                     prefix = ordered ? "1. " : "• "
                 }
-                let attr = styledRuns(runs, size: 15.5)
+                let attr = try await styledRuns(runs, size: 15.5)
                 attr.insert(NSAttributedString(string: indent + prefix, attributes: [.font: UIFont.systemFont(ofSize: 15.5), .foregroundColor: fg]), at: 0)
                 appendLine(attr, block: block)
 
@@ -175,6 +189,7 @@ enum DocsMarkdownImportBridge {
                 )
                 table.setHeaders(row: true, column: false)
                 for r in 0..<rowCount {
+                    if r.isMultiple(of: 128) { await Task.yield(); try Task.checkCancellation() }
                     for c in 0..<colCount where r < allRows.count && c < allRows[r].count {
                         // The default grid is row-major. Header flags do not change the order.
                         table.cells[r * colCount + c].text = allRows[r][c]
@@ -198,15 +213,18 @@ enum DocsMarkdownImportBridge {
 
         let combined = NSMutableAttributedString()
         for (idx, line) in lines.enumerated() {
+            if idx.isMultiple(of: 256) { await Task.yield(); try Task.checkCancellation() }
             if idx > 0 { combined.append(NSAttributedString(string: "\n")) }
             combined.append(line)
         }
         let plain = DocsRule.plain(combined.string)
-        let rtf = try? combined.data(
+        try Task.checkCancellation()
+        let rtf = try combined.data(
             from: NSRange(location: 0, length: combined.length),
             documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]
         )
 
+        try Task.checkCancellation()
         var doc = VeritasDocument(
             title: parsed.title ?? fallbackTitle,
             layoutMode: .textDocument,

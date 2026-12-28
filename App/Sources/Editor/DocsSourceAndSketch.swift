@@ -518,7 +518,7 @@ struct DocsCodeScan: Sendable {
     let longestLine: Int
     let tokens: [(NSRange, TextBlockContent.Language.Token)]
 
-    static func scan(_ source: String, language: String) async throws -> Self {
+    static func scan(_ source: String, language: String, tokenize: Bool = true) async throws -> Self {
         var starts = [0]
         var longest = 0
         var previousCR = false
@@ -534,7 +534,7 @@ struct DocsCodeScan: Sendable {
         }
         longest = max(longest, source.utf16.count - starts[starts.count - 1])
         try Task.checkCancellation()
-        let tokens = DocsCodeLanguage.resolved(id: language, fallback: .plain).tokens(source)
+        let tokens = tokenize ? DocsCodeLanguage.resolved(id: language, fallback: .plain).tokens(source) : []
         try Task.checkCancellation()
         return Self(starts: starts, longestLine: longest, tokens: tokens)
     }
@@ -546,6 +546,10 @@ struct DocsCodeScan: Sendable {
             if starts[mid] <= offset { low = mid + 1 } else { high = mid }
         }
         return low
+    }
+
+    func isActiveFragment(start: Int, caret: Int) -> Bool {
+        line(at: start) == line(at: caret)
     }
 
     func visibleTokens(_ slice: NSRange) -> [(NSRange, TextBlockContent.Language.Token)] {
@@ -624,7 +628,7 @@ private final class DocsCodeGutterView: UIView {
             }
         }
 
-        if text.hasSuffix("\n") {
+        if scan.starts.last == text.length, NSMaxRange(lm.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)) == text.length {
             let extra = lm.extraLineFragmentRect
             if extra.height > 0 {
                 drawNumber(scan.starts.count, lineRect: extra)
@@ -638,25 +642,32 @@ private final class DocsActiveLineTextView: UITextView {
         didSet { setNeedsDisplay() }
     }
 
+    var lines: DocsCodeScan?
+
     override func draw(_ rect: CGRect) {
-        if let ctx = UIGraphicsGetCurrentContext(), selectedRange.location != NSNotFound {
-            let ns = textStorage.string as NSString
-            let loc = min(selectedRange.location, ns.length)
-            let lineRange = ns.length == 0 ? NSRange(location: 0, length: 0) : ns.lineRange(for: NSRange(location: loc, length: 0))
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: lineRange, actualCharacterRange: nil)
-            let lineRect: CGRect
-            if glyphRange.length > 0 {
-                lineRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
-            } else if ns.length == 0 || loc == ns.length {
-                lineRect = layoutManager.extraLineFragmentRect.height > 0
-                    ? layoutManager.extraLineFragmentRect
-                    : CGRect(x: 0, y: 0, width: bounds.width, height: 20)
-            } else {
-                lineRect = .zero
+        if let ctx = UIGraphicsGetCurrentContext(), let lines, selectedRange.location != NSNotFound {
+            let length = textStorage.length
+            let caret = min(selectedRange.location, length)
+            let dirty = bounds.intersection(rect)
+            let top = textContainerInset.top
+            let viewport = dirty.offsetBy(dx: -textContainerInset.left, dy: -top)
+            let manager = layoutManager
+            ctx.setFillColor(activeLineColor.cgColor)
+            func paint(_ fragment: CGRect) {
+                let band = CGRect(x: dirty.minX, y: fragment.minY + top, width: dirty.width, height: fragment.height)
+                if dirty.intersects(band) { ctx.fill(dirty.intersection(band)) }
             }
-            if lineRect.height > 0 {
-                ctx.setFillColor(activeLineColor.cgColor)
-                ctx.fill(CGRect(x: 0, y: lineRect.minY + textContainerInset.top, width: max(bounds.width, contentSize.width), height: lineRect.height))
+            if !dirty.isEmpty {
+                let visible = manager.glyphRange(forBoundingRect: viewport, in: textContainer)
+                manager.enumerateLineFragments(forGlyphRange: visible) { fragment, _, _, glyphs, _ in
+                    let start = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil).location
+                    if lines.isActiveFragment(start: start, caret: caret) { paint(fragment) }
+                }
+                if caret == length, lines.starts.last == length,
+                   length == 0 || NSMaxRange(manager.characterRange(forGlyphRange: visible, actualGlyphRange: nil)) == length {
+                    let extra = manager.extraLineFragmentRect
+                    paint(extra.height > 0 ? extra : CGRect(x: 0, y: 0, width: dirty.width, height: 20))
+                }
             }
         }
         super.draw(rect)
@@ -704,13 +715,16 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
         private var generation = UUID()
         private var lastStyle = ""
         private var lastSource: String?
+        private var composing = false
+        private var styledScan: DocsCodeScan?
 
         func cancelHighlight() {
             generation = UUID()
             pendingHighlight?.cancel()
             pendingHighlight = nil
             painted = nil
-            gutter?.scan = nil
+            // Keep the last line map visible until the next generation is ready.
+            styledScan = nil
             lastSource = nil
         }
 
@@ -724,6 +738,9 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
+            if composing != (textView.markedTextRange != nil) {
+                applyHighlighting(to: textView, force: true)
+            }
             textView.setNeedsDisplay()
             gutter?.setNeedsDisplay()
         }
@@ -734,23 +751,32 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
         }
 
         func applyHighlighting(to textView: UITextView, force: Bool = false) {
-            guard textView.markedTextRange == nil else { cancelHighlight(); return }
+            let marked = textView.markedTextRange != nil
             let language = parent.languageID
             let style = "\(language)|\(parent.themeID)|\(parent.dark)"
             let source = textView.textStorage.string
-            guard force || style != lastStyle || lastSource != source else { return }
+            guard force || composing != marked || style != lastStyle || lastSource != source else { return }
+            composing = marked
             cancelHighlight()
             let ticket = generation
             lastSource = source
             lastStyle = style
             pendingHighlight = Task { @MainActor [weak self, weak textView] in
-                guard let scan = try? await DocsCodeScan.scan(source, language: language),
+                guard let scan = try? await DocsCodeScan.scan(source, language: language, tokenize: !marked),
                       !Task.isCancelled, let self, let textView, ticket == self.generation,
-                      textView.markedTextRange == nil, textView.textStorage.string == source else { return }
+                      textView.textStorage.string == source else { return }
+                if marked != (textView.markedTextRange != nil) {
+                    self.applyHighlighting(to: textView, force: true)
+                    return
+                }
                 self.pendingHighlight = nil
                 self.gutter?.scan = scan
-                self.longestLine = scan.longestLine
+                (textView as? DocsActiveLineTextView)?.lines = scan
+                textView.setNeedsDisplay()
                 self.gutter?.setNeedsDisplay()
+                guard !marked else { return }
+                self.styledScan = scan
+                self.longestLine = scan.longestLine
                 self.sizeContainer(textView)
                 self.scheduleViewport(textView)
             }
@@ -767,7 +793,7 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
         }
 
         func scheduleViewport(_ tv: UITextView) {
-            guard !scheduled, gutter?.scan != nil else { return }
+            guard !scheduled, styledScan != nil else { return }
             scheduled = true
             DispatchQueue.main.async { [weak self, weak tv] in
                 guard let self else { return }
@@ -777,7 +803,7 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
         }
 
         private func installVisible(in textView: UITextView) {
-            guard let scan = gutter?.scan, textView.markedTextRange == nil,
+            guard let scan = styledScan, textView.markedTextRange == nil,
                   !textView.bounds.isEmpty, textView.textStorage.length > 0 else { return }
             let manager = textView.layoutManager
             let viewport = textView.bounds.offsetBy(dx: -textView.textContainerInset.left, dy: -textView.textContainerInset.top)
@@ -864,7 +890,7 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
         container.gutter.palette = palette
         tv.activeLineColor = TextContentRenderer.uiColor(palette.activeLineBackground)
         tv.tintColor = palette.isDark ? .cyan : .systemBlue
-        context.coordinator.sizeContainer(tv)
+        if tv.markedTextRange == nil { context.coordinator.sizeContainer(tv) }
         if tv.text != source, tv.markedTextRange == nil {
             tv.text = source
         }

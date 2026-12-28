@@ -71,12 +71,16 @@ public struct ParsedMarkdownDocument: Equatable, Sendable {
 public enum MarkdownImporter {
     // A short ragged row still allocates one model cell per header column.
     public static let maxGridCells = 20_000
+    public static let maxBlocks = 20_000
+    public static let maxInlineRuns = 65_536
+    private static let maxSourceLines = 131_072
     public static let maxFileBytes = 8 * 1024 * 1024
     public enum Limit: LocalizedError {
-        case file, grid
+        case file, grid, structure
         public var errorDescription: String? {
             switch self {
             case .file: return "Split this Markdown file into files of at most 8 MiB before importing."
+            case .structure: return "Split this Markdown into smaller files before importing. The document has too many lines, blocks or formatting runs."
             case .grid: return "Split the tables across files. Each file can contain up to 20,000 cells including headers and blank cells."
             }
         }
@@ -121,7 +125,16 @@ public enum MarkdownImporter {
         let normalized = rawText
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
+        var sourceLines = 1
+        for (offset, byte) in normalized.utf8.enumerated() {
+            if offset.isMultiple(of: 4096) { try Task.checkCancellation() }
+            if byte == 10 {
+                sourceLines += 1
+                guard sourceLines <= maxSourceLines else { throw Limit.structure }
+            }
+        }
         let lines = normalized.components(separatedBy: "\n")
+        var runBudget = maxInlineRuns
         var blocks: [ParsedMarkdownDocument.Block] = []
         var warnings: [String] = []
         var seenWarnings = Set<String>()
@@ -152,12 +165,15 @@ public enum MarkdownImporter {
                 continue
             }
 
+            guard blocks.count < maxBlocks else { throw Limit.structure }
+
             // Fenced code block (3+ backticks or tildes).
             if let fence = openingFence(in: line) {
                 var codeLines: [String] = []
                 i += 1
                 var closed = false
                 while i < lines.count {
+                    try Task.checkCancellation()
                     if isClosingFence(lines[i], char: fence.char, minCount: fence.count) {
                         closed = true
                         i += 1
@@ -193,6 +209,7 @@ public enum MarkdownImporter {
                 i += 1
                 var closed = false
                 while i < lines.count {
+                    try Task.checkCancellation()
                     let eqTrim = lines[i].trimmingCharacters(in: .whitespaces)
                     if eqTrim.hasSuffix("$$") {
                         let before = String(eqTrim.dropLast(2))
@@ -220,7 +237,7 @@ public enum MarkdownImporter {
 
             // ATX heading (# .. ######).
             if let heading = parseHeading(trimmed) {
-                let runs = parseInline(heading.text, warn: warn)
+                let runs = try parseInline(heading.text, budget: &runBudget, warn: warn)
                 let plainHeading = runs.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines)
                 if heading.level == 1 && !plainHeading.isEmpty && (title == nil || title == fallbackTitle) {
                     title = plainHeading
@@ -231,8 +248,8 @@ public enum MarkdownImporter {
             }
 
             // GFM pipe table (header row + separator row).
-            if i + 1 < lines.count, isTableSeparator(lines[i + 1]), line.contains("|"), !splitTableRow(line).isEmpty {
-                let headers = splitTableRow(line)
+            if i + 1 < lines.count, line.contains("|"), try isTableSeparator(lines[i + 1]) {
+                let headers = try splitTableRow(line)
                 try reserveRow(headers.count)
                 var rows: [[String]] = []
                 i += 2
@@ -242,7 +259,7 @@ public enum MarkdownImporter {
                     guard !rowTrim.isEmpty, rowLine.contains("|") else { break }
                     try Task.checkCancellation()
                     try reserveRow(headers.count)
-                    var cells = splitTableRow(rowLine)
+                    var cells = try splitTableRow(rowLine)
                     if cells.count < headers.count {
                         cells.append(contentsOf: Array(repeating: "", count: headers.count - cells.count))
                     } else if cells.count > headers.count {
@@ -260,7 +277,7 @@ public enum MarkdownImporter {
             // Blockquote.
             if trimmed.hasPrefix(">") {
                 let content = String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces)
-                blocks.append(.blockquote(runs: parseInline(content, warn: warn)))
+                blocks.append(.blockquote(runs: try parseInline(content, budget: &runBudget, warn: warn)))
                 i += 1
                 continue
             }
@@ -271,7 +288,7 @@ public enum MarkdownImporter {
                     ordered: item.ordered,
                     depth: item.depth,
                     isTask: item.isTask,
-                    runs: parseInline(item.text, warn: warn)
+                    runs: try parseInline(item.text, budget: &runBudget, warn: warn)
                 ))
                 i += 1
                 continue
@@ -286,7 +303,7 @@ public enum MarkdownImporter {
             }
 
             // Paragraph line.
-            blocks.append(.paragraph(runs: parseInline(line, warn: warn)))
+            blocks.append(.paragraph(runs: try parseInline(line, budget: &runBudget, warn: warn)))
             i += 1
         }
 
@@ -335,8 +352,9 @@ public enum MarkdownImporter {
         return (count, text)
     }
 
-    private static func isTableSeparator(_ line: String) -> Bool {
-        let cells = splitTableRow(line)
+    private static func isTableSeparator(_ line: String) throws -> Bool {
+        guard line.contains("-"), line.contains("|") else { return false }
+        let cells = try splitTableRow(line)
         guard !cells.isEmpty, line.contains("|") else { return false }
         return cells.allSatisfy { cell in
             let t = cell.trimmingCharacters(in: .whitespaces)
@@ -346,20 +364,22 @@ public enum MarkdownImporter {
         }
     }
 
-    private static func splitTableRow(_ line: String) -> [String] {
+    private static func splitTableRow(_ line: String) throws -> [String] {
         var trimmed = line.trimmingCharacters(in: .whitespaces)
         if trimmed.hasPrefix("|") { trimmed.removeFirst() }
         if trimmed.hasSuffix("|") && !trimmed.hasSuffix("\\|") { trimmed.removeLast() }
         var cells: [String] = []
         var current = ""
         var escaped = false
-        for ch in trimmed {
+        for (offset, ch) in trimmed.enumerated() {
+            if offset.isMultiple(of: 1024) { try Task.checkCancellation() }
             if escaped {
                 current.append(ch)
                 escaped = false
             } else if ch == "\\" {
                 escaped = true
             } else if ch == "|" {
+                guard cells.count < maxGridCells - 1 else { throw Limit.grid }
                 cells.append(current.trimmingCharacters(in: .whitespaces))
                 current = ""
             } else {
@@ -427,7 +447,7 @@ public enum MarkdownImporter {
         return url.absoluteString
     }
 
-    private static func parseInline(_ input: String, warn: (String) -> Void) -> [ParsedMarkdownDocument.InlineRun] {
+    private static func parseInline(_ input: String, budget: inout Int, warn: (String) -> Void) throws -> [ParsedMarkdownDocument.InlineRun] {
         var runs: [ParsedMarkdownDocument.InlineRun] = []
         var buffer = ""
         func flush() {
@@ -437,9 +457,42 @@ public enum MarkdownImporter {
             }
         }
 
-        let chars = Array(input)
+        guard budget > 0 else { throw Limit.structure }
+        if !input.utf8.contains(where: { [42, 91, 92, 96, 126].contains($0) }) {
+            budget -= 1
+            return [.init(text: input)]
+        }
+        var chars = [Character]()
+        for (offset, ch) in input.enumerated() {
+            if offset.isMultiple(of: 1024) { try Task.checkCancellation() }
+            chars.append(ch)
+        }
+        // Each delimiter's queries advance monotonically. Cache the next unescaped
+        // match, including exhaustion, so unmatched openers never rescan a suffix.
+        var singles = [Character: Int]()
+        var pairs = [Character: Int]()
+        func closing(_ target: Character, from start: Int, pair: Bool = false) throws -> Int? {
+            if let next = pair ? pairs[target] : singles[target], next >= start {
+                return next < chars.count ? next : nil
+            }
+            var cursor = start
+            while cursor < chars.count {
+                if cursor % 1024 < 2 { try Task.checkCancellation() }
+                if chars[cursor] == "\\" { cursor += 2; continue }
+                if chars[cursor] == target, !pair || (cursor + 1 < chars.count && chars[cursor + 1] == target) {
+                    break
+                }
+                cursor += 1
+            }
+            if pair { pairs[target] = cursor } else { singles[target] = cursor }
+            return cursor < chars.count ? cursor : nil
+        }
         var i = 0
+        var iterations = 0
         while i < chars.count {
+            if iterations.isMultiple(of: 1024) { try Task.checkCancellation() }
+            iterations += 1
+            guard runs.count <= budget else { throw Limit.structure }
             let ch = chars[i]
 
             // Backslash escape for ASCII punctuation.
@@ -451,9 +504,9 @@ public enum MarkdownImporter {
 
             // Image syntax `![alt](target)` — never reads local disk or fetches remote URLs.
             if ch == "!", i + 1 < chars.count, chars[i + 1] == "[",
-               let closeBracket = findClosing("]", in: chars, from: i + 2),
+               let closeBracket = try closing("]", from: i + 2),
                closeBracket + 1 < chars.count, chars[closeBracket + 1] == "(",
-               let closeParen = findClosing(")", in: chars, from: closeBracket + 2) {
+               let closeParen = try closing(")", from: closeBracket + 2) {
                 flush()
                 let alt = String(chars[(i + 2)..<closeBracket])
                 let target = String(chars[(closeBracket + 2)..<closeParen]).trimmingCharacters(in: .whitespaces)
@@ -466,9 +519,9 @@ public enum MarkdownImporter {
 
             // Link syntax `[label](target)`.
             if ch == "[",
-               let closeBracket = findClosing("]", in: chars, from: i + 1),
+               let closeBracket = try closing("]", from: i + 1),
                closeBracket + 1 < chars.count, chars[closeBracket + 1] == "(",
-               let closeParen = findClosing(")", in: chars, from: closeBracket + 2) {
+               let closeParen = try closing(")", from: closeBracket + 2) {
                 flush()
                 let label = String(chars[(i + 1)..<closeBracket])
                 let target = String(chars[(closeBracket + 2)..<closeParen]).trimmingCharacters(in: .whitespaces)
@@ -483,7 +536,7 @@ public enum MarkdownImporter {
             }
 
             // Inline code span `` `code` ``.
-            if ch == "`", let close = findClosing("`", in: chars, from: i + 1) {
+            if ch == "`", let close = try closing("`", from: i + 1) {
                 flush()
                 runs.append(.init(text: String(chars[(i + 1)..<close]), code: true))
                 i = close + 1
@@ -492,7 +545,7 @@ public enum MarkdownImporter {
 
             // Strong emphasis `**bold**`.
             if ch == "*", i + 1 < chars.count, chars[i + 1] == "*",
-               let close = findPair("*", in: chars, from: i + 2) {
+               let close = try closing("*", from: i + 2, pair: true) {
                 flush()
                 runs.append(.init(text: String(chars[(i + 2)..<close]), bold: true))
                 i = close + 2
@@ -501,7 +554,7 @@ public enum MarkdownImporter {
 
             // Strikethrough `~~strike~~`.
             if ch == "~", i + 1 < chars.count, chars[i + 1] == "~",
-               let close = findPair("~", in: chars, from: i + 2) {
+               let close = try closing("~", from: i + 2, pair: true) {
                 flush()
                 runs.append(.init(text: String(chars[(i + 2)..<close]), strikethrough: true))
                 i = close + 2
@@ -509,7 +562,7 @@ public enum MarkdownImporter {
             }
 
             // Emphasis `*italic*`.
-            if ch == "*", let close = findClosing("*", in: chars, from: i + 1), close > i + 1 {
+            if ch == "*", let close = try closing("*", from: i + 1), close > i + 1 {
                 flush()
                 runs.append(.init(text: String(chars[(i + 1)..<close]), italic: true))
                 i = close + 1
@@ -520,26 +573,9 @@ public enum MarkdownImporter {
             i += 1
         }
         flush()
+        budget -= max(1, runs.count)
+        guard budget >= 0 else { throw Limit.structure }
+        try Task.checkCancellation()
         return runs.isEmpty ? [.init(text: "")] : runs
-    }
-
-    private static func findClosing(_ target: Character, in chars: [Character], from start: Int) -> Int? {
-        var i = start
-        while i < chars.count {
-            if chars[i] == "\\" { i += 2; continue }
-            if chars[i] == target { return i }
-            i += 1
-        }
-        return nil
-    }
-
-    private static func findPair(_ target: Character, in chars: [Character], from start: Int) -> Int? {
-        var i = start
-        while i + 1 < chars.count {
-            if chars[i] == "\\" { i += 2; continue }
-            if chars[i] == target && chars[i + 1] == target { return i }
-            i += 1
-        }
-        return nil
     }
 }

@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Phase 9 · IT-12 AC-16 PF-30
+
+Exercise MarkdownImporterTests and DocsSourceAndMathR79Tests. Cancel unmatched brackets, repeated incomplete links and excess raw rows. Retain Unicode and the 10k grid. Compose and unmark without another key. Check gutter, selection, scroll and wrapped and unwrapped 70k lines. Profile the provisional limits on both devices. Keep results independent in single and both Split roles, both orientations, with cancellation, Undo, restart and peer checks. Use only synthetic libraries.
+
 ## Phase 7 · AC-15 BM-20
 
 Run DocsMediaR77Tests. Warm the preview then remove, corrupt and restore the only embedded image. Require a labeled fallback, successful retry and distinct empty result. Verify both panes, restored board destinations and nested backup references. Keep results independent in single and both Split roles, both orientations, with cancellation, Undo, restart and peer checks. Use only synthetic libraries.

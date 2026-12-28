@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs Phase 9 · IT-12 AC-16 PF-30 · 2026-12-28
+
+D04.1 D04.2 D04.4 on codex/craft-tables, parent 9be7f28171d196714500a38de956b5e8ca4a4726. Candidate is its local successor in the recovery session. No push, remote CI, publication or R8.
+
+A11 A12. The parser reuses delimiter searches, polls cancellation, limits raw rows and rejects more than 131,072 lines, 20,000 blocks or 65,536 inline runs before review. The original 8 MiB and 20,000 cell limits remain. Staging yields to input, rechecks ownership and propagates serialization errors. Code line maps remain visible during composition, tokens resume on unmark and active-line paint uses visible fragments.
+
+- Exercise P11-v1 with the cases above in a disposable library. Exercise MarkdownImporterTests and DocsSourceAndMathR79Tests. Cancel unmatched brackets, repeated incomplete links and excess raw rows. Retain Unicode and the 10k grid. Compose and unmark without another key. Check gutter, selection, scroll and wrapped and unwrapped 70k lines. Profile the provisional limits on both devices.
+- Windows 10.0.26100 x64, Python 3.11.9. From the root use python -B Regression/check.py, git diff --check, git diff --cached --check and python -B Regression/check.py --full. 55 portable tests passed (python -B Regression/check.py, exit 0). --full repeated portable and stopped at missing Swift (exit 1). git diff --check and node parseAudit.cjs passed (exit 0). No Apple execution. Local syntax parsing is supplemental. Apple package, simulator, optimized build, Files, print, iPad and Pencil acceptance remain unverified.
+- Retain originals and any before-images. To back out, isolate this change against its parent, revert only the authorized commit after dependent changes and rerun affected rows. Never overwrite the last good backup or reset a shared branch.
+- Next bind the exact candidate and build 331 to their artifact digests and installed versions. Replay BOOT331 twice warm and once offline cold in single and both Split roles. Require identical IDs, bold APPLE, values 12 and 13, Once exactly once and unchanged peer. Keep B01.2 blocked until B01.1 passes.
+
 ### Docs Phase 7 · AC-15 BM-20 · 2026-12-28
 
 D02.2 D02.3 on codex/craft-tables, parent a5b951dba384034dabd301d9e5a4a41cf756f10d. Candidate is its local successor in the recovery session. No push, remote CI, publication or R8.

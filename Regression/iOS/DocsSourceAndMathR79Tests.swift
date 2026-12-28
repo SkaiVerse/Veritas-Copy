@@ -4,6 +4,20 @@ import FileParsers
 @testable import Veritas
 
 final class DocsSourceAndMathR79Tests: XCTestCase {
+    func testCompositionLineMapAndVisibleFragments() async throws {
+        let source = "let 字 = 0\r\n" + String(repeating: "a", count: 70_000) + "\n"
+        let marked = try await DocsCodeScan.scan(source, language: "swift", tokenize: false)
+        XCTAssertTrue(marked.tokens.isEmpty)
+        XCTAssertEqual(marked.starts, [0, 11, 70_012])
+        XCTAssertTrue(marked.isActiveFragment(start: 64_000, caret: 12))
+        XCTAssertFalse(marked.isActiveFragment(start: 0, caret: 12))
+        XCTAssertFalse(marked.isActiveFragment(start: 64_000, caret: 70_012))
+        let committed = try await DocsCodeScan.scan(source, language: "swift")
+        XCTAssertEqual(committed.starts, marked.starts)
+        let small = try await DocsCodeScan.scan("let 字 = 0", language: "swift")
+        XCTAssertFalse(small.tokens.isEmpty)
+    }
+
     func testViewportTokensAndWidthUseUTF16LineOffsets() async throws {
         let text = String(repeating: "let x = 1\r\n", count: 3000) + "// 🙂 wide"
         let scan = try await DocsCodeScan.scan(text, language: "swift")
@@ -26,11 +40,19 @@ final class DocsSourceAndMathR79Tests: XCTestCase {
     }
 
     @MainActor
-    func testMarkdownStageRechecksAnExternallyConstructedGrid() {
+    func testMarkdownStageRechecksAnExternallyConstructedGrid() async throws {
         let parsed = ParsedMarkdownDocument(blocks: [.table(headers: ["A", "B"],
             rows: Array(repeating: [], count: MarkdownImporter.maxGridCells / 2))])
-        XCTAssertThrowsError(try DocsMarkdownImportBridge.stage(parsed,
-            from: URL(fileURLWithPath: "test.md"), dark: false, width: 520))
+        let tooMany = ParsedMarkdownDocument(blocks: Array(repeating: .divider, count: MarkdownImporter.maxBlocks + 1))
+        let crowded = ParsedMarkdownDocument(blocks: [.paragraph(runs:
+            Array(repeating: .init(text: "x"), count: MarkdownImporter.maxInlineRuns + 1))])
+        for document in [parsed, tooMany, crowded] {
+            do {
+                _ = try await DocsMarkdownImportBridge.stage(document,
+                    from: URL(fileURLWithPath: "test.md"), dark: false, width: 520)
+                XCTFail("Excessive construction reached the editor")
+            } catch is MarkdownImporter.Limit {}
+        }
     }
 
     @MainActor
@@ -145,11 +167,11 @@ final class DocsSourceAndMathR79Tests: XCTestCase {
     }
 
     @MainActor
-    func testMarkdownFullGridRetainsOrderAndLastCell() throws {
+    func testMarkdownFullGridRetainsOrderAndLastCell() async throws {
         let headers = (0..<100).map { "column \($0)" }
         let rows = (1..<100).map { row in (0..<100).map { "\(row),\($0)" } }
         let parsed = ParsedMarkdownDocument(blocks: [.table(headers: headers, rows: rows)])
-        let doc = DocsMarkdownImportBridge.buildDocument(from: parsed, fallbackTitle: "Grid", dark: false, width: 520)
+        let doc = try await DocsMarkdownImportBridge.buildDocument(from: parsed, fallbackTitle: "Grid", dark: false, width: 520)
         let cells = try XCTUnwrap(doc.tables.first?.cells)
         XCTAssertEqual(cells.count, 10_000)
         XCTAssertEqual(cells.first?.text, "column 0")
@@ -158,7 +180,7 @@ final class DocsSourceAndMathR79Tests: XCTestCase {
     }
 
     @MainActor
-    func testPhase9MarkdownImportStagesEditableDocWithoutFetchingAssets() throws {
+    func testPhase9MarkdownImportStagesEditableDocWithoutFetchingAssets() async throws {
         let md = [
             "# Import Title",
             "",
@@ -175,7 +197,7 @@ final class DocsSourceAndMathR79Tests: XCTestCase {
             "![Missing](./nope.png)",
         ].joined(separator: "\r\n")
         let parsed = try MarkdownImporter.parse(data: Data(md.utf8), fallbackTitle: "Fallback")
-        let doc = DocsMarkdownImportBridge.buildDocument(from: parsed, fallbackTitle: "Fallback", dark: false, width: 520)
+        let doc = try await DocsMarkdownImportBridge.buildDocument(from: parsed, fallbackTitle: "Fallback", dark: false, width: 520)
         XCTAssertEqual(doc.title, "Import Title")
         XCTAssertEqual(doc.tables.count, 1)
         XCTAssertTrue(doc.tables[0].hasHeaderRow)
