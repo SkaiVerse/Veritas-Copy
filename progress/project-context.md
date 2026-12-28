@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Phase 6 · CL-109 · 2026-12-28
+
+A08. Remove the persistent placement-only selection input. Clear the parent draft on close and use a scoped, claim-once selection for Add and Duplicate. Clear stale selection, origin and scroll targets on a view switch. Keep the current search and grouping for new records.
+
 ## Phase 4 · IX-26 AC-15 · 2026-12-28
 
 A07 and A09. Index only uniquely reachable board placements. Version both refresh paths against active IDs, searchable metadata, revisions and payload names. Incomplete payload, render or Vision work stays retryable. Check soft-break Outline ownership with search navigation. No standalone schema change.

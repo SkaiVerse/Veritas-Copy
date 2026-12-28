@@ -29,11 +29,24 @@ struct DocsCollectionUIState: Equatable {
     var horizontalOffset: CGFloat = 0
     var restored: DocsRecordReturn?
 
+    mutating func clearRecordSelection() {
+        activeRecordID = nil
+        scrollRowID = nil
+        scrollColumnID = nil
+        restored = nil
+        lastRecordOrigin = nil
+    }
+
     mutating func restore(_ request: DocsRecordReturn, placement: UUID, view: UUID, secondary: Bool) {
         let origin = request.origin
         let entry = origin.entry
         guard entry.sourceCollectionLinkID == placement, entry.sourceViewID == view,
               origin.isSecondaryPane == secondary, origin.horizontalOffset.isFinite, request.claim(.state) else { return }
+        if request.selectionOnly {
+            clearRecordSelection()
+            activeRecordID = entry.destinationID
+            return
+        }
         searchQuery = origin.searchQuery
         isSearching = origin.isSearching
         collapsedGroups = origin.collapsedGroups
@@ -262,7 +275,11 @@ final class DocsRecordReturn: Equatable {
     let origin: DocsRecordOrigin
     private var delivered = Set<Part>()
 
-    init(origin: DocsRecordOrigin) { self.origin = origin }
+    let selectionOnly: Bool
+    init(origin: DocsRecordOrigin, selectionOnly: Bool = false) {
+        self.origin = origin
+        self.selectionOnly = selectionOnly
+    }
     static func == (lhs: DocsRecordReturn, rhs: DocsRecordReturn) -> Bool { lhs === rhs }
     func claim(_ part: Part) -> Bool { delivered.insert(part).inserted }
 }

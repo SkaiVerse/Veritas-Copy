@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Phase 6 · CL-109 · 2026-12-28
+
+Exercise DocsCollectionsR76Tests. Open, save, return, clear, switch view, hide and remount. Verify no second selection or scroll in either pane. Repeat with filtered rows, Add, Duplicate and cancellation. Apple and physical acceptance remain open.
+
 ## Phase 4 · IX-26 AC-15 · 2026-12-28
 
 Run DocsMediaR77Tests and DocsWritingR72Tests. Remove and undo the only board block while retaining its descriptor, interrupt indexing, make bytes unavailable and restore them. Require exact typed and ink destinations on reopen without typing. Verify search on each side of a soft break. Apple and physical acceptance remain open.

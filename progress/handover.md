@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs Phase 6 · CL-109 · 2026-12-28
+
+N03.2 C01.4 C02.1 on codex/craft-tables, parent 8d6aa5fff99a2888e6e12df7620476d08ee32614. Candidate is its local successor in the recovery session. No push, remote CI, publication or R8.
+
+A08. Remove the persistent placement-only selection input. Clear the parent draft on close and use a scoped, claim-once selection for Add and Duplicate. Clear stale selection, origin and scroll targets on a view switch. Keep the current search and grouping for new records.
+
+- Exercise P11-v1 with the cases above in a disposable library. Exercise DocsCollectionsR76Tests. Open, save, return, clear, switch view, hide and remount. Verify no second selection or scroll in either pane. Repeat with filtered rows, Add, Duplicate and cancellation.
+- Windows 10.0.26100 x64, Python 3.11.9. From the root use python -B Regression/check.py, git diff --check, git diff --cached --check and python -B Regression/check.py --full. 55 portable tests passed (python -B Regression/check.py, exit 0). --full repeated portable and stopped at missing Swift (exit 1). git diff --check and node parseAudit.cjs passed (exit 0). No Apple execution. Local syntax parsing is supplemental. Apple package, simulator, optimized build, Files, print, iPad and Pencil acceptance remain unverified.
+- Retain originals and any before-images. To back out, isolate this change against its parent, revert only the authorized commit after dependent changes and rerun affected rows. Never overwrite the last good backup or reset a shared branch.
+- Next bind the exact candidate and build 331 to their artifact digests and installed versions. Replay BOOT331 twice warm and once offline cold in single and both Split roles. Require identical IDs, bold APPLE, values 12 and 13, Once exactly once and unchanged peer. Keep B01.2 blocked until B01.1 passes.
+
 ### Docs Phase 4 · IX-26 AC-15 · 2026-12-28
 
 N01.1 N02.1 on codex/craft-tables, parent 0a0fa23a1786196362427a0dd9849b583f984136. Candidate is its local successor in the recovery session. No push, remote CI, publication or R8.

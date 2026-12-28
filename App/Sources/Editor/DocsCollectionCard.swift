@@ -79,7 +79,6 @@ struct DocsCollectionCard: View {
     let writeBelow: () -> Void
     let context: DocsRecordContext
     let presentPage: (DocsRecordDestination) -> Void
-    let selectedRecord: UUID?
     var recordReturn: DocsRecordReturn? = nil
     var consumeReturn: ((UUID) -> Void)? = nil
     @State private var measuredBody: CGFloat = 0
@@ -189,15 +188,12 @@ struct DocsCollectionCard: View {
                   projection.item.records.contains(where: { $0.id == request.origin.recordID }) else { return }
             uiState.restore(request, placement: link.id, view: link.viewID, secondary: isSecondaryPane)
         }
-        .onChange(of: selectedRecord, initial: true) { _, next in
-            if let next { uiState.activeRecordID = next }
-        }
         .onChange(of: activeMeasuredHeight, initial: true) { _, next in
             if let next { onMeasuredHeight?(next) }
         }
         .onChange(of: link.viewID) { _, _ in
-            uiState.restored = nil
-            uiState.lastRecordOrigin = nil
+            uiState.clearRecordSelection()
+            if let request = recordReturn { consumeReturn?(request.id) }
             measuredBody = 0
             uiState.collapsedGroups.removeAll()
         }
@@ -207,6 +203,7 @@ struct DocsCollectionCard: View {
                 popover = nil
                 expanded = false
                 exporting = false
+                uiState.clearRecordSelection()
                 uiState.isSearching = false
                 uiState.searchQuery = ""
             }
@@ -603,7 +600,7 @@ struct DocsCollectionCard: View {
                 palette: palette,
                 searchQuery: uiState.searchQuery,
                 collapsedGroups: $uiState.collapsedGroups,
-                selectedRecord: uiState.activeRecordID ?? selectedRecord,
+                selectedRecord: uiState.activeRecordID,
                 readOnly: readOnly,
                 isExpanded: false,
                 showFooter: DocsCollectionViewNaming.showsCalculationRow(placementStyle),
@@ -626,7 +623,7 @@ struct DocsCollectionCard: View {
                 palette: palette,
                 searchQuery: uiState.searchQuery,
                 collapsedGroups: $uiState.collapsedGroups,
-                selectedRecord: uiState.activeRecordID ?? selectedRecord,
+                selectedRecord: uiState.activeRecordID,
                 readOnly: readOnly,
                 onClearSearch: { uiState.searchQuery = "" },
                 recordReturn: uiState.restored,
@@ -643,7 +640,7 @@ struct DocsCollectionCard: View {
                 projection: projection,
                 palette: palette,
                 searchQuery: uiState.searchQuery,
-                selectedRecord: uiState.activeRecordID ?? selectedRecord,
+                selectedRecord: uiState.activeRecordID,
                 readOnly: readOnly,
                 onClearSearch: { uiState.searchQuery = "" },
                 recordReturn: uiState.restored,

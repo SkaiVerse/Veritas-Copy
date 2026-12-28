@@ -3687,6 +3687,8 @@ public struct TextDocumentEditorView: View {
         if textFlushBox.activeView?.isFirstResponder == true && textFlushBox.endBodyEditing?() != true { return }
         store.flushPendingSaves(for: document.id)
         onOrganizeBlocks()
+        recordReturn = nil
+        lastRecord = nil
         if case .record(let id) = target.route.action { lastRecord = (target.link.id, id) }
         withAnimation(recordMotion) { recordDestination = target }
     }
@@ -3702,7 +3704,16 @@ public struct TextDocumentEditorView: View {
                        lastRecord?.record == origin.recordID, document.collectionReferences.contains(target.link),
                        origin.isSecondaryPane == isSplitSecondary {
                         recordReturn = DocsRecordReturn(origin: origin)
+                    } else if target.origin == nil, address == nil, let saved = lastRecord,
+                              saved.placement == target.link.id, document.collectionReferences.contains(target.link) {
+                        // Add and Duplicate select once without replaying view or scroll state.
+                        let origin = DocsRecordOrigin(placementID: target.link.id, viewID: target.link.viewID,
+                                                      recordID: saved.record, groupOccurrence: nil, rowIndex: nil,
+                                                      horizontalOffset: 0, searchQuery: "", isSearching: false,
+                                                      collapsedGroups: [], isSecondaryPane: isSplitSecondary)
+                        recordReturn = DocsRecordReturn(origin: origin, selectionOnly: true)
                     } else { recordReturn = nil }
+                    lastRecord = nil
                     withAnimation(recordMotion) { recordDestination = nil }
                     if let address { openBlock?(address) }
                 }, saved: { id, message in
@@ -3747,7 +3758,6 @@ public struct TextDocumentEditorView: View {
                                                    noteID: document.id, writeBelow: { writeAfterCollection(link) },
                                                    context: DocsRecordContext(store: store, summaries: textSummaries),
                                                    presentPage: presentRecord,
-                                                   selectedRecord: lastRecord?.placement == link.id ? lastRecord?.record : nil,
                                                    recordReturn: recordReturn?.origin.placementID == link.id ? recordReturn : nil,
                                                    consumeReturn: { token in
                                                        if recordReturn?.id == token { recordReturn = nil }
