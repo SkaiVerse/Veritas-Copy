@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 04 final remediation
+
+Use shared mixed heading policy. Keep viewport pin validation. F14, F15, F23. Require content tokens for tagged FTS and typo matches. Prevent untagged table-to-board guesses. Use private revision and payload signatures at launch, and refresh stale tapped results. Keep explicit page entry. Preserve existing child return, with record handling in Phase 06. Keep style reversal.
+
 ## Docs Phase 03 final remediation
 
 Keep disclosure and empty-state behavior. F08. Bound display invalidation to visible glyphs and translate the draw clip into source geometry. Preserve both selection paths. Keep lift and drop geometry. Preserve move and cancellation history.

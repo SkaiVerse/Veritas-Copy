@@ -2,6 +2,21 @@
 
 ## Resume here
 
+### Docs Phase 04 final remediation · IX-26 AC-15 BL-08 · 2026-12-28
+
+On codex/craft-tables, parent 03f6b9a4574d1ac8adae3488fa8f17318f927429. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **N01.1** Use shared mixed heading policy.
+- **N01.2** Keep viewport pin validation.
+- **N02.1** F14, F15, F23. Require content tokens for tagged FTS and typo matches. Prevent untagged table-to-board guesses. Use private revision and payload signatures at launch, and refresh stale tapped results.
+- **N03.1** Keep explicit page entry.
+- **N03.2** Preserve existing child return, with record handling in Phase 06.
+- **N04.1** Keep style reversal.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 55 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Test exact, typo, title-only, mixed, stale and untagged hits in both families. Interrupt between parent save and indexing. Preserve standalone title hits. SQL control failed before the change and passed after. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 03 final remediation · DS-23 PF-30 BL-07 · 2026-12-28
 
 On codex/craft-tables, parent 527d909d8bd4844f723ddbf24eef5ce6a8f901c9. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

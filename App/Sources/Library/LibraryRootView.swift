@@ -2326,12 +2326,14 @@ public struct LibraryRootView: View {
                 guard let revision = hit.privateBoardRevision,
                       let address = TextBlockSearch.destination(in: loaded, boardID: id, revision: revision) else {
                     globalSearchHits.removeAll { $0.id == hit.id }
+                    ocrIndexer.syncTypedContentImmediately(document: loaded)
                     recoveryNoticeMessage = "This board changed. Search again to find its current location."
                     return
                 }
                 pendingTaskJump = TextBlockJump(address: address)
             } else if hit.sourceType == "typed",
-                      let address = TextBlockSearch.destination(in: loaded, matched: hit.matchedText, query: globalSearchQuery) {
+                      let address = TextBlockSearch.destination(in: loaded, matched: hit.matchedText, query: globalSearchQuery,
+                                                              allowLegacyBoardFallback: false) {
                 pendingTaskJump = TextBlockJump(address: address)
             }
         } else {

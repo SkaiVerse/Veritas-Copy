@@ -22,6 +22,11 @@ final class FTS5SearchTests: XCTestCase {
                                             pageSnippets: [(pageIndex: 0, snippets: snippets)])
         }
         for type in ["typed", "handwriting"] {
+            XCTAssertTrue(try index.search(query: "Parent", sourceTypes: [type]).isEmpty)
+            XCTAssertTrue(try index.search(query: "Parent Echo", sourceTypes: [type]).isEmpty)
+            XCTAssertTrue(try index.search(query: "Parnet", sourceTypes: [type]).isEmpty)
+            XCTAssertNil(TextBlockSearch.destination(in: note, matched: "Table Echo", query: "Echo",
+                                                     allowLegacyBoardFallback: false))
             let hits = try index.search(query: "Echo", sourceTypes: [type])
             XCTAssertEqual(hits.count, 2)
             XCTAssertEqual(Set(hits.compactMap(\.privateBoardID)), Set(boards.map(\.id)))

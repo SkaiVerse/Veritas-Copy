@@ -44,22 +44,29 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         }
     }
 
-    private static let textIndexVersion = "text-blocks-3-private-destinations"
+    static func textIndexVersion(_ boards: [DocsPrivateBoard]?) -> String {
+        let version = "text-blocks-3-private-destinations"
+        guard let boards, !boards.isEmpty else { return version }
+        let stamp = boards.map { "\($0.id.uuidString):\($0.revision):\($0.payloadFilename)" }.sorted().joined(separator: "|")
+        return version + ":" + VeritasLibraryStore.sha256Hex(of: Data(stamp.utf8))
+    }
 
     private struct ReconcileNoteMeta: Decodable {
         let hasTextMetadata: Bool
+        let textVersion: String
         let id: UUID
         let deletedAt: Date?
         let pages: [ReconcilePageMeta]
         let images: [ReconcileImageMeta]
 
         enum CodingKeys: String, CodingKey {
-            case id, deletedAt, pages, images, textBlocks, dailyDate
+            case id, deletedAt, pages, images, textBlocks, dailyDate, docsPrivateBoards
         }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            hasTextMetadata = c.contains(.textBlocks) || c.contains(.dailyDate)
+            hasTextMetadata = c.contains(.textBlocks) || c.contains(.dailyDate) || c.contains(.docsPrivateBoards)
+            textVersion = VisionOCRIndexer.textIndexVersion(try c.decodeIfPresent([DocsPrivateBoard].self, forKey: .docsPrivateBoards))
             id = try c.decode(UUID.self, forKey: .id)
             deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
             pages = try c.decodeIfPresent([ReconcilePageMeta].self, forKey: .pages) ?? []
@@ -415,7 +422,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 activeMetaByID[meta.id] = meta
                 // Upgrade old typed rows once, on the same serial queue as edits.
                 if meta.hasTextMetadata,
-                   ftsIndex.indexedPageSignature(noteID: meta.id, pageIndex: 0, sourceType: "typed") != Self.textIndexVersion,
+                   ftsIndex.indexedPageSignature(noteID: meta.id, pageIndex: 0, sourceType: "typed") != meta.textVersion,
                    let note = try? decoder.decode(VeritasDocument.self, from: data), note.layoutMode == .textDocument {
                     self.syncTypedContentLocked(document: note)
                 }
@@ -673,7 +680,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 try ftsIndex.replaceNoteSourceType(noteID: document.id, noteTitle: document.title,
                                                    sourceType: "handwriting", pageSnippets: inkPages)
                 ftsIndex.markPageSourceIndexed(noteID: document.id, pageIndex: 0, sourceType: "typed",
-                                               signature: Self.textIndexVersion)
+                                               signature: Self.textIndexVersion(document.docsPrivateBoards))
             }
         } catch {
             AppLogManager.shared.log(.error, category: "OCR", "Could not refresh the typed search index")

@@ -5,6 +5,17 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsMediaR77Tests: XCTestCase {
+    func testBoardIndexSignatureDetectsInterruptedRefresh() {
+        var board = DocsPrivateBoard(title: "A", payloadFilename: "one.json")
+        let initial = VisionOCRIndexer.textIndexVersion([board])
+        board.revision += 1
+        XCTAssertNotEqual(VisionOCRIndexer.textIndexVersion([board]), initial)
+        board.revision -= 1
+        board.payloadFilename = "replacement.json"
+        XCTAssertNotEqual(VisionOCRIndexer.textIndexVersion([board]), initial)
+        XCTAssertNotEqual(VisionOCRIndexer.textIndexVersion(nil), initial)
+    }
+
     func testR77SameAssetIndependentPlacementsStackNarrowAndProtectLockedPeer() {
         let group = UUID()
         var first = VeritasImageObject(assetFilename: "shared.jpg", rect: RectD(x: 0, y: 0, width: 200, height: 150))

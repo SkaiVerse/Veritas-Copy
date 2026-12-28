@@ -518,3 +518,7 @@ Check minority-first bold and body runs in both orders, ties, CRLF, Return, Outl
 ## Docs Phase 03 final remediation · DS-23 PF-30 BL-07 · 2026-12-28
 
 Profile the first and last folds, a branch taller than the screen, rapid reversal, Reduce Motion, inline attachments, scrolling and edits. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).
+
+## Docs Phase 04 final remediation · IX-26 AC-15 BL-08 · 2026-12-28
+
+Test exact, typo, title-only, mixed, stale and untagged hits in both families. Interrupt between parent save and indexing. Preserve standalone title hits. SQL control failed before the change and passed after. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).

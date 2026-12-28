@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 04 final remediation · IX-26 AC-15 BL-08 · 2026-12-28
+
+Test exact, typo, title-only, mixed, stale and untagged hits in both families. Interrupt between parent save and indexing. Preserve standalone title hits. SQL control failed before the change and passed after.  Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 03 final remediation · DS-23 PF-30 BL-07 · 2026-12-28
 
 Profile the first and last folds, a branch taller than the screen, rapid reversal, Reduce Motion, inline attachments, scrolling and edits.  Hardware, earlier failures and dependent acceptance remain open.

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Phase 04 final remediation · IX-26 AC-15 BL-08 · 2026-12-28
+
+Codex reviewed N01.1, N01.2, N02.1, N03.1, N03.2, N04.1 on codex/craft-tables. Local only. See [handover](handover.md) for checks, limits and recovery.
+
 ## Docs Phase 03 final remediation · DS-23 PF-30 BL-07 · 2026-12-28
 
 Codex reviewed U04.2, U04.3, U03.1, U03.2, U03.3 on codex/craft-tables. Local only. See [handover](handover.md) for checks, limits and recovery.

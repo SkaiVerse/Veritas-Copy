@@ -53,7 +53,8 @@ public enum TextBlockSearch {
 
     /// Look up the current paragraph on open. FTS rows have no TextKit offsets.
     /// An unresolved or legacy hit can still open the note at the normal position.
-    public static func destination(in note: VeritasDocument, matched: String, query: String) -> TextBlockAddress? {
+    public static func destination(in note: VeritasDocument, matched: String, query: String,
+                                   allowLegacyBoardFallback: Bool = true) -> TextBlockAddress? {
         guard note.layoutMode == .textDocument, note.deletedAt == nil, !matched.isEmpty,
               let blocks = note.textBlocks else { return nil }
         let index = TextBlockIndex(note.richBodyPlainText, saved: blocks)
@@ -68,6 +69,7 @@ public enum TextBlockSearch {
         } else if let match = blocks.first(where: { source($0) == matched }) {
             block = match
         } else {
+            guard allowLegacyBoardFallback else { return nil }
             // D02.3: Resolve hits coming from a live Doc-owned private whiteboard back to
             // its exact `.whiteboard(board.id)` block inside the parent Doc.
             let boardsByID = Dictionary(

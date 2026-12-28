@@ -552,7 +552,9 @@ public final class SQLiteFTS5Index {
         let sql = """
         SELECT note_id, note_title, page_index, norm_x, norm_y, norm_w, norm_h, source_type, content
         FROM search_fts
-        WHERE search_fts MATCH ? \(filterClause) \(srcClause)
+        WHERE search_fts MATCH ?1 \(filterClause) \(srcClause)
+          AND ((source_type NOT GLOB 'typed|board|*' AND source_type NOT GLOB 'handwriting|board|*')
+               OR rowid IN (SELECT rowid FROM search_fts WHERE content MATCH ?1))
         ORDER BY bm25(search_fts)
         LIMIT ?;
         """
@@ -614,7 +616,8 @@ public final class SQLiteFTS5Index {
         matched.reserveCapacity(min(limit, 32))
 
         for hit in candidates {
-            let docWords = Self.normalizedWordTokens(from: "\(hit.noteTitle) \(hit.matchedText)")
+            let candidate = hit.privateBoardID == nil ? "\(hit.noteTitle) \(hit.matchedText)" : hit.matchedText
+            let docWords = Self.normalizedWordTokens(from: candidate)
             guard !docWords.isEmpty else { continue }
             let allMatched = queryTokens.allSatisfy { qWord in
                 docWords.contains { dWord in
