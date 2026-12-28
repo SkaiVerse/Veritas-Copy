@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 06 final remediation
+
+Keep insertion defaults. Maintain saved view identity. No migration or storage change. F11. Consume the matching parent token after the view resolves. Acknowledge state, lane, row and offset independently across remounts. Prevent stale queries and record positioning overriding later selection. Preserve measured sizing.
+
 ## Docs Phase 05 final remediation
 
 F10. Capture the full clipboard footprint. Preserve structural movement. F09. Bind formula Return to the active mounted field before changing the session or submitting. Retain raw values and formatting-only clears. F10. Preflight the entire page and ordinary-cell footprint before paste or consumption.

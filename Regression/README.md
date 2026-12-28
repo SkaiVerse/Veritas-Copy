@@ -526,3 +526,7 @@ Test exact, typo, title-only, mixed, stale and untagged hits in both families. I
 ## Docs Phase 05 final remediation · DT-26 DT-27 KA-09 DI-15 · 2026-12-28
 
 Cut page and formula in both orders, clip a row or column and retry. Check one move then copy. Retain a delegate after losing focus and test marked input. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).
+
+## Docs Phase 06 final remediation · CL-108 CL-109 CL-110 BL-17 · 2026-12-28
+
+Change query and group after returning, remount, switch views and panes, then reopen and return a second time. Retain filtered state only for the active request. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).

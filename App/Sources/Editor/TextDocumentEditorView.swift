@@ -3733,6 +3733,9 @@ public struct TextDocumentEditorView: View {
                                                    presentPage: presentRecord,
                                                    selectedRecord: lastRecord?.placement == link.id ? lastRecord?.record : nil,
                                                    recordReturn: recordReturn?.origin.placementID == link.id ? recordReturn : nil,
+                                                   consumeReturn: { token in
+                                                       if recordReturn?.id == token { recordReturn = nil }
+                                                   },
                                                    isSecondaryPane: isSplitSecondary,
                                                    onMeasuredHeight: { height in
                                                        if abs((collectionMeasuredHeights[link.id] ?? -1) - height) > 0.5 {

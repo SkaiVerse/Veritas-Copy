@@ -235,6 +235,19 @@ final class DocsCollectionsR76Tests: XCTestCase {
         XCTAssertEqual(state.horizontalOffset, 128)
         XCTAssertEqual(state.searchQuery, "App")
         XCTAssertEqual(state.scrollRowID, "nil-" + apple.id.uuidString)
+        state.searchQuery = "Changed after return"
+        state.activeRecordID = nil
+        state.restore(request, placement: placementID, view: view.id, secondary: true)
+        XCTAssertNil(state.activeRecordID)
+        XCTAssertEqual(state.searchQuery, "Changed after return")
+        var remount = DocsCollectionUIState()
+        remount.restore(request, placement: placementID, view: view.id, secondary: true)
+        XCTAssertNil(remount.activeRecordID)
+        XCTAssertTrue(request.claim(.lane))
+        XCTAssertTrue(request.claim(.row))
+        XCTAssertFalse(request.claim(.row))
+        XCTAssertTrue(request.claim(.horizontal))
+        XCTAssertFalse(request.claim(.horizontal))
         XCTAssertEqual(state.restored?.origin.rowIndex, 2)
         XCTAssertEqual(DocsCollectionSizing.height(for: .large, layout: .gallery, rowCount: 1,
                                                  measuredContent: 301), 377)

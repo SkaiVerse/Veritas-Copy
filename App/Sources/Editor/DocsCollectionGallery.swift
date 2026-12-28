@@ -82,10 +82,10 @@ struct DocsCollectionGallery: View {
                 .measuredCollectionBody()
             }
             .onChange(of: recordReturn?.id, initial: true) { _, _ in
-                if let key = recordReturn?.origin.rowKey { proxy.scrollTo(key, anchor: .center) }
+                if let key = recordReturn?.origin.rowKey, recordReturn?.claim(.row) == true { proxy.scrollTo(key, anchor: .center) }
             }
-            .onChange(of: selectedRecord, initial: true) { _, id in
-                guard let id, recordReturn?.origin.recordID != id else { return }
+            .onChange(of: selectedRecord, initial: true) { old, id in
+                guard let id, old != id || recordReturn?.origin.recordID != id else { return }
                 if let group = projection.result.groups.first(where: { group in
                     projection.matchingRows(in: group, query: searchQuery).contains { projection.item.records[$0.index].id == id }
                 }) {

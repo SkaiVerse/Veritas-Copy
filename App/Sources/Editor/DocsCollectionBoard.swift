@@ -97,7 +97,7 @@ struct DocsCollectionBoard: View {
                         }
                         .padding(.vertical, 2)
                     }
-                    .returningRecord(recordReturn, key: recordReturn?.origin.groupOccurrence)
+                    .returningRecord(recordReturn, key: recordReturn?.origin.groupOccurrence, part: .lane)
                 }
             }
             .onDisappear {

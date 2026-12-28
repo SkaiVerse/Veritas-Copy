@@ -33,7 +33,7 @@ struct DocsCollectionUIState: Equatable {
         let origin = request.origin
         let entry = origin.entry
         guard entry.sourceCollectionLinkID == placement, entry.sourceViewID == view,
-              origin.isSecondaryPane == secondary, origin.horizontalOffset.isFinite else { return }
+              origin.isSecondaryPane == secondary, origin.horizontalOffset.isFinite, request.claim(.state) else { return }
         searchQuery = origin.searchQuery
         isSearching = origin.isSearching
         collapsedGroups = origin.collapsedGroups
@@ -254,9 +254,17 @@ extension DocsRecordOrigin {
     }
 }
 
-struct DocsRecordReturn: Equatable {
+/// Shared only by the invoking SwiftUI placement and its scroll views. A remount
+/// may receive the same object, but never reapplies an acknowledged operation.
+final class DocsRecordReturn: Equatable {
+    enum Part: Hashable { case state, lane, row, horizontal }
     let id = UUID()
     let origin: DocsRecordOrigin
+    private var delivered = Set<Part>()
+
+    init(origin: DocsRecordOrigin) { self.origin = origin }
+    static func == (lhs: DocsRecordReturn, rhs: DocsRecordReturn) -> Bool { lhs === rhs }
+    func claim(_ part: Part) -> Bool { delivered.insert(part).inserted }
 }
 
 struct DocsCollectionContentHeight: PreferenceKey {
@@ -270,10 +278,10 @@ extension View {
             Color.clear.preference(key: DocsCollectionContentHeight.self, value: geometry.size.height + extra)
         })
     }
-    func returningRecord(_ request: DocsRecordReturn?, key: String?) -> some View {
+    func returningRecord(_ request: DocsRecordReturn?, key: String?, part: DocsRecordReturn.Part = .row) -> some View {
         ScrollViewReader { reader in
             self.onChange(of: request?.id, initial: true) { _, _ in
-                if let key, request != nil { reader.scrollTo(key, anchor: .center) }
+                if let key, request?.claim(part) == true { reader.scrollTo(key, anchor: .center) }
             }
         }
     }
@@ -294,6 +302,7 @@ struct DocsCollectionOffsetRestore: UIViewRepresentable {
                 if let scroll = view as? UIScrollView {
                     guard scroll.bounds.width > 0, scroll.contentSize.width > 0 else { return }
                     let end = max(0, scroll.contentSize.width - scroll.bounds.width)
+                    guard request.claim(.horizontal) else { return }
                     applied = request.id
                     scroll.contentOffset.x = min(end, max(0, request.origin.horizontalOffset))
                     return

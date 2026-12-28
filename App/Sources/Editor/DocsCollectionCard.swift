@@ -81,6 +81,7 @@ struct DocsCollectionCard: View {
     let presentPage: (DocsRecordDestination) -> Void
     let selectedRecord: UUID?
     var recordReturn: DocsRecordReturn? = nil
+    var consumeReturn: ((UUID) -> Void)? = nil
     @State private var measuredBody: CGFloat = 0
     var isSecondaryPane: Bool = false
     var onSelectPlacement: (() -> Void)? = nil
@@ -181,8 +182,11 @@ struct DocsCollectionCard: View {
         .onPreferenceChange(DocsCollectionContentHeight.self) { value in
             if value.isFinite, abs(value - measuredBody) > 1 { measuredBody = value }
         }
-        .onChange(of: recordReturn?.id, initial: true) { _, _ in
-            guard let request = recordReturn, !readOnly else { return }
+        .onChange(of: activeState == nil ? nil : recordReturn?.id, initial: true) { _, token in
+            guard let request = recordReturn, token == request.id else { return }
+            defer { consumeReturn?(request.id) }
+            guard !readOnly, case let .available(projection) = activeState,
+                  projection.item.records.contains(where: { $0.id == request.origin.recordID }) else { return }
             uiState.restore(request, placement: link.id, view: link.viewID, secondary: isSecondaryPane)
         }
         .onChange(of: selectedRecord, initial: true) { _, next in

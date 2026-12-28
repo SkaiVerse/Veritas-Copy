@@ -2,6 +2,21 @@
 
 ## Resume here
 
+### Docs Phase 06 final remediation · CL-108 CL-109 CL-110 BL-17 · 2026-12-28
+
+On codex/craft-tables, parent 22ec8fc5c13dfcbd5614013049e7ed598c5b1a79. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **C01.1** Keep insertion defaults.
+- **C01.2** Maintain saved view identity.
+- **C01.3** No migration or storage change.
+- **C01.4** F11. Consume the matching parent token after the view resolves. Acknowledge state, lane, row and offset independently across remounts.
+- **C02.1** Prevent stale queries and record positioning overriding later selection.
+- **C03.1** Preserve measured sizing.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 55 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Change query and group after returning, remount, switch views and panes, then reopen and return a second time. Retain filtered state only for the active request. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 05 final remediation · DT-26 DT-27 KA-09 DI-15 · 2026-12-28
 
 On codex/craft-tables, parent 1deea2fc55b98f28b5976af948745eb2375008bf. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
