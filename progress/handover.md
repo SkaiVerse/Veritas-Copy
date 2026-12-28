@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs Phase 1 · BK-11 BK-13 BK-14 BK-15 · 2026-12-28
+
+H04.2 on codex/craft-tables, parent e8b9f0cd5d32a748108b13622902c686bc37fc17. Candidate is its local successor in the recovery session. No push, remote CI, publication or R8.
+
+A01–A06, A13 and A14. Failed writes retain pending edits. Compare actual note and catalog digests at publication. Block launch and further writes after failed rollback. Publish picker and Open In imports before cleanup and indexing. Validate board closure, listed assets and stickers. Include new stickers in the restore journal. Persist provider before-images and require local replay proof. Keep peer inventories and remove only explicitly deleted matching note revisions. Retain shared assets when reachability is uncertain.
+
+- Exercise P11-v1 with the cases above in a disposable library. Exercise RestorePublicationTests and DocsScopedExportTests. Deny writes over a valid old note, damage a before-image, commit an intervening edit and add a peer summary. Check no stale success or bootstrap. Retry from original storage. Interrupt provider writes and reconnect from the original installation. Compare two devices with evicted content and explicit permanent deletion. Verify sticker and board bytes through every destination. Excess shared assets may remain.
+- Windows 10.0.26100 x64, Python 3.11.9. From the root use python -B Regression/check.py, git diff --check, git diff --cached --check and python -B Regression/check.py --full. 55 portable tests passed (python -B Regression/check.py, exit 0). --full repeated portable and stopped at missing Swift (exit 1). git diff --check and node parseAudit.cjs passed (exit 0). No Apple execution. Local syntax parsing is supplemental. Apple package, simulator, optimized build, Files, print, iPad and Pencil acceptance remain unverified.
+- Retain originals and any before-images. To back out, isolate this change against its parent, revert only the authorized commit after dependent changes and rerun affected rows. Never overwrite the last good backup or reset a shared branch.
+- Next bind the exact candidate and build 331 to their artifact digests and installed versions. Replay BOOT331 twice warm and once offline cold in single and both Split roles. Require identical IDs, bold APPLE, values 12 and 13, Once exactly once and unchanged peer. Keep B01.2 blocked until B01.1 passes.
+
 ### Docs Phase 11 final remediation · BK-14 BK-15 PF-30 AC-16 BM-20 · 2026-12-28
 
 On codex/craft-tables, parent 43ce9027b5f51a376be34fbf5b753e79c492211c. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

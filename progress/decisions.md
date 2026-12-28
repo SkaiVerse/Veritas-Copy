@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Phase 1 · BK-11 BK-13 BK-14 BK-15 · 2026-12-28
+
+Protect pending edits, import and shared backup recovery. A01–A06, A13 and A14. Failed writes retain pending edits. Compare actual note and catalog digests at publication. Block launch and further writes after failed rollback. Publish picker and Open In imports before cleanup and indexing. Validate board closure, listed assets and stickers. Include new stickers in the restore journal. Persist provider before-images and require local replay proof. Keep peer inventories and remove only explicitly deleted matching note revisions. Retain shared assets when reachability is uncertain.
+
 ## Final re-audit · data and interaction limits
 
 Daily refuses a move before mutation if the source owns attachments. Preserve an empty identified destination paragraph. Print groups photos on a scoped copy only. Markdown file staging accepts up to 8 MiB and 20,000 grid cells including padding and headers across tables. These provisional limits cover the existing large grid fixture and need measurement. Code retains the existing 65,536-unit token limit. Install visible attributes in slices of up to 4,096 UTF-16 units. Profile the worker and UI separately. No new file format or persisted settings.

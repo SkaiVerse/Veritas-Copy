@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Phase 1 · BK-11 BK-13 BK-14 BK-15 · 2026-12-28
+
+Codex · H04.2 · codex/craft-tables. Local changes only. See [handover](handover.md) for checks and rollback.
+
 ## Docs Phase 11 final remediation · BK-14 BK-15 PF-30 AC-16 BM-20 · 2026-12-28
 
 Codex reviewed Q01.1, Q02.1, Q02.2 on codex/craft-tables. Local only. See [handover](handover.md) for checks, limits and recovery.

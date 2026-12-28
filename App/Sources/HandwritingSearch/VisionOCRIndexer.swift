@@ -408,7 +408,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     /// trashed, out-of-range, or missing-asset rows left behind by prior versions or LiveContainer updates.
     public func reconcileWithLibrary(store: VeritasLibraryStore) {
         queue.async { [weak self] in
-            guard let self, let ftsIndex = self.ftsIndex else { return }
+            guard !store.requiresRestoreRecovery, let self, let ftsIndex = self.ftsIndex else { return }
             let fm = FileManager.default
             let files = (try? fm.contentsOfDirectory(at: store.notesDirectory, includingPropertiesForKeys: nil)) ?? []
             let decoder = JSONDecoder()

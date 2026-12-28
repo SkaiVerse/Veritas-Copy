@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Phase 1 · BK-11 BK-13 BK-14 BK-15 · 2026-12-28
+
+A01–A06, A13 and A14. Failed writes retain pending edits. Compare actual note and catalog digests at publication. Block launch and further writes after failed rollback. Publish picker and Open In imports before cleanup and indexing. Validate board closure, listed assets and stickers. Include new stickers in the restore journal. Persist provider before-images and require local replay proof. Keep peer inventories and remove only explicitly deleted matching note revisions. Retain shared assets when reachability is uncertain.
+
 ## Docs Phase 11 final remediation
 
 Reviewed gesture interruptions, translated fold tiles, private previews and one-shot Collection returns. The remaining preview helper now also reads the current payload. No device motion claim. Reviewed visible code styling and bounded Markdown staging. Keep startup, frame pacing, input, memory, cancellation and long-line costs open until measured on both device classes. F02 and F05. Require readable provider inventory and all catalogued source files before complete backup. Check Collection deliveries with byte readback. Added restart cases for all four interrupted note and manifest boundaries plus retry. All F01–F23 have local changes. The first working --full attempt preceded this handover and stopped at the handover guard. Rerun after recording the change.

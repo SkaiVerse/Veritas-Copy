@@ -3,6 +3,90 @@ import XCTest
 @testable import DocumentModel
 
 final class RestorePublicationTests: XCTestCase {
+    func testDeniedFlushRetainsSnapshotAndRetriesWithoutAnotherEdit() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        var doc = VeritasDocument(title: "Old")
+        try store.saveDocument(doc)
+        try store.saveManifest(.init())
+        doc.title = "Latest"
+        store.scheduleSaveDocument(doc, debounce: 600)
+        store.scheduleSaveManifest(.init(summaries: [NoteCardSummary(from: doc)]), debounce: 600)
+        let target = store.noteURL(for: doc.id)
+        let prior = root.appendingPathComponent("original")
+        try fm.moveItem(at: target, to: prior)
+        try fm.createDirectory(at: target, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try store.restoreSnapshot(for: [doc.id]))
+        XCTAssertThrowsError(try store.flushPendingSavesOrThrow())
+        try fm.removeItem(at: target)
+        try fm.moveItem(at: prior, to: target)
+        let catalog = root.appendingPathComponent("manifest.json")
+        try fm.moveItem(at: catalog, to: prior)
+        try fm.createDirectory(at: catalog, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try store.flushPendingSavesOrThrow())
+        try fm.removeItem(at: catalog)
+        try fm.moveItem(at: prior, to: catalog)
+        try store.flushPendingSavesOrThrow()
+        let reopened = VeritasLibraryStore(rootDirectory: root)
+        XCTAssertEqual(try reopened.loadDocument(id: doc.id).title, "Latest")
+        XCTAssertEqual(reopened.loadManifestOrBootstrap().summaries.first?.id, doc.id)
+    }
+
+    func testFailedRecoveryBlocksBootstrapAndWritesUntilRecovered() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        var doc = VeritasDocument(title: "Original")
+        try store.saveDocument(doc)
+        let path = store.noteURL(for: doc.id)
+        let original = try Data(contentsOf: path)
+        doc.title = "Interrupted"
+        try store.saveDocument(doc)
+        let journal = root.appendingPathComponent(".restore-before")
+        try fm.createDirectory(at: journal, withIntermediateDirectories: false)
+        let entry = ["id": doc.id.uuidString, "previous": VeritasLibraryStore.sha256Hex(of: original),
+                     "replacement": try VeritasLibraryStore.sha256Hex(ofFile: path)]
+        try JSONEncoder().encode([entry]).write(to: journal.appendingPathComponent("pending.json"))
+        let blocked = VeritasLibraryStore(rootDirectory: root)
+        XCTAssertTrue(blocked.requiresRestoreRecovery)
+        XCTAssertTrue(blocked.loadManifestOrBootstrap().summaries.isEmpty)
+        XCTAssertFalse(fm.fileExists(atPath: root.appendingPathComponent("manifest.json").path))
+        XCTAssertThrowsError(try blocked.saveDocument(doc))
+        XCTAssertThrowsError(try blocked.saveManifest(.init()))
+        XCTAssertThrowsError(try blocked.deleteDocumentPermanently(id: doc.id))
+        XCTAssertThrowsError(try blocked.loadDocument(id: doc.id))
+        try original.write(to: journal.appendingPathComponent(path.lastPathComponent))
+        let ready = VeritasLibraryStore(rootDirectory: root)
+        XCTAssertFalse(ready.requiresRestoreRecovery)
+        XCTAssertEqual(try ready.loadDocument(id: doc.id).title, "Original")
+    }
+
+    func testRestoreRejectsCompletedInterveningWrites() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        var doc = VeritasDocument(title: "Saved")
+        try store.saveDocument(doc)
+        try store.saveManifest(.init(summaries: [NoteCardSummary(from: doc)]))
+        let snapshot = try store.restoreSnapshot(for: [doc.id])
+        let incoming = doc
+        doc.title = "Local edit"
+        try store.saveDocument(doc)
+        XCTAssertThrowsError(try store.publishRestoredNotes([doc.id], manifest: snapshot.manifest,
+                                                            expected: snapshot) { _ in incoming })
+        let next = try store.restoreSnapshot(for: [doc.id])
+        let peer = VeritasDocument(title: "Peer")
+        try store.saveManifest(.init(summaries: [NoteCardSummary(from: doc), NoteCardSummary(from: peer)]))
+        XCTAssertThrowsError(try store.publishRestoredNotes([doc.id], manifest: next.manifest,
+                                                            expected: next) { _ in incoming })
+        XCTAssertEqual(try store.loadDocument(id: doc.id).title, "Local edit")
+        XCTAssertTrue(store.loadManifestOrBootstrap().summaries.contains { $0.id == peer.id })
+    }
+
     func testRestartAtEachPublicationBoundaryRestoresPreviousLibrary() throws {
         let fm = FileManager.default
         for published in 0...3 {

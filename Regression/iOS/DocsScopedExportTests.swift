@@ -7,6 +7,79 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testSharedBackupRejectsIncompletePrivateBoardReferences() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        try store.saveManifest(.init())
+        let original = try DocsPrivateBoardStore.stageNew(title: "Board", store: store)
+        var parent = VeritasDocument(title: "Owner", layoutMode: .textDocument, richBodyPlainText: "Board")
+        parent.textBlocks = [TextBlock(content: .whiteboard(original.id))]
+        parent.docsPrivateBoards = [original]
+        var board = try DocsPrivateBoardStore.loadPayload(original, parentID: parent.id, store: store)
+        let data = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).pngData { _ in }
+        let name = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "png")
+        board.images.append(VeritasImageObject(assetFilename: name, rect: RectD(x: 0, y: 0, width: 4, height: 4)))
+        let valid = try DocsPrivateBoardStore.commit(board, entry: original, expectedRevision: original.revision,
+                                                       into: parent, store: store, previewData: data).updatedParent
+        var missing = valid
+        missing.docsPrivateBoards?[0].assetRefs = []
+        var extra = parent
+        extra.docsPrivateBoards?[0].assetRefs = try XCTUnwrap(valid.docsPrivateBoards?.first?.assetRefs)
+        let manager = FilesFolderBackupManager()
+        for invalid in [missing, extra] {
+            try store.saveDocument(invalid)
+            let folder = await manager.prepareBackupStagingFolder(store: store)
+            let zip = await manager.preparePortableZipBackup(store: store)
+            let single = await manager.prepareSingleFileCloudBackup(store: store)
+            XCTAssertNil(folder)
+            XCTAssertNil(zip)
+            XCTAssertNil(single)
+        }
+        try store.saveDocument(valid)
+        let folder = await manager.prepareBackupStagingFolder(store: store)
+        XCTAssertNotNil(folder)
+        manager.cleanupBackupStagingFolder()
+    }
+
+    func testRestartOfInterruptedProviderAndPeerOnlyNote() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let first = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("A"))
+        let second = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("B"))
+        let directory = root.appendingPathComponent("VeritasBackup")
+        let a = VeritasDocument(title: "A")
+        let b = VeritasDocument(title: "B")
+        try first.saveDocument(a)
+        try second.saveDocument(b)
+        try first.saveManifest(.init(summaries: [.init(from: a)]))
+        try second.saveManifest(.init(summaries: [.init(from: b)]))
+        try FilesFolderBackupManager.publishFolder(to: directory, store: first)
+        try FilesFolderBackupManager.publishFolder(to: directory, store: second)
+        let note = directory.appendingPathComponent("Notes/\(a.id.uuidString).veritas.json")
+        let old = try Data(contentsOf: note)
+        let changed = Data("interrupted".utf8)
+        let transaction = try FilesFolderBackupManager.FolderPublication(directory, store: second)
+        try transaction.stage(changed, at: note)
+        try transaction.prepare()
+        try changed.write(to: note, options: .atomic)
+        try FilesFolderBackupManager.FolderPublication.recover(in: directory, receipts: second.rootDirectory.appendingPathComponent("BackupReceipts"))
+        XCTAssertEqual(try Data(contentsOf: note), old)
+        let target = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("C"))
+        try target.saveManifest(.init())
+        let count = await FilesFolderBackupManager().restoreFromCloudFolder(from: directory, into: target)
+        XCTAssertEqual(count, 2)
+        XCTAssertEqual(try target.loadDocument(id: a.id).title, "A")
+        XCTAssertEqual(try target.loadDocument(id: b.id).title, "B")
+        try first.deleteDocumentPermanently(id: a.id)
+        try first.saveManifest(.init())
+        try FilesFolderBackupManager.publishFolder(to: directory, store: first)
+        XCTAssertFalse(fm.fileExists(atPath: note.path))
+        XCTAssertTrue(fm.fileExists(atPath: directory.appendingPathComponent("Notes/\(b.id.uuidString).veritas.json").path))
+    }
+
     func testBackupRefusesMissingCataloguedNoteAcrossDestinations() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -285,6 +358,10 @@ final class DocsScopedExportTests: XCTestCase {
     }
 
     func testFolderPreparesAllRequiredAssetsBeforePublishingNotes() async throws {
+        for position in 0..<3 { try await verifyFolderPreflight(position) }
+    }
+
+    private func verifyFolderPreflight(_ position: Int) async throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? fm.removeItem(at: root) }
@@ -292,11 +369,11 @@ final class DocsScopedExportTests: XCTestCase {
         let target = VeritasLibraryStore(rootDirectory: root.appendingPathComponent("Target"))
         try source.saveManifest(.init())
         try target.saveManifest(.init())
-        let first = VeritasDocument(id: try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000001")),
+        let first = VeritasDocument(id: try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-00000000000\(position == 0 ? 2 : 1)")),
                                     title: "First", layoutMode: .textDocument)
-        var missing = VeritasDocument(id: try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000002")),
+        var missing = VeritasDocument(id: try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-00000000000\(position + 1)")),
                                       title: "Second", layoutMode: .textDocument)
-        let last = VeritasDocument(id: try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000003")),
+        let last = VeritasDocument(id: try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-00000000000\(position == 2 ? 2 : 3)")),
                                    title: "Third", layoutMode: .textDocument)
         let data = Data("synthetic-photo".utf8)
         let asset = try source.importDeduplicatedAssetDataOrThrow(data, fileExtension: "png")
@@ -304,6 +381,8 @@ final class DocsScopedExportTests: XCTestCase {
         try source.saveDocument(first)
         try source.saveDocument(missing)
         try source.saveDocument(last)
+        let sticker = Data("sticker".utf8)
+        try PDFAndExportManager.installOriginal("fixture.png", bytes: sticker, directory: source.stickersDirectory)
         let manager = FilesFolderBackupManager()
         let staging = await manager.prepareBackupStagingFolder(store: source)
         let folder = try XCTUnwrap(staging)
@@ -319,8 +398,25 @@ final class DocsScopedExportTests: XCTestCase {
         count = await manager.restoreFromCloudFolder(from: folder.url, into: target)
         XCTAssertEqual(count, 0)
         XCTAssertTrue(manager.statusMessage.contains("identity or digest"))
+        try (original + Data([32])).write(to: file, options: .atomic)
+        count = await manager.restoreFromCloudFolder(from: folder.url, into: target)
+        XCTAssertEqual(count, 0)
+        XCTAssertTrue(manager.statusMessage.contains("identity or digest"))
         try original.write(to: file, options: .atomic)
+        let destination = target.stickersDirectory.appendingPathComponent("fixture.png")
+        let remote = folder.url.appendingPathComponent("Stickers/fixture.png")
+        try Data("changed".utf8).write(to: remote)
+        count = await manager.restoreFromCloudFolder(from: folder.url, into: target)
+        XCTAssertEqual(count, 0)
+        try fm.removeItem(at: remote)
+        count = await manager.restoreFromCloudFolder(from: folder.url, into: target)
+        XCTAssertEqual(count, 0)
+        XCTAssertFalse(fm.fileExists(atPath: destination.path))
+        try sticker.write(to: remote)
         let bytes = folder.url.appendingPathComponent("Assets/" + asset)
+        try Data(repeating: 66, count: data.count).write(to: bytes)
+        count = await manager.restoreFromCloudFolder(from: folder.url, into: target)
+        XCTAssertEqual(count, 0)
         try fm.removeItem(at: bytes)
         count = await manager.restoreFromCloudFolder(from: folder.url, into: target)
         XCTAssertEqual(count, 0)
@@ -328,9 +424,11 @@ final class DocsScopedExportTests: XCTestCase {
         XCTAssertThrowsError(try target.loadDocument(id: first.id))
         XCTAssertThrowsError(try target.loadDocument(id: missing.id))
         XCTAssertThrowsError(try target.loadDocument(id: last.id))
+        XCTAssertFalse(fm.fileExists(atPath: destination.path))
         try data.write(to: bytes)
         count = await manager.restoreFromCloudFolder(from: folder.url, into: target)
         XCTAssertEqual(count, 3)
+        XCTAssertEqual(try Data(contentsOf: destination), sticker)
         XCTAssertEqual(try target.loadDocument(id: last.id).title, last.title)
         XCTAssertEqual(try target.loadDocument(id: first.id).title, first.title)
         XCTAssertEqual(try target.loadDocument(id: missing.id).images.first?.assetFilename, asset)

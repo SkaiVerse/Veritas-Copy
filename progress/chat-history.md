@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Phases 00–11 combined corrections
+
+The owner requested A01 through A14 in dependency order, one comprehensive review of affected workflows, current records and local commits. Defer unavailable Apple and physical verification individually. No push, remote execution or R8.
+
 ## Final Phases 00–11 remediation
 
 The owner requested all 23 final re-audit findings in dependency order, updated records and local commits. Keep unavailable Apple and device checks open. No push, external build, release or R8.

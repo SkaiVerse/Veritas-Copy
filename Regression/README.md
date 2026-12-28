@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Phase 1 · BK-11 BK-13 BK-14 BK-15
+
+Exercise RestorePublicationTests and DocsScopedExportTests. Deny writes over a valid old note, damage a before-image, commit an intervening edit and add a peer summary. Check no stale success or bootstrap. Retry from original storage. Interrupt provider writes and reconnect from the original installation. Compare two devices with evicted content and explicit permanent deletion. Verify sticker and board bytes through every destination. Excess shared assets may remain. Keep results independent in single and both Split roles, both orientations, with cancellation, Undo, restart and peer checks. Use only synthetic libraries.
+
 ## Docs Phase 11
 
 Use a disposable offline library and the same signed candidate throughout each run. Record full SHA, build, configuration, OS and device, keyboard, zoom, appearance, orientation, pane width, fixture hash and trace location. Check single, primary and secondary with a different Doc or handwritten peer, both orientations, narrow Split, 779/780/781 point widths, Reading, Pageless and Pages. Start without input overlays. Repeat with touch, pointer, Pencil, software, hardware and floating keyboards, marked text, VoiceOver, accessibility text sizes, high contrast, RTL and Reduce Motion. Keep independent results. A missing condition stays Unverified.

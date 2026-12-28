@@ -2449,12 +2449,6 @@ public struct LibraryRootView: View {
                                 shouldCancel: { cancelFlag.isCancelled }
                             )
                             if cancelFlag.isCancelled { break }
-                            try libraryStore.saveDocument(doc)
-                            AppLogManager.shared.log(
-                                .info,
-                                category: "IMPORT",
-                                "Imported \(ext.uppercased()) \(name): \(doc.pages.count) pages, \(doc.richBodyPlainText.count) body chars, \(doc.images.count) images, \(doc.tables.count) tables"
-                            )
                         } else if ext == "pdf" {
                             var pdfDoc = VeritasDocument(
                                 title: url.deletingPathExtension().lastPathComponent,
@@ -2476,9 +2470,7 @@ public struct LibraryRootView: View {
                             if pdfDoc.pages.isEmpty {
                                 pdfDoc.pages = [VeritasPage(index: 0)]
                             }
-                            try libraryStore.saveDocument(pdfDoc)
                             doc = pdfDoc
-                            AppLogManager.shared.log(.info, category: "PDF", "Imported PDF \(name): \(doc.pages.count) pages")
                         } else if ext == "veritas" || ext == "json" {
                             let data = try Data(contentsOf: url)
                             let imported = try PDFAndExportManager.importVeritasArchive(from: data, store: libraryStore)
@@ -2495,9 +2487,7 @@ public struct LibraryRootView: View {
                                 store: libraryStore
                             )
                             if cancelFlag.isCancelled { break }
-                            try libraryStore.saveDocument(restored)
                             doc = restored
-                            AppLogManager.shared.log(.info, category: "IMPORT", "Imported Veritas archive \(name): \(doc.strokes.count) strokes")
                         } else {
                             let label = ext.isEmpty ? "file" : ".\(ext)"
                             throw NSError(
@@ -2506,7 +2496,6 @@ public struct LibraryRootView: View {
                                 userInfo: [NSLocalizedDescriptionKey: "The \(label) format isn't supported yet."]
                             )
                         }
-                        PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
                         continuation.yield(.finished(done: index + 1, filename: name, doc: doc, errorMessage: nil))
                     } catch {
                         if cancelFlag.isCancelled { break }
@@ -2528,18 +2517,23 @@ public struct LibraryRootView: View {
                     if !cancelFlag.isCancelled {
                         importProgressState = (done, totalCount, filename)
                     }
-                    if let doc {
-                        manifest.summaries.insert(NoteCardSummary(from: doc), at: 0)
-                        indexer.indexEntireDocument(doc)
-                        didInsertAny = true
+                    if let doc, !cancelFlag.isCancelled, !Task.isCancelled {
+                        do {
+                            manifest = try libraryStore.publishImportedCopy(doc, catalog: manifest)
+                            indexer.indexEntireDocument(doc)
+                            didInsertAny = true
+                            PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: urls[done - 1])
+                            AppLogManager.shared.log(.info, category: "IMPORT", "Imported \(filename)")
+                        } catch {
+                            importErrorAlertMessage = "Failed to import \(filename): \(error.localizedDescription)"
+                        }
                     } else if let errorMessage, !cancelFlag.isCancelled {
                         importErrorAlertMessage = errorMessage
                     }
                 }
             }
-            if didInsertAny {
-                persistManifest()
-            }
+            if didInsertAny { backupManager.scheduleAutoSync(store: store, delay: 2.0) }
+            guard activeImportCancelFlag === cancelFlag else { return }
             activeImportCancelFlag = nil
             activeImportTask = nil
             importProgressState = nil

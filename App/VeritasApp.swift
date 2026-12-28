@@ -14,6 +14,7 @@ public struct VeritasApp: App {
     @State private var editorDocument: VeritasDocument = VeritasDocument()
     @State private var isEditingNote: Bool = false
     @State private var importFailure: String?
+    @State private var recoveryBlocked = false
     @State private var pendingTaskJump: TextBlockJump?
     @State private var pendingSearchJump: (pageIndex: Int, normRect: RectD)?
     @State private var globalSearchQuery: String = ""
@@ -37,15 +38,17 @@ public struct VeritasApp: App {
         TextTaskAlerts.shared.installIfEnabled()
         VeritasTelemetry.shared.start()
         AppLogManager.shared.installCrashHandlersAndLogLaunch()
-        PDFAndExportManager.cleanupAllInboxDuplicates()
         let store = VeritasLibraryStore()
         self.store = store
         let indexer = VisionOCRIndexer()
         self.ocrIndexer = indexer
         let initialManifest = store.loadManifestOrBootstrap()
         self._manifest = State(initialValue: initialManifest)
-        indexer.updateActiveSummaries(initialManifest.summaries)
-        indexer.reconcileWithLibrary(store: store)
+        self._recoveryBlocked = State(initialValue: store.requiresRestoreRecovery)
+        if !store.requiresRestoreRecovery {
+            indexer.updateActiveSummaries(initialManifest.summaries)
+            indexer.reconcileWithLibrary(store: store)
+        }
 
         if let data = UserDefaults.standard.data(forKey: Self.presetDefaultsKey),
            let decoded = try? JSONDecoder().decode(InkCalibrationPreset.self, from: data) {
@@ -58,7 +61,10 @@ public struct VeritasApp: App {
     public var body: some Scene {
         WindowGroup {
             ZStack {
-                if isEditingNote {
+                if recoveryBlocked {
+                    ContentUnavailableView("Library recovery required", systemImage: "externaldrive.badge.exclamationmark",
+                                           description: Text(store.lastManifestRecoveryNotice ?? "Restore storage access and restart Veritas."))
+                } else if isEditingNote {
                     NoteEditorView(
                         document: $editorDocument,
                         settings: $manifest.settings,
@@ -123,7 +129,11 @@ public struct VeritasApp: App {
                     .transition(.opacity)
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: VeritasLibraryStore.restoreRecoveryRequired)) { _ in
+                if store.requiresRestoreRecovery { recoveryBlocked = true; showEditorSettingsSheet = false }
+            }
             .onAppear {
+                guard !store.requiresRestoreRecovery else { recoveryBlocked = true; return }
                 TextTaskAlerts.shared.refresh(store: store, summaries: manifest.summaries)
                 UIApplication.shared.isIdleTimerDisabled = manifest.settings.keepScreenAwake
                 VeritasInputOverlayCenter.shared.configure(finger: showFingerTouches, pencil: showPencilTouches, keys: showPressedKeys)
@@ -144,7 +154,7 @@ public struct VeritasApp: App {
                 Button("OK") { importFailure = nil }
             } message: { Text(importFailure ?? "") }
             .onOpenURL { url in
-                handleIncomingExternalFile(url: url)
+                if !store.requiresRestoreRecovery { handleIncomingExternalFile(url: url) }
             }
             .onChange(of: calibrationPreset) { _, newPreset in
                 if let encoded = try? JSONEncoder().encode(newPreset) {
@@ -152,6 +162,7 @@ public struct VeritasApp: App {
                 }
             }
             .onChange(of: scenePhase) { _, phase in
+                guard !store.requiresRestoreRecovery else { return }
                 if phase == .active {
                     TextTaskAlerts.shared.refresh(store: store, summaries: manifest.summaries)
                 } else {
@@ -229,8 +240,14 @@ public struct VeritasApp: App {
         syncSummary(for: doc)
         let contentMatchesTheme = manifest.settings.contentMatchesTheme
         if immediate {
-            try? store.saveDocument(doc)
-            try? store.saveManifest(manifest)
+            do {
+                try store.saveDocument(doc)
+                try store.saveManifest(manifest)
+            } catch {
+                store.scheduleSaveDocument(doc)
+                store.scheduleSaveManifest(manifest)
+                return
+            }
             // Stale-while-revalidate: the previous thumbnail stays visible until the fresh
             // render overwrites memory + disk, so closing never flashes a spinner.
             LibraryThumbnailWarmScheduler.shared.warmNow(
@@ -263,10 +280,7 @@ public struct VeritasApp: App {
     // MARK: - Open in Veritas (.veritas / .pdf)
 
     private func publishIncoming(_ doc: VeritasDocument) throws {
-        store.flushPendingSaves()
-        var next = manifest
-        next.summaries.insert(NoteCardSummary(from: doc), at: 0)
-        try store.publishRestoredNotes([doc.id], manifest: next) { _ in doc }
+        let next = try store.publishImportedCopy(doc, catalog: manifest)
         manifest = next
         LibraryThumbnailWarmScheduler.shared.warmNow(document: doc, store: store,
             contentMatchesTheme: next.settings.contentMatchesTheme)
@@ -324,7 +338,7 @@ public struct VeritasApp: App {
                 editorDocument = doc
                 isEditingNote = true
                 AppLogManager.shared.log(.info, category: "IMPORT", "Opened external Veritas archive \(url.lastPathComponent): \(doc.strokes.count) strokes")
-            }
+            } else { return }
             PDFAndExportManager.cleanupInboxDuplicateIfNeeded(url: url)
         } catch {
             importFailure = error.localizedDescription
