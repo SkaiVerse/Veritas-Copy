@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Phase 10 final remediation · BM-20 IT-14 BK-14 · 2026-12-28
+
+On codex/craft-tables, parent 3a4183067fd141f0272718722379048d2743255f. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **OUT01.1** Keep review, scope and fragment membership fixed before print grouping. No inclusion of outside assets or change to other formats.
+- **OUT02.1** F19. Reassemble valid anchored photo groups in print order on a render copy. The middle singleton and both captions survive separation, swap and decoding. Different anchors and page breaks terminate grouping.
+- **OUT03.1** Carry forward Phase 01 preflight, recoverable note publication and readback. Archive formats and separate Collection policy unchanged.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 55 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Compare editor, PDF and Print after separating the middle photo, swapping, undoing and reopening. Inspect captions and breaks, selected versus excluded content and the complete E01–E20 recovery matrix. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 09 final remediation · AC-16 DI-03 IT-12 PF-30 · 2026-12-28
 
 On codex/craft-tables, parent fb7e83580fedbde06dbe5dbed8b3216ef1279c34. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

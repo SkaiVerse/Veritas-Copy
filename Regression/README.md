@@ -542,3 +542,7 @@ Move from each kind of attachment, reassign the attachment and retry. Reopen bot
 ## Docs Phase 09 final remediation · AC-16 DI-03 IT-12 PF-30 · 2026-12-28
 
 Profile long and wide source, wrap, rotation, theme switches and IME. Try 100 × 100, ragged and cumulative Markdown, cancel during parsing and change pane before review. Verify refused files and peers remain intact. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).
+
+## Docs Phase 10 final remediation · BM-20 IT-14 BK-14 · 2026-12-28
+
+Compare editor, PDF and Print after separating the middle photo, swapping, undoing and reopening. Inspect captions and breaks, selected versus excluded content and the complete E01–E20 recovery matrix. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).

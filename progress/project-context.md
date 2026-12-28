@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 10 final remediation
+
+Keep review, scope and fragment membership fixed before print grouping. No inclusion of outside assets or change to other formats. F19. Reassemble valid anchored photo groups in print order on a render copy. The middle singleton and both captions survive separation, swap and decoding. Different anchors and page breaks terminate grouping. Carry forward Phase 01 preflight, recoverable note publication and readback. Archive formats and separate Collection policy unchanged.
+
 ## Docs Phase 09 final remediation
 
 F20. The lexical worker checks cancellation during regex matching. The editor installs at most 4,096 visible UTF-16 units per turn with source, generation and composition guards. F20. Logical line offsets drive the visible gutter and longest-line sizing. Existing language, theme and token limits remain. Reviewed equation recovery and the diagram decision. No re-audit code change to these paths. F18. Read and parse the selected copy off the UI actor, reserve up to 20,000 cells across all tables before padding and recheck before construction. Refuse files above 8 MiB. Cancel and stale insertion discard the staged value.

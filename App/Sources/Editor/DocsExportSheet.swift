@@ -25,7 +25,7 @@ enum DocsExportRenderer {
         payload: DocsExportPayload? = nil,
         onIncompleteRender: @escaping () -> Void = {}
     ) -> Data {
-        let fragments = payload?.fragments ?? DocsExportPlan.build(
+        let scoped = payload?.fragments ?? DocsExportPlan.build(
             document: document,
             title: title,
             body: (options.scope == .activePage && activePageID != nil) ? (fullBody ?? body) : body,
@@ -36,6 +36,7 @@ enum DocsExportRenderer {
             newPagePerSubpage: options.newPagePerSubpage,
             includeCollectionPreviews: options.includeCollectionPreviews
         ).fragments
+        let fragments = DocsExportPayload.printFragments(scoped)
         let size = options.pageSizePoints
         let pageBounds = CGRect(x: 0, y: 0, width: size.width, height: size.height)
         // Portrait Letter matches the editor column and paper, independent of zoom.

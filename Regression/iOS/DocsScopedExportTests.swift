@@ -7,6 +7,42 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    @MainActor
+    func testSeparatedMiddleKeepsPeerCaptionsThroughEditorAndPrint() throws {
+        let group = UUID()
+        let trio = (0..<3).map { index -> VeritasImageObject in
+            var image = VeritasImageObject(assetFilename: "\(index).png",
+                rect: RectD(x: 0, y: 0, width: 210, height: 120), placement: .anchored, anchorCharIndex: 2)
+            image.groupID = group
+            image.caption = "Photo \(index)"
+            return image
+        }
+        let visible = Set(trio.map(\.id))
+        let separate = try XCTUnwrap(DocsPhotoRows.edit(.separate, id: trio[1].id, images: trio, visible: visible))
+        let swapped = try XCTUnwrap(DocsPhotoRows.edit(.swap, id: trio[0].id, images: separate, visible: visible))
+        let reopened = try JSONDecoder().decode([VeritasImageObject].self, from: JSONEncoder().encode(swapped))
+        for images in [separate, swapped, reopened] {
+            let layout = DocsPhotoRows(images, width: 420, captions: [:])
+            XCTAssertEqual(layout.slots[images[2].id]?.leader, images[0].id)
+            XCTAssertNil(images[1].groupID)
+            var source = images.map { DocsExportPlan.Fragment.image($0) }
+            let ordered = DocsExportPayload.printFragments(source)
+            XCTAssertEqual(ordered.count, 3)
+            let pair = DocsExportPayload.photoRow(at: 0, in: ordered)
+            XCTAssertEqual(pair.map(\.id), [images[0].id, images[2].id])
+            XCTAssertEqual(pair.map(\.caption), [images[0].caption, images[2].caption])
+            XCTAssertEqual(DocsExportPayload.photoRow(at: 2, in: ordered).map(\.id), [trio[1].id])
+            source[1] = .pageBreak(blockID: nil)
+            XCTAssertEqual(DocsExportPayload.photoRow(at: 0, in: DocsExportPayload.printFragments(source)).count, 1)
+            var other = images[1]
+            other.anchorCharIndex = 7
+            source[1] = .image(other)
+            XCTAssertEqual(DocsExportPayload.photoRow(at: 0, in: DocsExportPayload.printFragments(source)).count, 1)
+        }
+        let original = DocsExportPayload.printFragments(trio.map { .image($0) })
+        XCTAssertEqual(DocsExportPayload.photoRow(at: 0, in: original).map(\.id), trio.map(\.id))
+    }
+
     func testRestoreRejectsPrivateRootDuplicateBoardsAndUnverifiedRawAssets() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

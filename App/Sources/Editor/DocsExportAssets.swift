@@ -104,6 +104,43 @@ extension DocsExportPayload {
         DocsExportFiles.localAsset(filename, directory: directory)
     }
 
+    /// Match editor group membership after separating the middle of a trio.
+    /// Reorder only the scoped render copy. Every other fragment ends the run.
+    static func printFragments(_ fragments: [DocsExportPlan.Fragment]) -> [DocsExportPlan.Fragment] {
+        var result = [DocsExportPlan.Fragment]()
+        var run = [VeritasImageObject]()
+        func flush() {
+            guard !run.isEmpty else { return }
+            let groups = Dictionary(grouping: run.filter { $0.groupID != nil }, by: \.groupID)
+            var emitted = Set<UUID>()
+            for var image in run {
+                guard let id = image.groupID, let row = groups[id],
+                      (2...DocsPhotoRows.maxItemsPerRow).contains(row.count),
+                      row.allSatisfy({ $0.displaySize != .large }),
+                      Set(row.map(\.id)).count == row.count else {
+                    image.groupID = nil
+                    result.append(.image(image))
+                    continue
+                }
+                if emitted.insert(id).inserted {
+                    result.append(contentsOf: row.map { .image($0) })
+                }
+            }
+            run.removeAll(keepingCapacity: true)
+        }
+        for fragment in fragments {
+            guard case .image(let image) = fragment, image.isAnchored, let anchor = image.anchorCharIndex else {
+                flush()
+                result.append(fragment)
+                continue
+            }
+            if let first = run.first, first.anchorCharIndex != anchor { flush() }
+            run.append(image)
+        }
+        flush()
+        return result
+    }
+
     static func photoRow(at position: Int, in fragments: [DocsExportPlan.Fragment]) -> [VeritasImageObject] {
         guard fragments.indices.contains(position), case .image(let first) = fragments[position] else { return [] }
         guard let group = first.groupID, let anchor = first.anchorCharIndex,
