@@ -111,6 +111,7 @@ struct DocsInspectorFindHit: Identifiable, Hashable, Sendable {
     let ancestorLabel: String
     let source: Source
     var blockID: UUID? = nil
+    var occurrenceLabel: String? = nil
 }
 
 struct DocsDocumentStats: Equatable, Sendable {
@@ -145,7 +146,7 @@ enum DocsInspectorProjection {
                 let level = snapshot.levels[i]
                 guard block.kind == .page || block.kind == .section || level != nil else { continue }
                 let rawTitle = snapshot.titles[i].trimmingCharacters(in: .whitespacesAndNewlines)
-                let fallback = block.kind == .page ? "Untitled Page" : (block.kind == .section ? "Toggle" : "Heading")
+                let fallback = block.kind == .page ? "Untitled Page" : (block.kind == .section ? "Empty Toggle" : "Heading")
                 let ancestors = DocsPageRoute.ancestors(of: i, in: snapshot.index).compactMap { idx -> String? in
                     let t = snapshot.titles[idx].trimmingCharacters(in: .whitespacesAndNewlines)
                     return t.isEmpty ? nil : t
@@ -442,18 +443,29 @@ enum DocsInspectorProjection {
                                     index: index, page: page)
         var previousRow: Int?
         var label = "", breadcrumb = ""
-        for found in ranges.prefix(safeLimit) {
+        let limitedRanges = Array(ranges.prefix(safeLimit))
+        var countsByRow = [Int: Int]()
+        for found in limitedRanges {
+            countsByRow[index.index(at: found.location), default: 0] += 1
+        }
+        var seenByRow = [Int: Int]()
+        for found in limitedRanges {
             let row = index.index(at: found.location)
+            seenByRow[row, default: 0] += 1
+            let ordinal = seenByRow[row] ?? 1
+            let totalInRow = countsByRow[row] ?? 1
             if previousRow != row {
                 let prefix = index.blocks[row].kind == .page ? "Page #\(row + 1) \u{00B7} " : ""
                 label = prefix + String(line(row).prefix(120))
                 breadcrumb = path(row)
                 previousRow = row
             }
+            let contextSnippet = Self.occurrenceSnippet(in: text, range: found, rowRange: index.range(row))
+            let occLabel = totalInRow > 1 ? "Match \(ordinal) of \(totalInRow)" : nil
             hits.append(.init(id: "txt-\(found.location)-\(found.length)", title: label,
-                              snippet: trimmed, ancestorLabel: breadcrumb,
+                              snippet: contextSnippet, ancestorLabel: breadcrumb,
                               source: .text(charLocation: found.location, matchLength: found.length),
-                              blockID: index.blocks[row].id))
+                              blockID: index.blocks[row].id, occurrenceLabel: occLabel))
         }
         if (!options.pageOnly || page == nil), options.contains(trimmed, in: document.title) {
             hits.append(.init(id: "doc-title", title: document.title, snippet: "Document title",
@@ -510,6 +522,22 @@ enum DocsInspectorProjection {
             createdAt: document.createdAt,
             modifiedAt: document.modifiedAt
         )
+    }
+
+    static func occurrenceSnippet(in text: NSString, range: NSRange, rowRange: NSRange, radius: Int = 20) -> String {
+        guard rowRange.location != NSNotFound, NSMaxRange(rowRange) <= text.length,
+              range.location >= rowRange.location, NSMaxRange(range) <= NSMaxRange(rowRange) else { return "" }
+        let start = max(rowRange.location, range.location - radius)
+        let end = min(NSMaxRange(rowRange), NSMaxRange(range) + radius)
+        let safeStart = text.rangeOfComposedCharacterSequence(at: start).location
+        let safeEnd = end < text.length ? NSMaxRange(text.rangeOfComposedCharacterSequence(at: max(safeStart, end - 1))) : end
+        let clampedEnd = min(NSMaxRange(rowRange), max(safeStart, safeEnd))
+        let slice = text.substring(with: NSRange(location: safeStart, length: clampedEnd - safeStart))
+            .trimmingCharacters(in: .newlines)
+            .replacingOccurrences(of: "\u{FFFC}", with: "")
+        let leading = safeStart > rowRange.location ? "…" : ""
+        let trailing = clampedEnd < NSMaxRange(rowRange) ? "…" : ""
+        return leading + slice + trailing
     }
 
     static func stripTaskPrefix(_ line: String) -> String {

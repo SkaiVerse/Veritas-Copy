@@ -80,6 +80,10 @@ struct DocsCellOrigin {
               let target = grid.cells.first(where: { $0.id == cell && $0.docsPageID == page }) else { return nil }
         return .init(tableID: table, anchorRow: target.row, anchorCol: target.col)
     }
+
+    func entryRoute(destination: UUID) -> DocsPageEntryRoute {
+        .cellPage(parentID: path.last, destinationID: destination, tableID: table, cellID: cell, routePath: path)
+    }
 }
 
 /// Work on a private body until its RTF, IDs, attachments and target cells all validate.

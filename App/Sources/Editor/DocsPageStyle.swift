@@ -305,11 +305,20 @@ struct DocsPageDraft: Identifiable {
     }
 
     mutating func resetToOriginal() {
-        style = TextPageStyle()
+        style = original == nil ? Self.legacy : TextPageStyle()
         paper = originalPaper
         coverPhoto = nil
         backdropPhoto = nil
         removeBackdrop = true
+        updateBody = false
+    }
+
+    mutating func restoreInitial() {
+        style = initialStyle
+        paper = originalPaper
+        coverPhoto = nil
+        backdropPhoto = nil
+        removeBackdrop = false
         updateBody = false
     }
 

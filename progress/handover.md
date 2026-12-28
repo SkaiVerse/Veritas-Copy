@@ -2,6 +2,24 @@
 
 ## Resume here
 
+### Docs Phase 04 on codex/craft-tables · IX-26, BL-17, DS-24 · 2026-12-28
+
+Clean base `f0f0f64978341bb6bad83b9669959b4e3a4fd053`. One local `[Phase-4]` candidate; no push, CI job, release, Phase 05 or R8. Check `git log -1 --oneline` and the Live checkpoint for the exact candidate SHA.
+
+- **N01.1 (heading list identity):** Aligned empty toggle fallback to `"Empty Toggle"` in `DocsInspectorModel.swift`, added `activePath` route highlighting (`isSelected` on current page) in `DocsInspectorSidebar.swift`, passed `route.path`, and resolved `showHeading` by committed block ID before `charLocation` in `TextDocumentEditorView.swift`.
+- **N01.2 (retain jump across rail close):** Added pure `DocsPinnedJump` in `DocsPageFlow.swift`, `pinnedJump`/`capturePin` on `TextDocCoordinatorFlushBox`, capture before closing the rail (`closeRail`, `activateMatch`, `jumpToHeading`, `jumpToBlock`), and reflow pin preference (including Reading mode without focus theft) in `scheduleViewport`, while clearing the pin immediately on user scroll, text edit, explicit Back, and document swap (rejecting Craft's `12-A`/`12-B` return-to-top error).
+- **N02.1 (search scope & exact occurrence):** Added `occurrenceSnippet`, `occurrenceLabel` (`"Match k of n"` for repeated hits on one row), explicit `"BODY & ATTACHMENTS"` and `"COLLECTION RECORDS"` scope headers in `DocsInspectorModel.swift`/`DocsInspectorSidebar.swift`, optional `highlightRange` on `TextBlockJump`, and exact-range selection inside `Coordinator.jump(to:range:in:)` so selecting the 2nd `#orchid` or `End123` never collapses to offset `0`.
+- **N03.1 (stop automatic child open):** Removed both implicit `route.reveal(..., enter: true)` creation jumps — inline `/page` & `/card` now run `continuation(after:)` and stay in the parent (`keepRouteClosed`), inline `.toggle` stays in the parent focusing its first child line, and `createCellPage` stays on the originating table cell preview (`selectedTableID`/`selectedTableRange`) until explicitly tapped. Explicitly updated `DocsInsertionWorkflowTests.testThreeNestedPagesUseLiveChildAndDistinctIDs` and `testPageTwiceWithChildTypingAndReopen` to match the owner's explicit-open decision.
+- **N03.2 (reuse page body & return route):** Added pure `DocsPageEntryRoute` in `DocsPageFlow.swift` and `DocsCellOrigin.entryRoute(destination:)` in `DocsCellPage.swift`, routed `returnToPage(_:)` through `origin.entryRoute(destination: page).returningPath()` with zero persisted schema change.
+- **N04.1 (reversible appearance changes):** Added `DocsPageDraft.restoreInitial()`, preserved legacy `.tight` spacing inside `resetToOriginal()` when `original == nil` in `DocsPageStyle.swift`, and cleared `pageDraft = nil` in `resetForDocumentChange()`. Verified Focus exit preserves editor identity and caret without Undo steps.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows 10.0.26100 x64, Python 3.11.9 | DA-01, PF-30 | `D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --check HEAD`, delimiter & call-site audit | Passed | Pending final rerun below (`539` catalogue entries, `39` portable tests including `test_phase4_requires_individual_navigation_and_page_surface_results`). `428` hosted and `285` package methods are inventory only. `@ast-grep/lang-swift` unavailable in local npm cache. |
+| Apple package, simulator, Release and device | IX-26, BL-17, DS-24, BL-01..16, BM-06..08, DS-01..17, DT-09, DT-20..23, IX-01..25, KA-03, KA-06, ST-01..03, ST-06, TK-01..06, TK-20, WD-01..08 | `python3 Regression/check.py --full` and [device procedure](../Regression/README.md#docs-phase-04) | Unverified | No Swift, Xcode, XcodeGen, simulator or iPad available here. Prior Phase 00–03 device checks also remain open. Start with `DocsNavigationR71Tests`, `DocsStructureR73Tests`, `DocsStylesR74Tests`, updated `DocsInsertionWorkflowTests`, `End123` rail-close replays, `#orchid` occurrences, and inline `Weekly`/`NOW`. |
+
+Stop for owner review. If a regression is confirmed, retain evidence and revert only commit `f0f0f64`'s Phase 04 successor to return cleanly to `f0f0f64978341bb6bad83b9669959b4e3a4fd053`. Keep Phase 01–03 commits and original documents intact.
+
 ### Docs Phase 03 on codex/craft-tables · DS-23, BM-18, BM-19 · 2026-12-28
 
 Clean base `3c4cb7ca7690bee85bdc073b7c5304172fc9ccdb`. One local `[Phase-3]` candidate; no push, CI job, release, Phase 04 or R8. Check `git log -1 --oneline` and the Live checkpoint for the exact candidate SHA.

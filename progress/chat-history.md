@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs Phase 04 · 2026-12-28
+
+The owner authorized Phase 04 only (`N01.1`, `N01.2`, `N02.1`, `N03.1`, `N03.2`, `N04.1`) in dependency order, deferring unavailable Apple/device checks, updating `W\Live` continuously, creating one local `[Phase-4]` commit without pushing, and stopping after Phase 04 for review (no Phase 05 or R8).
+
 ## Docs Phase 03 · 2026-12-28
 
 The owner authorized Phase 03 only (`U04.2`, `U04.3`, `U03.1`, `U03.2`, `U03.3`) in dependency order, deferred unavailable Apple/physical-device verification (keeping prerequisite checks open), requested continuous Live working records and one local `[Phase-3]` commit without pushing, and required stopping after Phase 03 for review (no Phase 04 or R8).

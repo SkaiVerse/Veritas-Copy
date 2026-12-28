@@ -254,6 +254,78 @@ struct DocsFoldMotion: Equatable {
     }
 }
 
+/// Captures an explicit Find or Outline jump so closing a sidebar or changing
+/// width keeps the target occurrence in view instead of drifting back to top.
+struct DocsPinnedJump: Equatable, Sendable {
+    let block: UUID
+    var offset: Int
+    var length: Int
+    var screenY: CGFloat
+    let owner: UUID
+    let revision: Int
+    let route: DocsPageRoute
+
+    func matches(owner: UUID, revision: Int, route: DocsPageRoute) -> Bool {
+        self.owner == owner && self.revision == revision && self.route == route
+    }
+
+    func resolve(in index: TextBlockIndex) -> NSRange? {
+        guard let row = index.blocks.firstIndex(where: { $0.id == block }) else { return nil }
+        let blockRange = index.range(row)
+        let clampedOffset = min(max(0, offset), blockRange.length)
+        let start = blockRange.location + clampedOffset
+        let maxLen = max(0, blockRange.length - clampedOffset)
+        return NSRange(location: start, length: min(max(0, length), maxLen))
+    }
+
+    func delta(targetRect: CGRect, viewport: CGRect, keyboard: CGRect) -> CGFloat {
+        guard targetRect.minY.isFinite, viewport.height > 0 else { return 0 }
+        let desiredMinY = viewport.minY + screenY
+        let shift = targetRect.minY - desiredMinY
+        return shift + DocsInsertionReveal.displacement(
+            target: targetRect.offsetBy(dx: 0, dy: -shift),
+            visible: viewport,
+            keyboard: keyboard
+        )
+    }
+}
+
+/// Unified entry and return contract shared by child pages, card pages,
+/// table cell pages, and record adapters without changing persisted schemas.
+struct DocsPageEntryRoute: Equatable, Sendable {
+    let parentID: UUID?
+    let destinationID: UUID
+    let sourceBlockID: UUID?
+    let sourceTableID: UUID?
+    let sourceCellID: UUID?
+    let sourceCollectionLinkID: UUID?
+    let sourceViewID: UUID?
+    let routePath: [UUID]
+
+    static func childPage(parentID: UUID?, destinationID: UUID, sourceBlockID: UUID? = nil,
+                          routePath: [UUID]) -> Self {
+        Self(parentID: parentID, destinationID: destinationID, sourceBlockID: sourceBlockID ?? destinationID,
+             sourceTableID: nil, sourceCellID: nil, sourceCollectionLinkID: nil, sourceViewID: nil,
+             routePath: routePath)
+    }
+
+    static func cellPage(parentID: UUID?, destinationID: UUID, tableID: UUID, cellID: UUID,
+                         routePath: [UUID]) -> Self {
+        Self(parentID: parentID, destinationID: destinationID, sourceBlockID: nil,
+             sourceTableID: tableID, sourceCellID: cellID, sourceCollectionLinkID: nil, sourceViewID: nil,
+             routePath: routePath)
+    }
+
+    static func recordPage(parentID: UUID?, destinationID: UUID, sourceBlockID: UUID?,
+                           collectionLinkID: UUID, viewID: UUID?, routePath: [UUID]) -> Self {
+        Self(parentID: parentID, destinationID: destinationID, sourceBlockID: sourceBlockID,
+             sourceTableID: nil, sourceCellID: nil, sourceCollectionLinkID: collectionLinkID, sourceViewID: viewID,
+             routePath: routePath)
+    }
+
+    func returningPath() -> [UUID] { routePath }
+}
+
 struct DocsPageRow: Identifiable, Equatable {
     let block: TextBlock
     let title: String

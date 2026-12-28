@@ -176,4 +176,30 @@ final class DocsStructureR73Tests: XCTestCase {
         XCTAssertEqual(moved.parts[2].block.depth, 1)
         XCTAssertEqual(moved.parts[4].block.depth, 3)
     }
+
+    func testPhase4UnifiedPageEntryRouteCoversChildAndCellReturn() {
+        let parentID = UUID()
+        let childID = UUID()
+        let tableID = UUID()
+        let cellID = UUID()
+        let collectionLinkID = UUID()
+        let viewID = UUID()
+        let childRoute = DocsPageEntryRoute.childPage(parentID: parentID, destinationID: childID, routePath: [parentID])
+        XCTAssertEqual(childRoute.parentID, parentID)
+        XCTAssertEqual(childRoute.destinationID, childID)
+        XCTAssertEqual(childRoute.returningPath(), [parentID])
+
+        let cellOrigin = DocsCellOrigin(table: tableID, cell: cellID, path: [parentID])
+        let cellRoute = cellOrigin.entryRoute(destination: childID)
+        XCTAssertEqual(cellRoute.sourceTableID, tableID)
+        XCTAssertEqual(cellRoute.sourceCellID, cellID)
+        XCTAssertEqual(cellRoute.returningPath(), [parentID])
+
+        let recordRoute = DocsPageEntryRoute.recordPage(parentID: parentID, destinationID: childID,
+                                                        sourceBlockID: parentID, collectionLinkID: collectionLinkID,
+                                                        viewID: viewID, routePath: [parentID])
+        XCTAssertEqual(recordRoute.sourceCollectionLinkID, collectionLinkID)
+        XCTAssertEqual(recordRoute.sourceViewID, viewID)
+        XCTAssertEqual(recordRoute.returningPath(), [parentID])
+    }
 }

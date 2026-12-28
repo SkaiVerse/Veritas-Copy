@@ -99,4 +99,27 @@ final class DocsStylesR74Tests: XCTestCase {
         XCTAssertEqual(inserted.content.attribute(.link, at: insideRange.location, effectiveRange: nil) as? URL,
                        externalURL)
     }
+
+    func testPhase4DraftCancelAndLegacyResetPreserveDocument() {
+        var legacy = VeritasDocument(title: "Legacy", layoutMode: .textDocument)
+        legacy.paperColor = .white
+        var draft = DocsPageDraft(legacy)
+        XCTAssertEqual(draft.style.spacing, .tight)
+        XCTAssertFalse(draft.hasChanges)
+        draft.style.face = .serif
+        draft.style.spacing = .relaxed
+        draft.paper = .dark
+        draft.updateBody = true
+        XCTAssertTrue(draft.hasChanges)
+        XCTAssertFalse(draft.accepts(legacy, reading: true))
+        XCTAssertTrue(draft.accepts(legacy, reading: false))
+        draft.restoreInitial()
+        XCTAssertFalse(draft.hasChanges)
+        XCTAssertEqual(draft.style.spacing, .tight)
+        XCTAssertEqual(draft.paper, .white)
+        draft.style.spacing = .relaxed
+        draft.resetToOriginal()
+        XCTAssertEqual(draft.style.spacing, .tight)
+        XCTAssertEqual(draft.paper, .white)
+    }
 }

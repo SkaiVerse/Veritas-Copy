@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs Phase 04 · 2026-12-28
+
+Enforce the owner's explicit-open decision on both page creation flows: inline `/page` and `/card` run `continuation(after:)` and stay in the parent document, and `createCellPage` keeps focus on the originating table cell until explicitly tapped (`DT-20`, `BL-13`). Updated `testThreeNestedPagesUseLiveChildAndDistinctIDs` and `testPageTwiceWithChildTypingAndReopen` explicitly to match. Keep `pinnedJump` active across sidebar close, rotation, and Reading width reflow while clearing it immediately on user scroll, edit, explicit Back, or document swap (rejecting Craft's `12-A`/`12-B` return-to-top defect). Key outline and heading jumps by committed block ID with active-route highlighting, preserve exact duplicate match ranges on jump, and share `DocsPageEntryRoute` across child/card/cell/record surfaces with no schema changes. Keep `DocsPageDraft.resetToOriginal()` preserving legacy `.tight` spacing when `original == nil`.
+
 ## Docs Phase 03 · 2026-12-28
 
 Allow blank inline toggle creation with a non-persisted `"Empty Toggle"` placeholder while keeping `.page`, `.card`, `.group` and classic `.toggle` non-empty validation intact. Keep `TextBlockPlan.ungroup` unchanged and compose double-toggle-off blank placeholder removal inside `TextDocumentEditorView.convertParagraph` in one Undo step. Keep nested descendant fold states intact (`Apple` stays closed when `Fruits` reopens) and keep unrelated carets/focus (`Tomato`) untouched. Keep moving `.inside` a `.page` tile or folded `.section` closed (`revealFocus: false, focusOverride: targetID`) per owner explicit-open preference. Share one selection state between continuous swipe-to-sweep and hold, preserve all R3 gesture guards, gate vertical photo-beside pairing strictly to single unlocked ungrouped anchored images, and swallow `TextBlockError.invalidDestination` no-op drops silently.

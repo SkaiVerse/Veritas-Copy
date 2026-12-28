@@ -1063,14 +1063,23 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 expected = (expected as NSString).replacingCharacters(in: slot, with: "Same\n\n")
                 let saved = try await verify(run, body, since: start, expected: expected)
                 let index = TextBlockIndex(expected, saved: saved.textBlocks)
-                let page = try XCTUnwrap(run.target)
+                let page = try XCTUnwrap(index.blocks.first { $0.kind == .page && !pages.contains($0.id) }?.id)
                 let row = try XCTUnwrap(index.blocks.firstIndex { $0.id == page })
                 XCTAssertEqual(index.blocks[row].depth, depth)
                 XCTAssertEqual(DocsPageRoute.ancestors(of: row, in: index).map { index.blocks[$0].id }, pages)
-                pages.append(page)
-                location = index.starts[row + 1]
-                XCTAssertEqual(body.selectedRange, NSRange(location: location, length: 0))
+                // Explicit-open decision (N03.1): creation stays in the parent continuation line.
+                let continuation = index.end(of: row)
+                XCTAssertTrue(index.blocks.indices.contains(continuation))
+                XCTAssertEqual(run.target, index.blocks[continuation].id)
+                XCTAssertEqual(body.selectedRange, NSRange(location: index.starts[continuation], length: 0))
                 XCTAssertTrue(body.isFirstResponder)
+                pages.append(page)
+                if depth < 2 {
+                    let enterStart = run.events.count
+                    run.jump = TextBlockJump(address: .init(noteID: saved.id, blockID: page))
+                    try await run.waitFor(["jump"], since: enterStart)
+                    location = index.starts[row + 1]
+                }
             }
             XCTAssertEqual(Set(pages).count, 3)
             XCTAssertEqual(try run.reopen().textBlocks?.filter { $0.kind == .page }.map(\.id), pages)
@@ -1111,24 +1120,29 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 XCTAssertThrowsError(try picker.insertGroup(named: title), "Duplicate completion must be stale")
                 let blocks = try XCTUnwrap(inserted.textBlocks)
                 XCTAssertEqual(blocks.filter { old.contains($0) }, old)
-                let position = try XCTUnwrap(blocks.firstIndex { $0.id == run.target })
+                let position = try XCTUnwrap(blocks.firstIndex { $0.kind == .page && !old.contains($0) })
                 XCTAssertEqual(blocks[position].kind, .page)
                 let index = TextBlockIndex(expected, saved: blocks)
-                let child = try XCTUnwrap(index.starts.dropFirst(position + 1).first)
+                // Explicit-open decision (N03.1): stay in the parent continuation line below Page.
+                let continuation = index.end(of: position)
+                XCTAssertTrue(blocks.indices.contains(continuation))
+                XCTAssertEqual(run.target, blocks[continuation].id)
+                XCTAssertEqual(blocks[continuation].depth, blocks[position].depth)
                 XCTAssertEqual(blocks[position + 1].depth, blocks[position].depth + 1)
+                let nextLine = index.starts[continuation]
                 XCTAssertTrue(body.becomeFirstResponder())
-                body.selectedRange = NSRange(location: child, length: 0)
+                XCTAssertEqual(body.selectedRange, NSRange(location: nextLine, length: 0))
                 let save = run.events.count
-                body.insertText("Child")
+                body.insertText("NOW")
                 XCTAssertTrue(body.resignFirstResponder())
                 try await run.waitFor(["saved"], since: save)
                 let reopened = try run.reopen()
                 let withChild = (expected as NSString).replacingCharacters(
-                    in: NSRange(location: child, length: 0), with: "Child")
+                    in: NSRange(location: nextLine, length: 0), with: "NOW")
                 XCTAssertEqual(try decoded(reopened), withChild)
                 XCTAssertEqual(reopened.textBlocks, blocks)
                 XCTAssertEqual(run.events.dropFirst(save).filter { $0 == "textUndoRecorded" }.count, 1,
-                               "Child input must create one step after the Page")
+                               "Parent continuation input must create one step after the Page")
                 let undoText = run.events.count
                 try key("z", in: body, modifiers: .command)
                 try await run.waitFor(["saved"], since: undoText)

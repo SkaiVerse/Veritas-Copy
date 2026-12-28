@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Phase 04 · 2026-12-28
+
+Antigravity implemented Phase 04 (`N01.1`, `N01.2`, `N02.1`, `N03.1`, `N03.2`, `N04.1`) on `codex/craft-tables` over `f0f0f64978341bb6bad83b9669959b4e3a4fd053`, local only. Retain Phase 01–03 commits and open Apple/iPad verification. No push, CI trigger, release, Phase 05 or R8 work. Stop for owner review after the `[Phase-4]` local commit.
+
 ## Docs Phase 03 · 2026-12-28
 
 Antigravity implemented Phase 03 (`U04.2`, `U04.3`, `U03.1`, `U03.2`, `U03.3`) on `codex/craft-tables` over `3c4cb7ca7690bee85bdc073b7c5304172fc9ccdb`, local only. Retain Phase 01–02 commits and open Apple/iPad verification. No push, CI trigger, release, Phase 04 or R8 work. Stop for owner review after the `[Phase-3]` local commit.

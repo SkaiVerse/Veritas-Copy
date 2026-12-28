@@ -35,6 +35,7 @@ struct DocsInspectorSidebar: View {
     let enableFocus: () -> Void
     let openPageInfo: () -> Void
     let close: () -> Void
+    var activePath: [UUID] = []
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -232,6 +233,8 @@ struct DocsInspectorSidebar: View {
 
     private func outlineRow(_ item: DocsInspectorOutlineItem) -> some View {
         let isFolded = memory.foldedIDs.contains(item.id)
+        let isActiveCurrent = activePath.last == item.id
+        let isInActivePath = activePath.contains(item.id)
         return HStack(spacing: 4) {
             if item.isPage || item.isToggle {
                 Button {
@@ -261,17 +264,23 @@ struct DocsInspectorSidebar: View {
                     }
                     Text(item.title)
                         .font(.system(size: item.isPage || (item.level ?? 4) <= 2 ? 13 : 12.5,
-                                      weight: item.isPage || (item.level ?? 4) <= 2 ? .semibold : .regular))
-                        .foregroundStyle(palette.primaryText)
+                                      weight: isActiveCurrent || item.isPage || (item.level ?? 4) <= 2 ? .semibold : .regular))
+                        .foregroundStyle(isActiveCurrent ? palette.accentBlue : palette.primaryText)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, 6)
+                .padding(.horizontal, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    isActiveCurrent ? palette.accentBlue.opacity(0.14) : (isInActivePath ? palette.accentBlue.opacity(0.06) : .clear),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(isActiveCurrent ? .isSelected : [])
         }
         .padding(.leading, CGFloat(2 + item.depth * 12))
         .padding(.trailing, 8)
@@ -597,6 +606,7 @@ struct DocsInspectorSidebar: View {
                     } else if result.hits.isEmpty {
                         emptyCopy("No matching paragraphs or attachments.")
                     } else {
+                        sectionLabel("BODY & ATTACHMENTS")
                         ForEach(keys, id: \.self) { group in
                             Text(group)
                                 .font(.caption2.weight(.semibold))
@@ -621,6 +631,8 @@ struct DocsInspectorSidebar: View {
                         }
                     }
                     if !document.collectionReferences.isEmpty, !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        sectionLabel("COLLECTION RECORDS")
+                            .padding(.top, 8)
                         DocsFindRecords(store: store, document: document, snapshot: snapshot, page: page,
                                         query: searchQuery, options: options, open: openRecord)
                     }
@@ -647,12 +659,23 @@ struct DocsInspectorSidebar: View {
             }
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(hit.title.isEmpty ? hit.snippet : hit.title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(palette.primaryText)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                if case .attachment = hit.source, !hit.snippet.isEmpty {
+                HStack(spacing: 6) {
+                    Text(hit.title.isEmpty ? hit.snippet : hit.title)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(palette.primaryText)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    if let occ = hit.occurrenceLabel {
+                        Text(occ)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(palette.accentBlue)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(palette.accentBlue.opacity(0.14), in: Capsule())
+                    }
+                }
+                if !hit.snippet.isEmpty {
                     Text(hit.snippet).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                 }
             }

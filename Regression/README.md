@@ -1,5 +1,11 @@
 # Regression execution guide
 
+## Docs Phase 04
+
+The inventory is 539 permanent cases, 428 hosted methods, 285 package methods and 39 portable tests. Require individual results in [DocsNavigationR71Tests](iOS/DocsNavigationR71Tests.swift), [DocsStructureR73Tests](iOS/DocsStructureR73Tests.swift), [DocsStylesR74Tests](iOS/DocsStylesR74Tests.swift) and [DocsInsertionWorkflowTests](iOS/DocsInsertionWorkflowTests.swift) (guarded by `test_phase4_requires_individual_navigation_and_page_surface_results`) alongside the full suite in Debug and Release. The portable guard checks missing results only.
+
+Run [IX-26, BL-17 and DS-24](../progress/regression-tests.md) together with prior affected IDs (`BL-01..16`, `BM-06..08`, `CL-07`, `CL-19`, `CL-39`, `CL-46..48`, `CL-52`, `CL-67`, `CL-78`, `CL-79`, `CL-91`, `DI-06`, `DI-10`, `DS-01..06`, `DS-08`, `DS-13`, `DS-14`, `DS-16`, `DS-17`, `DT-09`, `DT-20..23`, `IX-01..25`, `KA-03`, `KA-06`, `ST-01..03`, `ST-06`, `TK-01..06`, `TK-20`, `WD-01..03`, `WD-07`, `WD-08`) in single, primary and secondary panes, portrait and landscape, narrow Split, Reading and Focus. Verify renaming `Middle`, reordering `Two` before `One` (with `Deep`), active-route outline highlight, closing the rail twice from Find and Outline without losing `End123` (`12-A`/`12-B`), loaded images above, two `#orchid` hits on one line with exact clicked selection, inline `/page` (`Weekly`) and `createCellPage` staying in parent/cell until explicit open, unified `DocsPageEntryRoute` return, reversible `DocsPageDraft` cancel/`restoreInitial`, legacy `.tight` reset, document-swap clear, and Focus exit typing once. Keep recordings and logs outside Git.
+
 ## Docs Phase 03
 
 The inventory is 536 permanent cases, 423 hosted methods, 285 package methods and 38 portable tests. Require individual results in [DocsStructureR73Tests](iOS/DocsStructureR73Tests.swift) and [DocsBlockOrganizerTests](iOS/DocsBlockOrganizerTests.swift) (guarded by `test_phase3_requires_individual_toggle_and_drag_results`) alongside the full suite in Debug and Release. The portable guard checks missing results only.

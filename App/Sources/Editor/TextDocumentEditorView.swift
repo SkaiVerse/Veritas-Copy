@@ -1950,6 +1950,8 @@ public struct TextDocumentEditorView: View {
         pageReturn = nil
         pageLanding = nil
         cardRequest = nil
+        pageDraft = nil
+        textFlushBox.pinnedJump = nil
     }
 
     // MARK: - View Modes (Pageless / Pages / Reading), Zoom & Outline
@@ -2451,6 +2453,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func closeRail() {
+        textFlushBox.capturePin?()
         withAnimation(selectionMotion) { showOutlinePanel = false }
     }
 
@@ -2567,7 +2570,10 @@ public struct TextDocumentEditorView: View {
                     showToast("This block is no longer available.")
                     return
                 }
-                if !docked { showOutlinePanel = false }
+                if !docked {
+                    textFlushBox.capturePin?()
+                    showOutlinePanel = false
+                }
                 let matches = combinedSearchMatches
                 if range.length > 0, NSMaxRange(range) <= snapshot.rich.length,
                    snapshot.index.blocks[snapshot.index.index(at: range.location)].id == id,
@@ -2576,7 +2582,7 @@ public struct TextDocumentEditorView: View {
                     activeSearchMatch = index
                     applyActiveSearchMatch(matches, navigate: false)
                 }
-                revealBlock(id, fromInspector: true)
+                revealBlock(id, fromInspector: true, highlightRange: range.length > 0 ? range : nil)
             },
             showTitle: {
                 if !docked { showOutlinePanel = false }
@@ -2608,6 +2614,7 @@ public struct TextDocumentEditorView: View {
             replaceAll: searchReplaceAll,
             jumpToHeading: { item in
                 if !docked {
+                    textFlushBox.capturePin?()
                     withAnimation(selectionMotion) { showOutlinePanel = false }
                 }
                 if item.isPage {
@@ -2624,6 +2631,7 @@ public struct TextDocumentEditorView: View {
                     return
                 }
                 if !docked {
+                    textFlushBox.capturePin?()
                     withAnimation(selectionMotion) { showOutlinePanel = false }
                 }
                 revealBlock(id, fromInspector: true)
@@ -2664,6 +2672,7 @@ public struct TextDocumentEditorView: View {
             },
             openPageInfo: { showPageInfo = true },
             close: closeRail,
+            activePath: route.path,
             memory: $railMemory
         )
     }
@@ -3677,15 +3686,19 @@ public struct TextDocumentEditorView: View {
         parentPositions[id] = DocsPagePosition(note: document.id, block: id, body: body, index: textFlushBox.snapshot?()?.index)
     }
 
-    private func revealBlock(_ id: UUID) { revealBlock(id, fromInspector: false) }
+    private func revealBlock(_ id: UUID) { revealBlock(id, fromInspector: false, highlightRange: nil) }
 
     private func revealBlock(_ id: UUID, fromInspector: Bool) {
+        revealBlock(id, fromInspector: fromInspector, highlightRange: nil)
+    }
+
+    private func revealBlock(_ id: UUID, fromInspector: Bool, highlightRange: NSRange?) {
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
-              snapshot.index.location(of: id) != nil, blockJump == nil else { return }
+              let row = snapshot.index.blocks.firstIndex(where: { $0.id == id }),
+              let blockStart = snapshot.index.location(of: id), blockJump == nil else { return }
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
-        if let row = snapshot.index.blocks.firstIndex(where: { $0.id == id }),
-           snapshot.index.blocks[row].kind == .page, id != route.current {
+        if snapshot.index.blocks[row].kind == .page, id != route.current {
             rememberParent(id)
         }
         var next = route
@@ -3696,8 +3709,29 @@ public struct TextDocumentEditorView: View {
             inspectorHistory.append(.init(destination: next.path, route: route, position: point, find: currentFind))
             if inspectorHistory.count > 32 { inspectorHistory.removeFirst() }
         }
+        if fromInspector {
+            let relOffset: Int
+            let relLength: Int
+            if let hr = highlightRange, hr.location >= blockStart, NSMaxRange(hr) <= snapshot.rich.length {
+                relOffset = hr.location - blockStart
+                relLength = hr.length
+            } else {
+                relOffset = 0
+                relLength = 0
+            }
+            let currentScreenY: CGFloat = {
+                guard let body = textFlushBox.activeView, let pane = DocsPagePosition.pane(body) else { return 84 }
+                let visible = pane.bounds.inset(by: pane.adjustedContentInset)
+                return max(24, min(max(24, visible.height * 0.32), visible.height - 64))
+            }()
+            textFlushBox.pinnedJump = DocsPinnedJump(
+                block: id, offset: relOffset, length: relLength,
+                screenY: currentScreenY, owner: document.id,
+                revision: externalDocumentUndoNonce, route: next
+            )
+        }
         withAnimation(selectionMotion) { route = next }
-        blockJump = TextBlockJump(address: .init(noteID: document.id, blockID: id))
+        blockJump = TextBlockJump(address: .init(noteID: document.id, blockID: id), highlightRange: highlightRange)
     }
 
     private func enterPage(_ id: UUID) { enterPage(id, fromInspector: false) }
@@ -3725,6 +3759,7 @@ public struct TextDocumentEditorView: View {
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
         inspectorHistory.removeLast()
+        textFlushBox.pinnedJump = nil
         var previous = point.route
         let missing = previous.reconcile(snapshot.index)
         reinstateFind(point.find)
@@ -3743,11 +3778,13 @@ public struct TextDocumentEditorView: View {
               blockJump == nil, insertRequest == nil else { return }
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
+        textFlushBox.pinnedJump = nil
         if hasInspectorReturn { inspectorHistory.removeLast() }
         if let page = route.current, id == route.path.dropLast().last,
            let origin = cellOrigins.removeValue(forKey: page) {
             pageReturn = parentPositions.removeValue(forKey: page)
-            withAnimation(selectionMotion) { route.path = origin.path }
+            let returnRoute = origin.entryRoute(destination: page).returningPath()
+            withAnimation(selectionMotion) { route.path = returnRoute }
             dismissTableSelection()
             if let selection = origin.selection(in: document, page: page), !docViewMode.isReadOnly,
                document.tables.first(where: { $0.id == origin.table })?.isLocked == false {
@@ -5557,9 +5594,13 @@ public struct TextDocumentEditorView: View {
     }
 
     private func showHeading(_ item: TextDocHeadingItem, proxy: ScrollViewProxy) {
-        if projectsPages, let id = UUID(uuidString: item.id),
-           pageRows.contains(where: { $0.id == id && $0.block.kind == .page }) {
-            enterPage(id)
+        if let id = UUID(uuidString: item.id),
+           textFlushBox.snapshot?()?.index.location(of: id) != nil {
+            if projectsPages && pageRows.contains(where: { $0.id == id && $0.block.kind == .page }) {
+                enterPage(id, fromInspector: true)
+            } else {
+                revealBlock(id, fromInspector: true)
+            }
         } else {
             dispatchCommand(.scrollToCharLocation(item.charLocation))
             withAnimation(selectionMotion) { proxy.scrollTo(item.id, anchor: .top) }
@@ -7490,9 +7531,12 @@ public struct TextDocumentEditorView: View {
             cellOrigins[target.page] = DocsCellOrigin(table: table.id, cell: linked.id, path: route.path)
             gridPositions.capture(table.id)
             rememberParent(target.page)
-            withAnimation(selectionMotion) { route.reveal(target.page, in: body.index, enter: true) }
-            pageAdvance = target.child
-            commitStructuredEdit(updated, focus: target.page, prepared: body)
+            // Owner explicit-open decision (DT-20 / N03.1): stay on the table cell
+            // showing the new page preview until the user explicitly taps to open it.
+            commitStructuredEdit(updated, focus: target.page, prepared: body, revealFocus: false)
+            selectedTableID = table.id
+            selectedTableRange = .init(tableID: table.id, anchorRow: linked.row, anchorCol: linked.col)
+            setGridMode(.normal)
         } catch { showToast(error.localizedDescription) }
     }
 
@@ -8817,7 +8861,8 @@ public struct TextDocumentEditorView: View {
             }
         }
 
-        if insertion.stayInParent, let page = focus {
+        let stayInParent = insertion.stayInParent || (request.inlineTitle && [.page, .card].contains(request.option.kind))
+        if stayInParent, let page = focus {
             let body = try DocsInsertionBody(updated, focus: page, caret: 0, dark: isPaperDark,
                                              width: max(220, effectiveColumnWidth - 4))
             focus = try body.continuation(after: page, in: &updated, foreground: isPaperDark ? .white : .black)
@@ -8884,22 +8929,26 @@ public struct TextDocumentEditorView: View {
         insertRequest = nil
         showingInsertPicker = false
         if let focus {
-            pageAdvance = insertion.stayInParent ? focus : landing
+            pageAdvance = stayInParent ? focus : landing
             if landing != nil {
                 stopBreakMotion()
                 if !reduceSelectionMotion, let sheets {
                     openingSheet = Int(floor(max(0, activeCursorY) / sheets.stride)) + 1
                 }
             }
-            if request.inlineTitle, !insertion.stayInParent, let blocks = updated.textBlocks, let i = blocks.firstIndex(where: { $0.id == focus }) {
+            var keepRouteClosed = stayInParent
+            if request.inlineTitle, !stayInParent, let blocks = updated.textBlocks, let i = blocks.firstIndex(where: { $0.id == focus }) {
                 let index = TextBlockIndex(prepared?.rich.string ?? updated.richBodyPlainText, saved: blocks)
-                if blocks[i].kind == .page { rememberParent(focus) }
-                withAnimation(selectionMotion) { route.reveal(focus, in: index, enter: true) }
-                if i + 1 < index.end(of: i), blocks[i + 1].kind == .paragraph {
-                    pageAdvance = blocks[i + 1].id
+                // Toggles stay inline in the parent and focus their first child line.
+                if blocks[i].kind == .section {
+                    keepRouteClosed = true
+                    if i + 1 < index.end(of: i), blocks[i + 1].kind == .paragraph {
+                        pageAdvance = blocks[i + 1].id
+                    }
                 }
             }
-            commitStructuredEdit(updated, focus: focus, prepared: prepared, operation: insertion.id)
+            commitStructuredEdit(updated, focus: focus, prepared: prepared, operation: insertion.id,
+                                 revealFocus: !keepRouteClosed)
         } else {
             publishInsertion(updated, operation: insertion.id, prepared: prepared, caret: caret, placedID: placedID)
             if [.image, .file, .scan, .excerpt].contains(request.option.kind) {
@@ -10803,6 +10852,8 @@ private final class TextDocCoordinatorFlushBox {
     var blocks: (() -> [TextBlock]?)?
     var snapshot: (() -> TextBlockSnapshot?)?
     var flush: (() -> Void)?
+    var pinnedJump: DocsPinnedJump?
+    var capturePin: (() -> Void)?
     var restorePosition: (DocsPagePosition, DocsPageRoute)?
     var navigationEdit: (() -> Int)?
     var restoreTag: DocsTagLocation?
@@ -11115,6 +11166,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard let coordinatorRef, let tv else { return }
             coordinatorRef.flushPendingCommitIfNeeded(from: tv)
         }
+        flushBox.capturePin = { [weak coordinatorRef, weak tv] in
+            guard let coordinatorRef, let tv else { return }
+            coordinatorRef.capturePinnedScreenPosition(in: tv)
+        }
         flushBox.exportTextUndoStacks = { [weak coordinatorRef] in
             coordinatorRef?.exportedUndoStacks() ?? ([], [])
         }
@@ -11221,6 +11276,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
         flushBox.flush = { [weak coordinatorRef, weak tv] in
             guard let coordinatorRef, let tv else { return }
             coordinatorRef.flushPendingCommitIfNeeded(from: tv)
+        }
+        flushBox.capturePin = { [weak coordinatorRef, weak tv] in
+            guard let coordinatorRef, let tv else { return }
+            coordinatorRef.capturePinnedScreenPosition(in: tv)
         }
         flushBox.exportTextUndoStacks = { [weak coordinatorRef] in
             coordinatorRef?.exportedUndoStacks() ?? ([], [])
@@ -11329,7 +11388,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     coordinator.parent.supersededBreak(jump.id)
                     return
                 }
-                let y = coordinator.jump(to: jump.address.blockID, in: tv)
+                let y = coordinator.jump(to: jump.address.blockID, range: jump.highlightRange, in: tv)
                 if let location = self.flushBox.restoreTag {
                     self.flushBox.restoreTag = nil
                     if y != nil, let tag = location.resolve(DocsInlineTags.scan(tv.textStorage.string,
@@ -11517,14 +11576,34 @@ private struct TextDocRichTextView: UIViewRepresentable {
         @objc private func userScrolled(_ gesture: UIPanGestureRecognizer) {
             guard gesture.state == .began else { return }
             panned = true
+            parent.flushBox.pinnedJump = nil
             parent.flushBox.breakAnimator?.stopAnimation(true)
             parent.flushBox.breakAnimator = nil
             parent.flushBox.viewportEpoch &+= 1
         }
 
+        func capturePinnedScreenPosition(in tv: UITextView) {
+            guard let pane = DocsPagePosition.pane(tv),
+                  var pin = parent.flushBox.pinnedJump,
+                  pin.matches(owner: parent.noteID, revision: parent.externalDocumentUndoNonce, route: parent.route),
+                  let resolved = pin.resolve(in: blockIndex),
+                  let pos = tv.position(from: tv.beginningOfDocument, offset: resolved.location) else { return }
+            let visible = pane.bounds.inset(by: pane.adjustedContentInset)
+            let target = tv.convert(tv.caretRect(for: pos), to: pane)
+            guard !visible.isEmpty, !target.isEmpty, target.minY.isFinite else { return }
+            let clamped = max(0, min(max(0, visible.height - max(22, target.height)), target.minY - visible.minY))
+            pin.screenY = clamped
+            parent.flushBox.pinnedJump = pin
+        }
+
         func scheduleViewport(_ tv: UITextView, newWidth: CGFloat? = nil, keyboardOnly: Bool = false) {
             let reflow = newWidth != nil
-            guard parent.projectsPages, !parent.isReadOnly, parent.mayRevealTyping(),
+            let box = parent.flushBox
+            let validPin = box.pinnedJump.flatMap {
+                $0.matches(owner: parent.noteID, revision: parent.externalDocumentUndoNonce, route: parent.route) ? $0 : nil
+            }
+            guard parent.projectsPages, (!parent.isReadOnly || (reflow && validPin != nil)),
+                  parent.mayRevealTyping() || (reflow && validPin != nil),
                   tv.markedTextRange == nil, tv.textStorage.length == blockIndex.length,
                   let pane = DocsPagePosition.pane(tv), let window = tv.window else { return }
             if trackedPane !== pane {
@@ -11536,18 +11615,22 @@ private struct TextDocRichTextView: UIViewRepresentable {
             if !reflow && !keyboardOnly { panned = false }
             if keyboardOnly && panned { return }
             let visible = pane.bounds.inset(by: pane.adjustedContentInset)
-            var position = tv.selectedTextRange?.end
-            if reflow {
-                let top = CGPoint(x: visible.midX, y: visible.minY + 1)
-                let point = tv.convert(top, from: pane)
-                guard point.y >= 0, point.y < tv.bounds.height else { return }
-                position = tv.closestPosition(to: point)
-            } else if !tv.isFirstResponder || tv.selectedRange.length != 0 { return }
-            guard let point = position else { return }
-            let y = tv.convert(tv.caretRect(for: point), to: pane).minY - visible.minY
-            let location = tv.offset(from: tv.beginningOfDocument, to: point)
-            guard let anchor = DocsViewportAnchor(location: location, index: blockIndex, screenY: y) else { return }
-            let box = parent.flushBox
+            let activePin = reflow ? validPin : nil
+            var anchor: DocsViewportAnchor?
+            if activePin == nil {
+                var position = tv.selectedTextRange?.end
+                if reflow {
+                    let top = CGPoint(x: visible.midX, y: visible.minY + 1)
+                    let point = tv.convert(top, from: pane)
+                    guard point.y >= 0, point.y < tv.bounds.height else { return }
+                    position = tv.closestPosition(to: point)
+                } else if !tv.isFirstResponder || tv.selectedRange.length != 0 { return }
+                guard let point = position else { return }
+                let y = tv.convert(tv.caretRect(for: point), to: pane).minY - visible.minY
+                let location = tv.offset(from: tv.beginningOfDocument, to: point)
+                guard let resolvedAnchor = DocsViewportAnchor(location: location, index: blockIndex, screenY: y) else { return }
+                anchor = resolvedAnchor
+            }
             box.viewportEpoch &+= 1
             let epoch = box.viewportEpoch, edit = bodyEdit, width = newWidth ?? parent.columnWidth
             let owner = parent.noteID, version = parent.externalDocumentUndoNonce, route = parent.route
@@ -11556,17 +11639,31 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 window.layoutIfNeeded()
                 guard epoch == box.viewportEpoch, tv.window === window, DocsPagePosition.pane(tv) === pane,
                       !pane.isTracking, !pane.isDragging, !pane.isDecelerating, tv.markedTextRange == nil,
-                      self.bodyEdit == edit, self.parent.columnWidth == width, !self.parent.isReadOnly,
-                      self.parent.mayRevealTyping(), self.ownsLayout(tv, owner, version, route),
-                      let offset = anchor.resolve(self.blockIndex),
-                      reflow || (tv.isFirstResponder && tv.selectedRange == NSRange(location: offset, length: 0)),
-                      let current = tv.position(from: tv.beginningOfDocument, offset: offset) else { return }
-                let target = tv.convert(tv.caretRect(for: current), to: pane)
+                      self.bodyEdit == edit, self.parent.columnWidth == width,
+                      (!self.parent.isReadOnly || activePin != nil),
+                      (self.parent.mayRevealTyping() || activePin != nil),
+                      self.ownsLayout(tv, owner, version, route) else { return }
                 let viewport = pane.bounds.inset(by: pane.adjustedContentInset)
                     .intersection(pane.convert(window.safeAreaLayoutGuide.layoutFrame, from: window))
                 let keyboard = pane.convert(self.parent.viewportKeyboard ?? window.keyboardLayoutGuide.layoutFrame, from: window)
-                guard !viewport.isEmpty, !target.isEmpty else { return }
-                let delta = anchor.delta(target, viewport, keyboard, reflow: reflow)
+                guard !viewport.isEmpty else { return }
+                let delta: CGFloat
+                if let pin = activePin,
+                   let range = pin.resolve(in: self.blockIndex),
+                   let current = tv.position(from: tv.beginningOfDocument, offset: range.location) {
+                    let target = tv.convert(tv.caretRect(for: current), to: pane)
+                    guard !target.isEmpty else { return }
+                    delta = pin.delta(targetRect: target, viewport: viewport, keyboard: keyboard)
+                } else if let anchor,
+                          let offset = anchor.resolve(self.blockIndex),
+                          reflow || (tv.isFirstResponder && tv.selectedRange == NSRange(location: offset, length: 0)),
+                          let current = tv.position(from: tv.beginningOfDocument, offset: offset) {
+                    let target = tv.convert(tv.caretRect(for: current), to: pane)
+                    guard !target.isEmpty else { return }
+                    delta = anchor.delta(target, viewport, keyboard, reflow: reflow)
+                } else {
+                    return
+                }
                 guard delta.isFinite, abs(delta) > 0.5 else { return }
                 let end = pane.contentSize.height - pane.bounds.height + pane.adjustedContentInset.bottom
                 pane.contentOffset.y = max(-pane.adjustedContentInset.top, min(end, pane.contentOffset.y + delta))
@@ -11726,18 +11823,38 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
         }
 
-        func jump(to id: UUID, in tv: UITextView) -> CGFloat? {
-            guard let offset = blockIndex.location(of: id), offset <= tv.textStorage.length else { return nil }
+        func jump(to id: UUID, range highlightRange: NSRange? = nil, in tv: UITextView) -> CGFloat? {
+            guard let row = blockIndex.blocks.firstIndex(where: { $0.id == id }),
+                  let offset = blockIndex.location(of: id), offset <= tv.textStorage.length else { return nil }
             clearBoundary()
             endEditGroup()
-            tv.selectedRange = NSRange(location: offset, length: 0)
-            savedSelectionRange = tv.selectedRange
+            let blockRange = blockIndex.range(row)
+            let selection: NSRange
+            if let hr = highlightRange, hr.length > 0, hr.location >= blockRange.location,
+               NSMaxRange(hr) <= NSMaxRange(blockRange), NSMaxRange(hr) <= tv.textStorage.length {
+                selection = hr
+            } else {
+                selection = NSRange(location: offset, length: 0)
+            }
+            tv.selectedRange = selection
+            savedSelectionRange = selection
             captureSelection(from: tv)
             tv.layoutManager.ensureLayout(for: tv.textContainer)
-            if let position = tv.position(from: tv.beginningOfDocument, offset: offset) {
-                return tv.caretRect(for: position).midY
+            if let position = tv.position(from: tv.beginningOfDocument, offset: selection.location) {
+                let rect = tv.caretRect(for: position)
+                if var pin = parent.flushBox.pinnedJump, pin.block == id,
+                   pin.matches(owner: parent.noteID, revision: parent.externalDocumentUndoNonce, route: parent.route),
+                   let pane = DocsPagePosition.pane(tv) {
+                    let visible = pane.bounds.inset(by: pane.adjustedContentInset)
+                    if !visible.isEmpty {
+                        let screenOffset = tv.convert(rect, to: pane).minY - visible.minY
+                        pin.screenY = max(0, min(max(0, visible.height - max(22, rect.height)), screenOffset))
+                        parent.flushBox.pinnedJump = pin
+                    }
+                }
+                return rect.midY
             }
-            return anchorTopOffset(charIndex: offset, in: tv)
+            return anchorTopOffset(charIndex: selection.location, in: tv)
         }
 
         // Follow actual storage changes, including paste, dictation and
@@ -11746,6 +11863,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard !loadingText, let storage = notification.object as? NSTextStorage,
                   storage.editedMask.contains(.editedCharacters) else { return }
             clearBoundary()
+            parent.flushBox.pinnedJump = nil
             bodyEdit &+= 1
             let edited = storage.editedRange
             guard edited.location != NSNotFound, NSMaxRange(edited) <= storage.length else { return }

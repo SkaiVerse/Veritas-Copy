@@ -6,6 +6,7 @@ public struct TextBlockJump: Identifiable {
     public let id = UUID()
     let address: TextBlockAddress
     var editTask = false
+    var highlightRange: NSRange? = nil
 }
 
 /// One immutable presentation of the live TextKit content, scoped to the owning note.
