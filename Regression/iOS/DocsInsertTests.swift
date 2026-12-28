@@ -6,6 +6,30 @@ import DocumentModel
 
 final class DocsInsertTests: XCTestCase {
     @MainActor
+    func testAuditEachCommandFamilyHasDistinctIdentityAndCategoryRecovery() {
+        let all = TextDocSlashOption.allOptions
+        XCTAssertEqual(Set(all.map(\.id)).count, all.count)
+        XCTAssertGreaterThanOrEqual(all.count, 55)
+        for option in all {
+            var menu = DocsInsertNavigation()
+            menu.enter(option.category)
+            let query = "/" + option.id
+            let ranked = TextDocSlashOption.filtered(query: query)
+            XCTAssertEqual(menu.results(in: ranked, query: query).first?.id, option.id, query)
+            XCTAssertTrue(menu.results(in: all, query: "").contains { $0.id == option.id })
+            menu.back()
+            XCTAssertNil(menu.category)
+        }
+        let disabled = TextDocSlashOption.filtered(query: "", scan: false, excerpt: false, manage: false)
+        XCTAssertTrue(Set(disabled.map(\.id)).isDisjoint(with: ["scan", "excerpt", "manage"]))
+        let cells = DocsCellSlashCommand.allCases
+        XCTAssertEqual(Set(cells.map(\.code)).count, cells.count)
+        XCTAssertGreaterThanOrEqual(cells.count, 13)
+        XCTAssertEqual(Set(TableFormulaEditor.functions).count, TableFormulaEditor.functions.count)
+        XCTAssertGreaterThanOrEqual(TableFormulaEditor.functions.count, 27)
+    }
+
+    @MainActor
     func testR2OrderedCommandFamiliesAcrossCategories() throws {
         let expected = [
             ("co", "collection"), ("col", "collection"), ("coll", "collection"), ("collection", "collection"),

@@ -652,6 +652,23 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
                 verify_results(summary, inventory, inventory - {case})
 
+    def test_audit_followup_needs_distinct_hosted_receipts(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for case in (
+            ("DocsInsertTests", "testAuditEachCommandFamilyHasDistinctIdentityAndCategoryRecovery"),
+            ("DocsStructureR73Tests", "testAuditFoldInterruptionStopsDisplayLinkAndKeepsText"),
+            ("DocsScopedExportTests", "testFolderPreparesAllRequiredAssetsBeforePublishingNotes"),
+            ("DocsScopedExportTests", "testPrintGroupsOnlyContiguousPhotosAtOneAnchor"),
+            ("DocsScopedExportTests", "testAuditArchiveRejectsFutureIncompleteAndCorruptSources"),
+            ("DocsPrivateBoardHostedTests", "testAuditLegacyBoardRemapsNestedFilenameWithoutChangingLiteralTitle"),
+            ("DocsSourceAndMathR79Tests", "testMarkdownFullGridRetainsOrderAndLastCell"),
+            ("DocsWritingR72Tests", "testAuditCustomInkAndMixedHeadingReturn"),
+        ):
+            self.assertIn(case, inventory)
+            with self.subTest(case=case), self.assertRaisesRegex(SystemExit, case[1]):
+                verify_results(summary, inventory, inventory - {case})
+
     def test_phase11_requires_archive_restart_result(self):
         inventory = test_inventory(Path(__file__).parent / "iOS")
         summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)

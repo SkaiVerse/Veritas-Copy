@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Phase 11 · Audit follow-up boundaries
+
+Use the original schema and preserve previous readers. Shared restore and parent-scoped private-board search were separately approved for the audited defects. Calendar recovery uses Test 25. Keep the existing finite sheet until native parity and recovery are demonstrated. Hold rich record storage, Inbox, recurrence, description, completion log, new permissions and Mermaid. A source classification or a synthetic profile cannot pass a device gate.
+
 ## D03.3 · TK-23 scheduled recovery
 
 Owner Test 25 supersedes shared badge inclusion for the dated Completed list. Only scheduled tasks appear on that day. Retain badges, open matching and all-completed recovery. A completion timestamp and history remain proposals.

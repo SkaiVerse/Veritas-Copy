@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 11 audit follow-up
+
+Cancel pending fold motion on editing, redraw the settled geometry after interruption and keep separate preview identities for repeated attachments. Added hosted interruption coverage. Compare matched assigned and every-tenth-unassigned profiles separately. Check distinct build labels, source fixtures, controls, trace references and blank inputs. Reconciled 55 body commands, 13 cell commands and 27 formula names in 18 contexts. Added exact command and category checks and require eight distinct hosted audit receipts. Preserve prior incidents.
+
 ## Docs Phase 10 audit follow-up
 
 Capture hashes for included sidecars before Markdown review. Validate the actual raw or rendered inputs and staged attachments and reject source drift before sharing. Render adjacent grouped photos at a common anchor in up to three lanes. Keep every caption, stop at intervening blocks and retain disclosed page and image limits. Exercise nested legacy remaps against verified bundle bytes. Reject unknown folder schema, conflicting identities and private standalone owners. Stage transformed folder notes before publishing them.

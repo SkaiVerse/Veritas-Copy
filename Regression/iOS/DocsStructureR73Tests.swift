@@ -126,6 +126,28 @@ final class DocsStructureR73Tests: XCTestCase {
         XCTAssertEqual(removed.parts[0].block.kind, .paragraph)
     }
 
+    @MainActor
+    func testAuditFoldInterruptionStopsDisplayLinkAndKeepsText() {
+        let text = "Fruits\nApple\nTomato"
+        let toggle = TextBlock(kind: .section)
+        let index = TextBlockIndex(text, saved: [toggle, TextBlock(depth: 1), TextBlock()])
+        let storage = NSTextStorage(string: text, attributes: [.font: UIFont.systemFont(ofSize: 14)])
+        let manager = DocsFlowManager()
+        let container = NSTextContainer(size: CGSize(width: 320, height: 1000))
+        storage.addLayoutManager(manager)
+        manager.addTextContainer(container)
+        manager.ensureLayout(for: container)
+        manager.prepareFold(toggle.id, index: index)
+        storage.addAttribute(.font, value: UIFont.systemFont(ofSize: 36), range: index.range(1))
+        manager.ensureLayout(for: container)
+        manager.beginFoldAfterLayout()
+        XCTAssertTrue(manager.isFolding)
+        manager.endFold()
+        manager.endFold()
+        XCTAssertFalse(manager.isFolding)
+        XCTAssertEqual(storage.string, text)
+    }
+
     func testPhase3FoldPreservesNestedDisclosureAndMotionReversal() throws {
         XCTAssertEqual(DocsFoldMotion.remaining(delta: 80, fraction: 0), 80)
         XCTAssertEqual(DocsFoldMotion.remaining(delta: 80, fraction: 0.5), 40)

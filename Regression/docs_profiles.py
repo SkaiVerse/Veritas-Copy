@@ -80,6 +80,8 @@ def compare(rows):
 
     if set(identities) != set(ROLES) or len({v["sha"] for v in identities.values()}) != 2:
         raise ValueError("Need two distinct source revisions")
+    if len({v["build"] for v in identities.values()}) != 2:
+        raise ValueError("Need distinct build labels for baseline and candidate")
     if len(set(fixtures.values())) != len(fixtures):
         raise ValueError("Each size needs its own source fixture")
     # Derive the count from the row count, never a user-supplied maximum index.
@@ -117,10 +119,37 @@ def compare(rows):
                 anomalies=anomalies, review="Inspect original traces and every regression. No automatic acceptance.")
 
 
+def compare_variants(assigned, unassigned):
+    """Keep unlike distributions separate, with matched revision and setup."""
+    left, right = list(assigned), list(unassigned)
+    first, second = compare(left), compare(right)
+    if (len(left) != len(right) or first["context"] != second["context"]
+            or first["builds"] != second["builds"]):
+        raise ValueError("Both variants need the same builds, setup and repeat count")
+    if {r["trace"] for r in left} & {r["trace"] for r in right}:
+        raise ValueError("Identify separate trace runs for the unassigned variant")
+    a, b = first["fixture_hashes"], second["fixture_hashes"]
+    if any(a[p] != b[p] for p in ("short", "long")):
+        raise ValueError("Use identical short and long document controls")
+    if any(b[p] in a.values() for p in PROFILES if p.isdigit()):
+        raise ValueError("The every-tenth-unassigned Collections need separate fixture hashes")
+    return {"assigned": first, "unassigned": second}
+
+
+def read_sheet(path):
+    with path.open(encoding="utf-8-sig", newline="") as source:
+        reader = csv.DictReader(source)
+        if reader.fieldnames != list(COLUMNS):
+            raise ValueError("Expected the original template header")
+        yield from reader
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path)
-    parser.add_argument("--template", type=int, metavar="REPEATS", help="Create an empty run sheet")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--unassigned", type=Path, help="Compare a second run with every tenth record unassigned")
+    modes.add_argument("--template", type=int, metavar="REPEATS", help="Create an empty run sheet")
     args = parser.parse_args()
     if args.template is not None:
         rows = template(args.template)
@@ -131,14 +160,15 @@ def main():
             writer.writerow(first)
             writer.writerows(rows)
         return 0
-    with args.csv.open(encoding="utf-8-sig", newline="") as source:
-        reader = csv.DictReader(source)
-        if reader.fieldnames != list(COLUMNS):
-            raise ValueError("Expected the original template header")
-        result = compare(reader)
+    if args.unassigned:
+        result = compare_variants(read_sheet(args.csv), read_sheet(args.unassigned))
+        anomalies = any(run["anomalies"] for run in result.values())
+    else:
+        result = compare(read_sheet(args.csv))
+        anomalies = bool(result["anomalies"])
     json.dump(result, sys.stdout, indent=2, allow_nan=False)
     print()
-    return 1 if result["anomalies"] else 0
+    return 1 if anomalies else 0
 
 
 if __name__ == "__main__":

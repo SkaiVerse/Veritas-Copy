@@ -498,3 +498,11 @@ Exercise long code lines, IME and rapid style changes, stale callbacks, all lang
 ## Docs Phase 10 audit follow-up · IT-13, IT-14, BK-14, BK-15 · 2026-12-28
 
 Run E01–E20 against fresh stores. Change same-size originals, check captions and last printed page, folder failure, denied writes, interruption, offline restart and an older reader. Verify independent Collection notices. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).
+
+### Q02.1 paired fixture comparison
+
+Prepare two five-repeat CSV files using the template above. In the second run change every tenth Collection record to unassigned. Retain the same short and long document controls, build pair, device, setup and repeat count. Identify the distinct runs with separate trace tags. Run python3 Regression/docs_profiles.py assigned.csv --unassigned unassigned.csv from the root. The two reports remain separate. Inspect the fixtures and raw traces independently. Either run can flag a lost key, stale state, jump, extra tick write or blank. Keep actual device traces outside Git.
+
+## Docs Phase 11 audit follow-up · DS-23, DI-15, KA-09, ST-07, PF-30, BK-15 · 2026-12-28
+
+First identify the build and its protected peer. Run the package, workbook, hosted Debug and Release and unsigned Release checks, then the entire catalogue including the 570 motion rows and two separate five-repeat profiles. Replay the continuous workflow and verify recovered originals independently. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).

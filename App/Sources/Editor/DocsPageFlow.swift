@@ -363,11 +363,15 @@ final class DocsFlowManager: NSLayoutManager {
     var isFolding: Bool { moving != nil }
 
     func endFold() {
+        let previous = moving
         display?.invalidate()
         display = nil
         pending = nil
         moving = nil
         shift = 0
+        if let previous, let storage = textStorage, previous.first < storage.length {
+            invalidateDisplay(forCharacterRange: NSRange(location: previous.first, length: storage.length - previous.first))
+        }
     }
 
     func prepareFold(_ id: UUID, index: TextBlockIndex) {
@@ -404,7 +408,7 @@ final class DocsFlowManager: NSLayoutManager {
         }
         let elapsed = CGFloat((link.targetTimestamp - motion.start) / DocsFoldMotion.duration)
         shift = DocsFoldMotion.remaining(delta: motion.delta, fraction: elapsed)
-        if elapsed >= 1 { endFold() }
+        if elapsed >= 1 { endFold(); return }
         invalidateDisplay(forCharacterRange: NSRange(location: motion.first, length: storage.length - motion.first))
     }
 

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Phase 11 audit follow-up · DS-23, DI-15, KA-09, ST-07, PF-30, BK-15 · 2026-12-28
+
+On codex/craft-tables, parent 97481156c9396d879407031cdd62fa6c527dfe84. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **Q01.1** Cancel pending fold motion on editing, redraw the settled geometry after interruption and keep separate preview identities for repeated attachments. Added hosted interruption coverage.
+- **Q02.1** Compare matched assigned and every-tenth-unassigned profiles separately. Check distinct build labels, source fixtures, controls, trace references and blank inputs.
+- **Q02.2** Reconciled 55 body commands, 13 cell commands and 27 formula names in 18 contexts. Added exact command and category checks and require eight distinct hosted audit receipts. Preserve prior incidents.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 54 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Initial --full stopped at the pending handover. After adding this entry, Regression/check.py --full passed portable checks and stopped at missing Swift. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — First identify the build and its protected peer. Run the package, workbook, hosted Debug and Release and unsigned Release checks, then the entire catalogue including the 570 motion rows and two separate five-repeat profiles. Replay the continuous workflow and verify recovered originals independently. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase. The earlier Insert File crash lacks a matched device trace. No release or R8 acceptance. Revert only the affected phase in reverse dependency order on an isolated copy after protecting originals and verifying history.
+
 ### Docs Phase 10 audit follow-up · IT-13, IT-14, BK-14, BK-15 · 2026-12-28
 
 On codex/craft-tables, parent c3ed9878f3531fc3b240ecd3ec4411ef21f30ac3. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

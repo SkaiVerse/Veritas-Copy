@@ -1610,7 +1610,7 @@ public struct TextDocumentEditorView: View {
                         onRetry: { fileAvailabilityRetryNonce &+= 1 }
                     )
                 }
-                .id(file.assetFilename)
+                .id(file.id)
             }
             .fullScreenCover(item: $viewerImageTarget) { target in
                 let liveTarget = document.images.first(where: { $0.id == target.id }) ?? target
@@ -9750,7 +9750,7 @@ public struct TextDocumentEditorView: View {
                         remove: { removeAttachedFile(id: file.id) }
                     )
                 }
-                .id(file.assetFilename)
+                .id(file.id)
             case .link(let card):
                 DocsRichLinkCardView(
                     card: card,
@@ -11804,15 +11804,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
             } else {
                 manager?.endFold()
                 tv.layer.removeAnimation(forKey: "pageNavigation")
-                let transition = CATransition()
-                if route.current == previous.current { transition.type = .fade }
-                else {
+                if route.current != previous.current {
+                    let transition = CATransition()
                     transition.type = .push
                     transition.subtype = route.path.count < previous.path.count ? .fromLeft : .fromRight
+                    transition.duration = 0.24
+                    transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    tv.layer.add(transition, forKey: "pageNavigation")
                 }
-                transition.duration = 0.24
-                transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                tv.layer.add(transition, forKey: "pageNavigation")
             }
         }
         let sheetsChanged = context.coordinator.parent.sheets != sheets
@@ -13170,6 +13169,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 observe(.rejectedSave, textView)
                 return
             }
+            (textView.layoutManager as? DocsFlowManager)?.endFold()
             observe(.changed, textView)
             if let before = installedBody, !loadingText, !isApplyingUndoRedo, !parent.isReadOnly,
                before.string != textView.textStorage.string {

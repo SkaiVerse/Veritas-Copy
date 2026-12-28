@@ -3,7 +3,7 @@ import csv
 from io import StringIO
 import unittest
 
-from docs_profiles import FIELDS, PROFILES, compare, template
+from docs_profiles import FIELDS, PROFILES, compare, compare_variants, template
 
 
 class ProfileTests(unittest.TestCase):
@@ -55,6 +55,30 @@ class ProfileTests(unittest.TestCase):
                 rows = self.rows()
                 next(row for row in rows if row["role"] == "candidate" and row["event"] == "stop")[field] = value
                 compare(rows)
+
+    def test_collection_variants_require_distinct_matching_controls(self):
+        original = self.rows()
+        other = [dict(row, trace="unassigned-" + row["role"]) for row in original]
+        with self.assertRaises(ValueError):
+            compare_variants(original, other)
+        for row in other:
+            if row["profile"].isdigit():
+                row["fixture"] = str(PROFILES.index(row["profile"]) + 4) * 64
+        report = compare_variants(original, other)
+        self.assertEqual(set(report), {"assigned", "unassigned"})
+        for change in ({"device": "other"}, {"configuration": "Debug"}, {"setup": "different"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare_variants(original, [dict(row, **change) for row in other])
+        with self.assertRaises(ValueError):
+            compare_variants(original, [dict(row, trace="control-" + row["role"]) for row in other])
+
+    def test_five_repeat_blank_sheet_and_same_build_are_not_evidence(self):
+        blank = list(template(5))
+        self.assertEqual(len(blank), 1500)
+        with self.assertRaises(ValueError):
+            compare(blank)
+        with self.assertRaises(ValueError):
+            compare([dict(row, build="same") for row in self.rows()])
 
     def test_lost_key_or_stale_result_keeps_source_marker(self):
         rows = self.rows()

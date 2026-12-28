@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Phase 00–11 audit response
+
+The owner authorized local remediation through Phase 11 and deferred unavailable evidence. Scope includes the shared version, required-asset, failed-write and nested restore fixes and private-board typed and handwriting destinations. Preserve existing formats and standalone search. No remote work, release or R8.
+
 ## Docs audit follow-up · 2026-12-28
 
 Resolve available Phase 00–11 findings in dependency order. Preserve Apple, simulator and physical-device obligations until the exact build has evidence. The owner authorized the scoped restore and board-search fixes recorded in [decisions](decisions.md). Stop before R8 without pushing.

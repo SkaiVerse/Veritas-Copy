@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 11 audit follow-up · DS-23, DI-15, KA-09, ST-07, PF-30, BK-15 · 2026-12-28
+
+First identify the build and its protected peer. Run the package, workbook, hosted Debug and Release and unsigned Release checks, then the entire catalogue including the 570 motion rows and two separate five-repeat profiles. Replay the continuous workflow and verify recovered originals independently. The earlier Insert File crash lacks a matched device trace. No release or R8 acceptance. Revert only the affected phase in reverse dependency order on an isolated copy after protecting originals and verifying history. Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 10 audit follow-up · IT-13, IT-14, BK-14, BK-15 · 2026-12-28
 
 Run E01–E20 against fresh stores. Change same-size originals, check captions and last printed page, folder failure, denied writes, interruption, offline restart and an older reader. Verify independent Collection notices. Multiple final saves are not atomic. Restored assets may remain unreferenced after failure. Preserve the last good store, inspect the manifest and both owners before retrying. Unreadable folder notes and independent Collection failures retain separate notices. Hardware, earlier failures and dependent acceptance remain open.
