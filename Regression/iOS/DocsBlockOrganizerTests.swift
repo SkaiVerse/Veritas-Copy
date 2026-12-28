@@ -540,4 +540,112 @@ final class DocsBlockOrganizerTests: XCTestCase {
             bodyFocused: true, touchedRow: 2, caretRow: 0, enabled: true
         ))
     }
+
+    @MainActor
+    func testPhase3SweepBridgesGapsAndOmitsMiddleRow() throws {
+        let blocks = [TextBlock(), TextBlock(), TextBlock(), TextBlock()]
+        let body = "RED1\nOMIT2\nBLUE3\nEnd"
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: body)
+        note.textBlocks = blocks
+        let index = TextBlockIndex(body, saved: blocks)
+        let snapshot = TextBlockSnapshot(noteID: note.id, index: index, rich: NSAttributedString(string: body), caret: 0)
+        let session = DocsBlockSession(snapshot, note: note, revision: 1, offset: 0)
+        let frames = blocks.indices.map { CGRect(x: 0, y: CGFloat($0) * 42, width: 320, height: 30) }
+        let layout = try DocsDirectLayout(session: session, note: note, text: frames,
+                                          placements: [], tops: [:], zoom: 1)
+        let ids = blocks.map(\.id)
+        // 12 pt gap between RED1 (maxY=30) and OMIT2 (minY=42) must stay continuous during sweep.
+        XCTAssertNil(layout.hit(CGPoint(x: 40, y: 36)))
+        XCTAssertNotNil(layout.sweepRow(at: CGPoint(x: 40, y: 36)))
+        XCTAssertNotNil(layout.sweepRow(at: CGPoint(x: 344, y: 15)))
+        let range = layout.sweep([], from: 0, through: 2)
+        XCTAssertEqual(range, [ids[0], ids[1], ids[2]])
+        let sparse = layout.sweep(range, from: 1, through: 1)
+        XCTAssertEqual(sparse, [ids[0], ids[2]])
+        XCTAssertEqual(layout.pick(sparse).count, 2)
+        XCTAssertTrue(layout.sweep([ids[0]], from: 0, through: 0).isEmpty)
+    }
+
+    @MainActor
+    func testPhase3IndentedGuideAndPhotoBesidePairingRules() throws {
+        let section = TextBlock(kind: .section, depth: 0)
+        let child = TextBlock(depth: 1)
+        let trailingText = TextBlock(depth: 0)
+        let body = "Section\nChild\nOther"
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: body)
+        note.textBlocks = [section, child, trailingText]
+        let index = TextBlockIndex(body, saved: [section, child, trailingText])
+        let imgA = VeritasImageObject(assetFilename: "a.png", rect: RectD(x: 0, y: 0, width: 160, height: 100),
+                                      placement: .anchored, anchorCharIndex: index.starts[1])
+        let imgB = VeritasImageObject(assetFilename: "b.png", rect: RectD(x: 0, y: 0, width: 160, height: 100),
+                                      placement: .anchored, anchorCharIndex: index.starts[2])
+        note.images = [imgA, imgB]
+        let visible: Set<UUID> = [imgA.id, imgB.id]
+        let pairedTrailing = try XCTUnwrap(DocsPhotoRows.pair(dragged: imgB.id, beside: imgA.id, trailing: true,
+                                                              images: note.images, visible: visible))
+        XCTAssertEqual(pairedTrailing.map(\.id), [imgA.id, imgB.id])
+        XCTAssertNotNil(pairedTrailing[0].groupID)
+        XCTAssertEqual(pairedTrailing[0].groupID, pairedTrailing[1].groupID)
+        XCTAssertEqual(pairedTrailing[1].anchorCharIndex, imgA.anchorCharIndex)
+        let pairedLeading = try XCTUnwrap(DocsPhotoRows.pair(dragged: imgB.id, beside: imgA.id, trailing: false,
+                                                             images: note.images, visible: visible))
+        XCTAssertEqual(pairedLeading.map(\.id), [imgB.id, imgA.id])
+        XCTAssertNil(DocsPhotoRows.pair(dragged: imgA.id, beside: imgA.id, trailing: true, images: note.images, visible: visible))
+        XCTAssertNil(DocsPhotoRows.pair(dragged: imgB.id, beside: imgA.id, trailing: true, images: pairedTrailing, visible: visible))
+        var locked = note.images
+        locked[0].isLocked = true
+        XCTAssertNil(DocsPhotoRows.pair(dragged: imgB.id, beside: imgA.id, trailing: true, images: locked, visible: visible))
+
+        let snapshot = TextBlockSnapshot(noteID: note.id, index: index, rich: NSAttributedString(string: body), caret: 0)
+        let session = DocsBlockSession(snapshot, note: note, revision: 3, offset: 0)
+        let flow = DocsPageFlow(index, route: DocsPageRoute())
+        let frames = [
+            CGRect(x: 21, y: 0, width: 320, height: 24),
+            CGRect(x: 21, y: 32, width: 320, height: 24),
+            CGRect(x: 0, y: 180, width: 340, height: 24),
+        ]
+        let placements = [
+            TextDocAnchoredObject(id: imgA.id, charIndex: index.starts[1], height: 90, gap: 8),
+            TextDocAnchoredObject(id: imgB.id, charIndex: index.starts[2], height: 90, gap: 8),
+        ]
+        let layout = try DocsDirectLayout(session: session, note: note, text: frames,
+                                          placements: placements, tops: [imgA.id: 62, imgB.id: 210], zoom: 1, flow: flow)
+        let childDrop = try XCTUnwrap(layout.drop(CGPoint(x: 40, y: 34), pick: layout.pick([trailingText.id])))
+        XCTAssertFalse(childDrop.inside)
+        XCTAssertNil(childDrop.beside)
+        XCTAssertEqual(childDrop.rect.minX, flow.insets[1] ?? 0)
+
+        let besideDrop = try XCTUnwrap(layout.drop(CGPoint(x: 310, y: 100), pick: layout.pick([imgB.id])))
+        XCTAssertEqual(besideDrop.beside, .init(target: imgA.id, trailing: true))
+        XCTAssertGreaterThan(besideDrop.rect.height, besideDrop.rect.width)
+    }
+
+    @MainActor
+    func testPhase3DirectRouteOwnershipAndNoOpDrop() throws {
+        let page = TextBlock(kind: .page, depth: 0)
+        let child = TextBlock(depth: 1)
+        let outside = TextBlock(depth: 0)
+        let body = "Child\nInside\nOutside"
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: body)
+        note.textBlocks = [page, child, outside]
+        let index = TextBlockIndex(body, saved: [page, child, outside])
+        let snapshot = TextBlockSnapshot(noteID: note.id, index: index, rich: NSAttributedString(string: body), caret: 0)
+        let session = DocsBlockSession(snapshot, note: note, revision: 5, offset: 0)
+        let route = DocsPageRoute()
+        let frames = [
+            CGRect(x: 0, y: 0, width: 320, height: 56),
+            CGRect(x: 21, y: 60, width: 299, height: 24),
+            CGRect(x: 0, y: 92, width: 320, height: 24),
+        ]
+        let layout = try DocsDirectLayout(session: session, note: note, text: frames,
+                                          placements: [], tops: [:], zoom: 1, flow: DocsPageFlow(index, route: route), route: route)
+        XCTAssertEqual(layout.route, route)
+        let moveIn = try TextBlockPlan(index, first: outside.id, action: .move(.inside(page.id)))
+        XCTAssertEqual(moveIn.parts.map(\.block.id), [page.id, child.id, outside.id])
+        XCTAssertEqual(moveIn.parts[2].block.depth, 1)
+        XCTAssertNil(route.current) // Explicit-open rule: moving into Child never opens it automatically.
+        XCTAssertThrowsError(try TextBlockPlan(index, first: child.id, action: .move(.inside(page.id)))) { error in
+            XCTAssertEqual(error as? TextBlockError, .invalidDestination)
+        }
+    }
 }

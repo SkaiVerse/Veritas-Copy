@@ -1,5 +1,11 @@
 # Regression execution guide
 
+## Docs Phase 03
+
+The inventory is 536 permanent cases, 423 hosted methods, 285 package methods and 38 portable tests. Require individual results in [DocsStructureR73Tests](iOS/DocsStructureR73Tests.swift) and [DocsBlockOrganizerTests](iOS/DocsBlockOrganizerTests.swift) (guarded by `test_phase3_requires_individual_toggle_and_drag_results`) alongside the full suite in Debug and Release. The portable guard checks missing results only.
+
+Run [DS-23, BM-18 and BM-19](../progress/regression-tests.md) together with prior affected IDs (`BL-03..06`, `BL-10`, `BL-11`, `BL-15`, `BM-01..17`, `DS-02`, `DS-05`, `DS-08..12`, `DI-06`, `DI-10`, `AC-10`, `KA-04`, `IX-11`, `IX-12`) in single, primary and secondary panes. Verify blank inline toggles (no persisted placeholder; pages/cards/groups still reject blank titles), 3-state first-line disclosure alignment and depth guides, double-toggle-off atomic cleanup, folded Return/Backspace guards, empty trailing child Return lift, nested `Apple`/`Fruits` fold preservation with caret at `Tomato`, interruptible `sectionFold` and Reduce Motion, full-text search without suppressed highlights, continuous swipe-to-sweep across `12 pt` gaps, `OMIT2` removal keeping `{RED1, BLUE3}`, reverse-to-empty exit, `.page` tile hold without opening, indented drop guide anchor ring, gated photo-beside pairing, move inside `.page` or folded `.section` staying closed, silent no-op drops, clamped edge-scroll `dt`, and lock cleanup on `willResignActive`, `deinit` and disappear. Keep recordings and logs outside Git.
+
 ## Docs Phase 02
 
 The inventory is 533 permanent cases, 418 hosted methods, 285 package methods and 37 portable tests. Require individual results in [DocsBreakR6Tests](iOS/DocsBreakR6Tests.swift), [DocsInsertTests](iOS/DocsInsertTests.swift), [DocsWritingR72Tests](iOS/DocsWritingR72Tests.swift) and [DocsWritingTests](iOS/DocsWritingTests.swift) alongside the full suite in Debug and Release. The portable guard checks missing results only.

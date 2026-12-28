@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs Phase 03 · 2026-12-28
+
+Allow blank inline toggle creation with a non-persisted `"Empty Toggle"` placeholder while keeping `.page`, `.card`, `.group` and classic `.toggle` non-empty validation intact. Keep `TextBlockPlan.ungroup` unchanged and compose double-toggle-off blank placeholder removal inside `TextDocumentEditorView.convertParagraph` in one Undo step. Keep nested descendant fold states intact (`Apple` stays closed when `Fruits` reopens) and keep unrelated carets/focus (`Tomato`) untouched. Keep moving `.inside` a `.page` tile or folded `.section` closed (`revealFocus: false, focusOverride: targetID`) per owner explicit-open preference. Share one selection state between continuous swipe-to-sweep and hold, preserve all R3 gesture guards, gate vertical photo-beside pairing strictly to single unlocked ungrouped anchored images, and swallow `TextBlockError.invalidDestination` no-op drops silently.
+
 ## Docs Phase 02 · 2026-12-28
 
 Keep sheet projection out of the document. Only explicit breaks enter history. Keep current focus, visible selection and user pans ahead of stale reveals. Preserve explicit ink, links and highlight runs by default. Bind the movable style panel to its captured pane and range.

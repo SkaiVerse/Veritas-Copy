@@ -101,12 +101,169 @@ extension TextPageCard {
     var wide: Bool { shape == .wide || shape == .banner }
 }
 
+enum DocsToggleState: Equatable {
+    case empty(collapsed: Bool)
+    case collapsed(hiddenCount: Int)
+    case expanded(childCount: Int)
+
+    var isCollapsed: Bool {
+        switch self {
+        case .empty(let collapsed): return collapsed
+        case .collapsed: return true
+        case .expanded: return false
+        }
+    }
+
+    var isEmpty: Bool {
+        if case .empty = self { return true }
+        return false
+    }
+}
+
+struct DocsSectionGuide: Identifiable, Equatable {
+    let id: UUID
+    let depth: Int
+    let x: CGFloat
+    let top: CGFloat
+    let bottom: CGFloat
+}
+
+extension DocsPageFlow {
+    /// Distinguish empty prompt, folded branch, and expanded branch without
+    /// treating a single blank placeholder child as populated content.
+    static func toggleState(at row: Int, in index: TextBlockIndex, text: NSString,
+                            folded: Set<UUID>, anchoredRows: Set<Int> = []) -> DocsToggleState {
+        let block = index.blocks[row]
+        let isFolded = folded.contains(block.id)
+        let end = index.end(of: row)
+        guard row + 1 < end else { return .empty(collapsed: isFolded) }
+        let childRows = (row + 1)..<end
+        let hasContent = childRows.contains { i in
+            let child = index.blocks[i]
+            if child.kind != .paragraph || child.content != nil || child.task != nil || anchoredRows.contains(i) {
+                return true
+            }
+            let range = index.range(i)
+            guard NSMaxRange(range) <= text.length else { return false }
+            return !text.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard hasContent else { return .empty(collapsed: isFolded) }
+        return isFolded ? .collapsed(hiddenCount: childRows.count) : .expanded(childCount: childRows.count)
+    }
+
+    /// Derive vertical indent guides directly from the actual depth and measured
+    /// bounds of expanded sections and their last visible descendant.
+    static func sectionGuides(index: TextBlockIndex, flow: DocsPageFlow, folded: Set<UUID>,
+                              firstLines: [Int: CGRect], bottoms: [Int: CGFloat],
+                              columnWidth: CGFloat) -> [DocsSectionGuide] {
+        guard columnWidth.isFinite, columnWidth > 0 else { return [] }
+        var guides = [DocsSectionGuide]()
+        let visibleSet = Set(flow.visible)
+        for i in flow.visible where index.blocks[i].kind == .section {
+            let block = index.blocks[i]
+            guard !folded.contains(block.id), let header = firstLines[i] else { continue }
+            let end = index.end(of: i)
+            guard let lastVisible = ((i + 1)..<end).last(where: { visibleSet.contains($0) }),
+                  let lastBottom = bottoms[lastVisible] else { continue }
+            let top = header.maxY + 2
+            let bottom = max(top, lastBottom - 2)
+            guard top.isFinite, bottom.isFinite, bottom - top >= 4 else { continue }
+            let inset = flow.insets[i] ?? 21
+            let x = max(10, min(columnWidth - 10, inset - 11))
+            guides.append(DocsSectionGuide(id: block.id, depth: block.depth, x: x, top: top, bottom: bottom))
+        }
+        return guides
+    }
+
+    /// True only when converting a toggle back off would leave a single blank,
+    /// unowned placeholder paragraph that can safely be removed atomically.
+    static func hasSingleEmptyPlaceholderChild(at row: Int, in index: TextBlockIndex,
+                                               text: NSString, anchoredRows: Set<Int>) -> Bool {
+        guard index.blocks.indices.contains(row), index.blocks[row].kind == .section,
+              index.end(of: row) == row + 2 else { return false }
+        let child = index.blocks[row + 1]
+        guard child.kind == .paragraph, child.content == nil, child.task == nil,
+              child.focusRule != true, !anchoredRows.contains(row + 1) else { return false }
+        let range = index.range(row + 1)
+        guard NSMaxRange(range) <= text.length else { return false }
+        return text.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    static func branchRange(for id: UUID, in index: TextBlockIndex) -> Range<Int>? {
+        guard let row = index.blocks.firstIndex(where: { $0.id == id }) else { return nil }
+        return (row + 1)..<index.end(of: row)
+    }
+
+    /// Toggling a parent disclosure must leave every nested descendant's own
+    /// folded state intact (for example, Apple stays folded when Fruits reopens).
+    static func togglingFold(_ folded: Set<UUID>, id: UUID) -> Set<UUID> {
+        var next = folded
+        if !next.insert(id).inserted { next.remove(id) }
+        return next
+    }
+}
+
+/// Pure, interruptible disclosure state matching Test 26: children clear once
+/// folding begins while the arrow and following siblings animate together,
+/// reversing cleanly mid-flight and jumping directly under Reduce Motion.
+struct DocsFoldMotion: Equatable {
+    enum Phase: Equatable {
+        case expanded
+        case folding
+        case collapsed
+        case expanding
+    }
+
+    static let duration: CFTimeInterval = 0.22
+
+    private(set) var phase: Phase
+
+    init(isCollapsed: Bool) {
+        phase = isCollapsed ? .collapsed : .expanded
+    }
+
+    var isCollapsedTarget: Bool {
+        phase == .collapsed || phase == .folding
+    }
+
+    var showsChildren: Bool {
+        phase == .expanded
+    }
+
+    var angleDegrees: Double {
+        isCollapsedTarget ? 0 : 90
+    }
+
+    mutating func toggle(reduceMotion: Bool) {
+        if reduceMotion {
+            phase = isCollapsedTarget ? .expanded : .collapsed
+            return
+        }
+        switch phase {
+        case .expanded, .expanding: phase = .folding
+        case .collapsed, .folding: phase = .expanding
+        }
+    }
+
+    mutating func settle() {
+        switch phase {
+        case .folding: phase = .collapsed
+        case .expanding: phase = .expanded
+        case .expanded, .collapsed: break
+        }
+    }
+}
+
 struct DocsPageRow: Identifiable, Equatable {
     let block: TextBlock
     let title: String
     let excerpt: String
     let rect: CGRect
     let images: [String]
+    var depth: Int = 0
+    var firstLineHeight: CGFloat = 22
+    var toggleState: DocsToggleState? = nil
+    var isUntitledToggle: Bool = false
     var id: UUID { block.id }
 }
 

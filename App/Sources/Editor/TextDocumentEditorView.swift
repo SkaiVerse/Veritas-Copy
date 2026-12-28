@@ -402,6 +402,7 @@ public struct TextDocumentEditorView: View {
     @State private var pageRows = [DocsPageRow]()
     @State private var parentNames = [UUID: String]()
     @State private var hiddenObjects = Set<UUID>()
+    @State private var sectionGuides = [DocsSectionGuide]()
     @State private var cellPages: DocsCellPages?
     @State private var cellOrigins = [UUID: DocsCellOrigin]()
     @State private var gridPositions = DocsGridPositions()
@@ -1724,6 +1725,7 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: route.path) { _, path in
+            closeDirect()
             closeInsert()
             cellSlashSession = nil
             closeStyle()
@@ -1876,6 +1878,7 @@ public struct TextDocumentEditorView: View {
             if !retired { checkpointNavigation() }
             bridge.session.editors[bridge.role] = nil
         }
+        let hadDirectLift = directLift
         closeDirect()
         editWarning = nil
         clearImagePreview()
@@ -1886,7 +1889,7 @@ public struct TextDocumentEditorView: View {
         }
         endRangeDrag()
         clearTablePreview()
-        if imageTransformActive || tableTransformActive || isTextDocRangeDragActive {
+        if imageTransformActive || tableTransformActive || isTextDocRangeDragActive || hadDirectLift {
             VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
         }
         isMultiSelectCellMode = false
@@ -1937,6 +1940,7 @@ public struct TextDocumentEditorView: View {
         route = DocsPageRoute()
         pageRows = []
         hiddenObjects = []
+        sectionGuides = []
         mediaHeights = [:]
         captionHeights = [:]
         replacementPhoto = nil
@@ -2886,8 +2890,11 @@ public struct TextDocumentEditorView: View {
                 spaceParagraphs: docViewMode == .pageless && !classicToolbars,
                 folded: foldedBlocks.union(route.folded),
                 route: route, projectsPages: projectsPages, pageRows: $pageRows, hiddenObjects: $hiddenObjects,
+                sectionGuides: $sectionGuides,
                 pageImages: Dictionary(uniqueKeysWithValues: document.images.filter(\.isAnchored).map { ($0.id, $0.assetFilename) }),
                 revealBlock: revealBlock,
+                insertAfterSection: insertAfterSection,
+                liftEmptyChild: liftEmptyChild,
                 warn: { if editWarning == nil { editWarning = $0 } },
                 insertBlank: insertBlank,
                 exclusionRects: computeTextExclusionRects(),
@@ -2925,6 +2932,12 @@ public struct TextDocumentEditorView: View {
                 allowBlockSwipe: canSelectBlock && !classicToolbars && !docViewMode.isReadOnly,
                 bodyFocused: $bodyFocused,
                 selectBlock: { offset in selectInline(at: offset) },
+                beginDirectSwipe: { offset in selectInlineReturning(at: offset) },
+                updateDirectSelection: { ids in if directSelection != ids { directSelection = ids } },
+                finishDirectSwipe: { ids, keep in
+                    if keep && !ids.isEmpty { directSelection = ids }
+                    else { closeDirect() }
+                },
                 onShortcut: handleShortcut,
                 quickEligible: quickEligible,
                 activeQuickPane: { railBridge?.focus() == railBridge?.role },
@@ -3078,11 +3091,18 @@ public struct TextDocumentEditorView: View {
             if !classicToolbars && !docViewMode.isReadOnly && !writingFocus {
                 DocsDirectSurface(layout: directLayout, selection: $directSelection, lifting: $directLift,
                                   target: pickupTarget, pickup: { id in
-                    selectInline(at: collectionOffsets[id], object: id)
-                    return directLayout
+                    if let offset = collectionOffsets[id] {
+                        return selectInlineReturning(at: offset, object: id)
+                    }
+                    let pageOffset = textFlushBox.snapshot?()?.index.location(of: id)
+                    return selectInlineReturning(at: pageOffset, object: nil)
                 }, move: { layout, ids, target in
                     runDirect(layout, ids: ids, action: .move(target))
-                }, cancelPickup: closeDirect)
+                }, cancelPickup: closeDirect,
+                   paperBackground: DocsPageLayout.effectivePaperUIColor(paper: activePaperColor, style: activePageStyle),
+                   pairPhoto: { layout, dragged, target, trailing in
+                    pairDirectPhoto(layout, draggedID: dragged, targetID: target, trailing: trailing)
+                })
                 .frame(width: effectiveColumnWidth, height: stageHeight)
                 .allowsHitTesting(directLayout != nil)
                 .zIndex(100)
@@ -3754,17 +3774,40 @@ public struct TextDocumentEditorView: View {
     private func toggleSection(_ row: DocsPageRow) {
         guard directLayout == nil, insertRequest == nil, let body = textFlushBox.activeView,
               let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
-              let i = snapshot.index.blocks.firstIndex(where: { $0.id == row.id }) else { return }
-        if !route.folded.contains(row.id), snapshot.caret > i && snapshot.caret < snapshot.index.end(of: i) {
+              let i = snapshot.index.blocks.firstIndex(where: { $0.id == row.id }),
+              let branch = DocsPageFlow.branchRange(for: row.id, in: snapshot.index) else { return }
+        let wasFolded = route.folded.contains(row.id)
+        let caretInside = !wasFolded && branch.contains(snapshot.caret)
+        if caretInside {
             guard textFlushBox.endBodyEditing?() == true else { return }
             body.selectedRange = NSRange(location: snapshot.index.starts[i], length: 0)
         }
         textFlushBox.flush?()
-        dismissTableSelection()
-        selectedImageID = nil
-        closeInsert()
+        if !wasFolded {
+            let offsets = collectionOffsets
+            func ownedByBranch(_ id: UUID?) -> Bool {
+                guard let id, let offset = offsets[id] else { return false }
+                return branch.contains(snapshot.index.index(at: offset))
+            }
+            if ownedByBranch(selectedTableID) || ownedByBranch(editingTableCell?.tableID) {
+                dismissTableSelection()
+            }
+            if ownedByBranch(selectedImageID) {
+                selectedImageID = nil
+            }
+            if let target = styleTarget, target.selection.location != NSNotFound,
+               NSMaxRange(target.selection) <= snapshot.index.length {
+                let rows = DocsLists.rows(snapshot.index, target.selection)
+                if rows.lowerBound < branch.upperBound && rows.upperBound >= branch.lowerBound {
+                    styleTarget = nil
+                }
+            }
+            if caretInside {
+                closeInsert()
+            }
+        }
         withAnimation(selectionMotion) {
-            if !route.folded.insert(row.id).inserted { route.folded.remove(row.id) }
+            route.folded = DocsPageFlow.togglingFold(route.folded, id: row.id)
         }
     }
 
@@ -3799,38 +3842,96 @@ public struct TextDocumentEditorView: View {
         return name?.isEmpty == false ? (name ?? "Page") : "Page Title"
     }
 
+    private func insertAfterSection(_ id: UUID) {
+        guard !docViewMode.isReadOnly, directLayout == nil, insertRequest == nil else { return }
+        textFlushBox.flush?()
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
+              snapshot.index.blocks.contains(where: { $0.id == id && $0.kind == .section }) else { return }
+        do {
+            let plan = try TextBlockPlan(snapshot.index, first: id, action: .emptySibling)
+            try applyBlockPlan(plan, from: snapshot, immediate: true)
+        } catch { showToast(error.localizedDescription) }
+    }
+
+    private func liftEmptyChild(_ id: UUID) {
+        guard !docViewMode.isReadOnly, directLayout == nil, insertRequest == nil else { return }
+        textFlushBox.flush?()
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
+              let row = snapshot.index.blocks.firstIndex(where: { $0.id == id }),
+              snapshot.index.parent(of: row) != nil else { return }
+        do {
+            let plan = try TextBlockPlan(snapshot.index, first: id, action: .lift)
+            try applyBlockPlan(plan, from: snapshot, immediate: true)
+        } catch { showToast(error.localizedDescription) }
+    }
+
     private var pageControls: some View {
-        ForEach(pageRows) { row in
-            if row.block.kind == .page && row.id != openedPage {
-                let width = row.block.card?.wide == false ? min(row.rect.width, 252) : row.rect.width
-                Button { enterPage(row.id) } label: {
-                    DocsPageTile(row: row, card: row.block.card, directory: assetDirectory)
-                        .frame(width: width, height: row.rect.height - 4)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Open \(row.title)")
-                .contextMenu {
-                    Button("Open Page") { enterPage(row.id) }
-                    if !docViewMode.isReadOnly {
-                        Button("Style", systemImage: "textformat") { configureCard(row) }
-                        Button("Select Block", systemImage: "checkmark.circle") {
-                            if let offset = textFlushBox.snapshot?()?.index.location(of: row.id) { selectInline(at: offset) }
+        Group {
+            ForEach(sectionGuides) { guide in
+                Rectangle()
+                    .fill(paperSecondaryText.opacity(0.28))
+                    .frame(width: 1, height: max(4, guide.bottom - guide.top))
+                    .position(x: guide.x, y: (guide.top + guide.bottom) / 2)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            ForEach(pageRows) { row in
+                if row.block.kind == .page && row.id != openedPage {
+                    let width = row.block.card?.wide == false ? min(row.rect.width, 252) : row.rect.width
+                    Button { enterPage(row.id) } label: {
+                        DocsPageTile(row: row, card: row.block.card, directory: assetDirectory)
+                            .frame(width: width, height: row.rect.height - 4)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open \(row.title)")
+                    .contextMenu {
+                        Button("Open Page") { enterPage(row.id) }
+                        if !docViewMode.isReadOnly {
+                            Button("Style", systemImage: "textformat") { configureCard(row) }
+                            Button("Select Block", systemImage: "checkmark.circle") {
+                                if let offset = textFlushBox.snapshot?()?.index.location(of: row.id) { selectInline(at: offset) }
+                            }
                         }
                     }
+                    .position(x: row.rect.minX + width / 2, y: row.rect.midY)
+                    .transition(.scale(scale: 0.96).combined(with: .opacity))
+                } else if row.block.kind == .section {
+                    let state = row.toggleState ?? (route.folded.contains(row.id) ? .collapsed(hiddenCount: 0) : .expanded(childCount: 0))
+                    let closed = state.isCollapsed
+                    let labelTitle = row.title.isEmpty ? "Empty Toggle" : row.title
+                    let valueText: String = {
+                        switch state {
+                        case .empty(let isCollapsed): return isCollapsed ? "Empty, collapsed" : "Empty, expanded"
+                        case .collapsed(let count): return count > 0 ? "Collapsed, \(count) hidden" : "Collapsed"
+                        case .expanded(let count): return count > 0 ? "Expanded, \(count) items" : "Expanded"
+                        }
+                    }()
+                    let hitWidth = min(28, max(20, row.rect.minX - 1))
+                    let hitHeight = max(28, min(44, row.firstLineHeight + 10))
+                    let hitX = max(hitWidth / 2, row.rect.minX - hitWidth / 2 - 1)
+                    let hitY = min(max(row.rect.minY + row.firstLineHeight / 2, row.rect.minY + 11),
+                                   max(row.rect.minY + 11, row.rect.maxY - 6))
+                    if row.isUntitledToggle {
+                        Text("Empty Toggle")
+                            .font(.system(size: 16))
+                            .foregroundStyle(paperSecondaryText.opacity(0.65))
+                            .lineLimit(1)
+                            .position(x: row.rect.minX + 54, y: row.rect.minY + row.firstLineHeight / 2)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    Button { toggleSection(row) } label: {
+                        Image(systemName: state.isEmpty ? "chevron.right" : "play.fill")
+                            .font(.system(size: state.isEmpty ? 10 : 11, weight: .bold))
+                            .rotationEffect(.degrees(closed ? 0 : 90))
+                            .foregroundStyle(state.isEmpty ? paperSecondaryText.opacity(0.45) : paperSecondaryText)
+                            .frame(width: hitWidth, height: hitHeight)
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel((closed ? "Expand " : "Collapse ") + labelTitle)
+                        .accessibilityValue(valueText)
+                        .position(x: hitX, y: hitY)
                 }
-                .position(x: row.rect.minX + width / 2, y: row.rect.midY)
-                .transition(.scale(scale: 0.96).combined(with: .opacity))
-            } else if row.block.kind == .section {
-                let closed = route.folded.contains(row.id)
-                Button { toggleSection(row) } label: {
-                    Image(systemName: "play.fill").font(.system(size: 11, weight: .bold))
-                        .rotationEffect(.degrees(closed ? 0 : 90))
-                        .foregroundStyle(paperSecondaryText)
-                        .frame(width: 28, height: 30).contentShape(Rectangle())
-                }.buttonStyle(.plain)
-                    .accessibilityLabel((closed ? "Expand " : "Collapse ") + row.title)
-                    .accessibilityValue(closed ? "Collapsed" : "Expanded")
-                    .position(x: max(8, row.rect.minX - 12), y: row.rect.minY + 11)
             }
         }
     }
@@ -3879,30 +3980,41 @@ public struct TextDocumentEditorView: View {
                              width: width - 44, height: collectionDisplayHeight(for: link))
             if box.contains(point) { return observed(link.id, .pickupHit) }
         }
+        if projectsPages {
+            for row in pageRows.reversed() where row.block.kind == .page && row.id != openedPage {
+                let width = row.block.card?.wide == false ? min(row.rect.width, 252) : row.rect.width
+                let box = CGRect(x: row.rect.minX, y: row.rect.minY, width: width, height: max(24, row.rect.height - 4))
+                if box.contains(point) { return observed(row.id, .pickupHit) }
+            }
+        }
         return observed(nil, .pickupMiss)
     }
 
     private func selectInline(at offset: Int? = nil, object: UUID? = nil) {
+        _ = selectInlineReturning(at: offset, object: object)
+    }
+
+    private func selectInlineReturning(at offset: Int? = nil, object: UUID? = nil) -> DocsDirectLayout? {
         if classicToolbars || docViewMode.isReadOnly || UIAccessibility.isVoiceOverRunning {
             organizeBlocks(at: offset)
-            return
+            return nil
         }
         guard canSelectBlock, document.id == textDocSessionID, blockJump?.address.noteID != document.id,
               let body = textFlushBox.activeView, body.markedTextRange == nil,
               textFlushBox.endBodyEditing?() == true else {
             showToast("Finish editing before selecting a block")
-            return
+            return nil
         }
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
-        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return }
+        guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return nil }
         do {
             let session = DocsBlockSession(snapshot, note: document, revision: externalDocumentUndoNonce, offset: offset)
             let flow = DocsPageFlow(snapshot.index, route: route)
             let frames = try DocsDirectLayout.measure(body, index: snapshot.index, width: effectiveColumnWidth, flow: flow)
             let layout = try DocsDirectLayout(session: session, note: document, text: frames,
                                               placements: anchoredObjectSpecs, tops: anchoredYById,
-                                              zoom: resolvedZoom, requested: object, flow: flow)
+                                              zoom: resolvedZoom, requested: object, flow: flow, route: route)
             if object != nil && layout.blocked(layout.pick([layout.initial])) {
                 throw TextBlockError.lockedAttachment
             }
@@ -3912,16 +4024,26 @@ public struct TextDocumentEditorView: View {
             activeRowRect = .zero
             directSelection = [layout.initial]
             directLayout = layout
-        } catch { showToast(error.localizedDescription) }
+            return layout
+        } catch {
+            showToast(error.localizedDescription)
+            return nil
+        }
     }
 
     private func runDirect(_ layout: DocsDirectLayout, ids: Set<UUID>, action: TextBlockPlan.Action) {
         do {
-            guard layout.id == directLayout?.id, layout.accepts(document, revision: externalDocumentUndoNonce),
+            guard ownsActivePane, document.id == textDocSessionID, layout.id == directLayout?.id,
+                  layout.route == route, layout.accepts(document, revision: externalDocumentUndoNonce),
                   layout.zoom == resolvedZoom, !writingFocus, !classicToolbars, !docViewMode.isReadOnly,
-                  blockJump == nil, !insertVisible, textFlushBox.activeView?.markedTextRange == nil
+                  blockJump == nil, !insertVisible, !ids.isEmpty,
+                  textFlushBox.activeView?.markedTextRange == nil
             else { throw TextBlockError.stale }
             let pick = layout.pick(ids)
+            guard pick.count > 0 else {
+                closeDirect()
+                return
+            }
             if case .emptySibling = action {
                 guard let last = layout.rows.last(where: { ids.contains($0.id) }) else { return }
                 if last.object {
@@ -3933,14 +4055,27 @@ public struct TextDocumentEditorView: View {
             } else {
                 guard !layout.blocked(pick) else { throw TextBlockError.lockedAttachment }
                 let plan: TextBlockPlan
+                var revealFocus = true
+                var focusOverride: UUID? = nil
                 switch action {
                 case .presentation, .ungroup:
                     guard pick.count == 1, let root = pick.roots.first else { throw TextBlockError.invalidSelection }
                     plan = try TextBlockPlan(layout.index, first: root, action: action)
+                case .move(let destination):
+                    plan = try TextBlockPlan(layout.index, selected: pick.roots, objects: pick.objects, action: action)
+                    if case .inside(let targetID) = destination,
+                       let targetBlock = layout.index.blocks.first(where: { $0.id == targetID }),
+                       targetBlock.kind == .page || (targetBlock.kind == .section && route.folded.contains(targetID)) {
+                        // Moving into a page tile or folded toggle keeps the parent
+                        // active without auto-opening or unfolding the destination.
+                        revealFocus = false
+                        focusOverride = targetID
+                    }
                 default:
                     plan = try TextBlockPlan(layout.index, selected: pick.roots, objects: pick.objects, action: action)
                 }
-                try applyBlockPlan(plan, from: layout.session.snapshot, immediate: true)
+                try applyBlockPlan(plan, from: layout.session.snapshot, immediate: true,
+                                   revealFocus: revealFocus, focusOverride: focusOverride)
                 insertionJumpID = nil
                 if case .move = action { gapJump = blockJump?.id }
                 if case .presentation = action {
@@ -3949,7 +4084,36 @@ public struct TextDocumentEditorView: View {
                 }
             }
             closeDirect()
+        } catch TextBlockError.invalidDestination {
+            // No-op drop back to original slot or illegal self/descendant drop leaves
+            // the document and undo history untouched without noisy feedback.
+            closeDirect()
         } catch { showToast(error.localizedDescription) }
+    }
+
+    private func pairDirectPhoto(_ layout: DocsDirectLayout, draggedID: UUID, targetID: UUID, trailing: Bool) {
+        guard ownsActivePane, document.id == textDocSessionID, layout.id == directLayout?.id,
+              layout.route == route, layout.accepts(document, revision: externalDocumentUndoNonce),
+              layout.zoom == resolvedZoom, !writingFocus, !classicToolbars, !docViewMode.isReadOnly,
+              blockJump == nil, !insertVisible, textFlushBox.activeView?.markedTextRange == nil else {
+            closeDirect()
+            return
+        }
+        let visible = Set(document.images.filter { $0.isAnchored && !hiddenObjects.contains($0.id) }.map(\.id))
+        guard let paired = DocsPhotoRows.pair(dragged: draggedID, beside: targetID, trailing: trailing,
+                                              images: document.images, visible: visible) else {
+            closeDirect()
+            return
+        }
+        textFlushBox.endEditGroup?()
+        pushDocUndo(alreadyFlushed: false)
+        var updated = document
+        updated.images = paired
+        updated.modifiedAt = Date()
+        document = updated
+        onSaveDocument(updated)
+        ocrIndexer.syncImagesImmediately(document: updated)
+        closeDirect()
     }
 
     private func directBar(_ layout: DocsDirectLayout) -> some View {
@@ -4485,21 +4649,23 @@ public struct TextDocumentEditorView: View {
     }
 
     private func applyBlockPlan(_ plan: TextBlockPlan, from snapshot: TextBlockSnapshot,
-                                openChooser: Bool = false, immediate: Bool = false) throws {
+                                openChooser: Bool = false, immediate: Bool = false,
+                                revealFocus: Bool = true, focusOverride: UUID? = nil) throws {
         guard !docViewMode.isReadOnly else { throw TextBlockError.stale }
         try checkSnapshot(snapshot, immediate: immediate)
         var before = document
         if before.textBlocks?.count != snapshot.index.blocks.count { before.textBlocks = snapshot.index.blocks }
         let color = isPaperDark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
         let updated = try TextBlockRTF.applying(plan, rich: snapshot.rich, to: before, foreground: color)
+        let targetID = focusOverride ?? plan.destinationID
         if openChooser || immediate {
-            let body = try DocsInsertionBody(updated, focus: plan.destinationID, caret: 0, dark: isPaperDark,
+            let body = try DocsInsertionBody(updated, focus: targetID, caret: 0, dark: isPaperDark,
                                              width: max(220, effectiveColumnWidth - 4))
             try persistInsertion(updated)
-            commitStructuredEdit(updated, focus: plan.destinationID, prepared: body)
-            if openChooser { blockMenuTarget = (plan.destinationID, true) }
+            commitStructuredEdit(updated, focus: targetID, prepared: body, revealFocus: revealFocus)
+            if openChooser { blockMenuTarget = (targetID, true) }
         } else {
-            commitStructuredEdit(updated, focus: plan.destinationID)
+            commitStructuredEdit(updated, focus: targetID, revealFocus: revealFocus)
         }
     }
 
@@ -4517,7 +4683,8 @@ public struct TextDocumentEditorView: View {
     }
 
     private func commitStructuredEdit(_ updated: VeritasDocument, focus: UUID,
-                                      prepared: DocsInsertionBody? = nil, operation: UUID = UUID()) {
+                                      prepared: DocsInsertionBody? = nil, operation: UUID = UUID(),
+                                      revealFocus: Bool = true) {
         textFlushBox.endEditGroup?()
         pushDocUndo(alreadyFlushed: prepared != nil)
         selectedImageID = nil
@@ -4537,8 +4704,12 @@ public struct TextDocumentEditorView: View {
         templateTarget = nil
         let jump = TextBlockJump(address: .init(noteID: updated.id, blockID: focus))
         insertionJumpID = prepared == nil ? nil : jump.id
+        if !revealFocus {
+            pageLanding = jump.id
+            gapJump = jump.id
+        }
         if let prepared {
-            if projectsPages { route.reveal(focus, in: prepared.index, enter: true) }
+            if projectsPages && revealFocus { route.reveal(focus, in: prepared.index, enter: true) }
             insertionReveal = DocsInsertionReveal(operation: operation, owner: updated.id,
                 revision: externalDocumentUndoNonce, origin: insertionOrigin, target: focus, jump: jump.id)
         }
@@ -5320,6 +5491,29 @@ public struct TextDocumentEditorView: View {
             guard rows.lowerBound == rows.upperBound, DocsStyleScope.wholeRows(target.selection, target.source.rich.string as NSString) else { throw TextBlockError.invalidSelection }
             let row = rows.lowerBound
             let block = index.blocks[row]
+            let isDoubleToggleOff = block.kind == .section && kind == .section
+            if isDoubleToggleOff {
+                let anchoredRows = Set(collectionOffsets.values.map { index.index(at: $0) })
+                if DocsPageFlow.hasSingleEmptyPlaceholderChild(
+                    at: row, in: index, text: target.source.rich.string as NSString, anchoredRows: anchoredRows
+                ) {
+                    let placeholderID = index.blocks[row + 1].id
+                    let color = isPaperDark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
+                    let width = max(220, effectiveColumnWidth - 4)
+                    var before = document
+                    if before.textBlocks?.count != index.blocks.count { before.textBlocks = index.blocks }
+                    let ungroup = try TextBlockPlan(index, first: block.id, action: .ungroup)
+                    let ungrouped = try TextBlockRTF.applying(ungroup, rich: target.source.rich, to: before, foreground: color)
+                    let intermediate = try DocsInsertionBody(ungrouped, focus: block.id, caret: 0, dark: isPaperDark, width: width)
+                    let dropPlaceholder = try TextBlockPlan(intermediate.index, first: placeholderID, action: .delete)
+                    let cleaned = try TextBlockRTF.applying(dropPlaceholder, rich: intermediate.rich, to: ungrouped, foreground: color)
+                    let finalBody = try DocsInsertionBody(cleaned, focus: block.id, caret: 0, dark: isPaperDark, width: width)
+                    styleTarget = nil
+                    try persistInsertion(cleaned)
+                    commitStructuredEdit(cleaned, focus: block.id, prepared: finalBody)
+                    return
+                }
+            }
             let action: TextBlockPlan.Action = block.kind == kind ? .ungroup : .convert(kind)
             let plan = try TextBlockPlan(index, first: block.id, action: action)
             styleTarget = nil
@@ -10659,8 +10853,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let projectsPages: Bool
     @Binding var pageRows: [DocsPageRow]
     @Binding var hiddenObjects: Set<UUID>
+    @Binding var sectionGuides: [DocsSectionGuide]
     let pageImages: [UUID: String]
     let revealBlock: (UUID) -> Void
+    let insertAfterSection: (UUID) -> Void
+    let liftEmptyChild: (UUID) -> Void
     let warn: (DocsEditWarning) -> Void
     let insertBlank: (DocsTextBoundaries.Gap?, Bool) -> Bool
     /// Floating exclusions. The coordinator lays out anchored objects separately.
@@ -10698,6 +10895,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let allowBlockSwipe: Bool
     @Binding var bodyFocused: Bool
     let selectBlock: (Int) -> Void
+    let beginDirectSwipe: (Int) -> DocsDirectLayout?
+    let updateDirectSelection: (Set<UUID>) -> Void
+    let finishDirectSwipe: (Set<UUID>, Bool) -> Void
     let onShortcut: (TextNoteShortcut) -> Void
     let quickEligible: Bool
     let activeQuickPane: () -> Bool
@@ -10975,16 +11175,29 @@ private struct TextDocRichTextView: UIViewRepresentable {
         let previous = context.coordinator.parent.route
         let projectionChanged = previous != route || context.coordinator.parent.projectsPages != projectsPages
         if changedNote || projectionChanged || isReadOnly { context.coordinator.clearBoundary() }
-        if previous != route && !UIAccessibility.isReduceMotionEnabled && tv.window != nil {
-            let transition = CATransition()
-            if route.current == previous.current { transition.type = .fade }
-            else {
-                transition.type = .push
-                transition.subtype = route.path.count < previous.path.count ? .fromLeft : .fromRight
+        if previous != route && tv.window != nil {
+            if UIAccessibility.isReduceMotionEnabled {
+                tv.layer.removeAnimation(forKey: "sectionFold")
+                tv.layer.removeAnimation(forKey: "pageNavigation")
+            } else if route.current == previous.current && route.folded != previous.folded {
+                tv.layer.removeAnimation(forKey: "sectionFold")
+                let fold = CATransition()
+                fold.type = .fade
+                fold.duration = DocsFoldMotion.duration
+                fold.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                tv.layer.add(fold, forKey: "sectionFold")
+            } else {
+                tv.layer.removeAnimation(forKey: "pageNavigation")
+                let transition = CATransition()
+                if route.current == previous.current { transition.type = .fade }
+                else {
+                    transition.type = .push
+                    transition.subtype = route.path.count < previous.path.count ? .fromLeft : .fromRight
+                }
+                transition.duration = 0.24
+                transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                tv.layer.add(transition, forKey: "pageNavigation")
             }
-            transition.duration = 0.24
-            transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            tv.layer.add(transition, forKey: "pageNavigation")
         }
         let sheetsChanged = context.coordinator.parent.sheets != sheets
         let spacingChanged = context.coordinator.parent.spaceParagraphs != spaceParagraphs || projectionChanged || sheetsChanged
@@ -11610,6 +11823,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let range = NSRange(location: 0, length: tv.textStorage.length)
             manager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
             manager.invalidateDisplay(forCharacterRange: range)
+            if !searchMatchRanges.isEmpty { applySearchHighlights(in: tv) }
         }
 
         func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<CGRect>,
@@ -11649,15 +11863,17 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let version = flowVersion
             let route = parent.route
             let owner = parent.noteID, revision = parent.externalDocumentUndoNonce
-            guard !flow.visible.isEmpty || !parent.pageRows.isEmpty || !parent.hiddenObjects.isEmpty else { return }
+            guard !flow.visible.isEmpty || !parent.pageRows.isEmpty || !parent.hiddenObjects.isEmpty || !parent.sectionGuides.isEmpty else { return }
             let index = blockIndex
             let string = tv.textStorage.string as NSString
             guard index.length == string.length else { return }
             let offsets = pendingOffsets ?? parent.collectionOffsets
             var hidden = Set<UUID>()
+            var anchoredRows = Set<Int>()
             var photos = [(Int, String)]()
             for (id, offset) in offsets {
                 let row = index.index(at: offset)
+                anchoredRows.insert(row)
                 if flow.hidden.contains(row) || flow.previews.contains(row) { hidden.insert(id) }
                 if let name = parent.pageImages[id] { photos.append((row, name)) }
             }
@@ -11666,29 +11882,72 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 let range = index.range(row)
                 return string.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
             }
+            let manager = tv.layoutManager
+            let glyphCount = manager.numberOfGlyphs
+            let topInset = tv.textContainerInset.top
+            var firstLines = [Int: CGRect]()
+            var bottoms = [Int: CGFloat]()
+            for i in flow.visible {
+                let start = index.starts[i]
+                let first: CGRect
+                if start < string.length && glyphCount > 0 {
+                    let glyph = manager.glyphIndexForCharacter(at: start)
+                    first = glyph < glyphCount
+                        ? manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).offsetBy(dx: 0, dy: topInset)
+                        : manager.extraLineFragmentRect.offsetBy(dx: 0, dy: topInset)
+                } else {
+                    first = manager.extraLineFragmentRect.offsetBy(dx: 0, dy: topInset)
+                }
+                firstLines[i] = first
+                if let fixedHeight = flow.heights[i] {
+                    bottoms[i] = first.minY + fixedHeight
+                } else {
+                    let range = index.range(i)
+                    if range.length > 0 && glyphCount > 0 {
+                        let lastChar = min(string.length - 1, NSMaxRange(range) - 1)
+                        let lastGlyph = manager.glyphIndexForCharacter(at: max(0, lastChar))
+                        let lastRect = lastGlyph < glyphCount
+                            ? manager.lineFragmentRect(forGlyphAt: lastGlyph, effectiveRange: nil).offsetBy(dx: 0, dy: topInset)
+                            : first
+                        bottoms[i] = max(first.maxY, lastRect.maxY)
+                    } else {
+                        bottoms[i] = first.maxY
+                    }
+                }
+            }
             var rows = [DocsPageRow]()
             for i in flow.visible where index.blocks[i].kind != .paragraph {
                 let block = index.blocks[i]
                 let end = index.end(of: i)
                 let height = flow.heights[i] ?? 28
-                let y: CGFloat
-                if index.starts[i] < string.length {
-                    let glyph = tv.layoutManager.glyphIndexForCharacter(at: index.starts[i])
-                    y = tv.layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
-                } else { y = tv.layoutManager.extraLineFragmentRect.minY }
+                let first = firstLines[i] ?? manager.extraLineFragmentRect.offsetBy(dx: 0, dy: topInset)
                 let left = flow.insets[i] ?? 0
-                let box = CGRect(x: left, y: y + tv.textContainerInset.top,
+                let box = CGRect(x: left, y: first.minY,
                                  width: max(44, parent.columnWidth - left), height: height)
                 let names = photos.lazy.filter { $0.0 >= i && $0.0 < end }.prefix(6).map { $0.1 }
                 let sample = ((i + 1)..<min(end, i + 5)).map(title).filter { !$0.isEmpty }
-                rows.append(DocsPageRow(block: block, title: title(i), excerpt: String(sample.joined(separator: " · ").prefix(180)),
-                                        rect: box, images: Array(names)))
+                let rowTitle = title(i)
+                let tState: DocsToggleState? = block.kind == .section
+                    ? DocsPageFlow.toggleState(at: i, in: index, text: string, folded: route.folded, anchoredRows: anchoredRows)
+                    : nil
+                rows.append(DocsPageRow(block: block, title: rowTitle,
+                                        excerpt: String(sample.joined(separator: " · ").prefix(180)),
+                                        rect: box, images: Array(names),
+                                        depth: block.depth,
+                                        firstLineHeight: max(18, first.height),
+                                        toggleState: tState,
+                                        isUntitledToggle: block.kind == .section && rowTitle.isEmpty))
             }
+            let guides = DocsPageFlow.sectionGuides(
+                index: index, flow: flow, folded: route.folded,
+                firstLines: firstLines, bottoms: bottoms, columnWidth: parent.columnWidth
+            )
             DispatchQueue.main.async { [weak self, weak tv] in
                 guard let self, let tv, self.flowVersion == version,
                       self.ownsLayout(tv, owner, revision, route) else { return }
                 if self.parent.pageRows != rows { self.parent.pageRows = rows }
                 if self.parent.hiddenObjects != hidden { self.parent.hiddenObjects = hidden }
+                if self.parent.sectionGuides != guides { self.parent.sectionGuides = guides }
             }
         }
 
@@ -11762,6 +12021,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         weak var blockSwipe: UIPanGestureRecognizer?
         private var swipeStart: (offset: Int, note: UUID, revision: Int, id: UUID)?
+        private var swipeDirect: (layout: DocsDirectLayout, startIndex: Int, current: Set<UUID>)?
 
         private func traceInput(_ outcome: DocsInputOutcome, at point: @autoclosure () -> CGPoint,
                                 offset: Int? = nil, band: Bool? = nil) {
@@ -11875,30 +12135,99 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         @objc func swipeBlock(_ pan: UIPanGestureRecognizer) {
-            guard pan.state == .ended || pan.state == .cancelled || pan.state == .failed else { return }
-            defer { swipeStart = nil }
-            guard pan.state == .ended, let start = swipeStart, let tv = attachedTextView,
-                  parent.allowBlockSwipe, !parent.isReadOnly, tv.markedTextRange == nil,
-                  tv.selectedRange.length == 0, parent.isCurrent(start.note, start.revision) else {
-                traceInput(pan.state == .ended ? .stale : .cancelled, at: pan.location(in: attachedTextView),
-                           offset: swipeStart?.offset)
+            guard let tv = attachedTextView else {
+                if pan.state != .began && pan.state != .changed {
+                    swipeStart = nil
+                    swipeDirect = nil
+                }
                 return
             }
-            let touchedRow = blockIndex.index(at: start.offset)
-            let caretRow = blockIndex.index(at: min(max(0, tv.selectedRange.location), blockIndex.length))
-            guard blockIndex.blocks[touchedRow].id == start.id,
-                  (!tv.isFirstResponder || touchedRow != caretRow) else {
-                traceInput(.rowChanged, at: pan.location(in: tv), offset: start.offset)
-                return
+            switch pan.state {
+            case .began:
+                swipeDirect = nil
+            case .changed:
+                guard let start = swipeStart, parent.allowBlockSwipe, !parent.isReadOnly,
+                      tv.markedTextRange == nil, tv.selectedRange.length == 0,
+                      parent.isCurrent(start.note, start.revision) else {
+                    if swipeDirect != nil { parent.finishDirectSwipe([], false); swipeDirect = nil }
+                    swipeStart = nil
+                    return
+                }
+                let delta = pan.translation(in: tv)
+                if swipeDirect == nil {
+                    guard abs(delta.x) >= 36 && abs(delta.x) > abs(delta.y) * 1.6 else { return }
+                    let touchedRow = blockIndex.index(at: start.offset)
+                    let caretRow = blockIndex.index(at: min(max(0, tv.selectedRange.location), blockIndex.length))
+                    guard blockIndex.blocks[touchedRow].id == start.id,
+                          (!tv.isFirstResponder || touchedRow != caretRow) else {
+                        traceInput(.rowChanged, at: pan.location(in: tv), offset: start.offset)
+                        swipeStart = nil
+                        return
+                    }
+                    traceInput(.selected, at: pan.location(in: tv), offset: start.offset)
+                    if tv.isFirstResponder { tv.resignFirstResponder() }
+                    guard let layout = parent.beginDirectSwipe(start.offset),
+                          let startIndex = layout.rows.firstIndex(where: { $0.id == layout.initial }) else {
+                        swipeStart = nil
+                        return
+                    }
+                    swipeDirect = (layout, startIndex, [layout.initial])
+                }
+                guard var active = swipeDirect else { return }
+                let loc = pan.location(in: tv)
+                let stagePoint = CGPoint(x: max(0, loc.x), y: loc.y - tv.contentOffset.y)
+                if let hitRow = active.layout.sweepRow(at: stagePoint) {
+                    let next: Set<UUID>
+                    if hitRow == active.startIndex && abs(delta.x) < 18 {
+                        next = []
+                    } else {
+                        next = active.layout.sweep([], from: active.startIndex, through: hitRow)
+                    }
+                    if next != active.current {
+                        active.current = next
+                        swipeDirect = active
+                        parent.updateDirectSelection(next)
+                    }
+                }
+            case .ended:
+                defer {
+                    swipeStart = nil
+                    swipeDirect = nil
+                }
+                if let active = swipeDirect {
+                    parent.finishDirectSwipe(active.current, !active.current.isEmpty)
+                    return
+                }
+                guard let start = swipeStart,
+                      parent.allowBlockSwipe, !parent.isReadOnly, tv.markedTextRange == nil,
+                      tv.selectedRange.length == 0, parent.isCurrent(start.note, start.revision) else {
+                    traceInput(.stale, at: pan.location(in: tv), offset: swipeStart?.offset)
+                    return
+                }
+                let touchedRow = blockIndex.index(at: start.offset)
+                let caretRow = blockIndex.index(at: min(max(0, tv.selectedRange.location), blockIndex.length))
+                guard blockIndex.blocks[touchedRow].id == start.id,
+                      (!tv.isFirstResponder || touchedRow != caretRow) else {
+                    traceInput(.rowChanged, at: pan.location(in: tv), offset: start.offset)
+                    return
+                }
+                let delta = pan.translation(in: tv)
+                guard abs(delta.x) >= 36 && abs(delta.x) > abs(delta.y) * 1.6 else {
+                    traceInput(.shortOrVertical, at: pan.location(in: tv), offset: start.offset)
+                    return
+                }
+                traceInput(.selected, at: pan.location(in: tv), offset: start.offset)
+                if tv.isFirstResponder { tv.resignFirstResponder() }
+                parent.selectBlock(start.offset)
+            case .cancelled, .failed:
+                if swipeDirect != nil {
+                    parent.finishDirectSwipe([], false)
+                    swipeDirect = nil
+                }
+                traceInput(.cancelled, at: pan.location(in: tv), offset: swipeStart?.offset)
+                swipeStart = nil
+            default: break
             }
-            let delta = pan.translation(in: tv)
-            guard abs(delta.x) >= 36 && abs(delta.x) > abs(delta.y) * 1.6 else {
-                traceInput(.shortOrVertical, at: pan.location(in: tv), offset: start.offset)
-                return
-            }
-            traceInput(.selected, at: pan.location(in: tv), offset: start.offset)
-            if tv.isFirstResponder { tv.resignFirstResponder() }
-            parent.selectBlock(start.offset)
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -12261,27 +12590,48 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     ], selection: NSRange(location: range.location + 1, length: range.length))
                     return false
                 }
-                if (text == "\n" || text == "\r"), range.length == 0,
-                   blockIndex.blocks[row].kind != .paragraph, row + 1 < blockIndex.end(of: row) {
-                    if flow.hidden.contains(row + 1) || flow.previews.contains(row + 1) {
-                        parent.revealBlock(blockIndex.blocks[row + 1].id)
-                    } else {
-                        textView.selectedRange = NSRange(location: blockIndex.starts[row + 1], length: 0)
-                        textView.typingAttributes = DocsPageLayout.body(parent.pageStyle, color: parent.defaultForeground)
+                if (text == "\n" || text == "\r"), range.length == 0 {
+                    let block = blockIndex.blocks[row]
+                    if block.kind == .section && parent.route.folded.contains(block.id) {
+                        parent.insertAfterSection(block.id)
+                        return false
                     }
-                    return false
+                    if block.kind != .paragraph, row + 1 < blockIndex.end(of: row) {
+                        if flow.hidden.contains(row + 1) || flow.previews.contains(row + 1) {
+                            parent.revealBlock(blockIndex.blocks[row + 1].id)
+                        } else {
+                            textView.selectedRange = NSRange(location: blockIndex.starts[row + 1], length: 0)
+                            textView.typingAttributes = DocsPageLayout.body(parent.pageStyle, color: parent.defaultForeground)
+                        }
+                        return false
+                    }
+                    if !parent.isReadOnly, block.kind == .paragraph, block.content == nil, block.task == nil,
+                       let parentRow = blockIndex.parent(of: row),
+                       blockIndex.blocks[parentRow].kind == .section,
+                       row == blockIndex.end(of: parentRow) - 1,
+                       DocsMarker(ns.substring(with: blockIndex.range(row))).kind == .plain,
+                       ns.substring(with: blockIndex.range(row)).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       !(pendingOffsets ?? parent.collectionOffsets).values.contains(where: { blockIndex.index(at: $0) == row }) {
+                        parent.liftEmptyChild(block.id)
+                        return false
+                    }
                 }
             }
 
             // A single paragraph cannot own two cards. Reject a separator-only
-            // join between cards. Larger intentional selections remain deletable.
+            // join between cards or across a folded section boundary. Larger
+            // intentional selections remain deletable.
             if text.isEmpty, range.length > 0, range.length <= 2,
                NSMaxRange(range) <= ns.length, blockIndex.length == ns.length,
                ["\n", "\r", "\r\n", "\u{2029}"].contains(ns.substring(with: range)) {
                 let left = blockIndex.index(at: range.location)
                 let right = blockIndex.index(at: NSMaxRange(range))
-                if left != right, blockIndex.blocks[left].content != nil, blockIndex.blocks[right].content != nil {
-                    return false
+                if left != right {
+                    let touchesCards = blockIndex.blocks[left].content != nil && blockIndex.blocks[right].content != nil
+                    let touchesFoldedSection =
+                        (blockIndex.blocks[left].kind == .section && parent.folded.contains(blockIndex.blocks[left].id)) ||
+                        (blockIndex.blocks[right].kind == .section && parent.folded.contains(blockIndex.blocks[right].id))
+                    if touchesCards || touchesFoldedSection { return false }
                 }
             }
 
@@ -13590,6 +13940,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
             var highlights: [(range: NSRange, isActive: Bool)] = []
             highlights.reserveCapacity(searchMatchRanges.count)
             for (index, range) in searchMatchRanges.enumerated() {
+                if range.length > 0 && !flow.suppressed.isEmpty &&
+                    flow.suppressed.contains(integersIn: range.location..<NSMaxRange(range)) {
+                    continue
+                }
                 highlights.append((range: range, isActive: index == active))
             }
             installSearchHighlightOverlay(in: tv, matches: highlights)

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 03 · 2026-12-28
+
+DocsPageFlow models toggle states (`DocsToggleState`), depth-derived vertical guides (`DocsSectionGuide`), atomic placeholder detection, branch/nested-fold helpers and interruptible `DocsFoldMotion`. DocsInsertPicker allows blank inline toggle titles without persisting placeholders while preserving non-empty validation for pages, cards, groups and classic toggles. DocsPhotoRows adds explicit `pair(dragged:beside:trailing:images:visible:)` reuse. DocsDirectBlocks adds gap-bridging `sweepRow`, entry fade, empty-exit cleanup, indented horizontal guides with hollow anchor ring, gated photo-beside vertical bar targets, `paperBackground` dimming, clamped edge-scroll `dt`, `route` ownership, `holdsResizeLock`, `willResignActive` and `deinit` cleanup. TextDocumentEditorView wires scoped `toggleSection`, `sectionFold` `CATransition`, suppressed-highlight filtering, continuous `blockSwipe`, `.page` tile hold pickup, `pairDirectPhoto`, closed-target move routing (`revealFocus`/`focusOverride`), `invalidDestination` no-op handling and `hadDirectLift` disappear cleanup. See [Phase 03 checks](../Regression/README.md#docs-phase-03).
+
 ## Docs Phase 02 · 2026-12-28
 
 TextDocumentEditorView owns sheet layout, break delivery and rich paste. DocsPageFlow resolves block-relative viewport anchors. DocsStylePanel checks the captured selection. DocsInsert and DocsCellSlash keep body and grid commands separate. See [Phase 02 checks](../Regression/README.md#docs-phase-02).

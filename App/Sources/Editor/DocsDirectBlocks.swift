@@ -21,9 +21,14 @@ struct DocsDirectLayout: Identifiable {
         }
     }
     struct Drop: Equatable {
+        struct PhotoPair: Equatable {
+            let target: UUID
+            let trailing: Bool
+        }
         let destination: TextBlockDestination
         let rect: CGRect
         let inside: Bool
+        var beside: PhotoPair? = nil
     }
     let session: DocsBlockSession
     let rows: [Row]
@@ -35,16 +40,19 @@ struct DocsDirectLayout: Identifiable {
     let tables: [VeritasTableObject]
     let links: [CollectionReference]
     let zoom: CGFloat
+    let route: DocsPageRoute
     let initial: UUID
     var id: UUID { session.id }
     var index: TextBlockIndex { session.snapshot.index }
 
     init(session: DocsBlockSession, note: VeritasDocument, text: [CGRect],
          placements: [TextDocAnchoredObject], tops: [UUID: CGFloat], zoom: CGFloat,
-         requested: UUID? = nil, flow: DocsPageFlow = DocsPageFlow()) throws {
+         requested: UUID? = nil, flow: DocsPageFlow = DocsPageFlow(),
+         route: DocsPageRoute = DocsPageRoute()) throws {
         self.flow = flow
         self.session = session
         self.zoom = zoom
+        self.route = route
         images = note.images
         tables = note.tables
         links = note.collectionReferences
@@ -184,6 +192,18 @@ struct DocsDirectLayout: Identifiable {
         return i
     }
 
+    /// Continuous sweep hit test that bridges inter-row gaps and trailing gutter
+    /// circles so multi-row selection never stalls between paragraphs or photos.
+    func sweepRow(at point: CGPoint) -> Int? {
+        guard let i = nearest(point), point.x >= 0, zoom.isFinite, zoom > 0 else { return nil }
+        let row = rows[i]
+        if row.rect.contains(point) { return i }
+        guard point.x <= row.rect.maxX + 44 / zoom,
+              point.y >= row.rect.minY - 18 / zoom,
+              point.y <= row.rect.maxY + 18 / zoom else { return nil }
+        return i
+    }
+
     func drop(_ point: CGPoint, pick: Pick) -> Drop? {
         guard pick.count > 0, !blocked(pick), !rows.isEmpty,
               zoom.isFinite, zoom > 0, point.x >= 0 else { return nil }
@@ -195,6 +215,36 @@ struct DocsDirectLayout: Identifiable {
               point.x >= rect.minX, point.x <= rect.maxX,
               !pick.contains(row), !pick.covered.contains(i), !locked.contains(i),
               point.y >= rect.minY - 16 / zoom, point.y <= rect.maxY + 16 / zoom else { return nil }
+        // Offer a vertical photo-beside target only for a single unlocked, ungrouped
+        // anchored image dragged over the outer 22% edges of a different eligible image.
+        if pick.roots.isEmpty, pick.objects.count == 1,
+           let dragged = images.first(where: { $0.id == pick.objects[0].id && $0.isAnchored && !$0.isLocked && $0.groupID == nil }),
+           point.y >= rect.minY, point.y <= rect.maxY {
+            let targetImg: VeritasImageObject? = {
+                if row.object {
+                    return images.first { $0.id == row.id && $0.id != dragged.id && $0.isAnchored && !$0.isLocked && $0.groupID == nil }
+                }
+                let block = index.blocks[i]
+                guard block.kind == .paragraph, block.content == nil, block.task == nil,
+                      session.snapshot.titles[i].isEmpty else { return nil }
+                let rowImages = images.filter { img in
+                    guard img.isAnchored, let off = img.anchorCharIndex else { return false }
+                    return index.index(at: off) == i
+                }
+                guard rowImages.count == 1, let sole = rowImages.first,
+                      sole.id != dragged.id, !sole.isLocked, sole.groupID == nil else { return nil }
+                return sole
+            }()
+            let xFraction = (point.x - rect.minX) / rect.width
+            let stageWidth = rows.map(\.rect.maxX).max() ?? rect.width
+            if let targetImg, stageWidth >= 300, (xFraction <= 0.22 || xFraction >= 0.78) {
+                let trailing = xFraction >= 0.78
+                let barX = (trailing ? rect.maxX : rect.minX) - 1.5 / zoom
+                let bar = CGRect(x: barX, y: rect.minY + 4 / zoom, width: 3 / zoom, height: max(12, rect.height - 8 / zoom))
+                return Drop(destination: .after(index.blocks[i].id), rect: bar, inside: false,
+                            beside: .init(target: targetImg.id, trailing: trailing))
+            }
+        }
         let block = index.blocks[i]
         let fraction = (point.y - rect.minY) / rect.height
         let nest = !row.object && block.kind != .paragraph && (0.22...0.78).contains(fraction)
@@ -227,7 +277,19 @@ struct DocsDirectLayout: Identifiable {
             if trailing.allSatisfy({ pick.contains($0) }) { return nil }
         }
         line -= 1 / zoom
-        return Drop(destination: destination, rect: nest ? rect : CGRect(x: 0, y: line, width: rect.width, height: 2 / zoom),
+        let guideX: CGFloat = {
+            guard !nest else { return 0 }
+            switch destination {
+            case .before(let targetID), .after(let targetID):
+                guard let destRow = index.blocks.firstIndex(where: { $0.id == targetID }) else { return 0 }
+                return flow.insets[destRow] ?? 0
+            case .inside, .documentEnd:
+                return 0
+            }
+        }()
+        let guideWidth = max(24, rect.maxX - guideX)
+        return Drop(destination: destination,
+                    rect: nest ? rect : CGRect(x: guideX, y: line, width: guideWidth, height: 2 / zoom),
                     inside: nest)
     }
 }
@@ -242,6 +304,8 @@ struct DocsDirectSurface: UIViewRepresentable {
     let pickup: (UUID) -> DocsDirectLayout?
     let move: (DocsDirectLayout, Set<UUID>, TextBlockDestination) -> Void
     let cancelPickup: () -> Void
+    var paperBackground: UIColor = .systemBackground
+    var pairPhoto: ((DocsDirectLayout, UUID, UUID, Bool) -> Void)? = nil
 
     func makeUIView(context: Context) -> Host { Host(self) }
     func updateUIView(_ view: Host, context: Context) { view.update(self) }
@@ -298,10 +362,18 @@ struct DocsDirectSurface: UIViewRepresentable {
         }
 
         private func detachSurface() {
+            let wasActive = surface?.active == true
             forwarding = false
             surface?.stop()
             surface?.removeFromSuperview()
             surface = nil
+            if wasActive {
+                DispatchQueue.main.async { [weak self] in
+                    if self?.surface?.active != true {
+                        self?.input.lifting = false
+                    }
+                }
+            }
         }
 
         func detach() {
@@ -348,6 +420,7 @@ struct DocsDirectSurface: UIViewRepresentable {
         private let rings = CAShapeLayer()
         private let dots = CAShapeLayer()
         private let marker = CAShapeLayer()
+        private let markerAnchor = CAShapeLayer()
         private let pan = UIPanGestureRecognizer()
         private let hold = UILongPressGestureRecognizer()
         private var base = Set<UUID>()
@@ -359,6 +432,7 @@ struct DocsDirectSurface: UIViewRepresentable {
         private weak var scroll: UIScrollView?
         private var finger: CGPoint = .zero
         private var clock: CADisplayLink?
+        private var holdsResizeLock = false
         var active: Bool { pick != nil || sweepStart != nil }
         let model: DocsDirectLayout
 
@@ -368,7 +442,7 @@ struct DocsDirectSurface: UIViewRepresentable {
             super.init(frame: .zero)
             isOpaque = false
             accessibilityElementsHidden = true
-            for layer in [highlights, borders, rings, dots, marker] { self.layer.addSublayer(layer) }
+            for layer in [highlights, borders, rings, dots, marker, markerAnchor] { self.layer.addSublayer(layer) }
             borders.fillColor = nil
             borders.strokeColor = tint.cgColor
             borders.lineWidth = 1 / model.zoom
@@ -376,6 +450,9 @@ struct DocsDirectSurface: UIViewRepresentable {
             rings.strokeColor = UIColor.secondaryLabel.withAlphaComponent(0.36).cgColor
             rings.lineWidth = 1 / model.zoom
             dots.fillColor = tint.cgColor
+            markerAnchor.strokeColor = tint.cgColor
+            markerAnchor.lineWidth = 1.5 / model.zoom
+            markerAnchor.fillColor = input.paperBackground.cgColor
             highlights.fillColor = tint.withAlphaComponent(0.18).cgColor
             highlights.strokeColor = tint.withAlphaComponent(0.38).cgColor
             highlights.lineWidth = 0.6 / model.zoom
@@ -387,7 +464,26 @@ struct DocsDirectSurface: UIViewRepresentable {
                 addGestureRecognizer(recognizer)
             }
             addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap(_:))))
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(appWillResignActive),
+                name: UIApplication.willResignActiveNotification, object: nil
+            )
             paint(input.selection)
+            if !input.selection.isEmpty { animateSelectionFade(exiting: false) }
+        }
+
+        deinit {
+            NotificationCenter.default.removeObserver(self)
+            clock?.invalidate()
+            if holdsResizeLock {
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+            }
+        }
+
+        @objc private func appWillResignActive() {
+            guard active else { return }
+            stop(restoreBase: true)
+            input.lifting = false
         }
 
         required init?(coder: NSCoder) { fatalError("Programmatic only") }
@@ -432,6 +528,7 @@ struct DocsDirectSurface: UIViewRepresentable {
             let next = model.sweep(input.selection, from: i, through: i)
             input.selection = next
             animateSelectionFade(exiting: next.count < priorCount)
+            if next.isEmpty { input.cancelPickup() }
         }
 
         private func origin(_ gesture: UIGestureRecognizer) -> CGPoint {
@@ -493,6 +590,7 @@ struct DocsDirectSurface: UIViewRepresentable {
                     input.lifting = true
                 }
                 VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                holdsResizeLock = true
                 finger = gesture.location(in: window)
                 clock = CADisplayLink(target: self, selector: #selector(tick(_:)))
                 clock?.add(to: .main, forMode: .common)
@@ -506,16 +604,25 @@ struct DocsDirectSurface: UIViewRepresentable {
                 finger = gesture.location(in: window)
                 track()
                 let drop = target
+                let liftedPick = pick
                 let sweeping = sweepStart != nil
                 if sweeping {
                     let priorCount = base.count
                     stop(restoreBase: false)
                     input.selection = current
                     animateSelectionFade(exiting: current.count < priorCount)
+                    if current.isEmpty { input.cancelPickup() }
                 } else {
                     stop(restoreBase: drop == nil)
                     input.lifting = false
-                    if let drop { input.move(model, current, drop.destination) }
+                    if let drop {
+                        if let beside = drop.beside, liftedPick?.roots.isEmpty == true,
+                           liftedPick?.objects.count == 1, let draggedID = liftedPick?.objects[0].id {
+                            input.pairPhoto?(model, draggedID, beside.target, beside.trailing)
+                        } else {
+                            input.move(model, current, drop.destination)
+                        }
+                    }
                 }
             case .failed, .cancelled:
                 if active {
@@ -540,8 +647,12 @@ struct DocsDirectSurface: UIViewRepresentable {
             guard speed != 0 else { return }
             let minY = -scroll.adjustedContentInset.top
             let maxY = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
-            let y = scroll.contentOffset.y + speed * 12 * CGFloat(link.targetTimestamp - link.timestamp)
-            scroll.contentOffset.y = max(minY, min(maxY, y))
+            let dt = min(0.05, max(0, link.targetTimestamp - link.timestamp))
+            guard dt > 0 else { return }
+            let oldY = scroll.contentOffset.y
+            let nextY = max(minY, min(maxY, oldY + speed * 12 * CGFloat(dt)))
+            guard abs(nextY - oldY) > 0.01 else { return }
+            scroll.contentOffset.y = nextY
             track()
         }
 
@@ -550,7 +661,7 @@ struct DocsDirectSurface: UIViewRepresentable {
             let point = convert(finger, from: window)
             let inside = scroll.bounds.contains(scroll.convert(finger, from: window)) && bounds.contains(point)
             if let start = sweepStart {
-                if inside, let i = model.hit(point) {
+                if inside, let i = model.sweepRow(at: point) {
                     let ids = model.sweep(base, from: start, through: i)
                     if current != ids { current = ids; paint(ids) }
                 }
@@ -561,10 +672,24 @@ struct DocsDirectSurface: UIViewRepresentable {
                 target = next
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                marker.path = next.map { UIBezierPath(roundedRect: $0.rect, cornerRadius: $0.inside ? 6 : 1).cgPath }
-                marker.fillColor = tint.withAlphaComponent(next?.inside == true ? 0.14 : 1).cgColor
-                marker.strokeColor = next?.inside == true ? tint.cgColor : nil
-                marker.lineWidth = 1.5 / model.zoom
+                if let next {
+                    let corner: CGFloat = next.inside ? 6 : (next.beside != nil ? 1.5 / model.zoom : 1)
+                    marker.path = UIBezierPath(roundedRect: next.rect, cornerRadius: corner).cgPath
+                    marker.fillColor = tint.withAlphaComponent(next.inside ? 0.14 : 1).cgColor
+                    marker.strokeColor = next.inside ? tint.cgColor : nil
+                    marker.lineWidth = 1.5 / model.zoom
+                    if !next.inside && next.beside == nil {
+                        let r = 3.5 / model.zoom
+                        let anchorRect = CGRect(x: next.rect.minX - r, y: next.rect.midY - r, width: 2 * r, height: 2 * r)
+                        markerAnchor.fillColor = input.paperBackground.cgColor
+                        markerAnchor.path = UIBezierPath(ovalIn: anchorRect).cgPath
+                    } else {
+                        markerAnchor.path = nil
+                    }
+                } else {
+                    marker.path = nil
+                    markerAnchor.path = nil
+                }
                 CATransaction.commit()
             }
         }
@@ -626,7 +751,7 @@ struct DocsDirectSurface: UIViewRepresentable {
             addSubview(stack)
             let shaded = UIBezierPath()
             for row in model.rows where pick.contains(row) { shaded.append(UIBezierPath(rect: row.rect)) }
-            highlights.fillColor = UIColor.systemBackground.withAlphaComponent(0.62).cgColor
+            highlights.fillColor = input.paperBackground.withAlphaComponent(0.62).cgColor
             highlights.strokeColor = nil
             highlights.path = shaded.cgPath
             highlights.isHidden = false
@@ -642,12 +767,22 @@ struct DocsDirectSurface: UIViewRepresentable {
         func stop(restoreBase: Bool = true) {
             clock?.invalidate()
             clock = nil
-            guard active else { return }
-            VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+            guard active else {
+                if holdsResizeLock {
+                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                    holdsResizeLock = false
+                }
+                return
+            }
+            if holdsResizeLock {
+                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+                holdsResizeLock = false
+            }
             sweepStart = nil
             pick = nil
             target = nil
             marker.path = nil
+            markerAnchor.path = nil
             preview?.removeFromSuperview()
             preview = nil
             borders.isHidden = false

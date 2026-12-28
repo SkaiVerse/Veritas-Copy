@@ -107,4 +107,28 @@ struct DocsPhotoRows {
         }
         return updated
     }
+
+    /// Pair an unlocked, ungrouped anchored image directly onto the leading or
+    /// trailing side of another unlocked, ungrouped anchored image in one edit.
+    static func pair(dragged: UUID, beside target: UUID, trailing: Bool,
+                     images: [VeritasImageObject], visible: Set<UUID>) -> [VeritasImageObject]? {
+        guard dragged != target, visible.contains(dragged), visible.contains(target),
+              let d = images.firstIndex(where: { $0.id == dragged }),
+              let t = images.firstIndex(where: { $0.id == target }) else { return nil }
+        let a = images[d], b = images[t]
+        guard a.isAnchored, b.isAnchored, !a.isLocked, !b.isLocked,
+              a.groupID == nil, b.groupID == nil,
+              b.anchorCharIndex != nil else { return nil }
+        var updated = images
+        let group = UUID()
+        updated[d].anchorCharIndex = b.anchorCharIndex
+        updated[d].groupID = group
+        updated[d].displaySize = .auto
+        updated[t].groupID = group
+        updated[t].displaySize = .auto
+        let moved = updated.remove(at: d)
+        guard let dest = updated.firstIndex(where: { $0.id == target }) else { return nil }
+        updated.insert(moved, at: trailing ? dest + 1 : dest)
+        return updated
+    }
 }

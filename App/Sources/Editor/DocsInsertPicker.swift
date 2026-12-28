@@ -213,16 +213,21 @@ struct DocsInsertPicker: View {
 
     private var titleRow: some View {
         let toggle = request.option.kind == .toggle
+        let blank = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return HStack(spacing: 10) {
             Image(systemName: toggle ? "chevron.down" : "doc.text.fill")
-                .font(.title2).foregroundStyle(.secondary)
+                .font(.title2).foregroundStyle(toggle && blank ? .tertiary : .secondary)
             VStack(alignment: .leading, spacing: 3) {
                 DocsInsertPanel.InputField(query: $title, accept: confirmTitle, close: cancel,
                                            titleFocus: request.titleFocus,
-                                           placeholder: toggle ? "Toggle Title" : "Page Title")
+                                           placeholder: toggle ? "Empty Toggle" : "Page Title")
                     .fixedSize(horizontal: false, vertical: true)
                 if let error { Text(error).font(.caption).foregroundStyle(.red) }
-                else if !toggle {
+                else if toggle && blank {
+                    Text("Leave blank to type inside first, or name later.")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .onTapGesture { request.titleFocus.field?.becomeFirstResponder() }
+                } else if !toggle {
                     Text("Preview of the page will be displayed here. Tap to add content.")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         .onTapGesture { request.titleFocus.field?.becomeFirstResponder() }
@@ -232,7 +237,7 @@ struct DocsInsertPicker: View {
                 .accessibilityLabel("Cancel")
             Button(action: confirmTitle) { Image(systemName: "checkmark.circle.fill").font(.title).frame(width: 44, height: 44) }
                 .accessibilityLabel("Insert").foregroundStyle(.cyan)
-                .disabled(choosing || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(choosing || (!toggle && blank))
         }
         .buttonStyle(.plain).padding(.horizontal, 10).padding(.vertical, 6)
         .background(.background, in: RoundedRectangle(cornerRadius: 10))
@@ -267,14 +272,17 @@ struct DocsInsertPicker: View {
 
     func insertGroup(named title: String) throws {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name.rangeOfCharacter(from: .newlines) == nil else { throw TextBlockError.emptyTitle }
+        let allowsEmptyToggle = request.inlineTitle && request.option.kind == .toggle
+        guard (allowsEmptyToggle || !name.isEmpty), name.rangeOfCharacter(from: .newlines) == nil else {
+            throw TextBlockError.emptyTitle
+        }
         var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: name + "\n")
         source.textBlocks = [TextBlock(kind: [.page, .card].contains(request.option.kind) ? .page : .section),
                              TextBlock(depth: 1)]
         if request.option.kind == .card { source.textBlocks?[0].card = TextPageCard() }
         if request.inlineTitle {
             let body = NSMutableAttributedString(string: name + "\n", attributes: [.font: UIFont.systemFont(ofSize: 16)])
-            if request.option.kind != .toggle {
+            if request.option.kind != .toggle && !name.isEmpty {
                 body.addAttribute(.font, value: UIFont.boldSystemFont(ofSize: 25), range: NSRange(location: 0, length: name.utf16.count))
             }
             source = try TextBlockRTF.saving(body, into: source)

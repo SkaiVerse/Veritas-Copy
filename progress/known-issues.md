@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 03 · 2026-12-28
+
+DS-23, BM-18 and BM-19 remain unverified on Apple/iPad (`Needs device`). Verify actual Swift compilation, `@MainActor` isolation, XCTest execution (`423` hosted / `285` package methods), continuous swipe-to-sweep touch arbitration vs `UIScrollView` scroll, `0.22s` `sectionFold` transition feel and Reduce Motion behavior, first-line toggle alignment under Dynamic Type/wrapping/zoom, photo-beside pairing geometry and `paperBackground` lift dimming on custom/dark paper, edge-scroll cadence, and `VeritasFingerModifierTracker` lock cleanup on interruption and Split View disappear. Older Phase 00–02 device gaps (`B01.2`, `H01.2`, `H03.3`, `U04.1`) remain open. Offline `@ast-grep/lang-swift` was unavailable in local npm cache on this host (delimiter balance and manual Swift call-site audits passed).
+
 ## Docs Phase 02 · 2026-12-28
 
 DS-18 through DS-22 and DI-15 remain open. Check real TextKit fragment placement, final caret, tall grids, animation interruption, paste delegation, custom ink, selection ownership and first-key delivery. Near-neutral imported ink has no reliable author-intent marker. Older device gaps remain open.

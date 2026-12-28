@@ -77,4 +77,103 @@ final class DocsStructureR73Tests: XCTestCase {
         let keptExternal = rendered.attribute(.link, at: copyGoRange.location, effectiveRange: nil) as? URL
         XCTAssertEqual(keptExternal, externalURL)
     }
+
+    func testPhase3ToggleStatesGuidesPlaceholderAndAtomicRemoval() throws {
+        let empty = [TextBlock(kind: .section), TextBlock(depth: 1)]
+        let emptyBody = "Toggle\n"
+        let emptyIndex = TextBlockIndex(emptyBody, saved: empty)
+        XCTAssertEqual(DocsPageFlow.toggleState(at: 0, in: emptyIndex, text: emptyBody as NSString, folded: []),
+                       .empty(collapsed: false))
+        XCTAssertEqual(DocsPageFlow.toggleState(at: 0, in: emptyIndex, text: emptyBody as NSString, folded: [empty[0].id]),
+                       .empty(collapsed: true))
+        XCTAssertTrue(DocsPageFlow.hasSingleEmptyPlaceholderChild(at: 0, in: emptyIndex, text: emptyBody as NSString, anchoredRows: []))
+        XCTAssertFalse(DocsPageFlow.hasSingleEmptyPlaceholderChild(at: 0, in: emptyIndex, text: emptyBody as NSString, anchoredRows: [1]))
+        XCTAssertEqual(DocsPageFlow.toggleState(at: 0, in: emptyIndex, text: emptyBody as NSString, folded: [], anchoredRows: [1]),
+                       .expanded(childCount: 1))
+
+        let populated = [TextBlock(kind: .section), TextBlock(depth: 1), TextBlock(depth: 1)]
+        let populatedBody = "Fruits\nApple\nMango"
+        let populatedIndex = TextBlockIndex(populatedBody, saved: populated)
+        XCTAssertEqual(DocsPageFlow.toggleState(at: 0, in: populatedIndex, text: populatedBody as NSString, folded: []),
+                       .expanded(childCount: 2))
+        XCTAssertEqual(DocsPageFlow.toggleState(at: 0, in: populatedIndex, text: populatedBody as NSString, folded: [populated[0].id]),
+                       .collapsed(hiddenCount: 2))
+        XCTAssertFalse(DocsPageFlow.hasSingleEmptyPlaceholderChild(at: 0, in: populatedIndex, text: populatedBody as NSString, anchoredRows: []))
+
+        let openFlow = DocsPageFlow(populatedIndex, route: DocsPageRoute())
+        let firstLines: [Int: CGRect] = [0: CGRect(x: 21, y: 0, width: 200, height: 22)]
+        let bottoms: [Int: CGFloat] = [0: 22, 1: 48, 2: 74]
+        let guides = DocsPageFlow.sectionGuides(index: populatedIndex, flow: openFlow, folded: [],
+                                                firstLines: firstLines, bottoms: bottoms, columnWidth: 360)
+        XCTAssertEqual(guides.count, 1)
+        XCTAssertEqual(guides[0].x, 10)
+        XCTAssertEqual(guides[0].top, 24)
+        XCTAssertEqual(guides[0].bottom, 72)
+
+        var foldedRoute = DocsPageRoute()
+        foldedRoute.folded.insert(populated[0].id)
+        let closedFlow = DocsPageFlow(populatedIndex, route: foldedRoute)
+        XCTAssertTrue(DocsPageFlow.sectionGuides(index: populatedIndex, flow: closedFlow, folded: foldedRoute.folded,
+                                                 firstLines: firstLines, bottoms: bottoms, columnWidth: 360).isEmpty)
+
+        // Atomic double-toggle-off removes only the blank placeholder while preserving TextBlockPlan.ungroup.
+        let ungrouped = try TextBlockPlan(emptyIndex, first: empty[0].id, action: .ungroup)
+        XCTAssertEqual(ungrouped.parts.count, 2)
+        XCTAssertEqual(ungrouped.parts[1].block.depth, 0)
+        let intermediate = TextBlockIndex("Toggle\n", saved: ungrouped.parts.map(\.block))
+        let removed = try TextBlockPlan(intermediate, first: empty[1].id, action: .delete)
+        XCTAssertEqual(removed.parts.map(\.block.id), [empty[0].id])
+        XCTAssertEqual(removed.parts[0].block.kind, .paragraph)
+    }
+
+    func testPhase3FoldPreservesNestedDisclosureAndMotionReversal() throws {
+        let fruits = TextBlock(kind: .section, depth: 0)
+        let apple = TextBlock(kind: .section, depth: 1)
+        let red = TextBlock(depth: 2)
+        let green = TextBlock(depth: 2)
+        let mango = TextBlock(depth: 1)
+        let vegetables = TextBlock(kind: .section, depth: 0)
+        let tomato = TextBlock(depth: 1)
+        let blocks = [fruits, apple, red, green, mango, vegetables, tomato]
+        let body = "Fruits\nApple\nRed\nGreen\nMango\nVegetables\nTomato"
+        let index = TextBlockIndex(body, saved: blocks)
+
+        var folded = Set<UUID>()
+        folded = DocsPageFlow.togglingFold(folded, id: apple.id)
+        folded = DocsPageFlow.togglingFold(folded, id: fruits.id)
+        XCTAssertTrue(folded.contains(apple.id))
+        XCTAssertTrue(folded.contains(fruits.id))
+
+        let branch = try XCTUnwrap(DocsPageFlow.branchRange(for: fruits.id, in: index))
+        XCTAssertEqual(branch, 1..<5)
+        XCTAssertFalse(branch.contains(6)) // Tomato remains outside Fruits' collapsing branch.
+
+        folded = DocsPageFlow.togglingFold(folded, id: fruits.id)
+        XCTAssertFalse(folded.contains(fruits.id))
+        XCTAssertTrue(folded.contains(apple.id)) // Nested disclosure survives parent reopen.
+
+        var route = DocsPageRoute()
+        route.folded = folded
+        let flow = DocsPageFlow(index, route: route)
+        XCTAssertEqual(flow.visible, [0, 1, 4, 5, 6])
+
+        var motion = DocsFoldMotion(isCollapsed: false)
+        XCTAssertTrue(motion.showsChildren)
+        motion.toggle(reduceMotion: false)
+        XCTAssertEqual(motion.phase, .folding)
+        XCTAssertFalse(motion.showsChildren)
+        XCTAssertEqual(motion.angleDegrees, 0)
+        motion.toggle(reduceMotion: false)
+        XCTAssertEqual(motion.phase, .expanding)
+        XCTAssertEqual(motion.angleDegrees, 90)
+        motion.settle()
+        XCTAssertEqual(motion.phase, .expanded)
+        motion.toggle(reduceMotion: true)
+        XCTAssertEqual(motion.phase, .collapsed)
+
+        let moved = try TextBlockPlan(index, first: fruits.id, action: .move(.inside(vegetables.id)))
+        XCTAssertEqual(moved.parts.map(\.block.id), [vegetables.id, tomato.id, fruits.id, apple.id, red.id, green.id, mango.id])
+        XCTAssertEqual(moved.parts[2].block.depth, 1)
+        XCTAssertEqual(moved.parts[4].block.depth, 3)
+    }
 }
