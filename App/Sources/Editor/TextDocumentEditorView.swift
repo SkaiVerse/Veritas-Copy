@@ -13489,15 +13489,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     return false
                 }
 
-                // Reset Heading 1-4 lines to normal Body text when pressing Enter/Return at end of line
-                var lineContentEnd = 0
-                ns.getLineStart(nil, end: nil, contentsEnd: &lineContentEnd,
-                                for: NSRange(location: safeLoc, length: 0))
-                let isAtEndOfLine = (range.location + range.length) >= lineContentEnd
-                let lineFont: UIFont? = (lineContentEnd > lineRange.location && lineRange.location < textView.textStorage.length)
-                    ? (textView.textStorage.attribute(.font, at: lineRange.location, effectiveRange: nil) as? UIFont)
+                // Return and Outline use the same persisted paragraph, including any soft breaks.
+                let ownerRange = blockIndex.range(blockIndex.index(at: safeLoc))
+                let content = TextBlockSnapshot.headingContent(ownerRange, in: ns)
+                let isAtEndOfLine = NSMaxRange(range) >= NSMaxRange(content)
+                let lineFont: UIFont? = (content.length > 0 && content.location < textView.textStorage.length)
+                    ? (textView.textStorage.attribute(.font, at: content.location, effectiveRange: nil) as? UIFont)
                     : (textView.typingAttributes[.font] as? UIFont)
-                let content = NSRange(location: lineRange.location, length: max(0, lineContentEnd - lineRange.location))
                 if isAtEndOfLine && TextDocBlockStyle.exitsHeading(textView.textStorage, range: content, fallback: lineFont) {
                     activeEditGroup = .none
                     lastEditEndLocation = nil
@@ -15186,10 +15184,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let tc = tv.textContainer
             let ns = (tv.text ?? "") as NSString
             var foundHeadings: [TextDocHeadingItem] = []
-            var cursor = 0
-            while cursor < ns.length {
-                let lineRange = ns.lineRange(for: NSRange(location: cursor, length: 0))
-                let row = blockIndex.index(at: cursor)
+            for row in blockIndex.blocks.indices {
+                let lineRange = TextBlockSnapshot.headingContent(blockIndex.range(row), in: ns)
+                guard lineRange.length > 0, NSMaxRange(lineRange) <= tv.textStorage.length else { continue }
                 if !flow.hidden.contains(row), lineRange.location < tv.textStorage.length,
                    let lvl = blockIndex.blocks[row].kind == .paragraph
                     ? TextBlockSnapshot.headingLevel(in: tv.textStorage, range: lineRange)
@@ -15208,7 +15205,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
                         ))
                     }
                 }
-                cursor = NSMaxRange(lineRange)
             }
             if synchronous {
                 if self.parent.headings != foundHeadings {

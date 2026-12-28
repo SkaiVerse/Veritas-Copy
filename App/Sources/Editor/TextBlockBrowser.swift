@@ -38,6 +38,16 @@ struct TextBlockSnapshot: Identifiable {
         }
     }
 
+    // A soft separator is part of its block. Only strip the stored paragraph terminator.
+    static func headingContent(_ range: NSRange, in text: NSString) -> NSRange {
+        let start = min(range.location, text.length)
+        var body = NSRange(location: start, length: min(range.length, text.length - start))
+        while body.length > 0, [10, 13, 0x2029].contains(Int(text.character(at: NSMaxRange(body) - 1))) {
+            body.length -= 1
+        }
+        return body
+    }
+
     static func headingLevel(in rich: NSAttributedString, range: NSRange, fallback: UIFont? = nil) -> Int? {
         func level(_ font: UIFont?) -> Int? {
             guard let font, font.fontDescriptor.symbolicTraits.contains(.traitBold) else { return nil }
@@ -50,11 +60,7 @@ struct TextBlockSnapshot: Identifiable {
             }
         }
         guard range.location != NSNotFound, NSMaxRange(range) <= rich.length else { return nil }
-        var body = range
-        let text = rich.string as NSString
-        while body.length > 0, [10, 13, 0x2028, 0x2029].contains(Int(text.character(at: NSMaxRange(body) - 1))) {
-            body.length -= 1
-        }
+        let body = headingContent(range, in: rich.string as NSString)
         guard body.length > 0 else { return level(fallback) }
         var counts = [Int](repeating: 0, count: 5)
         rich.enumerateAttribute(.font, in: body) { value, run, _ in

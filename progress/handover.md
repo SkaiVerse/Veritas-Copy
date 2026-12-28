@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs Phase 2 · BM-06 IX-26 · 2026-12-28
+
+U04.1 on codex/craft-tables, parent d216676df0f57438a92c9ce76b67e1e2cda1640d. Candidate is its local successor in the recovery session. No push, remote CI, publication or R8.
+
+A09. Return, Outline and snapshot use one TextBlockIndex range, excluding paragraph terminators. Preserve soft breaks, saved IDs and list commands.
+
+- Exercise P11-v1 with the cases above in a disposable library. Exercise testSoftBreakKeepsOneHeadingOwner. Reverse short bold and longer body runs around U+2028 and check both caret positions. Require one Outline identity per block, consistent Return and folding, no ID churn after reopen.
+- Windows 10.0.26100 x64, Python 3.11.9. From the root use python -B Regression/check.py, git diff --check, git diff --cached --check and python -B Regression/check.py --full. 55 portable tests passed (python -B Regression/check.py, exit 0). --full repeated portable and stopped at missing Swift (exit 1). git diff --check and node parseAudit.cjs passed (exit 0). No Apple execution. Local syntax parsing is supplemental. Apple package, simulator, optimized build, Files, print, iPad and Pencil acceptance remain unverified.
+- Retain originals and any before-images. To back out, isolate this change against its parent, revert only the authorized commit after dependent changes and rerun affected rows. Never overwrite the last good backup or reset a shared branch.
+- Next bind the exact candidate and build 331 to their artifact digests and installed versions. Replay BOOT331 twice warm and once offline cold in single and both Split roles. Require identical IDs, bold APPLE, values 12 and 13, Once exactly once and unchanged peer. Keep B01.2 blocked until B01.1 passes.
+
 ### Docs Phase 1 · BK-11 BK-13 BK-14 BK-15 · 2026-12-28
 
 H04.2 on codex/craft-tables, parent e8b9f0cd5d32a748108b13622902c686bc37fc17. Candidate is its local successor in the recovery session. No push, remote CI, publication or R8.

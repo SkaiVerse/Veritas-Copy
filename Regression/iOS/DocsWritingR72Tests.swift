@@ -5,6 +5,24 @@ import DocumentModel
 
 final class DocsWritingR72Tests: XCTestCase {
     @MainActor
+    func testSoftBreakKeepsOneHeadingOwner() {
+        let text = "Hi\u{2028}longer body\r\nNext"
+        let index = TextBlockIndex(text)
+        let rich = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 23)])
+        XCTAssertEqual(index.blocks.count, 2)
+        let range = TextBlockSnapshot.headingContent(index.range(0), in: text as NSString)
+        XCTAssertEqual(range, NSRange(location: 0, length: 14))
+        for span in [NSRange(location: 0, length: 2), NSRange(location: 3, length: 11)] {
+            rich.addAttribute(.font, value: UIFont.systemFont(ofSize: 23), range: range)
+            rich.addAttribute(.font, value: UIFont.boldSystemFont(ofSize: 23), range: span)
+            let snapshot = TextBlockSnapshot(noteID: UUID(), index: index, rich: rich, caret: 4)
+            XCTAssertEqual(snapshot.levels[0], span.length == 2 ? nil : 2)
+            XCTAssertEqual(TextDocBlockStyle.exitsHeading(rich, range: range, fallback: nil), span.length == 11)
+            XCTAssertEqual(index.index(at: 1), index.index(at: 4))
+        }
+    }
+
+    @MainActor
     func testHeadingAgreementAcrossMixedRunsAndSeparators() {
         let text = "abcdefghij\r\nnext"
         let rich = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 23)])

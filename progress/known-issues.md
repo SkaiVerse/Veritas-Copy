@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Phase 2 · BM-06 IX-26 · 2026-12-28
+
+Exercise testSoftBreakKeepsOneHeadingOwner. Reverse short bold and longer body runs around U+2028 and check both caret positions. Require one Outline identity per block, consistent Return and folding, no ID churn after reopen. Apple and physical acceptance remain open.
+
 ## Phase 1 · BK-11 BK-13 BK-14 BK-15 · 2026-12-28
 
 Exercise RestorePublicationTests and DocsScopedExportTests. Deny writes over a valid old note, damage a before-image, commit an intervening edit and add a peer summary. Check no stale success or bootstrap. Retry from original storage. Interrupt provider writes and reconnect from the original installation. Compare two devices with evicted content and explicit permanent deletion. Verify sticker and board bytes through every destination. Excess shared assets may remain. Apple and physical acceptance remain open.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Phase 2 · BM-06 IX-26 · 2026-12-28
+
+A09. Return, Outline and snapshot use one TextBlockIndex range, excluding paragraph terminators. Preserve soft breaks, saved IDs and list commands.
+
 ## Phase 1 · BK-11 BK-13 BK-14 BK-15 · 2026-12-28
 
 A01–A06, A13 and A14. Failed writes retain pending edits. Compare actual note and catalog digests at publication. Block launch and further writes after failed rollback. Publish picker and Open In imports before cleanup and indexing. Validate board closure, listed assets and stickers. Include new stickers in the restore journal. Persist provider before-images and require local replay proof. Keep peer inventories and remove only explicitly deleted matching note revisions. Retain shared assets when reachability is uncertain.
