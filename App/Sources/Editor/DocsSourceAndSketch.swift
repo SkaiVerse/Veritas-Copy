@@ -643,6 +643,13 @@ private final class DocsActiveLineTextView: UITextView {
     }
 
     var lines: DocsCodeScan?
+    var didFinishComposition: (() -> Void)?
+
+    override func unmarkText() {
+        let wasMarked = markedTextRange != nil
+        super.unmarkText()
+        if wasMarked, markedTextRange == nil { didFinishComposition?() }
+    }
 
     override func draw(_ rect: CGRect) {
         if let ctx = UIGraphicsGetCurrentContext(), let lines, selectedRange.location != NSNotFound {
@@ -857,6 +864,7 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
     static func dismantleUIView(_ uiView: DocsCodeContainerView, coordinator: Coordinator) {
         coordinator.cancelHighlight()
         uiView.viewportChanged = nil
+        uiView.textView.didFinishComposition = nil
         uiView.textView.delegate = nil
     }
 
@@ -875,6 +883,9 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
         tv.textContainerInset = UIEdgeInsets(top: 12, left: 10, bottom: 20, right: 12)
         tv.text = source
         tv.delegate = context.coordinator
+        tv.didFinishComposition = { [weak coordinator = context.coordinator, weak tv] in
+            if let tv { coordinator?.applyHighlighting(to: tv) }
+        }
         container.viewportChanged = { [weak coordinator = context.coordinator, weak tv] in
             if let tv { coordinator?.scheduleViewport(tv) }
         }

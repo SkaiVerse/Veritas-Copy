@@ -578,3 +578,7 @@ Bind a trusted build to the exact candidate and resume B01.1 first. Verify inter
 ## Phase 10 · BK-14 BK-15 · 2026-12-28
 
 Run RestorePublicationTests and DocsScopedExportTests. Fail encoding over a readable note, refuse the catalog and retry once. Remove a peer file and try recovery by a different library. Verify intact peer bytes and prior catalog. Reject missing and extra board references on folder, ZIP, direct portable and full backup. Correct the graph and verify offline assets. Use disposable copies. Require cold reopen, Undo where applicable, interruption, single, primary and secondary, both orientations and unchanged peer. Keep independent outcomes.
+
+## Phase 11 · IX-26 CL-109 AC-16 PF-30 · 2026-12-28
+
+Run RestorePublicationTests, MarkdownImporterTests, the hosted writing, Collection, media, output and code suites and E01–E20. Interrupt between search families, then undo block removal. Check one Gallery scroll, unmark without selection movement and blank or unavailable previews separately. Keep matched 5k, 10k and 50k profiles, motion, VoiceOver, Reduced Motion and provider tests open. Use disposable copies. Require cold reopen, Undo where applicable, interruption, single, primary and secondary, both orientations and unchanged peer. Keep independent outcomes.

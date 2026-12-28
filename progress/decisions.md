@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Phase 11 · IX-26 CL-109 AC-16 PF-30 · 2026-12-28
+
+A01–A14 integration. Preserve unique parent and pane ownership across import, recovery, private search and Collection return. Write a retry signature before separate typed and handwriting transactions. Only the explicit return scrolls to a saved occurrence. Resume code styling after composition even when selection does not move. Keep U+2028 in one heading block. Preserve visible retry for incomplete previews and cancellation of staged Markdown.
+
 ## Phase 10 · BK-14 BK-15 · 2026-12-28
 
 A01 through A06, A13 and A14. Use the same private graph validation for direct portable export and scoped recovery. Raw JSON interchange retains its prior behavior. Restrict successful cleanup to app-owned input. Finish only the exact provider marker for the current transaction.

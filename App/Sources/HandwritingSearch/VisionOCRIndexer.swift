@@ -695,6 +695,18 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             }
         }
         do {
+            // The two families have separate SQLite transactions. A stopped refresh
+            // must remain retryable even if the user later restores the old revision.
+            if document.layoutMode == .textDocument {
+                let previous = ftsIndex.indexedPageSignature(noteID: document.id, pageIndex: 0, sourceType: "typed")
+                let empty = Self.textIndexVersion(nil)
+                if document.docsPrivateBoards?.isEmpty == false || (previous != nil && previous != empty) {
+                    ftsIndex.markPageSourceIndexed(noteID: document.id, pageIndex: 0, sourceType: "typed",
+                                                   signature: "private-boards-retry")
+                    guard ftsIndex.indexedPageSignature(noteID: document.id, pageIndex: 0, sourceType: "typed") == "private-boards-retry"
+                    else { throw CocoaError(.fileWriteUnknown) }
+                }
+            }
             try ftsIndex.replaceNoteSourceType(noteID: document.id, noteTitle: document.title,
                                                sourceType: "typed", pageSnippets: pageSnippets)
             if document.layoutMode == .textDocument {

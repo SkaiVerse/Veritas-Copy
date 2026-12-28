@@ -281,6 +281,9 @@ final class DocsRecordReturn: Equatable {
         self.selectionOnly = selectionOnly
     }
     static func == (lhs: DocsRecordReturn, rhs: DocsRecordReturn) -> Bool { lhs === rhs }
+    func ownsRowScroll(for id: UUID) -> Bool {
+        !selectionOnly && origin.recordID == id && origin.rowKey != nil
+    }
     func claim(_ part: Part) -> Bool { delivered.insert(part).inserted }
 }
 
