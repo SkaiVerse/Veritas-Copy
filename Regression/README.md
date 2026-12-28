@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Build 339 · BL-17 · 2026-12-28
+
+On a matching Mac run python3 Regression/check.py --full. Check DocsInsertionWorkflowTests.testPageTwiceWithChildTypingAndReopen and DocsInsertTests.testDetectionUsesLiveUTF16Boundaries in Debug and Release, including teardown. Require the package suite and all 491 hosted methods in each configuration. On iPad repeat in single and both Split panes with both keyboard types, undo, redo, archive restore, cold reopen and unchanged peer. Type NOW immediately after naming the first page. Confirm NOW/page stays literal and /page on the next blank line opens the picker. Confirm both page IDs and parent continuations survive.
+
 ## Build 338 · DA-01 · 2026-12-28
 
 Run python3 Regression/check.py --full on the matching Mac. Require the package suite and all 491 hosted methods in each of Debug and Release. Check the 22 prior failures, the new first-edit test and teardown diagnostics in both result bundles. On iPad check single and both Split roles, IME and hardware commands, history after blur and reopen, Pages and Reading in both orientations, Collection placement, child navigation and printed output. Compare DocsAcceptanceTests, DocsInsertionWorkflowTests, DocsParityTests and DocsScopedExportTests with the original failing method list. Check testFirstStorageEditAfterLoadAndUndoWithoutDelegatePreflight in both roles. Keep any teardown failure open even if its original timeout disappears.

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Build 339 · BL-17 · 2026-12-28
+
+Codex prepared a hosted test correction on codex/craft-tables from 0197b988d1cd21b5086d30476735093dfd7c2473. See [handover](handover.md) and the Live receipt. No production change.
+
 ## Build 338 · DA-01 · 2026-12-28
 
 Codex prepared Q02.2 on codex/craft-tables from 1e52c3b4f2b9f0fa6a9fb31219ff6419650571de. See [handover](handover.md) and the Live publication receipt for verification. No branch change or packaging.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Build 339 · BL-17 · 2026-12-28
+
+N03.1 leaves typing in the parent. After archive restore the first continuation contains NOW. The old second slot at UTF-16 offset 29 produced NOW/page, which TextDocSlashState.detect correctly leaves literal. The repeated-page fixture now reserves a second blank line. Both commands must start on empty lines and the final archive must preserve both pages and both NOW runs. Only this test requests the additional blank paragraph. Editor and persistence code are unchanged.
+
 ## Build 338 · DA-01 · 2026-12-28
 
 Plain, decoded and restored text now keep a first-edit snapshot like prepared insertions. UIKit can deliver text changes without delegate preflight. Normal history recording consumes the snapshot. Replacing the dismissed slash invalidates suppression for the matching owner, revision and route. The hosted observer also exposes live table geometry and the state captured before direct Collection publication. Product layout, placement and export rules are unchanged.

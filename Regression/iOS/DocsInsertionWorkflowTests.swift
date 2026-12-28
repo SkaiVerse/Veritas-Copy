@@ -304,8 +304,8 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     private let suffix = "\nRepeat \u{1F30A}\nEnd"
 
     @MainActor
-    private func seed() throws -> VeritasDocument {
-        let text = prefix + suffix
+    private func seed(secondBlankLine: Bool = false) throws -> VeritasDocument {
+        let text = prefix + (secondBlankLine ? "\n" : "") + suffix
         let rich = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 16)])
         rich.addAttribute(.font, value: UIFont.boldSystemFont(ofSize: 24), range: NSRange(location: 0, length: 7))
         var note = VeritasDocument(layoutMode: .textDocument)
@@ -1130,12 +1130,15 @@ final class DocsInsertionWorkflowTests: XCTestCase {
 
     @MainActor
     func testPageTwiceWithChildTypingAndReopen() async throws {
-        var source = try seed()
+        // Typing NOW fills the first parent continuation. Reserve a separate
+        // blank paragraph for the next command after the archive round trip.
+        var source = try seed(secondBlankLine: true)
         for attempt in 1...2 {
             try await mounted(source) { run, body in
-                // The earlier page is now a preview in the parent. Start the
-                // second command on the visible blank immediately after it.
                 let slot = attempt == 1 ? prefix.utf16.count : source.richBodyPlainText.utf16.count - suffix.utf16.count
+                let text = body.textStorage.string as NSString
+                let line = text.lineRange(for: NSRange(location: slot, length: 0))
+                XCTAssertEqual(text.substring(with: line), "\n", "Page \(attempt) needs a blank parent line")
                 let picker = try await open("/page", run: run, body: body,
                                             replacement: NSRange(location: slot, length: 0))
                 XCTAssertEqual(picker.request.option.kind, .page)
@@ -1211,6 +1214,8 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 source = restored
             }
         }
+        XCTAssertEqual(try decoded(source), prefix + "Page 1\n\nNOW\nPage 2\n\nNOW" + suffix)
+        XCTAssertEqual(source.textBlocks?.filter { $0.kind == .page }.count, 2)
     }
 
     @MainActor

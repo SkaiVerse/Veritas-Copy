@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Phase 11 · Build 339 · BL-17 DI-06 DI-09 KA-09 DA-01 · 2026-12-28
+
+Q02.2 on codex/craft-tables from 0197b988d1cd21b5086d30476735093dfd7c2473. Owner authorized build-fix pushes. Live session 20261228T210439Z_Q02.2_Codex_009 records the method comparison, fixture evidence and publication SHA. No release or R8.
+
+Build 339 step 107 ran 491 Debug simulator methods in Xcode 26.6. 490 passed, including 21 of the 22 prior failures and the new first-edit case. Only testPageTwiceWithChildTypingAndReopen failed. The menu timeout was followed by an unexpected InvalidTransition (removedFromContainer). Exit 65. No checkout SHA or Release result in the step.
+
+N03.1 leaves typing in the parent. After archive restore the first continuation contains NOW. The old second slot at UTF-16 offset 29 produced NOW/page, which TextDocSlashState.detect correctly leaves literal. The repeated-page fixture now reserves a second blank line. Both commands must start on empty lines and the final archive must preserve both pages and both NOW runs. The first command remains at offset 18 and the second moves to 30. Added the literal case to testDetectionUsesLiveUTF16Boundaries. Kept production behavior, all existing checks and timeouts.
+
+Windows 10.0.26100, Python 3.11.9. Independent UTF-16 replay confirmed the old and corrected offsets. All 491 test names retained. python -B Regression/check.py passed 56 tests. python -B Regression/check.py --full repeated portable checks and exited 1 at missing Swift. git diff --check and node parseAudit.cjs passed. Syntax only. Package, Xcode, simulator, Release and physical iPad results remain open.
+
+On a matching Mac run python3 Regression/check.py --full. Check DocsInsertionWorkflowTests.testPageTwiceWithChildTypingAndReopen and DocsInsertTests.testDetectionUsesLiveUTF16Boundaries in Debug and Release, including teardown. Require the package suite and all 491 hosted methods in each configuration. On iPad repeat in single and both Split panes with both keyboard types, undo, redo, archive restore, cold reopen and unchanged peer. Keep any recurring transition error open. Preserve the B01.1 and B01.2 holds. Roll back by reverting the build 339 fixture commit and reopening BL-17 and DI-09. No migration.
+
 ### Docs Phase 11 · Build 338 · DA-01 DA-02 DA-05 KA-09 DI-02 DI-05 BL-17 CL-108 CL-110 IT-14 · 2026-12-28
 
 Q02.2 on codex/craft-tables, parent 1e52c3b4f2b9f0fa6a9fb31219ff6419650571de. Owner authorized build-fix pushes. See Live session 20261228T204139Z_Q02.2_Codex_008 for the per-method register and publication SHA. No release or R8.

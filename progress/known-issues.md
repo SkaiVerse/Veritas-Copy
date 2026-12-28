@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Build 339 · BL-17 · 2026-12-28
+
+Build 339 step 107 ran 491 Debug simulator methods in Xcode 26.6. 490 passed, including 21 of the 22 prior failures and the new first-edit case. Only testPageTwiceWithChildTypingAndReopen failed. The menu timeout was followed by an unexpected InvalidTransition (removedFromContainer). Exit 65. No checkout SHA or Release result in the step. Build 338 restored the earlier undo path. The next command exposed an occupied line in the fixture. Verify both passes and independently check for a remaining teardown error on the corrected SHA.
+
 ## Build 338 · DA-01 · 2026-12-28
 
 Build 338 step 107 reached Debug simulator tests with Xcode 26.6. Of 490 methods, 468 passed and 22 failed. The 47 reports include 13 unexpected InvalidTransition errors (removedFromContainer) after workflow timeouts. Exit 65. The step has no checkout SHA or Release result. The 13 errors coincide with timeouts. Their cause remains unconfirmed. Recheck responder transfer, rejected saves, composition, first edit and redo after reload, measured gap anchors, continuation IDs and PDF text on a matched build. Retain B01.1 and B01.2 holds.

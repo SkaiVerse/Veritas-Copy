@@ -345,7 +345,7 @@ final class DocsInsertTests: XCTestCase {
         for query in ["/Page Break", "/pAGe b", "/Heading 2", "/3×4", "/Today"] {
             XCTAssertNotNil(TextDocSlashState.detect(query as NSString, selection: NSRange(location: query.utf16.count, length: 0)))
         }
-        for invalid in ["a/code", "https://example.org", "/two words", "//", "  /x\ty",
+        for invalid in ["a/code", "NOW/page", "https://example.org", "/two words", "//", "  /x\ty",
                         "12/25/2026", "/tmp/test", "/folder\\file", "/page of notes", "date /today"] {
             XCTAssertNil(TextDocSlashState.detect(invalid as NSString, selection: NSRange(location: invalid.utf16.count, length: 0)))
         }

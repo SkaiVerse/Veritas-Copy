@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Build 339 · BL-17 · 2026-12-28
+
+Preserve the line-start slash rule and explicit page activation. In the repeated-page test the first NOW occupies the previously assumed blank line. Use a separate blank paragraph for the next command and test NOW/page as ordinary prose. Keep all history, picker, ownership and persistence assertions and the existing timeout.
+
 ## Build 338 · DA-01 · 2026-12-28
 
 Keep one undo baseline until the first recorded edit. Do not require shouldChangeTextIn for earlier text to be recoverable. Deliver synthetic shortcuts to a mounted, focused responder and route Insert keys to its search field. Composition still owns Tab and Return until unmarking.

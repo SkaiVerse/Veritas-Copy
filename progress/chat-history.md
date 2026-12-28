@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Build 339 · BL-17 · 2026-12-28
+
+The owner shared build 339 under the standing instruction to fix, commit and push build errors. Release and R8 remain on hold.
+
 ## Build 338 · DA-01 · 2026-12-28
 
 The owner requested continuation of the build 338 fix under the standing instruction to commit and push build corrections. Release and R8 remain on hold.
