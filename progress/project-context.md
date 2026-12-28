@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 09 audit follow-up
+
+Cancel superseded work on a serial tokenizer. Validate generation, exact source and marked text before applying colors. Grow the unwrapped container with source length. Retain all 37 language and 19 theme entries, fallbacks and unknown IDs. Shared token families still need representative samples. Retain editable equation source, last-valid preview and invalid-source recovery. Mermaid remains a proposal. Reserve the original insertion through picker dismissal and review. Validate RTF before persistence. Fill grids in linear order and warn while retaining overflow values.
+
 ## Docs Phase 08 audit follow-up
 
 Preserve the moved paragraph ID, materialize legacy identity, read back the destination and save removal before reporting success. Reject a repeat ID and surface interrupted moves. Retain separate existing-day and explicit creation paths, stale-target and duplicate-day refusal and blank override. Use scheduled civil day for dated Completed. Test mismatched Daily, due and reminder while preserving All Completed. No new Inbox, recurrence, history, descriptions, alerts or permission requests. Existing notification checks remain open.

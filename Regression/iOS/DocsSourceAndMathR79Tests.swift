@@ -116,6 +116,19 @@ final class DocsSourceAndMathR79Tests: XCTestCase {
     }
 
     @MainActor
+    func testMarkdownFullGridRetainsOrderAndLastCell() throws {
+        let headers = (0..<100).map { "column \($0)" }
+        let rows = (1..<100).map { row in (0..<100).map { "\(row),\($0)" } }
+        let parsed = ParsedMarkdownDocument(blocks: [.table(headers: headers, rows: rows)])
+        let doc = DocsMarkdownImportBridge.buildDocument(from: parsed, fallbackTitle: "Grid", dark: false, width: 520)
+        let cells = try XCTUnwrap(doc.tables.first?.cells)
+        XCTAssertEqual(cells.count, 10_000)
+        XCTAssertEqual(cells.first?.text, "column 0")
+        XCTAssertEqual(cells[100].text, "1,0")
+        XCTAssertEqual(cells.last?.text, "99,99")
+    }
+
+    @MainActor
     func testPhase9MarkdownImportStagesEditableDocWithoutFetchingAssets() throws {
         let md = [
             "# Import Title",

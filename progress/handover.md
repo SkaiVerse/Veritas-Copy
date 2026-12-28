@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### Docs Phase 09 audit follow-up · AC-16, IT-12, IX-01 · 2026-12-28
+
+On codex/craft-tables, parent 948544267a35d7b56858d8fb262fb9a921d7dd6a. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **D04.1** Cancel superseded work on a serial tokenizer. Validate generation, exact source and marked text before applying colors. Grow the unwrapped container with source length.
+- **D04.2** Retain all 37 language and 19 theme entries, fallbacks and unknown IDs. Shared token families still need representative samples.
+- **D04.3** Retain editable equation source, last-valid preview and invalid-source recovery. Mermaid remains a proposal.
+- **D04.4** Reserve the original insertion through picker dismissal and review. Validate RTF before persistence. Fill grids in linear order and warn while retaining overflow values.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 51 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Exercise long code lines, IME and rapid style changes, stale callbacks, all language and theme labels, equation failure, picker A–B–A, full-grid import, cancellation and single Undo. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase. Formatting and Markdown conversion still involve main-thread UIKit work. Profile latency and memory. No remote content fetch.
+
 ### Docs Phase 08 audit follow-up · TK-23, WD-14, DI-11 · 2026-12-28
 
 On codex/craft-tables, parent d28d853417b39b2341fa096b00e6cf9ff40ecf70. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

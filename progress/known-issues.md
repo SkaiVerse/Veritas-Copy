@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 09 audit follow-up · AC-16, IT-12, IX-01 · 2026-12-28
+
+Exercise long code lines, IME and rapid style changes, stale callbacks, all language and theme labels, equation failure, picker A–B–A, full-grid import, cancellation and single Undo. Formatting and Markdown conversion still involve main-thread UIKit work. Profile latency and memory. No remote content fetch. Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 08 audit follow-up · TK-23, WD-14, DI-11 · 2026-12-28
 
 Interrupt between saves, reopen both notes and retry the same block. Check equal-title moves, independent Undo, DST, empty and duplicate days, missing templates, unauthorized alerts, stale peers and all completed recovery. Cross-document persistence and Undo remain non-atomic. Inspect both owners after interruption and avoid automated deletion. Hardware, earlier failures and dependent acceptance remain open.

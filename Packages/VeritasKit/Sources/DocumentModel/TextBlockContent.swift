@@ -10,7 +10,7 @@ public enum TextBlockContent: Codable, Hashable, Sendable {
         case plain = "Plain text", swift = "Swift", python = "Python", javascript = "JavaScript", json = "JSON", sql = "SQL"
 
         public var fence: String { self == .plain ? "" : rawValue.lowercased() }
-        public enum Token: Equatable { case keyword, number, string, comment }
+        public enum Token: Equatable, Sendable { case keyword, number, string, comment }
 
         /// Lexical accents only. Work is bounded and ranges stay in NSString units.
         public func tokens(_ source: String) -> [(NSRange, Token)] {

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Phase 09 audit follow-up · AC-16, IT-12, IX-01 · 2026-12-28
+
+Codex reviewed D04.1, D04.2, D04.3, D04.4 on codex/craft-tables. Local only. See [handover](handover.md) for checks, limits and recovery.
+
 ## Docs Phase 08 audit follow-up · TK-23, WD-14, DI-11 · 2026-12-28
 
 Codex reviewed D03.1, D03.2, D03.3, D03.4 on codex/craft-tables. Local only. See [handover](handover.md) for checks, limits and recovery.

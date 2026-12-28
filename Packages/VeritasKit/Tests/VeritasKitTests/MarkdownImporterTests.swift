@@ -2,6 +2,14 @@ import XCTest
 @testable import FileParsers
 
 final class MarkdownImporterTests: XCTestCase {
+    func testOverflowTableValuesRemainReadable() throws {
+        let text = "| A | B |\n| --- | --- |\n| one | two | three |"
+        let parsed = try MarkdownImporter.parse(data: Data(text.utf8), fallbackTitle: "Table")
+        guard case .table(_, let rows)? = parsed.blocks.first else { return XCTFail("Missing table") }
+        XCTAssertEqual(rows, [["one", "two | three"]])
+        XCTAssertFalse(parsed.warnings.isEmpty)
+    }
+
     func testExtensionRecognitionIsCaseInsensitive() {
         XCTAssertTrue(MarkdownImporter.isMarkdownExtension("md"))
         XCTAssertTrue(MarkdownImporter.isMarkdownExtension("MD"))

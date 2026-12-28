@@ -490,3 +490,7 @@ Run delayed ordered batches under memory and disk pressure. Check file states, a
 ## Docs Phase 08 audit follow-up · TK-23, WD-14, DI-11 · 2026-12-28
 
 Interrupt between saves, reopen both notes and retry the same block. Check equal-title moves, independent Undo, DST, empty and duplicate days, missing templates, unauthorized alerts, stale peers and all completed recovery. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).
+
+## Docs Phase 09 audit follow-up · AC-16, IT-12, IX-01 · 2026-12-28
+
+Exercise long code lines, IME and rapid style changes, stale callbacks, all language and theme labels, equation failure, picker A–B–A, full-grid import, cancellation and single Undo. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).

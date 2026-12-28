@@ -4,6 +4,12 @@ import UniformTypeIdentifiers
 import DocumentModel
 import FileParsers
 
+struct DocsMarkdownReview: Identifiable {
+    let insertion: DocsInsertion
+    let staged: StagedMarkdownImport
+    var id: UUID { insertion.id }
+}
+
 /// Isolated staged Markdown import payload for modern Docs (`D04.4`).
 /// Leaves protected `LibraryRootView` / `UniversalFileImportPicker` and existing
 /// `TXT`/`CSV`/`RTF`/`DOCX`/`XLSX`/`PPTX`/`EPUB`/`FB2`/`MOBI`/`PDF` flows untouched.
@@ -150,10 +156,8 @@ enum DocsMarkdownImportBridge {
                 table.setHeaders(row: true, column: false)
                 for r in 0..<rowCount {
                     for c in 0..<colCount where r < allRows.count && c < allRows[r].count {
-                        let cellText = allRows[r][c]
-                        if let idx = table.cells.firstIndex(where: { $0.row == r && $0.col == c }) {
-                            table.cells[idx].text = cellText
-                        }
+                        // The default grid is row-major. Header flags do not change the order.
+                        table.cells[r * colCount + c].text = allRows[r][c]
                     }
                 }
                 tables.append(table)

@@ -200,7 +200,7 @@ public enum MarkdownImporter {
             }
 
             // GFM pipe table (header row + separator row).
-            if i + 1 < lines.count, isTableSeparator(lines[i + 1]), line.contains("|") {
+            if i + 1 < lines.count, isTableSeparator(lines[i + 1]), line.contains("|"), !splitTableRow(line).isEmpty {
                 let headers = splitTableRow(line)
                 var rows: [[String]] = []
                 i += 2
@@ -212,7 +212,9 @@ public enum MarkdownImporter {
                     if cells.count < headers.count {
                         cells.append(contentsOf: Array(repeating: "", count: headers.count - cells.count))
                     } else if cells.count > headers.count {
-                        cells = Array(cells.prefix(headers.count))
+                        let last = headers.count - 1
+                        cells = Array(cells.prefix(last)) + [cells.dropFirst(last).joined(separator: " | ")]
+                        warn("Extra table values were kept together in the last column.")
                     }
                     rows.append(cells)
                     i += 1

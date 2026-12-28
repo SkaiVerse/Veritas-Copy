@@ -500,7 +500,8 @@ private struct DocsCodePreviewTextView: UIViewRepresentable {
         view.textContainer.widthTracksTextView = wrapLines
         view.textContainer.size = wrapLines
             ? CGSize(width: view.bounds.width, height: .greatestFiniteMagnitude)
-            : CGSize(width: 20_000, height: .greatestFiniteMagnitude)
+            // Allow space for wide glyphs and tab stops even on a single long line.
+            : CGSize(width: max(20_000, CGFloat(source.utf16.count + 1) * 48), height: .greatestFiniteMagnitude)
         view.attributedText = TextContentRenderer.code(
             source,
             languageID: languageID,
@@ -653,15 +654,24 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: DocsSynchronizedCodeEditor
         weak var gutter: DocsCodeGutterView?
-        var lastHighlightKey = ""
+        private let tokenizer = DispatchQueue(label: "Veritas.Docs.Code.tokens", qos: .userInitiated)
+        private var pendingHighlight: DispatchWorkItem?
+        private var generation = UUID()
+        private var lastStyle = ""
+        private var lastSource: String?
+
+        func cancelHighlight() {
+            generation = UUID()
+            pendingHighlight?.cancel()
+            pendingHighlight = nil
+            lastSource = nil
+        }
 
         init(_ parent: DocsSynchronizedCodeEditor) { self.parent = parent }
 
         func textViewDidChange(_ textView: UITextView) {
             parent.source = textView.text
-            if textView.markedTextRange == nil {
-                applyHighlighting(to: textView, force: true)
-            }
+            applyHighlighting(to: textView, force: true)
             textView.setNeedsDisplay()
             gutter?.setNeedsDisplay()
         }
@@ -676,11 +686,30 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
         }
 
         func applyHighlighting(to textView: UITextView, force: Bool = false) {
-            guard textView.markedTextRange == nil else { return }
+            guard textView.markedTextRange == nil else { cancelHighlight(); return }
+            let language = parent.languageID
+            let style = "\(language)|\(parent.themeID)|\(parent.dark)"
+            let source = textView.textStorage.string
+            guard force || style != lastStyle || lastSource != source else { return }
+            cancelHighlight()
+            let ticket = generation
+            lastSource = source
+            lastStyle = style
+            let job = DispatchWorkItem { [weak self, weak textView] in
+                let tokens = DocsCodeLanguage.resolved(id: language, fallback: .plain).tokens(source)
+                DispatchQueue.main.async { [weak self, weak textView] in
+                    guard let self, let textView, ticket == self.generation,
+                          textView.markedTextRange == nil, textView.textStorage.string == source else { return }
+                    self.pendingHighlight = nil
+                    self.install(tokens, in: textView)
+                }
+            }
+            pendingHighlight = job
+            tokenizer.async(execute: job)
+        }
+
+        private func install(_ tokens: [(NSRange, TextBlockContent.Language.Token)], in textView: UITextView) {
             let palette = DocsCodeTheme.resolved(id: parent.themeID).palette(dark: parent.dark)
-            let key = "\(parent.languageID)|\(parent.themeID)|\(parent.dark)|\(textView.textStorage.string.hashValue)|\(textView.textStorage.length)"
-            guard force || key != lastHighlightKey else { return }
-            lastHighlightKey = key
             let savedSelection = textView.selectedRange
             let baseFont = UIFont.monospacedSystemFont(ofSize: 14.5, weight: .regular)
             let storage = textView.textStorage
@@ -690,8 +719,7 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
                 .font: baseFont,
                 .foregroundColor: TextContentRenderer.uiColor(palette.foreground)
             ], range: fullRange)
-            let resolvedLang = DocsCodeLanguage.resolved(id: parent.languageID, fallback: .plain)
-            for (range, kind) in resolvedLang.tokens(storage.string) {
+            for (range, kind) in tokens {
                 guard NSMaxRange(range) <= storage.length else { continue }
                 let tokenColor: DocsCodeColor
                 switch kind {
@@ -717,6 +745,11 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    static func dismantleUIView(_ uiView: DocsCodeContainerView, coordinator: Coordinator) {
+        coordinator.cancelHighlight()
+        uiView.textView.delegate = nil
+    }
 
     func makeUIView(context: Context) -> DocsCodeContainerView {
         let container = DocsCodeContainerView()
@@ -748,7 +781,8 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
         tv.textContainer.widthTracksTextView = wrapLines
         tv.textContainer.size = wrapLines
             ? CGSize(width: max(120, tv.bounds.width - 22), height: .greatestFiniteMagnitude)
-            : CGSize(width: 20_000, height: .greatestFiniteMagnitude)
+            // Allow space for wide glyphs and tab stops even on a single long line.
+            : CGSize(width: max(20_000, CGFloat(source.utf16.count + 1) * 48), height: .greatestFiniteMagnitude)
         if tv.text != source, tv.markedTextRange == nil {
             tv.text = source
         }
