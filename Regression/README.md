@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Build 336 · CL-109 · 2026-12-28
+
+Run python3 Regression/check.py --full on a matched Mac. Require DocsCollectionsR76Tests.testPhase6RecordOriginRoundTripAndFilteredOutState in Debug and Release. Verify single and both Split panes on iPad. Add and Duplicate should select once without restoring a saved row. An explicit Gallery return should scroll once, including after remount.
+
 ## Build 335 · AC-15 · 2026-12-28
 
 Run python3 Regression/check.py --full on a matched Mac. Require DocsMediaR77Tests.testIncompletePhotoOnlyPrivatePreviewCanRetry in Debug and Release. On iPad run AC-15 and BM-20 in single and both Split panes. Check missing and corrupt originals, retry with restored bytes, intentional clearing, rotated content and unchanged standalone thumbnails.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Build 336 · CL-109 · 2026-12-28
+
+The CL-109 test now creates the selection-only request before checking scroll ownership. It also checks that applying that request leaves scrollRowID nil. All original assertions remain. Application code is unchanged.
+
 ## Build 335 · AC-15 · 2026-12-28
 
 DocsPrivateBoardStore calls CachedNoteThumbnailView.drawWhiteboardOverview, the existing nonisolated static renderer in LibraryRootView.swift. The parent asset directory, completion result and standalone cache path are unchanged.

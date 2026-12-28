@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Build 336 · CL-109 · 2026-12-28
+
+Codex corrected the Collection test on codex/craft-tables. No changes to Collection implementation or schema. See [handover](handover.md).
+
 ## Build 335 · AC-15 · 2026-12-28
 
 Codex on codex/craft-tables corrected the preview call locally. No change to Library or standalone rendering. See [handover](handover.md).

@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### Docs Phase 6 · Build 336 · CL-109 CL-99 · 2026-12-28
+
+C01.4 on codex/craft-tables, parent f1cc852bbc58993844d25500a909b92d1a35275e. Local test fix only. No push, remote CI or R8.
+
+Build 336 step 107 stopped at Debug simulator compilation in Xcode 26.6. DocsCollectionsR76Tests used added before declaring it. No hosted tests ran and the log lacks a checkout SHA. The CL-109 test now creates the selection-only request before checking scroll ownership. It also checks that applying that request leaves scrollRowID nil. All original assertions remain. Application code is unchanged. Separate warnings remain in TextDocumentEditorView, PencilKitWritingSurface and DocsMediaAndLinks.
+
+Windows 10.0.26100, Python 3.11.9. Checked the declaration precedes use and every original assertion remains. python -B Regression/check.py passed 56 tests. python -B Regression/check.py --full repeated portable checks and exited 1 at missing Swift. git diff --check and node parseAudit.cjs passed. Syntax only. Package, Xcode, simulator, Release and physical iPad results remain open.
+
+Run python3 Regression/check.py --full on a matched Mac. Require DocsCollectionsR76Tests.testPhase6RecordOriginRoundTripAndFilteredOutState in Debug and Release. Verify single and both Split panes on iPad. Add and Duplicate should select once without restoring a saved row. An explicit Gallery return should scroll once, including after remount. Retain the B01.1 and B01.2 holds and earlier unverified checks. If authorized, revert only this correction and repeat CL-109 and CL-99 on disposable copies.
+
 ### Docs Phase 7 · Build 335 · AC-15 BM-20 · 2026-12-28
 
 D02.2 on codex/craft-tables, parent 9dd679d18f98fe4d04194368b3d921ad39dad8cf. Local fix only. No push, remote CI or R8.

@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Build 336 · CL-109 · 2026-12-28
+
+Keep selection-only checks with their request setup. Verify saved scroll ownership and the resulting state separately. A grammar check cannot prove Swift declaration order.
+
 ## Build 335 · AC-15 · 2026-12-28
 
 Use the thumbnail type that declares the overview renderer. Preserve the distinction between incomplete and empty boards when saving previews.
