@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### Docs Phase 05 audit follow-up · DT-26, DT-27, KA-09 · 2026-12-28
+
+On codex/craft-tables, parent dcd05706a37dcad7be211036e6a2926a2a1ae5f6. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **T01.1** Docs cell key handlers now check the current responder, ownership and composition before delivery.
+- **T01.2** Kept local grid controls and row and column identity.
+- **T02.1** Formula suggestion navigation rejects detached fields, marked text and retired sessions.
+- **T03.1** Preserved formatting-only clears and raw values.
+- **T03.2** Paste validates all page destinations before applying any cell edits or consuming a cut. Added an overflow and retry test.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 51 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Cut two adjacent page cells, paste in the last column and retry in a valid range. Verify no partial history or changed clipboard mode. Check formula values 60 and 44 and transfer focus mid-command. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 04 audit follow-up · IX-26, BL-17, DS-24 · 2026-12-28
 
 On codex/craft-tables, parent c7e871523d33e0e9a2d10488c6622553b9cdb989. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

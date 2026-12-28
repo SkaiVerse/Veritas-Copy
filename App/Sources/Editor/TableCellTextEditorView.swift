@@ -622,50 +622,54 @@ public final class TableCellUITextView: UITextView {
         activeKeyModifiers = remaining
     }
 
+    private var acceptsDeliveredKey: Bool {
+        !docsInput || (window != nil && isFirstResponder && isCurrentEditor() && !composing)
+    }
+
     @objc private func handleTabKey() {
-        guard !composing else { return }
+        guard acceptsDeliveredKey else { return }
         onNavCommand?(.tab)
     }
 
     @objc private func handleBacktabKey() {
-        guard !composing else { return }
+        guard acceptsDeliveredKey else { return }
         onNavCommand?(.backtab)
     }
 
     @objc private func handleEnterKey() {
-        guard !composing else { return }
+        guard acceptsDeliveredKey else { return }
         onNavCommand?(.enter)
     }
 
     @objc private func handleEscapeKey() {
-        guard !composing else { return }
+        guard acceptsDeliveredKey else { return }
         onNavCommand?(.escape)
     }
 
     @objc private func handleLiteralNewlineKey() {
-        guard !composing else { return }
+        guard acceptsDeliveredKey else { return }
         isInsertingLiteralNewline = true
         insertText("\n")
         isInsertingLiteralNewline = false
     }
 
     @objc private func handleSlashUpKey() {
-        guard docsInput && hasActiveCellSlash && !composing else { return }
+        guard docsInput && hasActiveCellSlash && acceptsDeliveredKey else { return }
         onCellSlashMove?(-1)
     }
 
     @objc private func handleSlashDownKey() {
-        guard docsInput && hasActiveCellSlash && !composing else { return }
+        guard docsInput && hasActiveCellSlash && acceptsDeliveredKey else { return }
         onCellSlashMove?(1)
     }
 
     @objc private func handleSlashConfirmKey() {
-        guard docsInput && hasActiveCellSlash && !composing else { return }
+        guard docsInput && hasActiveCellSlash && acceptsDeliveredKey else { return }
         onCellSlashConfirm?()
     }
 
     @objc private func handleSlashDismissKey() {
-        guard docsInput && hasActiveCellSlash && !composing else { return }
+        guard docsInput && hasActiveCellSlash && acceptsDeliveredKey else { return }
         dismissCellToken()
         onCellSlashDismiss?()
     }

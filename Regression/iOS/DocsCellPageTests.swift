@@ -84,6 +84,20 @@ final class DocsCellPageTests: XCTestCase {
     }
 
     @MainActor
+    func testAuditPageMoveRequiresEntireDestination() throws {
+        let (doc, _) = try fixture()
+        var grid = doc.tables[0]
+        grid.cells[1].docsPageID = UUID()
+        let payload = DocsPageClipboard.Payload(owner: doc.id, generation: 1, origin: TableAddress(0, 0),
+                                                cells: Array(grid.cells.prefix(2)), move: true)
+        let last = VeritasTableCellRange(tableID: grid.id, anchorRow: 0, anchorCol: 2)
+        let room = VeritasTableCellRange(tableID: grid.id, anchorRow: 0, anchorCol: 1)
+        XCTAssertNil(payload.completeTargets(in: grid, at: last))
+        XCTAssertEqual(payload.completeTargets(in: grid, at: room)?.count, 2)
+        XCTAssertTrue(payload.move)
+    }
+
+    @MainActor
     func testClipboardMoveOnceAndOverwriteGuard() throws {
         let (note, page) = try fixture()
         let grid = note.tables[0]

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 05 audit follow-up
+
+Docs cell key handlers now check the current responder, ownership and composition before delivery. Kept local grid controls and row and column identity. Formula suggestion navigation rejects detached fields, marked text and retired sessions. Preserved formatting-only clears and raw values. Paste validates all page destinations before applying any cell edits or consuming a cut. Added an overflow and retry test.
+
 ## Docs Phase 04 audit follow-up
 
 The outline no longer falls back to a stale character offset after UUID loss. Late height changes reapply a valid pin and include a wrapped result end when it fits. Preserved scoped occurrence selection and manual-scroll cancellation. Kept explicit child activation. Child return now validates the captured parent chain and resolves a logical viewport anchor. Record-specific context is handled in Phase 06. Kept document style and independent inherited child overrides.

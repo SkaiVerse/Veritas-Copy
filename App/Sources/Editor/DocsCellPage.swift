@@ -145,6 +145,11 @@ enum DocsPageClipboard {
         let cells: [VeritasTableCell]
         var move: Bool
 
+        func completeTargets(in grid: VeritasTableObject, at range: VeritasTableCellRange) -> [TableAddress: UUID]? {
+            let result = targets(in: grid, at: range)
+            return result.count == cells.count ? result : nil
+        }
+
         func targets(in grid: VeritasTableObject, at range: VeritasTableCellRange) -> [TableAddress: UUID] {
             var pages = [TableAddress: UUID]()
             for source in cells {

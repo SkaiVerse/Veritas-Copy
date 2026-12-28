@@ -7922,10 +7922,17 @@ public struct TextDocumentEditorView: View {
     private func pasteCells(_ table: VeritasTableObject, range: VeritasTableCellRange) {
         guard range.isRectangle, range.fits(table), !table.isLocked,
               document.tables.first(where: { $0.id == table.id }) == table else { return }
+        let payload = DocsPageClipboard.current(document.id)
+        var targets = [TableAddress: UUID]()
+        if let payload {
+            guard let all = payload.completeTargets(in: table, at: range) else {
+                showToast("These pages need more room. Choose another cell or enlarge the table.")
+                return
+            }
+            targets = all
+        }
         var updated = table
         VeritasTableRangeHelper.pasteClipboard(into: &updated, startingAt: range)
-        let payload = DocsPageClipboard.current(document.id)
-        let targets = payload?.targets(in: table, at: range) ?? [:]
         replaceCells(table, with: updated, pages: targets, payload: payload)
     }
 

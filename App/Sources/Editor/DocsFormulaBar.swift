@@ -108,6 +108,7 @@ private final class DocsFormulaTextField: UITextField {
     }
 
     @objc private func navigate(_ sender: UIKeyCommand) {
+        guard window != nil, isFirstResponder, markedTextRange == nil else { return }
         if sender.input == "\t" { completion?() }
         else { moveSuggestion?(sender.input == UIKeyCommand.inputUpArrow ? -1 : 1) }
     }
@@ -292,6 +293,7 @@ struct DocsFormulaBar: View {
     }
 
     private func move(_ delta: Int) {
+        guard current, !session.retired, !session.composing, !submitted else { return }
         let options = suggestions
         guard !options.isEmpty else { return }
         let old = highlighted.flatMap { options.firstIndex(of: $0) } ?? (delta > 0 ? -1 : 0)
@@ -299,7 +301,7 @@ struct DocsFormulaBar: View {
     }
 
     private func complete(_ name: String) {
-        guard !session.composing, current else { return }
+        guard !session.composing, current, !session.retired, !submitted else { return }
         session.buffer.insert(TableFormulaEditor.suggestion(name).insertion, completing: name)
         highlighted = nil
     }
