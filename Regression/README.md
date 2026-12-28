@@ -462,3 +462,7 @@ For ST-06 use the earlier 20,000 paragraph and 5,000 task fixtures. Measure a ph
 ## Docs Phase 01 audit follow-up · BK-14, BK-15, IT-11, KA-09, DI-14 · 2026-12-28
 
 Exercise denied audio, corrupt deduplicated data, unreadable inputs, future envelopes and nested boards on copies. Reopen offline. Replay delayed Escape, picker cancellation and mixed history. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).
+
+## Docs Phase 02 audit follow-up · DS-18, DS-21, DS-22, DI-15 · 2026-12-28
+
+Rotate during typing, then after scrolling away. Paste authored gray and black, exercise mixed headings and lists, and compare every command context with actual mounted availability. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).

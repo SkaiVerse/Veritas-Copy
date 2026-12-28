@@ -272,7 +272,8 @@ enum DocsPaste {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         guard ink.getRed(&r, green: &g, blue: &b, alpha: &a), a > 0.95 else { return false }
         let high = max(r, g, b), low = min(r, g, b)
-        return high - low < 0.05 && (high < 0.25 || low > 0.80)
+        // Preserve authored grays. RTF has no intent flag for literal black or white.
+        return a == 1 && (high == 0 || low == 1)
     }
 
     static func prepare(_ source: NSAttributedString, paper: UIColor,

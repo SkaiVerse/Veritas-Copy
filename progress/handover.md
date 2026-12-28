@@ -2,6 +2,23 @@
 
 ## Resume here
 
+### Docs Phase 02 audit follow-up · DS-18, DS-21, DS-22, DI-15 · 2026-12-28
+
+On codex/craft-tables, parent f6b065a2f3bf4e2f42a76aba5bb2fd6574f520ad. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **H02.1** Width reflow prefers the visible active caret unless the user has panned or selected a range.
+- **H02.2** Preserved TextKit sheet bounds and oversize windows.
+- **H02.3** Preserved distinct manual breaks and cancellation.
+- **U01.1** Automatic ink detection now preserves authored near-neutral colors. Literal black and white still lack an intent flag.
+- **U01.2** Preserved panel and selection owners.
+- **U02.1** Retained separate body and cell rankings and all 18 contexts for independent evaluation.
+- **U02.2** Kept the existing reservation validation and literal code path.
+- **U04.1** Return uses prevailing heading font coverage instead of relying on a single first run. Large regular body text no longer implies a heading.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 51 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Rotate during typing, then after scrolling away. Paste authored gray and black, exercise mixed headings and lists, and compare every command context with actual mounted availability. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 01 audit follow-up · BK-14, BK-15, IT-11, KA-09, DI-14 · 2026-12-28
 
 On codex/craft-tables, parent 81d17c777a7a3b10cf2c11a3865578f274656978. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

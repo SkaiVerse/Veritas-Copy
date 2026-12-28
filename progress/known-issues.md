@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 02 audit follow-up · DS-18, DS-21, DS-22, DI-15 · 2026-12-28
+
+Rotate during typing, then after scrolling away. Paste authored gray and black, exercise mixed headings and lists, and compare every command context with actual mounted availability.  Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 01 audit follow-up · BK-14, BK-15, IT-11, KA-09, DI-14 · 2026-12-28
 
 Exercise denied audio, corrupt deduplicated data, unreadable inputs, future envelopes and nested boards on copies. Reopen offline. Replay delayed Escape, picker cancellation and mixed history. A multi-note restore is not a single filesystem transaction. Inspect both stores after interruption. The preliminary gate required the handover entry before it could finish. Hardware, earlier failures and dependent acceptance remain open.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 02 audit follow-up
+
+Width reflow prefers the visible active caret unless the user has panned or selected a range. Preserved TextKit sheet bounds and oversize windows. Preserved distinct manual breaks and cancellation. Automatic ink detection now preserves authored near-neutral colors. Literal black and white still lack an intent flag. Preserved panel and selection owners. Retained separate body and cell rankings and all 18 contexts for independent evaluation. Kept the existing reservation validation and literal code path. Return uses prevailing heading font coverage instead of relying on a single first run. Large regular body text no longer implies a heading.
+
 ## Docs Phase 01 audit follow-up
 
 Insert File still needs a matched crash trace. Existing picker diagnostics remain available. Preserved the single-claim file session and dismissal gates. Chooser key delivery now requires the current responder, window and composition state. Kept live stack availability and toolbar positions. Kept mixed history order and eviction checks. Preserved reviewed selection and view boundaries. Mutable TextBundle assets are addressed in Phase 10. The v2 reader rejects unsupported and incomplete envelopes. Legacy raw decoding remains. Required assets are read back before use. Nested board remapping validates the decoded graph. Folder lookups are owner-specific.

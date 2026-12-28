@@ -18,6 +18,21 @@ final class DocsWritingR72Tests: XCTestCase {
         XCTAssertEqual(anchor.delta(line.offsetBy(dx: 0, dy: 110), visible, .zero, reflow: false), 10)
     }
 
+    func testAuditCustomInkAndMixedHeadingReturn() {
+        let gray = UIColor(white: 0.14, alpha: 1)
+        let rich = NSMutableAttributedString(string: "sample", attributes: [
+            .font: UIFont.systemFont(ofSize: 24), .foregroundColor: gray
+        ])
+        let output = DocsPaste.prepare(rich, paper: .white, defaults: [.foregroundColor: UIColor.black], match: false)
+        XCTAssertEqual(output.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor, gray)
+        XCTAssertFalse(DocsPaste.automatic(UIColor(white: 0.94, alpha: 1)))
+        XCTAssertTrue(DocsPaste.automatic(.label))
+        let all = NSRange(location: 0, length: rich.length)
+        XCTAssertFalse(TextDocBlockStyle.exitsHeading(rich, range: all, fallback: nil))
+        rich.addAttribute(.font, value: UIFont.boldSystemFont(ofSize: 28), range: NSRange(location: 1, length: 5))
+        XCTAssertTrue(TextDocBlockStyle.exitsHeading(rich, range: all, fallback: nil))
+    }
+
     func testPhase2PasteRespectsPaperRichRunsAndMatchingStyle() {
         let rich = NSMutableAttributedString(string: "ABCDEF🌊")
         rich.addAttribute(.foregroundColor, value: UIColor.black, range: NSRange(location: 0, length: 4))

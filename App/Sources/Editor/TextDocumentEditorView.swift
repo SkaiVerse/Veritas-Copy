@@ -10562,6 +10562,19 @@ public enum TextDocBlockStyle: String, CaseIterable {
         return .body
     }
 
+    static func exitsHeading(_ rich: NSAttributedString, range: NSRange, fallback: UIFont?) -> Bool {
+        func matches(_ font: UIFont?) -> Bool {
+            guard let font, font.fontDescriptor.symbolicTraits.contains(.traitBold) else { return false }
+            return resolved(font).isDefaultBold
+        }
+        guard range.length > 0 else { return matches(fallback) }
+        var heading = 0
+        rich.enumerateAttribute(.font, in: range) { value, run, _ in
+            if matches(value as? UIFont) { heading += run.length }
+        }
+        return heading > range.length / 2
+    }
+
     var isDefaultBold: Bool {
         switch self {
         case .heading1, .heading2, .heading3, .heading4: return true
@@ -12109,7 +12122,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
             var anchor: DocsViewportAnchor?
             if activePin == nil {
                 var position = tv.selectedTextRange?.end
-                if reflow {
+                let typingIsVisible = tv.isFirstResponder && !panned && tv.selectedRange.length == 0 &&
+                    position.map { visible.intersects(tv.convert(tv.caretRect(for: $0), to: pane)) } == true
+                if reflow && !typingIsVisible {
                     let top = CGPoint(x: visible.midX, y: visible.minY + 1)
                     let point = tv.convert(top, from: pane)
                     guard point.y >= 0, point.y < tv.bounds.height else { return }
@@ -13379,7 +13394,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 let lineFont: UIFont? = (lineContentEnd > lineRange.location && lineRange.location < textView.textStorage.length)
                     ? (textView.textStorage.attribute(.font, at: lineRange.location, effectiveRange: nil) as? UIFont)
                     : (textView.typingAttributes[.font] as? UIFont)
-                if isAtEndOfLine && isHeadingFont(lineFont) {
+                let content = NSRange(location: lineRange.location, length: max(0, lineContentEnd - lineRange.location))
+                if isAtEndOfLine && TextDocBlockStyle.exitsHeading(textView.textStorage, range: content, fallback: lineFont) {
                     activeEditGroup = .none
                     lastEditEndLocation = nil
                     let bodyAttrs = cleanBodyAttributes(basedOn: lineFont)
@@ -14321,12 +14337,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
             syncStyleSnapshot(from: tv)
             syncUndoRedoState(from: tv)
         }
-
-        private func isHeadingFont(_ font: UIFont?) -> Bool {
-            guard let font else { return false }
-            return TextDocBlockStyle.resolved(font).isDefaultBold
-        }
-
 
         private func cleanBodyFontFamily(from font: UIFont?) -> String {
             guard let font else { return "System" }
