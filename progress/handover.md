@@ -2,6 +2,21 @@
 
 ## Resume here
 
+### Docs Phase 02 on codex/craft-tables · DS-18, DS-19, DS-20, DS-21, DS-22, DI-15 · 2026-12-28
+
+Clean base `8ac8c049eaf1e0a6e418722e7152338bb3f4abad`. One local candidate, no push, CI job, release or next phase. Check `git log -1 --oneline` and the Live checkpoint for the candidate SHA.
+
+- H02.1–3 add block-relative reveals, editable sheet geometry and a checked next-line landing for explicit breaks. Keep existing coalescing, Undo chronology and the stored layout separate from projected Y positions.
+- U01.1–2 normalize automatic ink on paste and bind a movable palette to the live range. U02.1–2 distinguish page commands, cell ownership, literal code and blank reuse. U04.1 exposes eight choices and reconciles heading and list exit. Style Page and Card keep the new child closed and continue in its parent. Existing slash and cell navigation remain separate work. Keep prior file, history and export protections.
+- All 1,710 command rows have classifications in Live. The 252 prefix samples are offline comparisons only. No hardware acceptance, including prior B01.2. Verify near-neutral ink, actual TextKit fragments, break motion, tall controls, page ownership, IME and pane focus.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows 10.0.26100 x64, Python 3.11.9 | DA-01, PF-30 | `D:/Softwares/Python/python.exe -B Regression/check.py`, `git diff --check HEAD` | Passed | 37 portable tests passed, 533 catalogue entries present, seven new links resolved, no whitespace errors. Swift syntax parser found no errors in ten changed files. See Phase 02 Live evidence 12.txt. The 418 hosted and 285 package methods are inventory only. |
+| Apple package, simulator, Release and device | DS-01 through DS-22, DI-01 through DI-15, BM-03 through BM-16, WD-01 through WD-03, BL-02 through BL-15, KA-01 through KA-09, IX-05 through IX-23, DT-09 through DT-24, ST-01 through ST-06, TB-08, TK-09, CL-96, CL-98, AC-10 | `python3 Regression/check.py --full` and [device procedure](../Regression/README.md#docs-phase-02) | Unverified | No Swift, Xcode, XcodeGen, simulator or iPad available here. Start with TextDocumentEditorView and the three-photo boundary and immediate NEXT trials. |
+
+Stop for owner review. If a regression is confirmed, retain evidence and restore only this candidate's affected paths by a reviewed inverse change. Keep Phase 01, prior history and original documents intact.
+
 ### Docs Phase 01 on codex/craft-tables · DI-14, KA-09, IT-11, BK-14 · 2026-12-28
 
 Base `97304736f4d22f74178fafe435d4750f76b76db0`, clean at intake. One owner-authorized local candidate. No push, CI, release, shared storage changes or subsequent phase. Use `git log -1 --oneline` and the Live checkpoint for the candidate identity.

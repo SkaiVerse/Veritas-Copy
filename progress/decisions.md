@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs Phase 02 · 2026-12-28
+
+Keep sheet projection out of the document. Only explicit breaks enter history. Keep current focus, visible selection and user pans ahead of stale reveals. Preserve explicit ink, links and highlight runs by default. Bind the movable style panel to its captured pane and range.
+
 **[Docs Phase 01](handover.md) · 2026-12-28.** Only an accepted ticket can publish a file. Check focus again after dismissal. Restore the mounted history snapshot before advancing its timeline. Keep both toolbar positions and require fresh consent after a saved view change. The full archive remains separate from scoped output.
 
 [R7.11](docs-r7.11.md) finishes the eleven-phase R7 Docs audit/repair sequence locally, gates the sole unguarded Docs `withAnimation` call in `DocsDailyTasksCard` on `accessibilityReduceMotion`, adds no extensions/entitlements/windows, leaves 5k/10k/50k live profiles honestly unverified on Windows, and stops without starting R8 or S phases.

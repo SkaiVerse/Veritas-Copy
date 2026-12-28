@@ -241,6 +241,22 @@ final class DocsInsertTests: XCTestCase {
         }
     }
 
+    func testPageWidthAndCellCommandRanking() throws {
+        for (query, id) in [("/page ", "page"), ("/page b", "pageBreak"), ("/page w", "widePage"),
+                            ("/Page Width", "widePage"), ("/Page Card", "card")] {
+            let slash = try XCTUnwrap(TextDocSlashState.detect(query as NSString,
+                selection: NSRange(location: query.utf16.count, length: 0)))
+            XCTAssertEqual(TextDocSlashOption.filtered(query: slash.query).first?.id, id, query)
+        }
+        for command in DocsCellSlashCommand.allCases {
+            let items = DocsCellSlashState.filtered(query: command.code, row: 0, col: 0, rows: 1, columns: 1)
+            let first = try XCTUnwrap(items.first)
+            XCTAssertEqual(first.command.code, command.code)
+            XCTAssertTrue(first.isEnabled || first.disabledReason?.isEmpty == false)
+        }
+        XCTAssertTrue(DocsCellSlashState.filtered(query: "zzzz", row: 1, col: 1, rows: 3, columns: 3).isEmpty)
+    }
+
     func testCategoryReturnAndCaretPlacement() {
         let choices = TextDocSlashOption.filtered(query: "pag")
         var menu = DocsInsertNavigation()
@@ -330,6 +346,38 @@ final class DocsInsertTests: XCTestCase {
         let snapshot = TextBlockSnapshot(noteID: note.id, index: index, rich: rich, caret: 8)
         let anchors = [note.tables[0].id: 8, note.images[0].id: 10, reference.id: 9]
         return (note, DocsInsertion(source: snapshot, selection: selection, slash: prefix, revision: 2, y: 40, anchors: anchors))
+    }
+
+    @MainActor
+    func testStylePageContinuesOutsideChildAndReusesBlank() throws {
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Page\nChild")
+        let page = TextBlock(kind: .page)
+        note.textBlocks = [page, TextBlock(depth: 1)]
+        note = try TextBlockRTF.saving(NSAttributedString(string: "Page\nChild"), into: note)
+        let before = try DocsInsertionBody(note, focus: page.id, caret: 0, dark: false, width: 300)
+        let next = try before.continuation(after: page.id, in: &note, foreground: .black)
+        let after = try DocsInsertionBody(note, focus: next, caret: 0, dark: false, width: 300)
+        XCTAssertEqual(after.index.blocks.map(\.depth), [0, 1, 0])
+        XCTAssertEqual(try after.continuation(after: page.id, in: &note, foreground: .black), next)
+        XCTAssertEqual(note.richBodyPlainText, "Page\nChild\n")
+        var route = DocsPageRoute()
+        route.reveal(next, in: after.index, enter: true)
+        XCTAssertNil(route.current)
+    }
+
+    @MainActor
+    func testSlashReservationBelowTableAndCodeLiteral() throws {
+        let (note, action) = try example()
+        var (clean, target) = try action.prepared(note)
+        clean.tables[0].anchorCharIndex = 0
+        XCTAssertEqual(action.blankBelowTable(in: clean, target: target), target.index.blocks[1].id)
+        XCTAssertEqual(try action.prepared(note).1.index.blocks, target.index.blocks)
+        XCTAssertEqual(note.richBodyPlainText, "😀\n/task\nAfter")
+        var other = clean
+        other.tables.removeAll()
+        XCTAssertNil(action.blankBelowTable(in: other, target: target))
+        XCTAssertTrue(TextDocSlashState.literal(TextBlock(content: .code(.plain, "/page")), font: nil))
+        XCTAssertFalse(TextDocSlashState.literal(TextBlock(), font: nil))
     }
 
     @MainActor

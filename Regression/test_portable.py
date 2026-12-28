@@ -482,6 +482,33 @@ class EvidenceTests(unittest.TestCase):
                 with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
                     verify_results(summary, inventory, inventory - {case})
 
+    def test_phase2_requires_individual_writing_and_command_results(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        summary = dict(result="Passed", passedTests=len(inventory), failedTests=0, skippedTests=0)
+        for suite, methods in {
+            "DocsBreakR6Tests": (
+                "testPhase2SheetFitAndPairUseOneExclusion",
+                "testPhase2BreakLandingRequiresAnEditableFollowingRow",
+            ),
+            "DocsInsertTests": (
+                "testPageWidthAndCellCommandRanking",
+                "testSlashReservationBelowTableAndCodeLiteral",
+                "testStylePageContinuesOutsideChildAndReusesBlank",
+            ),
+            "DocsWritingR72Tests": (
+                "testPhase2ReflowUsesStableBlockAndOnlyRevealsObscuredCaret",
+                "testPhase2PasteRespectsPaperRichRunsAndMatchingStyle",
+                "testPhase2SelectionAndPaletteStayInsideTheirOwner",
+                "testPhase2StyleRolesAndNestedListExit",
+            ),
+            "DocsWritingTests": ("testStylePaletteMountsWithoutChangingItsTarget",),
+        }.items():
+            for method in methods:
+                case = (suite, method)
+                self.assertIn(case, inventory)
+                with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
+                    verify_results(summary, inventory, inventory - {case})
+
     def test_docs_acceptance_inventory(self):
         expected = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testCoverOnlyConsumesMatchingFinalLineFromSlash",

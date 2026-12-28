@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 02 · 2026-12-28
+
+DS-18 through DS-22 and DI-15 remain open. Check real TextKit fragment placement, final caret, tall grids, animation interruption, paste delegation, custom ink, selection ownership and first-key delivery. Near-neutral imported ink has no reliable author-intent marker. Older device gaps remain open.
+
 **[Docs Phase 01](handover.md) · 2026-12-28.** DI-14, KA-09 and IT-11 need Apple execution. The reported Insert File crash cause remains unconfirmed. BK-14 remains open. The shared archive writer can omit unavailable data, the installer can return a filename after a failed write, and nested board names need read-back verification. Review equal-title outputs, unsupported versions and prior-copy retention before relying on recovery.
 
 **Build 329 CI fixes (over `b65bbbf`):** Build 329 compiled cleanly and passed **394 / 399** hosted XCTests in Debug. Repaired `DocsPageBreakLayout.resolvedHeight` bottom-of-sheet overshoot (`836` vs `810`), Escape focus return in `DocsInsertPanel.InputField.Field.route(_:)` (resigns before `owner?.close()`), `InsertionRun.reopen(expected:)` in `testR1RejectedPassCannotConsumePendingTableOrStealFirstCell`, and `DocsStructureR73Tests` fail-closed `init` expectation. Apple Debug + Release rerun (**399/399**) and physical iPad verification remain open.

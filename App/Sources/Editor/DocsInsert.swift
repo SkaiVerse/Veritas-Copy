@@ -86,6 +86,7 @@ public struct TextDocSlashOption: Identifiable {
 
     private var layoutAliases: [String] {
         switch kind {
+        case .widePage: return ["page width", "page wide"]
         case .collection: return ["co", "table collection", "collection table"]
         case .gallery: return ["gallery collection", "collection gallery"]
         case .kanban: return ["kanban collection", "collection kanban"]
@@ -239,6 +240,11 @@ public struct TextDocSlashOption: Identifiable {
 extension TextDocSlashState {
     var range: NSRange { NSRange(location: slashLocation, length: matchLength) }
 
+    static func literal(_ block: TextBlock, font: UIFont?) -> Bool {
+        if case .code? = block.content { return true }
+        return font?.familyName == "Menlo"
+    }
+
     static func detect(_ text: NSString, selection: NSRange, caret: CGRect = .zero,
                        marked: Bool = false, readOnly: Bool = false) -> Self? {
         let end = selection.location
@@ -368,8 +374,27 @@ struct DocsInsertion: Identifiable {
     var returnKeyboard = false
     var reservedBlock: UUID?
     var selectedBlock: UUID?
+    var stayInParent = false
     var boundary: DocsWritingBoundary?
     var changesBody: Bool { slash != nil || boundary != nil }
+
+    // A cleaned command immediately below an anchored table already owns a row.
+    // Never claim its neighbour, a task, or a line with a surviving suffix.
+    func blankBelowTable(in note: VeritasDocument, target: TextBlockSnapshot) -> UUID? {
+        guard slash != nil, note.id == source.noteID, target.noteID == note.id, target.caret > 0,
+              target.offset == target.index.starts[target.caret],
+              (target.rich.string as NSString).substring(with: target.index.range(target.caret))
+                .trimmingCharacters(in: .newlines).isEmpty else { return nil }
+        let block = target.index.blocks[target.caret]
+        guard block.kind == .paragraph, block.content == nil, block.task == nil,
+              source.index.blocks[source.caret].id == block.id,
+              note.tables.contains(where: { table in
+                  guard table.isAnchored, let offset = table.anchorCharIndex,
+                        offset >= 0, offset < target.offset else { return false }
+                  return target.index.index(at: offset) == target.caret - 1
+              }) else { return nil }
+        return block.id
+    }
 
     func checkBody(_ note: VeritasDocument) throws {
         if let originalBody {

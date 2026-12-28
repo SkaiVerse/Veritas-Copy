@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 02 · 2026-12-28
+
+TextDocumentEditorView owns sheet layout, break delivery and rich paste. DocsPageFlow resolves block-relative viewport anchors. DocsStylePanel checks the captured selection. DocsInsert and DocsCellSlash keep body and grid commands separate. See [Phase 02 checks](../Regression/README.md#docs-phase-02).
+
 **[Docs Phase 01](handover.md) · 2026-12-28.** File presentation and keyboard return are pane-local in TextDocumentEditorView, DocsInsert and TableCellTextEditorView. DocsHistoryWindow bounds the shared text and object timeline. DocsExportSource, DocsExportSheet and DocsExportPayload pin each export to its captured selection, note and saved views.
 
 [Docs R7.11](docs-r7.11.md) completes the R7 sub-phase series (`R7.1`–`R7.11`, all local, not pushed), audits `DocsNavigationRail`, `DocsQuickTap`, `DocsSplitBridge`, keyboard/undo/stress suites, and all 15 `withAnimation` calls in `App/Sources/Editor/Docs*.swift`, gates `DocsDailyTasksCard` on `accessibilityReduceMotion` (`R7.11-B`), and adds 3 regression tests (`DocsAccessibilityAndSplitR711Tests`). Protected surfaces and all four owner holds stay untouched.

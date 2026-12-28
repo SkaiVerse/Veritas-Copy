@@ -11,8 +11,9 @@ final class DocsWritingTests: XCTestCase {
         for width in [CGFloat(320), 480] {
             var state = TextDocStyleSnapshot()
             state.mixed = width == 320
-            let palette = DocsStylePanel(state: state, dark: true, copied: false,
+            let palette = DocsStylePanel(state: state, wholeRows: !state.mixed, dark: true, copied: false,
                                          command: { _ in XCTFail() }, convert: { _ in XCTFail() },
+                                         card: { XCTFail() }, pageSelected: false, cardSelected: false,
                                          copy: { XCTFail() }, more: { XCTFail() }, close: { XCTFail() })
             let host = UIHostingController(rootView: palette)
             host.view.frame = CGRect(x: 0, y: 0, width: width, height: 240)

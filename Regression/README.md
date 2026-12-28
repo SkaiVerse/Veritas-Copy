@@ -1,5 +1,11 @@
 # Regression execution guide
 
+## Docs Phase 02
+
+The inventory is 533 permanent cases, 418 hosted methods, 285 package methods and 37 portable tests. Require individual results in [DocsBreakR6Tests](iOS/DocsBreakR6Tests.swift), [DocsInsertTests](iOS/DocsInsertTests.swift), [DocsWritingR72Tests](iOS/DocsWritingR72Tests.swift) and [DocsWritingTests](iOS/DocsWritingTests.swift) alongside the full suite in Debug and Release. The portable guard checks missing results only.
+
+Run [DS-18 through DS-22 and DI-15](../progress/regression-tests.md) in single, primary and secondary editors. Repeat in portrait and landscape, narrow split, Reading, hardware and floating keyboards, with Reduce Motion on and off. Use an isolated offline copy. Record OS, build, pane, exact query including spaces, block ID, screen position, caret and first key, visible margins, Undo depth and reopened content. Compare all 18 contexts individually including unavailable commands. Exercise successful commands, no match, Escape, cancellation and immediate typing in each family. Compare interruption and failure against the original copy. Keep recordings and logs outside Git.
+
 ## Docs Phase 01
 
 The current inventory is 527 permanent cases, 409 hosted methods, 285 package methods and 36 portable tests. Run [DocsInsertionWorkflowTests](iOS/DocsInsertionWorkflowTests.swift) and [DocsScopedExportTests](iOS/DocsScopedExportTests.swift) in Debug and Release alongside the full suite. Check individual results, including the eleven methods guarded by `test_phase1_requires_individual_history_file_and_export_results`. The guard checks the runner only.

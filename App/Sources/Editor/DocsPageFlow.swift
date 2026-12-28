@@ -135,6 +135,34 @@ final class DocsFlowManager: NSLayoutManager {
     }
 }
 
+/// A UTF-16 point inside a stable paragraph, with distance from the pane's visible top.
+struct DocsViewportAnchor {
+    let block: UUID
+    let offset: Int
+    let screenY: CGFloat
+
+    init?(location: Int, index: TextBlockIndex, screenY: CGFloat) {
+        guard !index.blocks.isEmpty, (0...index.length).contains(location), screenY.isFinite else { return nil }
+        let row = index.index(at: location)
+        block = index.blocks[row].id
+        offset = location - index.starts[row]
+        self.screenY = screenY
+    }
+
+    func resolve(_ index: TextBlockIndex) -> Int? {
+        guard let start = index.location(of: block) else { return nil }
+        let position = start + offset
+        guard position <= index.length, index.blocks[index.index(at: position)].id == block else { return nil }
+        return position
+    }
+
+    func delta(_ rect: CGRect, _ visible: CGRect, _ keyboard: CGRect, reflow: Bool) -> CGFloat {
+        let shift = reflow ? rect.minY - visible.minY - screenY : 0
+        return shift + DocsInsertionReveal.displacement(target: rect.offsetBy(dx: 0, dy: -shift),
+                                                        visible: visible, keyboard: keyboard)
+    }
+}
+
 struct DocsPagePosition {
     let note: UUID
     let block: UUID

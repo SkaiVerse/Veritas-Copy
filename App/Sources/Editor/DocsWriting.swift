@@ -255,6 +255,48 @@ public enum DocsRule: String, CaseIterable {
     }
 }
 
+enum DocsPaste {
+    // Mirror DocsWritingBoundary.edit without stripping links or rich runs.
+    static func normalizedLines(_ source: NSAttributedString) -> NSAttributedString {
+        guard source.string.utf16.contains(13) else { return source }
+        let result = NSMutableAttributedString(attributedString: source)
+        for token in ["\r\n", "\r"] {
+            result.mutableString.replaceOccurrences(of: token, with: "\n", options: .literal,
+                                                    range: NSRange(location: 0, length: result.length))
+        }
+        return result
+    }
+
+    static func automatic(_ ink: UIColor) -> Bool {
+        if ink.isEqual(UIColor.label) { return true }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard ink.getRed(&r, green: &g, blue: &b, alpha: &a), a > 0.95 else { return false }
+        let high = max(r, g, b), low = min(r, g, b)
+        return high - low < 0.05 && (high < 0.25 || low > 0.80)
+    }
+
+    static func prepare(_ source: NSAttributedString, paper: UIColor,
+                        defaults: [NSAttributedString.Key: Any], match: Bool) -> NSAttributedString {
+        let result = NSMutableAttributedString(attributedString: source)
+        let preferred = defaults[.foregroundColor] as? UIColor ?? .label
+        let ink: UIColor = DocsFormat.contrast(preferred, paper) >= 4.5 ? preferred :
+            (DocsFormat.contrast(.black, paper) > DocsFormat.contrast(.white, paper) ? .black : .white)
+        source.enumerateAttributes(in: NSRange(location: 0, length: source.length)) { attrs, run, _ in
+            guard attrs[.attachment] == nil else { return }
+            if match || attrs[.font] == nil, let font = defaults[.font] {
+                result.addAttribute(.font, value: font, range: run)
+            }
+            if match, let style = defaults[.paragraphStyle] {
+                result.addAttribute(.paragraphStyle, value: style, range: run)
+            }
+            guard attrs[.link] == nil, attrs[.backgroundColor] == nil else { return }
+            if let color = attrs[.foregroundColor] as? UIColor, !match, !automatic(color) { return }
+            result.addAttribute(.foregroundColor, value: ink, range: run)
+        }
+        return result
+    }
+}
+
 extension DocsFormat {
     static func contrast(_ a: UIColor, _ b: UIColor) -> Double {
         func luminance(_ color: UIColor) -> Double {

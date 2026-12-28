@@ -149,18 +149,20 @@ public struct DocsCellSlashState: Equatable, Sendable {
     ) -> [DocsCellSlashItem] {
         var q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if q.hasPrefix("/") { q.removeFirst() }
-        var matched: [DocsCellSlashCommand] = []
-        if q.isEmpty {
-            matched = DocsCellSlashCommand.allCases
-        } else {
-            for cmd in DocsCellSlashCommand.allCases {
-                let terms = cmd.keywords.split(separator: " ")
-                let title = cmd.title.lowercased()
-                if cmd.code.lowercased() == q || title.contains(q) || terms.contains(where: { $0.hasPrefix(q) }) {
-                    matched.append(cmd)
-                }
+        // Preserve menu order within a tier, including disabled boundary rows.
+        var exact: [DocsCellSlashCommand] = [], prefix: [DocsCellSlashCommand] = []
+        var related: [DocsCellSlashCommand] = []
+        for cmd in DocsCellSlashCommand.allCases {
+            let code = cmd.code.lowercased(), title = cmd.title.lowercased()
+            if q.isEmpty || code == q || title == q {
+                exact.append(cmd)
+            } else if code.hasPrefix(q) || title.hasPrefix(q) {
+                prefix.append(cmd)
+            } else if title.contains(q) || cmd.keywords.split(separator: " ").contains(where: { $0.hasPrefix(q) }) {
+                related.append(cmd)
             }
         }
+        let matched = exact + prefix + related
         return matched.map { cmd in
             let (enabled, reason) = availability(cmd, row: row, col: col, rows: rows, columns: columns)
             return DocsCellSlashItem(command: cmd, isEnabled: enabled, disabledReason: reason)

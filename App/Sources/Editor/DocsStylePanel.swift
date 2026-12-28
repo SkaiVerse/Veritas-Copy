@@ -2,13 +2,34 @@ import SwiftUI
 import UIKit
 import DocumentModel
 
-/// The three faces of the same palette stay pinned above the keyboard.
+enum DocsStyleScope {
+    static func wholeRows(_ range: NSRange, _ text: NSString) -> Bool {
+        guard range.location >= 0, range.location <= text.length, range.length >= 0,
+              range.length <= text.length - range.location else { return false }
+        if range.length == 0 { return true }
+        var start = 0, end = 0, contentEnd = 0
+        text.getParagraphStart(&start, end: &end, contentsEnd: &contentEnd, for: range)
+        return range.location == start && NSMaxRange(range) >= contentEnd
+    }
+
+    static func clamp(_ offset: CGSize, panel: CGSize, pane: CGSize) -> CGSize {
+        let limit = max(0, (pane.width - panel.width) / 2)
+        return CGSize(width: min(limit, max(-limit, offset.width)),
+                      height: min(0, max(min(0, panel.height - pane.height), offset.height)))
+    }
+}
+
+/// Keep one palette mounted while changing faces. Dragging only changes the overlay.
 struct DocsStylePanel: View {
     let state: TextDocStyleSnapshot
+    let wholeRows: Bool
     let dark: Bool
     let copied: Bool
     let command: (TextDocFormatCommand) -> Void
     let convert: (TextBlock.Kind) -> Void
+    let card: () -> Void
+    let pageSelected: Bool
+    let cardSelected: Bool
     let copy: () -> Void
     let more: () -> Void
     let close: () -> Void
@@ -20,25 +41,53 @@ struct DocsStylePanel: View {
     @State private var warning: String?
     private let tint = Color(red: 0.12, green: 0.72, blue: 0.94)
 
+    @State private var panel = CGSize.zero
+    @State private var offset = CGSize.zero
+    @GestureState private var drag = CGSize.zero
+
+    private func back() {
+        if face == .main { close() } else { face = .main }
+    }
+
     var body: some View {
-        VStack(spacing: 6) {
+        GeometryReader { pane in
+            let translation = CGSize(width: offset.width + drag.width, height: offset.height + drag.height)
+            palette(pane.size)
+                .background {
+                    GeometryReader { geometry in
+                        Color.clear.onChange(of: geometry.size, initial: true) { _, size in panel = size }
+                    }
+                }
+                .offset(DocsStyleScope.clamp(translation, panel: panel, pane: pane.size))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        }
+    }
+
+    private func palette(_ size: CGSize) -> some View {
+        VStack(spacing: 4) {
             HStack(spacing: 6) {
                 if face != .main {
-                    Button("Back", systemImage: "chevron.left") { face = .main }
-                        .font(.caption)
+                    Button("Back", systemImage: "chevron.left", action: back).font(.caption)
                 }
                 Spacer()
-                Button(action: close) {
-                    Capsule().fill(.secondary.opacity(0.4)).frame(width: 36, height: 4)
-                        .frame(width: 70, height: 18).contentShape(Rectangle())
-                }.accessibilityLabel("Close Style")
+                Capsule().fill(.secondary.opacity(0.45)).frame(width: 40, height: 5)
+                    .frame(width: 84, height: 36).contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                        .updating($drag) { value, state, _ in state = value.translation }
+                        .onEnded { value in
+                            offset = DocsStyleScope.clamp(CGSize(width: offset.width + value.translation.width,
+                                height: offset.height + value.translation.height), panel: panel, pane: size)
+                        })
+                    .accessibilityLabel("Move style panel")
+                    .accessibilityAction(named: Text("Reset position")) { offset = .zero }
                 Spacer()
                 if state.mixed { Text("Mixed").font(.caption) }
+                Button(action: close) { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                    .accessibilityLabel("Close Style")
             }
-            switch face {
-            case .main: primary
-            case .type: typography
-            case .colors: colors
+            ViewThatFits(in: .vertical) {
+                tools.fixedSize(horizontal: false, vertical: true)
+                ScrollView { tools }
             }
         }
         .buttonStyle(.plain)
@@ -48,7 +97,21 @@ struct DocsStylePanel: View {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(.primary.opacity(0.1)))
         .shadow(color: .black.opacity(0.13), radius: 14, y: 3)
         .padding(.horizontal, 8).padding(.vertical, 6)
-        .accessibilityAction(.escape) { close() }
+        .accessibilityAction(.escape) { back() }
+    }
+
+    private var tools: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            VStack(spacing: 6) {
+                switch face {
+                case .main: primary
+                case .type: typography
+                case .colors: colors
+                }
+            }
+            .frame(width: 420)
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private func tile(_ name: String, _ icon: String = "", active: Bool = false,
@@ -62,7 +125,12 @@ struct DocsStylePanel: View {
             .background(active && !state.mixed ? tint.opacity(0.14) : Color.primary.opacity(0.065),
                         in: RoundedRectangle(cornerRadius: 10))
             .overlay {
-                if active && !state.mixed { RoundedRectangle(cornerRadius: 10).stroke(tint, lineWidth: 1.5) }
+                if active && !state.mixed {
+                    RoundedRectangle(cornerRadius: 10).stroke(tint, lineWidth: 1.5)
+                        .overlay(alignment: .topTrailing) {
+                            Image(systemName: "checkmark").font(.caption2.bold()).foregroundStyle(tint).padding(3)
+                        }
+                }
             }
             .contentShape(Rectangle())
         }
@@ -73,21 +141,20 @@ struct DocsStylePanel: View {
 
     @ViewBuilder private var primary: some View {
         HStack(spacing: 5) {
+            tile("Title", active: state.blockStyle == .heading1) { command(.applyBlockStyle(.heading1)) }
+            tile("Subtitle", active: state.blockStyle == .heading2) { command(.applyBlockStyle(.heading2)) }
             tile("Heading", active: state.blockStyle == .heading3) { command(.applyBlockStyle(.heading3)) }
+            tile("Strong", active: state.blockStyle == .heading4) { command(.applyBlockStyle(.heading4)) }
+        }
+        HStack(spacing: 5) {
             tile("Body", active: state.blockStyle == .body) { command(.applyBlockStyle(.body)) }
-            Button { convert(.page) } label: { Label("Page", systemImage: "doc.text").font(.subheadline).frame(maxWidth: .infinity, minHeight: 46) }
-            Menu {
-                Button("Title") { command(.applyBlockStyle(.heading1)) }
-                Button("Subtitle") { command(.applyBlockStyle(.heading2)) }
-                Button("Heading") { command(.applyBlockStyle(.heading3)) }
-                Button("Strong") { command(.applyBlockStyle(.heading4)) }
-                Button("Caption") { command(.applyBlockStyle(.caption)) }
-                Button("More formatting…", action: more)
-            } label: { Text("More…").font(.subheadline).frame(maxWidth: .infinity, minHeight: 44) }
+            tile("Caption", active: state.blockStyle == .caption) { command(.applyBlockStyle(.caption)) }
+            tile("Page", active: pageSelected) { convert(.page) }.disabled(!wholeRows)
+            tile("Card", active: cardSelected, action: card).disabled(!wholeRows || cardSelected || pageSelected)
         }
         HStack(spacing: 5) {
             tile("Todo List", "checkmark.square", active: state.list == .task) { command(.toggleChecklist) }
-            tile("Toggle List", "play.fill") { convert(.section) }
+            tile("Toggle List", "play.fill") { convert(.section) }.disabled(!wholeRows)
             tile("Bullet List", "list.bullet", active: state.list == .bullet) { command(.toggleBulletList) }
             tile("Numbered List", "list.number", active: state.list == .number) { command(.toggleNumberedList) }
             tile("Outdent", "decrease.indent") { command(.indent(-1)) }.disabled(!state.mixed && state.depth == 0)
@@ -100,6 +167,7 @@ struct DocsStylePanel: View {
                 Circle().stroke(AngularGradient(colors: [.pink, .orange, .green, .cyan, .indigo, .pink], center: .center),
                                 lineWidth: 3).frame(width: 31, height: 31).frame(width: 54, height: 46)
             }.accessibilityLabel("Color")
+            tile("More…", action: more)
             tile("Font and alignment", "ellipsis") { face = .type }.frame(width: 54)
         }
     }

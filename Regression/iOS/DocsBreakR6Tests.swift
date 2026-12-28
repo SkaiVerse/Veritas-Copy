@@ -4,6 +4,40 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsBreakR6Tests: XCTestCase {
+    func testPhase2SheetFitAndPairUseOneExclusion() {
+        let page = DocsSheetGeometry(width: 504)
+        XCTAssertEqual(page.content, 648)
+        XCTAssertEqual(page.start(548, height: 100), 548)
+        XCTAssertEqual(page.start(549, height: 100), 810)
+        XCTAssertEqual(page.start(810, height: 9999), 810)
+        XCTAssertFalse(page.accepts(670))
+        XCTAssertTrue(page.accepts(811))
+        XCTAssertEqual(page.count(648), 1)
+        XCTAssertEqual(page.count(811), 2)
+        let first = TextDocAnchoredObject(id: UUID(), charIndex: 2, height: 84, gap: 8)
+        let second = TextDocAnchoredObject(id: UUID(), charIndex: 2, height: 84, gap: 8, rowLeader: first.id)
+        var paths = [CGRect]()
+        let tops = TextDocAnchoredObject.resolve([first, second], width: 504, sheets: page,
+            lineBottom: { _ in 549 }, exclude: { paths.append($0) })
+        XCTAssertEqual(tops[first.id], 818)
+        XCTAssertEqual(tops[second.id], 818)
+        XCTAssertEqual(paths, [CGRect(x: 0, y: 549, width: 504, height: 361)])
+        XCTAssertEqual(page.start(1456, height: 20), 1620)
+    }
+
+    func testPhase2BreakLandingRequiresAnEditableFollowingRow() {
+        let item = TextBlock(content: .pageBreak)
+        let line = TextBlock()
+        XCTAssertEqual(DocsPageBreakLayout.landing(item.id, in: [item, line]), line.id)
+        XCTAssertNil(DocsPageBreakLayout.landing(item.id, in: [item]))
+        XCTAssertNil(DocsPageBreakLayout.landing(item.id, in: [item, TextBlock(content: .pageBreak)]))
+        XCTAssertNil(DocsPageBreakLayout.landing(UUID(), in: [item, line]))
+        for top: CGFloat in [809, 810, 811] {
+            let distance = DocsPageBreakLayout.resolvedHeight(top: top, baseHeight: 56, sheetStride: 810)
+            XCTAssertEqual(distance, top < 810 ? 1 : 56)
+        }
+    }
+
     func testR6SheetStrideMatchesUSLetterAndGap() {
         let stride = DocsPageBreakLayout.sheetStride(columnWidth: 504)
         XCTAssertEqual(stride, 792 + 18, accuracy: 0.01)
