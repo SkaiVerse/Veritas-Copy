@@ -1040,7 +1040,7 @@ public struct TextDocumentEditorView: View {
                                         isPaperDark: isPaperDark,
                                         onSelectHeading: { item in
                                             showHeadingOutlineCard = false
-                                            showHeading(item, proxy: scrollProxy)
+                                            showHeading(item)
                                         }
                                     )
                                     .padding(.trailing, 8)
@@ -2921,7 +2921,7 @@ public struct TextDocumentEditorView: View {
                         }
                         ForEach(detectedHeadings) { item in
                             Button {
-                                showHeading(item, proxy: scrollProxy)
+                                showHeading(item)
                             } label: {
                                 Text(item.title)
                                     .font(.system(
@@ -3921,7 +3921,9 @@ public struct TextDocumentEditorView: View {
     private func rememberParent(_ id: UUID) {
         guard let body = textFlushBox.activeView else { return }
         parentNames[id] = pageName(id)
-        parentPositions[id] = DocsPagePosition(note: document.id, block: id, body: body, index: textFlushBox.snapshot?()?.index)
+        let entry = DocsPageEntryRoute.childPage(parentID: route.current, destinationID: id, routePath: route.path)
+        parentPositions[id] = DocsPagePosition(note: document.id, block: id, body: body,
+                                               index: textFlushBox.snapshot?()?.index, entry: entry)
     }
 
     private func revealBlock(_ id: UUID) { revealBlock(id, fromInspector: false, highlightRange: nil) }
@@ -4038,9 +4040,11 @@ public struct TextDocumentEditorView: View {
         let count = id.flatMap { route.path.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
         guard count < route.path.count else { return }
         let row = route.path[count]
-        pageReturn = parentPositions[row]
+        let saved = parentPositions[row]
+        let destination = saved?.entry?.validatedParent(of: row, current: route.path)
+        pageReturn = destination == nil ? nil : saved
         for old in route.path.dropFirst(count) { parentPositions[old] = nil }
-        withAnimation(selectionMotion) { route.path = Array(route.path.prefix(count)) }
+        withAnimation(selectionMotion) { route.path = destination ?? Array(route.path.prefix(count)) }
         let jump = TextBlockJump(address: .init(noteID: document.id, blockID: row))
         pageLanding = jump.id
         blockJump = jump
@@ -5865,7 +5869,7 @@ public struct TextDocumentEditorView: View {
         gapJump = blockJump?.id
     }
 
-    private func showHeading(_ item: TextDocHeadingItem, proxy: ScrollViewProxy) {
+    private func showHeading(_ item: TextDocHeadingItem) {
         if let id = UUID(uuidString: item.id),
            textFlushBox.snapshot?()?.index.location(of: id) != nil {
             if projectsPages && pageRows.contains(where: { $0.id == id && $0.block.kind == .page }) {
@@ -5874,8 +5878,8 @@ public struct TextDocumentEditorView: View {
                 revealBlock(id, fromInspector: true)
             }
         } else {
-            dispatchCommand(.scrollToCharLocation(item.charLocation))
-            withAnimation(selectionMotion) { proxy.scrollTo(item.id, anchor: .top) }
+            // An obsolete character offset may now address an unrelated paragraph.
+            showToast("Heading changed. Choose it again in Outline.")
         }
     }
 
@@ -12156,7 +12160,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
                    let current = tv.position(from: tv.beginningOfDocument, offset: range.location) {
                     let target = tv.convert(tv.caretRect(for: current), to: pane)
                     guard !target.isEmpty else { return }
-                    delta = pin.delta(targetRect: target, viewport: viewport, keyboard: keyboard)
+                    var occurrence = target
+                    if range.length > 0,
+                       let end = tv.position(from: current, offset: range.length) {
+                        let bounds = target.union(tv.convert(tv.caretRect(for: end), to: pane))
+                        if bounds.height <= viewport.height { occurrence = bounds }
+                    }
+                    delta = pin.delta(targetRect: occurrence, viewport: viewport, keyboard: keyboard)
                 } else if let anchor,
                           let offset = anchor.resolve(self.blockIndex),
                           reflow || (tv.isFirstResponder && tv.selectedRange == NSRange(location: offset, length: 0)),
@@ -15066,6 +15076,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                       self.ownsLayout(tv, owner, version, route) else { return }
                 if abs(self.parent.measuredHeight - totalH) > 2 {
                     self.parent.measuredHeight = totalH
+                    if self.parent.flushBox.pinnedJump != nil, self.parent.jump == nil {
+                        self.scheduleViewport(tv, newWidth: self.parent.columnWidth)
+                    }
                 }
                 if tv.isFirstResponder &&
                     (abs(self.parent.activeRowRect.minY - nextRowRect.minY) > 0.5 ||

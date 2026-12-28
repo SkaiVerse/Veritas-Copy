@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 04 audit follow-up · IX-26, BL-17, DS-24 · 2026-12-28
+
+Delete a selected duplicate heading, load an image above End123, close the rail twice and return from nested pages after reflow. Check manual scroll, style Undo and exact selection.  Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 03 audit follow-up · DS-23, BM-18, BM-19 · 2026-12-28
 
 Interrupt and reverse a fold with a following paragraph, object and existing nested disclosure. Check the next key, VoiceOver, Reduce Motion, selection and a mixed-root drag.  Hardware, earlier failures and dependent acceptance remain open.

@@ -329,6 +329,12 @@ struct DocsPageEntryRoute: Equatable, Sendable {
     }
 
     func returningPath() -> [UUID] { routePath }
+
+    func validatedParent(of child: UUID, current: [UUID]) -> [UUID]? {
+        guard destinationID == child, parentID == routePath.last,
+              current.starts(with: routePath + [child]) else { return nil }
+        return routePath
+    }
 }
 
 struct DocsPageRow: Identifiable, Equatable {
@@ -483,6 +489,8 @@ struct DocsPagePosition {
             return min(last, start + distance)
         }
     }
+    let entry: DocsPageEntryRoute?
+    private let viewport: DocsViewportAnchor?
     private let endpoints: (Endpoint, Endpoint)?
     let y: CGFloat
 
@@ -495,7 +503,16 @@ struct DocsPagePosition {
         return nil
     }
 
-    @MainActor init(note: UUID, block: UUID, body: UITextView, index: TextBlockIndex?) {
+    @MainActor init(note: UUID, block: UUID, body: UITextView, index: TextBlockIndex?,
+                    entry: DocsPageEntryRoute? = nil) {
+        self.entry = entry
+        if let pane = Self.pane(body), let index, index.length == body.textStorage.length,
+           let position = body.closestPosition(to: body.convert(
+                CGPoint(x: pane.bounds.midX, y: pane.bounds.minY + pane.adjustedContentInset.top + 1), from: pane)) {
+            let offset = body.offset(from: body.beginningOfDocument, to: position)
+            let top = body.convert(body.caretRect(for: position), to: pane).minY
+            viewport = DocsViewportAnchor(location: offset, index: index, screenY: top - pane.bounds.minY)
+        } else { viewport = nil }
         self.note = note
         self.block = block
         let range = body.selectedRange
@@ -514,7 +531,14 @@ struct DocsPagePosition {
         if let pane = Self.pane(body) {
             pane.layoutIfNeeded()
             let end = pane.contentSize.height - pane.bounds.height + pane.adjustedContentInset.bottom
-            pane.contentOffset.y = max(-pane.adjustedContentInset.top, min(y, end))
+            var restored = y
+            if let viewport, let index, index.length == body.textStorage.length,
+               let offset = viewport.resolve(index), !DocsPageFlow(index, route: route).hidden.contains(index.index(at: offset)),
+               let point = body.position(from: body.beginningOfDocument, offset: offset) {
+                let rect = body.convert(body.caretRect(for: point), to: pane)
+                if !rect.isEmpty, rect.minY.isFinite { restored = rect.minY - viewport.screenY }
+            }
+            pane.contentOffset.y = max(-pane.adjustedContentInset.top, min(restored, end))
         }
     }
 }

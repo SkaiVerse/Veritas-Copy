@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 04 audit follow-up
+
+The outline no longer falls back to a stale character offset after UUID loss. Late height changes reapply a valid pin and include a wrapped result end when it fits. Preserved scoped occurrence selection and manual-scroll cancellation. Kept explicit child activation. Child return now validates the captured parent chain and resolves a logical viewport anchor. Record-specific context is handled in Phase 06. Kept document style and independent inherited child overrides.
+
 ## Docs Phase 03 audit follow-up
 
 Preserved independent disclosure controls, empty state and first-line hit geometry. Fold motion uses the measured first following sibling and a reversible offset. It avoids a whole-view fade and commits no intermediate document state. Kept swipe and hold selection and Organizer access. Kept existing lift and guide validation. Preserved one move transaction and cancellation cleanup.

@@ -470,3 +470,7 @@ Rotate during typing, then after scrolling away. Paste authored gray and black, 
 ## Docs Phase 03 audit follow-up · DS-23, BM-18, BM-19 · 2026-12-28
 
 Interrupt and reverse a fold with a following paragraph, object and existing nested disclosure. Check the next key, VoiceOver, Reduce Motion, selection and a mixed-root drag. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).
+
+## Docs Phase 04 audit follow-up · IX-26, BL-17, DS-24 · 2026-12-28
+
+Delete a selected duplicate heading, load an image above End123, close the rail twice and return from nested pages after reflow. Check manual scroll, style Undo and exact selection. Use the current SHA in single, primary and secondary with cancellation, edit, Undo, offline restart and an untouched peer. Retain independent results for each [case](../progress/regression-tests.md).

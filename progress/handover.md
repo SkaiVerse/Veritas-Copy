@@ -2,6 +2,21 @@
 
 ## Resume here
 
+### Docs Phase 04 audit follow-up · IX-26, BL-17, DS-24 · 2026-12-28
+
+On codex/craft-tables, parent c7e871523d33e0e9a2d10488c6622553b9cdb989. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **N01.1** The outline no longer falls back to a stale character offset after UUID loss.
+- **N01.2** Late height changes reapply a valid pin and include a wrapped result end when it fits.
+- **N02.1** Preserved scoped occurrence selection and manual-scroll cancellation.
+- **N03.1** Kept explicit child activation.
+- **N03.2** Child return now validates the captured parent chain and resolves a logical viewport anchor. Record-specific context is handled in Phase 06.
+- **N04.1** Kept document style and independent inherited child overrides.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 51 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Delete a selected duplicate heading, load an image above End123, close the rail twice and return from nested pages after reflow. Check manual scroll, style Undo and exact selection. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 03 audit follow-up · DS-23, BM-18, BM-19 · 2026-12-28
 
 On codex/craft-tables, parent 384ef0982cdf04fa59bc43b23a06b04ade9d0205. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

@@ -192,6 +192,9 @@ final class DocsStructureR73Tests: XCTestCase {
         XCTAssertEqual(childRoute.parentID, parentID)
         XCTAssertEqual(childRoute.destinationID, childID)
         XCTAssertEqual(childRoute.returningPath(), [parentID])
+        XCTAssertEqual(childRoute.validatedParent(of: childID, current: [parentID, childID]), [parentID])
+        XCTAssertNil(childRoute.validatedParent(of: childID, current: [UUID(), childID]))
+        XCTAssertNil(childRoute.validatedParent(of: UUID(), current: [parentID, childID]))
 
         let cellOrigin = DocsCellOrigin(table: tableID, cell: cellID, path: [parentID])
         let cellRoute = cellOrigin.entryRoute(destination: childID)
