@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Build 334 · BM-19 · 2026-12-28
+
+Codex on codex/craft-tables addressed the Docs block teardown compiler error locally. Apple confirmation remains open. See [handover](handover.md).
+
 ## Build 333 · IT-12 · 2026-12-28
 
 Codex on codex/craft-tables addressed the two reported Markdown failures locally. Apple confirmation remains open. See [handover](handover.md).

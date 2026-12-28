@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Build 334 · BM-19 · 2026-12-28
+
+Run python3 Regression/check.py --full on a matched Mac. Require testR3DirectDragTeardownPreservesOtherPaneAndIgnoresStaleRelease in DocsInsertionWorkflowTests and all hosted results in Debug and Release. On iPad exercise BM-18 and BM-19 in single and both Split panes. Interrupt during edge scroll, replace the surface, resign active, cancel and disappear. Check no edit on cancellation, one Undo on commit, unchanged peer, typing, pinch and pan after the last release.
+
 ## Build 333 · IT-12 · 2026-12-28
 
 Run swift test --package-path Packages/VeritasKit --filter MarkdownImporterTests on a matched Mac. Require both original failures and both new methods to pass, then run the complete Debug and Release suites. Replay IT-12 on iPad in single and both Split roles. Verify no edit on refusal, exact code and one Undo on success, unchanged TXT and CSV.

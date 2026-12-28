@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Build 334 · BM-19 · 2026-12-28
+
+Build 334 step 107, Xcode 26.6 Debug arm64 iPad simulator. Swift rejected the direct write to the main-actor resize flag in nonisolated Surface.deinit. The repeated diagnostic is one compile error. Testing was cancelled. The log lacks a checkout SHA. A separate Swift 6 compatibility warning for NSLayoutManagerDelegate on TextDocRichTextView.Coordinator remains open. No change to TextKit or shared Ink. Run python3 Regression/check.py --full on a matched Mac. Require testR3DirectDragTeardownPreservesOtherPaneAndIgnoresStaleRelease in DocsInsertionWorkflowTests and all hosted results in Debug and Release. On iPad exercise BM-18 and BM-19 in single and both Split panes. Interrupt during edge scroll, replace the surface, resign active, cancel and disappear. Check no edit on cancellation, one Undo on commit, unchanged peer, typing, pinch and pan after the last release.
+
 ## Build 333 · IT-12 · 2026-12-28
 
 Build 333 step 104 ran 310 Debug package tests with two Markdown failures. The log lacks a checkout SHA. A single zero in 41 00 42 43 was misread as evidence of UTF-16 before decoded NUL validation. An unclosed fence ending in a separator kept the synthetic empty line. Run swift test --package-path Packages/VeritasKit --filter MarkdownImporterTests on a matched Mac. Require both original failures and both new methods to pass, then run the complete Debug and Release suites. Replay IT-12 on iPad in single and both Split roles. Verify no edit on refusal, exact code and one Undo on success, unchanged TXT and CSV.

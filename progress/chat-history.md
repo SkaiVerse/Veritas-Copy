@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Build 334 · BM-19 · 2026-12-28
+
+The owner shared build 334 for correction. Preserve local-only publication limits.
+
 ## Build 333 · IT-12 · 2026-12-28
 
 The owner wants shared build errors fixed by default. Keep existing publication limits. Build 333 reopened Markdown import.

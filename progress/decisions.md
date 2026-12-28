@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Build 334 · BM-19 · 2026-12-28
+
+Keep tracker writes on the main actor. Preserve immediate gesture cleanup. Never capture the dying surface or unconditionally clear the shared flag in a queued callback.
+
 ## Build 333 · IT-12 · 2026-12-28
 
 Keep the stricter binary check local to Docs Markdown. Retain explicit byte order marks as encoding evidence and verify decoded NULs separately. Never trim fenced code wholesale.

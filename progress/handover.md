@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### Docs Phase 3 · Build 334 · BM-19 BM-18 · 2026-12-28
+
+U03.3 on codex/craft-tables, parent 85d98dbe10c6c0aa3c87347b2a1c94394cd84715. Local fix only. No push, remote CI or R8.
+
+Build 334 step 107, Xcode 26.6 Debug arm64 iPad simulator. Swift rejected the direct write to the main-actor resize flag in nonisolated Surface.deinit. The repeated diagnostic is one compile error. Testing was cancelled. The log lacks a checkout SHA. DocsDirectResizeLocks tracks one UUID per active Docs lift or sweep. stop releases synchronously before checking active state. The deinit fallback passes only the outstanding UUID to the main actor. Removing an old owner cannot clear another Docs drag, and duplicate releases are ignored. A separate Swift 6 compatibility warning for NSLayoutManagerDelegate on TextDocRichTextView.Coordinator remains open. No change to TextKit or shared Ink.
+
+Windows 10.0.26100, Python 3.11.9. python -B Regression/check.py passed 56 tests. python -B Regression/check.py --full repeated portable checks and exited 1 at missing Swift. git diff --check and node parseAudit.cjs passed. Syntax only. Package, Xcode, simulator, Release and physical iPad results remain open.
+
+Run python3 Regression/check.py --full on a matched Mac. Require testR3DirectDragTeardownPreservesOtherPaneAndIgnoresStaleRelease in DocsInsertionWorkflowTests and all hosted results in Debug and Release. On iPad exercise BM-18 and BM-19 in single and both Split panes. Interrupt during edge scroll, replace the surface, resign active, cancel and disappear. Check no edit on cancellation, one Undo on commit, unchanged peer, typing, pinch and pan after the last release. Preserve B01.1 and B01.2 holds and earlier IT-12 verification. If authorized, revert only this correction against its parent and repeat BM-18, BM-19, BL-15 and AC-10 on disposable copies.
+
 ### Docs Phase 9 · Build 333 · IT-12 · 2026-12-28
 
 D04.4 on codex/craft-tables, parent 19fd0efec6967a8c2131b77d8e6c3bf345e533ca. Local fix only. No push, remote CI or R8.

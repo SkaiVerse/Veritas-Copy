@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Build 334 · BM-19 · 2026-12-28
+
+DocsDirectResizeLocks tracks one UUID per active Docs lift or sweep. stop releases synchronously before checking active state. The deinit fallback passes only the outstanding UUID to the main actor. Removing an old owner cannot clear another Docs drag, and duplicate releases are ignored.
+
 ## Build 333 · IT-12 · 2026-12-28
 
 MarkdownImporter now checks for repeated zero padding on the same byte parity in unmarked input before using PlainTextImporter. Ambiguous short text may need a UTF-16 BOM or UTF-8. Only unclosed code drops one terminal split component. Preserve intentional blank lines, spaces, warnings, cancellation and limits.

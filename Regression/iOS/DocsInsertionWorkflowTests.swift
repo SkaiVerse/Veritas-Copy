@@ -2535,6 +2535,27 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testR3DirectDragTeardownPreservesOtherPaneAndIgnoresStaleRelease() {
+        let tracker = VeritasFingerModifierTracker.shared
+        XCTAssertFalse(tracker.isActivelyResizingElement)
+        let first = DocsDirectResizeLocks.acquire()
+        XCTAssertTrue(tracker.isActivelyResizingElement)
+        let second = DocsDirectResizeLocks.acquire()
+        DocsDirectResizeLocks.release(first)
+        XCTAssertTrue(tracker.isActivelyResizingElement)
+        DocsDirectResizeLocks.release(first)
+        XCTAssertTrue(tracker.isActivelyResizingElement)
+        DocsDirectResizeLocks.release(second)
+        XCTAssertFalse(tracker.isActivelyResizingElement)
+
+        // A late duplicate must not clear a subsequent gesture outside Docs.
+        tracker.isActivelyResizingElement = true
+        defer { tracker.isActivelyResizingElement = false }
+        DocsDirectResizeLocks.release(second)
+        XCTAssertTrue(tracker.isActivelyResizingElement)
+    }
+
+    @MainActor
     func testR3SelectionModeMountAndCancelRestoreCleanBodyInBothRoles() async throws {
         for secondary in [false, true] {
             let text = "One\nTwo\nThree"

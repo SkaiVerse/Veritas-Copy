@@ -300,6 +300,25 @@ struct DocsDirectLayout: Identifiable {
     }
 }
 
+/// Each pane owns its drag independently. A delayed teardown from an old
+/// surface must never release a newer surface's lock.
+@MainActor
+enum DocsDirectResizeLocks {
+    private static var owners = Set<UUID>()
+
+    static func acquire() -> UUID {
+        let owner = UUID()
+        owners.insert(owner)
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+        return owner
+    }
+
+    static func release(_ owner: UUID) {
+        guard owners.remove(owner) != nil, owners.isEmpty else { return }
+        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+    }
+}
+
 /// This view shares the stage's transform. Gesture locations stay in stage
 /// points, including while the enclosing ScrollView moves under the finger.
 struct DocsDirectSurface: UIViewRepresentable {
@@ -438,7 +457,7 @@ struct DocsDirectSurface: UIViewRepresentable {
         private weak var scroll: UIScrollView?
         private var finger: CGPoint = .zero
         private var clock: CADisplayLink?
-        private var holdsResizeLock = false
+        private var resizeOwner: UUID?
         var active: Bool { pick != nil || sweepStart != nil }
         let model: DocsDirectLayout
 
@@ -481,8 +500,10 @@ struct DocsDirectSurface: UIViewRepresentable {
         deinit {
             NotificationCenter.default.removeObserver(self)
             clock?.invalidate()
-            if holdsResizeLock {
-                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+            // stop() normally releases synchronously. Deinit is nonisolated,
+            // so only pass the outstanding identifier across to the main actor.
+            if let owner = resizeOwner {
+                Task { @MainActor in DocsDirectResizeLocks.release(owner) }
             }
         }
 
@@ -595,8 +616,7 @@ struct DocsDirectSurface: UIViewRepresentable {
                     lift(lifted, in: pane, at: gesture.location(in: self))
                     input.lifting = true
                 }
-                VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
-                holdsResizeLock = true
+                resizeOwner = DocsDirectResizeLocks.acquire()
                 finger = gesture.location(in: window)
                 clock = CADisplayLink(target: self, selector: #selector(tick(_:)))
                 clock?.add(to: .main, forMode: .common)
@@ -773,17 +793,11 @@ struct DocsDirectSurface: UIViewRepresentable {
         func stop(restoreBase: Bool = true) {
             clock?.invalidate()
             clock = nil
-            guard active else {
-                if holdsResizeLock {
-                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
-                    holdsResizeLock = false
-                }
-                return
+            if let owner = resizeOwner {
+                resizeOwner = nil
+                DocsDirectResizeLocks.release(owner)
             }
-            if holdsResizeLock {
-                VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
-                holdsResizeLock = false
-            }
+            guard active else { return }
             sweepStart = nil
             pick = nil
             target = nil
