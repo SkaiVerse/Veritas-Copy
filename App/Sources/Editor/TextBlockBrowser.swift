@@ -33,19 +33,35 @@ struct TextBlockSnapshot: Identifiable {
         }
         titles = lines
         levels = index.starts.enumerated().map { i, start in
-            guard start < rich.length, !lines[i].isEmpty,
-                  let font = rich.attribute(.font, at: start, effectiveRange: nil) as? UIFont
-            else { return nil }
-            return Self.headingLevel(font)
+            guard start < rich.length, !lines[i].isEmpty else { return nil }
+            return Self.headingLevel(in: rich, range: index.range(i))
         }
     }
 
-    static func headingLevel(_ font: UIFont) -> Int? {
-        if font.pointSize >= 26 { return 1 }
-        if font.pointSize >= 21.5 { return 2 }
-        if font.pointSize >= 18 { return 3 }
-        if font.pointSize >= 16 && font.fontDescriptor.symbolicTraits.contains(.traitBold) { return 4 }
-        return nil
+    static func headingLevel(in rich: NSAttributedString, range: NSRange, fallback: UIFont? = nil) -> Int? {
+        func level(_ font: UIFont?) -> Int? {
+            guard let font, font.fontDescriptor.symbolicTraits.contains(.traitBold) else { return nil }
+            switch TextDocBlockStyle.resolved(font) {
+            case .heading1: return 1
+            case .heading2: return 2
+            case .heading3: return 3
+            case .heading4: return 4
+            default: return nil
+            }
+        }
+        guard range.location != NSNotFound, NSMaxRange(range) <= rich.length else { return nil }
+        var body = range
+        let text = rich.string as NSString
+        while body.length > 0, [10, 13, 0x2028, 0x2029].contains(Int(text.character(at: NSMaxRange(body) - 1))) {
+            body.length -= 1
+        }
+        guard body.length > 0 else { return level(fallback) }
+        var counts = [Int](repeating: 0, count: 5)
+        rich.enumerateAttribute(.font, in: body) { value, run, _ in
+            counts[level(value as? UIFont) ?? 0] += run.length
+        }
+        guard body.length - counts[0] > body.length / 2 else { return nil }
+        return (1...4).max { counts[$0] < counts[$1] }
     }
 
     func label(at i: Int) -> String {

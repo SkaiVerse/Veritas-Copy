@@ -10623,16 +10623,7 @@ public enum TextDocBlockStyle: String, CaseIterable {
     }
 
     static func exitsHeading(_ rich: NSAttributedString, range: NSRange, fallback: UIFont?) -> Bool {
-        func matches(_ font: UIFont?) -> Bool {
-            guard let font, font.fontDescriptor.symbolicTraits.contains(.traitBold) else { return false }
-            return resolved(font).isDefaultBold
-        }
-        guard range.length > 0 else { return matches(fallback) }
-        var heading = 0
-        rich.enumerateAttribute(.font, in: range) { value, run, _ in
-            if matches(value as? UIFont) { heading += run.length }
-        }
-        return heading > range.length / 2
+        TextBlockSnapshot.headingLevel(in: rich, range: range, fallback: fallback) != nil
     }
 
     var isDefaultBold: Bool {
@@ -15156,7 +15147,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 let row = blockIndex.index(at: cursor)
                 if !flow.hidden.contains(row), lineRange.location < tv.textStorage.length,
                    let lvl = blockIndex.blocks[row].kind == .paragraph
-                    ? (tv.textStorage.attribute(.font, at: lineRange.location, effectiveRange: nil) as? UIFont).flatMap({ TextBlockSnapshot.headingLevel($0) })
+                    ? TextBlockSnapshot.headingLevel(in: tv.textStorage, range: lineRange)
                     : min(4, blockIndex.blocks[row].depth + 1) {
                     let rawLine = ns.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
                     if !rawLine.isEmpty {

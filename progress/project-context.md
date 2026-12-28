@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Phase 02 final remediation
+
+Preserve caret reflow. Retain TextKit sheet layout. Keep break history. Preserve authored ink. Keep panel anchors. Retain command contexts. Keep slash insertion local. F07. Share prevailing heading-level detection across Return, snapshot levels and live Outline. Ignore trailing separators and ties.
+
 ## Docs Phase 01 final remediation
 
 Retain existing file diagnostics pending matched crash replay. Preserve the picker reservation and single dismissal gates. Recheck direct formula Return with the Phase 05 field owner. Preserve mixed history availability and keyboard routing. Keep the original interleaved history and eviction limits. Preserve scoped output review and separate Collection consent. F01–06, F16, F21–22. Validate root identity, verified local raw assets, folder inventory, note digests and actual bytes. Journal note and manifest publication, defer independent Collection merges until it succeeds, renew Library copy identity and report failed Open In. Exercise direct denied audio installation and retry.

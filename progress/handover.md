@@ -2,6 +2,23 @@
 
 ## Resume here
 
+### Docs Phase 02 final remediation · BM-06 BL-07 IX-26 · 2026-12-28
+
+On codex/craft-tables, parent 6d046bd9ff971d9c1831d7ffcaae4287d11eba7d. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.
+
+- **H02.1** Preserve caret reflow.
+- **H02.2** Retain TextKit sheet layout.
+- **H02.3** Keep break history.
+- **U01.1** Preserve authored ink.
+- **U01.2** Keep panel anchors.
+- **U02.1** Retain command contexts.
+- **U02.2** Keep slash insertion local.
+- **U04.1** F07. Share prevailing heading-level detection across Return, snapshot levels and live Outline. Ignore trailing separators and ties.
+
+Windows 10.0.26100, Python 3.11.9. Regression/check.py passed 54 portable tests. git diff --check passed. Local grammar parse passed. Compare with Regression/check.py --ci locally after commit. Grammar parsing checks syntax only. No matched build, Swift, Xcode, simulator, physical iPad or Instruments. Keep package, tables, hosted Debug and Release, unsigned Release, device checks and prerequisite exceptions open. See [regression guide](../Regression/README.md) and [cases](regression-tests.md).
+
+Next on Apple — Check minority-first bold and body runs in both orders, ties, CRLF, Return, Outline and re-open. Use P11-v1, disposable copies, original assets and independent panes. Stop on any mismatch. Preserve last-good data and the older reader. Isolate the change before a separately reviewed reversal of this phase.
+
 ### Docs Phase 01 final remediation · BK-14 BK-15 DA-01 IT-12 DI-15 · 2026-12-28
 
 On codex/craft-tables, parent 74590e24f54abb5582a4dfc166529bbb9c43ff55. Match the direct successor against the recorded Live candidate SHA. Local only. No push, remote CI or R8.

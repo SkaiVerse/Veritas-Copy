@@ -4,6 +4,22 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsWritingR72Tests: XCTestCase {
+    @MainActor
+    func testHeadingAgreementAcrossMixedRunsAndSeparators() {
+        let text = "abcdefghij\r\nnext"
+        let rich = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 23)])
+        let index = TextBlockIndex(text, saved: nil)
+        for span in [NSRange(location: 1, length: 9), NSRange(location: 0, length: 1),
+                     NSRange(location: 0, length: 5), NSRange(location: 0, length: 6)] {
+            rich.addAttribute(.font, value: UIFont.systemFont(ofSize: 23), range: index.range(0))
+            rich.addAttribute(.font, value: UIFont.boldSystemFont(ofSize: 23), range: span)
+            let snap = TextBlockSnapshot(noteID: UUID(), index: index, rich: rich, caret: 0)
+            XCTAssertEqual(snap.levels[0], span.length > 5 ? 2 : nil)
+            XCTAssertEqual(TextDocBlockStyle.exitsHeading(rich, range: NSRange(location: 0, length: 10),
+                fallback: nil), snap.levels[0] != nil)
+        }
+    }
+
     func testPhase2ReflowUsesStableBlockAndOnlyRevealsObscuredCaret() throws {
         let blocks = [TextBlock(), TextBlock()]
         let index = TextBlockIndex("one\ntwo", saved: blocks)

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Phase 02 final remediation · BM-06 BL-07 IX-26 · 2026-12-28
+
+Check minority-first bold and body runs in both orders, ties, CRLF, Return, Outline and re-open.  Hardware, earlier failures and dependent acceptance remain open.
+
 ## Docs Phase 01 final remediation · BK-14 BK-15 DA-01 IT-12 DI-15 · 2026-12-28
 
 Test failed note and manifest writes, interrupted publication and startup rollback, stale same-size provider files, duplicate boards, missing and substituted notes, legacy raw recovery, Daily copies and genuine audio failure. Check both conflict and retry notices. Collection merges remain independent per file. Provider rollback depends on storage availability.  Hardware, earlier failures and dependent acceptance remain open.
