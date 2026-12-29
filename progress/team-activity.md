@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Build 343 · DS-19 DS-18 · 2026-12-29
+
+Codex on codex/craft-tables from 785d6f0d67384762a658197125e4f2189eea9e7e. Single production line in the Docs Pages backdrop, a portable check and records. No change to handwriting, shared storage or Collection editing.
+
 ## Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
 
 Codex on codex/craft-tables from 50388e931661183da79d9e59a4c70d313d3e922d. Scope covers the isolated runner, record body model and editor, private board integration, audio ownership, tests and records. No ink renderer or gesture edits. Keep the record store marker scoped to writers using the same handle. Unverified on Apple and Linux. Run TableChecks Debug and Release, full package, hosted simulator and optimized app checks. On an iPad check both handwriting modes, microphone permission and interruptions, both Split panes, cold reopen, backup provider failures, memory and stack with large nested media, and visual motion. The eight-level Collection bound protects recursive decoding. Linked excerpts remain Library-only. No release or R8 clearance.

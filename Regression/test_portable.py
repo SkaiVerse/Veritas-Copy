@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_pages_backdrop_returns_its_view(self):
+        # DS-19, build 343. A multi-statement opaque View helper needs
+        # an explicit return unless a result builder supplies it.
+        editor = Path(__file__).resolve().parents[1] / "App/Sources/Editor/TextDocumentEditorView.swift"
+        source = editor.read_text(encoding="utf-8")
+        signature = "private func printLayoutBackdrop("
+        prefix, marker, function = source.partition(signature)
+        self.assertTrue(marker)
+        body = function.split("\n    }", 1)[0]
+        if not prefix.rstrip().endswith("@ViewBuilder"):
+            self.assertRegex(body, r"(?m)^        return\s+\S")
+
     def test_table_checks_compile_the_complete_document_model(self):
         root = Path(__file__).resolve().parent
         model = root.parent / "Packages/VeritasKit/Sources/DocumentModel"

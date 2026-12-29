@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Build 343 · DS-19 DS-18 · 2026-12-29
+
+Return the complete Pages backdrop explicitly after the geometry calculations. Retain the existing single writing surface, modifiers and break animation. A syntax scan alone missed the missing return.
+
 ## Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
 
 Schema 6 continues to carry version 1 bodies. New bodies with nested Collections, private boards or audio use version 2. Old body readers reject them. Each record owns a temporary Collection store, including unplaced siblings and revisions. A successful write marks the session dirty even with identical parent text. Save checks the child write marker and record revision. Existing Collection backup and restore carry the complete value. A duplicate has its own namespace. No new standalone notes or global search entries.

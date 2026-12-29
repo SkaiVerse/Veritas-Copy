@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Build 343 · DS-19 DS-18 · 2026-12-29
+
+Xcode 26.6 stopped at TextDocumentEditorView.swift line 3111 in the Debug simulator build. printLayoutBackdrop computed page dimensions and count, then discarded the modified VStack. Explicitly return the complete stack, including its frame and offset. Simulator execution did not start. Apple compilation, existing Swift concurrency warnings and device appearance remain open.
+
 ## Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
 
 Build 342 passed 315 package tests and failed compiling TableChecks at CollectionModel.swift line 176. Its source list omitted VeritasLibraryStore. Stage all DocumentModel sources, including LibraryCollectionBackup, and retain the production hash check. Linux TableChecks uses Apple Swift Crypto via SwiftPM and needs a cache or network on first run. Apple builds keep CryptoKit.

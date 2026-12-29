@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### Build 343 · DS-19 DS-18 · 2026-12-29
+
+Q02.2 on codex/craft-tables from 785d6f0d67384762a658197125e4f2189eea9e7e. Private checkpoint 20261229T143117Z_Q02.2_Codex_013. Xcode 26.6 stopped at TextDocumentEditorView.swift line 3111 in the Debug simulator build. printLayoutBackdrop computed page dimensions and count, then discarded the modified VStack. Explicitly return the complete stack, including its frame and offset. No changes to sheet geometry, page controls, animation, input handling, storage or either handwriting mode.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| 343 Debug | DS-19 | Xcode 26.6 iPad simulator | Failed | Exit 65 before test execution. One missing return reported twice. |
+| Windows regression | DS-19 | python -B -m unittest discover -s Regression -p test_portable.py -k test_pages_backdrop_returns_its_view | Passed | Failed on original source, passed after returning the stack. |
+| Windows candidate | DS-18 DS-19 | python -B Regression/check.py and git diff --check | Passed | 58 portable tests, node parseAudit.cjs syntax scan, link and whitespace checks. The full run repeated portable tests then stopped at missing Swift. |
+| Apple candidate | DS-18 DS-19 | python -B Regression/check.py --full | Unverified | Windows has no Swift, Xcode, simulator or attached iPad. |
+
+Run python3 Regression/check.py --full on macOS and require the hosted DocsBreakR6Tests in Debug and Release. Check Pages in single and both Split panes, portrait and landscape, with two breaks and a table. Verify sheet alignment, moving gutters, zoom, rotation, typing below the boundary and Reduce Motion. Roll back only this scoped commit if necessary and keep the failing parent out of release. No R8.
+
 ### Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
 
 Q02.2 on codex/craft-tables from 50388e931661183da79d9e59a4c70d313d3e922d. Owner authorized commit and push. Private checkpoint 20261229T061710Z_Q02.2_Codex_012.

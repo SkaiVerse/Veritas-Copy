@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Build 343 · DS-19 DS-18 · 2026-12-29
+
+The Pages backdrop lives in TextDocumentEditorView.printLayoutBackdrop. Its returned sheet stack sits behind the writing surface with hit testing disabled. Sheet count, dimensions, opening offsets and zoom are unchanged.
+
 ## Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
 
 Build 342 passed 315 package tests and failed compiling TableChecks at CollectionModel.swift line 176. Its source list omitted VeritasLibraryStore. Stage all DocumentModel sources, including LibraryCollectionBackup, and retain the production hash check. Linux TableChecks uses Apple Swift Crypto via SwiftPM and needs a cache or network on first run. Apple builds keep CryptoKit.

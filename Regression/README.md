@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Build 343 · DS-19 DS-18 · 2026-12-29
+
+The portable test test_pages_backdrop_returns_its_view catches the omitted return in this multi-statement helper. Run python3 Regression/check.py --full on macOS and require the hosted DocsBreakR6Tests in Debug and Release. Check Pages in single and both Split panes, portrait and landscape, with two breaks and a table. Verify sheet alignment, moving gutters, zoom, rotation, typing below the boundary and Reduce Motion.
+
 ## Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
 
 Run python3 Regression/check.py --full on macOS plus python3 Regression/table_tests.py -c debug and python3 Regression/table_tests.py -c release -Xswiftc -enable-testing. Require CollectionDocsRecordTests and the complete hosted inventory including DocsRecordPageTests in both configurations. The portable test stages the real temporary package and checks source parity without invoking Swift. Audio fixtures verify asset transport only.

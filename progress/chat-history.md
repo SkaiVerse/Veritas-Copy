@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Build 343 · DS-19 DS-18 · 2026-12-29
+
+Build 343 was supplied for repair under the standing request to fix build failures, commit and push to the assigned branch.
+
 ## Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
 
 The owner requested nested Collections, whiteboards and audio inside Collection pages in sequence, comparison to Craft references, protection for both handwriting modes, and commit and push. Build 342 supplied a separate compilation failure in the isolated table package.

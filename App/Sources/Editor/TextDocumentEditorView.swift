@@ -3112,7 +3112,7 @@ public struct TextDocumentEditorView: View {
         let pageWidth = columnWidth / (TextDocPageMetrics.textWidth / TextDocPageMetrics.pageWidth)
         let pageHeight = pageWidth * (TextDocPageMetrics.pageHeight / TextDocPageMetrics.pageWidth)
         let count = DocsSheetGeometry(width: columnWidth).count(stageHeight)
-        VStack(spacing: DocsPageBreakLayout.sheetGap) {
+        return VStack(spacing: DocsPageBreakLayout.sheetGap) {
             ForEach(0..<count, id: \.self) { index in
                 ZStack(alignment: .topTrailing) {
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
