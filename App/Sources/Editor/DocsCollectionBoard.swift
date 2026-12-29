@@ -189,7 +189,7 @@ struct DocsCollectionBoard: View {
         }
         .padding(10)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(showColors ? tint.opacity(palette.isDark ? 0.14 : 0.09) : Color.secondary.opacity(0.08),
+        .background(showColors ? tint.opacity(palette.isDark ? 0.12 : 0.075) : Color.secondary.opacity(0.06),
                     in: RoundedRectangle(cornerRadius: 12))
         .contentShape(Rectangle())
         .dropDestination(for: DocsBoardDrag.self) { items, _ in
@@ -214,7 +214,7 @@ struct DocsCollectionBoard: View {
                             tint: Color, count: Int, field: CollectionField) -> some View {
         HStack(spacing: 6) {
             Text(title)
-                .font(.caption.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(showColors && choice != nil ? tint : palette.primaryText)
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(tint.opacity(showColors ? (palette.isDark ? 0.24 : 0.18) : 0.12),
@@ -295,7 +295,7 @@ struct DocsCollectionBoard: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(titleText.isEmpty ? palette.secondaryText : palette.primaryText)
                     .lineLimit(2)
-                .padding(.trailing, !readOnly && onSelectRecord != nil ? 28 : 0)
+                .padding(.trailing, !readOnly && onSelectRecord != nil ? 36 : 0)
 
                 if !shownFields.isEmpty {
                     HStack(spacing: 4) {

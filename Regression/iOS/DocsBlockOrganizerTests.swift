@@ -542,6 +542,20 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testPullMirrorsInBothDirectionsAndUsesScreenDistance() {
+        let box = CGRect(x: 30, y: 40, width: 300, height: 48)
+        for sign: CGFloat in [-1, 1] {
+            XCTAssertFalse(DocsBlockPull.engages(CGPoint(x: sign * 35, y: 1)))
+            XCTAssertTrue(DocsBlockPull.engages(CGPoint(x: sign * 18, y: 1), zoom: 2))
+            XCTAssertFalse(DocsBlockPull.engages(CGPoint(x: sign * 50, y: 40)))
+            let partial = DocsBlockPull.band(box, x: sign * 18, zoom: 1)
+            XCTAssertEqual(partial.width, 225)
+            XCTAssertEqual(partial.minX, sign > 0 ? 30 : 105)
+            XCTAssertEqual(DocsBlockPull.band(box, x: sign * 60, zoom: 1), box)
+        }
+    }
+
+    @MainActor
     func testSwipeContinuesOnlyInItsOwnSelectionSurface() {
         let layout = UUID()
         XCTAssertTrue(DocsBlockSession.acceptsSwipe(enter: true, active: nil, current: nil))
@@ -575,6 +589,13 @@ final class DocsBlockOrganizerTests: XCTestCase {
         let range = layout.sweep([], from: 0, through: 2)
         XCTAssertEqual(range, [ids[0], ids[1], ids[2]])
         let sparse = layout.sweep(range, from: 1, through: 1)
+        for x: CGFloat in [-48, 48] {
+            let delta = CGPoint(x: x, y: 4)
+            XCTAssertEqual(layout.pull(range, at: 1, translation: delta), sparse)
+            XCTAssertEqual(layout.pull(sparse, at: 1, translation: delta), range)
+            XCTAssertEqual(layout.pull(range, at: 1, translation: .zero), range)
+            XCTAssertTrue(layout.pull([ids[0]], at: 0, translation: delta).isEmpty)
+        }
         XCTAssertEqual(sparse, [ids[0], ids[2]])
         XCTAssertEqual(layout.pick(sparse).count, 2)
         XCTAssertTrue(layout.sweep([ids[0]], from: 0, through: 0).isEmpty)

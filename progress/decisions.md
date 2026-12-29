@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs interaction follow-up · BM-18 BM-19 DS-19 DS-18 BL-07 CL-99 CL-101 CL-108 CL-109 DT-07 DT-25 CL-104 CL-105 DS-01 DS-16 PF-30 · 2026-12-29
+
+The owner approved C01.3 and C01.4 for shared rich records with handwriting preservation. This supersedes the schema-5-only hold for these paths. Keep [the migration contract](docs-record-body-contract.md), record ownership, older-client rejection, existing Collection history, stale revision checks and plain projections. No changes to handwriting, shared note schema, ink, canvas or global asset cleanup. Use live geometry for breaks and separate horizontal selection from lifting.
+
 ## Build 340 device follow-up · PF-30 CL-108 BM-18 DT-07 DS-19 · 2026-12-28
 
 PF-30 applies during keyboard transitions as well as at launch. Use optional value replacement behind SwiftUI state and keep one mounted editor. Resigning the keyboard inside the original gesture call stack can force nested layout. Retain the original insertion ticket and revalidate after unwinding. Preserve modern creation, Classic recovery, and shared data ownership.

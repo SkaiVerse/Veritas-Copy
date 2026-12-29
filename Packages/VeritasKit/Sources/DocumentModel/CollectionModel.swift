@@ -103,10 +103,148 @@ public enum CollectionValue: Codable, Hashable, Sendable {
     }
 }
 
+/// Versioned, record-owned editor value. Immutable indirection keeps the large
+/// document off SwiftUI's record-row stack. The Collection file is the unit of
+/// replacement and backup, including the exact bytes of every embedded asset.
+public final class CollectionRecordBody: Codable, Hashable, Sendable {
+    public let version: Int
+    public let document: VeritasDocument
+    public let assets: [String: Data]
+
+    public init(document: VeritasDocument, assets: [String: Data]) throws {
+        version = 1
+        self.document = document
+        self.assets = assets
+        try validateContents()
+    }
+
+    private enum CodingKeys: String, CodingKey { case version, document, assets }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decode(Int.self, forKey: .version)
+        guard version == 1 else { throw CollectionValidationError.invalidMetadata }
+        document = try container.decode(VeritasDocument.self, forKey: .document)
+        assets = try container.decode([String: Data].self, forKey: .assets)
+        try validateContents()
+    }
+
+    public static func == (lhs: CollectionRecordBody, rhs: CollectionRecordBody) -> Bool {
+        lhs === rhs || (lhs.version == rhs.version && lhs.document == rhs.document && lhs.assets == rhs.assets)
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(version)
+        hasher.combine(document.id)
+        hasher.combine(document.modifiedAt)
+    }
+
+    public static func filenames(_ note: VeritasDocument) -> Set<String> {
+        var names = Set(note.images.map(\.assetFilename))
+        names.formUnion(note.images.compactMap(\.markupFilename))
+        names.formUnion((note.docsFiles ?? []).map(\.assetFilename))
+        names.formUnion((note.docsSketches ?? []).map(\.drawingFilename))
+        names.formUnion((note.docsLinkCards ?? []).compactMap(\.thumbnailFilename))
+        names.formUnion((note.textBlocks ?? []).compactMap { $0.card?.backgroundFilename })
+        names.formUnion([note.textPageStyle?.coverFilename, note.textPageStyle?.backdropFilename].compactMap { $0 })
+        return names
+    }
+
+    func validate(owner: UUID, projection: String?) throws {
+        guard document.id == owner, document.richBodyPlainText == projection else {
+            throw CollectionValidationError.invalidMetadata
+        }
+    }
+
+    // Only on initial creation and decode. Repeated view evaluation must not
+    // rehash the immutable media for every sort, group or field edit.
+    private func validateContents() throws {
+        guard version == 1, document.layoutMode == .textDocument,
+              document.deletedAt == nil, document.subjectId == nil,
+              document.collectionReferences.isEmpty, document.audioTracks.isEmpty,
+              document.docsPrivateBoards?.isEmpty != false, document.mediaEmbeds.isEmpty,
+              document.stickers.isEmpty, document.pages.allSatisfy({ $0.pdfAssetFilename == nil }),
+              document.coverSpec == nil,
+              let blocks = document.textBlocks, TextBlockIndex.valid(blocks),
+              TextBlockIndex(document.richBodyPlainText, saved: blocks).blocks == blocks,
+              Set(assets.keys) == Self.filenames(document) else {
+            throw CollectionValidationError.invalidMetadata
+        }
+        for (name, data) in assets {
+            let ext = (name as NSString).pathExtension
+            guard !data.isEmpty, !ext.isEmpty, name == (name as NSString).lastPathComponent,
+                  !name.contains("\\"), name == VeritasLibraryStore.deduplicatedAssetFilename(for: data, fileExtension: ext)
+            else { throw CollectionValidationError.invalidMetadata }
+        }
+    }
+
+    private init(copy: VeritasDocument, assets: [String: Data], version: Int) {
+        document = copy
+        self.assets = assets
+        self.version = version
+    }
+
+    public func duplicate(owner: UUID) -> CollectionRecordBody {
+        var note = document
+        note.id = owner
+        var replacements = [UUID: UUID]()
+        note.textBlocks = document.textBlocks?.map { old in
+            var new = TextBlock(kind: old.kind, depth: old.depth, content: old.content)
+            replacements[old.id] = new.id
+            new.focusRule = old.focusRule
+            new.card = old.card
+            new.isCellPage = old.isCellPage
+            new.task = old.task
+            new.codeLanguageID = old.codeLanguageID
+            new.codeThemeID = old.codeThemeID
+            return new
+        }
+        func remap(_ id: UUID?) -> UUID? { id.flatMap { replacements[$0] ?? $0 } }
+        note.docsFiles = note.docsFiles?.map { var file = $0; file.blockID = remap(file.blockID); return file }
+        note.docsSketches = note.docsSketches?.map { var sketch = $0; sketch.blockID = remap(sketch.blockID); return sketch }
+        note.docsLinkCards = note.docsLinkCards?.map { source in
+            var card = source
+            card.blockID = remap(source.blockID)
+            if let url = URL(string: source.urlString), let address = TextBlockAddress(url: url),
+               address.noteID == document.id, let block = replacements[address.blockID] {
+                card.urlString = TextBlockAddress(noteID: owner, blockID: block).url.absoluteString
+            }
+            return card
+        }
+        for table in note.tables.indices {
+            for cell in note.tables[table].cells.indices {
+                let page = note.tables[table].cells[cell].docsPageID
+                note.tables[table].cells[cell].docsPageID = remap(page)
+            }
+        }
+        // RTF field instructions use ASCII URLs. Only replace the link
+        // destination, never the user's visible text or an external target.
+        if var data = note.richBodyRTFData {
+            let prefix = Data("HYPERLINK \"veritas://block/".utf8)
+            var cursor = data.startIndex
+            while cursor < data.endIndex, let match = data.range(of: prefix, in: cursor..<data.endIndex) {
+                cursor = match.upperBound
+                let end = cursor + 73 // two canonical UUIDs and the intervening slash
+                guard end < data.endIndex, data[end] == 34,
+                      let path = String(data: data[cursor..<end], encoding: .ascii),
+                      let url = URL(string: "veritas://block/" + path),
+                      let address = TextBlockAddress(url: url), address.noteID == document.id,
+                      let block = replacements[address.blockID] else { continue }
+                let target = owner.uuidString + "/" + block.uuidString
+                data.replaceSubrange(cursor..<end, with: target.utf8)
+                cursor = end
+            }
+            note.richBodyRTFData = data
+        }
+        return CollectionRecordBody(copy: note, assets: assets, version: version)
+    }
+}
+
 public struct CollectionRecord: Identifiable, Codable, Hashable, Sendable {
     public let id: UUID
     public var values: [UUID: CollectionValue]
-    /// Owned by this record. Never create a note, asset or separate undo timeline.
+    /// Search and legacy preview projection. Must match the rich body when present.
+    public var docsBody: CollectionRecordBody?
     public var pageText: String?
     /// Portable, bounded rendition. Restores do not require the originating note or cache.
     public static let coverLimit = 384 * 1024
@@ -120,7 +258,7 @@ public struct CollectionRecord: Identifiable, Codable, Hashable, Sendable {
 
     // Keep duplicate field keys observable on disk. A Dictionary decoder can silently
     // overwrite one value with another before schema validation sees the record.
-    private enum CodingKeys: CodingKey { case id, values, pageText, docsCoverJPEG }
+    private enum CodingKeys: CodingKey { case id, values, pageText, docsCoverJPEG, docsBody }
     private struct Entry: Codable {
         let fieldID: UUID
         let value: CollectionValue
@@ -130,6 +268,7 @@ public struct CollectionRecord: Identifiable, Codable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         pageText = try c.decodeIfPresent(String.self, forKey: .pageText)
+        docsBody = try c.decodeIfPresent(CollectionRecordBody.self, forKey: .docsBody)
         docsCoverJPEG = try c.decodeIfPresent(Data.self, forKey: .docsCoverJPEG)
         var entries = try c.nestedUnkeyedContainer(forKey: .values)
         values = [:]
@@ -144,6 +283,7 @@ public struct CollectionRecord: Identifiable, Codable, Hashable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
         try c.encodeIfPresent(pageText, forKey: .pageText)
+        try c.encodeIfPresent(docsBody, forKey: .docsBody)
         try c.encodeIfPresent(docsCoverJPEG, forKey: .docsCoverJPEG)
         var entries = c.nestedUnkeyedContainer(forKey: .values)
         for (key, value) in values {
@@ -188,10 +328,11 @@ public enum CollectionValidationError: Error, Equatable, Sendable {
 }
 
 public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
-    public static let currentSchemaVersion = 5
+    public static let currentSchemaVersion = 6
     // Derive at serialization boundaries. A per-record observer would turn field
     // deletion into repeated scans of a potentially large collection.
     public var schemaVersion: Int {
+        if records.contains(where: { $0.docsBody != nil }) { return 6 }
         if fields.contains(where: { $0.docsIcon != nil || $0.docsFormat != nil || $0.docsIncomingName != nil || $0.choices.contains { $0.docsColor != nil } })
             || records.contains(where: { $0.docsCoverJPEG != nil })
             || views.contains(where: { $0.docsFavorite == true || $0.configuration.hasDocsMetadata }) { return 5 }
@@ -297,6 +438,7 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
         }
         for record in records {
             try register(record.id)
+            try record.docsBody?.validate(owner: record.id, projection: record.pageText)
             if let cover = record.docsCoverJPEG {
                 guard cover.count <= CollectionRecord.coverLimit, cover.starts(with: [0xff, 0xd8]),
                       cover.suffix(2).elementsEqual([0xff, 0xd9]) else { throw CollectionValidationError.invalidMetadata }
@@ -341,6 +483,7 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
         copy.records = records.map { record in
             var new = CollectionRecord(id: freshID(record.id), pageText: record.pageText)
             new.docsCoverJPEG = record.docsCoverJPEG
+            new.docsBody = record.docsBody?.duplicate(owner: new.id)
             for (fieldID, value) in record.values {
                 let key = freshID(fieldID)
                 switch value {

@@ -1,5 +1,16 @@
 # Regression execution guide
 
+## Docs interaction follow-up · BM-18 BM-19 DS-19 DS-18 BL-07 CL-99 CL-101 CL-108 CL-109 DT-07 DT-25 CL-104 CL-105 DS-01 DS-16 PF-30 · 2026-12-29
+
+On a matched Mac run python3 Regression/check.py --full and require package plus the entire hosted inventory in Debug and Release. Use the exact SHA in optimized iPad builds, single and both Split panes, both rotations, light, dark and custom paper, narrow width, software and hardware keyboard, VoiceOver and Reduce Motion. Retain separate results per case and compare against the local reference windows. No visual acceptance by syntax or arithmetic alone.
+
+1. Swipe each way from a paragraph and again on selected and untouched rows. Reverse below threshold and interrupt on background. Verify independent deselection, last-row exit, dot sweep, vertical lift, native caret, IME and system edges at 50, 100 and 200 percent.
+2. Insert two breaks via slash and button. Immediately type below. Add, delete and resize text, photos and tables above. Check moving cuts, sheet landing, PDF and print, undo, redo, rotation, interruption and cold reopen.
+3. Create a parent, child and grandchild. Open each explicitly once and type a styled first character before any second tap. Test a hidden sibling, cell page, return position, composing input and a newer jump.
+4. Reopen the same record from table, board, gallery and Library. Change a field and rich body, save, cancel, interrupt, simulate stale revision, duplicate with links and restore after deleting the scratch directory. Check missing bytes, older reader rejection, no new Library note, no search or export disclosure, unchanged peer, and filtered return. Repeat with large images and the Release keyboard transition.
+5. Check untitled cell pages, customized table borders, table removal, selection, gallery pictures, board drag and title, and left gutter alignment. Inspect controls at large type and under a floating keyboard.
+6. In separate disposable Pages and Infinite handwriting notes write, erase, Undo, reopen, back up and restore alongside the rich Collection. Compare ink, asset names, viewport and untouched peer content.
+
 ## Build 340 device follow-up · PF-30 CL-108 BM-18 DT-07 DS-19 · 2026-12-28
 
 Run python3 Regression/check.py --full on a matched Mac. Require the package suite and all 496 hosted methods separately in Debug and Release. Repeat on a physical iPad with the optimized binary, recording the exact SHA, build and matching symbols. Run in single, primary and secondary panes, both rotations, with software and hardware keyboards, Classic controls, Reading, Reduce Motion and unchanged peer checks.

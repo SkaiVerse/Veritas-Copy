@@ -28,7 +28,7 @@ struct DocsGridLayout {
         columns = layout
         let minimum = max(38, (CGFloat(rect.height) - Self.rail) / CGFloat(m))
         var heights = Array(repeating: minimum, count: m)
-        for cell in table.cells where !cell.text.isEmpty && cell.isFormula != true &&
+        for cell in table.cells where (cell.docsPageID != nil || (!cell.text.isEmpty && cell.isFormula != true)) &&
             heights.indices.contains(cell.row) && (0..<n).contains(cell.col) {
             if cell.docsPageID != nil {
                 heights[cell.row] = max(heights[cell.row], 58)
@@ -95,7 +95,7 @@ struct DocsGridLayout {
     }
 
     static func ruleColor(darkPaper: Bool) -> Color {
-        darkPaper ? Color.white.opacity(0.30) : Color.secondary.opacity(0.42)
+        darkPaper ? Color.white.opacity(0.24) : Color.black.opacity(0.23)
     }
 
     /// Keep the ellipsis on an actual visible member, including sparse selections.
@@ -356,7 +356,10 @@ struct DocsTableGrid: View {
 
     private var rail: CGFloat { DocsGridLayout.rail }
     private var tint: Color { DocsGridLayout.selectionTint(darkPaper: darkPaper) }
-    private var railBackground: Color { darkPaper ? Color.white.opacity(0.08) : Color.black.opacity(0.045) }
+    private var railBackground: Color {
+        guard selected || formula != nil else { return .clear }
+        return darkPaper ? Color.white.opacity(0.065) : Color.black.opacity(0.035)
+    }
     private var railForeground: Color { darkPaper ? Color.white.opacity(0.76) : Color.secondary }
     private var ruleColor: Color { DocsGridLayout.ruleColor(darkPaper: darkPaper) }
     private var motion: Animation? { reduce ? nil : .spring(response: 0.24, dampingFraction: 0.9) }
@@ -386,7 +389,7 @@ struct DocsTableGrid: View {
         return Button {
             pick(row ? .axis(table, row: index) : .axis(table, column: index))
         } label: {
-            Text(name).font(.caption.weight(.medium).monospacedDigit())
+            Text(name).font(.caption2.weight(highlighted ? .semibold : .regular).monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(highlighted ? tint : railForeground)
                 .frame(width: row ? rail : layout.columns.width(index),
@@ -527,7 +530,10 @@ struct DocsTableGrid: View {
         HStack(spacing: 0) {
             ForEach(0..<table.columns, id: \.self) { c in axis(c, row: false) }
         }
-        .background(.regularMaterial)
+        .background {
+            if offset > 0 { Rectangle().fill(.regularMaterial) }
+            else { railBackground }
+        }
         .overlay(alignment: .topLeading) {
             if enabled && selected && table.columns > 1 {
                 TableColumnHandles(table: table, width: layout.width, height: layout.height,
@@ -592,7 +598,9 @@ struct DocsTableGrid: View {
                 .frame(width: rail, height: layout.totalHeight)
                 .background(railBackground)
                 .overlay(alignment: .top) {
-                    grip().allowsHitTesting(formula == nil).accessibilityHidden(formula != nil).frame(width: rail, height: rail).background(.regularMaterial).offset(y: sticky)
+                    grip().allowsHitTesting(formula == nil).accessibilityHidden(formula != nil).frame(width: rail, height: rail)
+                        .background { if sticky > 0 { Rectangle().fill(.regularMaterial) } }
+                        .offset(y: sticky)
                 }
                 ScrollView(.horizontal) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -613,10 +621,11 @@ struct DocsTableGrid: View {
         .frame(width: layout.totalWidth, height: layout.totalHeight)
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay {
-            RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(selected && selection == nil ? tint : ruleColor,
-                              lineWidth: selected && selection == nil ? 1.8 : 0.8)
-                .allowsHitTesting(false)
+            if selected && selection == nil {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(tint, lineWidth: 1.8)
+                    .allowsHitTesting(false)
+            }
         }
         .overlay(alignment: .bottomTrailing) {
             if enabled && selected && selection == nil { resize() }

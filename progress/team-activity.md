@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs interaction follow-up · BM-18 BM-19 DS-19 DS-18 BL-07 CL-99 CL-101 CL-108 CL-109 DT-07 DT-25 CL-104 CL-105 DS-01 DS-16 PF-30 · 2026-12-29
+
+Codex on codex/craft-tables from 158cde2f42e4774e8c1472688c6a56a1cb03e318. Docs editor and shared Collection work only. Verified the pre-push remote parent. See [handover](handover.md) and private Live session 20261229T053250Z_Q02.2_Codex_011.
+
 ## Build 340 device follow-up · PF-30 CL-108 BM-18 DT-07 DS-19 · 2026-12-28
 
 Codex prepared build 340 device fixes on codex/craft-tables from bcc27d77e81fcb2d08ab0aa6036e6e3646051e78. Scope is the Docs editor, hosted tests and records. See [handover](handover.md) and Live for verification. No raw diagnostic files in Git.

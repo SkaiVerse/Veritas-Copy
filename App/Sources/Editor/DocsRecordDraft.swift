@@ -93,6 +93,7 @@ struct DocsRecordDraft {
         var copy = CollectionRecord(values: row.values, pageText: row.pageText)
         let copyID = copy.id
         copy.docsCoverJPEG = row.docsCoverJPEG
+        copy.docsBody = row.docsBody?.duplicate(owner: copyID)
         for (key, value) in row.values {
             if case .relation(let links) = value {
                 copy.values[key] = .relation(links.map { link in

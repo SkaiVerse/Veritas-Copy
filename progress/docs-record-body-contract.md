@@ -1,11 +1,14 @@
 # Collection Record Body Migration Contract (C01.3)
 
-Status: **Design & audit complete; rich-body writes remain DISABLED** (`VeritasCollection.currentSchemaVersion = 5`).
-Authority: `C01.3`, `P/Owner-decisions.md`, `progress/docs-r7.6.md` (`Q7-01` hold), and `AGENTS.md` backwards-compatible `Codable` invariant.
-Baseline SHA: `6593442aef61166604fd49a6018aeb2653d6db00` (`codex/craft-tables`).
+## Owner-approved implementation · 2026-12-29 · CL-109
 
-> [!IMPORTANT]
-> Do **not** bump `VeritasCollection.currentSchemaVersion` past `5` or enable persisted rich block bodies inside `CollectionRecord` until separate owner authorization covers shared storage, backup/restore, and older-client write safety. Never silently downgrade rich content to plain `pageText`.
+The owner authorized the versioned rich-body changes across shared storage, backup, restore and older-client write protection. The initial design below is retained as the pre-change inventory. The following implementation supersedes its hold.
+
+A record with a rich body raises the containing Collection to schema 6. View-only and old plain data retain their derived schema. Body version 1 carries a record-ID-owned text document value, including text blocks, RTF, tables and media descriptors, plus its referenced SHA-256 asset bytes. The temporary editor root is disposable. It has no Library publication or global OCR owner. Opening a plain record alone does not migrate it. Save checks RTF projection and the current record before applying one Collection edit. Cancel discards the draft.
+
+The Collection decoder checks body version, owner, block structure, projection, asset manifest and hashes before restore. The existing Collection backup copies the self-contained file. Schema 5 rejects it before writing. Shared plain editors preserve rich bodies and cannot modify their projection. Complete export renders structured lines. View export still excludes the body. Recursive placements and Library-only capture tools are excluded. Do not roll back to a schema-5 writer over migrated files. Apple, physical and provider tests remain open.
+
+## Original design and inventory
 
 ## 1. Exhaustive `pageText` Reader & Writer Inventory
 
@@ -28,7 +31,7 @@ All non-Collection hits (`PDFAndExportManager.swift` PDF text, `VeritasCanvasPan
 | `App/Sources/Library/CollectionLinks.swift` | 180 | Read-only related-record inspection renders `pageText` | Keep read-only plain projection with visited-ID cycle guard (`CollectionLinkPath`) |
 | `App/Sources/Editor/DocsExportSource.swift` | 175–213 | `DocsExportRows` projects saved filters + visible fields only (max 20 records, 8 fields, 160 chars) | Already excludes `pageText`; preserve exclusion for future `docsBody` |
 
-## 2. Proposed Storage Contract (Held Pending Approval)
+## 2. Original storage proposal before approval
 
 - **Ownership key:** `(collectionID: UUID, recordID: UUID)`. Records never spawn standalone Library `VeritasDocument` notes or separate undo timelines.
 - **Schema bump:** Optional `docsBody: CollectionRecordBody?` introduced only under a new `schemaVersion = 6`. Touched records with `docsBody == nil` continue serializing as schema `1–5` byte-for-byte compatible with prior builds.

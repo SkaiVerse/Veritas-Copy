@@ -2,6 +2,24 @@
 
 ## Resume here
 
+### Docs interaction follow-up · BM-18 BM-19 DS-19 DS-18 BL-07 CL-99 CL-101 CL-108 CL-109 DT-07 DT-25 CL-104 CL-105 DS-01 DS-16 PF-30 · 2026-12-29
+
+Q02.2 on codex/craft-tables from 158cde2f42e4774e8c1472688c6a56a1cb03e318. Owner-approved push. See private session 20261229T053250Z_Q02.2_Codex_011. This is one follow-up with a separate finding for each interaction.
+
+1. BM-18 BM-19. A second horizontal gesture previously entered the lift path or failed on an unselected row. A signed pull now previews progress, toggles against the starting set and cancels cleanly. Keep taps, vertical moves, stationary hold, sweep and native editing guards. Compare Clip 04 A/C and 15.
+2. DS-19 DS-18. The old gradient and cursor-based background offset could not show a physical cut at the live anchor. Shape the paper behind a single TextKit view, including the heading and trailing content. Animate the opening at the measured break and keep the next editable row, print stride and PDF semantics. Compare Clips 06 and 07 separately.
+3. BL-07. Explicit page entry was landing on the title after resigning focus. Bind focus to that jump, choose a visible direct writing row after layout, and yield to newer text or composition. Creation still stays in the parent. Check Clip 01, 03, 09 and 12 with identical page titles and nested folds.
+4. CL-99 CL-101 CL-108 CL-109 PF-30. The former record TextField could only save plain text. Owner approved the shared storage, restore and old-reader boundary. Use a record-scoped Docs editor with properties above the body, its own jump binding, draft history and isolated temporary assets. Flush on navigation and commit one revision-checked Collection edit. Rich rows opt into schema 6. Keep the plain projection, protect the Library plain editor, remap block IDs and media and cell targets on duplication, and check embedded content-addressed bytes on creation and decode. Shared backup uses that same decoder. No standalone note publication, canvas edits or global OCR registration. Compare Clip 01 and 05.
+5. DT-07 DT-25. Empty linked page titles previously skipped preview measurement. Reserve page preview height, simplify rails and use a distinct whole-table outline. Preserve locked and custom styles, sticky headers, resizing, ranges and confirmed removal. Compare Clip 14.
+6. CL-104 CL-105 DS-16. Separate view configuration from explicit container styling. Remove the extra default frame, adapt to paper, outline the returned first field, trim empty gallery fields, support the first embedded photo and make board titles clearer. Compare Clips 05 and 13.
+7. DS-01 DS-16. Group navigation, move modern title metadata to Page Info, and use a compact writing strip with a prominent Insert button. Keep Classic controls. Compare Clips 03, 08 and 09. Include task, code, photo and whiteboard controls from Clips 02, 10 and 11 in overlap checks.
+
+Windows 10.0.26100 x64, Python 3.11.9, Git 2.56.0.windows.4, PowerShell. Unbuilt. No Swift, Xcode, simulator or matched iPad. Windows 10.0.26100 x64, Python 3.11.9. python -B Regression/check.py passed 56 tests. python -B Regression/check.py --full repeated the portable suite and stopped at missing Swift (exit 1). node parseAudit.cjs passed the Swift syntax scan only. git diff --check and changed local links passed. Retained all 496 parent hosted methods and added seven including a mounted first-input test, plus two package tests covering schema 6 backup, failed restore, media, copy and internal links. Apple execution remains open.
+
+No Apple build, physical interaction, motion, print, provider recovery, stack high-water, large-media performance, VoiceOver or handwriting verification here. Movie notes and sampled frames are design references only. Record editing supports rich text, nested pages, tables, tasks, code, equations, breaks, sketches and imported assets. Library-only Collection placements, audio recording, whiteboards and linked excerpts stay outside the record draft. Existing plain records remain readable. A schema-5 app cannot open a Collection with rich rows. Verify new records using disposable data before relying on them. Release and R8 remain on hold.
+
+Use [the execution guide](../Regression/README.md) for the next checks. Rollback the UI by reversing this patch on a separate branch. Once a schema-6 record exists retain the reader, asset checks, backup and plain-editor guards and disable new rich writes first. Never downgrade saved data. Keep the pre-migration backup.
+
 ### Docs Phase 11 · Build 340 device follow-up · PF-09 PF-30 CL-108 CL-109 BM-03 BM-12 BM-18 BM-19 DT-07 DT-17 DT-21 DT-25 DS-12 DS-18 DS-19 IT-14 DA-01 · 2026-12-28
 
 Q02.2 on codex/craft-tables from bcc27d77e81fcb2d08ab0aa6036e6e3646051e78. Standing build correction push to this branch. See Live session 20261228T213933Z_Q02.2_Codex_010 for the publication receipt. No release or R8.

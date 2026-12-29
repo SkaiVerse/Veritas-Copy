@@ -100,28 +100,59 @@ struct TextBoardCard: View {
 
 /// The sheet backdrop already supplies the physical gap in Pages. In
 /// continuous layouts the cut opens inside its own TextKit exclusion.
+struct DocsStageBounds: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
+/// The header and trailing content share the same paper as the body. Only the
+/// paper is segmented. TextKit, anchors and selection retain one coordinate space.
+struct DocsFlowPaper: Shape {
+    let boundaries: [(id: UUID, center: CGFloat)]
+    let opening: UUID?
+    let gap: CGFloat
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        var start = rect.minY
+        func addSection(to end: CGFloat) {
+            guard end > start else { return }
+            let frame = CGRect(x: rect.minX, y: start, width: rect.width, height: end - start)
+            path.addRoundedRect(in: frame, cornerSize: CGSize(width: 14, height: 14), style: .continuous)
+        }
+        for boundary in boundaries where boundary.center > start && boundary.center < rect.maxY {
+            let half = gap * (boundary.id == opening ? progress : 1) / 2
+            addSection(to: boundary.center - half)
+            start = boundary.center + half
+        }
+        addSection(to: rect.maxY)
+        return path
+    }
+}
+
 struct TextBreakCard: View {
     let readOnly: Bool
     let dark: Bool
     let onSheet: Bool
-    let animate: Bool
     let showPages: () -> Void
     let remove: () -> Void
-    let settled: () -> Void
-    @State private var opened = false
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            if !onSheet {
-                LinearGradient(colors: dark
-                               ? [Color.black, Color(white: 0.09), Color(white: 0.09), Color.black]
-                               : [Color(white: 0.76), Color(white: 0.91), Color(white: 0.91), Color(white: 0.80)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: animate && !opened ? 0 : 32)
+            if readOnly {
+                Color.clear.frame(height: 44)
+                    .accessibilityElement().accessibilityLabel("Page break")
                     .allowsHitTesting(false)
-                    .accessibilityLabel("Page break")
-            }
-            if !readOnly {
+            } else {
                 Menu {
                     if !onSheet {
                         Button("Show in Pages", systemImage: "doc.on.doc", action: showPages)
@@ -140,13 +171,5 @@ struct TextBreakCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .onAppear {
-            guard animate else { return }
-            withAnimation(.easeOut(duration: DocsPageBreakLayout.duration)) {
-                opened = true
-            } completion: {
-                settled()
-            }
-        }
     }
 }

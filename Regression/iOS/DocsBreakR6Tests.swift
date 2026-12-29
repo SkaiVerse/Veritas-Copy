@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import SwiftUI
 import DocumentModel
 @testable import Veritas
 
@@ -23,6 +24,20 @@ final class DocsBreakR6Tests: XCTestCase {
         XCTAssertEqual(tops[second.id], 818)
         XCTAssertEqual(paths, [CGRect(x: 0, y: 549, width: 504, height: 361)])
         XCTAssertEqual(page.start(1456, height: 20), 1620)
+    }
+
+    func testActualPaperSeparatesOnlyAtTheMovingManualBoundary() {
+        let id = UUID()
+        let rect = CGRect(x: 0, y: 0, width: 420, height: 900)
+        func paper(_ center: CGFloat, _ progress: CGFloat) -> Path {
+            DocsFlowPaper(boundaries: [(id, center)], opening: id, gap: 32, progress: progress).path(in: rect)
+        }
+        let first = CGPoint(x: 210, y: 305)
+        XCTAssertTrue(paper(300, 0).contains(first))
+        XCTAssertFalse(paper(300, 1).contains(first))
+        XCTAssertTrue(paper(410, 1).contains(first))
+        XCTAssertFalse(paper(410, 1).contains(CGPoint(x: 210, y: 410)))
+        XCTAssertTrue(paper(410, 1).contains(CGPoint(x: 210, y: 430)))
     }
 
     func testManualCutTracksTheActualGutterAndPagelessExclusion() {

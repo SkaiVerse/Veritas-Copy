@@ -146,7 +146,7 @@ struct DocsCollectionGallery: View {
         let fields = projection.result.fields
         let titleField = fields.first
         let titleText = titleField.flatMap { $0.display(record.values[$0.id]) } ?? ""
-        let secondaryFields = Array(fields.dropFirst())
+        let secondaryFields = fields.dropFirst().filter { record.values[$0.id] != nil }
         let shownFields = limitFieldSpace ? Array(secondaryFields.prefix(3)) : secondaryFields
         let isSelected = selectedRecord == record.id
 
@@ -175,9 +175,11 @@ struct DocsCollectionGallery: View {
                     }
                 }
                 .padding(10)
+                .padding(.trailing, previewMode == .none && !readOnly && onSelectRecord != nil ? 34 : 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 10))
+            .background(palette.cardBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10)
                 .strokeBorder(isSelected ? Color.cyan : palette.cardBorder, lineWidth: isSelected ? 2 : 0.75))
             .contentShape(Rectangle())
@@ -203,6 +205,10 @@ struct DocsCollectionGallery: View {
 
     @ViewBuilder
     private func previewArea(_ record: CollectionRecord) -> some View {
+        let embedded = record.docsBody.flatMap { body in
+            body.document.images.first.flatMap { body.assets[$0.assetFilename] }
+        }
+        let cover = record.docsCoverJPEG ?? embedded
         switch previewMode {
         case .none:
             EmptyView()
@@ -213,19 +219,19 @@ struct DocsCollectionGallery: View {
                     .foregroundStyle(palette.secondaryText)
                     .lineLimit(4)
                     .padding(10)
-                    .frame(maxWidth: .infinity, minHeight: coverHeight * 0.75, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, minHeight: coverHeight, alignment: .topLeading)
                     .background(Color.secondary.opacity(0.06))
-            } else if let cover = record.docsCoverJPEG {
+            } else if let cover {
                 DocsCoverView(data: cover, pixels: cardSize == .large ? 560 : 380)
                     .frame(height: coverHeight)
                     .clipped()
             } else {
                 Rectangle()
                     .fill(Color.secondary.opacity(0.06))
-                    .frame(height: coverHeight * 0.65)
+                    .frame(height: coverHeight)
             }
         case .immersive:
-            if let cover = record.docsCoverJPEG {
+            if let cover {
                 DocsCoverView(data: cover, pixels: cardSize == .large ? 560 : 380)
                     .frame(height: coverHeight)
                     .clipped()

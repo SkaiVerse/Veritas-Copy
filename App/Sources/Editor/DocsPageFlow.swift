@@ -80,6 +80,22 @@ struct DocsPageFlow: Equatable {
         }
     }
 
+    /// A page title is editable, but explicit entry should land in its writing
+    /// area. Never descend through a child card or select a hidden sibling.
+    func entryOffset(in index: TextBlockIndex, page: UUID) -> Int? {
+        guard let current, index.blocks.indices.contains(current),
+              index.blocks[current].id == page else { return nil }
+        let limit = index.end(of: current)
+        for row in visible where row > current && row < limit {
+            let block = index.blocks[row]
+            if block.kind == .paragraph, block.content == nil, block.task == nil,
+               block.depth == index.blocks[current].depth + 1 {
+                return index.starts[row]
+            }
+        }
+        return index.starts[current]
+    }
+
     func allows(_ range: NSRange, in index: TextBlockIndex) -> Bool {
         guard range.location >= 0, range.location <= index.length, range.length <= index.length - range.location else { return false }
         let first = index.index(at: range.location), last = index.index(at: NSMaxRange(range))

@@ -222,8 +222,8 @@ struct DocsCollectionTable: View {
                     }
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.cardBorder.opacity(0.85)).allowsHitTesting(false))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
         }
     }
 
@@ -352,6 +352,12 @@ struct DocsCollectionTable: View {
             HStack(spacing: 0) {
                 ForEach(Array(fields.enumerated()), id: \.element.id) { index, field in
                     cellContent(record, field: field, index: index, width: columnWidth(for: field, index: index) + extra)
+                        .overlay {
+                            if isSelected && index == 0 {
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .strokeBorder(Color.cyan, lineWidth: 1.5).allowsHitTesting(false)
+                            }
+                        }
                     Divider().frame(height: rowHeight).opacity(0.45)
                 }
                 Color.clear.frame(width: trailingPlusWidth, height: rowHeight)

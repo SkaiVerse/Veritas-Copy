@@ -4,6 +4,15 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsTablesR75Tests: XCTestCase {
+    func testEmptyTitleStillReservesSpaceForTheLinkedPagePreview() {
+        var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 320, height: 108), rows: 2, columns: 2)
+        var cell = VeritasTableCell(row: 1, col: 0, text: "")
+        cell.docsPageID = UUID()
+        table.updateCell(cell)
+        let layout = DocsGridLayout(table, rect: table.rect, available: 320)
+        XCTAssertEqual(layout.rowHeight(0), 38)
+        XCTAssertGreaterThanOrEqual(layout.rowHeight(1), 58)
+    }
     func testTableRemovalDescribesTheWholeGridAfterSelectingOneCell() {
         let table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 300, height: 144), rows: 3, columns: 4)
         let first = DocsPickMode.normal.pick(table.id, at: .init(row: 1, col: 1), previous: nil)

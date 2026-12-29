@@ -5,6 +5,21 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPageTests: XCTestCase {
+    func testFirstOpenLandsInVisibleChildWithoutCrossingIntoOtherPages() {
+        let blocks = [TextBlock(kind: .page), TextBlock(kind: .page, depth: 1),
+                      TextBlock(depth: 2), TextBlock(depth: 1), TextBlock()]
+        let index = TextBlockIndex("Parent\nChild\n\nAfter\nOutside", saved: blocks)
+        var route = DocsPageRoute()
+        route.reveal(blocks[0].id, in: index, enter: true)
+        let parent = DocsPageFlow(index, route: route)
+        XCTAssertEqual(parent.entryOffset(in: index, page: blocks[0].id), index.starts[3])
+        XCTAssertNil(parent.entryOffset(in: index, page: blocks[1].id))
+        route.reveal(blocks[1].id, in: index, enter: true)
+        let child = DocsPageFlow(index, route: route)
+        XCTAssertEqual(child.entryOffset(in: index, page: blocks[1].id), index.starts[2])
+        XCTAssertTrue(child.allows(NSRange(location: index.starts[2], length: 0), in: index))
+        XCTAssertFalse(child.allows(NSRange(location: index.starts[3], length: 0), in: index))
+    }
     @MainActor
     func testDraftIsolationAndOwnership() {
         var note = VeritasDocument(title: "Draft", layoutMode: .textDocument)

@@ -145,6 +145,11 @@ enum DocsViewReferenceInspector {
 
 /// Visual tokens matching V26 2x6 rounded-square placement palette (isolated to Docs placements).
 enum DocsPlacementPalette {
+    /// Ordering, tabs and footer preferences alone do not opt in to a card.
+    static func hasContainer(_ style: DocsPlacementStyle?) -> Bool {
+        guard let style else { return false }
+        return style.blockStyle != nil || style.borderStyle != nil || color(for: style) != nil
+    }
     struct Swatch: Identifiable {
         let id: Int
         let name: String

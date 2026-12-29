@@ -60,7 +60,21 @@ public struct CollectionExport: Sendable {
                 if !includeBody, case .relation(let links) = value { return "\(links.count) related records" }
                 return value.readable(choices: labels)
             }
-            if includeBody { row.append(record.pageText ?? "") }
+            if includeBody {
+                if let note = record.docsBody?.document, let blocks = note.textBlocks {
+                    let text = note.richBodyPlainText as NSString
+                    let index = TextBlockIndex(note.richBodyPlainText, saved: blocks)
+                    let lines = blocks.indices.map { i -> String in
+                        let block = blocks[i]
+                        if let content = block.content { return content.markdown }
+                        let line = text.substring(with: index.range(i)).trimmingCharacters(in: .newlines)
+                        return block.kind == .page ? "## " + line : line
+                    }
+                    row.append(lines.joined(separator: "\n"))
+                } else {
+                    row.append(record.pageText ?? "")
+                }
+            }
             return row
         }
     }

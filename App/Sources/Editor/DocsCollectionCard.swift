@@ -12,7 +12,7 @@ struct DocsRecordSelectionButton: View {
                 .font(.system(size: 19, weight: .medium))
                 .foregroundStyle(selected ? Color.accentColor : Color.secondary)
                 .background(.regularMaterial, in: Circle())
-                .frame(width: 36, height: 36).contentShape(Rectangle())
+                .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(selected ? "Deselect record" : "Select record")
@@ -332,6 +332,7 @@ struct DocsCollectionCard: View {
 
     private func cardShell(_ projection: DocsCollectionInlineProjection) -> some View {
         let style = placementStyle
+        let framed = DocsPlacementPalette.hasContainer(style)
         return GeometryReader { proxy in
             let compact = proxy.size.width < 360 || typeSize.isAccessibilitySize
             let tabs = DocsCollectionViewNaming.showsViewTabs(style) &&
@@ -361,14 +362,15 @@ struct DocsCollectionCard: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(12)
+            .padding(.vertical, 10)
+            .padding(.horizontal, framed ? 12 : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .foregroundStyle(palette.primaryText)
-            .background(DocsPlacementPalette.backgroundColor(for: style, palette: palette),
+            .background(framed ? DocsPlacementPalette.backgroundColor(for: style, palette: palette) : Color.clear,
                         in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(DocsPlacementPalette.borderColor(for: style, palette: palette),
-                              lineWidth: DocsPlacementPalette.borderWidth(for: style))
+                              lineWidth: framed ? DocsPlacementPalette.borderWidth(for: style) : 0)
                 .allowsHitTesting(false))
             .disabled(working)
         }
@@ -382,7 +384,7 @@ struct DocsCollectionCard: View {
                     if !readOnly { popover = .renameCollection }
                 } label: {
                     Text(projection.item.name)
-                        .font(.headline.weight(.bold))
+                        .font(.title3.weight(.bold))
                         .lineLimit(1)
                         .foregroundStyle(palette.primaryText)
                 }
@@ -416,12 +418,12 @@ struct DocsCollectionCard: View {
                         }
                     } label: {
                         Image(systemName: "magnifyingglass")
-                            .frame(width: 38, height: 38)
+                            .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .background(uiState.isSearching ? palette.accentBlue.opacity(0.18) : Color.secondary.opacity(0.12),
-                                in: RoundedRectangle(cornerRadius: 9))
+                    .background(uiState.isSearching ? palette.accentBlue.opacity(0.18) : Color.secondary.opacity(0.08),
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityLabel("Search Collection")
 
                     HStack(spacing: 0) {
@@ -429,7 +431,7 @@ struct DocsCollectionCard: View {
                             open(.add(nil), revision: projection.item.revision)
                         } label: {
                             Image(systemName: "plus.circle.fill")
-                                .frame(width: 38, height: 38)
+                                .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -462,13 +464,13 @@ struct DocsCollectionCard: View {
 
                         Button { expanded = true } label: {
                             Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                .frame(width: 38, height: 38)
+                                .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Expand Collection")
                     }
-                    .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             }
         }

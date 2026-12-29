@@ -1,7 +1,98 @@
 import SwiftUI
+import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
 import DocumentModel
+
+/// Scratch space is private to a single open record. No root Library writes,
+/// search indexing or asset cleanup can affect another record or a canvas.
+@MainActor
+final class DocsRecordSession: ObservableObject {
+    @Published var document: VeritasDocument
+    @Published var jump: TextBlockJump?
+    let initial: VeritasDocument
+    let store: VeritasLibraryStore
+    let audio = AudioSyncManager()
+    var flush: (() -> Bool)?
+    var finishCover: (() throws -> Void)?
+    private let directory: URL
+
+    init(_ record: CollectionRecord, dark: Bool = false) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Record-" + UUID().uuidString)
+        let local = VeritasLibraryStore(rootDirectory: root)
+        do {
+            var note = record.docsBody?.document ?? VeritasDocument(
+                id: record.id, title: "Record", layoutMode: .textDocument, paperColor: dark ? .dark : .white, richBodyPlainText: record.pageText ?? "")
+            guard note.id == record.id, note.richBodyPlainText == (record.pageText ?? "") else {
+                throw CollectionValidationError.invalidMetadata
+            }
+            try Self.checkRTF(note)
+            if note.textBlocks == nil { note.textBlocks = TextBlockIndex(note.richBodyPlainText).blocks }
+            for (name, data) in record.docsBody?.assets ?? [:] {
+                let written = try local.importDeduplicatedAssetDataOrThrow(data, fileExtension: (name as NSString).pathExtension)
+                guard written == name else { throw CollectionValidationError.invalidMetadata }
+            }
+            directory = root
+            store = local
+            initial = note
+            document = note
+        } catch {
+            try? FileManager.default.removeItem(at: root)
+            throw error
+        }
+    }
+
+    deinit { try? FileManager.default.removeItem(at: directory) }
+
+    var dirty: Bool { document != initial }
+
+    static func checkRTF(_ note: VeritasDocument) throws {
+        if let data = note.richBodyRTFData {
+            let rich = try NSMutableAttributedString(data: data, options: [
+                .documentType: NSAttributedString.DocumentType.rtf
+            ], documentAttributes: nil)
+            TextBlockRTF.restoreDividers(in: rich, isDark: false, width: 540)
+            guard TextBlockRTF.prepare(rich).1 == note.richBodyPlainText else { throw CollectionValidationError.invalidMetadata }
+        }
+    }
+
+    nonisolated static func snapshot(_ note: VeritasDocument, store: VeritasLibraryStore) throws -> CollectionRecordBody {
+        var assets = [String: Data]()
+        for name in CollectionRecordBody.filenames(note) {
+            guard VeritasLibraryStore.isContentAddressedAssetName(name),
+                  name == (name as NSString).lastPathComponent, !name.contains("\\") else {
+                throw CollectionValidationError.invalidMetadata
+            }
+            assets[name] = try Data(contentsOf: store.globalAssetURL(for: name))
+        }
+        return try CollectionRecordBody(document: note, assets: assets)
+    }
+}
+
+struct DocsRecordWritingArea: View {
+    @ObservedObject var session: DocsRecordSession
+    @Environment(\.colorScheme) private var scheme
+    @State private var settings = VeritasSettings()
+    let properties: () -> AnyView
+    let cover: () -> Void
+    let finish: () -> Void
+    let focusBody: () -> Void
+
+    var body: some View {
+        LazyTypeErasedNode {
+            TextDocumentEditorView(
+                document: $session.document, settings: $settings, store: session.store,
+                ocrIndexer: nil, audioManager: session.audio,
+                palette: VeritasThemePalette.palette(for: scheme == .dark ? .coreDark : .coreLight),
+                assetDirectory: session.store.assetDirectory(for: session.initial.id),
+                hasNoteSwitcherTarget: false, onBack: finish, onToggleSwitcher: {},
+                onSaveDocument: { _ in }, onOpenSettings: {}, onOpenTemplates: {}, onOpenAudioSheet: {},
+                onInsertPhotoLibrary: {}, onInsertImageFile: {}, onScanDocument: nil,
+                onExportPDF: {}, onExportVeritas: {}, blockJump: $session.jump, onOrganizeBlocks: focusBody
+            ).recordEditor(session, properties: properties, cover: cover)
+        }
+    }
+}
 
 /// One draft per presented record. Schema edits stay local until the row is saved.
 struct DocsRecordPage: View {
@@ -10,6 +101,8 @@ struct DocsRecordPage: View {
     let close: ((TextBlockAddress?) -> Void)?
     let save: @MainActor (CollectionEdit) async throws -> Void
     @State private var draft: DocsRecordDraft
+    @State private var session: DocsRecordSession?
+    @State private var showCover = false
     @State private var labels = [CollectionRelation: CollectionLinkLabel]()
     @State private var adding = false
     @State private var editingTitle = false
@@ -25,8 +118,9 @@ struct DocsRecordPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.colorScheme) private var scheme
 
-    private enum Focus { case title, body }
+    private enum Focus { case title }
     private enum Exit { case cancel, move(Int) }
 
     init(_ page: CollectionRecordPage, context: DocsRecordContext,
@@ -46,36 +140,22 @@ struct DocsRecordPage: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 3) {
-                    if let image = draft.record.docsCoverJPEG {
-                        DocsCoverView(data: image, pixels: 1440).aspectRatio(1.64, contentMode: .fit)
-                            .accessibilityLabel("Record cover").padding(.bottom, 18)
-                            .contextMenu { coverActions(token: nil) }
-                    }
-                    title
-                    ForEach(draft.fields.filter { $0.id != draft.title?.id }) { field in
-                        DocsRecordProperty(field: field, draft: $draft, context: context,
-                                           labels: labels, follow: { finish(address: $0) })
-                    }
-                    Button("Add Field", systemImage: "plus") { adding = true }
-                        .foregroundStyle(.secondary).frame(minHeight: 42)
-                        .popover(isPresented: $adding) {
-                            DocsFieldEditor(item: item, field: nil) { edit in
-                                guard case .addField(let field) = edit else { throw CollectionEditError.missing }
-                                draft.update(field)
-                            }.presentationCompactAdaptation(.popover)
-                        }
-                    Divider().padding(.vertical, 8)
-                    content
-                }
-                .frame(maxWidth: 820, alignment: .leading)
-                .padding(.horizontal, 24).padding(.vertical, 30)
-                .frame(maxWidth: .infinity)
-                .id(draft.record.id)
+            if let session, session.initial.id == draft.record.id {
+                DocsRecordWritingArea(session: session, properties: { AnyView(properties) },
+                                      cover: { showCover = true }, finish: { finish() }, focusBody: { focus = nil })
+                    .id(draft.record.id)
+            } else {
+                ProgressView("Opening record…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .scrollDismissesKeyboard(.interactively)
         }
+        .task(id: draft.record.id) {
+            guard session?.initial.id != draft.record.id else { return }
+            do {
+                session = try DocsRecordSession(draft.record, dark: scheme == .dark)
+                if draft.page.isNew && draft.title != nil { focus = .title }
+            } catch { failure = "Could not open the record body. Its saved data is unchanged." }
+        }
+        .confirmationDialog("Record cover", isPresented: $showCover) { coverActions(token: "/cover") }
         .background(Color(uiColor: .systemBackground))
         .tint(.cyan)
         .animation(motion, value: draft.record.id)
@@ -92,7 +172,7 @@ struct DocsRecordPage: View {
                 labels = result
             }
         }
-        .onAppear { if draft.page.isNew { focus = draft.title == nil ? .body : .title } }
+
         .alert("Discard changes to this record?", isPresented: Binding(
             get: { exiting != nil }, set: { if !$0 { exiting = nil } }
         ), presenting: exiting) { action in
@@ -115,6 +195,31 @@ struct DocsRecordPage: View {
                 importCover { try await DocsCoverImage.load(photo: value, store: context.store) }
             }
         }
+    }
+
+    private var properties: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let image = draft.record.docsCoverJPEG {
+                DocsCoverView(data: image, pixels: 1440).aspectRatio(1.64, contentMode: .fit)
+                    .accessibilityLabel("Record cover").padding(.bottom, 18)
+                    .contextMenu { coverActions(token: nil) }
+            }
+            title
+            ForEach(draft.fields.filter { $0.id != draft.title?.id }) { field in
+                DocsRecordProperty(field: field, draft: $draft, context: context,
+                                   labels: labels, follow: { finish(address: $0) })
+            }
+            Button("Add Field", systemImage: "plus") { adding = true }
+                .foregroundStyle(.secondary).frame(minHeight: 42)
+                .popover(isPresented: $adding) {
+                    DocsFieldEditor(item: item, field: nil) { edit in
+                        guard case .addField(let field) = edit else { throw CollectionEditError.missing }
+                        draft.update(field)
+                    }.presentationCompactAdaptation(.popover)
+                }
+            Divider().padding(.vertical, 8)
+        }
+        .padding(.top, 8)
     }
 
     private var header: some View {
@@ -196,33 +301,10 @@ struct DocsRecordPage: View {
         }
     }
 
-    private var command: String? {
-        return Self.coverCommand(in: draft.record.pageText)
-    }
-
     static func coverCommand(in body: String?) -> String? {
         guard let line = body?.components(separatedBy: .newlines).last,
               line.first == "/", "/cover".hasPrefix(line.lowercased()) else { return nil }
         return line
-    }
-
-    private var content: some View {
-        VStack(alignment: .leading) {
-            TextField("Start writing…", text: Binding(get: { draft.record.pageText ?? "" }, set: {
-                draft.record.pageText = $0.isEmpty ? nil : $0
-            }), axis: .vertical)
-            .lineLimit(3...).focused($focus, equals: .body)
-            .accessibilityLabel("Record page text")
-            if let command {
-                VStack(alignment: .leading, spacing: 16) { coverActions(token: command) }
-                    .buttonStyle(.plain).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                    .transition(reduce ? .identity : .scale(scale: 0.94, anchor: .topLeading).combined(with: .opacity))
-            }
-            Text("Plain record text owned by this record. Rich block editing remains disabled until storage migration is approved.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .padding(.top, 8)
-        }.animation(motion, value: command != nil)
     }
 
     @ViewBuilder private func coverActions(token: String?) -> some View {
@@ -257,7 +339,10 @@ struct DocsRecordPage: View {
     }
 
     private func consumeCoverCommand(_ token: String?) {
-        draft.record.pageText = Self.afterCover(draft.record.pageText, token: token)
+        guard token != nil else { return }
+        do { try session?.finishCover?() }
+        catch { failure = "Cover changed. The writing position changed, so the command was kept." }
+        session?.finishCover = nil
     }
 
     static func afterCover(_ body: String?, token: String?) -> String? {
@@ -267,14 +352,18 @@ struct DocsRecordPage: View {
     }
 
     private func request(_ action: Exit) {
-        if draft.dirty { exiting = action } else { leave(action) }
+        if let session, session.flush?() != true {
+            failure = "Finish editing the current block before leaving."
+            return
+        }
+        if draft.dirty || session?.dirty == true { exiting = action } else { leave(action) }
     }
 
     private func leave(_ action: Exit) {
         exiting = nil
         switch action {
         case .cancel: exit(nil)
-        case .move(let index): focus = nil; draft.move(to: index)
+        case .move(let index): focus = nil; session = nil; draft.move(to: index)
         }
     }
 
@@ -283,13 +372,33 @@ struct DocsRecordPage: View {
     }
 
     private func finish(delete: Bool = false, address: TextBlockAddress? = nil) {
+        guard let session, session.initial.id == draft.record.id,
+              delete || session.flush?() == true else {
+            failure = "Finish editing the current block before saving."
+            return
+        }
         guard !working else { return }
         working = true
         Task { @MainActor in
             defer { working = false }
             do {
                 if delete { try await save(.deleteRecord(draft.record.id)) }
-                else if draft.dirty || draft.page.isNew { try await save(draft.edit()) }
+                else if draft.dirty || draft.page.isNew || session.dirty {
+                    var candidate = draft
+                    if session.dirty {
+                        let note = session.document
+                        try DocsRecordSession.checkRTF(note)
+                        let store = session.store
+                        let body = try await Task.detached(priority: .userInitiated) {
+                            try DocsRecordSession.snapshot(note, store: store)
+                        }.value
+                        guard self.session === session, note.id == candidate.record.id, note == session.document,
+                              !Task.isCancelled else { throw CollectionEditError.missing }
+                        candidate.record.docsBody = body
+                        candidate.record.pageText = note.richBodyPlainText
+                    }
+                    try await save(candidate.edit())
+                }
                 exit(address)
             } catch { failure = collectionErrorMessage(error) }
         }

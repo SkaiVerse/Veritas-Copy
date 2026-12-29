@@ -4,6 +4,13 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testViewPreferencesDoNotAddAnUnrequestedOuterCard() {
+        XCTAssertFalse(DocsPlacementPalette.hasContainer(nil))
+        XCTAssertFalse(DocsPlacementPalette.hasContainer(.init(viewOrder: [UUID()], showViewTabs: true)))
+        XCTAssertTrue(DocsPlacementPalette.hasContainer(.init(blockStyle: .card)))
+        XCTAssertTrue(DocsPlacementPalette.hasContainer(.init(tintIndex: 5)))
+        XCTAssertTrue(DocsPlacementPalette.hasContainer(.init(borderStyle: .accent)))
+    }
     func testTappingRecordSelectionDoesNotReuseNavigationOrClearSearch() {
         var state = DocsCollectionUIState()
         let first = UUID(), other = UUID()
@@ -200,12 +207,17 @@ final class DocsCollectionsR76Tests: XCTestCase {
         let decoded = try JSONDecoder().decode(VeritasCollection.self, from: encoded)
         XCTAssertEqual(decoded.records[1].pageText, "Line 1\nمرحبا 🌊\nLine 3")
 
-        // Future schema 6 must throw unsupportedSchema instead of silently dropping data.
+        // Schema 6 requires a real body. Unknown newer versions must still fail closed.
         var futureObj = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         futureObj["schemaVersion"] = 6
+        let missingBody = try JSONSerialization.data(withJSONObject: futureObj)
+        XCTAssertThrowsError(try JSONDecoder().decode(VeritasCollection.self, from: missingBody)) { error in
+            XCTAssertEqual(error as? CollectionValidationError, .invalidMetadata)
+        }
+        futureObj["schemaVersion"] = 7
         let futureData = try JSONSerialization.data(withJSONObject: futureObj)
         XCTAssertThrowsError(try JSONDecoder().decode(VeritasCollection.self, from: futureData)) { error in
-            XCTAssertEqual(error as? CollectionValidationError, .unsupportedSchema(6))
+            XCTAssertEqual(error as? CollectionValidationError, .unsupportedSchema(7))
         }
 
         // Mismatched schema version (claiming schema 2 while carrying pageText) must fail closed.

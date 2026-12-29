@@ -119,11 +119,17 @@ struct CollectionDraftView: View {
     @ViewBuilder private func recordForm(isNew: Bool) -> some View {
         if let page, !isNew { pageNavigation(page) }
         Section {
-            TextEditor(text: Binding(get: { record.pageText ?? "" }, set: {
-                record.pageText = $0.isEmpty ? nil : $0
-            }))
-            .frame(minHeight: 150)
-            .accessibilityLabel("Record page text")
+            if record.docsBody != nil {
+                Text(record.pageText ?? "").textSelection(.enabled)
+                Label("Open this record in Docs to edit its blocks.", systemImage: "lock")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                TextEditor(text: Binding(get: { record.pageText ?? "" }, set: {
+                    record.pageText = $0.isEmpty ? nil : $0
+                }))
+                .frame(minHeight: 150)
+                .accessibilityLabel("Record page text")
+            }
         } header: {
             Label("Page text", systemImage: "doc.text")
         } footer: {

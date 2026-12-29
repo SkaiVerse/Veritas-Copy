@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs interaction follow-up · BM-18 BM-19 DS-19 DS-18 BL-07 CL-99 CL-101 CL-108 CL-109 DT-07 DT-25 CL-104 CL-105 DS-01 DS-16 PF-30 · 2026-12-29
+
+The owner requested both swipe directions with pull feedback, a moving animated page gutter, first-open nested writing, rich Collection pages and an issue-by-issue comparison of the Docs interface with Craft. The owner approved the shared record change and emphasized preserving both handwriting modes. Commit and push to the assigned branch. No R8.
+
 ## Build 340 device follow-up · PF-30 CL-108 BM-18 DT-07 DS-19 · 2026-12-28
 
 The owner reported build 340 failures on the installed app and clarified that tap and swipe selection problems affect paragraphs, tables and Collection records. Treat the iPad behavior as unresolved until verified on the corrected build. Keep release and R8 on hold.

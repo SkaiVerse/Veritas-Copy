@@ -1,5 +1,11 @@
 # Veritas known issues
 
+## Docs interaction follow-up · BM-18 BM-19 DS-19 DS-18 BL-07 CL-99 CL-101 CL-108 CL-109 DT-07 DT-25 CL-104 CL-105 DS-01 DS-16 PF-30 · 2026-12-29
+
+No Apple build, physical interaction, motion, print, provider recovery, stack high-water, large-media performance, VoiceOver or handwriting verification here. Movie notes and sampled frames are design references only. Record editing supports rich text, nested pages, tables, tasks, code, equations, breaks, sketches and imported assets. Library-only Collection placements, audio recording, whiteboards and linked excerpts stay outside the record draft. Existing plain records remain readable. A schema-5 app cannot open a Collection with rich rows. Verify new records using disposable data before relying on them. Release and R8 remain on hold.
+
+The previous build 340 keyboard crash still requires a matched optimized iPad run. Exercise the additional nested editor at maximum depth and the temporary asset lifecycle on interruption. Rich record backups are larger because their media is self-contained. Verify RTF internal links separately after duplication.
+
 ## Build 340 device follow-up · PF-30 CL-108 BM-18 DT-07 DS-19 · 2026-12-28
 
 The owner reports a crash adding a Collection, selection failures across blocks, tables and records, no discoverable table removal and a labeled line where a page cut was expected. Build 340 launch logs and the supplied MetricKit report show a thread-zero SIGSEGV in the stack guard during a SwiftUI update nested in keyboard handling. The exact Swift function is unsymbolicated. No SHA is recorded in the report. A separate backup write failed with a permission error. No evidence connects it to the crash. Treat PF-30, CL-108, BM-18, DT-07 and DS-19 as open until the matched Apple run. Confirm backup destination access independently before relying on a new backup. Existing B01.1 and B01.2 holds remain.

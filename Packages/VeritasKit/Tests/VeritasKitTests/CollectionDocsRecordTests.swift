@@ -9,6 +9,64 @@ final class CollectionDocsRecordTests: XCTestCase {
         super.tearDown()
     }
 
+    func testCopiedBodyRedirectsLocalRTFLinksWithoutChangingVisibleStrings() throws {
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Target")
+        let block = TextBlock()
+        note.textBlocks = [block]
+        let original = TextBlockAddress(noteID: note.id, blockID: block.id).url.absoluteString
+        note.richBodyRTFData = Data("HYPERLINK \"\(original)\" \(original)".utf8)
+        let body = try CollectionRecordBody(document: note, assets: [:])
+        let copy = body.duplicate(owner: UUID()).document
+        let target = try XCTUnwrap(copy.textBlocks?.first?.id)
+        let destination = TextBlockAddress(noteID: copy.id, blockID: target).url.absoluteString
+        XCTAssertEqual(copy.richBodyRTFData, Data("HYPERLINK \"\(destination)\" \(original)".utf8))
+    }
+
+    func testRichBodyBackupRequiresTheMatchingRecordProjectionAndAssetBytes() async throws {
+        var row = CollectionRecord(pageText: "Parent\n🪴 العربية")
+        var note = VeritasDocument(id: row.id, layoutMode: .textDocument, richBodyPlainText: try XCTUnwrap(row.pageText))
+        let blocks = [TextBlock(kind: .page), TextBlock(depth: 1)]
+        note.textBlocks = blocks
+        let bytes = Data([1, 2, 3])
+        let filename = VeritasLibraryStore.deduplicatedAssetFilename(for: bytes, fileExtension: "drawing")
+        note.docsSketches = [DocsSketchObject(drawingFilename: filename, blockID: blocks[1].id)]
+        XCTAssertThrowsError(try CollectionRecordBody(document: note, assets: [:]))
+        XCTAssertThrowsError(try CollectionRecordBody(document: note, assets: [filename: Data([4])]))
+        row.docsBody = try CollectionRecordBody(document: note, assets: [filename: bytes])
+        let item = VeritasCollection(name: "Portable", records: [row])
+        XCTAssertEqual(item.schemaVersion, 6)
+        let data = try JSONEncoder().encode(item)
+        let file = item.id.uuidString + ".collection.json"
+        XCTAssertTrue(try store.mergeBackupFile(named: file, data: data, policy: .keepLocal))
+        let restored = try await store.load(id: item.id)
+        XCTAssertEqual(restored.records, item.records)
+        let complete = try CollectionExport(restored, scope: .complete)
+        XCTAssertEqual(complete.rows.first?.last, "## Parent\n🪴 العربية")
+        var future = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var records = try XCTUnwrap(future["records"] as? [[String: Any]])
+        var body = try XCTUnwrap(records[0]["docsBody"] as? [String: Any])
+        body["version"] = 2
+        records[0]["docsBody"] = body
+        future["records"] = records
+        let newer = try JSONSerialization.data(withJSONObject: future)
+        XCTAssertThrowsError(try store.mergeBackupFile(named: file, data: newer, policy: .keepNewer))
+        let copy = try restored.duplicate(named: "Independent")
+        let copied = try XCTUnwrap(copy.records[0].docsBody)
+        XCTAssertEqual(copied.document.id, copy.records[0].id)
+        XCTAssertNotEqual(copied.document.textBlocks?.first?.id, blocks[0].id)
+        XCTAssertEqual(copied.document.docsSketches?.first?.blockID, copied.document.textBlocks?.last?.id)
+        var stale = restored
+        stale.records[0].pageText = "Would lose the body"
+        XCTAssertThrowsError(try stale.validate())
+        var invalid = note
+        invalid.textBlocks = [blocks[0], blocks[0]]
+        XCTAssertThrowsError(try CollectionRecordBody(document: invalid, assets: [filename: bytes]))
+        let corrupt = try JSONEncoder().encode(stale)
+        XCTAssertThrowsError(try store.mergeBackupFile(named: file, data: corrupt, policy: .keepNewer))
+        let stillThere = try await store.load(id: item.id)
+        XCTAssertEqual(stillThere, restored)
+    }
+
     func testCompoundEditAndInterruptedWriteKeepOneHistoryStep() async throws {
         let title = CollectionField(name: "Title", kind: .text)
         let row = CollectionRecord()

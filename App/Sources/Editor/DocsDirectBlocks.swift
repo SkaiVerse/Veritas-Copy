@@ -2,6 +2,59 @@ import SwiftUI
 import UIKit
 import DocumentModel
 
+enum DocsBlockPull {
+    static func horizontal(_ delta: CGPoint) -> Bool {
+        abs(delta.x) > 1.6 * abs(delta.y)
+    }
+
+    static func engages(_ delta: CGPoint, zoom: CGFloat = 1) -> Bool {
+        horizontal(delta) && abs(delta.x) * zoom >= 36
+    }
+
+    static func band(_ row: CGRect, x: CGFloat, zoom: CGFloat) -> CGRect {
+        let fraction = min(1, abs(x) * zoom / 36)
+        let width = row.width * (1 - (1 - fraction) * (1 - fraction))
+        return CGRect(x: x < 0 ? row.maxX - width : row.minX, y: row.minY,
+                      width: width, height: row.height)
+    }
+}
+
+/// Transient feedback only. Never translate TextKit, its caret or the hit geometry.
+@MainActor
+final class DocsPullFeedback {
+    private var band: UIView?
+
+    func show(in host: UIView, row: CGRect, x: CGFloat, zoom: CGFloat, removing: Bool) {
+        guard !row.isEmpty, !row.isInfinite, zoom > 0 else { return }
+        let view = band ?? UIView()
+        if view.superview !== host {
+            view.isUserInteractionEnabled = false
+            view.accessibilityElementsHidden = true
+            host.addSubview(view)
+            band = view
+        }
+        let cyan = UIColor(red: 0.16, green: 0.75, blue: 1, alpha: 1)
+        view.layer.cornerRadius = 6 / zoom
+        view.layer.borderWidth = 1 / zoom
+        view.layer.borderColor = cyan.cgColor
+        view.backgroundColor = removing ? .clear : cyan.withAlphaComponent(0.15)
+        view.frame = UIAccessibility.isReduceMotionEnabled ? row : DocsBlockPull.band(row, x: x, zoom: zoom)
+    }
+
+    func end(committed: Bool = false) {
+        guard let view = band else { return }
+        band = nil
+        guard !UIAccessibility.isReduceMotionEnabled, view.window != nil else {
+            view.removeFromSuperview()
+            return
+        }
+        UIView.animate(withDuration: committed ? 0.16 : 0.12, delay: 0,
+                       usingSpringWithDamping: 0.84, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
+            view.transform = CGAffineTransform(scaleX: committed ? 1 : 0.01, y: committed ? 1.08 : 0.9)
+        } completion: { _ in view.removeFromSuperview() }
+    }
+}
+
 /// All offsets, ownership and geometry refer to one pane and one TextKit layout.
 struct DocsDirectLayout: Identifiable {
     struct Row {
@@ -159,6 +212,11 @@ struct DocsDirectLayout: Identifiable {
 
     func blocked(_ pick: Pick) -> Bool {
         !locked.intersection(pick.covered).isEmpty || pick.objects.contains { locked.contains($0.owner) }
+    }
+
+    func pull(_ base: Set<UUID>, at index: Int, translation: CGPoint) -> Set<UUID> {
+        guard rows.indices.contains(index), DocsBlockPull.engages(translation, zoom: zoom) else { return base }
+        return sweep(base, from: index, through: index)
     }
 
     func sweep(_ base: Set<UUID>, from: Int, through: Int) -> Set<UUID> {
@@ -468,7 +526,24 @@ struct DocsDirectSurface: UIViewRepresentable {
         private var finger: CGPoint = .zero
         private var clock: CADisplayLink?
         private var resizeOwner: UUID?
-        var active: Bool { pick != nil || sweepStart != nil }
+        private let feedback = DocsPullFeedback()
+        private var pullStart: Int?
+        var active: Bool { pick != nil || sweepStart != nil || pullStart != nil }
+
+        private func isPull(_ gesture: UIGestureRecognizer) -> Bool {
+            gesture === pan && DocsBlockPull.horizontal(pan.translation(in: self))
+        }
+
+        private func updatePull(_ index: Int) {
+            let delta = pan.translation(in: self)
+            let row = model.rows[index]
+            let next = model.pull(base, at: index, translation: delta)
+            if next != current {
+                current = next
+                paint(current)
+            }
+            feedback.show(in: self, row: row.rect, x: delta.x, zoom: model.zoom, removing: base.contains(row.id))
+        }
         let model: DocsDirectLayout
 
         init(_ input: DocsDirectSurface, model: DocsDirectLayout) {
@@ -583,7 +658,12 @@ struct DocsDirectSurface: UIViewRepresentable {
         override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard gestureRecognizer === pan || gestureRecognizer === hold else { return !active }
             let point = origin(gestureRecognizer)
-            guard !active, let i = model.hit(point) else { return false }
+            guard !active, let i = model.selectionHit(point) else { return false }
+            if isPull(gestureRecognizer) {
+                guard let window else { return false }
+                let x = convert(point, to: window).x
+                return x >= 28 && x < window.bounds.width - 28
+            }
             let row = model.rows[i]
             if DocsActiveRowGeometry.hitsCircle(point, in: row.rect, zoom: model.zoom) {
                 return gestureRecognizer === pan
@@ -604,9 +684,16 @@ struct DocsDirectSurface: UIViewRepresentable {
             switch gesture.state {
             case .began:
                 let external = gesture !== pan && gesture !== hold
-                let start = external ? model.rows.firstIndex(where: { $0.id == model.initial }) : model.hit(origin(gesture))
+                let start = external ? model.rows.firstIndex(where: { $0.id == model.initial }) : model.selectionHit(origin(gesture))
                 guard !active, let window, let i = start else { return }
                 let row = model.rows[i]
+                if isPull(gesture) {
+                    base = input.selection
+                    current = base
+                    pullStart = i
+                    updatePull(i)
+                    return
+                }
                 // R3.5 / R3.7: Holding an unselected row selects it first; moving requires
                 // an already selected origin.
                 if gesture === hold && !model.pick(input.selection).contains(row) {
@@ -638,10 +725,22 @@ struct DocsDirectSurface: UIViewRepresentable {
                 clock?.add(to: .main, forMode: .common)
                 track()
             case .changed:
+                if let pullStart { updatePull(pullStart); return }
                 guard active else { return }
                 finger = gesture.location(in: window)
                 track()
             case .ended:
+                if let pullStart {
+                    updatePull(pullStart)
+                    let commit = base == input.selection && current != base
+                    feedback.end(committed: commit)
+                    stop(restoreBase: !commit)
+                    if commit {
+                        input.selection = current
+                        if current.isEmpty { input.cancelPickup() }
+                    } else { paint(input.selection) }
+                    return
+                }
                 guard active else { return }
                 finger = gesture.location(in: window)
                 track()
@@ -814,6 +913,8 @@ struct DocsDirectSurface: UIViewRepresentable {
                 DocsDirectResizeLocks.release(owner)
             }
             guard active else { return }
+            feedback.end()
+            pullStart = nil
             sweepStart = nil
             pick = nil
             target = nil

@@ -300,6 +300,46 @@ private struct InsertionPane: View {
 }
 
 final class DocsInsertionWorkflowTests: XCTestCase {
+    @MainActor
+    func testMountedRecordCapturesFirstInputWithoutPublishingALibraryNote() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.windows.first(where: { $0.isKeyWindow })
+        let idle = UIApplication.shared.isIdleTimerDisabled
+        let window = UIWindow(windowScene: scene)
+        let row = CollectionRecord(pageText: "Body")
+        let session = try DocsRecordSession(row)
+        let host = UIHostingController(rootView: DocsRecordWritingArea(session: session,
+            properties: { AnyView(Text("Properties")) }, cover: {}, finish: {}, focusBody: {}))
+        defer {
+            window.endEditing(true)
+            window.isHidden = true
+            window.rootViewController = nil
+            previous?.makeKey()
+            UIApplication.shared.isIdleTimerDisabled = idle
+        }
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(15))
+        repeat {
+            window.layoutIfNeeded()
+            if session.flush != nil, let view = descendants(WordUndoTextView.self, in: host.view).first,
+               view.window === window, view.text == "Body", view.becomeFirstResponder() {
+                view.selectedRange = NSRange(location: 4, length: 0)
+                view.insertText("!")
+                XCTAssertEqual(session.flush?(), true)
+                XCTAssertEqual(session.document.richBodyPlainText, "Body!")
+                XCTAssertNotNil(session.document.richBodyRTFData)
+                XCTAssertNil(row.docsBody)
+                session.store.flushPendingSaves()
+                let files = try FileManager.default.contentsOfDirectory(atPath: session.store.notesDirectory.path)
+                XCTAssertTrue(files.isEmpty)
+                return
+            }
+            await Task.yield()
+        } while clock.now < deadline
+        XCTFail("The shared record editor did not accept focus on its first mount")
+    }
     private let prefix = "Heading\nRepeat \u{1F30A}\n"
     private let suffix = "\nRepeat \u{1F30A}\nEnd"
 

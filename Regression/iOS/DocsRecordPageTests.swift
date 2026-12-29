@@ -6,6 +6,26 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRecordPageTests: XCTestCase {
+    @MainActor
+    func testRecordSessionStartsCleanAndReopensStylesAndNestedBody() throws {
+        var record = CollectionRecord(pageText: "Page\nChild 🌱")
+        let session = try DocsRecordSession(record)
+        XCTAssertFalse(session.dirty)
+        XCTAssertNil(record.docsBody)
+        let rich = NSAttributedString(string: session.document.richBodyPlainText,
+            attributes: [.font: UIFont.boldSystemFont(ofSize: 21)])
+        session.document.richBodyRTFData = try rich.data(from: NSRange(location: 0, length: rich.length),
+            documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+        session.document.textBlocks = [TextBlock(kind: .page), TextBlock(depth: 1)]
+        XCTAssertTrue(session.dirty)
+        record.docsBody = try DocsRecordSession.snapshot(session.document, store: session.store)
+        let reopened = try DocsRecordSession(record)
+        XCTAssertEqual(reopened.document, session.document)
+        XCTAssertNotEqual(reopened.store.rootDirectory, session.store.rootDirectory)
+        XCTAssertFalse(reopened.dirty)
+        let entries = try FileManager.default.contentsOfDirectory(atPath: reopened.store.notesDirectory.path)
+        XCTAssertTrue(entries.isEmpty)
+    }
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     override func tearDown() {
         try? FileManager.default.removeItem(at: root)
