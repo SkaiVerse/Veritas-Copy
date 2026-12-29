@@ -129,6 +129,8 @@ public struct VeritasApp: App {
                     .transition(.opacity)
                 }
             }
+            .environment(\.recordResources, DocsRecordResources(indexer: ocrIndexer, calibration: calibrationPreset,
+                                                               settings: manifest.settings))
             .onReceive(NotificationCenter.default.publisher(for: VeritasLibraryStore.restoreRecoveryRequired)) { _ in
                 if store.requiresRestoreRecovery { recoveryBlocked = true; showEditorSettingsSheet = false }
             }

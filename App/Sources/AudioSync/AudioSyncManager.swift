@@ -30,6 +30,9 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
     public var durationSeconds: Double { clock.durationSeconds }
     public var recordingMeterLevel: Float { clock.recordingMeterLevel }
 
+    // Library and record sessions have distinct clocks, but share the microphone.
+    private static weak var recordingOwner: AudioSyncManager?
+    var belongsToRecord = false
     private var recorder: AVAudioRecorder?
     private var player: AVAudioPlayer?
     private var activeRecordingURL: URL?
@@ -56,6 +59,10 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
     }
 
     public func startRecording(in assetDirectory: URL) {
+        guard Self.recordingOwner == nil else {
+            lastError = "Stop the current recording before starting another."
+            return
+        }
         if isPlaying || player != nil {
             stopPlayback()
         }
@@ -65,7 +72,7 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
             try session.setActive(true)
 
             try FileManager.default.createDirectory(at: assetDirectory, withIntermediateDirectories: true)
-            let filename = "Recording_\(Int(Date().timeIntervalSince1970)).m4a"
+            let filename = belongsToRecord ? "Recording_\(UUID().uuidString).m4a" : "Recording_\(Int(Date().timeIntervalSince1970)).m4a"
             let url = assetDirectory.appendingPathComponent(filename)
 
             let settings: [String: Any] = [
@@ -83,6 +90,8 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
                 AppLogManager.shared.log(.error, category: "AUDIO", "Recording failed: recorder.record() returned false")
                 return
             }
+            lastError = nil
+            Self.recordingOwner = self
             recorder = newRecorder
 
             activeRecordingURL = url
@@ -102,6 +111,7 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
         guard let recorder, let url = activeRecordingURL else { return nil }
         let dur = recorder.currentTime
         recorder.stop()
+        if Self.recordingOwner === self { Self.recordingOwner = nil }
         self.recorder = nil
         activeRecordingURL = nil
         isRecording = false
@@ -116,6 +126,10 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
     }
 
     public func playOrPause(url: URL, seekTo: Double? = nil) {
+        if let owner = Self.recordingOwner, owner.belongsToRecord || belongsToRecord {
+            lastError = "Stop recording before playing audio."
+            return
+        }
         if let player, player.url == url {
             player.enableRate = true
             player.rate = playbackRate

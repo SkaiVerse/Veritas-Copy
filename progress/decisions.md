@@ -1,5 +1,13 @@
 # Veritas decisions
 
+## Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
+
+Schema 6 continues to carry version 1 bodies. New bodies with nested Collections, private boards or audio use version 2. Old body readers reject them. Each record owns a temporary Collection store, including unplaced siblings and revisions. A successful write marks the session dirty even with identical parent text. Save checks the child write marker and record revision. Existing Collection backup and restore carry the complete value. A duplicate has its own namespace. No new standalone notes or global search entries.
+
+Clip 01 associates rich blocks with properties and returns to the row. Clip 05 distinguishes direct Collection creation from adding views. Clip 11 at 03:25–06:12 shows a board between blocks and reopening beyond prior bounds. Use the native private canvas and source jump with a refreshed preview. The 15 clip notes provide no audio reference. Use the existing Veritas recorder, playback and offline transcription. Check access before page capture, stage each take separately, promote to hashed assets, and retain the pending take for retry on import failure.
+
+To roll back, disable the new editor entry points first, keep the version 2 reader and asset checks, and retain pre-change backups. Never overwrite a migrated Collection using an older build.
+
 ## Docs interaction follow-up · BM-18 BM-19 DS-19 DS-18 BL-07 CL-99 CL-101 CL-108 CL-109 DT-07 DT-25 CL-104 CL-105 DS-01 DS-16 PF-30 · 2026-12-29
 
 The owner approved C01.3 and C01.4 for shared rich records with handwriting preservation. This supersedes the schema-5-only hold for these paths. Keep [the migration contract](docs-record-body-contract.md), record ownership, older-client rejection, existing Collection history, stale revision checks and plain projections. No changes to handwriting, shared note schema, ink, canvas or global asset cleanup. Use live geometry for breaks and separate horizontal selection from lifting.

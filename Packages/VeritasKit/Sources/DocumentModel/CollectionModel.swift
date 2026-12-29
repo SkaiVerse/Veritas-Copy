@@ -111,26 +111,59 @@ public final class CollectionRecordBody: Codable, Hashable, Sendable {
     public let document: VeritasDocument
     public let assets: [String: Data]
 
-    public init(document: VeritasDocument, assets: [String: Data]) throws {
-        version = 1
+    /// The enclosing record is the namespace. No reference resolves via the Library.
+    public let collections: [VeritasCollection]
+    public static let maximumDepth = 8
+    private let depth: Int
+
+    private static func depth(of items: [VeritasCollection]) -> Int {
+        var result = items.isEmpty ? 1 : 2
+        for item in items {
+            for row in item.records {
+                if let body = row.docsBody { result = max(result, body.depth + 1) }
+            }
+        }
+        return result
+    }
+
+    private static func bodyVersion(_ note: VeritasDocument, _ items: [VeritasCollection]) -> Int {
+        items.isEmpty && note.collectionReferences.isEmpty && note.docsPrivateBoards?.isEmpty != false && note.audioTracks.isEmpty ? 1 : 2
+    }
+
+    public init(document: VeritasDocument, assets: [String: Data], collections: [VeritasCollection] = []) throws {
+        self.collections = collections
+        depth = Self.depth(of: collections)
+        version = Self.bodyVersion(document, collections)
         self.document = document
         self.assets = assets
         try validateContents()
     }
 
-    private enum CodingKeys: String, CodingKey { case version, document, assets }
+    private enum CodingKeys: String, CodingKey { case version, document, assets, collections }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(version, forKey: .version)
+        try c.encode(document, forKey: .document)
+        try c.encode(assets, forKey: .assets)
+        if !collections.isEmpty { try c.encode(collections, forKey: .collections) }
+    }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         version = try container.decode(Int.self, forKey: .version)
-        guard version == 1 else { throw CollectionValidationError.invalidMetadata }
+        guard (1...2).contains(version),
+              decoder.codingPath.filter({ $0.stringValue == "collections" }).count < Self.maximumDepth
+        else { throw CollectionValidationError.invalidMetadata }
+        collections = try container.decodeIfPresent([VeritasCollection].self, forKey: .collections) ?? []
+        depth = Self.depth(of: collections)
         document = try container.decode(VeritasDocument.self, forKey: .document)
         assets = try container.decode([String: Data].self, forKey: .assets)
         try validateContents()
     }
 
     public static func == (lhs: CollectionRecordBody, rhs: CollectionRecordBody) -> Bool {
-        lhs === rhs || (lhs.version == rhs.version && lhs.document == rhs.document && lhs.assets == rhs.assets)
+        lhs === rhs || (lhs.version == rhs.version && lhs.document == rhs.document && lhs.assets == rhs.assets && lhs.collections == rhs.collections)
     }
 
     public func hash(into hasher: inout Hasher) {
@@ -142,6 +175,8 @@ public final class CollectionRecordBody: Codable, Hashable, Sendable {
     public static func filenames(_ note: VeritasDocument) -> Set<String> {
         var names = Set(note.images.map(\.assetFilename))
         names.formUnion(note.images.compactMap(\.markupFilename))
+        names.formUnion(note.audioTracks.map(\.filename))
+        for board in note.docsPrivateBoards ?? [] { names.formUnion(board.allAssetFilenames) }
         names.formUnion((note.docsFiles ?? []).map(\.assetFilename))
         names.formUnion((note.docsSketches ?? []).map(\.drawingFilename))
         names.formUnion((note.docsLinkCards ?? []).compactMap(\.thumbnailFilename))
@@ -159,16 +194,59 @@ public final class CollectionRecordBody: Codable, Hashable, Sendable {
     // Only on initial creation and decode. Repeated view evaluation must not
     // rehash the immutable media for every sort, group or field edit.
     private func validateContents() throws {
-        guard version == 1, document.layoutMode == .textDocument,
+        var children = [UUID: VeritasCollection]()
+        for child in collections {
+            try child.validate()
+            guard children.updateValue(child, forKey: child.id) == nil else {
+                throw CollectionValidationError.duplicateID(child.id)
+            }
+        }
+        for ref in document.collectionReferences {
+            guard let child = children[ref.collectionID],
+                  child.views.contains(where: { $0.id == ref.viewID }) else {
+                throw CollectionValidationError.missingView
+            }
+        }
+        guard depth <= Self.maximumDepth, version == Self.bodyVersion(document, collections),
+              document.layoutMode == .textDocument,
               document.deletedAt == nil, document.subjectId == nil,
-              document.collectionReferences.isEmpty, document.audioTracks.isEmpty,
-              document.docsPrivateBoards?.isEmpty != false, document.mediaEmbeds.isEmpty,
+              Set(document.audioTracks.map(\.id)).count == document.audioTracks.count,
+              document.audioTracks.allSatisfy({ $0.durationSeconds.isFinite && $0.durationSeconds >= 0 &&
+                  $0.durationSeconds < Double(Int.max) && $0.filename.hasSuffix(".m4a") }),
+              document.mediaEmbeds.isEmpty,
               document.stickers.isEmpty, document.pages.allSatisfy({ $0.pdfAssetFilename == nil }),
               document.coverSpec == nil,
               let blocks = document.textBlocks, TextBlockIndex.valid(blocks),
               TextBlockIndex(document.richBodyPlainText, saved: blocks).blocks == blocks,
               Set(assets.keys) == Self.filenames(document) else {
             throw CollectionValidationError.invalidMetadata
+        }
+        try DocsPrivateBoardRules.validateManifest(in: document)
+        for block in blocks {
+            if case .whiteboard(let id) = block.content,
+               !DocsPrivateBoardRules.isPrivate(id: id, in: document) {
+                throw DocsPrivateBoardError.missingManifestEntry
+            }
+        }
+        for board in document.docsPrivateBoards ?? [] {
+            guard board.schemaVersion == DocsPrivateBoard.currentSchemaVersion, board.revision < Int.max,
+                  let data = assets[board.payloadFilename] else { throw DocsPrivateBoardError.missingPayload }
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            let payload = try decoder.decode(VeritasDocument.self, from: data)
+            guard payload.id == board.id, payload.layoutMode == .whiteboard, payload.isPrivateDocBoard == true,
+                  payload.subjectId == nil, payload.deletedAt == nil, payload.docsPrivateBoards?.isEmpty != false
+            else { throw DocsPrivateBoardError.wrongOwner }
+            var referenced = Self.filenames(payload)
+            referenced.formUnion(payload.pages.compactMap(\.pdfAssetFilename))
+            referenced.formUnion(payload.stickers.compactMap(\.customAssetFilename))
+            referenced.formUnion(payload.mediaEmbeds.compactMap(\.assetFilename))
+            referenced.formUnion(payload.mediaEmbeds.compactMap(\.thumbnailFilename))
+            if let cover = payload.coverSpec?.customImageFilename { referenced.insert(cover) }
+            referenced.remove("")
+            guard Set(board.assetRefs.map(\.assetFilename)) == referenced else {
+                throw DocsPrivateBoardError.corruptPayload
+            }
         }
         for (name, data) in assets {
             let ext = (name as NSString).pathExtension
@@ -178,7 +256,9 @@ public final class CollectionRecordBody: Codable, Hashable, Sendable {
         }
     }
 
-    private init(copy: VeritasDocument, assets: [String: Data], version: Int) {
+    private init(copy: VeritasDocument, assets: [String: Data], version: Int, children: [VeritasCollection]) {
+        collections = children
+        depth = Self.depth(of: children)
         document = copy
         self.assets = assets
         self.version = version
@@ -236,7 +316,7 @@ public final class CollectionRecordBody: Codable, Hashable, Sendable {
             }
             note.richBodyRTFData = data
         }
-        return CollectionRecordBody(copy: note, assets: assets, version: version)
+        return CollectionRecordBody(copy: note, assets: assets, version: version, children: collections)
     }
 }
 

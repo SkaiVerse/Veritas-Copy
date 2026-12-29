@@ -98,6 +98,19 @@ public struct NoteEditorView: View {
     @State private var boardReturn: [UUID: TextBlockAddress] = [:]
     @State private var privateBoards: [SplitPaneRole: PrivateBoardSession] = [:]
 
+    private var recordBoardReturn: ((TextBlockAddress) -> Void)?
+
+    /// A separate pane host with its own command bus and native private board.
+    /// Leave the underlying record editor mounted, including its input and undo state.
+    func hostingRecordBoard(_ route: DocsRecordBoardRoute, onReturn: @escaping (TextBlockAddress) -> Void) -> Self {
+        var copy = self
+        copy.recordBoardReturn = onReturn
+        let session = PrivateBoardSession(parentID: route.source.noteID, source: route.source,
+                                          entry: route.entry, expectedRevision: route.entry.revision, draft: route.draft)
+        copy._privateBoards = State(initialValue: [.primary: session])
+        return copy
+    }
+
     private struct PrivateBoardSession: Identifiable {
         let parentID: UUID
         let source: TextBlockAddress
@@ -1801,7 +1814,9 @@ public struct NoteEditorView: View {
     private func attachSecondarySheets<V: View>(to content: V) -> some View {
         let targetRole = targetRoleForModal
         let useSecondary = (targetRole == .secondary && secondaryDocument != nil)
-        let targetDocBinding = useSecondary ? (secondaryDocumentBinding ?? $document) : $document
+        let targetDocBinding = recordBoardReturn != nil
+            ? privateBoardBinding(role: .primary, fallback: $document)
+            : (useSecondary ? (secondaryDocumentBinding ?? $document) : $document)
         let targetAssetDir = store.assetDirectory(for: targetDocBinding.wrappedValue.id)
 
         return content
@@ -2001,6 +2016,15 @@ public struct NoteEditorView: View {
     }
 
     private func mutateDocument(for role: SplitPaneRole, _ mutate: (inout VeritasDocument) -> Void) {
+        if recordBoardReturn != nil {
+            guard var session = privateBoards[role] else { return }
+            mutate(&session.draft)
+            session.draft.layoutMode = .whiteboard
+            session.draft.modifiedAt = Date()
+            session.dirty = true
+            privateBoards[role] = session
+            return
+        }
         if role == .secondary {
             guard !isClosingSecondaryPane, var sec = secondaryDocument else { return }
             mutate(&sec)
@@ -2044,6 +2068,17 @@ public struct NoteEditorView: View {
     }
 
     private func toggleAudioRecording(for role: SplitPaneRole) {
+        if recordBoardReturn != nil, var session = privateBoards[role] {
+            let directory = store.assetDirectory(for: session.draft.id)
+            if let track = audioManager.toggleRecording(in: directory) {
+                session.draft.audioTracks.append(track)
+                session.dirty = true
+                privateBoards[role] = session
+            } else if !audioManager.isRecording {
+                showToast(audioManager.lastError ?? "Recording could not start")
+            }
+            return
+        }
         let targetDoc = (role == .secondary ? secondaryDocument : nil) ?? document
         let dir = store.assetDirectory(for: targetDoc.id)
         if let newTrack = audioManager.toggleRecording(in: dir) {
@@ -2475,7 +2510,19 @@ public struct NoteEditorView: View {
 
     private func returnFromPrivateBoard(role: SplitPaneRole) {
         commandBus.handlers(for: role)?.syncAndFlushSave?()
-        guard let session = privateBoards[role] else { return }
+        guard var session = privateBoards[role] else { return }
+        if recordBoardReturn != nil {
+            if audioManager.isRecording {
+                guard let track = audioManager.stopRecording() else {
+                    showToast("Stop recording before leaving this board.")
+                    return
+                }
+                session.draft.audioTracks.append(track)
+                session.dirty = true
+                privateBoards[role] = session
+            }
+            if audioManager.activeTrackURL != nil { audioManager.stopPlayback() }
+        }
         let parent = role == .primary ? document : secondaryDocument
         guard let parent, parent.id == session.parentID else {
             showToast("Parent Doc unavailable. Keep this whiteboard open to retry.")
@@ -2483,6 +2530,7 @@ public struct NoteEditorView: View {
         }
         if session.dirty {
             do {
+                if recordBoardReturn != nil { try DocsRecordSession.prepareBoardAudio(&session.draft, store: store) }
                 let rendered = DocsPrivateBoardStore.renderPreviewPNG(
                     for: session.draft,
                     store: store,
@@ -2498,6 +2546,14 @@ public struct NoteEditorView: View {
                     previewData: rendered.png,
                     clearPreviewWhenEmpty: rendered.isEmpty
                 )
+                if let recordBoardReturn {
+                    guard parent.textBlocks?.contains(where: {
+                        $0.id == session.source.blockID && $0.content == .whiteboard(session.entry.id)
+                    }) == true else { throw DocsPrivateBoardError.wrongOwner }
+                    document = committed.updatedParent
+                    recordBoardReturn(session.source)
+                    return
+                }
                 try store.saveDocument(committed.updatedParent)
                 if role == .primary { document = committed.updatedParent } else { secondaryDocument = committed.updatedParent }
                 onSaveDocument(committed.updatedParent)
@@ -2506,6 +2562,10 @@ public struct NoteEditorView: View {
                 showToast(error.localizedDescription)
                 return
             }
+        }
+        if let recordBoardReturn {
+            recordBoardReturn(session.source)
+            return
         }
         privateBoards[role] = nil
         focusedPane = role
@@ -3011,7 +3071,7 @@ private struct PaperTemplateConfigSheet: View {
     }
 }
 
-private struct AudioRecordingsSheet: View {
+struct AudioRecordingsSheet: View {
     @Binding var document: VeritasDocument
     let assetDirectory: URL
     @ObservedObject var audioManager: AudioSyncManager

@@ -26,6 +26,111 @@ final class DocsRecordPageTests: XCTestCase {
         let entries = try FileManager.default.contentsOfDirectory(atPath: reopened.store.notesDirectory.path)
         XCTAssertTrue(entries.isEmpty)
     }
+    @MainActor
+    func testSavingChildOnlyChangesDoesNotMutateTheOriginalRecord() async throws {
+        var row = CollectionRecord(pageText: "")
+        let session = try DocsRecordSession(row)
+        let child = try await session.store.collections.create(VeritasCollection(name: "Child"))
+        let ref = CollectionReference(collectionID: child.id, viewID: child.views[0].id, placement: .init(.text(0)))
+        try session.document.setCollectionReferences([ref])
+        row.docsBody = try DocsRecordSession.snapshot(session.document, store: session.store)
+        let editor = try DocsRecordSession(row)
+        XCTAssertFalse(editor.dirty)
+        var changed = try await editor.store.collections.load(id: child.id)
+        changed.name = "Edited"
+        _ = try await editor.store.collections.save(changed)
+        XCTAssertTrue(editor.dirty)
+        XCTAssertEqual(editor.document, editor.initial)
+        let updated = try DocsRecordSession.snapshot(editor.document, store: editor.store)
+        XCTAssertEqual(updated.collections.first?.name, "Edited")
+        XCTAssertEqual(row.docsBody?.collections.first?.name, "Child")
+        XCTAssertThrowsError(try editor.store.collections.installRecordCollections([child]))
+    }
+
+    @MainActor
+    func testRecordBoardUsesSourceIdentityAndReopensTheCommittedPayload() throws {
+        var row = CollectionRecord(pageText: "Above\nBoard\nBelow")
+        let session = try DocsRecordSession(row)
+        let entry = try DocsPrivateBoardStore.stageNew(title: "Board", store: session.store)
+        let block = TextBlock(content: .whiteboard(entry.id))
+        session.document.docsPrivateBoards = [entry]
+        session.document.textBlocks = [TextBlock(), block, TextBlock()]
+        let source = TextBlockAddress(noteID: row.id, blockID: block.id)
+        let route = try DocsRecordBoardRoute(session: session, id: entry.id, source: source)
+        XCTAssertTrue(route.draft.isPrivateDocBoard == true)
+        XCTAssertThrowsError(try DocsRecordBoardRoute(session: session, id: entry.id,
+            source: TextBlockAddress(noteID: UUID(), blockID: block.id)))
+        var drawing = route.draft
+        drawing.title = "Edited"
+        let committed = try DocsPrivateBoardStore.commit(drawing, entry: entry, expectedRevision: entry.revision,
+            into: session.document, store: session.store, previewData: Data([1, 2, 3]))
+        row.docsBody = try DocsRecordSession.snapshot(committed.updatedParent, store: session.store)
+        let encoded = try JSONEncoder().encode(row)
+        let reopened = try DocsRecordSession(JSONDecoder().decode(CollectionRecord.self, from: encoded))
+        let next = try DocsRecordBoardRoute(session: reopened, id: entry.id, source: source)
+        XCTAssertEqual(next.draft.title, "Edited")
+        XCTAssertEqual(next.entry.revision, entry.revision + 1)
+        XCTAssertEqual(row.docsBody?.assets.count, 2)
+        XCTAssertThrowsError(try DocsPrivateBoardStore.commit(drawing, entry: entry, expectedRevision: entry.revision,
+            into: reopened.document, store: reopened.store))
+        try FileManager.default.removeItem(at: reopened.store.globalAssetURL(for: next.entry.payloadFilename))
+        XCTAssertThrowsError(try DocsRecordSession.snapshot(reopened.document, store: reopened.store))
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: reopened.store.notesDirectory.path).isEmpty)
+    }
+
+    @MainActor
+    func testRecordAudioSurvivesReopenAndMissingBytesFailClosed() throws {
+        var row = CollectionRecord(pageText: "Audio")
+        let session = try DocsRecordSession(row)
+        let track = VeritasAudioTrack(filename: "Recording_1.m4a", durationSeconds: 1.4)
+        let bytes = Data([4, 3, 2, 1])
+        XCTAssertThrowsError(try session.importRecording(track, bytes: Data()))
+        let saved = try session.importRecording(track, bytes: bytes)
+        XCTAssertEqual(saved.id, track.id)
+        XCTAssertEqual(saved.filename, VeritasLibraryStore.deduplicatedAssetFilename(for: bytes, fileExtension: "m4a"))
+        session.document.audioTracks.append(saved)
+        row.docsBody = try DocsRecordSession.snapshot(session.document, store: session.store)
+        XCTAssertEqual(row.docsBody?.version, 2)
+        let body = try XCTUnwrap(row.docsBody)
+        XCTAssertThrowsError(try CollectionRecordBody(document: session.document, assets: [saved.filename: Data([0])]))
+        let reopened = try DocsRecordSession(JSONDecoder().decode(CollectionRecord.self, from: JSONEncoder().encode(row)))
+        XCTAssertEqual(reopened.document.audioTracks, [saved])
+        let file = PDFAndExportManager.resolveAssetURL(filename: saved.filename,
+            assetDirectory: reopened.store.assetDirectory(for: row.id))
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        try FileManager.default.removeItem(at: file)
+        XCTAssertThrowsError(try DocsRecordSession.snapshot(reopened.document, store: reopened.store))
+        XCTAssertEqual(body.assets[saved.filename], bytes)
+        reopened.document.audioTracks.removeAll()
+        let removed = try DocsRecordSession.snapshot(reopened.document, store: reopened.store)
+        XCTAssertTrue(removed.assets.isEmpty)
+        XCTAssertEqual(removed.version, 1)
+    }
+
+    @MainActor
+    func testPrivateBoardAudioUsesTheBoardFolderAndTravelsWithTheRecord() throws {
+        let session = try DocsRecordSession(CollectionRecord(pageText: "Board"))
+        let entry = try DocsPrivateBoardStore.stageNew(title: "Board", store: session.store)
+        session.document.docsPrivateBoards = [entry]
+        session.document.textBlocks = [TextBlock(content: .whiteboard(entry.id))]
+        var board = try DocsPrivateBoardStore.loadPayload(entry, parentID: session.document.id, store: session.store)
+        let track = VeritasAudioTrack(filename: "Recording_a.m4a")
+        board.audioTracks = [track]
+        XCTAssertThrowsError(try DocsRecordSession.prepareBoardAudio(&board, store: session.store))
+        let bytes = Data([9, 8, 7])
+        let directory = session.store.assetDirectory(for: board.id)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try bytes.write(to: directory.appendingPathComponent(track.filename))
+        try DocsRecordSession.prepareBoardAudio(&board, store: session.store)
+        let name = board.audioTracks[0].filename
+        XCTAssertTrue(VeritasLibraryStore.isContentAddressedAssetName(name))
+        let committed = try DocsPrivateBoardStore.commit(board, entry: entry, expectedRevision: entry.revision,
+            into: session.document, store: session.store)
+        let body = try DocsRecordSession.snapshot(committed.updatedParent, store: session.store)
+        XCTAssertEqual(body.assets[name], bytes)
+        XCTAssertTrue(body.document.audioTracks.isEmpty)
+    }
+
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     override func tearDown() {
         try? FileManager.default.removeItem(at: root)

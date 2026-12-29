@@ -1,5 +1,11 @@
 # Veritas project context
 
+## Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
+
+Build 342 passed 315 package tests and failed compiling TableChecks at CollectionModel.swift line 176. Its source list omitted VeritasLibraryStore. Stage all DocumentModel sources, including LibraryCollectionBackup, and retain the production hash check. Linux TableChecks uses Apple Swift Crypto via SwiftPM and needs a cache or network on first run. Apple builds keep CryptoKit.
+
+Schema 6 continues to carry version 1 bodies. New bodies with nested Collections, private boards or audio use version 2. Old body readers reject them. Each record owns a temporary Collection store, including unplaced siblings and revisions. A successful write marks the session dirty even with identical parent text. Save checks the child write marker and record revision. Existing Collection backup and restore carry the complete value. A duplicate has its own namespace. No new standalone notes or global search entries.
+
 ## Docs interaction follow-up · BM-18 BM-19 DS-19 DS-18 BL-07 CL-99 CL-101 CL-108 CL-109 DT-07 DT-25 CL-104 CL-105 DS-01 DS-16 PF-30 · 2026-12-29
 
 1. BM-18 BM-19. A second horizontal gesture previously entered the lift path or failed on an unselected row. A signed pull now previews progress, toggles against the starting set and cancels cleanly. Keep taps, vertical moves, stationary hold, sweep and native editing guards. Compare Clip 04 A/C and 15.

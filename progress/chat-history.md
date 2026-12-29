@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
+
+The owner requested nested Collections, whiteboards and audio inside Collection pages in sequence, comparison to Craft references, protection for both handwriting modes, and commit and push. Build 342 supplied a separate compilation failure in the isolated table package.
+
 ## Docs interaction follow-up · BM-18 BM-19 DS-19 DS-18 BL-07 CL-99 CL-101 CL-108 CL-109 DT-07 DT-25 CL-104 CL-105 DS-01 DS-16 PF-30 · 2026-12-29
 
 The owner requested both swipe directions with pull feedback, a moving animated page gutter, first-open nested writing, rich Collection pages and an issue-by-issue comparison of the Docs interface with Craft. The owner approved the shared record change and emphasized preserving both handwriting modes. Commit and push to the assigned branch. No R8.

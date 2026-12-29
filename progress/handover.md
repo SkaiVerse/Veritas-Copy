@@ -2,6 +2,24 @@
 
 ## Resume here
 
+### Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
+
+Q02.2 on codex/craft-tables from 50388e931661183da79d9e59a4c70d313d3e922d. Owner authorized commit and push. Private checkpoint 20261229T061710Z_Q02.2_Codex_012.
+
+Build 342 passed 315 package tests and failed compiling TableChecks at CollectionModel.swift line 176. Its source list omitted VeritasLibraryStore. Stage all DocumentModel sources, including LibraryCollectionBackup, and retain the production hash check. Linux TableChecks uses Apple Swift Crypto via SwiftPM and needs a cache or network on first run. Apple builds keep CryptoKit.
+
+Schema 6 continues to carry version 1 bodies. New bodies with nested Collections, private boards or audio use version 2. Old body readers reject them. Each record owns a temporary Collection store, including unplaced siblings and revisions. A successful write marks the session dirty even with identical parent text. Save checks the child write marker and record revision. Existing Collection backup and restore carry the complete value. A duplicate has its own namespace. No new standalone notes or global search entries.
+
+Clip 01 associates rich blocks with properties and returns to the row. Clip 05 distinguishes direct Collection creation from adding views. Clip 11 at 03:25–06:12 shows a board between blocks and reopening beyond prior bounds. Use the native private canvas and source jump with a refreshed preview. The 15 clip notes provide no audio reference. Use the existing Veritas recorder, playback and offline transcription. Check access before page capture, stage each take separately, promote to hashed assets, and retain the pending take for retry on import failure.
+
+Windows 10.0.26100 x64, Python 3.11.9. python -B Regression/check.py passed 57 tests. python -B Regression/check.py --full repeated the portable suite and stopped at missing Swift (exit 1). node parseAudit.cjs passed the Swift syntax scan only. git diff --check and changed local links passed. Retained all 503 parent hosted tests, added four hosted tests for records, private boards and recordings, and two package tests for nested restore and depth. Swift and device execution remain open.
+
+Run python3 Regression/check.py --full on macOS plus python3 Regression/table_tests.py -c debug and python3 Regression/table_tests.py -c release -Xswiftc -enable-testing. Require CollectionDocsRecordTests and the complete hosted inventory including DocsRecordPageTests in both configurations. The portable test stages the real temporary package and checks source parity without invoking Swift. Audio fixtures verify asset transport only.
+
+Unverified on Apple and Linux. Run TableChecks Debug and Release, full package, hosted simulator and optimized app checks. On an iPad check both handwriting modes, microphone permission and interruptions, both Split panes, cold reopen, backup provider failures, memory and stack with large nested media, and visual motion. The eight-level Collection bound protects recursive decoding. Linked excerpts remain Library-only. No release or R8 clearance.
+
+To roll back, disable the new editor entry points first, keep the version 2 reader and asset checks, and retain pre-change backups. Never overwrite a migrated Collection using an older build.
+
 ### Docs interaction follow-up · BM-18 BM-19 DS-19 DS-18 BL-07 CL-99 CL-101 CL-108 CL-109 DT-07 DT-25 CL-104 CL-105 DS-01 DS-16 PF-30 · 2026-12-29
 
 Q02.2 on codex/craft-tables from 158cde2f42e4774e8c1472688c6a56a1cb03e318. Owner-approved push. See private session 20261229T053250Z_Q02.2_Codex_011. This is one follow-up with a separate finding for each interaction.

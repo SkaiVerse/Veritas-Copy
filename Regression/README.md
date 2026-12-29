@@ -1,5 +1,13 @@
 # Regression execution guide
 
+## Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
+
+Run python3 Regression/check.py --full on macOS plus python3 Regression/table_tests.py -c debug and python3 Regression/table_tests.py -c release -Xswiftc -enable-testing. Require CollectionDocsRecordTests and the complete hosted inventory including DocsRecordPageTests in both configurations. The portable test stages the real temporary package and checks source parity without invoking Swift. Audio fixtures verify asset transport only.
+
+Clip 01 associates rich blocks with properties and returns to the row. Clip 05 distinguishes direct Collection creation from adding views. Clip 11 at 03:25–06:12 shows a board between blocks and reopening beyond prior bounds. Use the native private canvas and source jump with a refreshed preview. The 15 clip notes provide no audio reference. Use the existing Veritas recorder, playback and offline transcription. Check access before page capture, stage each take separately, promote to hashed assets, and retain the pending take for retry on import failure.
+
+Exercise the three new rows in [the catalogue](../progress/regression-tests.md) in single, primary and secondary panes, portrait and landscape, large type, VoiceOver and Reduce Motion. Compare ordinary Docs, Pages and Infinite Canvas before and after, with PencilKit and Classic, including undo, deletion and reloading unchanged ink.
+
 ## Docs interaction follow-up · BM-18 BM-19 DS-19 DS-18 BL-07 CL-99 CL-101 CL-108 CL-109 DT-07 DT-25 CL-104 CL-105 DS-01 DS-16 PF-30 · 2026-12-29
 
 On a matched Mac run python3 Regression/check.py --full and require package plus the entire hosted inventory in Debug and Release. Use the exact SHA in optimized iPad builds, single and both Split panes, both rotations, light, dark and custom paper, narrow width, software and hardware keyboard, VoiceOver and Reduce Motion. Retain separate results per case and compare against the local reference windows. No visual acceptance by syntax or arithmetic alone.

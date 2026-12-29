@@ -1,5 +1,11 @@
 # Collection Record Body Migration Contract (C01.3)
 
+## Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
+
+Schema 6 continues to carry version 1 bodies. New bodies with nested Collections, private boards or audio use version 2. Old body readers reject them. Each record owns a temporary Collection store, including unplaced siblings and revisions. A successful write marks the session dirty even with identical parent text. Save checks the child write marker and record revision. Existing Collection backup and restore carry the complete value. A duplicate has its own namespace. No new standalone notes or global search entries.
+
+The previous restriction on nested Collections, private whiteboards and audio is superseded. Only direct children in the private store are resolved. Preserve unplaced siblings for relation and placement recovery. Require a matching board ID, manifest, payload and referenced bytes. Validate body version, track identity and asset hashes before publication. To roll back, disable the new editor entry points first, keep the version 2 reader and asset checks, and retain pre-change backups. Never overwrite a migrated Collection using an older build.
+
 ## Owner-approved implementation · 2026-12-29 · CL-109
 
 The owner authorized the versioned rich-body changes across shared storage, backup, restore and older-client write protection. The initial design below is retained as the pre-change inventory. The following implementation supersedes its hold.

@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import PencilKit
+import AVFAudio
 import Combine
 import UniformTypeIdentifiers
 import DocumentModel
@@ -339,14 +340,17 @@ public struct TextDocumentEditorView: View {
     @Binding public var settings: VeritasSettings
     public let store: VeritasLibraryStore
     public let ocrIndexer: VisionOCRIndexer?
+    @Environment(\.recordDepth) private var recordDepth
     private var recordSession: DocsRecordSession?
     private var recordProperties: (() -> AnyView)?
+    private var recordHeader: (() -> AnyView)?
     private var chooseRecordCover: (() -> Void)?
 
     func recordEditor(_ session: DocsRecordSession, properties: @escaping () -> AnyView,
-                      cover: @escaping () -> Void) -> Self {
+                      cover: @escaping () -> Void, header: (() -> AnyView)? = nil) -> Self {
         var copy = self
         copy.recordSession = session
+        copy.recordHeader = header
         copy.recordProperties = properties
         copy.chooseRecordCover = cover
         copy._docViewMode = State(initialValue: .pageless)
@@ -935,6 +939,7 @@ public struct TextDocumentEditorView: View {
             }
 
             VStack(spacing: 0) {
+                if let recordHeader { recordHeader() }
                 if directLayout != nil && !directLift {
                     LazyTypeErasedNode { directHeader }
                 } else if blockSession == nil {
@@ -949,7 +954,7 @@ public struct TextDocumentEditorView: View {
                     LazyTypeErasedNode { inNoteSearchStrip }
                 }
 
-                if audioManager.isRecording || (!document.audioTracks.isEmpty && (!writingFocus || audioManager.isPlaying)) {
+                if audioManager.isRecording || recordSession?.pendingRecording != nil || (!document.audioTracks.isEmpty && (!writingFocus || audioManager.isPlaying)) {
                     LazyTypeErasedNode { audioSyncBanner }
                 }
 
@@ -2184,6 +2189,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func editorDidDisappear() {
+        recordSession?.flush = nil
         let retired = railBridge?.lease.retired == true
         if let bridge = railBridge, bridge.session.editors[bridge.role]?.lease === bridge.lease {
             if !retired { checkpointNavigation() }
@@ -5325,10 +5331,6 @@ public struct TextDocumentEditorView: View {
     }
 
     private func presentCollection(_ action: CollectionPlacementRequest.Action) {
-        guard recordSession == nil else {
-            showToast("Open a Library Doc to place a Collection.")
-            return
-        }
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
         let before = document.collectionReferences
         textFlushBox.flush?()
@@ -5346,6 +5348,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func replaceWithCollection(_ source: TableCollectionSource, item: VeritasCollection) throws {
+        guard recordSession == nil || recordDepth < CollectionRecordBody.maximumDepth else { throw CollectionPlacementError.stale }
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { throw CollectionPlacementError.stale }
         textFlushBox.flush?()
         let updated = try source.replacingTable(in: document, with: item)
@@ -5601,7 +5604,7 @@ public struct TextDocumentEditorView: View {
                 Label("Insert Table", systemImage: "tablecells")
             }
             customTableButton
-            if recordSession == nil { collectionCommands }
+            collectionCommands
 
             Button {
                 openAddLinkPrompt()
@@ -5982,9 +5985,7 @@ public struct TextDocumentEditorView: View {
                         } else { onInsertPhotoLibrary() }
                     }
                     Button("Add Link", systemImage: "link") { openAddLinkPrompt() }
-                    if recordSession == nil {
-                        Button(audioManager.isRecording ? "Stop recording" : "Record audio", action: toggleAudioRecording)
-                    }
+                    Button(audioManager.isRecording ? "Stop recording" : "Record audio", action: toggleAudioRecording)
                     Menu("View") { viewItems }
                 } label: { docsGlyph("ellipsis").rotationEffect(.degrees(90)) }.accessibilityLabel("More")
                 docsButton("Select Block", "checkmark.circle") { selectInline() }
@@ -6699,7 +6700,11 @@ public struct TextDocumentEditorView: View {
 
     private var audioSyncBanner: some View {
         HStack(spacing: 10) {
-            if audioManager.isRecording {
+            if recordSession?.pendingRecording != nil {
+                Label("Recording not saved", systemImage: "exclamationmark.triangle")
+                Spacer()
+                Button("Retry", action: toggleAudioRecording)
+            } else if audioManager.isRecording {
                 Circle().fill(Color.red).frame(width: 9, height: 9)
                 TextDocRecordingClockLabel(clock: audioManager.clock, formatClock: formatClock)
                 Spacer()
@@ -9070,7 +9075,7 @@ public struct TextDocumentEditorView: View {
                                     manage: insertMenu != nil && !document.collectionReferences.isEmpty,
                                     recording: audioManager.isRecording)
         if recordSession != nil {
-            options.removeAll { [.collection, .gallery, .kanban, .manage, .audio, .whiteboard, .excerpt].contains($0.kind) }
+            options.removeAll { $0.kind == .excerpt }
             let query = currentInsertQuery.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             if "cover".hasPrefix(query) {
                 options.append(TextDocSlashOption(id: "record-cover", kind: .image, title: "Cover",
@@ -9291,7 +9296,12 @@ public struct TextDocumentEditorView: View {
     }
 
     private func runInsert(_ option: TextDocSlashOption) {
-        if recordSession != nil, [.collection, .gallery, .kanban, .manage, .audio, .whiteboard, .excerpt].contains(option.kind) {
+        if recordSession != nil, recordDepth >= CollectionRecordBody.maximumDepth,
+           [.collection, .gallery, .kanban].contains(option.kind) {
+            showToast("This page has reached the Collection nesting limit.")
+            return
+        }
+        if recordSession != nil, option.kind == .excerpt {
             showToast("This action needs a Library Doc.")
             return
         }
@@ -9351,6 +9361,23 @@ public struct TextDocumentEditorView: View {
                     try finishInsertion(.widePage, request: request)
                     showToast(document.textPageStyle?.wide == true ? "Wide Page On" : "Standard Page Width")
                 } else if case .insert(let result) = route {
+                    if case .audio = result, let session = recordSession, !session.hasCapture,
+                       AVAudioApplication.shared.recordPermission != .granted {
+                        AVAudioApplication.requestRecordPermission { allowed in
+                            Task { @MainActor in
+                                guard session.flush != nil, insertRequest?.id == request.id else { return }
+                                do {
+                                    guard allowed, !session.hasCapture else { throw TextBlockError.stale }
+                                    try finishInsertion(.audio, request: request)
+                                } catch {
+                                    resetInsert()
+                                    if request.insertion.slash != nil { restoreCancelledSlash(request.insertion) }
+                                    showToast(allowed ? error.localizedDescription : "Allow microphone access in Settings to record.")
+                                }
+                            }
+                        }
+                        return
+                    }
                     try finishInsertion(result, request: request)
                     if let size = option.dimensions {
                         showToast("Inserted \(size.rows)×\(size.columns) table (follows text)")
@@ -9439,9 +9466,7 @@ public struct TextDocumentEditorView: View {
     private func persistInsertion(_ updated: VeritasDocument) throws {
         if let session = recordSession {
             // The enclosing record owns durability, cancellation and revision checks.
-            guard updated.id == session.initial.id, updated.collectionReferences.isEmpty,
-                  updated.audioTracks.isEmpty, updated.docsPrivateBoards?.isEmpty != false
-            else { throw TextBlockError.cannotSave }
+            guard updated.id == session.initial.id else { throw TextBlockError.cannotSave }
             return
         }
         do { try store.saveDocument(updated) }
@@ -9637,7 +9662,16 @@ public struct TextDocumentEditorView: View {
             prepared = nil
         }
         try validateInsertion(insertion)
-        if case .audio = result, audioManager.isRecording {
+        if case .audio = result, let session = recordSession {
+            if session.hasCapture {
+                let track = try session.stopCapture()
+                stoppedTrack = track
+                updated.audioTracks.append(track)
+            } else {
+                try session.startCapture()
+                if insertion.slash == nil { insertRequest = nil; return }
+            }
+        } else if case .audio = result, audioManager.isRecording {
             guard let track = audioManager.stopRecording() else { throw TextBlockError.cannotSave }
             stoppedTrack = track
             updated.audioTracks.append(track)
@@ -10874,7 +10908,29 @@ public struct TextDocumentEditorView: View {
     }
 
     private func toggleAudioRecording() {
-        guard recordSession == nil else { showToast("Audio recording needs a Library Doc."); return }
+        if let session = recordSession {
+            guard !docViewMode.isReadOnly || session.hasCapture else { return }
+            if session.hasCapture {
+                do {
+                    let track = try session.stopCapture()
+                    pushDocUndo()
+                    document.audioTracks.append(track)
+                    document.modifiedAt = Date()
+                    showToast("Recording added to draft")
+                } catch { showToast("Could not save recording. Retry before closing.") }
+            } else {
+                AVAudioApplication.requestRecordPermission { allowed in
+                    Task { @MainActor in
+                        guard session.flush != nil, !session.hasCapture, recordDestination == nil,
+                              document.id == session.initial.id, !docViewMode.isReadOnly else { return }
+                        guard allowed else { showToast("Allow microphone access in Settings to record."); return }
+                        do { try session.startCapture() }
+                        catch { showToast(audioManager.lastError ?? "Recording could not start") }
+                    }
+                }
+            }
+            return
+        }
         if audioManager.isRecording {
             if let track = audioManager.stopRecording() {
                 pushDocUndo()

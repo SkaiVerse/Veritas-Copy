@@ -1,5 +1,11 @@
 # Veritas known issues
 
+## Build 342 and Collection page tools · CL-109 CL-111 CL-112 CL-113 CL-108 CL-99 CL-101 AC-15 BK-14 DI-07 DS-03 PF-30 IN-01 · 2026-12-29
+
+Build 342 passed 315 package tests and failed compiling TableChecks at CollectionModel.swift line 176. Its source list omitted VeritasLibraryStore. Stage all DocumentModel sources, including LibraryCollectionBackup, and retain the production hash check. Linux TableChecks uses Apple Swift Crypto via SwiftPM and needs a cache or network on first run. Apple builds keep CryptoKit.
+
+Unverified on Apple and Linux. Run TableChecks Debug and Release, full package, hosted simulator and optimized app checks. On an iPad check both handwriting modes, microphone permission and interruptions, both Split panes, cold reopen, backup provider failures, memory and stack with large nested media, and visual motion. The eight-level Collection bound protects recursive decoding. Linked excerpts remain Library-only. No release or R8 clearance.
+
 ## Docs interaction follow-up · BM-18 BM-19 DS-19 DS-18 BL-07 CL-99 CL-101 CL-108 CL-109 DT-07 DT-25 CL-104 CL-105 DS-01 DS-16 PF-30 · 2026-12-29
 
 No Apple build, physical interaction, motion, print, provider recovery, stack high-water, large-media performance, VoiceOver or handwriting verification here. Movie notes and sampled frames are design references only. Record editing supports rich text, nested pages, tables, tasks, code, equations, breaks, sketches and imported assets. Library-only Collection placements, audio recording, whiteboards and linked excerpts stay outside the record draft. Existing plain records remain readable. A schema-5 app cannot open a Collection with rich rows. Verify new records using disposable data before relying on them. Release and R8 remain on hold.

@@ -51,8 +51,15 @@ with TemporaryDirectory() as directory:
     root = Path(directory)
     (root / "Package.swift").write_text("""// swift-tools-version: 5.9
 import PackageDescription
-let package = Package(name: "TableChecks", platforms: [.iOS(.v17), .macOS(.v14)], targets: [
-    .target(name: "DocumentModel"),
+#if os(Linux)
+let packages: [Package.Dependency] = [.package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0")]
+let crypto: [Target.Dependency] = [.product(name: "Crypto", package: "swift-crypto")]
+#else
+let packages: [Package.Dependency] = []
+let crypto: [Target.Dependency] = []
+#endif
+let package = Package(name: "TableChecks", platforms: [.iOS(.v17), .macOS(.v14)], dependencies: packages, targets: [
+    .target(name: "DocumentModel", dependencies: crypto),
     .target(name: "FileParsers", dependencies: [.target(name: "Compression", condition: .when(platforms: [.linux]))]),
     .systemLibrary(name: "Compression"),
     .target(name: "Veritas", dependencies: ["FileParsers", "DocumentModel"]),
@@ -61,7 +68,9 @@ let package = Package(name: "TableChecks", platforms: [.iOS(.v17), .macOS(.v14)]
 ])
 """, encoding="utf-8")
     for path, patterns in [
-        ("Sources/DocumentModel", ["Collection*.swift", "DocsCodeCatalog.swift", "DocsExport.swift", "DocsMediaAndLinks.swift", "DocsPrivateBoard.swift", "DocsSourceAndSketch.swift", "Table*.swift", "TextBlock*.swift", "TextPageStyle.swift", "VeritasDocument.swift", "VeritasPageLayout.swift"]),
+        # Compile the complete VeritasKit model target, including the backup extension.
+        # Rich Collection records and their tests depend on the real asset store.
+        ("Sources/DocumentModel", ["*.swift"]),
         ("Sources/FileParsers", ["MarkdownImporter.swift", "ParsedContent.swift", "PlainTextImporter.swift", "XLSXParser.swift", "ZipArchiveReader.swift",
                                  "XMLTreeBuilder.swift"]),
         ("Tests/VeritasKitTests", ["Collection*Tests.swift", "DocsCodeCatalogTests.swift", "DocsExportTests.swift", "DocsMediaAndLinksTests.swift", "DocsPrivateBoardTests.swift", "DocsSourceAndSketchTests.swift", "MarkdownImporterTests.swift", "Table*Tests.swift", "TextBlock*Tests.swift", "TextPageStyleTests.swift"]),

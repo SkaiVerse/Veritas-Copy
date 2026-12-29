@@ -3,6 +3,56 @@ import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
 import DocumentModel
+import InkEngineMath
+import AVFAudio
+
+/// Inherited by both Library and Docs presentations. No record needs to open
+/// a second global index or write changes to the user's calibration.
+struct DocsRecordResources {
+    let indexer: VisionOCRIndexer
+    let calibration: InkCalibrationPreset
+    let settings: VeritasSettings
+}
+
+private struct DocsRecordResourcesKey: EnvironmentKey {
+    static let defaultValue: DocsRecordResources? = nil
+}
+
+private struct DocsRecordDepthKey: EnvironmentKey {
+    static let defaultValue = 0
+}
+
+extension EnvironmentValues {
+    var recordDepth: Int {
+        get { self[DocsRecordDepthKey.self] }
+        set { self[DocsRecordDepthKey.self] = newValue }
+    }
+    var recordResources: DocsRecordResources? {
+        get { self[DocsRecordResourcesKey.self] }
+        set { self[DocsRecordResourcesKey.self] = newValue }
+    }
+}
+
+final class DocsRecordBoardRoute {
+    let source: TextBlockAddress
+    let entry: DocsPrivateBoard
+    let draft: VeritasDocument
+
+    @MainActor
+    init(session: DocsRecordSession, id: UUID, source: TextBlockAddress) throws {
+        let parent = session.document
+        guard source.noteID == parent.id,
+              parent.textBlocks?.contains(where: { $0.id == source.blockID && $0.content == .whiteboard(id) }) == true,
+              let entry = DocsPrivateBoardRules.entry(for: id, in: parent) else {
+            throw DocsPrivateBoardError.missingManifestEntry
+        }
+        let board = try DocsPrivateBoardStore.loadPayload(entry, parentID: parent.id, store: session.store)
+        guard board.id == id else { throw DocsPrivateBoardError.wrongOwner }
+        self.entry = entry
+        self.source = source
+        draft = board
+    }
+}
 
 /// Scratch space is private to a single open record. No root Library writes,
 /// search indexing or asset cleanup can affect another record or a canvas.
@@ -15,6 +65,8 @@ final class DocsRecordSession: ObservableObject {
     let audio = AudioSyncManager()
     var flush: (() -> Bool)?
     var finishCover: (() throws -> Void)?
+    private var captureDirectory: URL?
+    @Published private(set) var pendingRecording: VeritasAudioTrack?
     private let directory: URL
 
     init(_ record: CollectionRecord, dark: Bool = false) throws {
@@ -32,10 +84,13 @@ final class DocsRecordSession: ObservableObject {
                 let written = try local.importDeduplicatedAssetDataOrThrow(data, fileExtension: (name as NSString).pathExtension)
                 guard written == name else { throw CollectionValidationError.invalidMetadata }
             }
+            let children = record.docsBody?.collections ?? []
+            try local.collections.installRecordCollections(children)
             directory = root
             store = local
             initial = note
             document = note
+            audio.belongsToRecord = true
         } catch {
             try? FileManager.default.removeItem(at: root)
             throw error
@@ -44,7 +99,70 @@ final class DocsRecordSession: ObservableObject {
 
     deinit { try? FileManager.default.removeItem(at: directory) }
 
-    var dirty: Bool { document != initial }
+    // Never decode an entire tree of attachments on the main thread just
+    // to tell whether a child changed without moving its placement.
+    var dirty: Bool { document != initial || store.collections.lastWrittenRevision != nil }
+
+    var hasCapture: Bool { audio.isRecording || pendingRecording != nil }
+
+    func startCapture() throws {
+        guard !hasCapture, AVAudioApplication.shared.recordPermission == .granted else {
+            throw TextBlockError.cannotSave
+        }
+        // Keep unfinished recordings outside the content-addressed asset directory.
+        let folder = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        audio.startRecording(in: folder)
+        guard audio.isRecording else { throw TextBlockError.cannotSave }
+        captureDirectory = folder
+    }
+
+    func stopCapture() throws -> VeritasAudioTrack {
+        if pendingRecording == nil { pendingRecording = audio.stopRecording() }
+        guard var track = pendingRecording, let folder = captureDirectory else { throw TextBlockError.cannotSave }
+        let file = folder.appendingPathComponent(track.filename)
+        let player = try AVAudioPlayer(contentsOf: file)
+        guard player.duration.isFinite, player.duration > 0 else { throw CocoaError(.fileReadCorruptFile) }
+        track.durationSeconds = player.duration
+        let saved = try importRecording(track, bytes: Data(contentsOf: file))
+        pendingRecording = nil
+        captureDirectory = nil
+        try? FileManager.default.removeItem(at: file)
+        return saved
+    }
+
+    func importRecording(_ track: VeritasAudioTrack, bytes: Data) throws -> VeritasAudioTrack {
+        guard !bytes.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        var saved = track
+        saved.filename = try store.importDeduplicatedAssetDataOrThrow(bytes, fileExtension: "m4a")
+        guard try Data(contentsOf: store.globalAssetURL(for: saved.filename)) == bytes else {
+            throw TextBlockError.cannotSave
+        }
+        return saved
+    }
+
+    /// Native canvas controls write to the board's private asset folder. Promote
+    /// each completed take before the immutable board manifest is generated.
+    static func prepareBoardAudio(_ draft: inout VeritasDocument, store: VeritasLibraryStore) throws {
+        for index in draft.audioTracks.indices {
+            let name = draft.audioTracks[index].filename
+            if VeritasLibraryStore.isContentAddressedAssetName(name) { continue }
+            guard name == (name as NSString).lastPathComponent, name.hasPrefix("Recording_"),
+                  name.hasSuffix(".m4a"), !name.contains("\\") else { throw TextBlockError.cannotSave }
+            let file = store.assetDirectory(for: draft.id).appendingPathComponent(name)
+            let bytes = try Data(contentsOf: file)
+            guard !bytes.isEmpty else { throw TextBlockError.cannotSave }
+            draft.audioTracks[index].filename = try store.importDeduplicatedAssetDataOrThrow(bytes, fileExtension: "m4a")
+        }
+    }
+
+    func finishAudio() throws {
+        if hasCapture {
+            let track = try stopCapture()
+            document.audioTracks.append(track)
+            document.modifiedAt = Date()
+        }
+        if audio.activeTrackURL != nil { audio.stopPlayback() }
+    }
 
     static func checkRTF(_ note: VeritasDocument) throws {
         if let data = note.richBodyRTFData {
@@ -65,18 +183,25 @@ final class DocsRecordSession: ObservableObject {
             }
             assets[name] = try Data(contentsOf: store.globalAssetURL(for: name))
         }
-        return try CollectionRecordBody(document: note, assets: assets)
+        return try CollectionRecordBody(document: note, assets: assets, collections: store.collections.recordCollections())
     }
 }
 
 struct DocsRecordWritingArea: View {
     @ObservedObject var session: DocsRecordSession
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.recordDepth) private var depth
+    @Environment(\.recordResources) private var resources
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showRecordings = false
+    @State private var board: DocsRecordBoardRoute?
+    @State private var failure: String?
     @State private var settings = VeritasSettings()
     let properties: () -> AnyView
     let cover: () -> Void
     let finish: () -> Void
     let focusBody: () -> Void
+    var pageHeader: (() -> AnyView)? = nil
 
     var body: some View {
         LazyTypeErasedNode {
@@ -86,11 +211,55 @@ struct DocsRecordWritingArea: View {
                 palette: VeritasThemePalette.palette(for: scheme == .dark ? .coreDark : .coreLight),
                 assetDirectory: session.store.assetDirectory(for: session.initial.id),
                 hasNoteSwitcherTarget: false, onBack: finish, onToggleSwitcher: {},
-                onSaveDocument: { _ in }, onOpenSettings: {}, onOpenTemplates: {}, onOpenAudioSheet: {},
+                onSaveDocument: { _ in }, onOpenSettings: {}, onOpenTemplates: {}, onOpenAudioSheet: { showRecordings = true },
                 onInsertPhotoLibrary: {}, onInsertImageFile: {}, onScanDocument: nil,
-                onExportPDF: {}, onExportVeritas: {}, blockJump: $session.jump, onOrganizeBlocks: focusBody
-            ).recordEditor(session, properties: properties, cover: cover)
+                onExportPDF: {}, onExportVeritas: {}, openBoard: openBoard,
+                blockJump: $session.jump, onOrganizeBlocks: focusBody
+            ).recordEditor(session, properties: properties, cover: cover, header: pageHeader)
         }
+        .environment(\.recordDepth, depth + 1)
+        .sheet(isPresented: $showRecordings) {
+            AudioRecordingsSheet(document: $session.document,
+                assetDirectory: session.store.assetDirectory(for: session.initial.id), audioManager: session.audio,
+                palette: VeritasThemePalette.palette(for: scheme == .dark ? .coreDark : .coreLight),
+                onSave: { session.document.modifiedAt = Date() })
+                .interactiveDismissDisabled(session.audio.isTranscribing)
+        }
+        .disabled(board != nil)
+        .accessibilityHidden(board != nil)
+        .overlay {
+            if let board, let resources {
+                LazyTypeErasedNode {
+                    NoteEditorView(
+                        document: $session.document, settings: $settings, calibrationPreset: .constant(resources.calibration),
+                        store: session.store, ocrIndexer: resources.indexer, audioManager: session.audio, allSummaries: [],
+                        onSaveDocument: { _ in }, onDismissWithDocument: { _ in }, onOpenSettings: {}
+                    ).hostingRecordBoard(board) { source in
+                        guard self.board === board else { return }
+                        self.board = nil
+                        session.jump = TextBlockJump(address: source)
+                    }
+                }
+                .id(board.entry.id)
+                .background(Color(uiColor: .systemBackground))
+                .transition(reduceMotion ? .identity : .move(edge: .trailing))
+            }
+        }
+        .clipped()
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.23), value: board?.entry.id)
+        .collectionError($failure)
+    }
+
+    private func openBoard(_ id: UUID, _ source: TextBlockAddress) {
+        guard board == nil, let resources, session.flush?() == true else {
+            failure = "Finish editing before opening the whiteboard."
+            return
+        }
+        do {
+            try session.finishAudio()
+            settings = resources.settings
+            board = try DocsRecordBoardRoute(session: session, id: id, source: source)
+        } catch { failure = error.localizedDescription }
     }
 }
 
@@ -139,12 +308,13 @@ struct DocsRecordPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
             if let session, session.initial.id == draft.record.id {
                 DocsRecordWritingArea(session: session, properties: { AnyView(properties) },
-                                      cover: { showCover = true }, finish: { finish() }, focusBody: { focus = nil })
+                                      cover: { showCover = true }, finish: { finish() }, focusBody: { focus = nil },
+                                      pageHeader: { AnyView(header) })
                     .id(draft.record.id)
             } else {
+                header
                 ProgressView("Opening record…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -356,11 +526,13 @@ struct DocsRecordPage: View {
             failure = "Finish editing the current block before leaving."
             return
         }
-        if draft.dirty || session?.dirty == true { exiting = action } else { leave(action) }
+        if draft.dirty || session?.hasCapture == true || session?.dirty == true { exiting = action } else { leave(action) }
     }
 
     private func leave(_ action: Exit) {
         exiting = nil
+        if session?.audio.isRecording == true { _ = session?.audio.stopRecording() }
+        session?.audio.stopPlayback()
         switch action {
         case .cancel: exit(nil)
         case .move(let index): focus = nil; session = nil; draft.move(to: index)
@@ -372,27 +544,38 @@ struct DocsRecordPage: View {
     }
 
     private func finish(delete: Bool = false, address: TextBlockAddress? = nil) {
+        guard !working else { return }
         guard let session, session.initial.id == draft.record.id,
               delete || session.flush?() == true else {
             failure = "Finish editing the current block before saving."
             return
         }
-        guard !working else { return }
+        do {
+            if !delete { try session.finishAudio() }
+        } catch {
+            failure = "Could not save the recording. Free space and retry, or discard the draft."
+            return
+        }
         working = true
         Task { @MainActor in
             defer { working = false }
             do {
-                if delete { try await save(.deleteRecord(draft.record.id)) }
-                else if draft.dirty || draft.page.isNew || session.dirty {
+                if delete {
+                    try await save(.deleteRecord(draft.record.id))
+                    if session.audio.isRecording { _ = session.audio.stopRecording() }
+                    session.audio.stopPlayback()
+                } else if draft.dirty || draft.page.isNew || session.dirty {
                     var candidate = draft
                     if session.dirty {
                         let note = session.document
                         try DocsRecordSession.checkRTF(note)
                         let store = session.store
+                        let childRevision = store.collections.lastWrittenRevision
                         let body = try await Task.detached(priority: .userInitiated) {
                             try DocsRecordSession.snapshot(note, store: store)
                         }.value
                         guard self.session === session, note.id == candidate.record.id, note == session.document,
+                              store.collections.lastWrittenRevision == childRevision,
                               !Task.isCancelled else { throw CollectionEditError.missing }
                         candidate.record.docsBody = body
                         candidate.record.pageText = note.richBodyPlainText

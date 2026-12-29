@@ -1,5 +1,9 @@
 import Foundation
+#if os(Linux)
+import Crypto
+#else
 import CryptoKit
+#endif
 
 /// Thread-safe cancellation flag shared between SwiftUI Cancel controls and background workers.
 public final class VeritasCancellationFlag: @unchecked Sendable {
@@ -44,8 +48,8 @@ public final class VeritasLibraryStore: @unchecked Sendable {
 
     public let rootDirectory: URL
     public let notesDirectory: URL
-    /// Access is lazy. Collection commits are durable on return and have no debounced note writes.
-    public var collections: CollectionStore { CollectionStore(libraryRoot: rootDirectory) }
+    /// Copies share a write marker. The directory is still created only on first write.
+    public let collections: CollectionStore
     public let assetsDirectory: URL
     public let thumbnailsDirectory: URL
     private let manifestURL: URL
@@ -169,6 +173,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             base = appSupport.appendingPathComponent("VeritasLibrary", isDirectory: true)
         }
         self.rootDirectory = base
+        self.collections = CollectionStore(libraryRoot: base)
         self.notesDirectory = base.appendingPathComponent("Notes", isDirectory: true)
         self.assetsDirectory = base.appendingPathComponent("Assets", isDirectory: true)
         // Thumbnails are disposable derived data: keep them in Caches/Thumbnails

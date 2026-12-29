@@ -28,6 +28,25 @@ public struct CollectionStore: Sendable {
     public static let didChange = Notification.Name("com.veritas.library.collectionDidChange")
     private static let queue = DispatchQueue(label: "com.veritas.library.collections", qos: .utility)
     private static let suffix = ".collection.json"
+    // Only for changes through this handle and its copies, e.g. a private
+    // record workspace. Cross-handle conflict detection still uses disk revisions.
+    private final class WriteMarker: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: UUID?
+        func set(_ revision: UUID) {
+            lock.lock()
+            defer { lock.unlock() }
+            value = revision
+        }
+        func get() -> UUID? {
+            lock.lock()
+            defer { lock.unlock() }
+            return value
+        }
+    }
+    private let marker = WriteMarker()
+    public var lastWrittenRevision: UUID? { marker.get() }
+
     private let directory: URL
     private let writeAtomically: @Sendable (Data, URL) throws -> Void
 
@@ -245,6 +264,34 @@ public struct CollectionStore: Sendable {
         }
     }
 
+    /// Seed an empty record workspace without publishing changes or advancing revisions.
+    public func installRecordCollections(_ children: [VeritasCollection]) throws {
+        guard !children.isEmpty else { return }
+        try Self.queue.sync {
+            if try !hasDirectory() {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            }
+            guard try files().isEmpty else { throw CollectionValidationError.invalidMetadata }
+            for child in children {
+                try child.validate()
+                let url = directory.appendingPathComponent(filename(child.id))
+                guard try fileType(at: url) == nil else { throw CollectionStoreError.alreadyExists(child.id) }
+                try writeAtomically(JSONEncoder().encode(child), url)
+            }
+        }
+    }
+
+    /// Preserve unplaced siblings too. Another child may still link to them.
+    public func recordCollections() throws -> [VeritasCollection] {
+        try Self.queue.sync {
+            var values = [VeritasCollection]()
+            try snapshot { name, data in
+                values.append(try decodeBackupFile(named: name, data: data))
+            }
+            return values
+        }
+    }
+
     func decodeBackupFile(named name: String, data: Data) throws -> VeritasCollection {
         let incoming = try JSONDecoder().decode(VeritasCollection.self, from: data)
         guard name == filename(incoming.id) else { throw CollectionStoreError.mismatchedIdentity(incoming.id) }
@@ -343,6 +390,7 @@ public struct CollectionStore: Sendable {
         try item.validate()
         let data = try JSONEncoder().encode(item)
         try writeAtomically(data, directory.appendingPathComponent(filename(item.id)))
+        marker.set(item.revision)
         let changedID = item.id, revision = item.revision
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: Self.didChange, object: changedID,

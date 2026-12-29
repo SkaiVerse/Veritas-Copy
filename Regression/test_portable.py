@@ -1,6 +1,8 @@
 from contextlib import redirect_stdout, redirect_stderr
 import io
 import re
+import runpy
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -12,6 +14,31 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_table_checks_compile_the_complete_document_model(self):
+        root = Path(__file__).resolve().parent
+        model = root.parent / "Packages/VeritasKit/Sources/DocumentModel"
+
+        def stage(link, target, target_is_directory=False):
+            # Windows may deny symlinks. Keep the actual runner's selection logic.
+            if target_is_directory:
+                shutil.copytree(target, link)
+            else:
+                shutil.copyfile(target, link)
+
+        def inspect_package(command, check):
+            self.assertTrue(check)
+            self.assertEqual(command[:3], ["swift", "test", "--package-path"])
+            package = Path(command[3])
+            built = package / "Sources/DocumentModel"
+            self.assertEqual({p.name for p in model.glob("*.swift")}, {p.name for p in built.glob("*.swift")})
+            for name in ("CollectionModel.swift", "VeritasLibraryStore.swift", "LibraryCollectionBackup.swift"):
+                self.assertEqual((built / name).read_bytes(), (model / name).read_bytes())
+            self.assertTrue((package / "Tests/VeritasKitTests/CollectionDocsRecordTests.swift").is_file())
+
+        with patch.object(Path, "symlink_to", stage), patch("subprocess.run", side_effect=inspect_package) as swift:
+            runpy.run_path(str(root / "table_tests.py"))
+            swift.assert_called_once()
+
     def test_team_context_requires_links_and_nonempty_briefs(self):
         root = self.before
         (root / "progress").mkdir()

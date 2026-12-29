@@ -9,6 +9,54 @@ final class CollectionDocsRecordTests: XCTestCase {
         super.tearDown()
     }
 
+    func testRecordCollectionsValidatePlacementAndRestoreTheCompleteTree() async throws {
+        var row = CollectionRecord(pageText: "Body")
+        var note = VeritasDocument(id: row.id, layoutMode: .textDocument, richBodyPlainText: "Body")
+        note.textBlocks = [TextBlock()]
+        let child = VeritasCollection(name: "Child", records: [CollectionRecord(pageText: "Leaf")])
+        let ref = CollectionReference(collectionID: child.id, viewID: child.views[0].id, placement: .init(.text(0)))
+        try note.setCollectionReferences([ref])
+        XCTAssertThrowsError(try CollectionRecordBody(document: note, assets: [:]))
+        XCTAssertThrowsError(try CollectionRecordBody(document: note, assets: [:], collections: [child, child]))
+        var missing = child
+        missing.views = [CollectionSavedView()]
+        XCTAssertThrowsError(try CollectionRecordBody(document: note, assets: [:], collections: [missing]))
+        row.docsBody = try CollectionRecordBody(document: note, assets: [:], collections: [child])
+        XCTAssertEqual(row.docsBody?.version, 2)
+        let parent = VeritasCollection(name: "Parent", records: [row])
+        let bytes = try JSONEncoder().encode(parent)
+        XCTAssertTrue(try store.mergeBackupFile(named: parent.id.uuidString + ".collection.json", data: bytes, policy: .keepLocal))
+        let restored = try await store.load(id: parent.id)
+        XCTAssertEqual(restored.records, [row])
+        let copy = try restored.duplicate(named: "Copy")
+        XCTAssertEqual(copy.records.first?.docsBody?.collections, [child])
+        let resolution = try await store.resolve(ref)
+        XCTAssertEqual(resolution, .missingCollection)
+    }
+
+    func testNestedRecordDepthAndFalseBodyVersionsFailClosed() throws {
+        func wrap(_ child: VeritasCollection?) throws -> VeritasCollection {
+            var row = CollectionRecord(pageText: "Row")
+            var doc = VeritasDocument(id: row.id, layoutMode: .textDocument, richBodyPlainText: "Row")
+            doc.textBlocks = [TextBlock()]
+            if let child {
+                try doc.setCollectionReferences([.init(collectionID: child.id, viewID: child.views[0].id,
+                                                       placement: .init(.text(0)))])
+            }
+            row.docsBody = try CollectionRecordBody(document: doc, assets: [:], collections: child.map { [$0] } ?? [])
+            return VeritasCollection(name: "Level", records: [row])
+        }
+        var tree = try wrap(nil)
+        let leaf = try XCTUnwrap(tree.records.first?.docsBody)
+        XCTAssertEqual(leaf.version, 1)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(leaf)) as? [String: Any])
+        object["version"] = 2
+        XCTAssertThrowsError(try JSONDecoder().decode(CollectionRecordBody.self, from: JSONSerialization.data(withJSONObject: object)))
+        for _ in 1..<CollectionRecordBody.maximumDepth { tree = try wrap(tree) }
+        XCTAssertEqual(try JSONDecoder().decode(VeritasCollection.self, from: JSONEncoder().encode(tree)), tree)
+        XCTAssertThrowsError(try wrap(tree))
+    }
+
     func testCopiedBodyRedirectsLocalRTFLinksWithoutChangingVisibleStrings() throws {
         var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Target")
         let block = TextBlock()
@@ -45,7 +93,7 @@ final class CollectionDocsRecordTests: XCTestCase {
         var future = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         var records = try XCTUnwrap(future["records"] as? [[String: Any]])
         var body = try XCTUnwrap(records[0]["docsBody"] as? [String: Any])
-        body["version"] = 2
+        body["version"] = 3
         records[0]["docsBody"] = body
         future["records"] = records
         let newer = try JSONSerialization.data(withJSONObject: future)
