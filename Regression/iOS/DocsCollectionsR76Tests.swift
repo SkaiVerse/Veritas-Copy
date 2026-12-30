@@ -4,6 +4,24 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testCollectionSettingsRejectAnotherOwnerOrViewAndSkipUnchangedWrites() throws {
+        let title = CollectionField(name: "Title", kind: .text)
+        let first = CollectionSavedView(name: "One")
+        let second = CollectionSavedView(name: "Two")
+        let item = VeritasCollection(name: "Test", fields: [title], records: [], views: [first, second])
+        var draft = CollectionViewDraft(.options, current: first, item: item)
+        XCTAssertNil(try draft.preparedOptions(in: item, source: first))
+        draft.view.configuration.sorts = [CollectionSort(title.id)]
+        let edit = try XCTUnwrap(draft.preparedOptions(in: item, source: first))
+        guard case .changeView(let next) = edit else { return XCTFail() }
+        XCTAssertEqual(next, draft.view)
+        XCTAssertThrowsError(try draft.preparedOptions(in: item, source: second))
+        let other = VeritasCollection(name: "Other", fields: [title], records: [], views: [first])
+        XCTAssertThrowsError(try draft.preparedOptions(in: other, source: first))
+        draft.view.configuration.sorts.append(CollectionSort(title.id))
+        XCTAssertThrowsError(try draft.preparedOptions(in: item, source: first))
+    }
+
     @MainActor
     func testMicrophoneRequestIsOwnedByOneMountedRecordAndConsumedOnlyOnce() throws {
         let session = try DocsRecordSession(CollectionRecord())

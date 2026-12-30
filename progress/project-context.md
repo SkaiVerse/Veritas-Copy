@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E04.1 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+Layout, visibility, filtering, grouping and sort settings previously validated fields but could pick up a refreshed commit closure while retaining an older draft. Recheck the captured Collection ID, revision and view, reject trashed owners, skip unchanged writes and keep validation ahead of commit.
+
 ## Docs E03.7 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 AC-15 · 2026-12-31
 
 The system permission callback could outlive Save, Discard or a switch to a nested page or board. Each record command consumes its own one-use request and checks active ownership. Opening a child, leaving or starting capture invalidates prior requests. No standalone audio manager or handwriting changes.

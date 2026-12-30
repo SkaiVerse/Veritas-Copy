@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E04.1 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+Device verification remains open for E04.1. Test two panes and two saved views, peer changes, failed writes and unchanged history. Next preserve layout changes during the Kanban prompt and guard interactive dismissal.
+
 ## Docs E03.7 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 AC-15 · 2026-12-31
 
 Device verification remains open for E03.7. Check real permission grants, denial, cancellation, audio interruptions, nested boards, competing panes and retry after failed import. Apple execution and visual checks remain. Proceed to E04 view controls.

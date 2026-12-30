@@ -112,11 +112,13 @@ struct CollectionViewDraft: Identifiable {
 
     let id = UUID()
     let revision: UUID
+    let sourceCollectionID: UUID
     let action: Action
     var view: CollectionSavedView
 
     init(_ action: Action, current: CollectionSavedView, item: VeritasCollection) {
         self.action = action
+        sourceCollectionID = item.id
         revision = item.revision
         switch action {
         case .create: view = CollectionSavedView(name: "")

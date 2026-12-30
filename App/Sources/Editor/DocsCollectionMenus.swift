@@ -136,6 +136,21 @@ struct DocsCollectionSlidersMenu: View {
     }
 }
 
+extension CollectionViewDraft {
+    /// A mounted settings sheet can receive a newer projection from another pane.
+    /// Its original draft must never inherit the new writer's revision.
+    func preparedOptions(in item: VeritasCollection, source: CollectionSavedView) throws -> CollectionEdit? {
+        guard action == .options, item.id == sourceCollectionID, revision == item.revision,
+              item.deletedAt == nil, source.id == view.id, item.views.contains(source) else {
+            throw CollectionPlacementError.stale
+        }
+        guard view != source else { return nil }
+        try view.configuration.validate(fields: item.fields)
+        if view.layout == .kanban { _ = try view.boardField(in: item.fields) }
+        return edit()
+    }
+}
+
 /// Craft V23 149s & V25 192s Layout & Visibility popover.
 struct DocsLayoutVisibilityPopover: View {
     let item: VeritasCollection
@@ -391,9 +406,9 @@ struct DocsLayoutVisibilityPopover: View {
         Task { @MainActor in
             defer { busy = false }
             do {
-                try config.validate(fields: item.fields)
-                if draft.view.layout == .kanban { _ = try draft.view.boardField(in: item.fields) }
-                try await onCommit(draft.edit())
+                if let edit = try draft.preparedOptions(in: item, source: initialView) {
+                    try await onCommit(edit)
+                }
                 dismiss()
             } catch { failure = collectionErrorMessage(error) }
         }
@@ -752,8 +767,9 @@ struct DocsGroupByPopover: View {
         Task { @MainActor in
             defer { busy = false }
             do {
-                try draft.view.configuration.validate(fields: item.fields)
-                try await onCommit(draft.edit())
+                if let edit = try draft.preparedOptions(in: item, source: view) {
+                    try await onCommit(edit)
+                }
                 dismiss()
             } catch { failure = collectionErrorMessage(error) }
         }
@@ -863,8 +879,9 @@ struct DocsFilterPopover: View {
         Task { @MainActor in
             defer { busy = false }
             do {
-                try draft.view.configuration.validate(fields: item.fields)
-                try await onCommit(draft.edit())
+                if let edit = try draft.preparedOptions(in: item, source: view) {
+                    try await onCommit(edit)
+                }
                 dismiss()
             } catch { failure = collectionErrorMessage(error) }
         }
@@ -963,8 +980,9 @@ struct DocsSortPopover: View {
         Task { @MainActor in
             defer { busy = false }
             do {
-                try draft.view.configuration.validate(fields: item.fields)
-                try await onCommit(draft.edit())
+                if let edit = try draft.preparedOptions(in: item, source: view) {
+                    try await onCommit(edit)
+                }
                 dismiss()
             } catch { failure = collectionErrorMessage(error) }
         }

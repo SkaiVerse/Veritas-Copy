@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e04_settings_keep_original_owner_and_revision(self):
+        menus = (Path(__file__).parent.parent / "App/Sources/Editor/DocsCollectionMenus.swift").read_text(encoding="utf-8")
+        self.assertEqual(menus.count("try draft.preparedOptions(in: item, source:"), 4)
+        self.assertIn("item.id == sourceCollectionID, revision == item.revision", menus)
+        self.assertIn("source.id == view.id, item.views.contains(source)", menus)
+        self.assertIn("guard view != source else { return nil }", menus)
+
     def test_e03_both_record_audio_commands_consume_request_before_capture(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         body = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
