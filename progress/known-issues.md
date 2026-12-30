@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E03.3 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+Device verification remains open for E03.3. Test sort, search, group changes, multi-choice repeats, previous/next, deletion and cancel on both presentations. Next verify draft isolation, failure handling, nested metadata and asset ownership.
+
 ## Docs E03.2 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 Device verification remains open for E03.2. Check paging through multi-choice memberships from both presentations. Test save after a search match disappears and after the original group changes. Confirm selection and return on iPad.

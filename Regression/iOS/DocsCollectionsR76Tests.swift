@@ -4,6 +4,28 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testSavedDestinationUsesVisibleIdentityAndCurrentGroup() async throws {
+        let title = CollectionField(name: "Title", kind: .text)
+        let lane = CollectionField(name: "Lane", kind: .text)
+        let hidden = CollectionRecord(values: [title.id: .text("Gone"), lane.id: .text("A")])
+        let next = CollectionRecord(values: [title.id: .text("Match"), lane.id: .text("B")])
+        var view = CollectionSavedView(name: "Main")
+        view.configuration.grouping = CollectionSort(lane.id)
+        let item = VeritasCollection(name: "Pages", fields: [title, lane], records: [hidden, next], views: [view])
+        let projection = try await DocsCollectionInlineProjection.make(item, viewID: view.id)
+        let source = DocsRecordOrigin(placementID: UUID(), viewID: view.id, recordID: hidden.id,
+                                      groupOccurrence: "old", rowIndex: 9, horizontalOffset: 48, searchQuery: "Match",
+                                      isSearching: true, collapsedGroups: [], isSecondaryPane: true)
+        XCTAssertNil(source.destination(for: hidden.id, in: projection))
+        let found = try XCTUnwrap(source.destination(for: next.id, in: projection))
+        XCTAssertEqual(found.recordID, next.id)
+        XCTAssertEqual(found.rowIndex, 0)
+        XCTAssertEqual(found.placementID, source.placementID)
+        XCTAssertEqual(found.horizontalOffset, 48)
+        XCTAssertTrue(found.isSecondaryPane)
+        XCTAssertEqual(found.rowKey, String(describing: Optional(CollectionValue.text("B"))) + "-" + next.id.uuidString)
+    }
+
     func testRecordPagingRespectsLiveSearchLocalOrderAndCollapsedGroups() async throws {
         let title = CollectionField(name: "Title", kind: .text)
         let group = CollectionField(name: "Group", kind: .text)

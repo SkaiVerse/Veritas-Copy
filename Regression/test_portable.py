@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e03_return_resolves_saved_occurrence_or_reports_hidden_record(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        card = (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8")
+        self.assertIn("origin.destination(for: row.id, in: projection)", card)
+        self.assertIn("Saved outside the visible rows", card)
+        self.assertIn("saved(row.id, nil, destination)", card)
+        parent = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("if let origin = lastRecord?.origin, address == nil", parent)
+        self.assertIn("origin.placementID == target.link.id, origin.viewID == target.link.viewID", parent)
+
     def test_e03_visible_order_owns_record_navigation(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         card = (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8")

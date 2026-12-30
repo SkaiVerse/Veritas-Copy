@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E03.3 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+codex/craft-tables after 761a30a88b1dbd0819926b0ddf82e9e1a84c954a. Local-only instruction in effect. Windows Python 3.11. Previous or Next followed by Save could lose selection. Regrouping could send the scroll request to a vanished occurrence. Resolve the saved identity from the committed projection, prefer its original membership, preserve pane, search and offset, and report hidden results. Deletion clears return selection. A failed refresh after save never requests a second write.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 148 tests. Hosted case covers a hidden title, different ID, changed group, updated index and secondary pane. |
+| Local Apple suite | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Test sort, search, group changes, multi-choice repeats, previous/next, deletion and cancel on both presentations. Next verify draft isolation, failure handling, nested metadata and asset ownership. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E03.2 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 codex/craft-tables after b4f79d69002df50cbcd2b5cd2072db55a6d87403. Local-only instruction in effect. Windows Python 3.11. Opening from a placement previously rebuilt navigation from the saved view alone. Capture session order and derive Previous and Next from matching visible rows, hidden lanes and collapsed groups. Keep the first occurrence of each identity. Validate view, placement and record against the fresh revision.

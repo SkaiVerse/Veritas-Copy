@@ -301,6 +301,20 @@ extension DocsRecordOrigin {
                                            filteredOut: !seen.contains(recordID), pageOrder: rows)
     }
 
+    /// After saving, the record may have changed groups, sort rank or search membership.
+    func destination(for id: UUID, in projection: DocsCollectionInlineProjection) -> Self? {
+        let visible = visibleGroups(in: projection)
+        let prior = visible.first { entry in
+            entry.key == groupOccurrence && entry.rows.contains { $0.id == id }
+        }
+        guard let group = prior ?? visible.first(where: { $0.rows.contains { $0.id == id } }),
+              let index = group.rows.firstIndex(where: { $0.id == id }) else { return nil }
+        return Self(placementID: placementID, viewID: viewID, recordID: id,
+                    groupOccurrence: group.key, rowIndex: index, horizontalOffset: horizontalOffset,
+                    searchQuery: searchQuery, isSearching: isSearching, collapsedGroups: collapsedGroups,
+                    isSecondaryPane: isSecondaryPane, rowOrder: rowOrder)
+    }
+
     var rowKey: String? {
         guard let groupOccurrence, (rowIndex ?? 0) >= 0 else { return nil }
         // Never redirect to another record occupying the old numeric index after a sort.

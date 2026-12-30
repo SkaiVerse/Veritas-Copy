@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E03.3 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+Previous or Next followed by Save could lose selection. Regrouping could send the scroll request to a vanished occurrence. Resolve the saved identity from the committed projection, prefer its original membership, preserve pane, search and offset, and report hidden results. Deletion clears return selection. A failed refresh after save never requests a second write.
+
 ## Docs E03.2 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 Opening from a placement previously rebuilt navigation from the saved view alone. Capture session order and derive Previous and Next from matching visible rows, hidden lanes and collapsed groups. Keep the first occurrence of each identity. Validate view, placement and record against the fresh revision.

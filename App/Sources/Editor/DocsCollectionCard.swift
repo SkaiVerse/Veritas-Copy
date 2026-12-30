@@ -231,7 +231,8 @@ struct DocsCollectionCard: View {
         .sheet(item: $route) { target in
             DocsCollectionTool(link: link, route: target, context: context, history: $history,
                                origin: uiState.lastRecordOrigin,
-                               saved: { id, message in
+                               saved: { id, message, destination in
+                                   uiState.lastRecordOrigin = destination
                                    uiState.activeRecordID = message == nil ? id : nil
                                    uiState.returnBanner = message
                                })
@@ -1230,7 +1231,8 @@ struct DocsCollectionExpanded: View {
         }) { target in
             DocsCollectionTool(link: link, route: target, context: context, history: $history,
                                origin: uiState.lastRecordOrigin,
-                               saved: { id, message in
+                               saved: { id, message, destination in
+                                   uiState.lastRecordOrigin = destination
                                    uiState.activeRecordID = message == nil ? id : nil
                                    uiState.returnBanner = message
                                })
@@ -1606,7 +1608,7 @@ struct DocsCollectionTool: View {
     @Binding var history: CollectionEditingSession?
     var origin: DocsRecordOrigin? = nil
     var close: ((TextBlockAddress?) -> Void)? = nil
-    var saved: ((UUID, String?) -> Void)? = nil
+    var saved: ((UUID, String?, DocsRecordOrigin?) -> Void)? = nil
     var canSave: () -> Bool = { true }
     @EnvironmentObject private var backup: FilesFolderBackupManager
     @Environment(\.dismiss) private var dismiss
@@ -1720,15 +1722,29 @@ struct DocsCollectionTool: View {
         history = outcome.history
         changed = true
         backup.scheduleAutoSync(store: store)
-        if case .docsPage(let row, _, _) = edit, let saved,
-           let view = outcome.item.views.first(where: { $0.id == link.viewID }) {
-            let result = try? await CollectionTablePresentation.make(outcome.item, view: view, savedRecord: row.id)
-            let message: String?
-            if result?.filteredOut == true { message = "Saved. This view’s filters hide the record." }
-            else if let result, !result.pageOrder.contains(where: { $0.id == row.id }) {
-                message = "Saved outside the visible list. Expand the Collection to inspect this record."
-            } else { message = nil }
-            saved(row.id, message)
+        guard let saved else { return }
+        if case .deleteRecord(let id) = edit {
+            saved(id, "Record deleted.", nil)
+            return
+        }
+        guard case .docsPage(let row, _, _) = edit else { return }
+        // The write already succeeded. A presentation failure must never invite a second write.
+        guard let projection = try? await DocsCollectionInlineProjection.make(
+            outcome.item, viewID: link.viewID, savedRecord: row.id
+        ) else {
+            saved(row.id, "Saved. Reopen this Collection to refresh the view.", nil)
+            return
+        }
+        if projection.filteredOut {
+            saved(row.id, "Saved. This view’s filters hide the record.", nil)
+        } else if case .record = route.action, let origin {
+            if let destination = origin.destination(for: row.id, in: projection) {
+                saved(row.id, nil, destination)
+            } else {
+                saved(row.id, "Saved outside the visible rows. Check search and hidden groups.", nil)
+            }
+        } else {
+            saved(row.id, nil, nil)
         }
     }
 }

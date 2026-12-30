@@ -607,7 +607,7 @@ public struct TextDocumentEditorView: View {
     @DocsPresentationState private var stagedMarkdownImport: DocsMarkdownReview?
     @State private var collectionHistory: CollectionEditingSession?
     @DocsPresentationState private var recordDestination: DocsRecordDestination?
-    @State private var lastRecord: (placement: UUID, record: UUID)?
+    @State private var lastRecord: (placement: UUID, record: UUID, origin: DocsRecordOrigin?)?
     @State private var recordReturn: DocsRecordReturn?
     @State private var selectedTableID: UUID?
     @DocsPresentationState private var formulaDraft: TableFormulaDraft?
@@ -3921,7 +3921,7 @@ public struct TextDocumentEditorView: View {
         onOrganizeBlocks()
         recordReturn = nil
         lastRecord = nil
-        if case .record(let id) = target.route.action { lastRecord = (target.link.id, id) }
+        if case .record(let id) = target.route.action { lastRecord = (target.link.id, id, target.origin) }
         withAnimation(recordMotion) { recordDestination = target }
     }
 
@@ -3932,7 +3932,8 @@ public struct TextDocumentEditorView: View {
                                    context: DocsRecordContext(store: store, summaries: textSummaries, openBlock: openBlock),
                                    history: $collectionHistory, origin: target.origin, close: { address in
                     guard recordDestination?.route.id == target.route.id else { return }
-                    if let origin = target.origin, address == nil,
+                    if let origin = lastRecord?.origin, address == nil,
+                       origin.placementID == target.link.id, origin.viewID == target.link.viewID,
                        lastRecord?.record == origin.recordID, document.collectionReferences.contains(target.link),
                        origin.isSecondaryPane == isSplitSecondary {
                         recordReturn = DocsRecordReturn(origin: origin)
@@ -3948,9 +3949,9 @@ public struct TextDocumentEditorView: View {
                     lastRecord = nil
                     withAnimation(recordMotion) { recordDestination = nil }
                     if let address { openBlock?(address) }
-                }, saved: { id, message in
+                }, saved: { id, message, destination in
                     guard recordDestination?.route.id == target.route.id else { return }
-                    lastRecord = message == nil ? (target.link.id, id) : nil
+                    lastRecord = message == nil ? (target.link.id, id, destination) : nil
                     if let message { showToast(message) }
                 }, canSave: {
                     recordDestination?.route.id == target.route.id && !docViewMode.isReadOnly &&
