@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C02.1 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
+
+codex/craft-tables after 55d24c7c7ebe6086e0f01ab3a5e34a12a91a20cb. Local-only instruction in effect. Windows Python 3.11. Preset selection and Reset set a removal flag even with no backdrop file. Resolve actual filename cleanup before comparison and skip unchanged drafts ahead of text flush, undo and save. Classic photo arguments still count. No style schema changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-04 DS-06 DS-13 DS-17 DS-24 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 96 tests. New hosted cases exercise repeated application, legacy Reset, clearing a stale filename and restoring the original snapshot. |
+| Local Apple suite | DS-04 DS-06 DS-13 DS-17 DS-24 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-04 DS-06 DS-13 DS-17 DS-24 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check identical preset Apply with keyboard history, custom photos and dated Docs. Compare V07 and V51 gallery measurements next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B06.4 · DS-18 BM-20 IT-10 AC-11 · 2026-12-31
 
 codex/craft-tables after 4d60e64934121217ed16632ee8ed111c34108380. Local-only instruction in effect. Windows Python 3.11. The editor and print renderer share anchored photo frames, proportional row slots and the 14 point inset. The PDF fits all marked pixels inside each frame, keeps labeled captions underneath and still paginates oversize text. Loose photos retain their prior fit. No asset or grouping writes.

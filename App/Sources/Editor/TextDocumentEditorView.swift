@@ -6321,8 +6321,7 @@ public struct TextDocumentEditorView: View {
         guard draft.accepts(document, reading: docViewMode.isReadOnly), textDocSessionID == draft.id else {
             throw TextBlockError.stale
         }
-        guard draft.paper != document.paperColor || draft.style != draft.initialStyle ||
-                photo != nil || backdropPhoto != nil || draft.removeBackdrop else { return }
+        guard draft.hasChanges || photo != nil || backdropPhoto != nil else { return }
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
         var updated = document
@@ -6334,7 +6333,7 @@ public struct TextDocumentEditorView: View {
                 updated = try TextBlockRTF.saving(body, into: updated)
             }
         }
-        var style = draft.style
+        var style = draft.resolvedStyle
         if let photo {
             guard let asset = PDFAndExportManager.preparedImageAssetData(from: photo) else { throw CocoaError(.fileWriteUnknown) }
             style.coverFilename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
@@ -6343,8 +6342,6 @@ public struct TextDocumentEditorView: View {
             guard let asset = PDFAndExportManager.preparedImageAssetData(from: backdropPhoto) else { throw CocoaError(.fileWriteUnknown) }
             style.backdropFilename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
             style.backdropKind = .image
-        } else if draft.removeBackdrop && style.backdropKind != .image {
-            style.backdropFilename = nil
         }
         updated.textPageStyle = style
         updated.paperColor = draft.paper

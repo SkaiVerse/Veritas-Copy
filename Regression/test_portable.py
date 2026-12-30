@@ -20,6 +20,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c02_repeat_style_skips_document_write(self):
+        editor = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        apply = editor.split("private func applyPageStyle(", 1)[1].split("private var topChromeBar", 1)[0]
+        self.assertLess(apply.index("guard draft.hasChanges"), apply.index("textFlushBox.flush"))
+        self.assertIn(("DocsPageStyleFocusTests", "testRepeatPresetAndResetWithoutChangesAreInert"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b06_printed_photo_frames_follow_anchored_rows(self):
         source = Path(__file__).parent.parent / "App/Sources/Editor"
         for name in ("DocsExportSheet.swift", "TextDocumentEditorView.swift"):

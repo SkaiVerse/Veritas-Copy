@@ -21,6 +21,28 @@ final class DocsPageStyleFocusTests: XCTestCase {
         XCTAssertFalse(draft.accepts(doc, reading: false))
     }
 
+    func testRepeatPresetAndResetWithoutChangesAreInert() throws {
+        var doc = VeritasDocument(title: "Study", layoutMode: .textDocument, richBodyPlainText: "Body")
+        var draft = DocsPageDraft(doc)
+        draft.resetToOriginal()
+        XCTAssertFalse(draft.hasChanges)
+        let preset = try XCTUnwrap(DocsPagePreset.all.first { $0.id == "meadow" })
+        preset.apply(to: &draft)
+        doc.textPageStyle = draft.resolvedStyle
+        doc.paperColor = draft.paper
+        var repeatDraft = DocsPageDraft(doc)
+        preset.apply(to: &repeatDraft)
+        XCTAssertFalse(repeatDraft.hasChanges)
+        doc.textPageStyle?.backdropFilename = "old.jpg"
+        var clearing = DocsPageDraft(doc)
+        clearing.removeBackdrop = true
+        XCTAssertTrue(clearing.hasChanges)
+        XCTAssertNil(clearing.resolvedStyle.backdropFilename)
+        clearing.restoreInitial()
+        XCTAssertFalse(clearing.hasChanges)
+        XCTAssertEqual(clearing.resolvedStyle.backdropFilename, "old.jpg")
+    }
+
     func testPresetsAreUniqueSearchableAndApplyCleanly() {
         let ids = Set(DocsPagePreset.all.map(\.id))
         XCTAssertEqual(ids.count, DocsPagePreset.all.count)

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C02.1 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
+
+Preset selection and Reset set a removal flag even with no backdrop file. Resolve actual filename cleanup before comparison and skip unchanged drafts ahead of text flush, undo and save. Classic photo arguments still count. No style schema changes.
+
 ## Docs B06.4 · DS-18 BM-20 IT-10 AC-11 · 2026-12-31
 
 The editor and print renderer share anchored photo frames, proportional row slots and the 14 point inset. The PDF fits all marked pixels inside each frame, keeps labeled captions underneath and still paginates oversize text. Loose photos retain their prior fit. No asset or grouping writes.

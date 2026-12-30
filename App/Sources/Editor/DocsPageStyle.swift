@@ -300,8 +300,14 @@ struct DocsPageDraft: Identifiable {
         initialStyle.face != style.face || initialStyle.spacing != style.spacing
     }
 
+    var resolvedStyle: TextPageStyle {
+        var value = style
+        if removeBackdrop && value.backdropKind != .image { value.backdropFilename = nil }
+        return value
+    }
+
     var hasChanges: Bool {
-        paper != originalPaper || style != initialStyle || coverPhoto != nil || backdropPhoto != nil
+        paper != originalPaper || resolvedStyle != initialStyle || coverPhoto != nil || backdropPhoto != nil
     }
 
     mutating func resetToOriginal() {

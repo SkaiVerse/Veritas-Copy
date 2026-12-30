@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C02.1 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
+
+Codex on codex/craft-tables from 55d24c7. Compare the effective style before saving or creating history. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B06.4 · DS-18 BM-20 IT-10 AC-11 · 2026-12-31
 
 Codex on codex/craft-tables from 4d60e64. Fit anchored PDF photos to their saved editor frames. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

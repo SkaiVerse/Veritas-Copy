@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C02.1 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
+
+Device verification remains open for C02.1. Check identical preset Apply with keyboard history, custom photos and dated Docs. Compare V07 and V51 gallery measurements next.
+
 ## Docs B06.4 · DS-18 BM-20 IT-10 AC-11 · 2026-12-31
 
 Device verification remains open for B06.4. Compare page starts for uneven groups, text and oversized tables. PDF caption placement, paragraph metrics and table wrapping still differ from the editor. Apple checks remain open.
