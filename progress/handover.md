@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F01.5 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-09 TK-19 · 2026-12-31
+
+codex/craft-tables after 56ae97a6aa64c1f14874a02911deaaad5fed2510. Local-only instruction in effect. Windows Python 3.11. V11 at 6 and 13 seconds excludes unfilled rows. The later sidebar actions at 19, 25 and 48 seconds track completion and source selection. Tasks, Calendar and inspector now share native and legacy checklist parsing. Keep schedules on intact legacy markers, exclude blank lines and ignore detached metadata.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-09 TK-19 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 165 tests. Added hosted six-marker test for ID, state, orphan metadata and retention. |
+| Local Apple suite | TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-09 TK-19 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-09 TK-19 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Proceed to F02. Verify notification source, first edit and sidebar focus on iPad. Test legacy save and undo, both time zones and both handwriting modes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F01.4 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-19 · 2026-12-31
 
 codex/craft-tables after a32c40537a65c6be05d31bbf20f222ebbeb8854c. Local-only instruction in effect. Windows Python 3.11. Modern task Details and toggles recognize native and legacy prefixes. Change the marker span instead of replacing the attributed task title on a legacy toggle. Retain indentation, shifted anchors and block ID. Classic keeps the native default. Daily moves recognize legacy state.

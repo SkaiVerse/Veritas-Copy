@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F01.5 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-09 TK-19 · 2026-12-31
+
+Device verification remains open for F01.5. Proceed to F02. Verify notification source, first edit and sidebar focus on iPad. Test legacy save and undo, both time zones and both handwriting modes.
+
 ## Docs F01.4 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-19 · 2026-12-31
 
 Device verification remains open for F01.4. Next share the marker reader between sidebar and task results. Verify attributed RTF, shifts, undo and read-only in both pane roles.

@@ -74,11 +74,15 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
             let end = i + 1 < offsets.count ? offsets[i + 1] : text.length
             // Avoid materializing non-task paragraphs during library scans.
             let start = offsets[i]
-            guard end - start >= 2, text.character(at: start + 1) == 0x20 else { return nil }
-            let marker = text.character(at: start)
-            guard marker == 0x25CB || marker == 0x2611 else { return nil }
+            guard end - start >= 2 else { return nil }
+            switch text.character(at: start) {
+            case 0x25CB, 0x2611, 0x2610, 0x2713, 0x2D, 0x20, 0x09: break
+            default: return nil
+            }
             let line = text.substring(with: NSRange(location: start, length: end - start))
-            guard let completed = TextBlockTask.completion(line) else { return nil }
+            guard let marker = TextBlockTask.checklist(line) else { return nil }
+            let title = String(line.dropFirst(marker.prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { return nil }
             let page = parents.last { saved?[$0].kind == .page }
             let titles = parents.map { index -> String in
                 if let label = labels[index] { return label }
@@ -91,8 +95,7 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
             }
             return Self(noteID: note.id, noteTitle: note.title, pageID: page.flatMap { saved?[$0].id },
                         ancestorTitles: titles, dailyDate: note.dailyDate, blockID: saved?[i].id, ordinal: i,
-                        title: String(line.dropFirst(2)).trimmingCharacters(in: .whitespacesAndNewlines),
-                        completed: completed, details: saved?[i].task ?? .init(), modified: note.modifiedAt)
+                        title: title, completed: marker.completed, details: saved?[i].task ?? .init(), modified: note.modifiedAt)
         }
     }
 

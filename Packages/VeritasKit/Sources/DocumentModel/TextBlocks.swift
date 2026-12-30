@@ -165,7 +165,8 @@ public struct TextBlockIndex: Sendable {
         guard string.length == length else { return }
         for i in blocks.indices where blocks[i].task != nil {
             let prefix = NSRange(location: starts[i], length: min(2, range(i).length))
-            if TextBlockTask.completion(string.substring(with: prefix)) == nil { blocks[i].task = nil }
+            if TextBlockTask.completion(string.substring(with: prefix)) == nil,
+               TextBlockTask.checklist(string.substring(with: range(i))) == nil { blocks[i].task = nil }
         }
     }
 

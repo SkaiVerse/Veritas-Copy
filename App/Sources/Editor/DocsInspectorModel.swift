@@ -213,17 +213,10 @@ enum DocsInspectorProjection {
             let range = snapshot.index.range(i)
             guard range.location != NSNotFound, NSMaxRange(range) <= string.length else { continue }
             let rawLine = string.substring(with: range).trimmingCharacters(in: .newlines)
-            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
-            let isNativeOpen = trimmed.hasPrefix("○ ")
-            let isNativeDone = trimmed.hasPrefix("☑ ")
-            let isLegacyOpen = trimmed.hasPrefix("☐ ") || trimmed.hasPrefix("- [ ] ")
-            let isLegacyDone = trimmed.hasPrefix("✓ ") || trimmed.hasPrefix("- [x] ") || trimmed.hasPrefix("- [X] ")
-            guard block.task != nil || isNativeOpen || isNativeDone || isLegacyOpen || isLegacyDone else { continue }
-
-            let cleaned = stripTaskPrefix(trimmed)
+            guard let marker = TextBlockTask.checklist(rawLine) else { continue }
+            let cleaned = String(rawLine.dropFirst(marker.prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !cleaned.isEmpty else { continue }
-
-            let completed = isNativeDone || isLegacyDone
+            let completed = marker.completed
 
             let ancestors = DocsPageRoute.ancestors(of: i, in: snapshot.index).compactMap { idx -> String? in
                 let t = snapshot.titles[idx].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -572,12 +565,8 @@ enum DocsInspectorProjection {
     }
 
     static func stripTaskPrefix(_ line: String) -> String {
-        for prefix in ["○ ", "☑ ", "☐ ", "✓ ", "- [ ] ", "- [x] ", "- [X] "] {
-            if line.hasPrefix(prefix) {
-                return String(line.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
-            }
-        }
-        return line.trimmingCharacters(in: .whitespaces)
+        let count = TextBlockTask.checklist(line)?.prefix.count ?? 0
+        return String(line.dropFirst(count)).trimmingCharacters(in: .whitespaces)
     }
 
     private static func deterministicUUID(from value: String) -> UUID {

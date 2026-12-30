@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F01.5 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-09 TK-19 · 2026-12-31
+
+V11 at 6 and 13 seconds excludes unfilled rows. The later sidebar actions at 19, 25 and 48 seconds track completion and source selection. Tasks, Calendar and inspector now share native and legacy checklist parsing. Keep schedules on intact legacy markers, exclude blank lines and ignore detached metadata.
+
 ## Docs F01.4 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-19 · 2026-12-31
 
 Modern task Details and toggles recognize native and legacy prefixes. Change the marker span instead of replacing the attributed task title on a legacy toggle. Retain indentation, shifted anchors and block ID. Classic keeps the native default. Daily moves recognize legacy state.

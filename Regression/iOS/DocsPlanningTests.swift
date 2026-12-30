@@ -5,6 +5,26 @@ import DocumentModel
 
 final class DocsPlanningTests: XCTestCase {
     @MainActor
+    func testVisibleInspectorAndLibraryTasksShareIDsAndSkipBlankLines() async throws {
+        let body = "○   \n☐ A\n\t- [ ] B\n  - [X] C\n✓ D\n☑ E\n○ F\nPlain"
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: body)
+        var blocks = TextBlockIndex(body).blocks
+        blocks[2].task = .init(priority: .high)
+        blocks[7].task = .init(priority: .high)
+        note.textBlocks = blocks
+        let rows = TextTaskRow.rows(in: note)
+        let items = DocsInspectorProjection.tasks(document: note, snapshot: try DocsCapture.snapshot(note))
+        XCTAssertEqual(rows.map(\.title), ["A", "B", "C", "D", "E", "F"])
+        XCTAssertEqual(rows.compactMap(\.blockID), items.map(\.id))
+        XCTAssertEqual(rows.map(\.completed), [false, false, true, true, true, false])
+        XCTAssertEqual(rows.map(\.completed), items.map(\.isCompleted))
+        var index = TextBlockIndex(body, saved: blocks)
+        index.removeDetachedTasks(in: body)
+        XCTAssertEqual(index.blocks[2].task?.priority, .high)
+        XCTAssertNil(index.blocks[7].task)
+    }
+
+    @MainActor
     func testLegacyToggleKeepsFormattedTitleAndFollowingAnchor() async throws {
         let text = "  - [X] Check 🔬\nNext"
         let block = TextBlock()

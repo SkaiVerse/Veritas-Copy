@@ -5,7 +5,7 @@ F01 records the approved Inbox boundary. S01 compatibility and restore evidence 
 ## 1. Current Implemented Behavior & Protected Boundaries
 
 - **Single task owner (`D03.1`):**
-  - Checklist markers (`"○ "` / `"☑ "`) inside the owning `TextBlock` own the task title and completion state.
+  - Checklist markers (`"○ "` / `"☑ "`) inside the owning `TextBlock` own the task title and completion state. Also recognize legacy box, tick and Markdown checkbox prefixes in the inspector, Tasks and Calendar. Blank rows and detached metadata do not create tasks. Modern edits normalize legacy prefixes.
   - `TextBlockTask` stores only explicit metadata (`priority`, `scheduled`, `due`, `reminder`).
   - `DocsQuickEntry` and `DocsCapture` write only to an explicit target (`.doc(owner, page)` or `.daily(day, id)`), refuse stale removed pages without redirecting to root, refuse peer Split View owners (`DocsPlanningError.peer`), retain the exact draft on failure with an explicit Retry button, and surface `Owner:` before saving.
   - `TextTaskList` labels origin explicitly (`Origin: <noteTitle> › <page or section path> · Daily Note <day>` or `· Document`) and separates row tap (open Task Details in note) from the trailing `"Show in Document"` button (`edit: false`).

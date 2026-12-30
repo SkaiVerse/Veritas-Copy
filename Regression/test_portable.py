@@ -14,6 +14,12 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f01_sidebar_and_library_share_checklist_grammar(self):
+        for source in ("App/Sources/Editor/DocsInspectorModel.swift",
+                       "Packages/VeritasKit/Sources/DocumentModel/TextBlockTask.swift",
+                       "Packages/VeritasKit/Sources/DocumentModel/TextBlocks.swift"):
+            self.assertIn("TextBlockTask.checklist(", Path(source).read_text(encoding="utf-8"))
+
     def test_f01_legacy_toggle_replaces_only_marker(self):
         app = Path("App/Sources/Editor")
         code = (app / "DocsTasksAndDaily.swift").read_text(encoding="utf-8")

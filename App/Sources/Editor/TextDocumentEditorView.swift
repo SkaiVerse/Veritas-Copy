@@ -5010,8 +5010,7 @@ public struct TextDocumentEditorView: View {
             .firstIndex(where: { $0.id == blockID })
             .map { row in
                 let raw = snapshot.titles[row].trimmingCharacters(in: .whitespaces)
-                let wasDone = TextBlockTask.completion(raw)
-                    ?? (raw.hasPrefix("✓ ") || raw.hasPrefix("- [x] ") || raw.hasPrefix("- [X] "))
+                let wasDone = TextBlockTask.checklist(raw)?.completed ?? false
                 return (wasDone, DocsInspectorProjection.stripTaskPrefix(raw))
             }
         do {
