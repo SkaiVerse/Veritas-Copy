@@ -155,6 +155,21 @@ extension DocsTemplateBuilder {
             plan.section("First steps", filled ? ["○ Ask for one book suggestion per person", "○ Check room availability"] :
                 ["○ Start the first priority", "○ Remove one obstacle to the second priority"])
             return plan.build()
+        case "reading-log":
+            var plan = Self("Reading Log")
+            plan.section("Source and summary", filled ? [
+                "Field notebook · The estuary walk · pages 12–18",
+                "The narrator measures the tide by what disappears from view."
+            ] : ["Title · author · chapter or pages", "Explain the central idea in two sentences."])
+            plan.section("Key quotes", ["Record a passage with the page you can return to."])
+            plan.grid([["Page", "Passage", "My reading"],
+                       filled ? ["14", "The sea put away the steps.", "The tide becomes a housekeeper."] : ["", "", ""],
+                       filled ? ["17", "At noon we borrowed the shore.", "The foothold is temporary."] : ["", "", ""]])
+            plan.section("Questions", filled ? [
+                "Does the narrator feel safer when the tide comes in?",
+                "○ Compare the final scene with the opening walk"
+            ] : ["Which detail challenges your first reading?", "○ Find a second passage to test your interpretation"])
+            return plan.build()
         default: return nil
         }
     }

@@ -156,9 +156,10 @@ public struct DocsTemplateCardDescriptor: Identifiable, Hashable, Sendable {
             id: "reading-log",
             title: "Reading Log",
             category: .study,
-            summary: "Summarize chapters, key quotes, and open questions.",
-            previewLines: ["Summary", "Key Quotes", "Questions"],
-            accentHex: "#3C8DAD"
+            summary: "Trace an idea back to a passage and test your interpretation.",
+            previewLines: ["Source and summary", "Key quotes", "Questions"],
+            accentHex: "#3C8DAD",
+            includesTable: true
         )
     ]
 

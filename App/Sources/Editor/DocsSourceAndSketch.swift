@@ -1607,15 +1607,6 @@ struct DocsTemplateGallerySheet: View {
         case "lab-report": return TextTemplatePreset.lab.document
         case "revision-schedule": return TextTemplatePreset.revision.document
         case "expense-tracker": return TextTemplatePreset.expenseReview(filled: false)
-        case "reading-log":
-            return Self.structuredTemplate(
-                title: "Reading Log",
-                sections: [
-                    ("Summary", ["Main idea in 2–3 sentences"], false),
-                    ("Key Quotes", ["\"Memorable quote\""], false),
-                    ("Questions", ["○ Follow-up question to explore"], true)
-                ]
-            )
         default:
             return Self.structuredTemplate(
                 title: item.title,

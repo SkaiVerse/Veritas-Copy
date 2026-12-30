@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C03.8 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+Codex on codex/craft-tables from 625a33a. Add blank and example versions of Reading Log. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C03.7 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 Codex on codex/craft-tables from a185419. Add blank and example versions of Weekly Review. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
