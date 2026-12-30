@@ -299,6 +299,100 @@ struct DocsStylePanel: View {
     }
 }
 
+/// One menu belongs to one typed prefix. Cache the rows once at activation,
+/// then filter the same candidates as the user continues to type.
+struct DocsMentionQuery {
+    struct Choice: Identifiable {
+        let id: UUID
+        let title: String
+        let path: String
+        let page: Bool
+    }
+
+    let owner: UUID
+    let revision: Int
+    let route: DocsPageRoute
+    let block: UUID
+    let start: Int
+    let prefix: String
+    let choices: [Choice]
+    var query = ""
+    var edit = 0
+    var id = UUID()
+    var range: NSRange { NSRange(location: start, length: prefix.utf16.count + query.utf16.count) }
+    var matches: [Choice] {
+        query.isEmpty ? choices : choices.filter { $0.title.localizedCaseInsensitiveContains(query) }
+    }
+
+    static func trigger(text: NSString, caret: Int, typed: String) -> Int? {
+        guard typed == "@" || typed == "[", caret >= 0, caret <= text.length else { return nil }
+        let start = typed == "@" ? caret : caret - 1
+        guard start >= 0, start == caret || text.character(at: start) == 91 else { return nil }
+        if start > 0 {
+            let preceding = text.substring(with: text.rangeOfComposedCharacterSequence(at: start - 1))
+            guard preceding.first?.isWhitespace == true || ["(", "“", "‘"].contains(preceding) else { return nil }
+        }
+        return start
+    }
+
+    init?(owner: UUID, revision: Int, route: DocsPageRoute, index: TextBlockIndex,
+          text: NSString, start: Int, caret: Int, recent: [UUID]) {
+        guard index.length == text.length, start >= 0, caret > start, caret <= text.length,
+              caret - start <= 2 else { return nil }
+        let token = text.substring(with: NSRange(location: start, length: caret - start))
+        guard token == "@" || token == "[[" else { return nil }
+        let row = index.index(at: start)
+        guard index.blocks[row].kind == .paragraph, index.blocks[row].content == nil else { return nil }
+        self.owner = owner
+        self.revision = revision
+        self.route = route
+        self.block = index.blocks[row].id
+        self.start = start
+        self.prefix = token
+        func title(_ i: Int) -> String {
+            let range = index.range(i)
+            guard range.length > 0 else { return "" }
+            let end = text.rangeOfComposedCharacterSequences(for:
+                NSRange(location: range.location, length: min(160, range.length)))
+            return text.substring(with: end).components(separatedBy: .newlines).first?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
+        var recentChoices = [UUID: Choice]()
+        var others = [Choice]()
+        var parents = [(depth: Int, label: String)]()
+        for i in index.blocks.indices {
+            let item = index.blocks[i]
+            while let last = parents.last, last.depth >= item.depth { parents.removeLast() }
+            let label = title(i)
+            defer {
+                if i + 1 < index.blocks.count, index.blocks[i + 1].depth > item.depth {
+                    parents.append((item.depth, label))
+                }
+            }
+            guard i != row, item.content != .pageBreak, !label.isEmpty, !label.contains("\u{FFFC}") else { continue }
+            let path = parents.map(\.label).filter { !$0.isEmpty }.joined(separator: " › ")
+            let choice = Choice(id: item.id, title: label, path: path, page: item.kind == .page)
+            if recent.contains(item.id) { recentChoices[item.id] = choice } else { others.append(choice) }
+        }
+        choices = recent.compactMap { recentChoices[$0] } + others
+        if choices.isEmpty { return nil }
+    }
+
+    mutating func update(text: NSString, index: TextBlockIndex, selection: NSRange, edit: Int) -> Bool {
+        let offset = start + prefix.utf16.count
+        guard selection.length == 0, selection.location >= offset, selection.location <= text.length,
+              selection.location - offset <= 80, text.length == index.length,
+              index.blocks[index.index(at: start)].id == block,
+              text.substring(with: NSRange(location: start, length: prefix.utf16.count)) == prefix else { return false }
+        let value = text.substring(with: NSRange(location: offset, length: selection.location - offset))
+        guard !value.hasPrefix(" "), !value.contains(where: { $0.isNewline || "@[]\t\u{FFFC}".contains($0) }) else { return false }
+        query = value
+        self.edit = edit
+        id = UUID()
+        return true
+    }
+}
+
 struct DocsInlineRequest: Identifiable {
     enum Mode { case formula, mention }
     let target: DocsInsertion

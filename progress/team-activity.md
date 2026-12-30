@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.14 · BL-16 DS-11 DI-03 · 2026-12-31
+
+Codex on codex/craft-tables from 3ed6361. Mention matching model ready for editor integration. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.13 · BL-16 DS-11 DI-03 · 2026-12-31
 
 Codex on codex/craft-tables from b915381. Only accepted links enter recent mentions. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

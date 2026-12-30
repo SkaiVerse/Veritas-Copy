@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.14 · BL-16 DS-11 DI-03 · 2026-12-31
+
+codex/craft-tables after 3ed6361cda1422a91e86198bc1c5c29870e392e3. Local-only instruction in effect. Windows Python 3.11. Add a local block lookup model for typed @ and double-bracket prefixes. Keep duplicate titles separate by ID and parent path. Exclude the current row, blanks, page breaks, attachments, escaped triggers and email. Build candidates once per trigger. No UI activation in this part.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-16 DS-11 DI-03 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 71 tests. Hosted case covers Unicode boundaries, identity, recent-first filtering and stale rows. |
+| Local Apple suite | BL-16 DS-11 DI-03 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-16 DS-11 DI-03 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.15 connect the lookup model to the body and verify selection, cancellation and typing on device. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.13 · BL-16 DS-11 DI-03 · 2026-12-31
 
 codex/craft-tables after b9153811bb6c3c5305ba48b64cca33264b2ee3c9. Local-only instruction in effect. Windows Python 3.11. The mention picker recorded a destination before validating the live target. Check the editor and active pane, apply the selected link, verify the destination attribute and only then update the in-memory six-item list. No storage or navigation schema changes.

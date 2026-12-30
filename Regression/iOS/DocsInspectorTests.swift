@@ -72,6 +72,28 @@ final class DocsInspectorTests: XCTestCase {
         XCTAssertEqual(stats.readingMinutes, 1)
     }
 
+    func testB04MentionQueryRequiresTypedBoundaryAndKeepsDuplicateTitlesDistinct() throws {
+        XCTAssertNil(DocsMentionQuery.trigger(text: "user", caret: 4, typed: "@"))
+        XCTAssertNil(DocsMentionQuery.trigger(text: "\\", caret: 1, typed: "@"))
+        XCTAssertNil(DocsMentionQuery.trigger(text: "", caret: 0, typed: "["))
+        XCTAssertEqual(DocsMentionQuery.trigger(text: "😀 [", caret: 4, typed: "["), 3)
+        XCTAssertEqual(DocsMentionQuery.trigger(text: "", caret: 0, typed: "@"), 0)
+        let text = "Parent\nSame\nSame\n@"
+        let blocks = [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock(), TextBlock()]
+        let index = TextBlockIndex(text, saved: blocks)
+        var menu = try XCTUnwrap(DocsMentionQuery(owner: UUID(), revision: 2, route: DocsPageRoute(),
+                                                  index: index, text: text as NSString, start: index.starts[3],
+                                                  caret: index.length, recent: [blocks[2].id]))
+        let filtered = text + "sam"
+        let current = TextBlockIndex(filtered, saved: blocks)
+        XCTAssertTrue(menu.update(text: filtered as NSString, index: current,
+                                  selection: NSRange(location: current.length, length: 0), edit: 3))
+        XCTAssertEqual(menu.matches.map(\.id), [blocks[2].id, blocks[1].id])
+        XCTAssertEqual(menu.matches.last?.path, "Parent")
+        XCTAssertFalse(menu.update(text: filtered as NSString, index: TextBlockIndex(filtered),
+                                   selection: NSRange(location: current.length, length: 0), edit: 4))
+    }
+
     func testB04RejectedMentionDoesNotPolluteRecents() {
         let cache = DocsRecentMentionCache.shared
         let owner = UUID()

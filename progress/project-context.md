@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.14 · BL-16 DS-11 DI-03 · 2026-12-31
+
+Add a local block lookup model for typed @ and double-bracket prefixes. Keep duplicate titles separate by ID and parent path. Exclude the current row, blanks, page breaks, attachments, escaped triggers and email. Build candidates once per trigger. No UI activation in this part.
+
 ## Docs B04.13 · BL-16 DS-11 DI-03 · 2026-12-31
 
 The mention picker recorded a destination before validating the live target. Check the editor and active pane, apply the selected link, verify the destination attribute and only then update the in-memory six-item list. No storage or navigation schema changes.
