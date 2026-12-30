@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## F02.16 task label hierarchy · 2026-12-31
+
+Use the compact V50 title and adjacent context pattern. Show high and low priority inline. Normal remains the default in Details and is spoken by VoiceOver. Keep exact deadline and reminder times in the row. Preserve accessible action targets and allow labels to stack.
+
 ## F02.7 task date shortcuts · 2026-12-31
 
 For the Tasks popover use the device calendar week boundary for Next Week, local noon for schedules and the last second of the local day for a date-only deadline. Relative reminders are measured from selection. These are Veritas defaults pending exact comparison. Existing stored instants stay unchanged until edited.

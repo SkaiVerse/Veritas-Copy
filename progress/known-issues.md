@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F02.16 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 · 2026-12-31
+
+Device verification remains open for F02.16. Next verify task shortcuts. Compare matched sizes, VoiceOver, Dynamic Type, translated dates and long text on Apple.
+
 ## Docs F02.15 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 · 2026-12-31
 
 Device verification remains open for F02.15. Next verify compact dates and shortcut access. Profile large RTF notes, colors, links, dark mode and Dynamic Type on Apple.

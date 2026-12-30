@@ -421,6 +421,63 @@ struct TextTaskList: View {
         }
     }
 
+    private func taskLabel(_ row: TextTaskRow, now: Date) -> some View {
+        let title = Text(titles[row.id] ?? AttributedString(row.title))
+            .font(.body).strikethrough(row.completed)
+            .foregroundStyle(row.completed ? Color.secondary : Color.primary)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                title
+                taskBadges(row, now: now)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 5) {
+                title.fixedSize(horizontal: false, vertical: true)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { taskBadges(row, now: now) }
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 4) { taskBadges(row, now: now) }
+                }
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func taskBadges(_ row: TextTaskRow, now: Date) -> some View {
+        if order != .note {
+            let source = row.origin + (row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document")
+            badge(source, icon: "doc", name: "Origin")
+        } else if !row.ancestorTitles.isEmpty {
+            badge(row.ancestorTitles.joined(separator: " › "), icon: "doc", name: "Page")
+        }
+        if row.details.priority != .normal {
+            badge(row.details.priority.rawValue.capitalized, icon: "flag", name: "Priority")
+        }
+        if let start = row.details.scheduled {
+            badge(start.formatted(date: .abbreviated, time: .omitted), icon: "calendar", name: "Scheduled")
+        }
+        if let due = row.details.due {
+            let overdue = !row.completed && due < now
+            badge(due.formatted(date: .abbreviated, time: .shortened), icon: "flag.fill",
+                  name: overdue ? "Overdue" : "Deadline", tint: overdue ? .red : .secondary)
+        }
+        if let reminder = row.details.reminder {
+            badge(reminder.formatted(date: .abbreviated, time: .shortened), icon: "bell", name: "Reminder")
+        }
+    }
+
+    private func badge(_ text: String, icon: String, name: String, tint: Color = .secondary) -> some View {
+        Label(text, systemImage: icon)
+            .font(.caption)
+            .foregroundStyle(tint)
+            .padding(.horizontal, 6).padding(.vertical, 3)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+            .accessibilityLabel(name + ", " + text)
+    }
+
     private func regularRow(_ row: TextTaskRow, now: Date) -> some View {
         HStack(alignment: .top, spacing: 4) {
             Button { toggle(row) } label: {
@@ -433,34 +490,9 @@ struct TextTaskList: View {
             .accessibilityLabel((row.completed ? "Reopen " : "Complete ") + row.title)
             .accessibilityHint(row.origin)
             Button { editHere(row) } label: {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(titles[row.id] ?? AttributedString(row.title))
-                            .font(.body).strikethrough(row.completed)
-                            .foregroundStyle(row.completed ? Color.secondary : Color.primary)
-                        if order != .note {
-                            Text("Origin: " + row.origin + (row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        } else if !row.ancestorTitles.isEmpty {
-                            Label(row.ancestorTitles.joined(separator: " › "), systemImage: "doc")
-                                .font(.caption).foregroundStyle(.secondary)
-                                .padding(.horizontal, 6).padding(.vertical, 3)
-                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
-                        }
-                        Text(row.details.priority.rawValue.capitalized + " priority")
-                            .font(.caption).foregroundStyle(.secondary)
-                        if let start = row.details.scheduled { Text("Scheduled \(start.formatted())") }
-                        if let due = row.details.due {
-                            Text("Due \(due.formatted())").foregroundStyle(!row.completed && due < now ? Color.red : Color.secondary)
-                        }
-                        if let reminder = row.details.reminder { Text("Reminder \(reminder.formatted())") }
-                    }
-                    .font(.footnote)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
+                taskLabel(row, now: now)
             }
+            .accessibilityValue(row.details.priority == .normal ? "Normal priority" : "")
             .accessibilityHint("Edit without leaving Tasks")
             .contextMenu {
                 Button("Move to Document…", systemImage: "folder") { moving = row }

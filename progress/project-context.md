@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.16 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 · 2026-12-31
+
+Match the adjacent title, path and date placement seen in V50 at 19 seconds. Fall back to stacked badges when needed. Surface high and low priority and overdue deadlines. Normal priority stays available through VoiceOver and Details. Retain independent action targets and exact deadline and reminder times.
+
 ## Docs F02.15 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 · 2026-12-31
 
 V50 at 19 seconds shows inline emphasis. Extract bold, italic, highlight and linked or underlined spans while the Tasks reader holds each Doc. Use Dynamic Type and noninteractive link styling. Refresh only changed owners after an edit. Fall back to exact plain titles on mismatched rich text. Calendar and alerts skip title decoding.

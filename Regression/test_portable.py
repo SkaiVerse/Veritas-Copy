@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_inline_badges_have_adaptive_fallbacks_and_distinct_dates(self):
+        view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
+        label = view[view.index("private func taskLabel"):view.index("private func regularRow")]
+        for token in ("ViewThatFits(in: .horizontal)", "VStack(alignment: .leading", 'name: "Scheduled"',
+                      '"Overdue" : "Deadline"', 'name: "Reminder"', ".accessibilityLabel(name +"):
+            self.assertIn(token, label)
+
     def test_f02_rich_titles_are_optional_and_never_replace_source_identity(self):
         app = Path("App/Sources")
         planning = (app / "Editor/DocsPlanning.swift").read_text(encoding="utf-8")
