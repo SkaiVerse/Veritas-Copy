@@ -205,6 +205,14 @@ public struct DocsTemplateCardDescriptor: Identifiable, Hashable, Sendable {
             previewLines: ["Supplies", "Errands", "Restock"],
             accentHex: "#946424",
             includesTable: true
+        ),
+        DocsTemplateCardDescriptor(
+            id: "personal-journal",
+            title: "Personal Journal",
+            category: .study,
+            summary: "Record one moment, reflect on it and leave a note for tomorrow.",
+            previewLines: ["A moment", "What changed", "Tomorrow"],
+            accentHex: "#98526B"
         )
     ]
 

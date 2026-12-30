@@ -124,6 +124,23 @@ final class TextTemplateEditorTests: XCTestCase {
     }
 
     @MainActor
+    func testPersonalJournalCopiesKeepExamplesSeparate() throws {
+        let blank = try XCTUnwrap(DocsTemplateBuilder.workflow("personal-journal", filled: false))
+        let example = try XCTUnwrap(DocsTemplateBuilder.workflow("personal-journal", filled: true))
+        let sample = DocsTemplateSample(document: blank, example: example, accent: "#98526B")
+        XCTAssertTrue(example.richBodyPlainText.contains("footbridge"))
+        XCTAssertFalse(blank.richBodyPlainText.contains("footbridge"))
+        XCTAssertTrue(Set(sample.rows(filled: false).map(\.id)).isDisjoint(with: sample.rows(filled: true).map(\.id)))
+        for note in [blank, example] {
+            let rows = TextTaskRow.rows(in: note)
+            XCTAssertEqual(rows.count, 0)
+            XCTAssertTrue(rows.allSatisfy { $0.details.reminder == nil })
+            XCTAssertEqual(note.tables.count, 0)
+            XCTAssertEqual(TextBlockIndex(note.richBodyPlainText, saved: note.textBlocks).blocks, note.textBlocks)
+        }
+    }
+
+    @MainActor
     func testMeetingDecisionsHaveOwnersAndIndependentActions() throws {
         let empty = try XCTUnwrap(DocsTemplateBuilder.workflow("meeting-notes", filled: false))
         let example = try XCTUnwrap(DocsTemplateBuilder.workflow("meeting-notes", filled: true))

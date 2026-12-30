@@ -232,6 +232,15 @@ extension DocsTemplateBuilder {
             plan.section("Restock", [filled ? "Move the tea tin to the front of the shelf." :
                 "Which item should be checked first next time?"])
             return plan.build()
+        case "personal-journal":
+            var plan = Self("Personal Journal")
+            plan.section("A moment", filled ? ["Near the footbridge at dusk", "A heron stood still beside the bicycles. I stopped too."] :
+                ["Day and place", "What detail would you like to remember?"])
+            plan.section("What changed", filled ? ["I had been rushing all afternoon. Five quiet minutes made the walk feel longer."] :
+                ["How did you feel before and after?", "Add a sketch, a photo or one line of dialogue."])
+            plan.section("Tomorrow", [filled ? "Leave early enough to walk home by the water." :
+                "Write a small intention for your future self."])
+            return plan.build()
         default: return nil
         }
     }
