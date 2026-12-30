@@ -912,6 +912,44 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testB04TypedLinkKeepsLabelRunsAndExcludesUnsupportedSyntax() throws {
+        let label = "Café 😀"
+        let destination = "https://example.org/path_(part)"
+        let phrase = "📌 [\(label)](\(destination)"
+        let source = NSMutableAttributedString(string: phrase)
+        let match = try XCTUnwrap(DocsInlineShortcut(text: phrase as NSString, from: 0, caret: source.length, typed: ")"))
+        source.addAttribute(.foregroundColor, value: UIColor.red, range: NSRange(location: match.body.location, length: 1))
+        let rich = try XCTUnwrap(match.formatted(source, dark: true, fallback: UIFont.systemFont(ofSize: 15)))
+        XCTAssertEqual(rich.string, label)
+        XCTAssertEqual(rich.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor, UIColor.red)
+        XCTAssertEqual(rich.attribute(.link, at: rich.length - 1, effectiveRange: nil) as? URL, URL(string: destination))
+        for literal in ["[x](path", "[x](file:///tmp/test", "[x](https://", "![x](https://example.org",
+                        "\\[x](https://example.org", "[x](https://example.org/a(b", "[x\nz](https://example.org"] {
+            XCTAssertNil(DocsInlineShortcut(text: literal as NSString, from: 0, caret: literal.utf16.count, typed: ")"))
+        }
+    }
+
+    @MainActor
+    func testB04TypedLinkDoesNotLeakAndUndoRestoresMarkup() async throws {
+        let source = "See [Veritas](https://example.org"
+        let note = VeritasDocument(title: "Link", layoutMode: .textDocument, richBodyPlainText: source)
+        try await mounted(note, secondary: true) { run, body in
+            body.selectedRange = NSRange(location: source.utf16.count, length: 0)
+            let start = run.events.count
+            body.insertText(")")
+            try await run.waitFor(["saved"], since: start)
+            XCTAssertEqual(body.textStorage.string, "See Veritas")
+            XCTAssertNotNil(body.textStorage.attribute(.link, at: 4, effectiveRange: nil))
+            XCTAssertNil(body.typingAttributes[.link])
+            XCTAssertEqual(try decoded(run.reopen()), "See Veritas")
+            let undo = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["saved"], since: undo)
+            XCTAssertEqual(try decoded(run.reopen()), source)
+        }
+    }
+
+    @MainActor
     func testB04TypedCodeFencesPreserveSourceAndCancel() async throws {
         for fence in ["```", "\u{27}\u{27}\u{27}", "‘’’"] {
             let cancel = fence != "```"

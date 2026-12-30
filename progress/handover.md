@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.9 · DI-17 DI-03 IX-23 BM-09 · 2026-12-31
+
+codex/craft-tables after 6ac736cd4f677c4d54495cbbe22aab81feef5422. Local-only instruction in effect. Windows Python 3.11. Closing a Markdown link converts a complete unescaped labeled span with a supported absolute web or mail address. Keep label styles and surrounding typing attributes. Literal images, incomplete parentheses, unsupported schemes, hidden rows, anchors and marked text remain untouched. No fetch or open on conversion.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-17 DI-03 IX-23 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 67 tests. Hosted fixtures check Unicode spans, linked runs, readback, undo and protection exclusions. |
+| Local Apple suite | DI-17 DI-03 IX-23 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-17 DI-03 IX-23 BM-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.10 command discovery. Check autocorrection, keyboard, copy, export, inline equations and internal mention workflows. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.8 · AC-01 AC-16 DI-03 DI-17 DI-18 · 2026-12-31
 
 codex/craft-tables after fdb6d6c2cc5ccbbb228a9d7ece94ef00462c4324. Local-only instruction in effect. Windows Python 3.11. Use the source editor for three backticks or apostrophes followed by Space. Recognize smart single quotes and keep the original marker through cancellation. All typed shortcuts now share slash literal, marked input, link and owner checks. The portable assertion follows the shared gate and requires the extra protections.

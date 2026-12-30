@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.9 · DI-17 DI-03 IX-23 BM-09 · 2026-12-31
+
+Device verification remains open for B04.9. Next B04.10 command discovery. Check autocorrection, keyboard, copy, export, inline equations and internal mention workflows.
+
 ## Docs B04.8 · AC-01 AC-16 DI-03 DI-17 DI-18 · 2026-12-31
 
 Device verification remains open for B04.8. Next B04.9 inline links. Verify smart punctuation, pasted code, source fidelity, history and Split keyboard transfer on iPad.

@@ -127,15 +127,42 @@ enum DocsLineShortcut {
 /// Match only the run completed by this keystroke. Never search another
 /// line or consume the first closing star of a bold or bold-italic span.
 struct DocsInlineShortcut {
-    enum Style { case italic, bold, both, strike, highlight, code }
+    enum Style: Equatable { case italic, bold, both, strike, highlight, code, link(URL) }
     let style: Style
     let source: NSRange
     let body: NSRange
 
     init?(text: NSString, from start: Int, caret: Int, typed: String) {
-        guard let mark = typed.first, typed.count == 1, "*_~:=`".contains(mark),
+        guard let mark = typed.first, typed.count == 1, "*_~:=`)".contains(mark),
               start >= 0, caret > start, caret <= text.length else { return nil }
         let prefix = text.substring(with: NSRange(location: start, length: caret - start))
+        if mark == ")" {
+            guard let split = prefix.range(of: "](", options: .backwards),
+                  let opening = prefix[..<split.lowerBound].lastIndex(of: "[") else { return nil }
+            let prior = prefix[..<opening]
+            let label = prefix[prefix.index(after: opening)..<split.lowerBound]
+            let destination = String(prefix[split.upperBound...])
+            guard prior.last != "!", prior.last != "[",
+                  prior.reversed().prefix(while: { $0 == "\\" }).count.isMultiple(of: 2),
+                  !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !label.contains(where: { $0.isNewline || $0 == "]" || $0 == "\u{FFFC}" }),
+                  !destination.contains(where: { $0.isWhitespace || $0 == "\\" || $0 == "\u{FFFC}" }),
+                  let url = URL(string: destination), let scheme = url.scheme?.lowercased(),
+                  ["http", "https", "mailto"].contains(scheme),
+                  scheme == "mailto" ? !url.path.isEmpty : url.host?.isEmpty == false else { return nil }
+            var depth = 0
+            for character in destination {
+                if character == "(" { depth += 1 }
+                if character == ")" { depth -= 1 }
+                guard depth >= 0 else { return nil }
+            }
+            guard depth == 0 else { return nil }
+            let location = start + prior.utf16.count
+            source = NSRange(location: location, length: caret - location)
+            body = NSRange(location: location + 1, length: label.utf16.count)
+            style = .link(url)
+            return
+        }
         let count = 1 + prefix.reversed().prefix(while: { $0 == mark }).count
         switch (mark, count) {
         case ("*", 1), ("_", 1): style = .italic
@@ -175,6 +202,8 @@ struct DocsInlineShortcut {
             let range = NSRange(location: run.location - body.location, length: run.length)
             let font = attrs[.font] as? UIFont ?? fallback
             switch style {
+            case .link(let url):
+                result.addAttribute(.link, value: url, range: range)
             case .strike:
                 result.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
             case .highlight:

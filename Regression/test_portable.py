@@ -14,6 +14,11 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b04_typed_link_preserves_runs_and_undo(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedLinkKeepsLabelRunsAndExcludesUnsupportedSyntax"), inventory)
+        self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedLinkDoesNotLeakAndUndoRestoresMarkup"), inventory)
+
     def test_b04_typed_fences_and_literal_text_have_hosted_checks(self):
         inventory = test_inventory(Path(__file__).parent / "iOS")
         self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedCodeFencesPreserveSourceAndCancel"), inventory)

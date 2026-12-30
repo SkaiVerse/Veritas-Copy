@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.9 · DI-17 DI-03 IX-23 BM-09 · 2026-12-31
+
+Closing a Markdown link converts a complete unescaped labeled span with a supported absolute web or mail address. Keep label styles and surrounding typing attributes. Literal images, incomplete parentheses, unsupported schemes, hidden rows, anchors and marked text remain untouched. No fetch or open on conversion.
+
 ## Docs B04.8 · AC-01 AC-16 DI-03 DI-17 DI-18 · 2026-12-31
 
 Use the source editor for three backticks or apostrophes followed by Space. Recognize smart single quotes and keep the original marker through cancellation. All typed shortcuts now share slash literal, marked input, link and owner checks. The portable assertion follows the shared gate and requires the extra protections.
