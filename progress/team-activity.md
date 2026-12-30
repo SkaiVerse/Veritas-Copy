@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E04.6 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+Codex on codex/craft-tables from 69f7685. Resolve a pending Collection rename before changing fields. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E04.5 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 Codex on codex/craft-tables from f75fa99. Route outside dismissal through validated view saves. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

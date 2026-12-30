@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E04.6 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+codex/craft-tables after 69f7685ac154fa806edd07f01b9134c916346ac4. Local-only instruction in effect. Windows Python 3.11. Configure Collection previously dismissed its name draft when opening an existing or new field. Give the user an explicit save, discard or keep editing decision. Check the original owner and revision and transfer the field only after successful rename. Keep separate view names.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-100 CL-102 CL-103 CL-105 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 158 tests. Portable checks cover add and edit routes and commit ordering. |
+| Local Apple suite | CL-100 CL-102 CL-103 CL-105 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-100 CL-102 CL-103 CL-105 CL-110 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check a peer edit, empty or duplicate name, failed write, user cancellation, Add Field and Edit Field from both presentations. Next reject missing field identities. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E04.5 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 codex/craft-tables after f75fa9953637c1e9aad96f9463ea00d5f430dd13. Local-only instruction in effect. Windows Python 3.11. Reuse the existing native dismissal observer on changed Layout, Group, Filter and Sort popovers. An attempted outside dismissal invokes the same checked save. Busy or failed drafts remain in place. Explicit Cancel bypasses commit. Kanban confirmation and schema edits remain explicit.

@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e04_field_handoff_resolves_unsaved_collection_name(self):
+        menu = (Path(__file__).parent.parent / "App/Sources/Editor/DocsCollectionMenus.swift").read_text(encoding="utf-8")
+        configure = menu.split("struct DocsConfigureCollectionSheet: View")[1].split("struct DocsPlacementStylePopover")[0]
+        self.assertIn("requestField(field)", configure)
+        self.assertIn("requestField(nil)", configure)
+        self.assertIn("item.id == originalOwner, item.revision == originalRevision", configure)
+        self.assertIn('Button("Discard Name Change", role: .destructive)', configure)
+        self.assertIn("try await onCommit(.rename(trimmed))\n                if thenEdit { continueToField()", configure)
+
     def test_e04_outside_view_settings_dismissal_uses_checked_save(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         menu = (editor / "DocsCollectionMenus.swift").read_text(encoding="utf-8")

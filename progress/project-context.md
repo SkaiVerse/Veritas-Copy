@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E04.6 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+Configure Collection previously dismissed its name draft when opening an existing or new field. Give the user an explicit save, discard or keep editing decision. Check the original owner and revision and transfer the field only after successful rename. Keep separate view names.
+
 ## Docs E04.5 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 Reuse the existing native dismissal observer on changed Layout, Group, Filter and Sort popovers. An attempted outside dismissal invokes the same checked save. Busy or failed drafts remain in place. Explicit Cancel bypasses commit. Kanban confirmation and schema edits remain explicit.

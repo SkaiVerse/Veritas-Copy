@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E04.6 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+Device verification remains open for E04.6. Check a peer edit, empty or duplicate name, failed write, user cancellation, Add Field and Edit Field from both presentations. Next reject missing field identities.
+
 ## Docs E04.5 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 Device verification remains open for E04.5. Confirm UIKit popover outside taps, swipe dismissal, keyboard Cancel, nested filter sheets, peer changes, no-op and failed commits on iPad. Do not infer native callback delivery from the portable checks.

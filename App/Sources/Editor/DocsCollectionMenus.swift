@@ -1056,6 +1056,10 @@ struct DocsConfigureCollectionSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
+    @State private var originalRevision: UUID
+    @State private var originalOwner: UUID
+    @State private var pendingField: CollectionField?
+    @State private var confirmRename = false
     @State private var busy = false
     @State private var failure: String?
 
@@ -1067,6 +1071,8 @@ struct DocsConfigureCollectionSheet: View {
         self.onCommit = onCommit
         self.onEditField = onEditField
         _name = State(initialValue: item.name)
+        _originalOwner = State(initialValue: item.id)
+        _originalRevision = State(initialValue: item.revision)
     }
 
     var body: some View {
@@ -1085,8 +1091,7 @@ struct DocsConfigureCollectionSheet: View {
                         VStack(spacing: 8) {
                             ForEach(item.fields) { field in
                                 Button {
-                                    dismiss()
-                                    onEditField(field)
+                                    requestField(field)
                                 } label: {
                                     HStack(spacing: 10) {
                                         Image(systemName: field.docsSymbol).frame(width: 24)
@@ -1102,8 +1107,7 @@ struct DocsConfigureCollectionSheet: View {
                                 .buttonStyle(.plain)
                             }
                             Button {
-                                dismiss()
-                                onEditField(nil)
+                                requestField(nil)
                             } label: {
                                 Label("Add field", systemImage: "plus.circle.fill")
                                     .frame(maxWidth: .infinity, minHeight: 42)
@@ -1134,20 +1138,53 @@ struct DocsConfigureCollectionSheet: View {
             .collectionError($failure)
         }
         .frame(idealWidth: 380, idealHeight: 460)
+        .interactiveDismissDisabled(busy || name != item.name)
+        .confirmationDialog("Save the Collection name before editing fields?", isPresented: $confirmRename,
+                            titleVisibility: .visible) {
+            Button("Save and Continue") { saveName(thenEdit: true) }
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Discard Name Change", role: .destructive) { continueToField() }
+            Button("Keep Editing", role: .cancel) {}
+        }
         .tint(palette.accentBlue)
         .preferredColorScheme(palette.isDark ? .dark : .light)
     }
 
-    private func saveName() {
+    private func requestField(_ field: CollectionField?) {
+        guard !busy, item.id == originalOwner, item.revision == originalRevision else {
+            failure = collectionErrorMessage(CollectionPlacementError.stale)
+            return
+        }
+        pendingField = field
+        if name.trimmingCharacters(in: .whitespacesAndNewlines) == item.name {
+            continueToField()
+        } else {
+            confirmRename = true
+        }
+    }
+
+    private func continueToField() {
+        onEditField(pendingField)
+        dismiss()
+    }
+
+    private func saveName(thenEdit: Bool = false) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !busy else { return }
-        if trimmed == item.name { dismiss(); return }
+        guard item.id == originalOwner, item.revision == originalRevision else {
+            failure = collectionErrorMessage(CollectionPlacementError.stale)
+            return
+        }
+        if trimmed == item.name {
+            if thenEdit { continueToField() } else { dismiss() }
+            return
+        }
         busy = true
         Task { @MainActor in
             defer { busy = false }
             do {
                 try await onCommit(.rename(trimmed))
-                dismiss()
+                if thenEdit { continueToField() } else { dismiss() }
             } catch { failure = collectionErrorMessage(error) }
         }
     }
