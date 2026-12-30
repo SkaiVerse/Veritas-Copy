@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E03.7 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 AC-15 · 2026-12-31
+
+Codex on codex/craft-tables from a56aa1a. Bind microphone permission to the requesting record and invalidate it on exit. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E03.6 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 Codex on codex/craft-tables from 20ea0b6. Recover failed record opening without editing an unloaded body. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

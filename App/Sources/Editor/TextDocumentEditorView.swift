@@ -2262,6 +2262,7 @@ public struct TextDocumentEditorView: View {
 
     private func editorDidDisappear() {
         cellTitleRequest = nil
+        recordSession?.cancelCaptureRequest()
         recordSession?.flush = nil
         let retired = railBridge?.lease.retired == true
         if let bridge = railBridge, bridge.session.editors[bridge.role]?.lease === bridge.lease {
@@ -3924,6 +3925,7 @@ public struct TextDocumentEditorView: View {
         recordReturn = nil
         lastRecord = nil
         if case .record(let id) = target.route.action { lastRecord = (target.link.id, id, target.origin) }
+        recordSession?.cancelCaptureRequest()
         withAnimation(recordMotion) { recordDestination = target }
     }
 
@@ -9611,11 +9613,13 @@ public struct TextDocumentEditorView: View {
                 } else if case .insert(let result) = route {
                     if case .audio = result, let session = recordSession, !session.hasCapture,
                        AVAudioApplication.shared.recordPermission != .granted {
+                        let token = session.beginCaptureRequest()
                         AVAudioApplication.requestRecordPermission { allowed in
                             Task { @MainActor in
-                                guard session.flush != nil, insertRequest?.id == request.id else { return }
+                                guard insertRequest?.id == request.id else { return }
                                 do {
-                                    guard allowed, !session.hasCapture else { throw TextBlockError.stale }
+                                    guard session.takeCaptureRequest(token), allowed, recordDestination == nil,
+                                          session.initial.id == document.id, ownsActivePane else { throw TextBlockError.stale }
                                     try finishInsertion(.audio, request: request)
                                 } catch {
                                     resetInsert()
@@ -11173,10 +11177,12 @@ public struct TextDocumentEditorView: View {
                     showToast("Recording added to draft")
                 } catch { showToast("Could not save recording. Retry before closing.") }
             } else {
+                let token = session.beginCaptureRequest()
                 AVAudioApplication.requestRecordPermission { allowed in
                     Task { @MainActor in
-                        guard session.flush != nil, !session.hasCapture, recordDestination == nil,
-                              document.id == session.initial.id, !docViewMode.isReadOnly else { return }
+                        guard session.takeCaptureRequest(token), recordDestination == nil, ownsActivePane,
+                              document.id == session.initial.id, textDocSessionID == document.id,
+                              !docViewMode.isReadOnly else { return }
                         guard allowed else { showToast("Allow microphone access in Settings to record."); return }
                         do { try session.startCapture() }
                         catch { showToast(audioManager.lastError ?? "Recording could not start") }

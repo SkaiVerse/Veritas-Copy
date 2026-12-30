@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e03_both_record_audio_commands_consume_request_before_capture(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        body = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        page = (editor / "DocsRecordPage.swift").read_text(encoding="utf-8")
+        self.assertEqual(body.count("let token = session.beginCaptureRequest()"), 2)
+        self.assertEqual(body.count("session.takeCaptureRequest(token)"), 2)
+        self.assertIn("recordSession?.cancelCaptureRequest()\n        recordSession?.flush = nil", body)
+        self.assertIn("func finishAudio() throws {\n        cancelCaptureRequest()", page)
+        self.assertIn("session?.cancelCaptureRequest()\n        exiting = nil", page)
+
     def test_e03_record_open_failure_has_retry_and_no_mutating_header(self):
         page = (Path(__file__).parent.parent / "App/Sources/Editor/DocsRecordPage.swift").read_text(encoding="utf-8")
         recovery = page.split("else if failedOpen == draft.record.id {")[1].split('ProgressView("Opening record')[0]

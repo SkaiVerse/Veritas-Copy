@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E03.7 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 AC-15 · 2026-12-31
+
+codex/craft-tables after a56aa1a58998275039eb54b9404269c2fc9fe37c. Local-only instruction in effect. Windows Python 3.11. The system permission callback could outlive Save, Discard or a switch to a nested page or board. Each record command consumes its own one-use request and checks active ownership. Opening a child, leaving or starting capture invalidates prior requests. No standalone audio manager or handwriting changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 AC-15 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 152 tests. Hosted test covers detached, stale, cross-record, duplicate and cancelled grants without using the microphone. |
+| Local Apple suite | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 AC-15 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 AC-15 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check real permission grants, denial, cancellation, audio interruptions, nested boards, competing panes and retry after failed import. Apple execution and visual checks remain. Proceed to E04 view controls. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E03.6 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 codex/craft-tables after 20ea0b63fc09ba4513333c48fe7e44dd2a97d960. Local-only instruction in effect. Windows Python 3.11. A failed session previously left a permanent progress indicator and active editing header. Show Retry, Close and previous or next instead. No fallback body, property changes or stale editor actions while the record is unavailable. Clear the failure on successful retry or sibling navigation.

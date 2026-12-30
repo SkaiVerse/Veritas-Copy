@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E03.7 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 AC-15 · 2026-12-31
+
+Device verification remains open for E03.7. Check real permission grants, denial, cancellation, audio interruptions, nested boards, competing panes and retry after failed import. Apple execution and visual checks remain. Proceed to E04 view controls.
+
 ## Docs E03.6 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 Device verification remains open for E03.6. Exercise transient low storage, malformed body, valid retry and navigation, then check that disk and backup contents are unchanged. Verify nested child edits, audio and board transitions on Apple.

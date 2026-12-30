@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E03.7 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 AC-15 · 2026-12-31
+
+The system permission callback could outlive Save, Discard or a switch to a nested page or board. Each record command consumes its own one-use request and checks active ownership. Opening a child, leaving or starting capture invalidates prior requests. No standalone audio manager or handwriting changes.
+
 ## Docs E03.6 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 A failed session previously left a permanent progress indicator and active editing header. Show Retry, Close and previous or next instead. No fallback body, property changes or stale editor actions while the record is unavailable. Clear the failure on successful retry or sibling navigation.

@@ -5,6 +5,26 @@ import DocumentModel
 
 final class DocsCollectionsR76Tests: XCTestCase {
     @MainActor
+    func testMicrophoneRequestIsOwnedByOneMountedRecordAndConsumedOnlyOnce() throws {
+        let session = try DocsRecordSession(CollectionRecord())
+        let other = try DocsRecordSession(CollectionRecord())
+        let detached = session.beginCaptureRequest()
+        XCTAssertFalse(session.takeCaptureRequest(detached))
+        session.flush = { true }
+        other.flush = { true }
+        let stale = session.beginCaptureRequest()
+        let current = session.beginCaptureRequest()
+        XCTAssertFalse(session.takeCaptureRequest(stale))
+        XCTAssertFalse(other.takeCaptureRequest(current))
+        XCTAssertTrue(session.takeCaptureRequest(current))
+        XCTAssertFalse(session.takeCaptureRequest(current))
+        let exiting = session.beginCaptureRequest()
+        session.cancelCaptureRequest()
+        XCTAssertFalse(session.takeCaptureRequest(exiting))
+        XCTAssertFalse(session.hasCapture)
+    }
+
+    @MainActor
     func testRecordOpenFailurePreservesSavedBodyAndAllowsCleanRetry() throws {
         var good = CollectionRecord(pageText: "Original")
         let session = try DocsRecordSession(good)

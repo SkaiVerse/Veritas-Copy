@@ -112,7 +112,25 @@ final class DocsRecordSession: ObservableObject {
 
     var hasCapture: Bool { audio.isRecording || pendingRecording != nil }
 
+    // An OS permission answer may arrive after Save, Discard or a nested presentation.
+    private var captureRequest: UUID?
+
+    func beginCaptureRequest() -> UUID {
+        let token = UUID()
+        captureRequest = token
+        return token
+    }
+
+    func takeCaptureRequest(_ token: UUID) -> Bool {
+        guard captureRequest == token else { return false }
+        captureRequest = nil
+        return flush != nil && !hasCapture
+    }
+
+    func cancelCaptureRequest() { captureRequest = nil }
+
     func startCapture() throws {
+        cancelCaptureRequest()
         guard !hasCapture, AVAudioApplication.shared.recordPermission == .granted else {
             throw TextBlockError.cannotSave
         }
@@ -163,6 +181,7 @@ final class DocsRecordSession: ObservableObject {
     }
 
     func finishAudio() throws {
+        cancelCaptureRequest()
         if hasCapture {
             let track = try stopCapture()
             document.audioTracks.append(track)
@@ -561,6 +580,7 @@ struct DocsRecordPage: View {
     }
 
     private func leave(_ action: Exit) {
+        session?.cancelCaptureRequest()
         exiting = nil
         if session?.audio.isRecording == true { _ = session?.audio.stopRecording() }
         session?.audio.stopPlayback()
@@ -585,6 +605,7 @@ struct DocsRecordPage: View {
             failure = "Finish or cancel the current edit before saving this record."
             return
         }
+        session.cancelCaptureRequest()
         do {
             if !delete { try session.finishAudio() }
         } catch {
