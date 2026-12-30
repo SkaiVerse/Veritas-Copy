@@ -613,6 +613,7 @@ public struct TextDocumentEditorView: View {
     @DocsPresentationState private var formulaDraft: TableFormulaDraft?
     @State private var docsFormula: DocsFormulaSession?
     @DocsPresentationState private var cellSlashSession: DocsCellSlashSession?
+    @DocsPresentationState private var cellTitleRequest: DocsCellTitleRequest?
     @State private var formulaResults: [UUID: TableCalculation] = [:]
     @State private var cellUndoGroup = 0
     @State private var editingTableCell: VeritasTableCellSelection?
@@ -1251,6 +1252,14 @@ public struct TextDocumentEditorView: View {
                                 selectedTableID == nil && editingTableCell == nil && selectedImageID == nil {
                         LazyTypeErasedNode { docsContextBar }
                     }
+                }
+            }
+            .allowsHitTesting(cellTitleRequest == nil)
+            .accessibilityHidden(cellTitleRequest != nil)
+            .overlayPreferenceValue(DocsCellTitleAnchor.self) { anchor in
+                if let request = cellTitleRequest {
+                    LazyTypeErasedNode { cellTitleEditor(request, anchor: anchor) }
+                        .id(request.id)
                 }
             }
             .animation(selectionMotion, value: docsFormula?.draft.id)
@@ -2039,6 +2048,7 @@ public struct TextDocumentEditorView: View {
             if !visible { calculatorInsertion = nil }
         }
         .onChange(of: classicToolbars) { _, _ in
+            cellTitleRequest = nil
             showCalculator = false
             calculatorInsertion = nil
             mentionEdit = nil
@@ -2069,6 +2079,7 @@ public struct TextDocumentEditorView: View {
         .onChange(of: railBridge?.focus()) { _, focus in
             if let origin = folderOrigin, origin.focus != focus { folderOrigin = nil }
             if focus != railBridge?.role {
+                cellTitleRequest = nil
                 mentionEdit = nil
                 tagEdit = nil
                 textFlushBox.keyboardReturn = nil
@@ -2082,6 +2093,7 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: route.path) { _, path in
+            cellTitleRequest = nil
             closeDirect()
             closeInsert()
             cellSlashSession = nil
@@ -2124,6 +2136,7 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: externalDocumentUndoNonce) { _, _ in
+            cellTitleRequest = nil
             if let id = enteringBreak, document.textBlocks?.contains(where: { $0.id == id }) != true {
                 stopBreakMotion()
             }
@@ -2147,6 +2160,7 @@ public struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: docViewMode) { _, mode in
+            cellTitleRequest = nil
             stopBreakMotion()
             if mode.isReadOnly { invalidateFile(); closeFormula(); dismissTableSelection() }
             closeDirect()
@@ -2242,6 +2256,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func editorDidDisappear() {
+        cellTitleRequest = nil
         recordSession?.flush = nil
         let retired = railBridge?.lease.retired == true
         if let bridge = railBridge, bridge.session.editors[bridge.role]?.lease === bridge.lease {
@@ -2275,6 +2290,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func resetForDocumentChange() {
+        cellTitleRequest = nil
         invalidateFile()
         taskCompletionNotice = nil
         viewerImageTarget = nil
@@ -7918,6 +7934,10 @@ public struct TextDocumentEditorView: View {
     }
 
     private func gridCell(_ table: VeritasTableObject, row: Int, col: Int) -> AnyView {
+        if let request = cellTitleRequest, request.table.id == table.id,
+           request.cell.row == row, request.cell.col == col {
+            return AnyView(Color.clear.anchorPreference(key: DocsCellTitleAnchor.self, value: .bounds) { $0 })
+        }
         let hit = TextDocSearchCellHighlight(tableID: table.id, row: row, col: col)
         let cell = table.cell(row: row, col: col)
         if cell.docsPageID != nil && (docViewMode.isReadOnly || table.isLocked) {
@@ -8288,29 +8308,57 @@ public struct TextDocumentEditorView: View {
         return DocsCellPageEdit(note: base, rich: snapshot.rich)
     }
 
-    private func createCellPage(_ table: VeritasTableObject, cell: VeritasTableCell) {
-        do {
-            guard cell.docsPageID == nil else { throw TextBlockError.stale }
-            var edit = try pageEdit(table)
-            guard let i = edit.note.tables.firstIndex(where: { $0.id == table.id }) else { throw TextBlockError.stale }
-            let target = try edit.create(from: cell)
-            var linked = cell
-            linked.docsPageID = target.page
-            linked.isFormula = nil
-            edit.note.tables[i].updateCell(linked)
-            let updated = try edit.finish()
-            let body = try DocsInsertionBody(updated, focus: nil, caret: 0, dark: isPaperDark,
-                                             width: max(220, effectiveColumnWidth - 4))
-            try persistInsertion(updated)
-            gridPositions.capture(table.id)
-            // Owner explicit-open decision (DT-20 / N03.1): stay on the table cell
-            // showing the new page preview until the user explicitly taps to open it.
-            editingTableCell = nil
-            commitStructuredEdit(updated, focus: nil, prepared: body)
-            selectedTableID = table.id
-            selectedTableRange = .init(tableID: table.id, anchorRow: linked.row, anchorCol: linked.col)
-            setGridMode(.normal)
-        } catch { showToast(error.localizedDescription) }
+    private func requestCellPage(_ table: VeritasTableObject, cell: VeritasTableCell) {
+        guard ownsActivePane, !classicToolbars, !docViewMode.isReadOnly, !table.isLocked,
+              cellTitleRequest == nil, selectedTableID == table.id, docsFormula == nil,
+              selectedTableRange?.cellCount == 1, selectedTableRange?.contains(row: cell.row, col: cell.col) == true,
+              cell.docsPageID == nil, cell.isFormula != true, cell.spreadsheetFormula == nil else { return }
+        if !cell.text.isEmpty {
+            do { try createCellPage(table, cell: cell) }
+            catch { showToast(error.localizedDescription) }
+            return
+        }
+        editingTableCell = nil
+        cellTitleRequest = DocsCellTitleRequest(owner: document.id, revision: externalDocumentUndoNonce,
+                                               table: table, cell: cell)
+    }
+
+    private func cellTitleEditor(_ request: DocsCellTitleRequest, anchor: Anchor<CGRect>?) -> some View {
+        DocsCellTitleEditor(anchor: anchor, cancel: {
+            if cellTitleRequest?.id == request.id { cellTitleRequest = nil }
+        }) { title in
+            guard cellTitleRequest?.id == request.id, ownsActivePane, !classicToolbars,
+                  textDocSessionID == request.owner, selectedTableID == request.table.id else {
+                throw TextBlockError.stale
+            }
+            let cell = try request.candidate(title, document: document, revision: externalDocumentUndoNonce,
+                                             selection: selectedTableRange)
+            try createCellPage(request.table, cell: cell)
+            cellTitleRequest = nil
+        }
+    }
+
+    private func createCellPage(_ table: VeritasTableObject, cell: VeritasTableCell) throws {
+        guard cell.docsPageID == nil else { throw TextBlockError.stale }
+        var edit = try pageEdit(table)
+        guard let i = edit.note.tables.firstIndex(where: { $0.id == table.id }) else { throw TextBlockError.stale }
+        let target = try edit.create(from: cell)
+        var linked = cell
+        linked.docsPageID = target.page
+        linked.isFormula = nil
+        edit.note.tables[i].updateCell(linked)
+        let updated = try edit.finish()
+        let body = try DocsInsertionBody(updated, focus: nil, caret: 0, dark: isPaperDark,
+                                         width: max(220, effectiveColumnWidth - 4))
+        try persistInsertion(updated)
+        gridPositions.capture(table.id)
+        // Owner explicit-open decision (DT-20 / N03.1): stay on the table cell
+        // showing the new page preview until the user explicitly taps to open it.
+        editingTableCell = nil
+        commitStructuredEdit(updated, focus: nil, prepared: body)
+        selectedTableID = table.id
+        selectedTableRange = .init(tableID: table.id, anchorRow: linked.row, anchorCol: linked.col)
+        setGridMode(.normal)
     }
 
     private func copyPageCells(_ table: VeritasTableObject, into grid: VeritasTableObject,
@@ -8491,7 +8539,7 @@ public struct TextDocumentEditorView: View {
                 let cell = table.cell(row: scope.rowRange.lowerBound, col: scope.colRange.lowerBound)
                 if case .linkPage(let id) = action {
                     replaceCells(table, with: table, pages: [TableAddress(cell.row, cell.col): id])
-                } else { createCellPage(table, cell: cell) }
+                } else { requestCellPage(table, cell: cell) }
             case .writeBelow:
                 writeBelow(table)
             case .edit:
@@ -10133,7 +10181,7 @@ public struct TextDocumentEditorView: View {
             .trimmingCharacters(in: .whitespaces)
         // Strip the live slash token cleanly inside the private copy (leaving the
         // original table untouched if page conversion throws or fails validation).
-        createCellPage(liveTable, cell: cleaned)
+        requestCellPage(liveTable, cell: cleaned)
     }
 
     private func applyCellSlash(_ command: DocsCellSlashCommand, session: DocsCellSlashSession) {

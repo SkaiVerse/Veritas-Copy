@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs D03.2 · DT-20 DT-21 DT-22 DT-24 BL-17 · 2026-12-31
+
+codex/craft-tables after ce06bab31a19fbfd55a89488b4b48517695dfd66. Local-only instruction in effect. Windows Python 3.11. Clip 14 at 349–363 seconds names a cell page in place. Add Content and slash Page share the existing IME-aware Docs title control. Blank input defaults to Page Title. Cancel preserves the original. Confirm verifies the live owner, revision, table and selection before the existing single creation transaction. Keep occupied text and multiline conversions intact.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DT-20 DT-21 DT-22 DT-24 BL-17 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 130 tests. Hosted checks for literal titles, default, multiline rejection, stale revision, lock and wrong selection. Portable coverage for both entry points and active pane guard. |
+| Local Apple suite | DT-20 DT-21 DT-22 DT-24 BL-17 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DT-20 DT-21 DT-22 DT-24 BL-17 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Test both entry points, dismissal and keyboard on real iPad, narrow and wide columns, mixed text, save failure, Undo and explicit page open. Check copy, cut and paste next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs D03.1 · DT-20 DT-21 DT-22 DT-24 BL-17 · 2026-12-31
 
 codex/craft-tables after c3117c1d3289deb6130e41fcef9dd804a36e8d6f. Local-only instruction in effect. Windows Python 3.11. Creation previously queued a body jump and registered a cell return for a hidden target. Commit the structured edit with no body destination. Reserve origin and parent capture for an explicit successful open. Other structured commands retain their focus and reveal policies.

@@ -4,6 +4,27 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCellPageTests: XCTestCase {
+    func testInlineCellTitleValidatesTheOriginalTableAndSelection() throws {
+        let table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 320, height: 112),
+                                       rows: 2, columns: 2)
+        var document = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Parent")
+        document.tables = [table]
+        let request = DocsCellTitleRequest(owner: document.id, revision: 2, table: table,
+                                           cell: table.cell(row: 1, col: 0))
+        let slot = VeritasTableCellRange(tableID: table.id, anchorRow: 1, anchorCol: 0)
+        let named = try request.candidate(" =1+1 ", document: document, revision: 2, selection: slot)
+        XCTAssertEqual(named.text, "=1+1")
+        XCTAssertNotEqual(named.isFormula, true)
+        XCTAssertEqual(named.id, request.cell.id)
+        XCTAssertEqual(try request.candidate("", document: document, revision: 2, selection: slot).text, "Page Title")
+        XCTAssertThrowsError(try request.candidate("Two\nlines", document: document, revision: 2, selection: slot))
+        XCTAssertThrowsError(try request.candidate("Test", document: document, revision: 3, selection: slot))
+        XCTAssertThrowsError(try request.candidate("Test", document: document, revision: 2, selection: .axis(table)))
+        XCTAssertEqual(document.tables[0], table)
+        document.tables[0].isLocked = true
+        XCTAssertThrowsError(try request.candidate("Test", document: document, revision: 2, selection: slot))
+    }
+
     @MainActor
     func testNewCellPageCanInstallWithoutTargetingItsHiddenBody() throws {
         let (note, page) = try fixture("")

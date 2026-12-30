@@ -191,6 +191,94 @@ enum DocsPageClipboard {
     }
 }
 
+/// Keep a blank page's title separate from the table until confirmation.
+/// In particular, cancelling a slash request leaves the original command intact.
+struct DocsCellTitleRequest: Identifiable {
+    let id = UUID()
+    let owner: UUID
+    let revision: Int
+    let table: VeritasTableObject
+    let cell: VeritasTableCell
+
+    func candidate(_ title: String, document: VeritasDocument, revision: Int,
+                   selection: VeritasTableCellRange?) throws -> VeritasTableCell {
+        guard document.id == owner, revision == self.revision, !table.isLocked,
+              document.tables.first(where: { $0.id == table.id }) == table,
+              let selection, selection.fits(table), selection.cellCount == 1,
+              selection.contains(row: cell.row, col: cell.col),
+              cell.text.isEmpty, cell.docsPageID == nil, cell.isFormula != true,
+              cell.spreadsheetFormula == nil else { throw TextBlockError.stale }
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name.rangeOfCharacter(from: .newlines) == nil else { throw TextBlockError.emptyTitle }
+        var result = cell
+        result.text = name.isEmpty ? "Page Title" : name
+        return result
+    }
+}
+
+struct DocsCellTitleAnchor: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
+struct DocsCellTitleEditor: View {
+    let anchor: Anchor<CGRect>?
+    let cancel: () -> Void
+    let save: (String) throws -> Void
+    @State private var text = ""
+    @State private var focus = DocsInsertPanel.TitleFocus()
+    @State private var failure: String?
+    @State private var submitted = false
+
+    private func close() {
+        focus.releaseField()
+        cancel()
+    }
+
+    private func confirm() {
+        guard !submitted, focus.field?.markedTextRange == nil else { return }
+        submitted = true
+        focus.releaseField()
+        do { try save(text) }
+        catch {
+            submitted = false
+            failure = error.localizedDescription
+            focus.field?.becomeFirstResponder()
+        }
+    }
+
+    var body: some View {
+        GeometryReader { pane in
+            let rect = anchor.map { pane[$0] }
+            let width = min(max(1, pane.size.width - 12), max(274, rect?.width ?? 0))
+            let x = min(pane.size.width - width / 2, max(width / 2, rect?.midX ?? pane.size.width / 2))
+            let y = min(max(40, pane.size.height - 54), max(40, rect?.midY ?? pane.size.height / 2))
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Image(systemName: "doc.text").foregroundStyle(.secondary).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        DocsInsertPanel.InputField(query: $text, accept: confirm, close: close,
+                                                   titleFocus: focus, placeholder: "Page Title")
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Open the page to add content").font(.caption2)
+                            .foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Button(action: close) { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                        .accessibilityLabel("Cancel page creation")
+                    Button(action: confirm) { Image(systemName: "checkmark").frame(width: 44, height: 44) }
+                        .accessibilityLabel("Create page").disabled(submitted)
+                }
+                if let failure { Text(failure).font(.caption).foregroundStyle(.red) }
+            }
+            .buttonStyle(.plain).padding(.horizontal, 8).padding(.vertical, 5)
+            .frame(width: width).modifier(DocsToolSurface())
+            .position(x: x, y: y)
+        }
+    }
+}
+
 struct DocsCellPreview: View {
     let entry: DocsCellPages.Entry?
     let fallback: String

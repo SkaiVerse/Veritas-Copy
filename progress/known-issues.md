@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs D03.2 · DT-20 DT-21 DT-22 DT-24 BL-17 · 2026-12-31
+
+Device verification remains open for D03.2. Test both entry points, dismissal and keyboard on real iPad, narrow and wide columns, mixed text, save failure, Undo and explicit page open. Check copy, cut and paste next.
+
 ## Docs D03.1 · DT-20 DT-21 DT-22 DT-24 BL-17 · 2026-12-31
 
 Device verification remains open for D03.1. Verify immediate Open, first child character, Back after scrolling, Outline jumps, Undo and rich editing from nested record pages. Compare naming a new page in its cell with Clip 14.

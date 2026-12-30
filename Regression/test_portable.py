@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_d03_blank_cell_naming_is_shared_and_pane_owned(self):
+        root = Path(__file__).parent.parent
+        src = (root / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("requestCellPage(liveTable, cell: cleaned)", src)
+        self.assertIn("requestCellPage(table, cell: cell)", src)
+        self.assertIn("guard cellTitleRequest?.id == request.id, ownsActivePane", src)
+        self.assertIn(("DocsCellPageTests", "testInlineCellTitleValidatesTheOriginalTableAndSelection"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_d03_cell_creation_defers_navigation_until_open(self):
         root = Path(__file__).parent.parent
         src = (root / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")

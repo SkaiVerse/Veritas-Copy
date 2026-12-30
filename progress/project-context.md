@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs D03.2 · DT-20 DT-21 DT-22 DT-24 BL-17 · 2026-12-31
+
+Clip 14 at 349–363 seconds names a cell page in place. Add Content and slash Page share the existing IME-aware Docs title control. Blank input defaults to Page Title. Cancel preserves the original. Confirm verifies the live owner, revision, table and selection before the existing single creation transaction. Keep occupied text and multiline conversions intact.
+
 ## Docs D03.1 · DT-20 DT-21 DT-22 DT-24 BL-17 · 2026-12-31
 
 Creation previously queued a body jump and registered a cell return for a hidden target. Commit the structured edit with no body destination. Reserve origin and parent capture for an explicit successful open. Other structured commands retain their focus and reveal policies.
