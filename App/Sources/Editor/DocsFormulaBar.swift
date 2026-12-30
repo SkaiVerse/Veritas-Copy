@@ -426,14 +426,16 @@ struct DocsFormulaBar: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 5) {
                 ForEach(suggestions, id: \.self) { suggestion($0) }
-                more
                 ForEach(["+", "-", "*", "/", "(", ")", ":", ","], id: \.self) { symbol in
                     Button { session.buffer.insert(symbol) } label: {
                         Text(symbol).font(.body.weight(.medium)).frame(width: 44, height: 44)
                     }
                 }
+                more
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .scrollBounceBehavior(.basedOnSize)
         .buttonStyle(DocsToolKey()).animation(reduce ? nil : .easeOut(duration: 0.16), value: suggestions)
     }
 
@@ -460,12 +462,42 @@ struct DocsFormulaBar: View {
         }
     }
 
+    private var commandRows: some View {
+        VStack(spacing: 4) {
+            controls.disabled(session.composing || !current)
+                .animation(reduce ? nil : .easeOut(duration: 0.16), value: suggestions)
+                .onChange(of: buffer.source) { _, _ in highlighted = nil }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    choice(.range, "Select Range", "rectangle.dashed")
+                    choice(.cells, "Select Cells", "square.grid.3x3")
+                    Button { fallback = true } label: { Image(systemName: "tablecells").frame(width: 44, height: 44) }
+                        .buttonStyle(DocsToolKey())
+                        .accessibilityLabel("Separate reference grid")
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .scrollBounceBehavior(.basedOnSize)
+            .disabled(session.composing || !current)
+            HStack {
+                if draft.cell.spreadsheetFormula != nil {
+                    Image(systemName: "exclamationmark.triangle").accessibilityLabel("Imported formula")
+                }
+                status.fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button { UIPasteboard.general.string = buffer.source } label: {
+                    Image(systemName: "doc.on.doc").frame(width: 44, height: 44)
+                }.accessibilityLabel("Copy formula source")
+            }
+        }
+    }
+
     private func formulaCard(paneSize: CGSize, origin: CGSize, request: Request) -> some View {
         VStack(spacing: 3) {
             Capsule()
                 .fill(.secondary.opacity(0.45))
                 .frame(width: 40, height: 5)
-                .frame(width: 96, height: 24)
+                .frame(width: 96, height: 44)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 3, coordinateSpace: .global)
@@ -483,7 +515,7 @@ struct DocsFormulaBar: View {
             HStack(spacing: 6) {
                 Button {
                     if buffer.source != draft.initialSource { discard = true } else { cancel() }
-                } label: { Image(systemName: "xmark").frame(width: 40, height: 44) }
+                } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
                 .accessibilityLabel("Cancel formula").keyboardShortcut(.cancelAction)
                 Text(draft.address.name).font(.caption.monospacedDigit().weight(.semibold))
                     .lineLimit(1).foregroundStyle(.secondary)
@@ -497,32 +529,18 @@ struct DocsFormulaBar: View {
                             .strokeBorder(Color.primary.opacity(0.11), lineWidth: 1)
                             .allowsHitTesting(false)
                     }
-                Button(action: apply) { Image(systemName: "checkmark").frame(width: 40, height: 44) }
+                Button(action: apply) { Image(systemName: "checkmark").frame(width: 44, height: 44) }
                     .accessibilityLabel("Apply formula").disabled(!canApply)
             }
-            controls.disabled(session.composing || !current)
-                .animation(reduce ? nil : .easeOut(duration: 0.16), value: suggestions)
-                .onChange(of: buffer.source) { _, _ in highlighted = nil }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    choice(.range, "Select Range", "rectangle.dashed")
-                    choice(.cells, "Select Cells", "square.grid.3x3")
-                    Button { fallback = true } label: { Image(systemName: "tablecells").frame(width: 44, height: 44) }
-                        .buttonStyle(DocsToolKey())
-                        .accessibilityLabel("Separate reference grid")
+            .layoutPriority(1)
+            // Keep the only source field and its responder outside both
+            // alternatives. Scroll just the commands on a short keyboard pane.
+            ViewThatFits(in: .vertical) {
+                commandRows.fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    commandRows
                 }
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .disabled(session.composing || !current)
-            HStack {
-                if draft.cell.spreadsheetFormula != nil {
-                    Image(systemName: "exclamationmark.triangle").accessibilityLabel("Imported formula")
-                }
-                status.lineLimit(2)
-                Spacer(minLength: 0)
-                Button { UIPasteboard.general.string = buffer.source } label: {
-                    Image(systemName: "doc.on.doc").frame(width: 36, height: 32)
-                }.accessibilityLabel("Copy formula source")
+                .scrollBounceBehavior(.basedOnSize)
             }
         }
         .font(.subheadline).padding(.horizontal, 12).padding(.vertical, 5)

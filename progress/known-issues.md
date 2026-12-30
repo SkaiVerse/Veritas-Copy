@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C01.4 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+Device verification remains open for C01.4. Next compare the inspector and page-style surfaces before B04 writing commands. Verify large text and floating keyboard reach on hardware.
+
 ## Docs C01.3 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 Device verification remains open for C01.3. Next C01 short-height layout and controls. Check live floating keyboards, offscreen targets, reset and Split panes.

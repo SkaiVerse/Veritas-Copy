@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C01.4 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+The formula keypad, function choices and status shared a fixed stack with the active field. Move only command rows into a height-adaptive scroll area. The single input and its cancel and apply actions stay mounted. Use the observed operator order before additional actions.
+
 ## Docs C01.3 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 Formula editing previously started at pane bottom regardless of the destination. Resolve the destination anchor by draft inside its own editor. Prefer below, above or beside the cell, then the farther edge. A drag sets an independent manual position. Reset resumes tracking. An unavailable anchor uses the prior bottom placement.

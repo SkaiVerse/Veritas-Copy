@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C01.4 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+codex/craft-tables after 06da96e3bf141151863cb25b482cc30e4328739f. Local-only instruction in effect. Windows Python 3.11. The formula keypad, function choices and status shared a fixed stack with the active field. Move only command rows into a height-adaptive scroll area. The single input and its cancel and apply actions stay mounted. Use the observed operator order before additional actions.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-02 DS-08 DS-22 DT-04 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 61 tests. New portable test checks the unique field, placement outside the adaptive rows and discovery of the hosted positioning case. |
+| Local Apple suite | DS-02 DS-08 DS-22 DT-04 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-02 DS-08 DS-22 DT-04 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Next compare the inspector and page-style surfaces before B04 writing commands. Verify large text and floating keyboard reach on hardware. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C01.3 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 codex/craft-tables after 3a3cd71a125261e57226a7e4c09ca3cbe0fc0185. Local-only instruction in effect. Windows Python 3.11. Formula editing previously started at pane bottom regardless of the destination. Resolve the destination anchor by draft inside its own editor. Prefer below, above or beside the cell, then the farther edge. A drag sets an independent manual position. Reset resumes tracking. An unavailable anchor uses the prior bottom placement.

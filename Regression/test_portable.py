@@ -35,6 +35,14 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBlockOrganizerTests", "testB01WrappedPullAndFinalBandShareContentFrame"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c01_formula_keeps_one_source_outside_adaptive_controls(self):
+        path = Path(__file__).parent.parent / "App/Sources/Editor/DocsFormulaBar.swift"
+        src = path.read_text(encoding="utf-8").split("struct DocsFormulaBar: View", 1)[1]
+        self.assertEqual(src.count("DocsFormulaField("), 1)
+        self.assertLess(src.index("DocsFormulaField("), src.index("ViewThatFits(in: .vertical)"))
+        self.assertIn(("DocsFormulaTests", "testC01FormulaPanelAvoidsVisibleDestinationAndClampsToPane"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_pages_backdrop_returns_its_view(self):
         # DS-19, build 343. A multi-statement opaque View helper needs
         # an explicit return unless a result builder supplies it.
