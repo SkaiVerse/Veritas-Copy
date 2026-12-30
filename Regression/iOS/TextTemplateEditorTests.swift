@@ -5,6 +5,23 @@ import DocumentModel
 
 final class TextTemplateEditorTests: XCTestCase {
     @MainActor
+    func testTemplatePreviewPinsTheActualSourceAndAnchorsFormulaRows() throws {
+        let blank = TextTemplatePreset.expenses.document
+        var example = TextTemplatePreset.expenses.document
+        example.tables[0].cells[2].text = "Travel"
+        let sample = DocsTemplateSample(document: blank, example: example, accent: "#123456")
+        XCTAssertEqual(sample.source(filled: false).id, blank.id)
+        XCTAssertEqual(sample.source(filled: true).id, example.id)
+        let rows = sample.rows(filled: true)
+        XCTAssertEqual(rows.map(\.id), example.textBlocks?.map(\.id))
+        let first = try XCTUnwrap(rows.flatMap(\.tables).first)
+        XCTAssertEqual(first.id, example.tables[0].id)
+        XCTAssertEqual(first.cells[2].text, "Travel")
+        XCTAssertEqual(first.cells.last?.text, "=SUM(B2:B4)")
+        XCTAssertNotEqual(sample.source(filled: false).tables[0].cells[2].text, "Travel")
+    }
+
+    @MainActor
     func testAllPresetsRoundTripAtCursor() throws {
         let note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "AB")
         let target = TextBlockSnapshot(noteID: note.id, index: TextBlockIndex("AB"),

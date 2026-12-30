@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C03.1 · TK-01 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
+
+codex/craft-tables after a63436fe3d14481b5b931a2d5cef07e434525d35. Local-only instruction in effect. Windows Python 3.11. V52 at 6, 10, 17, 31 and 39 seconds shows gallery, preview, explicit Use Template and inserted content. Pin the selected built-in in the modern gallery, show real rows and formula source and insert only on confirmation through the captured snapshot. Preserve Classic, Daily, ID remapping and Undo behavior.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-01 TK-04 TK-05 TK-06 TK-20 WD-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 105 tests. Hosted checks pin blank and example identities, anchor order and the existing SUM formula. |
+| Local Apple suite | TK-01 TK-04 TK-05 TK-06 TK-20 WD-07 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-01 TK-04 TK-05 TK-06 TK-20 WD-07 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check Back, Cancel, actual grid, one Undo, stale caret and nested Split insertion. Add equivalent personal-template review before upgrading each built-in. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C02.9 · DS-13 DS-04 DI-19 DS-17 · 2026-12-31
 
 codex/craft-tables after c9a47cf04c1208a3b299c5487356f2b75319f508. Local-only instruction in effect. Windows Python 3.11. Previously the independent preview used different weights, wave length and diamond spacing. Reuse all eight editor paths in the dock and gallery. Keep the chosen tint, compressed ornaments in narrow samples, attachment dimensions, token semantics, local overrides and history isolation.

@@ -1224,6 +1224,143 @@ private struct DocsSketchCanvasRepresentable: UIViewRepresentable {
 
 // MARK: - M6c: Craft V52 Searchable Template Gallery (Modern Docs)
 
+/// Pin the actual candidate used for preview. The gallery never asks a second
+/// factory call to guess what the user approved, or stores a full note in a view.
+final class DocsTemplateSample: Hashable {
+    let document: VeritasDocument
+    let example: VeritasDocument?
+    let accent: String
+
+    init(document: VeritasDocument, example: VeritasDocument? = nil, accent: String) {
+        self.document = document
+        self.example = example
+        self.accent = accent
+    }
+
+    static func == (lhs: DocsTemplateSample, rhs: DocsTemplateSample) -> Bool { lhs === rhs }
+    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+
+    func source(filled: Bool) -> VeritasDocument {
+        if filled, let example { return example }
+        return document
+    }
+
+    struct Row: Identifiable {
+        let id: UUID
+        let heading: Bool
+        let depth: Int
+        let text: String
+        var tables = [VeritasTableObject]()
+    }
+
+    func rows(filled: Bool) -> [Row] {
+        let note = source(filled: filled)
+        let index = TextBlockIndex(note.richBodyPlainText, saved: note.textBlocks)
+        let text = note.richBodyPlainText as NSString
+        var result = index.blocks.indices.map { i in
+            let block = index.blocks[i]
+            return Row(id: block.id, heading: block.kind != .paragraph, depth: block.depth,
+                       text: text.substring(with: index.range(i)).trimmingCharacters(in: .newlines))
+        }
+        for table in note.tables {
+            let offset = table.isAnchored ? table.anchorCharIndex ?? index.length : index.length
+            let row = index.index(at: min(index.length, max(0, offset)))
+            result[row].tables.append(table)
+        }
+        return result
+    }
+}
+
+private struct DocsTemplatePreview: View {
+    let sample: DocsTemplateSample
+    let insert: (VeritasDocument) throws -> Void
+    @State private var filled = false
+    @State private var failure: String?
+    @State private var inserting = false
+
+    private var accent: Color { DocsPageLayout.color(hex: sample.accent) ?? .accentColor }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                if sample.example != nil {
+                    Picker("Template contents", selection: $filled) {
+                        Text("Blank").tag(false)
+                        Text("Example").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                ForEach(sample.rows(filled: filled)) { row in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(row.text)
+                            .font(row.heading ? (row.depth == 0 ? .title2.bold() : .headline) : .body)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        ForEach(row.tables) { table in previewGrid(table) }
+                    }
+                    .padding(.leading, CGFloat(min(4, row.depth)) * 10)
+                    .padding(.top, row.heading ? 8 : 0)
+                }
+            }
+            .padding(20)
+            .background(Color(uiColor: .secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(14)
+        }
+        .background(accent.opacity(0.16))
+        .navigationTitle(sample.document.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 8) {
+                if let failure { Text(failure).font(.callout).foregroundStyle(.red) }
+                Button {
+                    guard !inserting else { return }
+                    inserting = true
+                    do { try insert(sample.source(filled: filled)) }
+                    catch {
+                        failure = error.localizedDescription
+                        inserting = false
+                    }
+                } label: {
+                    Text(filled ? "Insert Example" : "Use Template")
+                        .font(.headline).frame(maxWidth: 300, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .disabled(inserting)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity)
+            .background(.regularMaterial)
+        }
+    }
+
+    private func previewGrid(_ table: VeritasTableObject) -> some View {
+        ScrollView(.horizontal) {
+            Grid(alignment: .leading, horizontalSpacing: 1, verticalSpacing: 1) {
+                ForEach(0..<min(12, max(0, table.rows)), id: \.self) { row in
+                    GridRow {
+                        ForEach(0..<min(8, max(0, table.columns)), id: \.self) { col in
+                            let cell = table.cell(row: row, col: col)
+                            Text(cell.text)
+                                .font(cell.isFormula == true ? .caption.monospaced() : .subheadline)
+                                .fontWeight(row == 0 ? .semibold : .regular)
+                                .padding(8)
+                                .frame(minWidth: 108, minHeight: 36, alignment: .leading)
+                                .background(row == 0 ? accent.opacity(0.16) : Color(uiColor: .systemBackground))
+                        }
+                    }
+                }
+            }
+            .padding(1)
+            .background(Color.primary.opacity(0.12))
+            if table.rows > 12 || table.columns > 8 {
+                Text("Preview shows up to 12 rows and 8 columns. All cells will be inserted.").font(.caption)
+            }
+        }
+    }
+}
+
 struct DocsTemplateGallerySheet: View {
     let store: VeritasLibraryStore
     let summaries: [NoteCardSummary]
@@ -1238,6 +1375,8 @@ struct DocsTemplateGallerySheet: View {
     @State private var failures = 0
     @State private var error: String?
     @State private var loading: UUID?
+
+    @State private var sample: DocsTemplateSample?
 
     private var filteredBuiltIns: [DocsTemplateCardDescriptor] {
         DocsTemplateCardDescriptor.filter(DocsTemplateCardDescriptor.builtIns, query: query)
@@ -1345,6 +1484,9 @@ struct DocsTemplateGallerySheet: View {
             .searchable(text: $query, prompt: "Search templates")
             .disabled(loading != nil)
             .overlay { if loading != nil { ProgressView() } }
+            .navigationDestination(item: $sample) { candidate in
+                DocsTemplatePreview(sample: candidate, insert: insert)
+            }
             .navigationTitle("Templates")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1373,8 +1515,7 @@ struct DocsTemplateGallerySheet: View {
     private func templateCard(_ item: DocsTemplateCardDescriptor) -> some View {
         let accent = DocsPageLayout.color(hex: item.accentHex) ?? .accentColor
         return Button {
-            do { try insert(document(for: item)) }
-            catch { self.error = error.localizedDescription }
+            sample = DocsTemplateSample(document: document(for: item), accent: item.accentHex)
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C03.1 · TK-01 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
+
+Codex on codex/craft-tables from a63436f. Show built-in content and anchored tables before insertion. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C02.9 · DS-13 DS-04 DI-19 DS-17 · 2026-12-31
 
 Codex on codex/craft-tables from c9a47cf. Use the document divider strokes in every style preview. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -20,6 +20,15 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c03_builtins_open_a_preview_before_insertion(self):
+        code = (Path(__file__).parent.parent / "App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        card = code.split("private func templateCard(", 1)[1].split("private func document(", 1)[0]
+        self.assertIn("sample = DocsTemplateSample(", card)
+        self.assertNotIn("try insert(", card)
+        self.assertIn("try insert(sample.source(filled: filled))", code)
+        self.assertIn(("TextTemplateEditorTests", "testTemplatePreviewPinsTheActualSourceAndAnchorsFormulaRows"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c02_separator_previews_and_attachments_share_geometry(self):
         source = Path(__file__).parent.parent / "App/Sources/Editor"
         for name in ("DocsStyleGallery.swift", "TextDocumentEditorView.swift"):

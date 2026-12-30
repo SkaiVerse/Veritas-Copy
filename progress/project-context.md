@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C03.1 · TK-01 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
+
+V52 at 6, 10, 17, 31 and 39 seconds shows gallery, preview, explicit Use Template and inserted content. Pin the selected built-in in the modern gallery, show real rows and formula source and insert only on confirmation through the captured snapshot. Preserve Classic, Daily, ID remapping and Undo behavior.
+
 ## Docs C02.9 · DS-13 DS-04 DI-19 DS-17 · 2026-12-31
 
 Previously the independent preview used different weights, wave length and diamond spacing. Reuse all eight editor paths in the dock and gallery. Keep the chosen tint, compressed ornaments in narrow samples, attachment dimensions, token semantics, local overrides and history isolation.

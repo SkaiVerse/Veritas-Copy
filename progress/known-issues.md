@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C03.1 · TK-01 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
+
+Device verification remains open for C03.1. Check Back, Cancel, actual grid, one Undo, stale caret and nested Split insertion. Add equivalent personal-template review before upgrading each built-in.
+
 ## Docs C02.9 · DS-13 DS-04 DI-19 DS-17 · 2026-12-31
 
 Device verification remains open for C02.9. Verify live light and dark designs and the narrower samples, including overrides after Undo. Decorative image tape remains outside the eight current styles. Continue C03 with built-in template insertion and examples.
