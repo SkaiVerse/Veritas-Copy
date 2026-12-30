@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B05.13 · DS-23 BL-15 BM-09 · 2026-12-31
+
+codex/craft-tables after 69922e549f2b06bbf99b3de3ea0fdf365eea4962. Local-only instruction in effect. Windows Python 3.11. Clip 03 leaves the Tomato caret outside folded Fruits. Checking only the start offset could keep a native range over hidden content. Check both handles including a range that crosses the entire branch. End editing only for affected ranges, use the same rule for Style and reject stale hidden disclosures. Preserve sibling focus, nested states, undo and stored content.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-23 BL-15 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 89 tests. Hosted range tests cover interior carets, a crossing selection, endpoint at first hidden row, next sibling, empty branch and invalid selection. |
+| Local Apple suite | DS-23 BL-15 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-23 BL-15 BM-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify actual native handles, composition, undo, Style dismissal, folding with a focused peer and rapid reversal. Next match the empty toggle child prompt and guide. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B05.12 · BL-07 BL-13 BL-15 KA-06 · 2026-12-31
 
 codex/craft-tables after f1a3a36842da26dfae440a79d3650aed7417a4f2. Local-only instruction in effect. Windows Python 3.11. Clip 01 at 04:21.45 shows the outgoing photo, text and incoming document side by side. The transition previously targeted only UITextView. Move the same 0.24 s push to the nearest enclosing scroll viewport, mirror it for RTL and cancel on disabled motion or owner changes. Keep one editor, existing fold geometry, scroll restoration and responder guards. No screenshot or window animation. Respect [Core Animation transition keys](https://developer.apple.com/documentation/quartzcore/calayer/add%28_%3Aforkey%3A%29) and skip any transition owned by another feature.

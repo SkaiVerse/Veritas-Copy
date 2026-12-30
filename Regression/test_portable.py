@@ -14,6 +14,10 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b05_disclosure_protects_crossing_selection(self):
+        self.assertIn(("DocsStructureR73Tests", "testFoldingProtectsSpanningSelectionAndKeepsSiblingCaret"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b05_navigation_animation_has_pane_scope_coverage(self):
         self.assertIn(("DocsPageTests", "testNavigationTransitionOwnsOnlyTheDocumentViewportAndCancels"),
                       test_inventory(Path(__file__).parent / "iOS"))

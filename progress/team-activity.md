@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.13 · DS-23 BL-15 BM-09 · 2026-12-31
+
+Codex on codex/craft-tables from 69922e5. Folding protects selections spanning a whole branch. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.12 · BL-07 BL-13 BL-15 KA-06 · 2026-12-31
 
 Codex on codex/craft-tables from f1a3a36. Page transitions include media in the owning viewport. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

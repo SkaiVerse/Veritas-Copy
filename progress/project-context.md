@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B05.13 · DS-23 BL-15 BM-09 · 2026-12-31
+
+Clip 03 leaves the Tomato caret outside folded Fruits. Checking only the start offset could keep a native range over hidden content. Check both handles including a range that crosses the entire branch. End editing only for affected ranges, use the same rule for Style and reject stale hidden disclosures. Preserve sibling focus, nested states, undo and stored content.
+
 ## Docs B05.12 · BL-07 BL-13 BL-15 KA-06 · 2026-12-31
 
 Clip 01 at 04:21.45 shows the outgoing photo, text and incoming document side by side. The transition previously targeted only UITextView. Move the same 0.24 s push to the nearest enclosing scroll viewport, mirror it for RTL and cancel on disabled motion or owner changes. Keep one editor, existing fold geometry, scroll restoration and responder guards. No screenshot or window animation. Respect [Core Animation transition keys](https://developer.apple.com/documentation/quartzcore/calayer/add%28_%3Aforkey%3A%29) and skip any transition owned by another feature.

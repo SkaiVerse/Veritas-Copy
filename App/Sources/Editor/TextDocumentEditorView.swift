@@ -4373,11 +4373,12 @@ public struct TextDocumentEditorView: View {
     private func toggleSection(_ row: DocsPageRow) {
         guard directLayout == nil, insertRequest == nil, let body = textFlushBox.activeView,
               let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
-              let i = snapshot.index.blocks.firstIndex(where: { $0.id == row.id }),
+              let i = snapshot.index.blocks.firstIndex(where: { $0.id == row.id && $0.kind == .section }),
+              DocsPageFlow(snapshot.index, route: route).visible.contains(i),
               let branch = DocsPageFlow.branchRange(for: row.id, in: snapshot.index) else { return }
         let wasFolded = route.folded.contains(row.id)
-        let caretInside = !wasFolded && branch.contains(snapshot.caret)
-        if caretInside {
+        let hidesSelection = !wasFolded && DocsPageFlow.intersects(branch, selection: body.selectedRange, in: snapshot.index)
+        if hidesSelection {
             guard textFlushBox.endBodyEditing?() == true else { return }
             body.selectedRange = NSRange(location: snapshot.index.starts[i], length: 0)
         }
@@ -4394,16 +4395,11 @@ public struct TextDocumentEditorView: View {
             if ownedByBranch(selectedImageID) {
                 selectedImageID = nil
             }
-            if let target = styleTarget, target.selection.location != NSNotFound,
-               NSMaxRange(target.selection) <= snapshot.index.length {
-                let rows = DocsLists.rows(snapshot.index, target.selection)
-                if rows.lowerBound < branch.upperBound && rows.upperBound >= branch.lowerBound {
-                    styleTarget = nil
-                }
+            if let target = styleTarget,
+               DocsPageFlow.intersects(branch, selection: target.selection, in: snapshot.index) {
+                styleTarget = nil
             }
-            if caretInside {
-                closeInsert()
-            }
+            if hidesSelection { closeInsert() }
         }
         withAnimation(selectionMotion) {
             route.folded = DocsPageFlow.togglingFold(route.folded, id: row.id)

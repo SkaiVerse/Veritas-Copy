@@ -215,6 +215,16 @@ extension DocsPageFlow {
         return text.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Include both native handles. A range can cross a folded subtree even
+    /// when its starting character and its final character are both outside.
+    static func intersects(_ branch: Range<Int>, selection: NSRange, in index: TextBlockIndex) -> Bool {
+        guard !branch.isEmpty, selection.location >= 0, selection.location <= index.length,
+              selection.length >= 0, selection.length <= index.length - selection.location else { return false }
+        let first = index.index(at: selection.location)
+        let last = index.index(at: NSMaxRange(selection))
+        return first < branch.upperBound && last >= branch.lowerBound
+    }
+
     static func branchRange(for id: UUID, in index: TextBlockIndex) -> Range<Int>? {
         guard let row = index.blocks.firstIndex(where: { $0.id == id }) else { return nil }
         return (row + 1)..<index.end(of: row)

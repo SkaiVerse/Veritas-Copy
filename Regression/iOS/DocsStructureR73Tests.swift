@@ -86,6 +86,22 @@ final class DocsStructureR73Tests: XCTestCase {
         XCTAssertEqual(keptExternal, externalURL)
     }
 
+    func testFoldingProtectsSpanningSelectionAndKeepsSiblingCaret() throws {
+        let rows = [TextBlock(), TextBlock(kind: .section), TextBlock(depth: 1), TextBlock()]
+        let index = TextBlockIndex("Before\nFruits\nApple 🌊\nTomato", saved: rows)
+        let branch = try XCTUnwrap(DocsPageFlow.branchRange(for: rows[1].id, in: index))
+        func overlaps(_ lo: Int, _ hi: Int) -> Bool {
+            DocsPageFlow.intersects(branch, selection: NSRange(location: lo, length: hi - lo), in: index)
+        }
+        XCTAssertTrue(overlaps(1, index.starts[3] + 2))
+        XCTAssertTrue(overlaps(index.starts[1], index.starts[2]))
+        XCTAssertTrue(overlaps(index.starts[2], index.starts[2]))
+        XCTAssertFalse(overlaps(index.starts[1], index.starts[1] + 2))
+        XCTAssertFalse(overlaps(index.starts[3], index.starts[3]))
+        XCTAssertFalse(DocsPageFlow.intersects(2..<2, selection: NSRange(location: 0, length: index.length), in: index))
+        XCTAssertFalse(DocsPageFlow.intersects(branch, selection: NSRange(location: NSNotFound, length: 0), in: index))
+    }
+
     func testPhase3ToggleStatesGuidesPlaceholderAndAtomicRemoval() throws {
         let empty = [TextBlock(kind: .section), TextBlock(depth: 1)]
         let emptyBody = "Toggle\n"

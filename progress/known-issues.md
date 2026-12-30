@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B05.13 · DS-23 BL-15 BM-09 · 2026-12-31
+
+Device verification remains open for B05.13. Verify actual native handles, composition, undo, Style dismissal, folding with a focused peer and rapid reversal. Next match the empty toggle child prompt and guide.
+
 ## Docs B05.12 · BL-07 BL-13 BL-15 KA-06 · 2026-12-31
 
 Device verification remains open for B05.12. Verify frame timing, rapid reversal, late overlay publication, tall pages, both panes and Release memory on device. Next review disclosure and depth behavior.
