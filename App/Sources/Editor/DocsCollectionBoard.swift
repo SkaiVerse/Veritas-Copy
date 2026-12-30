@@ -19,6 +19,7 @@ private struct DocsBoardDrag: Codable, Transferable {
 /// Preserves multi-choice memberships, cyan drop indicator, accessible Move menu,
 /// lane colors, hidden/empty lanes, and confirmation before clearing multiple choices.
 struct DocsCollectionBoard: View {
+    @Binding var rowOrder: DocsRowOrder
     let projection: DocsCollectionInlineProjection
     let palette: VeritasThemePalette
     let searchQuery: String
@@ -40,7 +41,8 @@ struct DocsCollectionBoard: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var boardSession = UUID()
     @State private var targetedLaneKey: String?
-    @State private var draggingRecordID: UUID?
+    @State private var draggingSource: CollectionCardSource?
+    @State private var targetCard: CollectionCardSource?
     @State private var clearingSource: CollectionCardSource?
 
     private var boardField: CollectionField? { projection.boardField }
@@ -106,7 +108,8 @@ struct DocsCollectionBoard: View {
             }
             .onDisappear {
                 targetedLaneKey = nil
-                draggingRecordID = nil
+                draggingSource = nil
+                targetCard = nil
             }
             .confirmationDialog("Clear all choices for \(field.name)?", isPresented: Binding(
                 get: { clearingSource != nil }, set: { if !$0 { clearingSource = nil } }
@@ -147,9 +150,11 @@ struct DocsCollectionBoard: View {
         let choiceIdx = choiceID.flatMap { id in field.choices.firstIndex { $0.id == id } } ?? index
         let title = choice?.name ?? "Unassigned"
         let tint = showColors ? DocsPlacementPalette.laneTint(for: choice, fallbackIndex: choiceIdx) : Color.secondary
-        let rows = projection.matchingRows(in: group, query: searchQuery)
+        let rows = rowOrder.rows(in: group, projection: projection, query: searchQuery)
         let key = laneKey(choiceID)
-        let isTargeted = !readOnly && targetedLaneKey == key
+        let overCard = targetCard.map { $0.column == choiceID } == true
+        let sameLane = draggingSource.map { $0.column == choiceID } == true
+        let isTargeted = !readOnly && !sameLane && (targetedLaneKey == key || overCard)
 
         return VStack(alignment: .leading, spacing: 8) {
             laneHeader(title: title, choice: choice, choiceID: choiceID, tint: tint, count: rows.count, field: field)
@@ -166,7 +171,8 @@ struct DocsCollectionBoard: View {
                 LazyVStack(alignment: .leading, spacing: 7) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { localIndex, row in
                         let record = projection.item.records[row.index]
-                        boardCard(record, field: field, columnID: choiceID, groupKey: key, rowIndex: localIndex)
+                        boardCard(record, field: field, columnID: choiceID, groupKey: key, rowIndex: localIndex,
+                                  group: group, rows: rows)
                             .id(key + "-" + record.id.uuidString)
                     }
 
@@ -196,7 +202,8 @@ struct DocsCollectionBoard: View {
         .contentShape(Rectangle())
         .dropDestination(for: DocsBoardDrag.self) { items, _ in
             targetedLaneKey = nil
-            draggingRecordID = nil
+            draggingSource = nil
+            targetCard = nil
             guard !readOnly, items.count == 1, let source = items.first?.source,
                   source.collectionID == projection.item.id,
                   source.revision == projection.item.revision,
@@ -273,7 +280,8 @@ struct DocsCollectionBoard: View {
     }
 
     private func boardCard(_ record: CollectionRecord, field: CollectionField, columnID: UUID?,
-                           groupKey: String, rowIndex: Int) -> some View {
+                           groupKey: String, rowIndex: Int, group: CollectionViewResult.Group,
+                           rows: [CollectionViewResult.Row]) -> some View {
         let source = CollectionCardSource(item: projection.item, viewID: projection.view.id, recordID: record.id, column: columnID)
         let fields = projection.result.fields
         let titleField = fields.first
@@ -281,7 +289,7 @@ struct DocsCollectionBoard: View {
         let secondaryFields = Array(fields.dropFirst())
         let shownFields = limitFieldSpace ? Array(secondaryFields.prefix(2)) : secondaryFields
         let isSelected = selectedRecord == record.id
-        let isDragging = draggingRecordID == record.id
+        let isDragging = draggingSource == source
 
         return Button {
             if !readOnly {
@@ -333,8 +341,24 @@ struct DocsCollectionBoard: View {
             .frame(width: min(laneWidth - 20, 220), alignment: .leading)
             .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 10))
             .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
-            .onAppear { draggingRecordID = record.id }
-            .onDisappear { if draggingRecordID == record.id { draggingRecordID = nil } }
+            .onAppear { draggingSource = source }
+            .onDisappear { if draggingSource == source { draggingSource = nil } }
+        })
+        .modifier(DocsCardLanding(enabled: !readOnly, session: boardSession, target: source,
+                                  sorted: !projection.view.configuration.sorts.isEmpty, rows: rows,
+                                  lifted: draggingSource, targeted: $targetCard) { drag, action in
+            targetedLaneKey = nil
+            draggingSource = nil
+            switch action {
+            case .position:
+                return rowOrder.move(drag.recordID, onto: record.id, in: group,
+                                     projection: projection, query: searchQuery)
+            case .lane:
+                requestMove(drag, to: columnID, field: field)
+                return true
+            case .reject:
+                return false
+            }
         })
         .overlay(alignment: .topTrailing) {
             if !readOnly, let onSelectRecord {
@@ -345,6 +369,7 @@ struct DocsCollectionBoard: View {
             if !readOnly {
                 Button("Edit Properties", systemImage: "slider.horizontal.3") { onOpenRecord(record.id) }
                 Button("Duplicate Item", systemImage: "doc.on.doc") { onDuplicateRecord(record.id) }
+                cardPositions(group, rows: rows, index: rowIndex)
                 Menu("Move to…", systemImage: "arrow.left.arrow.right") {
                     ForEach(projection.result.groups) { destination in
                         let destID: UUID? = {
@@ -366,6 +391,9 @@ struct DocsCollectionBoard: View {
             }
         }
         .accessibilityLabel((titleText.isEmpty ? "Untitled" : titleText) + ", in \(field.display(columnID.map { .singleChoice($0) }) ?? "Unassigned")")
+        .accessibilityHint(readOnly ? "" : (projection.view.configuration.sorts.isEmpty
+            ? "Move cards within this lane for this session. Moving to another lane changes the record."
+            : "Remove sorting to position cards. Moving to another lane changes the record."))
         .accessibilityActions {
             if !readOnly {
                 ForEach(projection.result.groups) { destination in
@@ -380,9 +408,32 @@ struct DocsCollectionBoard: View {
                         }
                     }
                 }
+                cardPositions(group, rows: rows, index: rowIndex)
                 Button("Duplicate Item") { onDuplicateRecord(record.id) }
                 Button("Delete Item") { onDeleteRecord(record.id) }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func cardPositions(_ group: CollectionViewResult.Group, rows: [CollectionViewResult.Row],
+                               index: Int) -> some View {
+        if projection.view.configuration.sorts.isEmpty {
+            if index > 0 {
+                Button("Move Card Up", systemImage: "arrow.up") {
+                    rowOrder.move(rows[index].id, onto: rows[index - 1].id, in: group, projection: projection, query: searchQuery)
+                }
+            }
+            if index + 1 < rows.count {
+                Button("Move Card Down", systemImage: "arrow.down") {
+                    rowOrder.move(rows[index].id, onto: rows[index + 1].id, in: group, projection: projection, query: searchQuery)
+                }
+            }
+            Button("Reset Session Order", systemImage: "arrow.counterclockwise") {
+                rowOrder.reset(projection, group: group.id)
+            }
+        } else {
+            Text("Remove sorting to position cards")
         }
     }
 
@@ -434,5 +485,56 @@ private struct DocsBoardLift<Preview: View>: ViewModifier {
         } else {
             content.disabled(true)
         }
+    }
+}
+
+enum DocsCardDrop: Equatable {
+    case reject, lane, position
+
+    static func resolve(_ source: CollectionCardSource, target: CollectionCardSource,
+                        local: Bool, sorted: Bool) -> Self {
+        guard source.collectionID == target.collectionID, source.revision == target.revision,
+              source.viewID == target.viewID else { return .reject }
+        if source.column != target.column { return .lane }
+        return local && !sorted && source.recordID != target.recordID ? .position : .reject
+    }
+}
+
+private struct DocsCardLanding: ViewModifier {
+    let enabled: Bool
+    let session: UUID
+    let target: CollectionCardSource
+    let sorted: Bool
+    let rows: [CollectionViewResult.Row]
+    let lifted: CollectionCardSource?
+    @Binding var targeted: CollectionCardSource?
+    let perform: (CollectionCardSource, DocsCardDrop) -> Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .overlay {
+                    if targeted == target, let source = lifted,
+                       DocsCardDrop.resolve(source, target: target, local: true, sorted: sorted) == .position,
+                       let from = rows.firstIndex(where: { $0.id == source.recordID }),
+                       let to = rows.firstIndex(where: { $0.id == target.recordID }) {
+                        Capsule().fill(Color.cyan).frame(height: 2.5)
+                            .offset(y: from < to ? 3 : -3)
+                            .frame(maxHeight: .infinity, alignment: from < to ? .bottom : .top)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .dropDestination(for: DocsBoardDrag.self) { items, _ in
+                    targeted = nil
+                    guard items.count == 1, let payload = items.first else { return false }
+                    let action = DocsCardDrop.resolve(payload.source, target: target,
+                                                      local: payload.session == session, sorted: sorted)
+                    return perform(payload.source, action)
+                } isTargeted: { active in
+                    if active { targeted = target }
+                    else if targeted == target { targeted = nil }
+                }
+                .onDisappear { if targeted == target { targeted = nil } }
+        } else { content }
     }
 }

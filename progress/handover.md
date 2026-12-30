@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E02.7 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+codex/craft-tables after 4117f50943f6509244b652d5c5a37f69998c8e9c. Local-only instruction in effect. Windows Python 3.11. Only a specific card target accepts same-lane positioning in the active unsorted Board session. Empty lane background retains its previous rule. Explicit transfers to another lane keep existing revision, history and multi-choice confirmation. Position actions, reset and sort guidance are available in both presentations.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 144 tests. Hosted case separates status edits, self targets, other views, sorted cards and peer sessions. |
+| Local Apple suite | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify repeated memberships, guide, cancellation, clear confirmation and filtered lane changes across panes. Same-lane position stays local pending S01. Check sparse Board fields next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E02.6 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 codex/craft-tables after 1b2130187d9eb17561c8d036dd71b6025025a013. Local-only instruction in effect. Windows Python 3.11. V25 samples at 24, 31, 33 and 39 seconds show a cyan destination edge and lane change. The old conditional stack child moved the target during hover. Overlay the edge in the existing gap. Omit drag for read-only cards. Keep the Library payload readable with an optional session ID.

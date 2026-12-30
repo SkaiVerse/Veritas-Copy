@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E02.7 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+Device verification remains open for E02.7. Verify repeated memberships, guide, cancellation, clear confirmation and filtered lane changes across panes. Same-lane position stays local pending S01. Check sparse Board fields next.
+
 ## Docs E02.6 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 Device verification remains open for E02.6. Verify V25 timing and line position, cancellation, read-only interaction, Library interoperation, selection, VoiceOver and lane changes on device. Same-lane placement and card fields remain.

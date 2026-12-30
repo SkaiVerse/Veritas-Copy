@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E02.7 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+Codex on codex/craft-tables from 4117f50. Separate same-lane card placement from cross-lane status edits. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E02.6 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 Codex on codex/craft-tables from 1b21301. Board lift protection and stationary lane guide. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

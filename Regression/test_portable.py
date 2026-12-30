@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e02_same_lane_card_position_never_dispatches_status_edit(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        board = (editor / "DocsCollectionBoard.swift").read_text(encoding="utf-8")
+        position = board.split("case .position:")[1].split("case .lane:")[0]
+        self.assertIn("rowOrder.move", position)
+        self.assertNotIn("requestMove", position)
+        self.assertIn("payload.session == session", board)
+        self.assertIn("source.column != choiceID else { return false }", board)
+        self.assertIn("Remove sorting to position cards", board)
+        self.assertEqual(board.count("cardPositions(group, rows: rows, index: rowIndex)"), 2)
+
     def test_e02_board_disables_lifts_in_read_only_and_guide_keeps_lane_height(self):
         src = (Path(__file__).parent.parent / "App/Sources/Editor/DocsCollectionBoard.swift").read_text(encoding="utf-8")
         self.assertIn("DocsBoardLift(enabled: !readOnly", src)

@@ -4,6 +4,22 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testBoardOnlyRepositionsOnAnUnsortedCardInTheSameSession() {
+        let view = CollectionSavedView(name: "Work")
+        let item = VeritasCollection(name: "Cards", fields: [], records: [], views: [view])
+        let lane = UUID()
+        let a = CollectionCardSource(item: item, viewID: view.id, recordID: UUID(), column: lane)
+        let b = CollectionCardSource(item: item, viewID: view.id, recordID: UUID(), column: lane)
+        let other = CollectionCardSource(item: item, viewID: view.id, recordID: UUID(), column: nil)
+        let peer = CollectionCardSource(item: item, viewID: UUID(), recordID: UUID(), column: nil)
+        XCTAssertEqual(DocsCardDrop.resolve(a, target: b, local: true, sorted: false), .position)
+        XCTAssertEqual(DocsCardDrop.resolve(a, target: a, local: true, sorted: false), .reject)
+        XCTAssertEqual(DocsCardDrop.resolve(a, target: b, local: false, sorted: false), .reject)
+        XCTAssertEqual(DocsCardDrop.resolve(a, target: b, local: true, sorted: true), .reject)
+        XCTAssertEqual(DocsCardDrop.resolve(a, target: other, local: true, sorted: true), .lane)
+        XCTAssertEqual(DocsCardDrop.resolve(a, target: peer, local: true, sorted: false), .reject)
+    }
+
     func testRowLandingRejectsStaleRevisionOtherGroupAndPeerPane() throws {
         let pane = UUID(), revision = UUID(), view = UUID(), record = UUID()
         let target = DocsRowLift(session: pane, revision: revision, view: view, group: 1, record: record)

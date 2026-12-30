@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E02.7 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+Only a specific card target accepts same-lane positioning in the active unsorted Board session. Empty lane background retains its previous rule. Explicit transfers to another lane keep existing revision, history and multi-choice confirmation. Position actions, reset and sort guidance are available in both presentations.
+
 ## Docs E02.6 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 V25 samples at 24, 31, 33 and 39 seconds show a cyan destination edge and lane change. The old conditional stack child moved the target during hover. Overlay the edge in the existing gap. Omit drag for read-only cards. Keep the Library payload readable with an optional session ID.

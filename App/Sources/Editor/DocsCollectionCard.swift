@@ -668,6 +668,7 @@ struct DocsCollectionCard: View {
             )
         case .kanban:
             DocsCollectionBoard(
+                rowOrder: $uiState.rowOrder,
                 projection: projection,
                 palette: palette,
                 searchQuery: uiState.searchQuery,
@@ -1330,6 +1331,7 @@ struct DocsCollectionExpanded: View {
             )
         case .kanban:
             DocsCollectionBoard(
+                rowOrder: $uiState.rowOrder,
                 projection: projection, palette: palette, searchQuery: uiState.searchQuery,
                 selectedRecord: uiState.activeRecordID, readOnly: false,
                 onClearSearch: { uiState.searchQuery = "" },
