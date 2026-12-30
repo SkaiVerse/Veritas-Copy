@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.4 · DS-12 DS-13 DI-18 · 2026-12-31
+
+The previous refresh mutated shared attachments in place and applied page defaults to every divider. On restore, style and width changes, update only mismatched local attachment attributes. Preserve explicit styles, existing tokens, regular inheritance, undo snapshots and peer appearance.
+
 ## Docs B04.3 · DI-18 BM-09 DI-02 DS-20 · 2026-12-31
 
 Space after an exact prefix now formats a fresh paragraph. Use existing four heading roles, task and bullet markers, and the vertical focus rule for quotes. Explicit decimal starts already continue through DocsMarker. Keep modified, scheduled, anchored, hidden and pasted content protected. No storage changes.

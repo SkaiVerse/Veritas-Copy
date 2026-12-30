@@ -11094,7 +11094,7 @@ final class VeritasDividerAttachment: NSTextAttachment {
 
     init(isDark: Bool, width: CGFloat, rule: DocsRule = .regular, separatorOverride: TextPageStyle.SeparatorStyle? = nil) {
         self.rule = rule
-        self.separatorOverride = separatorOverride
+        self.separatorOverride = rule == .regular ? separatorOverride : nil
         self.isDarkPaper = isDark
         self.lineWidth = max(180, width)
         super.init(data: nil, ofType: nil)
@@ -11108,14 +11108,20 @@ final class VeritasDividerAttachment: NSTextAttachment {
         rebuildImage()
     }
 
-    func updateStyle(isDark: Bool, width: CGFloat, separatorOverride: TextPageStyle.SeparatorStyle? = nil) {
-        let clampedW = max(180, width)
-        if self.isDarkPaper != isDark || abs(self.lineWidth - clampedW) > 4 ||
-            self.separatorOverride != separatorOverride || self.image == nil {
-            self.isDarkPaper = isDark
-            self.lineWidth = clampedW
-            self.separatorOverride = separatorOverride
-            rebuildImage()
+    /// A prepared document, its history and the other pane can share the
+    /// original attachment. Replace the attribute only in this presentation.
+    static func refresh(in text: NSMutableAttributedString, isDark: Bool, width: CGFloat,
+                        pageRule: TextPageStyle.SeparatorStyle?) {
+        let target = max(180, width)
+        text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length),
+                                options: .reverse) { item, range, _ in
+            guard let old = item as? VeritasDividerAttachment else { return }
+            let override = old.rule == .regular ? pageRule : nil
+            guard old.isDarkPaper != isDark || abs(old.lineWidth - target) > 0.5 ||
+                    old.separatorOverride != override || old.image == nil else { return }
+            let copy = VeritasDividerAttachment(isDark: isDark, width: target, rule: old.rule,
+                                                separatorOverride: override)
+            text.addAttribute(.attachment, value: copy, range: range)
         }
     }
 
@@ -12296,6 +12302,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     (prevPageStyle?.textColorHex != pageStyle?.textColorHex ||
                      prevPageStyle?.separatorStyle != pageStyle?.separatorStyle) {
             context.coordinator.adaptDefaultForeground(in: tv, isDark: isPaperDark)
+        } else if widthChanged {
+            VeritasDividerAttachment.refresh(in: tv.textStorage, isDark: isPaperDark,
+                                              width: max(220, columnWidth - 4), pageRule: pageStyle?.separatorStyle)
         }
 
         if styleChanged && tv.markedTextRange == nil && tv.selectedRange.length == 0 {
@@ -15158,12 +15167,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 return
             }
             let mutable = NSMutableAttributedString(attributedString: storage)
-            mutable.enumerateAttribute(.attachment, in: NSRange(location: 0, length: mutable.length), options: []) { val, _, _ in
-                if let div = val as? VeritasDividerAttachment {
-                    div.updateStyle(isDark: isDark, width: max(220, parent.columnWidth - 4),
-                                    separatorOverride: parent.pageStyle?.separatorStyle)
-                }
-            }
             normalizeForegroundIfNeeded(mutable, isDark: isDark)
             let sel = tv.selectedRange
             loadingText = true
@@ -15174,6 +15177,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func normalizeForegroundIfNeeded(_ attr: NSMutableAttributedString, isDark: Bool) {
+            VeritasDividerAttachment.refresh(in: attr, isDark: isDark, width: max(220, parent.columnWidth - 4),
+                                              pageRule: parent.pageStyle?.separatorStyle)
             let targetDefault = parent.defaultForeground
             let hasCustomInk = parent.pageStyle?.textColorHex != nil
             attr.enumerateAttributes(in: NSRange(location: 0, length: attr.length)) { attrs, range, _ in

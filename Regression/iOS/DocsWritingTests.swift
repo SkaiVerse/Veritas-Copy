@@ -78,6 +78,27 @@ final class DocsWritingTests: XCTestCase {
     }
 
     @MainActor
+    func testB04DividerRefreshIsLocalAndExplicitRulesSurvivePageStyle() throws {
+        for rule in DocsRule.allCases {
+            let original = VeritasDividerAttachment(isDark: false, width: 620, rule: rule)
+            let peer = NSAttributedString(attachment: original)
+            let local = NSMutableAttributedString(attributedString: peer)
+            VeritasDividerAttachment.refresh(in: local, isDark: true, width: 320, pageRule: .wavy)
+            let copy = try XCTUnwrap(local.attribute(.attachment, at: 0, effectiveRange: nil) as? VeritasDividerAttachment)
+            XCTAssertFalse(copy === original)
+            XCTAssertEqual(copy.rule, rule)
+            XCTAssertTrue(copy.isDarkPaper)
+            XCTAssertEqual(copy.lineWidth, 320)
+            XCTAssertEqual(copy.separatorOverride, rule == .regular ? .wavy : nil)
+            XCTAssertEqual(original.lineWidth, 620)
+            XCTAssertFalse(original.isDarkPaper)
+            XCTAssertNil(original.separatorOverride)
+            VeritasDividerAttachment.refresh(in: local, isDark: true, width: 320, pageRule: .wavy)
+            XCTAssertTrue((local.attribute(.attachment, at: 0, effectiveRange: nil) as? VeritasDividerAttachment) === copy)
+        }
+    }
+
+    @MainActor
     func testEachSeparatorRoundTripsAsOneAttachment() throws {
         for rule in DocsRule.allCases {
             let divider = VeritasDividerAttachment(isDark: false, width: 420, rule: rule)

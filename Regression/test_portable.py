@@ -14,6 +14,11 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b04_divider_refresh_keeps_peer_attributes_independent(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        self.assertIn(("DocsWritingTests", "testB04DividerRefreshIsLocalAndExplicitRulesSurvivePageStyle"), inventory)
+        self.assertIn(("DocsWritingTests", "testEachSeparatorRoundTripsAsOneAttachment"), inventory)
+
     def test_b04_line_shortcuts_have_hosted_undo_and_prefix_checks(self):
         inventory = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testB04SpaceCommitsOnlyExactLineShortcuts", "testB04LineShortcutsUndoKeepsNeighborAndCaret"):

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.4 · DS-12 DS-13 DI-18 · 2026-12-31
+
+Codex on codex/craft-tables from b071f09. Explicit dividers keep their style on reflow. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.3 · DI-18 BM-09 DI-02 DS-20 · 2026-12-31
 
 Codex on codex/craft-tables from b732974. Headings, bullets, tasks and quote prefixes wired. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

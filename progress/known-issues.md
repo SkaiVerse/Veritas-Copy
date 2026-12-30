@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.4 · DS-12 DS-13 DI-18 · 2026-12-31
+
+Device verification remains open for B04.4. Next B04.5 typed divider shortcuts. Compare widths, rotation, style preview, undo and reopen in both panes.
+
 ## Docs B04.3 · DI-18 BM-09 DI-02 DS-20 · 2026-12-31
 
 Device verification remains open for B04.3. Next B04.4 typed separators. Verify quote styling, heading exit, completed tasks, numbering and iPad input. Persistent number pinning across later list rewrites is still open.

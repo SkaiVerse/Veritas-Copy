@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.4 · DS-12 DS-13 DI-18 · 2026-12-31
+
+codex/craft-tables after b071f09b32f7358489d14f55d893ef2bbc38b484. Local-only instruction in effect. Windows Python 3.11. The previous refresh mutated shared attachments in place and applied page defaults to every divider. On restore, style and width changes, update only mismatched local attachment attributes. Preserve explicit styles, existing tokens, regular inheritance, undo snapshots and peer appearance.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-12 DS-13 DI-18 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 64 tests. Hosted checks verify local identity, stable no-op refresh, regular inheritance and explicit variants. |
+| Local Apple suite | DS-12 DS-13 DI-18 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-12 DS-13 DI-18 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.5 typed divider shortcuts. Compare widths, rotation, style preview, undo and reopen in both panes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.3 · DI-18 BM-09 DI-02 DS-20 · 2026-12-31
 
 codex/craft-tables after b732974862bd0383a9106cf69c56b4ddf53b7dd6. Local-only instruction in effect. Windows Python 3.11. Space after an exact prefix now formats a fresh paragraph. Use existing four heading roles, task and bullet markers, and the vertical focus rule for quotes. Explicit decimal starts already continue through DocsMarker. Keep modified, scheduled, anchored, hidden and pasted content protected. No storage changes.
