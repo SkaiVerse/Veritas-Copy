@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F02.6 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
+
+Codex on codex/craft-tables from 57b3fe1. Group creation, local task editor, direct checks and filters. Docs Library task writes only. No ink engine, canvas, schema or peer routing edits.
+
 ## Docs F02.5 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-16 · 2026-12-31
 
 Codex on codex/craft-tables from 2e2de70. Local task editor, direct checks, source groups and filters. Docs Library task writes only. No ink engine, canvas, schema or peer routing edits.

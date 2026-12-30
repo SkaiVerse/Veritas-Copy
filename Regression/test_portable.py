@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_group_plus_and_commit_before_open(self):
+        view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
+        for token in ("adding = group", "source.dailyDate == group.day", "update([group.id])",
+                      "$0.blockID == result.blockID", "onDismiss: finishAdding", "adding == nil"):
+            self.assertIn(token, view)
+        composer = Path("App/Sources/Editor/DocsTasksAndDaily.swift").read_text(encoding="utf-8")
+        self.assertIn('Button("Create & Open")', composer)
+
     def test_f02_local_details_keep_draft_until_write_and_wait_for_notifications(self):
         view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
         self.assertIn("Button { editHere(row) }", view)

@@ -730,17 +730,20 @@ struct DocsQuickTaskComposer: View {
     var destinationLabel: String? = nil
     var alternateDestinationLabel: String? = nil
     var commitWithTarget: ((String, TextBlockTask, Bool) throws -> Void)? = nil
+    let createAndOpen: ((String, TextBlockTask) throws -> Void)?
     let commit: (String, TextBlockTask) throws -> Void
 
     init(
         destinationLabel: String? = nil,
         alternateDestinationLabel: String? = nil,
         commitWithTarget: ((String, TextBlockTask, Bool) throws -> Void)? = nil,
+        createAndOpen: ((String, TextBlockTask) throws -> Void)? = nil,
         commit: @escaping (String, TextBlockTask) throws -> Void
     ) {
         self.destinationLabel = destinationLabel
         self.alternateDestinationLabel = alternateDestinationLabel
         self.commitWithTarget = commitWithTarget
+        self.createAndOpen = createAndOpen
         self.commit = commit
     }
 
@@ -791,8 +794,19 @@ struct DocsQuickTaskComposer: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
+                ToolbarItemGroup(placement: .confirmationAction) {
+                    if let createAndOpen {
+                        Button("Create & Open") {
+                            do {
+                                try createAndOpen(title, details)
+                                dismiss()
+                            } catch {
+                                failure = error.localizedDescription
+                            }
+                        }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    Button(createAndOpen == nil ? "Add" : "Create") {
                         do {
                             if let commitWithTarget {
                                 try commitWithTarget(title, details, useAlternate)

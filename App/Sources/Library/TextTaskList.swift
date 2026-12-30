@@ -14,6 +14,8 @@ struct TextTaskList: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingAlerts = false
     @State private var editing: DocsTaskSession?
+    @State private var adding: DocsTaskGroup?
+    @State private var createdDestination: TextTaskRow?
     @State private var selectedDate = Date()
     @State private var filter = TextTaskRow.Filter.open
     @State private var order = TextTaskRow.Order.note
@@ -63,6 +65,16 @@ struct TextTaskList: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Refresh", systemImage: "arrow.clockwise") { revision = UUID() }
                 }
+            }
+            .sheet(item: $adding, onDismiss: finishAdding) { group in
+                DocsQuickTaskComposer(destinationLabel: group.title + (group.day.map { " · \($0.key)" } ?? ""),
+                                      createAndOpen: { title, details in
+                    try create(in: group, title: title, details: details, reveal: true)
+                }) { title, details in
+                    try create(in: group, title: title, details: details, reveal: false)
+                }
+                .interactiveDismissDisabled()
+                .presentationDetents([.medium, .large])
             }
             .sheet(item: $editing, onDismiss: resumeReminder) { session in
                 DocsTaskDetailsSheet(snapshot: session.snapshot, store: store, summaries: summaries,
@@ -211,25 +223,32 @@ struct TextTaskList: View {
                 ForEach(group.rows) { row in taskRow(row, now: now) }
             }
         } header: {
-            Button {
-                if expanded { collapsed.insert(group.id) } else { collapsed.remove(group.id) }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: group.day == nil ? "doc.text" : "calendar")
-                    Text(group.title).font(.headline)
-                    if let day = group.day { Text(day.key).font(.caption).foregroundStyle(.secondary) }
-                    Spacer(minLength: 4)
-                    Text("\(group.rows.count)").monospacedDigit().foregroundStyle(.secondary)
-                    Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.caption.bold())
+            HStack(spacing: 4) {
+                Button {
+                    if expanded { collapsed.insert(group.id) } else { collapsed.remove(group.id) }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: group.day == nil ? "doc.text" : "calendar")
+                        Text(group.title).font(.headline)
+                        if let day = group.day { Text(day.key).font(.caption).foregroundStyle(.secondary) }
+                        Spacer(minLength: 4)
+                        Text("\(group.rows.count)").monospacedDigit().foregroundStyle(.secondary)
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.caption.bold())
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .foregroundStyle(.primary)
+                .textCase(nil)
+                .accessibilityLabel("Origin: \(group.title), \(group.rows.count) tasks")
+                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                Button { adding = group } label: {
+                    Image(systemName: "plus.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Add task to \(group.title)")
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.primary)
-            .textCase(nil)
-            .accessibilityLabel("Origin: \(group.title), \(group.rows.count) tasks")
-            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
         }
     }
 
@@ -287,6 +306,36 @@ struct TextTaskList: View {
     }
 
     @MainActor
+    private func create(in group: DocsTaskGroup, title: String, details: TextBlockTask, reveal: Bool) throws {
+        var created: TextTaskRow?
+        try update([group.id]) { source in
+            guard source.dailyDate == group.day else { throw DocsPlanningError.changed }
+            let result = try DocsTaskMutation.appendTask(title: title, details: details.atStoragePrecision,
+                                                        to: source, snapshot: DocsCapture.snapshot(source))
+            guard let task = try TextTaskRow.checkedRows(in: result.note).first(where: { $0.blockID == result.blockID })
+            else { throw TextBlockError.cannotSave }
+            created = task
+            return result.note
+        }
+        collapsed.remove(group.id)
+        if reveal { createdDestination = created }
+        else if let created, TextTaskRow.select([created], filter: filter, order: order,
+                                               query: query, selectedDate: selectedDate).isEmpty {
+            query = ""
+            filter = .open
+        }
+    }
+
+    private func finishAdding() {
+        if let row = createdDestination {
+            createdDestination = nil
+            follow(row, edit: false)
+        } else {
+            resumeReminder()
+        }
+    }
+
+    @MainActor
     private func update(_ owners: [UUID], apply: (VeritasDocument) throws -> VeritasDocument) throws {
         guard !loading else { throw TextBlockError.stale }
         let notes = try edit(owners, apply)
@@ -317,7 +366,7 @@ struct TextTaskList: View {
     }
 
     private func resumeReminder() {
-        guard !loading, editing == nil, !showingAlerts, let id = alerts.tapped else { return }
+        guard !loading, editing == nil, !showingAlerts, adding == nil, let id = alerts.tapped else { return }
         followReminder(id)
     }
 

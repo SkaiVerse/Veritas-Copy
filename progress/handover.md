@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F02.6 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
+
+codex/craft-tables after 57b3fe1d9dfaf70e4561487a808220ce99389327. Local-only instruction in effect. Windows Python 3.11. V50 at 19 seconds includes a group plus. V49 at 77 seconds shows Create & Open. Add to the chosen existing document root with the same checked save boundary. Create stays in Tasks and clears a filter only if it hides the new row. Create & Open follows the exact returned block after dismissal. Keep current editor composer behavior.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 171 tests. Added hosted duplicate title child versus new root address test and portable checks. |
+| Local Apple suite | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next add compact date choices and searchable destinations. Test Create & Open, keyboard, unavailable sources and return on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F02.5 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-16 · 2026-12-31
 
 codex/craft-tables after 2e2de700db2d6d7c42c6f6be42fb4115d33504a2. Local-only instruction in effect. Windows Python 3.11. Task title now presents local Details. Source reveal stays separate and Edit in Document remains on the context menu. On Save validate the row and exact line against the latest rich body and normalize dates to storage precision. Preserve drafts on errors and wait for local sheets to close before following a notification. No implicit permission prompt.

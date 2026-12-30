@@ -5,6 +5,20 @@ import DocumentModel
 
 final class DocsPlanningTests: XCTestCase {
     @MainActor
+    func testCreateInExistingTaskGroupReturnsOnlyNewRootAddress() async throws {
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Page\n○ Same")
+        let child = TextBlock(depth: 1)
+        note.textBlocks = [TextBlock(kind: .page), child]
+        let result = try DocsTaskMutation.appendTask(title: "Same", details: .init(priority: .high),
+                                                     to: note, snapshot: DocsCapture.snapshot(note))
+        let tasks = try TextTaskRow.checkedRows(in: result.note)
+        XCTAssertEqual(tasks.compactMap(\.blockID), [child.id, result.blockID])
+        XCTAssertNil(tasks.last?.pageID)
+        XCTAssertEqual(tasks.last?.details.priority, .high)
+        XCTAssertEqual(tasks.last?.noteID, note.id)
+    }
+
+    @MainActor
     func testTaskSessionSelectsExactLegacyRowAndTruncatesDatesOnlyOnCommit() async throws {
         var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "○ One\n○ Two")
         let row = try XCTUnwrap(TextTaskRow.rows(in: source).first)

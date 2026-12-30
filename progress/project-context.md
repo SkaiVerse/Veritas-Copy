@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.6 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
+
+V50 at 19 seconds includes a group plus. V49 at 77 seconds shows Create & Open. Add to the chosen existing document root with the same checked save boundary. Create stays in Tasks and clears a filter only if it hides the new row. Create & Open follows the exact returned block after dismissal. Keep current editor composer behavior.
+
 ## Docs F02.5 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-16 · 2026-12-31
 
 Task title now presents local Details. Source reveal stays separate and Edit in Document remains on the context menu. On Save validate the row and exact line against the latest rich body and normalize dates to storage precision. Preserve drafts on errors and wait for local sheets to close before following a notification. No implicit permission prompt.
