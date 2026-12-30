@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E02.2 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
+
+Codex on codex/craft-tables from f2ff92d. Cell editing and a field-specific Table header menu. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E02.1 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
 
 Codex on codex/craft-tables from 3c4a9f0. Separate title navigation and local property editing in both Table presentations. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

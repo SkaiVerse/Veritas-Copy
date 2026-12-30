@@ -4,6 +4,24 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testTableHeadersPreserveHiddenSlotsAndOtherSorts() throws {
+        let a = CollectionField(name: "Name", kind: .text)
+        let b = CollectionField(name: "Hidden", kind: .text)
+        let c = CollectionField(name: "Rank", kind: .number)
+        var view = CollectionSavedView(name: "Main")
+        view.configuration.presentation.hidden = [b.id]
+        view.configuration.sorts = [CollectionSort(a.id), CollectionSort(c.id)]
+        let item = VeritasCollection(name: "Example", fields: [a, b, c], records: [], views: [view])
+        let sorted = try DocsTableHeaderAction.sort(false).updated(view, item: item, fieldID: c.id)
+        XCTAssertEqual(sorted.configuration.sorts, [CollectionSort(c.id, ascending: false), CollectionSort(a.id)])
+        let moved = try DocsTableHeaderAction.move(-1).updated(view, item: item, fieldID: c.id)
+        XCTAssertEqual(moved.configuration.presentation.order, [c.id, b.id, a.id])
+        XCTAssertEqual(moved.configuration.presentation.hidden, [b.id])
+        XCTAssertThrowsError(try DocsTableHeaderAction.move(-1).updated(view, item: item, fieldID: a.id))
+        XCTAssertThrowsError(try DocsTableHeaderAction.group.updated(view, item: item, fieldID: b.id))
+        XCTAssertEqual(item.views, [view])
+    }
+
     func testTableCellSaveScopesValidationAndKeepsTheOriginalRecord() throws {
         let title = CollectionField(name: "Title", kind: .text)
         let amount = CollectionField(name: "Amount", kind: .number)

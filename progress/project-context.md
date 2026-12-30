@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E02.2 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
+
+Added Edit Field, ascending and descending primary sort with retained secondary sorts, remove sort, field-specific filter draft, group toggle and visible column movement. Bound revisions and view-only writes keep live search distinct.
+
 ## Docs E02.1 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
 
 The whole row previously opened a page. Use stable field identity, the existing typed editor, a scoped draft and original revision for value saves. Preserve body, other fields, origin and number selection. Explicit Add Option can append choices.

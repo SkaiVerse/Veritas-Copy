@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e02_field_menu_retains_revision_and_filter_identity(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        table = (editor / "DocsCollectionTable.swift").read_text(encoding="utf-8")
+        self.assertIn("initialField: source.field", table)
+        self.assertIn("try await commitEdit(.changeView(next), source.item.revision)", table)
+        self.assertIn("draft.setGroupingField(", table)
+        self.assertIn("draft.view.configuration.validate(fields: item.fields)", table)
+        self.assertIn("CollectionFilterDraft(field: $0)", (editor / "DocsCollectionMenus.swift").read_text(encoding="utf-8"))
+
     def test_e02_table_cells_save_independently_from_record_navigation(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         table = (editor / "DocsCollectionTable.swift").read_text(encoding="utf-8")

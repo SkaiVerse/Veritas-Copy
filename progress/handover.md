@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E02.2 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
+
+codex/craft-tables after f2ff92d416209a8f29225c20d84d20e795ef48c0. Local-only instruction in effect. Windows Python 3.11. Added Edit Field, ascending and descending primary sort with retained secondary sorts, remove sort, field-specific filter draft, group toggle and visible column movement. Bound revisions and view-only writes keep live search distinct.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-100 CL-103 CL-105 CL-107 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 139 tests. Hosted case exercises sort precedence, hidden slots and boundary failures. |
+| Local Apple suite | CL-99 CL-100 CL-103 CL-105 CL-107 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-100 CL-103 CL-105 CL-107 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare V23 filtering and grouping, header menus, relation limits, cancel, stale saves, Undo and sibling views. Resizing and row positioning remain. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E02.1 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
 
 codex/craft-tables after 3c4a9f0da1b20ef7a01fa19d5f637a75bf0c9ef8. Local-only instruction in effect. Windows Python 3.11. The whole row previously opened a page. Use stable field identity, the existing typed editor, a scoped draft and original revision for value saves. Preserve body, other fields, origin and number selection. Explicit Add Option can append choices.

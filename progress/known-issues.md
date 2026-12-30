@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E02.2 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
+
+Device verification remains open for E02.2. Compare V23 filtering and grouping, header menus, relation limits, cancel, stale saves, Undo and sibling views. Resizing and row positioning remain.
+
 ## Docs E02.1 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
 
 Device verification remains open for E02.1. Check focus, keyboard, relation sheets, stale and failed saves, history and filtered returns. Header, sizing and movement remain.

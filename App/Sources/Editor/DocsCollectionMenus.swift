@@ -773,12 +773,13 @@ struct DocsFilterPopover: View {
     @State private var busy = false
     @State private var failure: String?
 
-    init(item: VeritasCollection, view: CollectionSavedView, palette: VeritasThemePalette,
+    init(item: VeritasCollection, view: CollectionSavedView, palette: VeritasThemePalette, initialField: CollectionField? = nil,
          onCommit: @escaping @MainActor (CollectionEdit) async throws -> Void) {
         self.item = item
         self.view = view
         self.palette = palette
         self.onCommit = onCommit
+        _editingFilter = State(initialValue: initialField.map { CollectionFilterDraft(field: $0) })
         _draft = State(initialValue: CollectionViewDraft(.options, current: view, item: item))
     }
 

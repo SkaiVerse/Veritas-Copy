@@ -38,6 +38,9 @@ struct DocsCollectionTable: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var baseColumnWidth: CGFloat = 152
     @State private var pinnedGutterOffset: CGFloat = 0
+    @State private var filter: DocsTableFilter?
+    @State private var savingView = false
+    @State private var failure: String?
 
     private var gutterWidth: CGFloat { 36 }
     private var trailingPlusWidth: CGFloat { 34 }
@@ -226,14 +229,53 @@ struct DocsCollectionTable: View {
             }
             .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .sheet(item: $filter) { source in
+                DocsFilterPopover(item: source.item, view: source.view, palette: palette,
+                                  initialField: source.field) { edit in
+                    try await commitEdit(edit, source.item.revision)
+                }
+            }
+            .collectionError($failure)
+        }
+    }
+
+    private func apply(_ action: DocsTableHeaderAction, _ field: CollectionField) {
+        guard !readOnly, !savingView else { return }
+        let source = projection
+        savingView = true
+        Task { @MainActor in
+            defer { savingView = false }
+            do {
+                let next = try action.updated(source.view, item: source.item, fieldID: field.id)
+                guard next != source.view else { return }
+                try await commitEdit(.changeView(next), source.item.revision)
+            } catch { failure = collectionErrorMessage(error) }
         }
     }
 
     private func headerRow(_ fields: [CollectionField], extra: CGFloat) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(fields.enumerated()), id: \.element.id) { index, field in
-                Button {
-                    if !readOnly { onEditField(field) }
+                Menu {
+                    Button("Edit Field", systemImage: "slider.horizontal.3") { onEditField(field) }
+                    Divider()
+                    if field.kind != .relation {
+                        Button("Sort Ascending", systemImage: "arrow.up") { apply(.sort(true), field) }
+                        Button("Sort Descending", systemImage: "arrow.down") { apply(.sort(false), field) }
+                        if projection.view.configuration.sorts.contains(where: { $0.fieldID == field.id }) {
+                            Button("Remove Sort", systemImage: "xmark") { apply(.sort(nil), field) }
+                        }
+                        let grouped = projection.view.configuration.grouping?.fieldID == field.id
+                        Button(grouped ? "Remove Grouping" : "Group by This Field", systemImage: "rectangle.3.group") {
+                            apply(.group, field)
+                        }
+                    }
+                    Button("Filter", systemImage: "line.3.horizontal.decrease.circle") {
+                        filter = DocsTableFilter(item: projection.item, view: projection.view, field: field)
+                    }
+                    Divider()
+                    Button("Move Left", systemImage: "arrow.left") { apply(.move(-1), field) }.disabled(index == 0)
+                    Button("Move Right", systemImage: "arrow.right") { apply(.move(1), field) }.disabled(index + 1 == fields.count)
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: field.docsSymbol).font(.caption2)
@@ -246,7 +288,8 @@ struct DocsCollectionTable: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(palette.secondaryText)
-                .accessibilityLabel("Edit field \(field.name), \(field.docsLabel)")
+                .disabled(readOnly || savingView)
+                .accessibilityLabel("Field options for \(field.name), \(field.docsLabel)")
                 Divider().frame(height: headerHeight)
             }
             Button {
@@ -645,5 +688,42 @@ private struct DocsCellEditor: View {
                 dismiss()
             } catch { failure = collectionErrorMessage(error) }
         }
+    }
+}
+
+private struct DocsTableFilter: Identifiable {
+    let item: VeritasCollection
+    let view: CollectionSavedView
+    let field: CollectionField
+    var id: UUID { field.id }
+}
+
+enum DocsTableHeaderAction {
+    case sort(Bool?), group, move(Int)
+
+    func updated(_ view: CollectionSavedView, item: VeritasCollection, fieldID: UUID) throws -> CollectionSavedView {
+        var draft = CollectionViewDraft(.options, current: view, item: item)
+        let presentation = view.configuration.presentation
+        guard view.layout == .table, item.views.contains(view), item.fields.contains(where: { $0.id == fieldID }),
+              !presentation.hidden.contains(fieldID) else { throw CollectionEditError.missing }
+        switch self {
+        case .sort(let direction):
+            draft.view.configuration.sorts.removeAll { $0.fieldID == fieldID }
+            if let direction {
+                draft.view.configuration.sorts.insert(CollectionSort(fieldID, ascending: direction), at: 0)
+            }
+        case .group:
+            let current = view.configuration.grouping?.fieldID
+            draft.setGroupingField(current == fieldID ? nil : fieldID, fields: item.fields)
+        case .move(let step):
+            var ids = presentation.ordered(item.fields).map(\.id)
+            let visible = ids.indices.filter { !presentation.hidden.contains(ids[$0]) }
+            guard step == 1 || step == -1, let start = visible.firstIndex(where: { ids[$0] == fieldID }),
+                  visible.indices.contains(start + step) else { throw CollectionEditError.missing }
+            ids.swapAt(visible[start], visible[start + step])
+            draft.view.configuration.presentation.order = ids
+        }
+        try draft.view.configuration.validate(fields: item.fields)
+        return draft.view
     }
 }
