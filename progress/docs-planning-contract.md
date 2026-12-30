@@ -1,7 +1,6 @@
 # Veritas Docs Planning, Inbox, Recurrence & Completion Contract
 
-Status: **Design & boundary specification only** (Phase 08 — `D03.1`, `D03.2`, `D03.3`, `D03.4`).
-No unapproved Inbox, recurrence, description, or dated completion-log schema fields are written by the app today.
+F01 records the approved Inbox boundary. S01 compatibility and restore evidence remains required before F04 can enable writes. Existing checklist reads and explicit destinations continue unchanged.
 
 ## 1. Current Implemented Behavior & Protected Boundaries
 
@@ -39,21 +38,18 @@ No unapproved Inbox, recurrence, description, or dated completion-log schema fie
 | Cancel draft / picker (`Quick Entry`, `Add Task`, `Task Details`, `Move to Daily`) | Implemented | Dismisses with zero write and unchanged caret/undo |
 | Quick Entry (`Cmd+Shift+E` / menu) | Implemented | Explicit `.doc` / `.daily` target; draft preserved on error |
 | Reminders (offline dates + opt-in local alerts, 48-slot bound) | Implemented | `TextBlockTask.reminder`; `TextTaskAlerts` opt-in |
-| Durable Inbox owner | **Proposal only (not enabled)** | Requires agreed owner decision (Section 3) |
+| Durable Inbox owner | Approved design, writes disabled | S01 and F04 (Section 3) |
 | Task descriptions / sub-notes | **Proposal only (not enabled)** | Requires optional versioned schema (Section 4) |
 | Recurrence / repeat series | **Proposal only (not enabled)** | Requires optional versioned schema (Section 4) |
 | Dated completion history log | **Proposal only (not enabled)** | Distinct from Completed items view (Section 4) |
 | External calendar / EventKit / H23–H24 routes | **Out of scope** | Prohibited without explicit authorization & entitlements |
 
-## 3. Proposed Durable Inbox Contract (`D03.1` — Not Enabled)
+## 3. Approved Inbox design (supersedes the visible Library proposal)
 
-Before introducing a dedicated Inbox instead of routing to an explicitly chosen existing Document (`.doc(owner, page)`), owner approval is required for:
-
-1. **Durable owner & identity:** A single canonical `UUID` (or explicit `isInbox` flag on an ordinary `VeritasDocument`), never a hidden synthetic Daily Note.
-2. **Visibility:** Explicitly visible in Library/Docs folders and exportable as a normal document (no hidden orphan files).
-3. **Backup & restore:** Covered by existing SHA-256 `Assets/`, `manifest.json`, `.veritasbackup`, and `FilesFolderBackupManager` sync with deterministic duplicate conflict resolution if two backups restore an Inbox (never auto-merge).
-4. **Deletion & recovery:** Trashing the Inbox follows normal Trash/Restore semantics; Quick Entry must report unavailable owner rather than silently recreating a replacement or redirecting to Root.
-5. **Migration & rollback:** Older app versions read it as a regular `TextDocument` without data loss.
+- Show a permanent Tasks Inbox. Use a managed document with a stable ID and durable role per library. Allocate it only on the first confirmed Inbox task. Viewing, cancelling or scheduling never creates a Daily Note. An ordinary Doc named Inbox has no special role.
+- Keep the managed owner out of Library, Recents, ordinary search and document exports. Moving to a normal Doc puts the task at the top and makes it searchable. Preserve task links and assets. Completed or cancelled Inbox tasks remain recoverable in Logbook.
+- Include the owner, role, task IDs, Logbook and attachments in full Veritas archives and Files backups. Exercise populated restore, deduplicated assets, legacy readers and writers and incompatible downgrades before enabling writes. Refuse ambiguous or missing registered owners and offer recovery. Never silently replace, merge, trash or recreate them.
+- This decision covers Inbox only. Collection record drafts are temporary editing stores and never own library planning data. Preserve existing explicit destinations and separate review of other persistence changes.
 
 ## 4. Proposed Optional Schema for Recurrence, Descriptions & Completion Log (`D03.4` — Not Enabled)
 

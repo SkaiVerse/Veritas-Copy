@@ -4,6 +4,21 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    func testTaskScanSeparatesMissingOwnerFromHealthyEmptyAndPartialResults() throws {
+        let note = dated(TextNoteDay(Date()))
+        let other = dated(TextNoteDay(Date()))
+        let card = NoteCardSummary(from: note)
+        let missing = try DocsTaskScan.scan([card], previous: .init(), live: [:]) { _ in other }
+        XCTAssertTrue(missing.unavailable)
+        XCTAssertTrue(missing.rows.isEmpty)
+        let partial = try DocsTaskScan.scan([card, card, NoteCardSummary(from: other)], previous: missing,
+                                            live: [other.id: note]) { _ in note }
+        XCTAssertFalse(partial.unavailable)
+        XCTAssertEqual(partial.failed, 1)
+        XCTAssertEqual(partial.rows.map(\.noteID), [note.id])
+        XCTAssertFalse(DocsTaskScan().unavailable)
+    }
+
     private func dated(_ day: TextNoteDay) -> VeritasDocument {
         var note = VeritasDocument(title: "Restored", layoutMode: .textDocument, richBodyPlainText: "○ First")
         note.dailyDate = day

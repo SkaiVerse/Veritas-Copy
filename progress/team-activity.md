@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F01.1 · TK-07 TK-10 TK-12 TK-21 IT-01 · 2026-12-31
+
+Codex on codex/craft-tables from 0b81516. Shared owner checks and partial load states. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E04.8 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 Codex on codex/craft-tables from 538ac7b. Distinct live search counts and explicit calculation scope in both presentations. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

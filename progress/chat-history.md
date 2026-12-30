@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## F01 Inbox boundary and task reads · 2026-12-31
+
+The owner chose a Craft-style hidden Tasks Inbox with Veritas backup protection. Continue locally without publishing. Keep both handwriting modes intact.
+
 ## Docs B02.1 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
 
 The owner changed publication to local commits only after 076abdc. Do not push subsequent work.

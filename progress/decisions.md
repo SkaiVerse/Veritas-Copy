@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## F01 Inbox boundary and task reads · 2026-12-31
+
+The approved managed Inbox supersedes the visible Library proposal in the [planning contract](docs-planning-contract.md). Preserve the explicit v1 path until compatibility, restore and ownership tests pass.
+
 ## Docs E03.4 · CL-111 BK-14 · 2026-12-31
 
 Nested record workspaces are explicitly marked in memory. The Files library scheduler and sync entry reject them before touching any existing scheduled or queued sync. Only saving into the actual parent library publishes a record tree to its library backup. Keep the original library constructor, schema, archive content and opt-in readable mirror policy.

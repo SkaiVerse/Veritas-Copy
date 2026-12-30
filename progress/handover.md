@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F01.1 · TK-07 TK-10 TK-12 TK-21 IT-01 · 2026-12-31
+
+codex/craft-tables after 0b81516f40e1d4e32c3f393143264c9f32a193ec. Local-only instruction in effect. Windows Python 3.11. Tasks and Calendar now share cancellable active owner reads. Calendar retains live snapshots and successful summary caching. Tasks refreshes from disk. Reject record draft stores before scanning or replacing alert membership. Document the approved managed Inbox boundary without storage changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-07 TK-10 TK-12 TK-21 IT-01 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 161 tests. Added hosted missing owner, duplicate, live mismatch and retry checks. |
+| Local Apple suite | TK-07 TK-10 TK-12 TK-21 IT-01 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-07 TK-10 TK-12 TK-21 IT-01 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next add nested page identity. Verify failed reads, alerts, retry and cancelled scans on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E04.8 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 codex/craft-tables after 538ac7b5abe9ec93966ad504bd66d7bceec94936. Local-only instruction in effect. Windows Python 3.11. The compact Open count previously ignored the live query and hidden lanes. Show distinct matching records in search, compact expansion and VoiceOver. Repeated memberships count once. Keep group counts and All or Matching summaries independent. Correct the All description during search.

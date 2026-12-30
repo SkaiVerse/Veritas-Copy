@@ -64,7 +64,10 @@ struct TextTaskList: View {
                     if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
                     if skipped > 0 { Text("\(skipped) notes could not be read. Try Refresh.") }
                     if loading { ProgressView("Finding tasks…") }
-                    else if matches.isEmpty {
+                    else if matches.isEmpty && (skipped > 0 || errorMessage != nil) {
+                        ContentUnavailableView("Task results incomplete", systemImage: "exclamationmark.arrow.circlepath",
+                                               description: Text("Refresh to check unavailable documents."))
+                    } else if matches.isEmpty {
                         ContentUnavailableView("No matching tasks", systemImage: "checklist",
                             description: Text("Use Insert → Create or Edit Task in a Text Note."))
                     } else {
@@ -91,10 +94,19 @@ struct TextTaskList: View {
                 TextTaskAlerts.shared.refresh(store: store, summaries: summaries)
                 loading = true
                 errorMessage = nil
-                let result = await TextNoteLibrary.scan(store, summaries: summaries) { TextTaskRow.rows(in: $0) }
-                guard !Task.isCancelled else { return }
-                rows = result.0
-                skipped = result.1
+                do {
+                    let result = try await DocsTaskScan.read(summaries, store: store)
+                    guard !Task.isCancelled else { return }
+                    rows = result.rows
+                    skipped = result.failed
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    rows = []
+                    skipped = 0
+                    errorMessage = error.localizedDescription
+                    loading = false
+                    return
+                }
                 loading = false
                 if let id = TextTaskAlerts.shared.tapped { followReminder(id) }
             }

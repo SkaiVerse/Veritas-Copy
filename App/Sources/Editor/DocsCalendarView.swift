@@ -177,7 +177,7 @@ struct DocsCalendarView: View {
     }
 
     private var plannedWork: some View {
-        let allRows = scan.entries.values.flatMap(\.rows)
+        let allRows = scan.rows
         let openItems = DocsPlannedTask.ordered(on: selectedDay, rows: allRows)
         let completedOnDay = DocsPlannedTask.completed(on: selectedDay, rows: allRows)
         let allCompleted = DocsPlannedTask.allCompleted(rows: allRows)
@@ -188,7 +188,7 @@ struct DocsCalendarView: View {
                     if scan.failed > 0 {
                         Button("Partial results · \(scan.failed) unreadable Docs · Retry") { refresh += 1 }
                     }
-                    if openItems.isEmpty { Text("No open tasks found for this day.").foregroundStyle(.secondary) }
+                    if openItems.isEmpty && scan.failed == 0 { Text("No open tasks found for this day.").foregroundStyle(.secondary) }
                     ForEach(openItems) { item in
                         plannedTaskButton(item)
                     }
@@ -197,10 +197,12 @@ struct DocsCalendarView: View {
             Section("Completed Tasks") {
                 if isLoadingTasks {
                     ProgressView()
+                } else if scan.unavailable {
+                    Text("Completed tasks unavailable. Retry above.")
                 } else {
                     DisclosureGroup(isExpanded: $showCompletedOnDay) {
                         if completedOnDay.isEmpty {
-                            Text("No completed tasks scheduled for \(selectedDay.key).")
+                            Text(scan.failed > 0 ? "No matches in readable Docs." : "No completed tasks scheduled for \(selectedDay.key).")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else {
@@ -220,7 +222,7 @@ struct DocsCalendarView: View {
                     }
                     DisclosureGroup(isExpanded: $showAllCompleted) {
                         if allCompleted.isEmpty {
-                            Text("No completed tasks across active Documents.")
+                            Text(scan.failed > 0 ? "No matches in readable Docs." : "No completed tasks across active Documents.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else {
@@ -264,13 +266,8 @@ struct DocsCalendarView: View {
         let token = UUID()
         generation = token
         isLoadingTasks = true
-        let old = scan
-        let worker = Task.detached(priority: .userInitiated) { [summaries, live, store] in
-            try DocsTaskScan.scan(summaries, previous: old, live: live) { try store.loadDocument(id: $0) }
-        }
         do {
-            let next = try await withTaskCancellationHandler(operation: { try await worker.value },
-                                                             onCancel: { worker.cancel() })
+            let next = try await DocsTaskScan.read(summaries, store: store, previous: scan, live: live)
             guard !Task.isCancelled, generation == token else { return }
             scan = next
             #if DEBUG

@@ -57,7 +57,7 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
     }
 
     func refresh(store: VeritasLibraryStore, summaries: [NoteCardSummary], membershipOnly: Bool = false) {
-        guard enabled else { return }
+        guard enabled, !store.isRecordDraft else { return }
         let ids = Set(NoteCardSummary.latestByID(summaries).values.filter {
             $0.deletedAt == nil && $0.isTextDocument
         }.map(\.id))

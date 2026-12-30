@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F01.1 · TK-07 TK-10 TK-12 TK-21 IT-01 · 2026-12-31
+
+Device verification remains open for F01.1. Next add nested page identity. Verify failed reads, alerts, retry and cancelled scans on Apple.
+
 ## Docs E04.8 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 Device verification remains open for E04.8. Check 70/45 totals, large data search timing, compact and expanded results, All and Any logic and clearing search in each pane. Reciprocal external links, durable position and width remain gated at S01. Proceed to F01.

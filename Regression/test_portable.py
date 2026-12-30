@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f01_library_task_scan_and_draft_isolation(self):
+        app = Path("App/Sources")
+        for source in ("Editor/DocsCalendarView.swift", "Library/TextTaskList.swift"):
+            self.assertIn("DocsTaskScan.read(summaries, store: store", (app / source).read_text(encoding="utf-8"))
+        for source in ("Editor/DocsPlanning.swift", "Library/TextTaskAlerts.swift"):
+            self.assertIn("!store.isRecordDraft", (app / source).read_text(encoding="utf-8"))
+
     def test_e04_search_count_never_replaces_saved_summary(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         cards = (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8")

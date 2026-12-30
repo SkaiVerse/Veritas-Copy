@@ -205,7 +205,7 @@ struct DocsPlannedTask: Identifiable, Equatable {
     }
 }
 
-/// The cache lives for one Calendar presentation. Only reuse successful reads
+/// The optional cache lives for one Calendar presentation. Only reuse successful reads
 /// with an unchanged summary. Open panes always supply live snapshots.
 struct DocsTaskScan {
     struct Entry {
@@ -217,6 +217,20 @@ struct DocsTaskScan {
     var failed = 0
     var reads = 0
     var elapsed: TimeInterval = 0
+
+    var rows: [TextTaskRow] { entries.values.flatMap(\.rows) }
+    var unavailable: Bool { failed > 0 && entries.isEmpty }
+
+    static func read(_ cards: [NoteCardSummary], store: VeritasLibraryStore,
+                     previous: Self = .init(), live: [UUID: VeritasDocument] = [:]) async throws -> Self {
+        guard !store.isRecordDraft else { throw DocsPlanningError.changed }
+        try Task.checkCancellation()
+        let worker = Task.detached(priority: .userInitiated) {
+            try scan(cards, previous: previous, live: live) { try store.loadDocument(id: $0) }
+        }
+        return try await withTaskCancellationHandler(operation: { try await worker.value },
+                                                     onCancel: { worker.cancel() })
+    }
 
     static func scan(_ cards: [NoteCardSummary], previous: Self, live: [UUID: VeritasDocument],
                      load: (UUID) throws -> VeritasDocument) throws -> Self {

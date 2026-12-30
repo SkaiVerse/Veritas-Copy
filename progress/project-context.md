@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F01.1 · TK-07 TK-10 TK-12 TK-21 IT-01 · 2026-12-31
+
+Tasks and Calendar now share cancellable active owner reads. Calendar retains live snapshots and successful summary caching. Tasks refreshes from disk. Reject record draft stores before scanning or replacing alert membership. Document the approved managed Inbox boundary without storage changes.
+
 ## Docs E04.8 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 The compact Open count previously ignored the live query and hidden lanes. Show distinct matching records in search, compact expansion and VoiceOver. Repeated memberships count once. Keep group counts and All or Matching summaries independent. Correct the All description during search.
