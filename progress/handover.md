@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B01.1 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
+
+codex/craft-tables after 56581d6d99d282c09a7c915dc6bd4a16c2e6d03a. Parent push verified. Windows Python 3.11. Pages used the entire column after applying the indent. Render, pickup and direct selection now use DocsPageFlow.previewFrame, including the compact cap, centered vertical gap and trailing blank layout. A 42 pt inset in a 600 pt column leaves 558 pt. Section disclosure and reserved line heights stay unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-03 BM-04 BM-18 DS-21 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 59 tests. The B01 portable wiring assertion failed before the change and passed afterwards. Added a hosted TextKit test for normal, compact, narrow and terminal blank tiles. |
+| Local Apple suite | BM-03 BM-04 BM-18 DS-21 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Require CircleCI package, simulator Debug and Release and build results on the pushed SHA. |
+| Physical | BM-03 BM-04 BM-18 DS-21 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Continue B01 with wrapped text pull preview. Preserve sparse sweep and cancellation. Confirm real touch alignment including cards and terminal empty rows. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs A01 · BM-18 CL-104 DS-19 · 2026-12-30
 
 codex/craft-tables after 590a1fa020479af35783de4ceadb52f52bef4822. A00 pushed and SHA verified. [Paired checks](docs-paired-checks.md) describe the priority fixtures and open measurements. The private register records source identity and approximate review windows. Unobserved directions and versions remain unverified.

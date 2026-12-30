@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b01_page_geometry_is_shared_by_tile_pickup_and_selection(self):
+        editor = Path(__file__).resolve().parents[1] / "App/Sources/Editor"
+        host = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        direct = (editor / "DocsDirectBlocks.swift").read_text(encoding="utf-8")
+        for source in (host, direct):
+            self.assertTrue("flow.previewFrame(at:" in source)
+        self.assertNotIn("min(row.rect.width, 252)", host)
+        self.assertIn("row.rect.contains(point)", host)
+        self.assertIn(("DocsBlockOrganizerTests",
+                       "testB01PageSelectionUsesRenderedBoundsAcrossWidthsAndTerminalBlank"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_pages_backdrop_returns_its_view(self):
         # DS-19, build 343. A multi-statement opaque View helper needs
         # an explicit return unless a result builder supplies it.

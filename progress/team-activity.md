@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B01.1 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
+
+Codex on codex/craft-tables from 56581d6. Page frames shared, wrapped preview next. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs A01 · BM-18 CL-104 DS-19 · 2026-12-30
 
 A01 matched the 59 private recording indices to source notes. Geometry work starts at B01. Verification still needs matched native captures.

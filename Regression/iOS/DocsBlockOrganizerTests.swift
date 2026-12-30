@@ -207,6 +207,36 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testB01PageSelectionUsesRenderedBoundsAcrossWidthsAndTerminalBlank() throws {
+        let view = UITextView(frame: CGRect(x: 0, y: 0, width: 600, height: 500))
+        view.isScrollEnabled = false
+        view.textContainerInset = UIEdgeInsets(top: 17, left: 0, bottom: 0, right: 0)
+        for title in ["Leaf", ""] {
+            view.text = "Root\nBranch\n" + title
+            view.layoutIfNeeded()
+            var rows = [TextBlock(kind: .section), TextBlock(kind: .section, depth: 1),
+                        TextBlock(kind: .page, depth: 2)]
+            for compact in [false, true] {
+                rows[2].card = compact ? TextPageCard() : nil
+                let index = TextBlockIndex(view.text, saved: rows)
+                let flow = DocsPageFlow(index, route: DocsPageRoute())
+                XCTAssertEqual(flow.insets[2], 42)
+                for width in [CGFloat(600), 240, 70] {
+                    let rect = try DocsDirectLayout.measure(view, index: index, width: width, flow: flow)[2]
+                    let expectedLeft = min(42, width - 44)
+                    let available = width - expectedLeft
+                    XCTAssertEqual(rect.minX, expectedLeft)
+                    XCTAssertEqual(rect.width, compact ? min(252, available) : available)
+                    XCTAssertLessThanOrEqual(rect.maxX, width)
+                    XCTAssertEqual(rect.height, compact ? 140 : 52)
+                    XCTAssertEqual(rect.midY, flow.previewFrame(at: 2, card: rows[2].card,
+                                                               top: rect.minY - 2, columnWidth: width).midY)
+                }
+            }
+        }
+    }
+
+    @MainActor
     func testDirectMeasuresLiveTextKitIncludingFinalBlank() throws {
         let view = UITextView(frame: CGRect(x: 0, y: 0, width: 220, height: 400))
         view.isScrollEnabled = false

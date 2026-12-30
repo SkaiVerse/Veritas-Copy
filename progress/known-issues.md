@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B01.1 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
+
+Device verification remains open for B01.1. Continue B01 with wrapped text pull preview. Preserve sparse sweep and cancellation. Confirm real touch alignment including cards and terminal empty rows.
+
 ## Docs A01 · BM-18 CL-104 DS-19 · 2026-12-30
 
 A01 evidence distinguishes 32 Craft recordings, 26 Veritas and one mixed sequence. No confirmed pair of Gallery endpoints or successful measured horizontal pull distance. Preserve measured versus provisional values separately.

@@ -80,6 +80,15 @@ struct DocsPageFlow: Equatable {
         }
     }
 
+    /// Local content points, shared by the visible tile, its pickup target and selection.
+    /// The line reserves two points above and below the tile.
+    func previewFrame(at index: Int, card: TextPageCard?, top: CGFloat, columnWidth: CGFloat) -> CGRect {
+        let left = min(insets[index] ?? 0, max(0, columnWidth - 44))
+        let available = max(0, columnWidth - left)
+        let width = card?.wide == false ? min(252, available) : available
+        return CGRect(x: left, y: top + 2, width: width, height: (heights[index] ?? 56) - 4)
+    }
+
     /// A page title is editable, but explicit entry should land in its writing
     /// area. Never descend through a child card or select a hidden sibling.
     func entryOffset(in index: TextBlockIndex, page: UUID) -> Int? {

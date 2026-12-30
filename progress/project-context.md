@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B01.1 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
+
+Pages used the entire column after applying the indent. Render, pickup and direct selection now use DocsPageFlow.previewFrame, including the compact cap, centered vertical gap and trailing blank layout. A 42 pt inset in a 600 pt column leaves 558 pt. Section disclosure and reserved line heights stay unchanged.
+
 ## Docs A01 · BM-18 CL-104 DS-19 · 2026-12-30
 
 [Paired fixtures](docs-paired-checks.md) define P1 selection, P2 page flow and P4 Gallery. Keep source footage outside the repository.

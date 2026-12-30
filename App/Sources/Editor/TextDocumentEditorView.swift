@@ -4408,10 +4408,9 @@ public struct TextDocumentEditorView: View {
             }
             ForEach(pageRows) { row in
                 if row.block.kind == .page && row.id != openedPage {
-                    let width = row.block.card?.wide == false ? min(row.rect.width, 252) : row.rect.width
                     Button { enterPage(row.id) } label: {
                         DocsPageTile(row: row, card: row.block.card, directory: assetDirectory)
-                            .frame(width: width, height: row.rect.height - 4)
+                            .frame(width: row.rect.width, height: row.rect.height)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Open \(row.title)")
@@ -4424,7 +4423,7 @@ public struct TextDocumentEditorView: View {
                             }
                         }
                     }
-                    .position(x: row.rect.minX + width / 2, y: row.rect.midY)
+                    .position(x: row.rect.midX, y: row.rect.midY)
                     .transition(.scale(scale: 0.96).combined(with: .opacity))
                 } else if row.block.kind == .section {
                     let state = row.toggleState ?? (route.folded.contains(row.id) ? .collapsed(hiddenCount: 0) : .expanded(childCount: 0))
@@ -4513,9 +4512,7 @@ public struct TextDocumentEditorView: View {
         }
         if projectsPages {
             for row in pageRows.reversed() where row.block.kind == .page && row.id != openedPage {
-                let width = row.block.card?.wide == false ? min(row.rect.width, 252) : row.rect.width
-                let box = CGRect(x: row.rect.minX, y: row.rect.minY, width: width, height: max(24, row.rect.height - 4))
-                if box.contains(point) { return observed(row.id, .pickupHit) }
+                if row.rect.contains(point) { return observed(row.id, .pickupHit) }
             }
         }
         return observed(nil, .pickupMiss)
@@ -12992,8 +12989,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 let height = flow.heights[i] ?? 28
                 let first = firstLines[i] ?? manager.extraLineFragmentRect.offsetBy(dx: 0, dy: topInset)
                 let left = flow.insets[i] ?? 0
-                let box = CGRect(x: left, y: first.minY,
-                                 width: max(44, parent.columnWidth - left), height: height)
+                let box = flow.previews.contains(i)
+                    ? flow.previewFrame(at: i, card: block.card, top: first.minY, columnWidth: parent.columnWidth)
+                    : CGRect(x: left, y: first.minY, width: max(44, parent.columnWidth - left), height: height)
                 let names = photos.lazy.filter { $0.0 >= i && $0.0 < end }.prefix(6).map { $0.1 }
                 let sample = ((i + 1)..<min(end, i + 5)).map(title).filter { !$0.isEmpty }
                 let rowTitle = title(i)

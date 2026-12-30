@@ -166,11 +166,15 @@ struct DocsDirectLayout: Identifiable {
         return try index.blocks.indices.map { i in
             if flow.hidden.contains(i) { return CGRect.null }
             let range = index.range(i)
-            if let height = flow.heights[i], range.location < body.textStorage.length {
-                let glyph = manager.glyphIndexForCharacter(at: range.location)
-                let y = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
-                let width = index.blocks[i].card?.wide == false ? min(252, width) : width
-                return CGRect(x: flow.insets[i] ?? 0, y: y + body.textContainerInset.top, width: width, height: height)
+            if flow.previews.contains(i) {
+                let count = manager.numberOfGlyphs
+                let glyph = range.location < body.textStorage.length && count > 0
+                    ? manager.glyphIndexForCharacter(at: range.location) : count
+                let line = glyph < count
+                    ? manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                    : manager.extraLineFragmentRect
+                return flow.previewFrame(at: i, card: index.blocks[i].card,
+                                         top: line.minY + body.textContainerInset.top, columnWidth: width)
             }
             guard NSMaxRange(range) <= body.textStorage.length,
                   let pos = body.position(from: body.beginningOfDocument, offset: range.location)
