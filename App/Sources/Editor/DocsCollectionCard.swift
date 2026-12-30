@@ -699,8 +699,8 @@ struct DocsCollectionCard: View {
         case .layout:
             DocsLayoutVisibilityPopover(item: projection.item, view: projection.view, palette: palette, onCommit: { edit in
                 try await commit(edit, revision: projection.item.revision)
-            }, onRequestKanbanPrompt: {
-                pendingPopover = .switchToKanban
+            }, onAddChoiceField: {
+                pendingPopover = .field(nil)
             })
         case .filter:
             DocsFilterPopover(item: projection.item, view: projection.view, palette: palette) { edit in
@@ -712,12 +712,6 @@ struct DocsCollectionCard: View {
             }
         case .group:
             DocsGroupByPopover(item: projection.item, view: projection.view, palette: palette) { edit in
-                try await commit(edit, revision: projection.item.revision)
-            }
-        case .switchToKanban:
-            DocsSwitchToKanbanPopover(item: projection.item, view: projection.view, palette: palette, onAddChoiceField: {
-                pendingPopover = .field(nil)
-            }) { edit in
                 try await commit(edit, revision: projection.item.revision)
             }
         case .configure:
@@ -1361,7 +1355,7 @@ struct DocsCollectionExpanded: View {
         case .layout:
             DocsLayoutVisibilityPopover(item: projection.item, view: projection.view, palette: palette, onCommit: {
                 try await commit($0, revision: projection.item.revision)
-            }, onRequestKanbanPrompt: { pendingPopover = .switchToKanban })
+            }, onAddChoiceField: { pendingPopover = .field(nil) })
         case .filter:
             DocsFilterPopover(item: projection.item, view: projection.view, palette: palette) {
                 try await commit($0, revision: projection.item.revision)
@@ -1374,10 +1368,6 @@ struct DocsCollectionExpanded: View {
             DocsGroupByPopover(item: projection.item, view: projection.view, palette: palette) {
                 try await commit($0, revision: projection.item.revision)
             }
-        case .switchToKanban:
-            DocsSwitchToKanbanPopover(item: projection.item, view: projection.view, palette: palette, onAddChoiceField: {
-                pendingPopover = .field(nil)
-            }) { try await commit($0, revision: projection.item.revision) }
         case .configure:
             DocsConfigureCollectionSheet(item: projection.item, palette: palette, onCommit: {
                 try await commit($0, revision: projection.item.revision)

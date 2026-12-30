@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E04.2 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+Device verification remains open for E04.2. Check V23 Cancel, Save, add field, peer change, disabled busy state and reversible layout switch. Test outside dismissal and preserved fields in both panes.
+
 ## Docs E04.1 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 Device verification remains open for E04.1. Test two panes and two saved views, peer changes, failed writes and unchanged history. Next preserve layout changes during the Kanban prompt and guard interactive dismissal.

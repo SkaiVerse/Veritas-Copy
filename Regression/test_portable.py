@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e04_kanban_prompt_keeps_the_layout_draft_and_cancel_path(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        menu = (editor / "DocsCollectionMenus.swift").read_text(encoding="utf-8")
+        self.assertIn("DocsSwitchToKanbanPopover(item: item, view: draft.view", menu)
+        self.assertIn("onCancel: { choosingKanban = false }", menu)
+        self.assertIn("candidate.preparedOptions(in: item, source: initialView)", menu)
+        self.assertIn("if addField { openChoiceEditor() } else { dismiss() }", menu)
+        self.assertNotIn("pendingPopover = .switchToKanban", (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8"))
+
     def test_e04_settings_keep_original_owner_and_revision(self):
         menus = (Path(__file__).parent.parent / "App/Sources/Editor/DocsCollectionMenus.swift").read_text(encoding="utf-8")
         self.assertEqual(menus.count("try draft.preparedOptions(in: item, source:"), 4)

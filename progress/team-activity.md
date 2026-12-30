@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E04.2 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+Codex on codex/craft-tables from 752ebca. Keep pending layout edits during the Kanban group prompt. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E04.1 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 Codex on codex/craft-tables from 4bbffb2. Preserve view draft ownership across peer changes. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

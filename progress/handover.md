@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E04.2 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+codex/craft-tables after 752ebcafafd4abdce6b3e29cd438abfadf2ab796. Local-only instruction in effect. Windows Python 3.11. V23 at 118, 120 and 149 seconds shows the compact grouping prompt, Board result and layout controls. The old second sheet used the saved projection and lost pending layout changes. Keep a single sheet, cancel back to the intact draft and validate the combined view before a single save. Ask before saving pending changes to enter field creation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-100 CL-102 CL-103 CL-105 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 154 tests. Portable coverage checks prompt source, revision validation, cancel and field creation paths. |
+| Local Apple suite | CL-100 CL-102 CL-103 CL-105 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-100 CL-102 CL-103 CL-105 CL-110 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check V23 Cancel, Save, add field, peer change, disabled busy state and reversible layout switch. Test outside dismissal and preserved fields in both panes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E04.1 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 codex/craft-tables after 4bbffb25bc949c2c704b1ecc4b3d196f6993de5f. Local-only instruction in effect. Windows Python 3.11. Layout, visibility, filtering, grouping and sort settings previously validated fields but could pick up a refreshed commit closure while retaining an older draft. Recheck the captured Collection ID, revision and view, reject trashed owners, skip unchanged writes and keep validation ahead of commit.

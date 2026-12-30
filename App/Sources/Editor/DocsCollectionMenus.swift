@@ -13,7 +13,6 @@ enum DocsCollectionPopover: Identifiable {
     case duplicateView
     case reorderViews
     case renameCollection
-    case switchToKanban
     case placementStyle
     case field(UUID?)
 
@@ -29,7 +28,6 @@ enum DocsCollectionPopover: Identifiable {
         case .duplicateView: return "duplicateView"
         case .reorderViews: return "reorderViews"
         case .renameCollection: return "renameCollection"
-        case .switchToKanban: return "switchToKanban"
         case .placementStyle: return "placementStyle"
         case .field(let id): return "field-\(id?.uuidString ?? "new")"
         }
@@ -157,22 +155,24 @@ struct DocsLayoutVisibilityPopover: View {
     let initialView: CollectionSavedView
     let palette: VeritasThemePalette
     let onCommit: @MainActor (CollectionEdit) async throws -> Void
-    let onRequestKanbanPrompt: () -> Void
+    let onAddChoiceField: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var draft: CollectionViewDraft
+    @State private var choosingKanban = false
+    @State private var confirmAdd = false
     @State private var busy = false
     @State private var failure: String?
 
     init(item: VeritasCollection, view: CollectionSavedView, palette: VeritasThemePalette,
          onCommit: @escaping @MainActor (CollectionEdit) async throws -> Void,
-         onRequestKanbanPrompt: @escaping () -> Void) {
+         onAddChoiceField: @escaping () -> Void) {
         self.item = item
         self.initialView = view
         self.palette = palette
         self.onCommit = onCommit
-        self.onRequestKanbanPrompt = onRequestKanbanPrompt
+        self.onAddChoiceField = onAddChoiceField
         _draft = State(initialValue: CollectionViewDraft(.options, current: view, item: item))
     }
 
@@ -181,6 +181,37 @@ struct DocsLayoutVisibilityPopover: View {
     private var eligibleBoardFields: [CollectionField] { item.fields.filter(\.supportsBoard) }
 
     var body: some View {
+        if choosingKanban {
+            DocsSwitchToKanbanPopover(item: item, view: draft.view, palette: palette,
+                                      onCancel: { choosingKanban = false },
+                                      onAddChoiceField: {
+                if draft.view != initialView { confirmAdd = true }
+                else { openChoiceEditor() }
+            }) { edit in
+                guard case .changeView(let next) = edit else { throw CollectionPlacementError.stale }
+                var candidate = draft
+                candidate.view = next
+                if let checked = try candidate.preparedOptions(in: item, source: initialView) {
+                    try await onCommit(checked)
+                }
+            }
+            .disabled(busy)
+            .interactiveDismissDisabled(busy || draft.view != initialView)
+            .confirmationDialog("Save layout changes before adding a field?", isPresented: $confirmAdd,
+                                titleVisibility: .visible) {
+                Button("Save and Continue") { save(addField: true) }
+                Button("Keep Editing", role: .cancel) {}
+            }
+            .collectionError($failure)
+        } else { layoutForm }
+    }
+
+    private func openChoiceEditor() {
+        onAddChoiceField()
+        dismiss()
+    }
+
+    private var layoutForm: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -220,15 +251,9 @@ struct DocsLayoutVisibilityPopover: View {
             ForEach([CollectionSavedView.Layout.table, .gallery, .kanban], id: \.self) { layout in
                 let selected = draft.view.layout == layout
                 Button {
-                    if layout == .kanban && eligibleBoardFields.isEmpty {
-                        dismiss()
-                        onRequestKanbanPrompt()
-                        return
-                    }
-                    if layout == .kanban && draft.view.layout != .kanban &&
+                    if layout == .kanban && !selected &&
                         !eligibleBoardFields.contains(where: { $0.id == config.grouping?.fieldID }) {
-                        dismiss()
-                        onRequestKanbanPrompt()
+                        choosingKanban = true
                         return
                     }
                     withAnimation(reduce ? nil : .easeInOut(duration: 0.16)) {
@@ -400,7 +425,7 @@ struct DocsLayoutVisibilityPopover: View {
         }
     }
 
-    private func save() {
+    private func save(addField: Bool = false) {
         guard !busy else { return }
         busy = true
         Task { @MainActor in
@@ -409,7 +434,7 @@ struct DocsLayoutVisibilityPopover: View {
                 if let edit = try draft.preparedOptions(in: item, source: initialView) {
                     try await onCommit(edit)
                 }
-                dismiss()
+                if addField { openChoiceEditor() } else { dismiss() }
             } catch { failure = collectionErrorMessage(error) }
         }
     }
@@ -421,6 +446,7 @@ struct DocsSwitchToKanbanPopover: View {
     let item: VeritasCollection
     let view: CollectionSavedView
     let palette: VeritasThemePalette
+    let onCancel: () -> Void
     let onAddChoiceField: () -> Void
     let onCommit: @MainActor (CollectionEdit) async throws -> Void
 
@@ -437,7 +463,7 @@ struct DocsSwitchToKanbanPopover: View {
             HStack {
                 Text("Switch to Kanban").font(.headline)
                 Spacer()
-                Button { dismiss() } label: {
+                Button { onCancel() } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
                 .accessibilityLabel("Cancel switching to Kanban")
@@ -447,14 +473,13 @@ struct DocsSwitchToKanbanPopover: View {
                 Text("Kanban requires a Single Select or Multi Select field to organize columns.")
                     .font(.subheadline).foregroundStyle(palette.secondaryText)
                 Button {
-                    dismiss()
-                    onAddChoiceField()
+                        onAddChoiceField()
                 } label: {
                     Label("Add Choice Field", systemImage: "plus.circle.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                Button("Cancel") { dismiss() }
+                Button("Cancel", action: onCancel)
                     .frame(maxWidth: .infinity)
                     .buttonStyle(.bordered)
             } else {
@@ -500,7 +525,7 @@ struct DocsSwitchToKanbanPopover: View {
                 }
 
                 HStack(spacing: 10) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel", action: onCancel)
                         .keyboardShortcut(.cancelAction)
                         .frame(maxWidth: .infinity)
                         .buttonStyle(.bordered)
@@ -516,6 +541,8 @@ struct DocsSwitchToKanbanPopover: View {
         }
         .padding(18)
         .frame(idealWidth: 320)
+        .disabled(busy)
+        .interactiveDismissDisabled(busy)
         .onAppear {
             if let existing = view.configuration.grouping?.fieldID,
                eligible.contains(where: { $0.id == existing }) {

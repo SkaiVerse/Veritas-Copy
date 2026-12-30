@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E04.2 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+V23 at 118, 120 and 149 seconds shows the compact grouping prompt, Board result and layout controls. The old second sheet used the saved projection and lost pending layout changes. Keep a single sheet, cancel back to the intact draft and validate the combined view before a single save. Ask before saving pending changes to enter field creation.
+
 ## Docs E04.1 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 Layout, visibility, filtering, grouping and sort settings previously validated fields but could pick up a refreshed commit closure while retaining an older draft. Recheck the captured Collection ID, revision and view, reject trashed owners, skip unchanged writes and keep validation ahead of commit.
