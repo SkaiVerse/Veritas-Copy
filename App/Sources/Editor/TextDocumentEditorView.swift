@@ -5208,7 +5208,7 @@ public struct TextDocumentEditorView: View {
         let index = DailyNoteIndex(textSummaries)
         let row = snapshot.caret
         let rawLine = snapshot.titles[row]
-        let isTask = TextBlockTask.completion(rawLine) != nil || snapshot.index.blocks[row].task != nil
+        let isTask = TextBlockTask.checklist(rawLine) != nil || snapshot.index.blocks[row].task != nil
         let extracted = try DocsTaskMutation.extractBlock(blockID: snapshot.index.blocks[row].id,
                                                           from: document, snapshot: snapshot)
 

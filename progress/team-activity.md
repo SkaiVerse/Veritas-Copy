@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F01.4 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-19 · 2026-12-31
+
+Codex on codex/craft-tables from a32c405. Legacy checkbox edits preserve title runs. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs F01.3 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-13 TK-14 TK-15 TK-16 TK-17 TK-22 · 2026-12-31
 
 Codex on codex/craft-tables from e8592a0. One list read with alert reconciliation and nested origins. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

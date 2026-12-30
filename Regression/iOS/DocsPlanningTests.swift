@@ -4,6 +4,28 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    @MainActor
+    func testLegacyToggleKeepsFormattedTitleAndFollowingAnchor() async throws {
+        let text = "  - [X] Check 🔬\nNext"
+        let block = TextBlock()
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: text)
+        note.textBlocks = [block, TextBlock()]
+        let start = (text as NSString).range(of: "Next").location
+        note.images = [.init(assetFilename: "fixture.jpg", rect: RectD(x: 0, y: 0, width: 50, height: 50),
+                             pageIndex: 0, textWrapMode: .breakText, placement: .anchored, anchorCharIndex: start)]
+        let rich = NSMutableAttributedString(string: text)
+        rich.addAttribute(.link, value: try XCTUnwrap(URL(string: "https://example.com")),
+                          range: (text as NSString).range(of: "Check"))
+        let snapshot = TextBlockSnapshot(noteID: note.id, index: TextBlockIndex(text, saved: note.textBlocks),
+                                         rich: rich, caret: 0)
+        let result = try DocsTaskMutation.toggleTaskCompletion(blockID: block.id, in: note, snapshot: snapshot)
+        XCTAssertEqual(result.richBodyPlainText, "○   Check 🔬\nNext")
+        XCTAssertEqual(result.images.first?.anchorCharIndex, start - 4)
+        XCTAssertEqual(result.textBlocks?.first?.id, block.id)
+        let reopened = try DocsCapture.snapshot(result)
+        XCTAssertNotNil(reopened.rich.attribute(.link, at: 4, effectiveRange: nil))
+    }
+
     func testReminderProjectionUsesIdenticalOwnersWithoutIncludingUnscheduledOrCompleted() throws {
         var note = dated(TextNoteDay(Date()))
         note.textBlocks?[0].task = TextBlockTask(reminder: Date())

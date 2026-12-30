@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F01.4 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-19 · 2026-12-31
+
+codex/craft-tables after a32c40537a65c6be05d31bbf20f222ebbeb8854c. Local-only instruction in effect. Windows Python 3.11. Modern task Details and toggles recognize native and legacy prefixes. Change the marker span instead of replacing the attributed task title on a legacy toggle. Retain indentation, shifted anchors and block ID. Classic keeps the native default. Daily moves recognize legacy state.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-19 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 164 tests. Added hosted link, emoji, sibling anchor and ID coverage after reopening a Markdown task. |
+| Local Apple suite | TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-19 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-19 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next share the marker reader between sidebar and task results. Verify attributed RTF, shifts, undo and read-only in both pane roles. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F01.3 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-13 TK-14 TK-15 TK-16 TK-17 TK-22 · 2026-12-31
 
 codex/craft-tables after e8592a04a3f7f3e452786300cc975e7861990f75. Local-only instruction in effect. Windows Python 3.11. An idle alert queue can consume the verified Tasks list result. A concurrent edit, settings change or ownership refresh invalidates that ticket. Background scans use the same checked identities and skip bodies without reminder metadata. Preserve live edit precedence, notification privacy and the 48-slot limit.

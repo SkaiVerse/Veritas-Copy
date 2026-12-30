@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f01_legacy_toggle_replaces_only_marker(self):
+        app = Path("App/Sources/Editor")
+        code = (app / "DocsTasksAndDaily.swift").read_text(encoding="utf-8")
+        toggle = code[code.index("static func toggleTaskCompletion"):code.index("static func appendTask")]
+        self.assertIn("TextTaskDraft(rowSnap, recognizeLegacy: true)", toggle)
+        self.assertNotIn("draft.editedTitle", toggle)
+        self.assertIn("length: prefix.utf16.count", (app / "TextTaskEditor.swift").read_text(encoding="utf-8"))
+
     def test_f01_no_second_alert_read_on_list_refresh(self):
         app = Path("App/Sources/Library")
         view = (app / "TextTaskList.swift").read_text(encoding="utf-8")

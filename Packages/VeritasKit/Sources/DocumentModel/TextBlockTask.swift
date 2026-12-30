@@ -16,6 +16,17 @@ public struct TextBlockTask: Codable, Hashable, Sendable {
         self.reminder = reminder
     }
 
+    /// Read legacy checklists without changing the persisted native marker contract.
+    public static func checklist(_ line: String) -> (completed: Bool, prefix: String, indent: String)? {
+        let indent = String(line.prefix { $0 == " " || $0 == "\t" })
+        let body = line.dropFirst(indent.count)
+        for marker in ["○ ", "☑ ", "☐ ", "✓ ", "- [ ] ", "- [x] ", "- [X] "] where body.hasPrefix(marker) {
+            let done = marker == "☑ " || marker == "✓ " || marker == "- [x] " || marker == "- [X] "
+            return (done, indent + marker, indent)
+        }
+        return nil
+    }
+
     public static func completion(_ line: String) -> Bool? {
         if line.hasPrefix("○ ") { return false }
         if line.hasPrefix("☑ ") { return true }

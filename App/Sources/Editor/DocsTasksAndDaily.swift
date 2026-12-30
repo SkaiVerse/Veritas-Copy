@@ -68,29 +68,8 @@ enum DocsTaskMutation {
               let row = snapshot.index.blocks.firstIndex(where: { $0.id == blockID }) else {
             throw TextBlockError.stale
         }
-        let line = snapshot.titles[row]
-        guard let isDone = TextBlockTask.completion(line) else {
-            // Support legacy `☐ ` / `- [ ] ` markers gracefully by normalizing to Veritas native markers.
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            let normalizedDone: Bool
-            if trimmed.hasPrefix("☐ ") || trimmed.hasPrefix("- [ ] ") {
-                normalizedDone = false
-            } else if trimmed.hasPrefix("✓ ") || trimmed.hasPrefix("- [x] ") || trimmed.hasPrefix("- [X] ") {
-                normalizedDone = true
-            } else {
-                throw TextBlockError.invalidSelection
-            }
-            let cleaned = DocsInspectorProjection.stripTaskPrefix(trimmed)
-            let rowSnap = TextBlockSnapshot(
-                noteID: snapshot.noteID,
-                index: snapshot.index,
-                rich: snapshot.rich,
-                caret: snapshot.index.starts[row]
-            )
-            var draft = TextTaskDraft(rowSnap)
-            draft.completed = !normalizedDone
-            draft.editedTitle = cleaned
-            return try draft.applying(to: note, snapshot: rowSnap, remove: false)
+        guard let marker = TextBlockTask.checklist(snapshot.titles[row]) else {
+            throw TextBlockError.invalidSelection
         }
         let rowSnap = TextBlockSnapshot(
             noteID: snapshot.noteID,
@@ -98,8 +77,8 @@ enum DocsTaskMutation {
             rich: snapshot.rich,
             caret: snapshot.index.starts[row]
         )
-        var draft = TextTaskDraft(rowSnap)
-        draft.completed = !isDone
+        var draft = TextTaskDraft(rowSnap, recognizeLegacy: true)
+        draft.completed = !marker.completed
         return try draft.applying(to: note, snapshot: rowSnap, remove: false)
     }
 
@@ -146,7 +125,7 @@ enum DocsTaskMutation {
               !note.collectionReferences.contains(where: { owns($0.position(in: note).textIndex) })
         else { throw DocsPlanningError.attachedMove }
         let rawLine = snapshot.titles[row]
-        let completed = TextBlockTask.completion(rawLine) ?? false
+        let completed = TextBlockTask.checklist(rawLine)?.completed ?? false
         let plainTitle = DocsInspectorProjection.stripTaskPrefix(rawLine)
         let details = block.task ?? .init()
 
@@ -561,7 +540,7 @@ struct DocsTaskDetailsSheet: View {
         moveToDaily: (() -> Void)?,
         commit: @escaping (TextTaskDraft, Bool) throws -> Void
     ) {
-        let initial = TextTaskDraft(snapshot)
+        let initial = TextTaskDraft(snapshot, recognizeLegacy: true)
         _draft = State(initialValue: initial)
         _titleText = State(initialValue: initial.title)
         self.store = store
