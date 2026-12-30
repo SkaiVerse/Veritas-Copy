@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E01.3 · CL-96 CL-102 CL-104 CL-108 CL-109 · 2026-12-31
+
+Device verification remains open for E01.3. Compare portrait and landscape covers, replacement and first image fallback under scrolling, selection and title clearance in both panes. Check bounded decode and memory on device.
+
 ## Docs E01.2 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
 
 Device verification remains open for E01.2. Paired native Small and Large captures with the same viewport, records and fields remain required. Compare cover crop, long fields, width changes, measured heights and accessibility stacking on device.

@@ -4,6 +4,13 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testGalleryThumbnailRequestFollowsSizeAndImageReplacement() {
+        let first = DocsCoverRequest(data: Data([1, 2]), pixels: 380)
+        XCTAssertEqual(first, DocsCoverRequest(data: first.data, pixels: 380))
+        XCTAssertNotEqual(first, DocsCoverRequest(data: first.data, pixels: 560))
+        XCTAssertNotEqual(first, DocsCoverRequest(data: Data([1, 3]), pixels: 380))
+    }
+
     func testGalleryMidpointAndExactAdaptiveBoundaries() {
         typealias Size = CollectionViewConfiguration.DocsCardSize
         XCTAssertEqual(Size.medium.minCardWidth, (Size.small.minCardWidth + Size.large.minCardWidth) / 2)

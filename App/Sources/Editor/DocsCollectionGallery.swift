@@ -174,7 +174,7 @@ struct DocsCollectionGallery: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(palette.cardBackground)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10)
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(isSelected ? Color.cyan : palette.cardBorder, lineWidth: isSelected ? 2 : 0.75))
             .contentShape(Rectangle())
         }
@@ -216,7 +216,7 @@ struct DocsCollectionGallery: View {
                     .frame(maxWidth: .infinity, minHeight: coverHeight, alignment: .topLeading)
                     .background(Color.secondary.opacity(0.06))
             } else if let cover {
-                DocsCoverView(data: cover, pixels: cardSize == .large ? 560 : 380)
+                DocsCoverView(data: cover, pixels: cardSize == .large ? 560 : 380, cornerRadius: 0)
                     .frame(height: coverHeight)
                     .clipped()
             } else {
@@ -226,7 +226,7 @@ struct DocsCollectionGallery: View {
             }
         case .immersive:
             if let cover {
-                DocsCoverView(data: cover, pixels: cardSize == .large ? 560 : 380)
+                DocsCoverView(data: cover, pixels: cardSize == .large ? 560 : 380, cornerRadius: 0)
                     .frame(height: coverHeight)
                     .clipped()
             } else {

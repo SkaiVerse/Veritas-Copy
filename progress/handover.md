@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E01.3 · CL-96 CL-102 CL-104 CL-108 CL-109 · 2026-12-31
+
+codex/craft-tables after 138e2578dd2b0176a0776f45b97903fab50b00e0. Local-only instruction in effect. Windows Python 3.11. Clip 05 at 557 seconds and V42 at 23 and 37 show a flush photo above the title. The Gallery card now owns the outside corners. The record page keeps its rounded image. Tie thumbnail loading and visible image identity to both bytes and decode bound, preventing stale size or image display during replacement.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-96 CL-102 CL-104 CL-108 CL-109 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 135 tests. Hosted request identity cases cover same bytes, resized bound and replaced bytes. Portable checks verify both preview modes and thumbnail routing. |
+| Local Apple suite | CL-96 CL-102 CL-104 CL-108 CL-109 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-96 CL-102 CL-104 CL-108 CL-109 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare portrait and landscape covers, replacement and first image fallback under scrolling, selection and title clearance in both panes. Check bounded decode and memory on device. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E01.2 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
 
 codex/craft-tables after ce3ea10b0f6197aac62ce9d5c69d01575a977ad0. Local-only instruction in effect. Windows Python 3.11. Cards and placement estimates now share preview heights and gaps. Medium interpolates 214 point minimum width and 100 point cover from current Veritas endpoints. Measure inside styled container padding and react across one-pixel breakpoints. No setting, schema or record changes.

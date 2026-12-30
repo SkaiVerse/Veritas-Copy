@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E01.3 · CL-96 CL-102 CL-104 CL-108 CL-109 · 2026-12-31
+
+Codex on codex/craft-tables from 138e257. Keep Gallery crops flush and refresh the thumbnail when card size changes. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E01.2 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
 
 Codex on codex/craft-tables from ce3ea10. Compute Medium from provisional endpoints and use the actual grid width. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

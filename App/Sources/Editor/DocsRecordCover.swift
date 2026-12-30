@@ -65,23 +65,32 @@ enum DocsCoverImage {
     }
 }
 
+struct DocsCoverRequest: Equatable {
+    let data: Data
+    let pixels: Int
+}
+
 struct DocsCoverView: View {
     let data: Data
     let pixels: Int
+    var cornerRadius: CGFloat = 7
+    @State private var loadedRequest: DocsCoverRequest?
     @State private var image: CGImage?
     @State private var invalid = false
 
     var body: some View {
+        let request = DocsCoverRequest(data: data, pixels: pixels)
         GeometryReader { proxy in
-            if let image {
+            if loadedRequest == request, let image {
                 Image(decorative: image, scale: 1).resizable().scaledToFill()
                     .frame(width: proxy.size.width, height: proxy.size.height).clipped()
-            } else if invalid {
+            } else if loadedRequest == request && invalid {
                 Label("Unavailable cover", systemImage: "photo.badge.exclamationmark")
             } else { ProgressView() }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 7))
-        .task(id: data) {
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        .task(id: request) {
+            loadedRequest = nil
             image = nil
             invalid = false
             let bytes = data, bound = pixels
@@ -92,6 +101,7 @@ struct DocsCoverView: View {
             guard !Task.isCancelled else { return }
             image = loaded
             invalid = loaded == nil
+            loadedRequest = request
         }
     }
 }

@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e01_preview_crop_and_request_include_decode_size(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        cover = (editor / "DocsRecordCover.swift").read_text(encoding="utf-8")
+        gallery = (editor / "DocsCollectionGallery.swift").read_text(encoding="utf-8")
+        self.assertIn(".task(id: request)", cover)
+        self.assertIn("if loadedRequest == request, let image", cover)
+        self.assertEqual(gallery.count("560 : 380, cornerRadius: 0)"), 2)
+        self.assertIn(("DocsCollectionsR76Tests", "testGalleryThumbnailRequestFollowsSizeAndImageReplacement"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_e01_gallery_uses_matched_cover_height_and_inset_width(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         gallery = (editor / "DocsCollectionGallery.swift").read_text(encoding="utf-8")
