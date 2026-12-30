@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B06.3 · DS-19 DS-18 AC-10 AC-11 · 2026-12-31
+
+codex/craft-tables after 96a20473ee0c50774a68fb1f4ac7c1cc8c8690f2. Local-only instruction in effect. Windows Python 3.11. Clip 06 at 72–73 seconds shows a paper separation with keyboard visible. Pageless waits for the measured paper and inserted cut. Only the new inner radii grow with the gap. Pages retains the sheet offset path. Keep one text view, stored breaks, Reduce Motion and interruption handling.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-19 DS-18 AC-10 AC-11 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 94 tests. Added hosted shape tests at both edges, midpoint and with an existing cut. |
+| Local Apple suite | DS-19 DS-18 AC-10 AC-11 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-19 DS-18 AC-10 AC-11 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare the live first and subsequent cuts with Clip 06. Check Pages at successive boundaries and print after upstream changes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B06.2 · DS-18 AC-11 IT-05 · 2026-12-31
 
 codex/craft-tables after 85399d95960646f1a94ed6499b4e04fc543b6a13. Local-only instruction in effect. Windows Python 3.11. Use the printed lane labels and the same TextKit line heights for PDF reservation and drawing. Keep the actual 16 points of row padding and four per caption. Oversized captions continue line by line. No change to source images or stored captions.

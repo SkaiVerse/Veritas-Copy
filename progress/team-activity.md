@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B06.3 · DS-19 DS-18 AC-10 AC-11 · 2026-12-31
+
+Codex on codex/craft-tables from 96a2047. Open the measured paper from a continuous closed edge. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B06.2 · DS-18 AC-11 IT-05 · 2026-12-31
 
 Codex on codex/craft-tables from 85399d9. Reserve wrapped PDF captions with their photo row. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

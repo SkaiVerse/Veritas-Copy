@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B06.3 · DS-19 DS-18 AC-10 AC-11 · 2026-12-31
+
+Device verification remains open for B06.3. Compare the live first and subsequent cuts with Clip 06. Check Pages at successive boundaries and print after upstream changes.
+
 ## Docs B06.2 · DS-18 AC-11 IT-05 · 2026-12-31
 
 Device verification remains open for B06.2. Compare the printed pair and triplet at the last fitting line and one point later. Check opening motion next.

@@ -124,17 +124,24 @@ struct DocsFlowPaper: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         var start = rect.minY
-        func addSection(to end: CGFloat) {
+        var topRadius: CGFloat = 14
+        func addSection(to end: CGFloat, bottomRadius: CGFloat) {
             guard end > start else { return }
             let frame = CGRect(x: rect.minX, y: start, width: rect.width, height: end - start)
-            path.addRoundedRect(in: frame, cornerSize: CGSize(width: 14, height: 14), style: .continuous)
+            let corners = RectangleCornerRadii(topLeading: topRadius, bottomLeading: bottomRadius,
+                                               bottomTrailing: bottomRadius, topTrailing: topRadius)
+            path.addPath(UnevenRoundedRectangle(cornerRadii: corners, style: .continuous).path(in: frame))
         }
         for boundary in boundaries where boundary.center > start && boundary.center < rect.maxY {
-            let half = gap * (boundary.id == opening ? progress : 1) / 2
-            addSection(to: boundary.center - half)
+            let fraction = boundary.id == opening ? min(1, max(0, progress)) : 1
+            guard fraction > 0, gap > 0 else { continue }
+            let half = gap * fraction / 2
+            let cutRadius = 14 * fraction
+            addSection(to: boundary.center - half, bottomRadius: cutRadius)
             start = boundary.center + half
+            topRadius = cutRadius
         }
-        addSection(to: rect.maxY)
+        addSection(to: rect.maxY, bottomRadius: 14)
         return path
     }
 }

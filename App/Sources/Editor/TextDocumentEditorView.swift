@@ -3137,10 +3137,16 @@ public struct TextDocumentEditorView: View {
             if let stage, !flowCuts.isEmpty {
                 let top = geometry[stage].minY
                 let cuts = flowCuts.map { (id: $0.id, center: top + $0.center) }
+                let ready = enteringBreak.flatMap { id in cuts.contains { $0.id == id } ? id : nil }
                 DocsFlowPaper(boundaries: cuts, opening: enteringBreak,
                               gap: 32 * resolvedZoom, progress: openingGap)
                     .fill(paperBackgroundColor)
                     .shadow(color: .black.opacity(isPaperDark ? 0.38 : 0.13), radius: 6, y: 2)
+                    // Wait for the stage anchor and the cut in this paper, including
+                    // when a second break is inserted into already segmented paper.
+                    .onChange(of: ready, initial: true) { _, id in
+                        if let id { openBreakIfReady(id) }
+                    }
             } else if hasLiveBackdrop {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(paperBackgroundColor)
@@ -4045,7 +4051,7 @@ public struct TextDocumentEditorView: View {
                           onSheet: sheets != nil,
                           showPages: { setViewMode(.pages) },
                           remove: { changePageBreak(existing: id) })
-                .onAppear { openBreakIfReady(id) }
+                .onAppear { if sheets != nil { openBreakIfReady(id) } }
                 .id(breakMotionKey)
         default:
             AdvancedTextPreview(
@@ -4079,7 +4085,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func openBreakIfReady(_ id: UUID) {
-        guard enteringBreak == id, anchoredYById[id] != nil else { return }
+        guard enteringBreak == id, openingGap == 0, anchoredYById[id] != nil else { return }
         withAnimation(reduceSelectionMotion ? nil : .easeOut(duration: DocsPageBreakLayout.duration)) {
             openingGap = 1
         } completion: {

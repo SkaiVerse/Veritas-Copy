@@ -72,6 +72,27 @@ final class DocsBreakR6Tests: XCTestCase {
         XCTAssertEqual(page.start(1456, height: 20), 1620)
     }
 
+    func testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen() {
+        let first = UUID()
+        let second = UUID()
+        let bounds = CGRect(x: 0, y: 0, width: 420, height: 900)
+        func paper(_ t: CGFloat) -> Path {
+            DocsFlowPaper(boundaries: [(first, 200), (second, 520)], opening: second,
+                          gap: 32, progress: t).path(in: bounds)
+        }
+        for x: CGFloat in [1, 210, 419] {
+            XCTAssertTrue(paper(0).contains(CGPoint(x: x, y: 519)))
+            XCTAssertTrue(paper(0).contains(CGPoint(x: x, y: 521)))
+        }
+        for t: CGFloat in [0, 0.25, 0.5, 1] {
+            XCTAssertFalse(paper(t).contains(CGPoint(x: 210, y: 200)))
+            XCTAssertTrue(paper(t).contains(CGPoint(x: 210, y: 217)))
+        }
+        XCTAssertFalse(paper(0.5).contains(CGPoint(x: 210, y: 527)))
+        XCTAssertTrue(paper(0.5).contains(CGPoint(x: 210, y: 529)))
+        XCTAssertFalse(paper(1).contains(CGPoint(x: 210, y: 529)))
+    }
+
     func testActualPaperSeparatesOnlyAtTheMovingManualBoundary() {
         let id = UUID()
         let rect = CGRect(x: 0, y: 0, width: 420, height: 900)

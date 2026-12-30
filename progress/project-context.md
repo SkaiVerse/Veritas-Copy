@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B06.3 · DS-19 DS-18 AC-10 AC-11 · 2026-12-31
+
+Clip 06 at 72–73 seconds shows a paper separation with keyboard visible. Pageless waits for the measured paper and inserted cut. Only the new inner radii grow with the gap. Pages retains the sheet offset path. Keep one text view, stored breaks, Reduce Motion and interruption handling.
+
 ## Docs B06.2 · DS-18 AC-11 IT-05 · 2026-12-31
 
 Use the printed lane labels and the same TextKit line heights for PDF reservation and drawing. Keep the actual 16 points of row padding and four per caption. Oversized captions continue line by line. No change to source images or stored captions.
