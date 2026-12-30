@@ -272,6 +272,44 @@ extension TextBlockTask {
     }
 }
 
+/// The workspace stages these in source-then-destination order before publishing either one.
+struct DocsTaskTransfer {
+    let row: TextTaskRow
+    let destination: DocsTaskGroup
+    private var block: TextBlock?
+    private var rich: NSAttributedString?
+
+    init(row: TextTaskRow, destination: DocsTaskGroup) {
+        self.row = row
+        self.destination = destination
+    }
+
+    @MainActor
+    mutating func stage(_ note: VeritasDocument) throws -> VeritasDocument {
+        guard row.noteID != destination.id else { throw TextBlockError.invalidDestination }
+        if note.id == row.noteID {
+            var current = note
+            let address = try DocsTaskWorkspace.locate(row, in: &current)
+            let body = try DocsCapture.snapshot(current)
+            let extracted = try DocsTaskMutation.extractBlock(blockID: address.blockID, from: current, snapshot: body)
+            block = body.index.blocks[row.ordinal]
+            rich = extracted.richContent
+            return extracted.sourceAfterRemoval
+        }
+        guard note.id == destination.id, note.dailyDate == destination.day, let block, let rich else {
+            throw DocsPlanningError.changed
+        }
+        let result = try DocsTaskMutation.appendingMovedItem(title: row.title, taskDetails: row.details,
+                                                            completed: row.completed, isTask: true,
+                                                            richContent: rich, moving: block, to: note)
+        guard let moved = try TextTaskRow.checkedRows(in: result).first(where: { $0.blockID == block.id }),
+              moved.title == row.title, moved.completed == row.completed, moved.details == row.details else {
+            throw TextBlockError.cannotSave
+        }
+        return result
+    }
+}
+
 /// An operation on the Library Tasks sheet must never act on a live pane or
 /// resolve an obsolete checkbox by its title. The caller owns the Library binding.
 @MainActor

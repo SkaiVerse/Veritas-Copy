@@ -820,7 +820,7 @@ struct DocsTaskDetailsSheet: View {
 
 // MARK: - Craft V49 Quick Task Composer (Modern Docs)
 
-private struct DocsTaskDestinationSearch: View {
+struct DocsTaskDestinationSearch: View {
     let destinations: [DocsTaskGroup]
     @Binding var owner: DocsTaskGroup?
     @State private var query = ""

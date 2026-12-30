@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.13 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 BK-14 · 2026-12-31
+
+Clip 02 at 7m10s through 8m40s separates moving and source navigation. Choose an existing destination explicitly by ID. Preserve block, attributed title, completion, priority and independent dates. Use the existing attachment refusal and stage both owners before one publication. Warn that old owner links are not rewritten.
+
 ## Docs F02.12 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 · 2026-12-31
 
 Duplicate Task uses the direct block plan including lock checks and anchor remapping. Retain title, check state and ancestor page, without copying dates, priority or alerts per TK-09. Refuse non-paragraph and file, sketch or card owners whose attachment identity cannot be duplicated through this route.

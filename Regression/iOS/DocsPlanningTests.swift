@@ -5,6 +5,26 @@ import DocumentModel
 
 final class DocsPlanningTests: XCTestCase {
     @MainActor
+    func testTaskTransferKeepsReminderAndRejectsWrongOwnerOrRepeatedBlock() async throws {
+        let source = dated(TextNoteDay(Date()))
+        var original = source
+        original.textBlocks?[0].task = .init(priority: .low, reminder: Date())
+        let destination = dated(TextNoteDay(Date()))
+        let row = try XCTUnwrap(TextTaskRow.rows(in: original).first)
+        let group = try XCTUnwrap(DocsTaskGroup.grouped(TextTaskRow.rows(in: destination)).first)
+        var transfer = DocsTaskTransfer(row: row, destination: group)
+        XCTAssertThrowsError(try transfer.stage(destination))
+        let removed = try transfer.stage(original)
+        XCTAssertTrue(TextTaskRow.rows(in: removed).isEmpty)
+        let moved = try transfer.stage(destination)
+        let arrived = try XCTUnwrap(TextTaskRow.rows(in: moved).last)
+        XCTAssertEqual(arrived.noteID, destination.id)
+        XCTAssertEqual(arrived.blockID, row.blockID)
+        XCTAssertEqual(arrived.details, row.details)
+        XCTAssertThrowsError(try transfer.stage(moved))
+    }
+
+    @MainActor
     func testLibraryDuplicateKeepsNestedOwnerAndLeavesOnlyOriginalAlert() async throws {
         var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Page\n○ Review\nOther")
         let page = TextBlock(kind: .page)

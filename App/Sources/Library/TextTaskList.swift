@@ -14,6 +14,7 @@ struct TextTaskList: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingAlerts = false
     @State private var timingID: String?
+    @State private var moving: TextTaskRow?
     @State private var editing: DocsTaskSession?
     @State private var adding: DocsTaskGroup?
     @State private var composing = false
@@ -70,6 +71,16 @@ struct TextTaskList: View {
                 }
                 .interactiveDismissDisabled()
                 .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $moving, onDismiss: resumeReminder) { row in
+                DocsTaskMoveSheet(row: row, destinations: destinations.filter { $0.id != row.noteID }) { target in
+                    var transfer = DocsTaskTransfer(row: row, destination: target)
+                    try update([row.noteID, target.id]) { try transfer.stage($0) }
+                    collapsed.remove(target.id)
+                    query = ""
+                    filter = row.completed ? .completed : .open
+                    moving = nil
+                }
             }
             .sheet(item: $editing, onDismiss: resumeReminder) { session in
                 DocsTaskDetailsSheet(snapshot: session.snapshot, store: store, summaries: summaries,
@@ -444,6 +455,8 @@ struct TextTaskList: View {
             }
             .accessibilityHint("Edit without leaving Tasks")
             .contextMenu {
+                Button("Move to Document…", systemImage: "folder") { moving = row }
+                    .disabled(!destinations.contains { $0.id != row.noteID })
                 Button("Duplicate Task", systemImage: "plus.square.on.square") { duplicate(row) }
                 Button("Edit in Document", systemImage: "doc.text") { follow(row, edit: true) }
                 Button("Show in Document", systemImage: "arrow.up.right.square") { follow(row, edit: false) }
@@ -549,7 +562,7 @@ struct TextTaskList: View {
     }
 
     private func resumeReminder() {
-        guard !loading, editing == nil, !showingAlerts, adding == nil, !composing, timingID == nil, let id = alerts.tapped else { return }
+        guard !loading, editing == nil, !showingAlerts, adding == nil, !composing, timingID == nil, moving == nil, let id = alerts.tapped else { return }
         followReminder(id)
     }
 
@@ -573,5 +586,56 @@ struct TextTaskList: View {
             let address = try row.resolve(in: &note)
             open(note, TextBlockJump(address: address, editTask: edit))
         } catch { errorMessage = "This task changed or is unavailable. Refresh and try again." }
+    }
+}
+
+private struct DocsTaskMoveSheet: View {
+    let row: TextTaskRow
+    let destinations: [DocsTaskGroup]
+    let move: (DocsTaskGroup) throws -> Void
+    @State private var target: DocsTaskGroup?
+    @State private var failure: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Move from") {
+                    Text(row.title).font(.headline)
+                    Text(row.origin).foregroundStyle(.secondary)
+                }
+                Section {
+                    NavigationLink {
+                        DocsTaskDestinationSearch(destinations: destinations, owner: $target)
+                    } label: {
+                        if let target {
+                            Label(target.title, systemImage: target.day == nil ? "doc.text" : "calendar")
+                            if let day = target.day { Text(day.key) }
+                            if destinations.filter({ $0.title == target.title }).count > 1 {
+                                Text(String(target.id.uuidString.prefix(6))).font(.caption.monospaced())
+                            }
+                        } else {
+                            Label("Choose a document", systemImage: "folder")
+                        }
+                    }
+                } footer: {
+                    Text("The task keeps its dates and moves to the document root. Existing links to its old location may stop working.")
+                }
+                if let failure { Text(failure).foregroundStyle(.red) }
+            }
+            .navigationTitle("Move Task")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Move") {
+                        guard let target else { return }
+                        do { try move(target) }
+                        catch { failure = error.localizedDescription }
+                    }
+                    .disabled(target == nil)
+                }
+            }
+        }
     }
 }

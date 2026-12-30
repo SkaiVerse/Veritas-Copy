@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F02.13 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 BK-14 · 2026-12-31
+
+codex/craft-tables after 833b6c80ac170c03cf2b791a0f58b5efde8d1c13. Local-only instruction in effect. Windows Python 3.11. Clip 02 at 7m10s through 8m40s separates moving and source navigation. Choose an existing destination explicitly by ID. Preserve block, attributed title, completion, priority and independent dates. Use the existing attachment refusal and stage both owners before one publication. Warn that old owner links are not rewritten.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 178 tests. Added hosted wrong-order, duplicate retry, ID and reminder transfer checks. |
+| Local Apple suite | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next cover explicit new-document moves. Exercise links, competing destination edits, backup and failure recovery. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F02.12 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 · 2026-12-31
 
 codex/craft-tables after df5a6c013d82781078d656f9a04325fef0b13eca. Local-only instruction in effect. Windows Python 3.11. Duplicate Task uses the direct block plan including lock checks and anchor remapping. Retain title, check state and ancestor page, without copying dates, priority or alerts per TK-09. Refuse non-paragraph and file, sketch or card owners whose attachment identity cannot be duplicated through this route.

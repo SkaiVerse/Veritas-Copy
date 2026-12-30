@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_task_transfer_stages_both_owners(self):
+        app = Path("App/Sources")
+        model = (app / "Editor/DocsPlanning.swift").read_text(encoding="utf-8")
+        view = (app / "Library/TextTaskList.swift").read_text(encoding="utf-8")
+        for token in ("row.noteID != destination.id", "DocsTaskMutation.extractBlock", "richContent: rich, moving: block", "moved.details == row.details"):
+            self.assertIn(token, model)
+        self.assertIn("try update([row.noteID, target.id])", view)
+        self.assertIn("Existing links to its old location", view)
+
     def test_f02_duplicate_uses_existing_block_plan(self):
         app = Path("App/Sources")
         model = (app / "Editor/DocsPlanning.swift").read_text(encoding="utf-8")

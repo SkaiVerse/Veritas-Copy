@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F02.13 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 BK-14 · 2026-12-31
+
+Device verification remains open for F02.13. Next cover explicit new-document moves. Exercise links, competing destination edits, backup and failure recovery.
+
 ## Docs F02.12 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 · 2026-12-31
 
 Device verification remains open for F02.12. Next connect moves between owners. Verify links, locked placements, paste, date filtering and offline restore.
