@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.3 · DI-18 BM-09 DI-02 DS-20 · 2026-12-31
+
+codex/craft-tables after b732974862bd0383a9106cf69c56b4ddf53b7dd6. Local-only instruction in effect. Windows Python 3.11. Space after an exact prefix now formats a fresh paragraph. Use existing four heading roles, task and bullet markers, and the vertical focus rule for quotes. Explicit decimal starts already continue through DocsMarker. Keep modified, scheduled, anchored, hidden and pasted content protected. No storage changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-18 BM-09 DI-02 DS-20 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 63 tests. Hosted tests cover prefix matching and neighbor, caret and undo preservation. |
+| Local Apple suite | DI-18 BM-09 DI-02 DS-20 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-18 BM-09 DI-02 DS-20 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.4 typed separators. Verify quote styling, heading exit, completed tasks, numbering and iPad input. Persistent number pinning across later list rewrites is still open. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.2 · DI-17 BM-09 DI-02 DS-20 · 2026-12-31
 
 codex/craft-tables after b6f9695e249d92e5f9937d3bdf5e79ab149abd98. Local-only instruction in effect. Windows Python 3.11. Selected brackets already used protected edits. Add live inline emphasis, combined bold italic, highlight, strike and code for modern Docs. Single typed closers reuse rich replacement and chronological undo. Exclude marked text, paste, links and embedded content. Reference [Craft Markdown](https://support.craft.do/en/write-and-edit/formatting/markdown-shortcuts).

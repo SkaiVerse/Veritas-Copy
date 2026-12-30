@@ -68,6 +68,26 @@ struct DocsMarker {
     }
 }
 
+/// Space commits a paragraph prefix. Decimal prefixes are already
+/// native DocsMarker text, including explicit starts above one.
+enum DocsLineShortcut {
+    case heading(TextDocBlockStyle), marker(String), quote
+
+    init?(_ prefix: String) {
+        switch prefix {
+        case "#": self = .heading(.heading1)
+        case "##": self = .heading(.heading2)
+        case "###": self = .heading(.heading3)
+        case "####": self = .heading(.heading4)
+        case "-", "*": self = .marker("• ")
+        case "[]", "x": self = .marker("○ ")
+        case "[x]": self = .marker("☑ ")
+        case ">", "|": self = .quote
+        default: return nil
+        }
+    }
+}
+
 /// Match only the run completed by this keystroke. Never search another
 /// line or consume the first closing star of a bold or bold-italic span.
 struct DocsInlineShortcut {

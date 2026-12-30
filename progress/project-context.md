@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.3 · DI-18 BM-09 DI-02 DS-20 · 2026-12-31
+
+Space after an exact prefix now formats a fresh paragraph. Use existing four heading roles, task and bullet markers, and the vertical focus rule for quotes. Explicit decimal starts already continue through DocsMarker. Keep modified, scheduled, anchored, hidden and pasted content protected. No storage changes.
+
 ## Docs B04.2 · DI-17 BM-09 DI-02 DS-20 · 2026-12-31
 
 Selected brackets already used protected edits. Add live inline emphasis, combined bold italic, highlight, strike and code for modern Docs. Single typed closers reuse rich replacement and chronological undo. Exclude marked text, paste, links and embedded content. Reference [Craft Markdown](https://support.craft.do/en/write-and-edit/formatting/markdown-shortcuts).

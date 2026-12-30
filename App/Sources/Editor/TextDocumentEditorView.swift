@@ -13744,6 +13744,58 @@ private struct TextDocRichTextView: UIViewRepresentable {
             allowChange(textView, range: range, text: text, typing: true)
         }
 
+        private func applyLineShortcut(_ tv: UITextView, text: NSString, caret: Int) -> Bool {
+            let row = blockIndex.index(at: caret)
+            let block = blockIndex.blocks[row]
+            let start = blockIndex.starts[row]
+            guard block.kind == .paragraph, block.content == nil, block.task == nil,
+                  caret > start, caret - start <= 4, caret <= text.length,
+                  caret == text.length || [10, 13, 0x2029].contains(Int(text.character(at: caret))),
+                  !flow.hidden.contains(row), !flow.previews.contains(row) else { return false }
+            let source = NSRange(location: start, length: caret - start)
+            guard let shortcut = DocsLineShortcut(text.substring(with: source)),
+                  flow.allows(source, in: blockIndex),
+                  !rangeContainsLink(in: tv.textStorage, range: source),
+                  !(pendingOffsets ?? parent.collectionOffsets).values.contains(where: { blockIndex.index(at: $0) == row })
+            else { return false }
+
+            var attrs = tv.typingAttributes
+            attrs[.attachment] = nil
+            if attrs[.link] != nil { stripLinkFormatting(from: &attrs) }
+            let marker: String
+            switch shortcut {
+            case .marker(let value):
+                marker = value
+                if value == "☑ " { attrs[.strikethroughStyle] = nil }
+            case .heading, .quote:
+                marker = ""
+            }
+
+            endEditGroup()
+            pushUndoSnapshot(for: tv)
+            suppressNextUndoPush = true
+            defer { suppressNextUndoPush = false }
+            isApplyingUndoRedo = true
+            tv.textStorage.replaceCharacters(in: source, with: NSAttributedString(string: marker, attributes: attrs))
+            tv.selectedRange = NSRange(location: start + marker.utf16.count, length: 0)
+            savedSelectionRange = tv.selectedRange
+            tv.typingAttributes = attrs
+            isApplyingUndoRedo = false
+            if case .heading(let role) = shortcut {
+                execute(.applyBlockStyle(role), on: tv)
+            } else {
+                if case .quote = shortcut { blockIndex.setFocusRule(true, rows: row...row) }
+                if marker == "☑ " { tv.typingAttributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+                saveAttributedText(from: tv)
+                syncStyleSnapshot(from: tv)
+                recomputeHeightAndHeadings(for: tv)
+                syncUndoRedoState(from: tv)
+            }
+            captureSelection(from: tv)
+            updateCursorAndSlashMenu(in: tv)
+            return true
+        }
+
         private func allowChange(_ textView: UITextView, range: NSRange, text: String, typing: Bool) -> Bool {
             guard !isApplyingUndoRedo else { return true }
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return false }
@@ -13903,6 +13955,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     return false
                 }
             }
+
+            if typing, text == " ", parent.projectsPages, !parent.isReadOnly, !parent.isSlashMenuOpen,
+               textView.markedTextRange == nil, range.length == 0, range == textView.selectedRange,
+               ns.length == blockIndex.length,
+               ownsLayout(textView, parent.noteID, parent.externalDocumentUndoNonce, parent.route),
+               applyLineShortcut(textView, text: ns, caret: range.location) { return false }
 
             if typing, parent.projectsPages, !parent.isReadOnly, !parent.isSlashMenuOpen,
                textView.markedTextRange == nil, range.length == 0, range == textView.selectedRange,

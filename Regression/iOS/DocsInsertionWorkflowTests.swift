@@ -912,6 +912,51 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testB04SpaceCommitsOnlyExactLineShortcuts() throws {
+        for literal in ["#####", " #", "# ", "\\#", "xoxo", "[] more", "foo-", "23."] {
+            XCTAssertNil(DocsLineShortcut(literal))
+        }
+        for (token, expected) in [("*", "• "), ("-", "• "), ("x", "○ "), ("[]", "○ "), ("[x]", "☑ ")] {
+            guard case .marker(let value)? = DocsLineShortcut(token) else { return XCTFail(token) }
+            XCTAssertEqual(value, expected)
+        }
+        for level in 1...4 {
+            guard case .heading(let role)? = DocsLineShortcut(String(repeating: "#", count: level))
+            else { return XCTFail("Missing heading") }
+            XCTAssertEqual(role, [TextDocBlockStyle.heading1, .heading2, .heading3, .heading4][level - 1])
+        }
+        XCTAssertEqual(DocsMarker("23. item").next, "24. ")
+    }
+
+    @MainActor
+    func testB04LineShortcutsUndoKeepsNeighborAndCaret() async throws {
+        for (token, expected) in [("###", ""), ("[]", "○ "), ("[x]", "☑ "), (">", "")] {
+            let text = "Neighbor😀\n" + token
+            let note = VeritasDocument(title: "Line", layoutMode: .textDocument, richBodyPlainText: text)
+            try await mounted(note, secondary: token == ">" || token == "[]") { run, body in
+                XCTAssertTrue(body.becomeFirstResponder())
+                let caret = NSRange(location: text.utf16.count, length: 0)
+                body.selectedRange = caret
+                let start = run.events.count
+                XCTAssertEqual(body.delegate?.textView?(body, shouldChangeTextIn: caret, replacementText: " "), false)
+                XCTAssertEqual(body.textStorage.string, "Neighbor😀\n" + expected)
+                XCTAssertEqual(body.selectedRange.location, body.textStorage.length)
+                if token == "###" {
+                    let font = try XCTUnwrap(body.typingAttributes[.font] as? UIFont)
+                    XCTAssertEqual(font.pointSize, TextDocBlockStyle.heading3.defaultFontSize)
+                }
+                try await run.waitFor(["saved"], since: start)
+                if token == ">" { XCTAssertEqual(try run.reopen().textBlocks?.last?.focusRule, true) }
+                let undo = run.events.count
+                try key("z", in: body, modifiers: .command)
+                try await run.waitFor(["saved"], since: undo)
+                XCTAssertEqual(try decoded(run.reopen()), text)
+                XCTAssertEqual(body.selectedRange, caret)
+            }
+        }
+    }
+
+    @MainActor
     func testB04InlineShortcutFencesAndProtectedRuns() throws {
         for mark in ["*", "_", "**", "__", "***", "___", "~~", "==", "::", "`"] {
             let prefix = "😀 " + mark + "e\u{301}🧑‍🎨" + String(mark.dropLast())

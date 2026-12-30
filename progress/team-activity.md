@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.3 · DI-18 BM-09 DI-02 DS-20 · 2026-12-31
+
+Codex on codex/craft-tables from b732974. Headings, bullets, tasks and quote prefixes wired. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.2 · DI-17 BM-09 DI-02 DS-20 · 2026-12-31
 
 Codex on codex/craft-tables from b6f9695. Inline Markdown implemented, block markers next. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.3 · DI-18 BM-09 DI-02 DS-20 · 2026-12-31
+
+Device verification remains open for B04.3. Next B04.4 typed separators. Verify quote styling, heading exit, completed tasks, numbering and iPad input. Persistent number pinning across later list rewrites is still open.
+
 ## Docs B04.2 · DI-17 BM-09 DI-02 DS-20 · 2026-12-31
 
 Device verification remains open for B04.2. Next B04.3 line prefixes. Verify composition, paste, nested ranges, dark contrast, hardware and software keyboard.
