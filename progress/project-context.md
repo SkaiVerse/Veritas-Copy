@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E03.2 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+Opening from a placement previously rebuilt navigation from the saved view alone. Capture session order and derive Previous and Next from matching visible rows, hidden lanes and collapsed groups. Keep the first occurrence of each identity. Validate view, placement and record against the fresh revision.
+
 ## Docs E03.1 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 V25 at 39 seconds shows the new page title, properties and keyboard. The opening task set focus before the conditional writing area mounted. Request it from the mounted title once per new record, including duplicates, and preserve body focus after nested navigation.

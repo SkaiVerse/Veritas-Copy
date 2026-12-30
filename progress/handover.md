@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E03.2 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+codex/craft-tables after b4f79d69002df50cbcd2b5cd2072db55a6d87403. Local-only instruction in effect. Windows Python 3.11. Opening from a placement previously rebuilt navigation from the saved view alone. Capture session order and derive Previous and Next from matching visible rows, hidden lanes and collapsed groups. Keep the first occurrence of each identity. Validate view, placement and record against the fresh revision.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 147 tests. Hosted fixture opens a search with reordered rows and a collapsed group, then checks the accessible page sequence. |
+| Local Apple suite | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check paging through multi-choice memberships from both presentations. Test save after a search match disappears and after the original group changes. Confirm selection and return on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E03.1 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 codex/craft-tables after d62e6ba90d0bd2539f7cad52a54ce1b3d373d54c. Local-only instruction in effect. Windows Python 3.11. V25 at 39 seconds shows the new page title, properties and keyboard. The opening task set focus before the conditional writing area mounted. Request it from the mounted title once per new record, including duplicates, and preserve body focus after nested navigation.

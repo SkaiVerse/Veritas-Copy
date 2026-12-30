@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e03_visible_order_owns_record_navigation(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        card = (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8")
+        self.assertEqual(card.count("rowOrder: uiState.rowOrder"), 2)
+        self.assertIn("origin.navigationSnapshot(in: projection)", card)
+        self.assertIn("origin.placementID == link.id, origin.viewID == view.id", card)
+        state = (editor / "DocsCollectionInlineStore.swift").read_text(encoding="utf-8")
+        self.assertIn("board ? projection.visibleGroups : projection.result.groups", state)
+        self.assertIn("seen.insert($0.id).inserted", state)
+
     def test_e03_title_focus_is_once_per_new_mounted_record(self):
         page = (Path(__file__).parent.parent / "App/Sources/Editor/DocsRecordPage.swift").read_text(encoding="utf-8")
         title = page.split('TextField("Page Title"', 1)[1].split(".contextMenu", 1)[0]

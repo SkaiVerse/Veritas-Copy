@@ -813,7 +813,8 @@ struct DocsCollectionCard: View {
                 searchQuery: uiState.searchQuery,
                 isSearching: uiState.isSearching,
                 collapsedGroups: uiState.collapsedGroups,
-                isSecondaryPane: isSecondaryPane
+                isSecondaryPane: isSecondaryPane,
+                rowOrder: uiState.rowOrder
             )
             uiState.lastRecordOrigin = origin
             uiState.activeRecordID = id
@@ -1449,7 +1450,8 @@ struct DocsCollectionExpanded: View {
                 searchQuery: uiState.searchQuery,
                 isSearching: uiState.isSearching,
                 collapsedGroups: uiState.collapsedGroups,
-                isSecondaryPane: isSecondaryPane
+                isSecondaryPane: isSecondaryPane,
+                rowOrder: uiState.rowOrder
             )
             uiState.activeRecordID = id
             uiState.returnBanner = nil
@@ -1637,14 +1639,23 @@ struct DocsCollectionTool: View {
                 throw CollectionPlacementError.stale
             }
             switch route.action {
-            case .record, .search:
-                let result = try await CollectionTablePresentation.make(current, view: view, savedRecord: nil)
-                if case let .record(id) = route.action {
-                    guard let row = result.pageOrder.first(where: { $0.id == id }),
-                          let target = CollectionRecordPage(item: current, record: current.records[row.index], snapshot: result)
-                    else { throw CollectionPlacementError.stale }
-                    page = target
-                } else { snapshot = result }
+            case .record(let id):
+                let result: CollectionTablePresentation
+                if let origin {
+                    guard origin.placementID == link.id, origin.viewID == view.id,
+                          origin.recordID == id else { throw CollectionPlacementError.stale }
+                    let projection = try await DocsCollectionInlineProjection.make(current, viewID: view.id)
+                    result = origin.navigationSnapshot(in: projection)
+                } else {
+                    result = try await CollectionTablePresentation.make(current, view: view, savedRecord: nil)
+                }
+                guard let row = result.pageOrder.first(where: { $0.id == id }),
+                      current.records.indices.contains(row.index),
+                      let target = CollectionRecordPage(item: current, record: current.records[row.index], snapshot: result)
+                else { throw CollectionPlacementError.stale }
+                page = target
+            case .search:
+                snapshot = try await CollectionTablePresentation.make(current, view: view, savedRecord: nil)
             case .duplicate(let id):
                 guard let row = current.records.first(where: { $0.id == id }) else { throw CollectionPlacementError.stale }
                 page = CollectionRecordPage(item: current, new: DocsRecordDraft.duplicate(row, in: current))

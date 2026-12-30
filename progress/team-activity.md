@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E03.2 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+Codex on codex/craft-tables from b4f79d6. Record paging follows the invoking pane’s visible rows. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E03.1 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 Codex on codex/craft-tables from d62e6ba. First title focus follows the mounted record field. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

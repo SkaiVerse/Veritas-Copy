@@ -15,6 +15,7 @@ struct DocsRecordOrigin: Equatable, Sendable {
     let isSearching: Bool
     let collapsedGroups: Set<CollectionValue?>
     let isSecondaryPane: Bool
+    var rowOrder = DocsRowOrder()
 }
 
 /// Transient per-placement UI state preserved across inline <-> expanded transitions (V35).
@@ -273,6 +274,33 @@ extension DocsRecordOrigin {
                     collectionLinkID: placementID, viewID: viewID, routePath: [])
     }
 
+    // Snapshot the visible navigation order at open. A repeated membership is one page.
+    func visibleGroups(in projection: DocsCollectionInlineProjection)
+        -> [(key: String, rows: [CollectionViewResult.Row])] {
+        guard viewID == projection.view.id else { return [] }
+        let board = projection.view.layout == .kanban
+        let groups = board ? projection.visibleGroups : projection.result.groups
+        return groups.compactMap { group in
+            if !board && projection.groupedField != nil && collapsedGroups.contains(group.id) { return nil }
+            let key: String
+            if board {
+                if case .singleChoice(let id) = group.id { key = id.uuidString }
+                else { key = "unassigned" }
+            } else { key = String(describing: group.id) }
+            let rows = projection.view.layout == .gallery
+                ? projection.matchingRows(in: group, query: searchQuery)
+                : rowOrder.rows(in: group, projection: projection, query: searchQuery)
+            return (key, rows)
+        }
+    }
+
+    func navigationSnapshot(in projection: DocsCollectionInlineProjection) -> CollectionTablePresentation {
+        var seen = Set<UUID>()
+        let rows = visibleGroups(in: projection).flatMap { $0.rows }.filter { seen.insert($0.id).inserted }
+        return CollectionTablePresentation(key: projection.key, result: projection.result,
+                                           filteredOut: !seen.contains(recordID), pageOrder: rows)
+    }
+
     var rowKey: String? {
         guard let groupOccurrence, (rowIndex ?? 0) >= 0 else { return nil }
         // Never redirect to another record occupying the old numeric index after a sort.
@@ -353,8 +381,8 @@ struct DocsCollectionOffsetRestore: UIViewRepresentable {
 
 /// Session-only order for one placement. Repeated memberships can move independently.
 /// Keep record indices tied to the current projection. Never cache row indices.
-struct DocsRowOrder: Equatable {
-    struct Scope: Hashable {
+struct DocsRowOrder: Equatable, Sendable {
+    struct Scope: Hashable, Sendable {
         let collection: UUID
         let view: UUID
         let field: UUID?

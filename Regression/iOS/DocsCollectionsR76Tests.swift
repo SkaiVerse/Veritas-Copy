@@ -4,6 +4,31 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testRecordPagingRespectsLiveSearchLocalOrderAndCollapsedGroups() async throws {
+        let title = CollectionField(name: "Title", kind: .text)
+        let group = CollectionField(name: "Group", kind: .text)
+        let records = ["Match A", "Other", "Match C", "Match D"].enumerated().map { i, name in
+            CollectionRecord(values: [title.id: .text(name), group.id: .text(i == 3 ? "Closed" : "Open")])
+        }
+        var view = CollectionSavedView(name: "Main")
+        view.configuration.grouping = CollectionSort(group.id)
+        let item = VeritasCollection(name: "Work", fields: [title, group], records: records, views: [view])
+        let projection = try await DocsCollectionInlineProjection.make(item, viewID: view.id)
+        var origin = DocsRecordOrigin(placementID: UUID(), viewID: view.id, recordID: records[2].id,
+                                      groupOccurrence: nil, rowIndex: nil, horizontalOffset: 0, searchQuery: "Match",
+                                      isSearching: true, collapsedGroups: [.text("Closed")], isSecondaryPane: true)
+        let open = try XCTUnwrap(projection.result.groups.first { $0.id == .text("Open") })
+        XCTAssertTrue(origin.rowOrder.move(records[2].id, onto: records[0].id, in: open,
+                                           projection: projection, query: "Match"))
+        let snapshot = origin.navigationSnapshot(in: projection)
+        XCTAssertEqual(snapshot.pageOrder.map(\.index), [2, 0])
+        let page = try XCTUnwrap(CollectionRecordPage(item: item, record: records[2], snapshot: snapshot))
+        XCTAssertEqual(page.initialPosition, 0)
+        XCTAssertEqual(page.record(at: 1), records[0])
+        XCTAssertNil(page.record(at: 2))
+        XCTAssertNil(CollectionRecordPage(item: item, record: records[3], snapshot: snapshot))
+    }
+
     func testBoardOnlyRepositionsOnAnUnsortedCardInTheSameSession() {
         let view = CollectionSavedView(name: "Work")
         let item = VeritasCollection(name: "Cards", fields: [], records: [], views: [view])
