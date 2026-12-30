@@ -6,7 +6,7 @@ The supplied theme inventory contains 101 entries spanning four font families, w
 
 ## First comparisons
 
-Warm Paper leaves a standard 760 point maximum reading column with 7 points of added leading. Midnight uses the 1080 point wide maximum with no extra leading. Sunset uses the standard measure, rounded text and 3 points of leading. All three use the existing adaptive title tiers and 15.5 point body defaults. Personal covers take precedence. The gallery shows a representative page. Confirm applied cover, regular text, empty page and long continuation separately. Verify first with a 50 character heading, then at 51, 100 and 101. Applying typography to existing body text is optional.
+Warm Paper leaves a standard 760 point maximum reading column with 7 points of added leading. Midnight uses the 1080 point wide maximum with no extra leading. Sunset uses the standard measure, rounded text and 3 points of leading. All three use the existing adaptive title tiers and 15.5 point body defaults. Personal covers take precedence. For DS-25, explicitly select Herbarium with Warm Paper, Night sky with Midnight and Last light with Sunset in Cover. Each locally drawn image has extra vertical room for adjusting the crop. The gallery shows a representative page. Confirm applied cover, regular text, empty page and long continuation separately. Verify first with a 50 character heading, then at 51, 100 and 101. Applying typography to existing body text is optional.
 
 | Preset | Type and rhythm | Width | Divider | Paper and ink ratio | Review fixture | Apple and device |
 |---|---|---|---|---|---|---|

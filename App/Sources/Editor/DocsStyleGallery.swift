@@ -151,6 +151,117 @@ struct DocsPagePreset: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Original offline header illustrations. A user selects one in Cover. It
+/// follows the same draft, crop, deduplication and backup path as a photo.
+enum DocsCoverDesign: String, CaseIterable {
+    case botanical = "Herbarium"
+    case orbit = "Night sky"
+    case shoreline = "Last light"
+
+    var description: String {
+        switch self {
+        case .botanical: return "Pressed olive branches on oat paper"
+        case .orbit: return "Moon and fine orbital paths in a blue night sky"
+        case .shoreline: return "Evening sun behind layers of terracotta hills"
+        }
+    }
+
+    @MainActor func stage(in draft: inout DocsPageDraft) {
+        draft.coverPhoto = render()
+        draft.style.coverPosition = 0.5
+        draft.style.coverDescription = description
+    }
+
+    @MainActor func render() -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: 1840, height: 560), format: format).image { renderer in
+            let ctx = renderer.cgContext
+            ctx.scaleBy(x: 2, y: 2)
+            func color(_ hex: String) -> CGColor {
+                (DocsPageLayout.uiColor(hex: hex) ?? .black).cgColor
+            }
+            func wash(_ start: String, _ end: String) {
+                let stops = [color(start), color(end)] as CFArray
+                if let blend = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: stops, locations: nil) {
+                    ctx.drawLinearGradient(blend, start: .zero, end: CGPoint(x: 80, y: 280), options: [.drawsAfterEndLocation])
+                }
+            }
+            func disc(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ hex: String) {
+                ctx.setFillColor(color(hex))
+                ctx.fillEllipse(in: CGRect(x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius))
+            }
+            switch self {
+            case .botanical:
+                wash("#FAEFDA", "#E3CFAD")
+                disc(270, 155, 102, "#D28959")
+                disc(270, 155, 91, "#F6E9CD")
+                for index in 0..<7 {
+                    ctx.saveGState()
+                    ctx.translateBy(x: CGFloat(index) * 158 - 70, y: 310)
+                    ctx.rotate(by: index.isMultiple(of: 2) ? 0.49 : -0.28)
+                    let length: CGFloat = index % 3 == 0 ? 315 : 230
+                    ctx.setStrokeColor(color("#4E5942"))
+                    ctx.setLineWidth(1.8)
+                    ctx.move(to: .zero)
+                    ctx.addQuadCurve(to: CGPoint(x: 32, y: -length), control: CGPoint(x: 0, y: -length / 2))
+                    ctx.strokePath()
+                    for i in 1...8 {
+                        ctx.saveGState()
+                        let t = CGFloat(i) / 9
+                        ctx.translateBy(x: 32 * t * t, y: -length * t)
+                        ctx.rotate(by: i.isMultiple(of: 2) ? -0.85 : 0.68)
+                        ctx.setFillColor(color((index + i).isMultiple(of: 3) ? "#85845D" : "#405342"))
+                        ctx.move(to: .zero)
+                        ctx.addQuadCurve(to: CGPoint(x: 0, y: -76), control: CGPoint(x: -25, y: -26))
+                        ctx.addQuadCurve(to: .zero, control: CGPoint(x: 20, y: -46))
+                        ctx.fillPath()
+                        ctx.restoreGState()
+                    }
+                    ctx.restoreGState()
+                }
+            case .orbit:
+                wash("#0C122C", "#344F85")
+                for i in 1...120 {
+                    let x = CGFloat((i * 179 + i * i * 31) % 919)
+                    let y = CGFloat((i * 59 + i * i * 7) % 277)
+                    disc(x, y, i.isMultiple(of: 9) ? 1.7 : 0.65, "#DAE4FF")
+                }
+                ctx.saveGState()
+                ctx.translateBy(x: 530, y: 275)
+                ctx.rotate(by: -0.23)
+                for i in 0..<9 {
+                    let radius = 92 + CGFloat(i) * 49
+                    ctx.setLineWidth(i == 5 ? 1.5 : 0.6)
+                    ctx.setStrokeColor(color(i == 5 ? "#F4BF87" : "#8CA5D4"))
+                    ctx.strokeEllipse(in: CGRect(x: -radius, y: -radius * 0.57, width: radius * 2, height: radius * 1.14))
+                }
+                ctx.restoreGState()
+                disc(646, 116, 52, "#FFE4AE")
+                disc(665, 101, 48, "#24365A")
+                disc(215, 137, 9, "#F4BF87")
+            case .shoreline:
+                wash("#CF6977", "#FFD397")
+                disc(580, 131, 64, "#FFE7AF")
+                let hills = ["#D57554", "#AE5049", "#783749", "#40283D"]
+                for (i, shade) in hills.enumerated() {
+                    ctx.setFillColor(color(shade))
+                    ctx.move(to: CGPoint(x: 0, y: 281))
+                    for x in stride(from: 0, through: 928, by: 4) {
+                        let phase = CGFloat(x) / 103 + CGFloat(i) * 1.9
+                        let baseY = CGFloat(141 + 32 * i)
+                        let y = baseY + 27 * sin(phase) + 9 * sin(phase * 2.4)
+                        ctx.addLine(to: CGPoint(x: CGFloat(x), y: y))
+                    }
+                    ctx.addLine(to: CGPoint(x: 928, y: 281))
+                    ctx.fillPath()
+                }
+            }
+        }
+    }
+}
+
 extension TextPageStyle.SeparatorStyle {
     var displayName: String {
         switch self {

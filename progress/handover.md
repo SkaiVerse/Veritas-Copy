@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C02.8 · DS-25 DS-06 DS-13 DS-24 · 2026-12-31
+
+codex/craft-tables after 6af339fca02b3b3d8cafea2a88e1d277374cd896. Local-only instruction in effect. Windows Python 3.11. DS-25. The Cover palette stages Herbarium, Night sky or Last light as a bounded image using the existing crop, undo, deduplicated save and restore path. No remote assets. Selecting a preset alone never replaces a personal cover. Cancel remains inert.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-25 DS-06 DS-13 DS-24 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 103 tests. The first portable run caught an unregistered DS-25. Extended COUNTS to require 563 permanent cases and reran. Added DS-25 and hosted fixtures checking dimensions, distinct image bytes, draft-only selection and recovery of a previous photo. |
+| Local Apple suite | DS-25 DS-06 DS-13 DS-24 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-25 DS-06 DS-13 DS-24 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify the actual three cover designs on iPad and in exported sheets. Exercise Cancel, Undo and all backup paths. Inspect separator previews and remaining controls. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C02.7 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
 
 codex/craft-tables after ecfccc94b1158bd7c4ca48b93b0b270850ca83ad. Local-only instruction in effect. Windows Python 3.11. Compared the three exemplar combinations in source and extended the layout rule to all 15 named alternatives. Original keeps existing leading and width. Each layout is applied only by explicit selection. See [catalog](docs-style-catalog.md) for fixtures and known limits.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C02.8 · DS-25 DS-06 DS-13 DS-24 · 2026-12-31
+
+Device verification remains open for C02.8. Verify the actual three cover designs on iPad and in exported sheets. Exercise Cancel, Undo and all backup paths. Inspect separator previews and remaining controls.
+
 ## Docs C02.7 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
 
 Device verification remains open for C02.7. Review the three first examples on Apple before signing off the catalog. Original header treatments and richer divider controls still need work. Keep all visual results open.

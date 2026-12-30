@@ -616,14 +616,31 @@ struct DocsPageStyleDock: View {
                 draft.style.coverDescription = ""
                 draft.style.coverPosition = 0.5
             }
-            PhotosPicker(selection: selection($coverPicker), matching: .images) {
-                Label(loadingCover ? "Preparing photo…" : (hasCover ? "Change Cover" : "Choose from Photos"),
-                      systemImage: "photo.on.rectangle")
-                    .font(.subheadline.weight(.medium))
-                    .frame(maxWidth: .infinity, minHeight: 40)
-                    .background(tileFill, in: RoundedRectangle(cornerRadius: 10))
+            HStack(spacing: 8) {
+                PhotosPicker(selection: selection($coverPicker), matching: .images) {
+                    Label(loadingCover ? "Preparing photo…" : (hasCover ? "Change Cover" : "Choose from Photos"),
+                          systemImage: "photo.on.rectangle")
+                        .font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(tileFill, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .disabled(loadingCover)
+                Menu {
+                    ForEach(DocsCoverDesign.allCases, id: \.rawValue) { design in
+                        Button(design.rawValue) {
+                            failure = nil
+                            design.stage(in: &draft)
+                        }
+                        .accessibilityHint(design.description)
+                    }
+                } label: {
+                    Image(systemName: "paintpalette")
+                        .frame(width: 44, height: 44)
+                        .background(tileFill, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .disabled(loadingCover)
+                .accessibilityLabel("Choose an illustrated cover")
             }
-            .disabled(loadingCover)
             .padding(.horizontal, 14)
 
             if hasCover {

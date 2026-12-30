@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Docs cover illustrations · DS-25 · 2026-12-31
+
+Run [DS-25](../progress/regression-tests.md) with DS-06, DS-13 and DS-24. Check all three designs on a real iPad, both Split panes, rotation, Cancel and restoring an applied cover from backup. Run DocsPageStyleFocusTests on both simulator configurations. Catalog presence alone is unverified.
+
 ## Build 343 · DS-19 DS-18 · 2026-12-29
 
 The portable test test_pages_backdrop_returns_its_view catches the omitted return in this multi-statement helper. Run python3 Regression/check.py --full on macOS and require the hosted DocsBreakR6Tests in Debug and Release. Check Pages in single and both Split panes, portrait and landscape, with two breaks and a table. Verify sheet alignment, moving gutters, zoom, rotation, typing below the boundary and Reduce Motion.

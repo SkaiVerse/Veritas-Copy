@@ -20,6 +20,15 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c02_illustrations_use_the_existing_cover_draft(self):
+        source = Path(__file__).parent.parent / "App/Sources/Editor"
+        gallery = (source / "DocsStyleGallery.swift").read_text(encoding="utf-8")
+        covers = gallery.split("enum DocsCoverDesign", 1)[1].split("extension TextPageStyle.SeparatorStyle", 1)[0]
+        self.assertIn("draft.coverPhoto = render()", covers)
+        self.assertNotIn("importDeduplicatedAssetData", covers)
+        self.assertIn(("DocsPageStyleFocusTests", "testIllustratedCoversAreBoundedIndependentAndCancelRestoresThePhoto"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c02_distinct_layouts_in_the_catalog(self):
         import re
         source = (Path(__file__).parent.parent / "App/Sources/Editor/DocsStyleGallery.swift").read_text(encoding="utf-8")

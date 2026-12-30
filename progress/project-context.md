@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C02.8 · DS-25 DS-06 DS-13 DS-24 · 2026-12-31
+
+DS-25. The Cover palette stages Herbarium, Night sky or Last light as a bounded image using the existing crop, undo, deduplicated save and restore path. No remote assets. Selecting a preset alone never replaces a personal cover. Cancel remains inert.
+
 ## Docs C02.7 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
 
 Compared the three exemplar combinations in source and extended the layout rule to all 15 named alternatives. Original keeps existing leading and width. Each layout is applied only by explicit selection. See [catalog](docs-style-catalog.md) for fixtures and known limits.

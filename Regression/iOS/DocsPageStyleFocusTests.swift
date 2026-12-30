@@ -21,6 +21,31 @@ final class DocsPageStyleFocusTests: XCTestCase {
         XCTAssertFalse(draft.accepts(doc, reading: false))
     }
 
+    func testIllustratedCoversAreBoundedIndependentAndCancelRestoresThePhoto() throws {
+        var doc = VeritasDocument(title: "Walk", layoutMode: .textDocument)
+        var style = TextPageStyle()
+        style.coverFilename = "original.jpg"
+        style.coverDescription = "Trailhead"
+        style.coverPosition = 0.72
+        doc.textPageStyle = style
+        var draft = DocsPageDraft(doc)
+        var samples = Set<Data>()
+        for design in DocsCoverDesign.allCases {
+            design.stage(in: &draft)
+            let image = try XCTUnwrap(draft.coverPhoto)
+            XCTAssertEqual(image.size, CGSize(width: 1840, height: 560))
+            XCTAssertEqual(image.scale, 1)
+            XCTAssertTrue(samples.insert(try XCTUnwrap(image.pngData())).inserted)
+            XCTAssertEqual(draft.style.coverDescription, design.description)
+            XCTAssertEqual(draft.style.coverPosition, 0.5)
+            XCTAssertTrue(draft.hasChanges)
+            XCTAssertEqual(doc.textPageStyle, style)
+            draft.restoreInitial()
+            XCTAssertNil(draft.coverPhoto)
+            XCTAssertEqual(draft.style, style)
+        }
+    }
+
     func testAllPresetCompositionsAreDistinctWithoutChangingStoredSnapshots() {
         let doc = VeritasDocument(title: "Layout", layoutMode: .textDocument)
         var combinations = Set<String>()

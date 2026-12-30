@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C02.8 · DS-25 DS-06 DS-13 DS-24 · 2026-12-31
+
+Codex on codex/craft-tables from 6af339f. Offer three original offline cover illustrations on explicit selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C02.7 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
 
 Codex on codex/craft-tables from ecfccc9. Define distinct layout combinations and record each gallery review. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

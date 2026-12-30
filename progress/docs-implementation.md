@@ -15,7 +15,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | B04 | Writing and commands | B03 C01 | DI-01 DI-02 DI-05 DI-09 DI-10 BM-09 BM-10 BM-21 DI-17 DI-18 DI-19 DS-19 DS-20 BL-16 DS-11 DS-08 DS-22 DS-02 DS-23 | Caret menu and Style show the active list including toggles |
 | B05 | Pages, cards, toggles and Back | B04 | BL-07 BL-13 BL-14 BL-15 BL-17 DS-23 BM-09 | Empty toggle prompt follows the measured blank child |
 | B06 | Animated page boundaries | B05 | DS-18 DS-19 AC-10 AC-11 | Fit anchored PDF photos to their saved editor frames |
-| C02 | [Original themes and style gallery](docs-style-catalog.md) | C01 | DS-04 DS-06 DS-13 DS-17 DS-24 | Define distinct layout combinations and record each gallery review |
+| C02 | [Original themes and style gallery](docs-style-catalog.md) | C01 | DS-04 DS-06 DS-13 DS-17 DS-24 DS-25 | Offer three original offline cover illustrations on explicit selection |
 | C03 | Useful original templates | C02 B05 | TK-01 TK-03 TK-04 TK-05 TK-06 WD-07 | Queued |
 | D01 | Quiet grid and ordinary table actions | C01 B01 | DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 | Queued |
 | D02 | Formulas and formatting | D01 | DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 | Queued |
