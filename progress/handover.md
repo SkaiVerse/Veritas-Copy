@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.16 · BL-16 DS-11 DI-02 DI-03 · 2026-12-31
+
+codex/craft-tables after ba0ad4a6bdd61d1b587d85f62e32da6d57d70fe5. Local-only instruction in effect. Windows Python 3.11. Use Up and Down to wrap through the active mention results. Highlight and reveal the exact destination. Return commits only after explicit selection. Escape keeps the literal text. Release the menu on undo. Slash, reading, composition and other pane focus retain priority.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-16 DS-11 DI-02 DI-03 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 72 tests. Hosted integration coverage drives hardware actions through both panes, checks the saved link and cache, then undoes and dismisses a bracket query. |
+| Local Apple suite | BL-16 DS-11 DI-02 DI-03 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-16 DS-11 DI-02 DI-03 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.17 writing palette. Verify actual keyboard event arbitration, arrows, Escape and VoiceOver on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.15 · BL-16 DS-11 DI-03 BM-09 · 2026-12-31
 
 codex/craft-tables after fb6ab1de1883d81d5066cad673ce8ec34c4c1a4f. Local-only instruction in effect. Windows Python 3.11. Offer filtered @ and double-bracket suggestions in the active modern editor. Use stable block IDs and a single attributed replacement with the existing undo path. Preserve the prefix on dismissal or stale results. Guard marked text, read-only, link, route, revision, pane and anchors. Keep selected-text Mention available.

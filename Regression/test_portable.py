@@ -14,6 +14,12 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b04_hardware_mentions_require_explicit_selection(self):
+        host = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("if menu.canConfirm { inputs.append", host)
+        self.assertIn(("DocsInsertionWorkflowTests", "testB04MentionHardwareChoiceLinksExactBlockAndUndoRestoresPrefix"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b04_mentions_record_only_after_acceptance(self):
         inventory = test_inventory(Path(__file__).parent / "iOS")
         self.assertIn(("DocsInspectorTests", "testB04RejectedMentionDoesNotPolluteRecents"), inventory)

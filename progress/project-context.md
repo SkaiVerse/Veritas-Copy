@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.16 · BL-16 DS-11 DI-02 DI-03 · 2026-12-31
+
+Use Up and Down to wrap through the active mention results. Highlight and reveal the exact destination. Return commits only after explicit selection. Escape keeps the literal text. Release the menu on undo. Slash, reading, composition and other pane focus retain priority.
+
 ## Docs B04.15 · BL-16 DS-11 DI-03 BM-09 · 2026-12-31
 
 Offer filtered @ and double-bracket suggestions in the active modern editor. Use stable block IDs and a single attributed replacement with the existing undo path. Preserve the prefix on dismissal or stale results. Guard marked text, read-only, link, route, revision, pane and anchors. Keep selected-text Mention available.

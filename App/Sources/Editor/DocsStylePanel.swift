@@ -317,6 +317,7 @@ struct DocsMentionQuery {
     let prefix: String
     let choices: [Choice]
     var query = ""
+    var highlighted: UUID?
     var edit = 0
     var id = UUID()
     var range: NSRange { NSRange(location: start, length: prefix.utf16.count + query.utf16.count) }
@@ -378,6 +379,13 @@ struct DocsMentionQuery {
         if choices.isEmpty { return nil }
     }
 
+    mutating func move(by step: Int) {
+        let rows = matches
+        guard !rows.isEmpty else { highlighted = nil; return }
+        let previous = rows.firstIndex(where: { $0.id == highlighted }) ?? (step > 0 ? -1 : 0)
+        highlighted = rows[TextDocSlashOption.moved(previous, by: step, count: rows.count)].id
+    }
+
     mutating func update(text: NSString, index: TextBlockIndex, selection: NSRange, edit: Int) -> Bool {
         let offset = start + prefix.utf16.count
         guard selection.length == 0, selection.location >= offset, selection.location <= text.length,
@@ -387,6 +395,7 @@ struct DocsMentionQuery {
         let value = text.substring(with: NSRange(location: offset, length: selection.location - offset))
         guard !value.hasPrefix(" "), !value.contains(where: { $0.isNewline || "@[]\t\u{FFFC}".contains($0) }) else { return false }
         query = value
+        highlighted = nil
         self.edit = edit
         id = UUID()
         return true
@@ -407,27 +416,38 @@ struct DocsMentionStrip: View {
                 Text("No matching blocks").font(.subheadline).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 6) {
-                        ForEach(choices) { item in
-                            Button { choose(item.id) } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: item.page ? "doc.text" : "text.alignleft")
-                                        .foregroundStyle(.secondary)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(item.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                                        if !item.path.isEmpty {
-                                            Text(item.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 6) {
+                            ForEach(choices) { item in
+                                let active = menu.highlighted == item.id
+                                Button { choose(item.id) } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: item.page ? "doc.text" : "text.alignleft")
+                                            .foregroundStyle(.secondary)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                                            if !item.path.isEmpty {
+                                                Text(item.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                            }
                                         }
                                     }
+                                    .padding(.horizontal, 12).padding(.vertical, 5)
+                                    .frame(minWidth: 44, maxWidth: 245, minHeight: 44)
+                                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                                    .overlay {
+                                        if active { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 2) }
+                                    }
+                                    .contentShape(Rectangle())
                                 }
-                                .padding(.horizontal, 12).padding(.vertical, 5)
-                                .frame(minWidth: 44, maxWidth: 245, minHeight: 44)
-                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(active ? .isSelected : [])
+                                .id(item.id)
                             }
-                            .buttonStyle(.plain)
                         }
+                    }
+                    .onChange(of: menu.highlighted) { _, target in
+                        if let target { proxy.scrollTo(target, anchor: .center) }
                     }
                 }
                 .frame(height: rowHeight)

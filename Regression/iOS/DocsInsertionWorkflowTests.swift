@@ -912,6 +912,41 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testB04MentionHardwareChoiceLinksExactBlockAndUndoRestoresPrefix() async throws {
+        for secondary in [false, true] {
+            var note = VeritasDocument(title: "Keyboard", layoutMode: .textDocument, richBodyPlainText: "One\nTwo\n")
+            let index = TextBlockIndex(note.richBodyPlainText)
+            note.textBlocks = index.blocks
+            let expected = TextBlockAddress(noteID: note.id, blockID: index.blocks[1].id)
+            try await mounted(note, secondary: secondary) { run, body in
+                XCTAssertTrue(body.becomeFirstResponder())
+                body.selectedRange = NSRange(location: index.length, length: 0)
+                body.insertText("@")
+                XCTAssertEqual(body.mentionKeys?()?.canConfirm, false)
+                try key(UIKeyCommand.inputUpArrow, in: body)
+                XCTAssertEqual(body.mentionKeys?()?.canConfirm, true)
+                let start = run.events.count
+                try key("\r", in: body)
+                try await run.waitFor(["saved"], since: start)
+                XCTAssertEqual(try decoded(run.reopen()), "One\nTwo\nTwo")
+                XCTAssertEqual(body.textStorage.attribute(.link, at: index.length, effectiveRange: nil) as? URL, expected.url)
+                XCTAssertNil(body.typingAttributes[.link])
+                XCTAssertEqual(DocsRecentMentionCache.shared.recentIDs(for: note.id).first, expected.blockID)
+                let undo = run.events.count
+                try key("z", in: body, modifiers: .command)
+                try await run.waitFor(["saved"], since: undo)
+                XCTAssertEqual(body.textStorage.string, "One\nTwo\n@")
+                body.insertText(" ")
+                body.insertText("[")
+                body.insertText("[")
+                try key(UIKeyCommand.inputEscape, in: body)
+                XCTAssertNil(body.mentionKeys?())
+                XCTAssertTrue(body.textStorage.string.hasSuffix("@ [["))
+            }
+        }
+    }
+
+    @MainActor
     func testB04TypedMentionDoesNotConsumeLiteralInputOrMail() async throws {
         for token in ["@", "[[", "user@"] {
             let initial = VeritasDocument(title: "Mentions", layoutMode: .textDocument, richBodyPlainText: "First\n")

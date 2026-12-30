@@ -11506,6 +11506,7 @@ final class WordUndoTextView: UITextView {
     var onQuickOpen: (() -> Void)?
     var onQuickEntry: (() -> Void)?
     var finishMention: ((UUID, UUID?) -> Bool)?
+    var mentionKeys: (() -> (canConfirm: Bool, handle: (String) -> Void)?)?
     var replaceTag: ((DocsTagEdit, String) -> Bool)?
     var writingFocus = false
     var closeFloatingRail: (() -> Void)?
@@ -11553,7 +11554,16 @@ final class WordUndoTextView: UITextView {
                     commands.append(key)
                 }
             }
-            if closeFloatingRail != nil {
+            if !isReadOnly, isFirstResponder, let menu = mentionKeys?() {
+                var inputs = [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow, UIKeyCommand.inputEscape]
+                // Ordinary Return stays native until a result is explicitly highlighted.
+                if menu.canConfirm { inputs.append("\r") }
+                for input in inputs {
+                    let key = UIKeyCommand(input: input, modifierFlags: [], action: #selector(mentionKey(_:)))
+                    key.wantsPriorityOverSystemBehavior = true
+                    commands.append(key)
+                }
+            } else if closeFloatingRail != nil {
                 let exit = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(dismissFloatingRail))
                 exit.discoverabilityTitle = "Close Sidebar"
                 commands.append(exit)
@@ -11620,6 +11630,12 @@ final class WordUndoTextView: UITextView {
     @objc private func handleHardwareRedo() {
         guard isFirstResponder, !isReadOnly, markedTextRange == nil else { return }
         onHardwareRedo?()
+    }
+
+    @objc private func mentionKey(_ key: UIKeyCommand) {
+        guard isFirstResponder, !isSlashMenuOpen, !isReadOnly, markedTextRange == nil,
+              let input = key.input, let menu = mentionKeys?() else { return }
+        menu.handle(input)
     }
 
     @objc private func handleSlashDown() {
@@ -12156,6 +12172,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
         context.coordinator.quickTap = quick
         undo2.require(toFail: quick)
         redo3.require(toFail: quick)
+        tv.mentionKeys = { [weak coordinator = context.coordinator, weak tv] in
+            guard let coordinator, let tv, let menu = coordinator.currentMention(in: tv) else { return nil }
+            return (menu.highlighted != nil, { [weak coordinator, weak tv] input in
+                guard let coordinator, let tv else { return }
+                coordinator.mentionKey(input, id: menu.id, in: tv)
+            })
+        }
         tv.finishMention = { [weak coordinator = context.coordinator, weak tv] id, destination in
             guard let coordinator, let tv else { return false }
             return coordinator.finishMention(id, destination: destination, in: tv)
@@ -13570,6 +13593,28 @@ private struct TextDocRichTextView: UIViewRepresentable {
             else { endMention(); return }
             mention = menu
             parent.onMention(menu)
+        }
+
+        func currentMention(in tv: UITextView) -> DocsMentionQuery? {
+            guard let menu = mention, parent.projectsPages, !parent.isSlashMenuOpen,
+                  tv.isEditable, tv.isFirstResponder, tv.markedTextRange == nil, parent.mayRevealTyping(),
+                  ownsLayout(tv, menu.owner, menu.revision, menu.route), bodyEdit == menu.edit,
+                  tv.selectedRange == NSRange(location: NSMaxRange(menu.range), length: 0) else { return nil }
+            return menu
+        }
+
+        func mentionKey(_ input: String, id: UUID, in tv: UITextView) {
+            guard var menu = currentMention(in: tv), menu.id == id else { return }
+            switch input {
+            case UIKeyCommand.inputEscape: endMention()
+            case "\r":
+                if let destination = menu.highlighted { _ = finishMention(id, destination: destination, in: tv) }
+            case UIKeyCommand.inputDownArrow, UIKeyCommand.inputUpArrow:
+                menu.move(by: input == UIKeyCommand.inputDownArrow ? 1 : -1)
+                mention = menu
+                parent.onMention(menu)
+            default: break
+            }
         }
 
         func finishMention(_ id: UUID, destination: UUID?, in tv: UITextView) -> Bool {
@@ -15005,6 +15050,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         func performUndo(on tv: UITextView) {
             guard let prev = undoStack.popLast() else { return }
+            endMention()
             let current = captureUndoSnapshot(for: tv)
             redoStack.append(current)
             trimUndoHistory(&redoStack) { $0.estimatedBytes }
