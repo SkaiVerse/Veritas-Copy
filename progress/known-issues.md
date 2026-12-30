@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B06.4 · DS-18 BM-20 IT-10 AC-11 · 2026-12-31
+
+Device verification remains open for B06.4. Compare page starts for uneven groups, text and oversized tables. PDF caption placement, paragraph metrics and table wrapping still differ from the editor. Apple checks remain open.
+
 ## Docs B06.3 · DS-19 DS-18 AC-10 AC-11 · 2026-12-31
 
 Device verification remains open for B06.3. Compare the live first and subsequent cuts with Clip 06. Check Pages at successive boundaries and print after upstream changes.

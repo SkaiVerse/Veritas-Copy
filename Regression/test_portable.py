@@ -20,9 +20,16 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_b06_printed_photo_frames_follow_anchored_rows(self):
+        source = Path(__file__).parent.parent / "App/Sources/Editor"
+        for name in ("DocsExportSheet.swift", "TextDocumentEditorView.swift"):
+            self.assertIn("DocsPhotoRows.frame(rect:", (source / name).read_text(encoding="utf-8"))
+        self.assertIn(("DocsBreakR6Tests", "testPrintedAnchoredFramesFollowResizesAndReserveCaptionSpace"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b06_printed_caption_layout(self):
         pdf = (Path(__file__).parent.parent / "App/Sources/Editor/DocsExportSheet.swift").read_text(encoding="utf-8")
-        self.assertIn("ensureSpace(height + 16 + captions.height)", pdf)
+        self.assertIn("ensureSpace(height + 2 * gap + captions.height)", pdf)
         self.assertIn("for label in captions.labels", pdf)
         self.assertIn(("DocsBreakR6Tests", "testPhotoRowReservesPrintedLabelsAndEveryWrappedLine"),
                       test_inventory(Path(__file__).parent / "iOS"))

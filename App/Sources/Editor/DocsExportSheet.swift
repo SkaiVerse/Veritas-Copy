@@ -256,22 +256,37 @@ enum DocsExportRenderer {
 
             @MainActor
             func drawPhotos(_ photos: [VeritasImageObject]) {
-                let lane = (contentWidth - 12 * CGFloat(photos.count - 1)) / CGFloat(photos.count)
+                guard !photos.isEmpty else { return }
                 let images = photos.map { DocsExportPayload.photo($0, directory: assetDirectory) }
-                let sizes = images.map { image -> CGSize in
-                    guard let image else { return CGSize(width: lane, height: 44) }
-                    let scale = min(lane / max(1, image.size.width), 320 / max(1, image.size.height))
-                    return CGSize(width: image.size.width * scale, height: image.size.height * scale)
-                }
-                let height = sizes.map(\.height).max() ?? 44
                 let captionFont = UIFont.italicSystemFont(ofSize: 10.5)
                 let captions = photoCaptions(photos.map(\.caption), width: contentWidth, font: captionFont)
-                ensureSpace(height + 16 + captions.height)
+                let row = DocsPhotoRows(photos, width: contentWidth, captions: [:])
+                let anchored = photos.count == 1 ? photos[0].isAnchored : row.slots.count == photos.count
+                let gap = anchored ? DocsPhotoRows.sheetGap : 8
+                let lane = (contentWidth - 12 * CGFloat(photos.count - 1)) / CGFloat(photos.count)
+                let frames = photos.indices.map { i -> CGRect in
+                    let photo = photos[i]
+                    if anchored {
+                        return DocsPhotoRows.frame(rect: photo.rect, large: photo.displaySize == .large,
+                                                   slot: row.slots[photo.id], width: contentWidth,
+                                                   limit: page.content - 2 * gap, caption: captions.height)
+                    }
+                    // Floating legacy photos have no column slot. Keep their previous fit.
+                    let size = images[i]?.size ?? CGSize(width: lane, height: 44)
+                    let scale = min(lane / max(1, size.width), 320 / max(1, size.height))
+                    return CGRect(x: CGFloat(i) * (lane + 12), y: 0, width: lane, height: size.height * scale)
+                }
+                let height = frames.map(\.height).max() ?? 44
+                ensureSpace(height + 2 * gap + captions.height)
                 for i in photos.indices {
-                    let x = margin + CGFloat(i) * (lane + 12)
-                    let rect = CGRect(x: x + (lane - sizes[i].width) / 2, y: cursorY + 8,
-                                      width: sizes[i].width, height: sizes[i].height)
-                    if let image = images[i] { image.draw(in: rect) }
+                    let rect = frames[i].offsetBy(dx: margin, dy: cursorY + gap)
+                    if let image = images[i] {
+                        // Keep all exported pixels and flattened markup within the saved frame.
+                        let scale = min(rect.width / max(1, image.size.width), rect.height / max(1, image.size.height))
+                        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                        image.draw(in: CGRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2,
+                                              width: size.width, height: size.height))
+                    }
                     else {
                         onIncompleteRender()
                         ("Image unavailable" as NSString).draw(in: rect, withAttributes: [
@@ -279,7 +294,7 @@ enum DocsExportRenderer {
                         ])
                     }
                 }
-                cursorY += height + 16
+                cursorY += height + 2 * gap
                 atFreshPage = false
                 for label in captions.labels {
                     drawPaginatedText(label, font: captionFont, color: mutedColor)

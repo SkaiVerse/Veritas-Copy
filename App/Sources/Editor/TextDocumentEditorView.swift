@@ -7299,18 +7299,16 @@ public struct TextDocumentEditorView: View {
         return DocsPhotoRows(images, width: effectiveColumnWidth, captions: captionHeights).slots
     }
 
-    private var photoGap: CGFloat { sheets == nil ? CGFloat(Self.imageTextGap) : 14 }
+    private var photoGap: CGFloat { sheets == nil ? CGFloat(Self.imageTextGap) : DocsPhotoRows.sheetGap }
 
     private func photoFrame(_ image: VeritasImageObject, slot: DocsPhotoRows.Slot?) -> CGRect {
         let rect = displayedRect(image)
         let large = !classicToolbars && image.displaySize == .large
-        let width = slot?.frame.width ?? (large ? max(90, effectiveColumnWidth) : max(90, min(effectiveColumnWidth, CGFloat(rect.width))))
-        let height = slot?.frame.height ?? max(70, CGFloat(rect.height))
         let caption: CGFloat = !classicToolbars && image.caption?.isEmpty == false ? captionHeights[image.id] ?? 28 : 0
-        let available = sheetLimit(photoGap, anchored: image.isAnchored)
-        let h = min(height, max(70, available - caption))
-        let x = classicToolbars ? CGFloat(rect.x) : (slot?.frame.midX ?? effectiveColumnWidth / 2) - width / 2
-        return CGRect(x: x, y: 0, width: width, height: h)
+        var frame = DocsPhotoRows.frame(rect: rect, large: large, slot: slot, width: effectiveColumnWidth,
+                                        limit: sheetLimit(photoGap, anchored: image.isAnchored), caption: caption)
+        if classicToolbars { frame.origin.x = CGFloat(rect.x) }
+        return frame
     }
 
     private func photoHeight(_ image: VeritasImageObject, slot: DocsPhotoRows.Slot?) -> CGFloat {

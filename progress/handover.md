@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B06.4 · DS-18 BM-20 IT-10 AC-11 · 2026-12-31
+
+codex/craft-tables after 4d60e64934121217ed16632ee8ed111c34108380. Local-only instruction in effect. Windows Python 3.11. The editor and print renderer share anchored photo frames, proportional row slots and the 14 point inset. The PDF fits all marked pixels inside each frame, keeps labeled captions underneath and still paginates oversize text. Loose photos retain their prior fit. No asset or grouping writes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-18 BM-20 IT-10 AC-11 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 95 tests. Hosted checks cover lane widths before and after resize, tall photo limits and caption reservation. Updated the caption assertion to check both margins. |
+| Local Apple suite | DS-18 BM-20 IT-10 AC-11 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-18 BM-20 IT-10 AC-11 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare page starts for uneven groups, text and oversized tables. PDF caption placement, paragraph metrics and table wrapping still differ from the editor. Apple checks remain open. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B06.3 · DS-19 DS-18 AC-10 AC-11 · 2026-12-31
 
 codex/craft-tables after 96a20473ee0c50774a68fb1f4ac7c1cc8c8690f2. Local-only instruction in effect. Windows Python 3.11. Clip 06 at 72–73 seconds shows a paper separation with keyboard visible. Pageless waits for the measured paper and inserted cut. Only the new inner radii grow with the gap. Pages retains the sheet offset path. Keep one text view, stored breaks, Reduce Motion and interruption handling.

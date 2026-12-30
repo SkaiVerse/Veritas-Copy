@@ -28,9 +28,42 @@ final class DocsBreakR6Tests: XCTestCase {
         XCTAssertGreaterThan(lines, 2)
         XCTAssertEqual(row.height, drawn)
         let page = DocsSheetGeometry(printHeight: 792, margin: 72)
-        let total = 100 + 16 + drawn
+        let total = 100 + 2 * DocsPhotoRows.sheetGap + drawn
         XCTAssertFalse(page.requiresNextPage(offset: page.content - total, height: total))
         XCTAssertTrue(page.requiresNextPage(offset: page.content - total + 1, height: total))
+    }
+
+    func testPrintedAnchoredFramesFollowResizesAndReserveCaptionSpace() throws {
+        let group = UUID()
+        var photos = [100, 300, 180].map { width -> VeritasImageObject in
+            var photo = VeritasImageObject(assetFilename: "test.png",
+                rect: RectD(x: 0, y: 0, width: Double(width), height: 180),
+                placement: .anchored, anchorCharIndex: 0)
+            photo.groupID = group
+            return photo
+        }
+        let limit = DocsSheetGeometry(width: 504).content - 2 * DocsPhotoRows.sheetGap
+        func frames() throws -> [CGRect] {
+            let row = DocsPhotoRows(photos, width: 504, captions: [:])
+            return try photos.map { photo in
+                let slot = try XCTUnwrap(row.slots[photo.id])
+                let frame = DocsPhotoRows.frame(rect: photo.rect, large: false, slot: slot,
+                                                width: 504, limit: limit, caption: 20)
+                XCTAssertEqual(frame.width, slot.frame.width)
+                XCTAssertEqual(frame.minX, slot.frame.minX, accuracy: 0.001)
+                return frame
+            }
+        }
+        let before = try frames()
+        XCTAssertLessThan(before[0].width, before[1].width)
+        photos[0].rect = RectD(x: 0, y: 0, width: 400, height: 180)
+        let after = try frames()
+        XCTAssertGreaterThan(after[0].width, before[0].width)
+        XCTAssertLessThan(after[0].height, before[0].height)
+        let tall = DocsPhotoRows.frame(rect: RectD(x: 0, y: 0, width: 420, height: 1200),
+                                       large: true, slot: nil, width: 504, limit: limit, caption: 80)
+        XCTAssertEqual(tall.width, 504)
+        XCTAssertEqual(tall.height + 80, limit)
     }
 
     func testEditorAndPrintableAreasAgreeAtExactFitAndOverflow() {

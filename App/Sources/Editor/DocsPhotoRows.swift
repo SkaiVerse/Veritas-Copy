@@ -125,6 +125,18 @@ struct DocsPhotoRows {
         let height: CGFloat
     }
 
+    static let sheetGap: CGFloat = 14
+
+    /// Use live bounds during a resize and saved bounds in print. Slot frames are
+    /// already column-relative and may be narrower than the source photo.
+    static func frame(rect: RectD, large: Bool, slot: Slot?, width: CGFloat,
+                      limit: CGFloat, caption: CGFloat) -> CGRect {
+        let w = slot?.frame.width ?? (large ? max(90, width) : max(90, min(width, CGFloat(rect.width))))
+        let height = slot?.frame.height ?? max(70, CGFloat(rect.height))
+        let h = min(height, max(70, limit - caption))
+        return CGRect(x: (slot?.frame.midX ?? width / 2) - w / 2, y: 0, width: w, height: h)
+    }
+
     let slots: [UUID: Slot]
 
     init(_ images: [VeritasImageObject], width: CGFloat, captions: [UUID: CGFloat]) {

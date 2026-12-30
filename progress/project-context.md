@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B06.4 · DS-18 BM-20 IT-10 AC-11 · 2026-12-31
+
+The editor and print renderer share anchored photo frames, proportional row slots and the 14 point inset. The PDF fits all marked pixels inside each frame, keeps labeled captions underneath and still paginates oversize text. Loose photos retain their prior fit. No asset or grouping writes.
+
 ## Docs B06.3 · DS-19 DS-18 AC-10 AC-11 · 2026-12-31
 
 Clip 06 at 72–73 seconds shows a paper separation with keyboard visible. Pageless waits for the measured paper and inserted cut. Only the new inner radii grow with the gap. Pages retains the sheet offset path. Keep one text view, stored breaks, Reduce Motion and interruption handling.
