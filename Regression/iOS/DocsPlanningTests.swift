@@ -4,6 +4,23 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    func testReminderProjectionUsesIdenticalOwnersWithoutIncludingUnscheduledOrCompleted() throws {
+        var note = dated(TextNoteDay(Date()))
+        note.textBlocks?[0].task = TextBlockTask(reminder: Date())
+        var done = dated(TextNoteDay(Date()))
+        done.richBodyPlainText = "☑ First"
+        done.textBlocks?[0].task = TextBlockTask(reminder: Date())
+        let plain = dated(TextNoteDay(Date()))
+        let docs = [note, done, plain]
+        let cards = docs.map { NoteCardSummary(from: $0) }
+        func load(_ id: UUID) throws -> VeritasDocument { try XCTUnwrap(docs.first { $0.id == id }) }
+        let list = try DocsTaskScan.scan(cards, previous: .init(), live: [:], load: load)
+        let alerts = try DocsTaskScan.scan(cards, previous: .init(), live: [:], remindersOnly: true, load: load)
+        XCTAssertEqual(list.remindersByOwner, alerts.remindersByOwner)
+        XCTAssertEqual(Set(alerts.remindersByOwner.keys), [note.id])
+        XCTAssertNil(alerts.entries[plain.id])
+    }
+
     func testTaskScanSeparatesMissingOwnerFromHealthyEmptyAndPartialResults() throws {
         let note = dated(TextNoteDay(Date()))
         let other = dated(TextNoteDay(Date()))

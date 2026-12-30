@@ -16,6 +16,22 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
     private var edits = [UUID: [TextBlockReminder]]()
     private var scan: Task<Void, Never>?
     private var skipped = 0
+    private var revision = UUID()
+
+    // A list refresh can supply the same projection unless a newer scan or edit owns the queue.
+    var listTicket: UUID? { enabled && scan == nil ? revision : nil }
+
+    func accept(_ result: DocsTaskScan, ticket: UUID?, summaries: [NoteCardSummary]) {
+        guard enabled, let ticket, ticket == revision, scan == nil else { return }
+        let ids = Set(NoteCardSummary.latestByID(summaries).values.filter {
+            $0.deletedAt == nil && $0.isTextDocument
+        }.map(\.id))
+        guard ids == activeIDs else { return }
+        revision = UUID()
+        reminders = result.remindersByOwner
+        skipped = result.failed
+        sync()
+    }
     private var syncing = false
     private var dirty = false
 
@@ -26,7 +42,7 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
     }
 
     func setEnabled(_ value: Bool, store: VeritasLibraryStore, summaries: [NoteCardSummary]) async {
-        guard !asking else { return }
+        guard !asking, !store.isRecordDraft else { return }
         asking = true
         defer { asking = false }
         if value {
@@ -41,6 +57,7 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
                 return
             }
         }
+        revision = UUID()
         enabled = value
         UserDefaults.standard.set(value, forKey: Self.key)
         if value {
@@ -62,19 +79,25 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
             $0.deletedAt == nil && $0.isTextDocument
         }.map(\.id))
         if membershipOnly && ids == activeIDs { return }
+        revision = UUID()
         activeIDs = ids
         scan?.cancel()
         edits = edits.filter { ids.contains($0.key) }
         scan = Task {
-            let result = await TextNoteLibrary.scan(store, summaries: summaries) { note -> [TextBlockReminder] in
-                guard note.textBlocks?.contains(where: { $0.task?.reminder != nil }) == true else { return [] }
-                return TextTaskRow.rows(in: note).compactMap(TextBlockReminder.init)
+            let result: DocsTaskScan
+            do {
+                result = try await DocsTaskScan.read(summaries, store: store, remindersOnly: true)
+            } catch {
+                guard !Task.isCancelled else { return }
+                scan = nil
+                status = "Could not refresh task alerts. Try again from Tasks."
+                return
             }
             guard !Task.isCancelled, enabled else { return }
-            reminders = Dictionary(grouping: result.0, by: { $0.address.noteID })
+            reminders = result.remindersByOwner
             reminders.merge(edits) { _, live in live }
             edits = [:]
-            skipped = result.1
+            skipped = result.failed
             scan = nil
             sync()
         }
@@ -85,6 +108,7 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
         guard enabled, activeIDs.contains(note.id) else { return }
         let current = note.textBlocks?.contains(where: { $0.task?.reminder != nil }) == true
             ? TextTaskRow.rows(in: note).compactMap(TextBlockReminder.init) : []
+        revision = UUID()
         if scan != nil { edits[note.id] = current }
         guard reminders[note.id] != current else { return }
         reminders[note.id] = current

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F01.3 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-13 TK-14 TK-15 TK-16 TK-17 TK-22 · 2026-12-31
+
+An idle alert queue can consume the verified Tasks list result. A concurrent edit, settings change or ownership refresh invalidates that ticket. Background scans use the same checked identities and skip bodies without reminder metadata. Preserve live edit precedence, notification privacy and the 48-slot limit.
+
 ## Docs F01.2 · TK-07 TK-10 TK-12 TK-21 IT-01 · 2026-12-31
 
 Task rows derive the nearest page ID and full page and section breadcrumb in a single traversal. Tasks searches that same path. Calendar labels use it too. Throw on malformed saved hierarchies in planning scans rather than exposing ambiguous task destinations. Legacy notes with no saved identities still resolve on demand.

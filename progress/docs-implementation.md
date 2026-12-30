@@ -24,7 +24,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | E02 | Collection table and Kanban gestures | E01 B03 | CL-99 CL-100 CL-103 CL-105 CL-107 | Table cell, header, width and position actions plus Board movement and sparse cards. Session only for order and widths |
 | E03 | Full editing inside records | E02 B05 | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 | Bind microphone permission to the requesting record and invalidate it on exit |
 | E04 | Views, fields and relations | E02 | CL-100 CL-102 CL-103 CL-105 CL-110 | Distinct live search counts and explicit calculation scope in both presentations |
-| F01 | One task identity across surfaces | A00 | TK-07 TK-10 TK-12 TK-21 IT-01 | Shared read checks and searchable nested task origins |
+| F01 | One task identity across surfaces | A00 | TK-07 TK-10 TK-12 TK-21 IT-01 | One list read with alert reconciliation and nested origins |
 | F02 | Tasks workspace | F01 C01 | TK-08 TK-11 TK-19 TK-22 TK-23 | Queued |
 | F03 | Calendar and Daily Notes | F02 | WD-04 WD-07 WD-09 WD-12 WD-14 TK-23 | Queued |
 | F04 | Inbox and richer task persistence | F01 S01 | TK-13 TK-16 TK-17 IT-02 IT-03 IT-04 WD-10 | Queued |

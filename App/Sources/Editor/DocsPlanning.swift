@@ -219,21 +219,26 @@ struct DocsTaskScan {
     var elapsed: TimeInterval = 0
 
     var rows: [TextTaskRow] { entries.values.flatMap(\.rows) }
+    var remindersByOwner: [UUID: [TextBlockReminder]] {
+        entries.mapValues { $0.rows.compactMap(TextBlockReminder.init) }.filter { !$0.value.isEmpty }
+    }
+
     var unavailable: Bool { failed > 0 && entries.isEmpty }
 
     static func read(_ cards: [NoteCardSummary], store: VeritasLibraryStore,
-                     previous: Self = .init(), live: [UUID: VeritasDocument] = [:]) async throws -> Self {
+                     previous: Self = .init(), live: [UUID: VeritasDocument] = [:],
+                     remindersOnly: Bool = false) async throws -> Self {
         guard !store.isRecordDraft else { throw DocsPlanningError.changed }
         try Task.checkCancellation()
         let worker = Task.detached(priority: .userInitiated) {
-            try scan(cards, previous: previous, live: live) { try store.loadDocument(id: $0) }
+            try scan(cards, previous: previous, live: live, remindersOnly: remindersOnly) { try store.loadDocument(id: $0) }
         }
         return try await withTaskCancellationHandler(operation: { try await worker.value },
                                                      onCancel: { worker.cancel() })
     }
 
     static func scan(_ cards: [NoteCardSummary], previous: Self, live: [UUID: VeritasDocument],
-                     load: (UUID) throws -> VeritasDocument) throws -> Self {
+                     remindersOnly: Bool = false, load: (UUID) throws -> VeritasDocument) throws -> Self {
         let started = ProcessInfo.processInfo.systemUptime
         var result = Self()
         for card in NoteCardSummary.latestByID(cards).values where card.deletedAt == nil && card.isTextDocument {
@@ -248,6 +253,9 @@ struct DocsTaskScan {
                 else { result.reads += 1; note = try load(card.id) }
                 guard note.id == card.id, note.deletedAt == nil, note.layoutMode == .textDocument else {
                     throw DocsPlanningError.changed
+                }
+                if remindersOnly && note.textBlocks?.contains(where: { $0.task?.reminder != nil }) != true {
+                    continue
                 }
                 result.entries[card.id] = Entry(card: card, rows: try TextTaskRow.checkedRows(in: note), mounted: live[card.id] != nil)
             } catch is CancellationError { throw CancellationError() }

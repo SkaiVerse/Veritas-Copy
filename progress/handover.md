@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F01.3 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-13 TK-14 TK-15 TK-16 TK-17 TK-22 · 2026-12-31
+
+codex/craft-tables after e8592a04a3f7f3e452786300cc975e7861990f75. Local-only instruction in effect. Windows Python 3.11. An idle alert queue can consume the verified Tasks list result. A concurrent edit, settings change or ownership refresh invalidates that ticket. Background scans use the same checked identities and skip bodies without reminder metadata. Preserve live edit precedence, notification privacy and the 48-slot limit.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-07 TK-10 TK-12 TK-21 IT-01 TK-13 TK-14 TK-15 TK-16 TK-17 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 163 tests. Added hosted list versus alert projection checks for open, unscheduled and completed sources. |
+| Local Apple suite | TK-07 TK-10 TK-12 TK-21 IT-01 TK-13 TK-14 TK-15 TK-16 TK-17 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-07 TK-10 TK-12 TK-21 IT-01 TK-13 TK-14 TK-15 TK-16 TK-17 TK-22 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next align native and legacy task recognition. Test notification denial, late callbacks, taps and membership changes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F01.2 · TK-07 TK-10 TK-12 TK-21 IT-01 · 2026-12-31
 
 codex/craft-tables after 1484c3e0cb58a1c8758cf60e7c2f04a5287fc36d. Local-only instruction in effect. Windows Python 3.11. Task rows derive the nearest page ID and full page and section breadcrumb in a single traversal. Tasks searches that same path. Calendar labels use it too. Throw on malformed saved hierarchies in planning scans rather than exposing ambiguous task destinations. Legacy notes with no saved identities still resolve on demand.

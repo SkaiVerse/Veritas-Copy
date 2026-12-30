@@ -91,12 +91,13 @@ struct TextTaskList: View {
                 if !loading, let id { followReminder(id) }
             }
             .task(id: revision) {
-                TextTaskAlerts.shared.refresh(store: store, summaries: summaries)
+                let ticket = alerts.listTicket
                 loading = true
                 errorMessage = nil
                 do {
                     let result = try await DocsTaskScan.read(summaries, store: store)
                     guard !Task.isCancelled else { return }
+                    alerts.accept(result, ticket: ticket, summaries: summaries)
                     rows = result.rows
                     skipped = result.failed
                 } catch {

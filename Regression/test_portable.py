@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f01_no_second_alert_read_on_list_refresh(self):
+        app = Path("App/Sources/Library")
+        view = (app / "TextTaskList.swift").read_text(encoding="utf-8")
+        self.assertNotIn("TextTaskAlerts.shared.refresh(", view)
+        self.assertIn("alerts.accept(result, ticket: ticket", view)
+        alerts = (app / "TextTaskAlerts.swift").read_text(encoding="utf-8")
+        self.assertIn("ticket == revision, scan == nil", alerts)
+        self.assertIn("guard ids == activeIDs", alerts)
+        self.assertIn("remindersOnly: true", alerts)
+
     def test_f01_same_nested_task_origin_and_validation(self):
         app = Path("App/Sources")
         for rel in ("Editor/DocsCalendarView.swift", "Library/TextTaskList.swift"):

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F01.3 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-13 TK-14 TK-15 TK-16 TK-17 TK-22 · 2026-12-31
+
+Device verification remains open for F01.3. Next align native and legacy task recognition. Test notification denial, late callbacks, taps and membership changes.
+
 ## Docs F01.2 · TK-07 TK-10 TK-12 TK-21 IT-01 · 2026-12-31
 
 Device verification remains open for F01.2. Next compare inspector and library markers and reminders. Check nested return in both pane roles.
