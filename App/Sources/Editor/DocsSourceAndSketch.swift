@@ -1543,7 +1543,8 @@ struct DocsTemplateGallerySheet: View {
     private func templateCard(_ item: DocsTemplateCardDescriptor) -> some View {
         let accent = DocsPageLayout.color(hex: item.accentHex) ?? .accentColor
         return Button {
-            sample = DocsTemplateSample(document: document(for: item), accent: item.accentHex)
+            let example = item.id == "lab-report" ? TextTemplatePreset.labReport(filled: true) : nil
+            sample = DocsTemplateSample(document: document(for: item), example: example, accent: item.accentHex)
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -1554,7 +1555,7 @@ struct DocsTemplateGallerySheet: View {
                             .lineLimit(1)
                     }
                     if item.includesTable {
-                        Label("Formula Table", systemImage: "tablecells")
+                        Label(item.id == "expense-tracker" ? "Formula Table" : "Editable Table", systemImage: "tablecells")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(accent)
                             .padding(.top, 2)

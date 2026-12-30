@@ -454,7 +454,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 
 | ID | Action | Expected |
 |---|---|---|
-| TK-01 | Insert built-ins at the start, middle and end of a paragraph and into a blank note. | Text around the caret survives, including emoji, rich styles, repeated text and a trailing blank. |
+| TK-01 | Insert built-ins at the start, middle and end of a paragraph and into a blank note. Compare Lab Report blank and example, edit the ten-swing time and verify the period, units, five sections and evidence prompt. | Text around the caret survives, including emoji, rich styles, repeated text and a trailing blank. |
 | TK-02 | Designate a Text Note as reusable, edit it, reopen it, insert twice and remove the designation. | Each insertion is independent. The source, templates gallery and existing paper settings survive. |
 | TK-03 | Insert a nested template with dividers and internal and external links. | Fresh IDs preserve hierarchy. Internal targets follow the copy. Other URLs stay intact. |
 | TK-04 | Insert formulas, images and shared Collection references around existing objects. | Fresh object, cell and placement IDs, preserved formula coordinates and shared targets. Existing anchors follow the text. |

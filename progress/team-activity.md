@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C03.3 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
+
+Codex on codex/craft-tables from 763a46c. Build editable Lab Reports with a blank grid and a worked example. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C03.2 · TK-02 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
 
 Codex on codex/craft-tables from 29da7ea. Preview a saved template before preparing any assets. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

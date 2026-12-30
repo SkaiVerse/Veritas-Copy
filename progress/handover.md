@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C03.3 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
+
+codex/craft-tables after 763a46ceab728b6e7bf01e9de8ff7cbc5aa93681. Local-only instruction in effect. Windows Python 3.11. The reference inventory includes 84 template files. A local inspection found nested text and native tables among the recurring structures. Replace the old heading list with original prompts, five sections, a measurement grid and a separate illustrative physics example. Blank is the default including deliberate Daily use. Classic keeps its direct workflow.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-01 TK-04 TK-05 TK-20 WD-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 107 tests. Hosted checks cover hierarchy, row ownership, formula flags, fresh IDs and absence of example readings in blank copies. |
+| Local Apple suite | TK-01 TK-04 TK-05 TK-20 WD-07 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-01 TK-04 TK-05 TK-20 WD-07 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify insertion at an emoji boundary, editing period inputs, accessibility, independent copies and one Undo. Revision Schedule is next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C03.2 · TK-02 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
 
 codex/craft-tables after 29da7ea6720ffa53cca7276af5c962cf914c5d27. Local-only instruction in effect. Windows Python 3.11. The modern gallery now reads the saved template without asset copying. Confirming checks the exact reviewed document, rechecks after image preparation and delivers to the existing caret validation only if the task is still active. Classic and Daily callers keep direct insertion.

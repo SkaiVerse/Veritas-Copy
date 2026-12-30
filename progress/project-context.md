@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C03.3 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
+
+The reference inventory includes 84 template files. A local inspection found nested text and native tables among the recurring structures. Replace the old heading list with original prompts, five sections, a measurement grid and a separate illustrative physics example. Blank is the default including deliberate Daily use. Classic keeps its direct workflow.
+
 ## Docs C03.2 · TK-02 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
 
 The modern gallery now reads the saved template without asset copying. Confirming checks the exact reviewed document, rechecks after image preparation and delivers to the existing caret validation only if the task is still active. Classic and Daily callers keep direct insertion.

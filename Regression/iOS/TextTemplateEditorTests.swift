@@ -5,6 +5,28 @@ import DocumentModel
 
 final class TextTemplateEditorTests: XCTestCase {
     @MainActor
+    func testLabReportHasAnIndependentBlankGridAndIllustrativeResults() throws {
+        let blank = TextTemplatePreset.lab.document
+        let example = TextTemplatePreset.labReport(filled: true)
+        let sample = DocsTemplateSample(document: blank, example: example, accent: "#2E6BE6")
+        for filled in [false, true] {
+            let note = sample.source(filled: filled)
+            let index = TextBlockIndex(note.richBodyPlainText, saved: note.textBlocks)
+            XCTAssertEqual(index.blocks, note.textBlocks)
+            XCTAssertTrue(TextTaskRow.rows(in: note).isEmpty)
+            let row = try XCTUnwrap(sample.rows(filled: filled).first { !$0.tables.isEmpty })
+            XCTAssertEqual(row.depth, 2)
+            let table = try XCTUnwrap(row.tables.first)
+            XCTAssertTrue(table.hasHeaderRow)
+            XCTAssertEqual(table.cell(row: 1, col: 1).text, filled ? "10.0" : "")
+            XCTAssertEqual(table.cell(row: 2, col: 2).isFormula == true, filled)
+            XCTAssertTrue(note.richBodyPlainText.contains("Evidence and limits"))
+        }
+        XCTAssertNotEqual(blank.tables.first?.id, example.tables.first?.id)
+        XCTAssertFalse(blank.richBodyPlainText.contains("pendulum"))
+    }
+
+    @MainActor
     func testPersonalPreviewRejectsAnEditedOrRetiredSource() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = VeritasLibraryStore(rootDirectory: directory)

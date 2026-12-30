@@ -65,15 +65,96 @@ enum TextNoteLibrary {
     }
 }
 
+/// Native blocks only. Each build creates new identities and no scheduled work.
+/// Tables follow their prompt at a UTF-16 boundary, even after composed text.
+struct DocsTemplateBuilder {
+    private let title: String
+    private var lines: [String]
+    private var blocks = [TextBlock(kind: .section)]
+    private var tables = [VeritasTableObject]()
+
+    init(_ title: String) {
+        self.title = title
+        lines = [title]
+    }
+
+    mutating func section(_ heading: String, _ prompts: [String]) {
+        lines.append(heading)
+        blocks.append(TextBlock(kind: .section, depth: 1))
+        for prompt in prompts {
+            lines.append(prompt)
+            var row = TextBlock(depth: 2)
+            if TextBlockTask.completion(prompt) != nil { row.task = TextBlockTask() }
+            blocks.append(row)
+        }
+    }
+
+    mutating func grid(_ values: [[String]]) {
+        let count = values.map(\.count).max() ?? 0
+        guard count > 0 else { return }
+        let anchor = lines.dropLast().reduce(0) { $0 + $1.utf16.count + 1 }
+        let bounds = RectD(x: 0, y: 0, width: Double(count * 144), height: Double(values.count * 40))
+        var table = VeritasTableObject(rect: bounds, rows: values.count, columns: count,
+                                       placement: .anchored, anchorCharIndex: anchor)
+        table.setHeaders(row: true, column: false)
+        for (row, cells) in values.enumerated() {
+            for (column, text) in cells.enumerated() {
+                let index = row * count + column
+                table.cells[index].text = text
+                if text.hasPrefix("=") { table.cells[index].isFormula = true }
+            }
+        }
+        tables.append(table)
+    }
+
+    func build() -> VeritasDocument {
+        var note = VeritasDocument(title: title, layoutMode: .textDocument,
+                                   richBodyPlainText: lines.joined(separator: "\n"))
+        note.textBlocks = blocks
+        note.tables = tables
+        return note
+    }
+}
+
 enum TextTemplatePreset: String, CaseIterable {
     case lab = "Lab Report"
     case revision = "Revision Schedule"
     case expenses = "Expense Tracker"
 
+    static func labReport(filled: Bool) -> VeritasDocument {
+        var draft = DocsTemplateBuilder(Self.lab.rawValue)
+        draft.section("Question and prediction", filled ? [
+            "How does pendulum length affect the time for one swing?",
+            "A longer pendulum should take more time to complete a swing."
+        ] : ["What will you change and measure?", "What do you expect, and why?"])
+        draft.section("Method", filled ? [
+            "1. Measure from the pivot to the center of the bob.",
+            "2. Release from the same small angle each time. Keep the bob and timing method fixed.",
+            "3. Time ten complete swings at each length. Divide the time by ten."
+        ] : ["1. List equipment and record the starting conditions.",
+             "2. Describe what changes and what stays fixed.",
+             "3. Define a trial and how you will repeat it."])
+        draft.section("Results", [filled ? "Illustrative readings for ten swings" : "Add the measured quantities and units to the column headings."])
+        if filled {
+            draft.grid([["Length (cm)", "10 swings (s)", "Period (s)"],
+                        ["25", "10.0", "=B2/10"], ["50", "14.2", "=B3/10"], ["100", "20.1", "=B4/10"]])
+        } else {
+            draft.grid([["Trial", "Input (unit)", "Result (unit)"], ["1", "", ""], ["2", "", ""], ["3", "", ""]])
+        }
+        draft.section("Evidence and limits", filled ? [
+            "The period rose from 1.00 s to 2.01 s as length increased from 25 cm to 100 cm.",
+            "Starting the stopwatch by hand adds uncertainty. Repeat each length three times."
+        ] : ["Compare two measurements. Attach a graph or a photo here.", "Which limitation most affects your conclusion?"])
+        draft.section("Conclusion", [filled ?
+            "The results support the prediction. Quadrupling the length roughly doubled the period in these trials." :
+            "Answer the question using the evidence. What would you test next?"])
+        return draft.build()
+    }
+
     var document: VeritasDocument {
         let lines: [String]
         switch self {
-        case .lab: lines = ["Lab Report", "Question", "Hypothesis", "Method", "Results", "Conclusion"]
+        case .lab: return Self.labReport(filled: false)
         case .revision: lines = ["Revision Schedule", "○ Review notes", "○ Practice questions", "○ Check answers"]
         case .expenses: lines = ["Expense Tracker", "Expenses"]
         }

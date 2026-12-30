@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C03.3 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
+
+Device verification remains open for C03.3. Verify insertion at an emoji boundary, editing period inputs, accessibility, independent copies and one Undo. Revision Schedule is next.
+
 ## Docs C03.2 · TK-02 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
 
 Device verification remains open for C03.2. Verify shared links, stale note and selection handling, cancel during image preparation and single Undo. User preview is text and table based with photo and Collection counts. Continue with Lab Report.

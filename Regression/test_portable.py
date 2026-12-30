@@ -20,6 +20,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c03_lab_sample_and_blank_measurements(self):
+        code = (Path(__file__).parent.parent / "App/Sources/Editor/TextContentTemplates.swift").read_text(encoding="utf-8")
+        self.assertIn("case .lab: return Self.labReport(filled: false)", code)
+        self.assertIn('["Trial", "Input (unit)", "Result (unit)"]', code)
+        self.assertIn(("TextTemplateEditorTests", "testLabReportHasAnIndependentBlankGridAndIllustrativeResults"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c03_personal_template_previews_are_read_only(self):
         folder = Path(__file__).parent.parent / "App/Sources/Editor"
         library = (folder / "TextContentTemplates.swift").read_text(encoding="utf-8")

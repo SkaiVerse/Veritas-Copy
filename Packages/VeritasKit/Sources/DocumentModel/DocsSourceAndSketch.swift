@@ -111,9 +111,10 @@ public struct DocsTemplateCardDescriptor: Identifiable, Hashable, Sendable {
             id: "lab-report",
             title: "Lab Report",
             category: .study,
-            summary: "Structured science report with question, hypothesis, method and results.",
-            previewLines: ["Question", "Hypothesis", "Method", "Results", "Conclusion"],
-            accentHex: "#2E6BE6"
+            summary: "Test a hypothesis, log measurements with units and explain the evidence.",
+            previewLines: ["Question and prediction", "Method", "Results"],
+            accentHex: "#2E6BE6",
+            includesTable: true
         ),
         DocsTemplateCardDescriptor(
             id: "revision-schedule",
