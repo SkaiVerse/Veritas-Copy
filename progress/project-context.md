@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C02.3 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
+
+Warm Paper uses relaxed serif type, Midnight compact wide system type and Sunset rounded regular type with a faded horizon. Preserve existing cover, crop and description. Show custom status when width, rhythm or backdrop diverge. Stored preset IDs do not restyle notes on read.
+
 ## Docs C02.2 · DS-04 DS-13 DS-17 DS-24 · 2026-12-31
 
 V51 at 12s shows a roughly 128 by 160 tile and 59 by 90 paper in a 968 pixel sample. V07 at 158s confirms the light appearance. Use relative proportions, bounded columns, the faded backdrop treatment and persistent search. Saved opens personal controls and search includes both lists. Preserve selection, close, Apply and cancellation.

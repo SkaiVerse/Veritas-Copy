@@ -306,10 +306,10 @@ struct DocsPageStyleDock: View {
 
     private var activePresetLabel: String {
         if let pid = draft.style.presetID,
-           let match = DocsPagePreset.all.first(where: { $0.id == pid }) {
+           let match = DocsPagePreset.all.first(where: { $0.id == pid }), match.matches(draft) {
             return match.name
         }
-        return draft.hasChanges ? "Custom\nStyle" : "Original"
+        return draft.hasChanges || draft.original != nil ? "Custom\nStyle" : "Original"
     }
 
     @ViewBuilder private var miniBackdropPreview: some View {

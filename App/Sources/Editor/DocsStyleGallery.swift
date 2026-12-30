@@ -18,16 +18,40 @@ struct DocsPagePreset: Identifiable, Hashable, Sendable {
     let face: TextPageStyle.Face
     let separator: TextPageStyle.SeparatorStyle
 
+    struct Layout: Hashable, Sendable {
+        let spacing: TextPageStyle.Spacing
+        let wide: Bool
+    }
+
+    /// Only an explicit gallery selection writes these values to the draft.
+    /// Loaded snapshots never infer typography from an older preset ID.
+    var layout: Layout? {
+        switch id {
+        case "paper": return Layout(spacing: .relaxed, wide: false)
+        case "midnight": return Layout(spacing: .tight, wide: true)
+        case "sunset": return Layout(spacing: .regular, wide: false)
+        default: return nil
+        }
+    }
+
+    func matches(_ draft: DocsPageDraft) -> Bool {
+        guard draft.style.presetID == id else { return false }
+        var sample = draft
+        apply(to: &sample)
+        return sample.paper == draft.paper && sample.resolvedStyle == draft.resolvedStyle &&
+            draft.backdropPhoto == nil
+    }
+
     static let all: [DocsPagePreset] = [
         DocsPagePreset(id: "original", name: "Original", keywords: "default clean standard light",
                        paper: .white, documentColorHex: nil, textColorHex: nil,
                        backdropKind: .none, backdropPrimaryHex: nil, backdropSecondaryHex: nil,
                        backdropEffect: .immersive, face: .system, separator: .regular),
-        DocsPagePreset(id: "midnight", name: "Midnight", keywords: "dark night obsidian black",
+        DocsPagePreset(id: "midnight", name: "Midnight", keywords: "dark night obsidian black planner schedule",
                        paper: .dark, documentColorHex: "#191B20", textColorHex: "#F1F3F7",
                        backdropKind: .gradient, backdropPrimaryHex: "#0F1218", backdropSecondaryHex: "#202736",
-                       backdropEffect: .immersive, face: .system, separator: .regular),
-        DocsPagePreset(id: "paper", name: "Warm Paper", keywords: "cream ivory journal book serif",
+                       backdropEffect: .immersive, face: .system, separator: .doubleLine),
+        DocsPagePreset(id: "paper", name: "Warm Paper", keywords: "cream ivory journal book serif study essay editorial",
                        paper: .cream, documentColorHex: "#FBF6EC", textColorHex: "#2B241D",
                        backdropKind: .gradient, backdropPrimaryHex: "#EADBC6", backdropSecondaryHex: "#D8C4A8",
                        backdropEffect: .faded, face: .serif, separator: .loop),
@@ -39,10 +63,10 @@ struct DocsPagePreset: Identifiable, Hashable, Sendable {
                        paper: .white, documentColorHex: "#EEF6FF", textColorHex: "#14273D",
                        backdropKind: .gradient, backdropPrimaryHex: "#FFF4C8", backdropSecondaryHex: "#B7DBFF",
                        backdropEffect: .immersive, face: .system, separator: .loop),
-        DocsPagePreset(id: "sunset", name: "Sunset", keywords: "warm peach coral dusk glow",
+        DocsPagePreset(id: "sunset", name: "Sunset", keywords: "warm peach coral dusk glow photo journal",
                        paper: .white, documentColorHex: "#FFF5EE", textColorHex: "#3C1E14",
                        backdropKind: .gradient, backdropPrimaryHex: "#FFD2B8", backdropSecondaryHex: "#F7A6B2",
-                       backdropEffect: .immersive, face: .serif, separator: .wavy),
+                       backdropEffect: .faded, face: .rounded, separator: .wavy),
         DocsPagePreset(id: "slate", name: "Slate Studio", keywords: "gray monochrome minimal cool",
                        paper: .white, documentColorHex: "#F4F5F7", textColorHex: "#1E222A",
                        backdropKind: .solid, backdropPrimaryHex: "#CFD4DC", backdropSecondaryHex: nil,
@@ -104,6 +128,10 @@ struct DocsPagePreset: Identifiable, Hashable, Sendable {
         draft.style.backdropBlur = false
         draft.style.backdropEffect = backdropEffect
         draft.style.face = face
+        if let layout {
+            draft.style.spacing = layout.spacing
+            draft.style.wide = layout.wide
+        }
         draft.style.separatorStyle = separator
         draft.style.presetID = id
         draft.backdropPhoto = nil
@@ -305,7 +333,9 @@ struct DocsStyleGallerySheet: View {
     }
 
     private func presetTile(_ preset: DocsPagePreset) -> some View {
-        let isSelected = draft.style.presetID == preset.id
+        let isSelected = preset.matches(draft)
+        let wide = preset.layout?.wide ?? draft.style.wide
+        let spacing = preset.layout?.spacing ?? draft.style.spacing
         let paperColor = preset.documentColorHex.flatMap { DocsPageLayout.color(hex: $0) }
             ?? Color(rgba: preset.paper.lightColor)
         let inkColor = preset.textColorHex.flatMap { DocsPageLayout.color(hex: $0) }
@@ -323,6 +353,7 @@ struct DocsStyleGallerySheet: View {
                     .overlay {
                         GeometryReader { geometry in
                             let sample = DocsStyleGrid.sample(in: geometry.size)
+                            let paperWidth = wide ? sample.width * 1.2 : sample.width
                             ZStack {
                                 backdropFill(preset)
                                 if preset.backdropEffect == .faded {
@@ -333,13 +364,14 @@ struct DocsStyleGallerySheet: View {
                                     Text(preset.name)
                                         .font(Font(DocsPageLayout.font(preset.face, size: sample.width * 0.15, bold: true)))
                                         .foregroundStyle(inkColor)
+                                        .lineSpacing(DocsPageLayout.spacing(spacing) * 0.3)
                                         .lineLimit(3)
                                         .minimumScaleFactor(0.8)
                                     Spacer(minLength: 0)
                                     DocsSeparatorPreview(style: preset.separator, color: inkColor.opacity(0.78), height: 14)
                                 }
                                 .padding(sample.width * 0.09)
-                                .frame(width: sample.width, height: sample.height, alignment: .topLeading)
+                                .frame(width: paperWidth, height: sample.height, alignment: .topLeading)
                                 .background(paperColor, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                                 .shadow(color: .black.opacity(0.2), radius: 7, y: 3)
                             }
@@ -363,7 +395,8 @@ struct DocsStyleGallerySheet: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(preset.name)
-        .accessibilityValue(Text(preset.face.displayName + ", " + preset.separator.displayName))
+        .accessibilityValue(Text([preset.face.displayName, spacing.rawValue,
+                                  wide ? "wide" : "standard", preset.separator.displayName].joined(separator: ", ")))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

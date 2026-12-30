@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C02.3 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
+
+Codex on codex/craft-tables from 32640fe. Set distinct study, planning and journal layouts on selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C02.2 · DS-04 DS-13 DS-17 DS-24 · 2026-12-31
 
 Codex on codex/craft-tables from d411710. Use portrait gallery tiles with three responsive columns. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

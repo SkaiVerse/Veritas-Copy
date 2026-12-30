@@ -21,6 +21,40 @@ final class DocsPageStyleFocusTests: XCTestCase {
         XCTAssertFalse(draft.accepts(doc, reading: false))
     }
 
+    func testStudyPlannerAndJournalApplyOnlyToDraftAndPreservePersonalCover() throws {
+        var doc = VeritasDocument(title: "Fieldwork", layoutMode: .textDocument, richBodyPlainText: "Body")
+        var original = TextPageStyle()
+        original.presetID = "paper"
+        original.coverFilename = "coast.jpg"
+        original.coverPosition = 0.29
+        original.coverDescription = "North shore"
+        doc.textPageStyle = original
+        let cases: [(String, TextPageStyle.Face, TextPageStyle.Spacing, Bool)] = [
+            ("paper", .serif, .relaxed, false), ("midnight", .system, .tight, true),
+            ("sunset", .rounded, .regular, false)
+        ]
+        for (id, face, spacing, wide) in cases {
+            var draft = DocsPageDraft(doc)
+            let preset = try XCTUnwrap(DocsPagePreset.all.first { $0.id == id })
+            XCTAssertFalse(preset.matches(draft))
+            preset.apply(to: &draft)
+            XCTAssertTrue(preset.matches(draft))
+            XCTAssertEqual(draft.style.face, face)
+            XCTAssertEqual(draft.style.spacing, spacing)
+            XCTAssertEqual(draft.style.wide, wide)
+            XCTAssertFalse(draft.updateBody)
+            XCTAssertEqual(draft.style.coverFilename, "coast.jpg")
+            XCTAssertEqual(draft.style.coverPosition, 0.29)
+            XCTAssertEqual(draft.style.coverDescription, "North shore")
+            draft.style.wide.toggle()
+            XCTAssertFalse(preset.matches(draft))
+            draft.restoreInitial()
+            XCTAssertEqual(draft.style, original)
+            XCTAssertFalse(draft.hasChanges)
+        }
+        XCTAssertEqual(doc.textPageStyle, original)
+    }
+
     func testStyleGalleryUsesPortraitSamplesAndAccessibleColumns() {
         XCTAssertEqual(DocsStyleGrid.columns(width: 540, accessibility: false), 3)
         XCTAssertEqual(DocsStyleGrid.columns(width: 1024, accessibility: false), 3)

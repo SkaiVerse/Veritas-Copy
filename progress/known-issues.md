@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C02.3 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
+
+Device verification remains open for C02.3. Compare all three in print and on device. Inspect linked text, chips and code separately. Existing body restyling remains opt-in.
+
 ## Docs C02.2 · DS-04 DS-13 DS-17 DS-24 · 2026-12-31
 
 Device verification remains open for C02.2. Compare light and dark tiles and accessibility text against live applied styles. Review the three exemplars before expanding.

@@ -20,6 +20,28 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c02_gallery_contract_and_all_preset_contrasts(self):
+        import re
+        source = (Path(__file__).parent.parent / "App/Sources/Editor/DocsStyleGallery.swift").read_text(encoding="utf-8")
+        entries = re.findall(r'DocsPagePreset\(id: "([^"]+)".*?documentColorHex: ([^,]+), textColorHex: ([^,]+),', source, re.S)
+        self.assertEqual(len(entries), 16)
+        self.assertEqual(len({item[0] for item in entries}), 16)
+
+        def luminance(raw):
+            rgb = bytes.fromhex(raw.strip('"').lstrip('#'))
+            channels = [v / 255 for v in rgb]
+            return sum(w * (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+                       for w, c in zip((0.2126, 0.7152, 0.0722), channels))
+
+        for key, paper, ink in entries:
+            if key == "original":
+                self.assertEqual((paper, ink), ("nil", "nil"))
+                continue
+            light, dark = sorted((luminance(paper), luminance(ink)), reverse=True)
+            self.assertGreaterEqual((light + 0.05) / (dark + 0.05), 4.5, key)
+        self.assertIn(("DocsPageStyleFocusTests", "testStudyPlannerAndJournalApplyOnlyToDraftAndPreservePersonalCover"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c02_gallery_samples_and_saved_search(self):
         gallery = (Path(__file__).parent.parent / "App/Sources/Editor/DocsStyleGallery.swift").read_text(encoding="utf-8")
         self.assertIn("DocsStyleGrid.sample(in: geometry.size)", gallery)
