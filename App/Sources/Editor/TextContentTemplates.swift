@@ -170,6 +170,20 @@ extension DocsTemplateBuilder {
                 "○ Compare the final scene with the opening walk"
             ] : ["Which detail challenges your first reading?", "○ Find a second passage to test your interpretation"])
             return plan.build()
+        case "daily-plan":
+            var plan = Self("Daily Plan")
+            plan.section("One outcome", [filled ? "Send the edited field guide to the printer by four." :
+                "Which result would make today worthwhile?"])
+            plan.section("Time blocks", ["Set aside space for interruptions."])
+            plan.grid([["When", "Focus", "Finish line"],
+                       filled ? ["09:00", "Proofread", "Mark corrections"] : ["", "", ""],
+                       filled ? ["11:30", "Review photos", "Confirm credits"] : ["", "", ""],
+                       filled ? ["15:00", "Final proof", "Send PDF"] : ["", "", ""]])
+            plan.section("Two actions", filled ? ["○ Check the map legend", "○ Confirm the delivery address"] :
+                ["○ Take the first step", "○ Confirm the handoff"])
+            plan.section("Close the day", [filled ? "Proof sent. Check for delivery confirmation tomorrow." :
+                "What is done, and what needs a new time?"])
+            return plan.build()
         default: return nil
         }
     }

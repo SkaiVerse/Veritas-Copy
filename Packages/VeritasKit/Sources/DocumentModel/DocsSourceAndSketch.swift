@@ -160,6 +160,15 @@ public struct DocsTemplateCardDescriptor: Identifiable, Hashable, Sendable {
             previewLines: ["Source and summary", "Key quotes", "Questions"],
             accentHex: "#3C8DAD",
             includesTable: true
+        ),
+        DocsTemplateCardDescriptor(
+            id: "daily-plan",
+            title: "Daily Plan",
+            category: .planning,
+            summary: "Plan a day around a single outcome and two concrete actions.",
+            previewLines: ["One outcome", "Time blocks", "Close the day"],
+            accentHex: "#337D92",
+            includesTable: true
         )
     ]
 

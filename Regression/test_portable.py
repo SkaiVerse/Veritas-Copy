@@ -34,6 +34,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("TextTemplateEditorTests", "testReadingLogCopiesKeepExamplesSeparate"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c03_daily_plan_workflow(self):
+        source = Path(__file__).parent.parent
+        self.assertIn('case "daily-plan":', (source / "App/Sources/Editor/TextContentTemplates.swift").read_text(encoding="utf-8"))
+        self.assertIn('id: "daily-plan"', (source / "Packages/VeritasKit/Sources/DocumentModel/DocsSourceAndSketch.swift").read_text(encoding="utf-8"))
+        self.assertIn(("TextTemplateEditorTests", "testDailyPlanCopiesKeepExamplesSeparate"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c03_meeting_decision_table(self):
         source = Path(__file__).parent.parent / "App/Sources/Editor/TextContentTemplates.swift"
         self.assertIn('["Decision", "Owner", "Review"]', source.read_text(encoding="utf-8"))

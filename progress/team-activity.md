@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C03.9 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+Codex on codex/craft-tables from 046a141. Add blank and example versions of Daily Plan. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C03.8 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 Codex on codex/craft-tables from 625a33a. Add blank and example versions of Reading Log. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
