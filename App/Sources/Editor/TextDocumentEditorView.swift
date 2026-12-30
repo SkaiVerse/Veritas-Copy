@@ -3301,6 +3301,7 @@ public struct TextDocumentEditorView: View {
                 route: route, projectsPages: projectsPages, pageRows: $pageRows, hiddenObjects: $hiddenObjects,
                 sectionGuides: $sectionGuides,
                 pageImages: Dictionary(uniqueKeysWithValues: document.images.filter(\.isAnchored).map { ($0.id, $0.assetFilename) }),
+                pageTableIDs: Set(document.tables.filter(\.isAnchored).map(\.id)),
                 revealBlock: revealBlock,
                 insertAfterSection: insertAfterSection,
                 liftEmptyChild: liftEmptyChild,
@@ -12008,6 +12009,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     @Binding var hiddenObjects: Set<UUID>
     @Binding var sectionGuides: [DocsSectionGuide]
     let pageImages: [UUID: String]
+    let pageTableIDs: Set<UUID>
     let revealBlock: (UUID) -> Void
     let insertAfterSection: (UUID) -> Void
     let liftEmptyChild: (UUID) -> Void
@@ -13158,6 +13160,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let offsets = pendingOffsets ?? parent.collectionOffsets
             var hidden = Set<UUID>()
             var anchoredRows = Set<Int>()
+            var previewLabels = [Int: [String]]()
+            for object in parent.anchoredObjects {
+                guard let offset = offsets[object.id] else { continue }
+                let row = index.index(at: offset)
+                let label = parent.pageImages[object.id] != nil ? "Image" :
+                    (parent.pageTableIDs.contains(object.id) ? "Table" : "Collection")
+                if previewLabels[row]?.contains(label) != true { previewLabels[row, default: []].append(label) }
+            }
             let photos = DocsCardPhotos.ordered(parent.anchoredObjects, files: parent.pageImages,
                                                offsets: offsets, index: index)
             for (id, offset) in offsets {
@@ -13213,13 +13223,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     ? flow.previewFrame(at: i, card: block.card, top: first.minY, columnWidth: parent.columnWidth)
                     : CGRect(x: left, y: first.minY, width: max(44, parent.columnWidth - left), height: height)
                 let names = photos.lazy.filter { $0.0 >= i && $0.0 < end }.prefix(6).map { $0.1 }
-                let sample = ((i + 1)..<min(end, i + 5)).map(title).filter { !$0.isEmpty }
+                let sample = DocsPageExcerpt.make(page: i, end: end, index: index, text: string, labels: previewLabels)
                 let rowTitle = title(i)
                 let tState: DocsToggleState? = block.kind == .section
                     ? DocsPageFlow.toggleState(at: i, in: index, text: string, folded: route.folded, anchoredRows: anchoredRows)
                     : nil
                 rows.append(DocsPageRow(block: block, title: rowTitle,
-                                        excerpt: String(sample.joined(separator: " · ").prefix(180)),
+                                        excerpt: sample,
                                         rect: box, images: Array(names),
                                         depth: block.depth,
                                         firstLineHeight: max(18, first.height),

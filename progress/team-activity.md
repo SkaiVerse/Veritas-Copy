@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.11 · BL-07 BL-14 BL-17 BM-03 · 2026-12-31
+
+Codex on codex/craft-tables from 1b53dd2. Parent rows show the first image and a bounded content summary. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.10 · BL-14 BM-20 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from b1ab02b. Preview and select offline card backgrounds. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

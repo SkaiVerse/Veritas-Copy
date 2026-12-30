@@ -383,6 +383,34 @@ enum DocsCardPhotos {
     }
 }
 
+enum DocsPageExcerpt {
+    static func make(page: Int, end: Int, index: TextBlockIndex, text: NSString,
+                     labels: [Int: [String]]) -> String {
+        guard index.length == text.length, index.blocks.indices.contains(page),
+              end <= index.blocks.count, end > page else { return "" }
+        var parts = labels[page] ?? []
+        var row = page + 1
+        let limit = min(end, row + 16)
+        while row < limit, parts.count < 10 {
+            let block = index.blocks[row]
+            if block.isCellPage == true {
+                row = index.end(of: row)
+                continue
+            }
+            let range = index.range(row)
+            let clipped = NSRange(location: range.location, length: min(180, range.length))
+            let span = clipped.length == 0 ? clipped : text.rangeOfComposedCharacterSequences(for: clipped)
+            let title = block.content?.title ?? text.substring(with: span)
+                .replacingOccurrences(of: "\u{FFFC}", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !title.isEmpty { parts.append(title) }
+            if let objects = labels[row] { parts.append(contentsOf: objects) }
+            row += 1
+        }
+        return String(parts.prefix(10).joined(separator: " · ").prefix(180))
+    }
+}
+
 struct DocsPageRow: Identifiable, Equatable {
     let block: TextBlock
     let title: String

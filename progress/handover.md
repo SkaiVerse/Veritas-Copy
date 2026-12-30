@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B05.11 · BL-07 BL-14 BL-17 BM-03 · 2026-12-31
+
+codex/craft-tables after 1b53dd2abbfb52d4a74b794383a9411156932c37. Local-only instruction in effect. Windows Python 3.11. Clip 01 at 03:34 and 04:27 distinguishes an empty preview from a mixed page summary. Show an ordered miniature photo when present and include anchored image, table and Collection labels across up to sixteen rows and ten tokens. Exclude cell-only branches from the text excerpt. Preserve the empty prompt, existing 180-character cap, navigation IDs and tile bounds.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-07 BL-14 BL-17 BM-03 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 87 tests. Hosted test includes a nested toggle, table, image, blank preview and adjacent sibling. |
+| Local Apple suite | BL-07 BL-14 BL-17 BM-03 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-07 BL-14 BL-17 BM-03 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify real thumbnail cache, captions, missing assets, large pages, selection bounds, VoiceOver and live reflow. Next B05 Back transition. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B05.10 · BL-14 BM-20 BK-14 · 2026-12-31
 
 codex/craft-tables after b1ab02b20383a3cd2ac60ad3042955984db0afff. Local-only instruction in effect. Windows Python 3.11. Clip 01 at 05:09–05:13 shows a three-column backdrop grid and selection indicator. Use a shared tone gradient for preview and Apply, checked thumbnails, local page assets and Photo Library. Keep the existing six tone indices, support shuffling and expose missing thumbnails. No external image service or new saved fields. Keep free custom colors and gradients for S01 compatibility review.

@@ -6,6 +6,18 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPageTests: XCTestCase {
+    func testPageExcerptIncludesObjectsAndStopsBeforeSibling() {
+        let text = "Weekly\nSample\nSentence\n\nToggle\nOne line\n\nInside\nNow" as NSString
+        let rows = [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock(depth: 1), TextBlock(depth: 1),
+                    TextBlock(kind: .section, depth: 1), TextBlock(depth: 2), TextBlock(depth: 1),
+                    TextBlock(kind: .page, depth: 1), TextBlock()]
+        let index = TextBlockIndex(text as String, saved: rows)
+        let snippet = DocsPageExcerpt.make(page: 0, end: index.end(of: 0), index: index, text: text,
+                                           labels: [3: ["Image"], 6: ["Table"], 8: ["Collection"]])
+        XCTAssertEqual(snippet, "Sample · Sentence · Image · Toggle · One line · Table · Inside")
+        XCTAssertEqual(DocsPageExcerpt.make(page: 7, end: 8, index: index, text: text, labels: [:]), "")
+    }
+
     func testBackdropChoicesUseLocalSafeOrderedAssetsAndAllLegacyTones() {
         let files = ["z.png", "a.png", "../outside.jpg", "", "a.png", "nested/a.jpg",
                      "b.png", "c.png", "d.png", "e.png", "f.png"]

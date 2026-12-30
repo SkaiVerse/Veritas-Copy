@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B05.11 · BL-07 BL-14 BL-17 BM-03 · 2026-12-31
+
+Clip 01 at 03:34 and 04:27 distinguishes an empty preview from a mixed page summary. Show an ordered miniature photo when present and include anchored image, table and Collection labels across up to sixteen rows and ten tokens. Exclude cell-only branches from the text excerpt. Preserve the empty prompt, existing 180-character cap, navigation IDs and tile bounds.
+
 ## Docs B05.10 · BL-14 BM-20 BK-14 · 2026-12-31
 
 Clip 01 at 05:09–05:13 shows a three-column backdrop grid and selection indicator. Use a shared tone gradient for preview and Apply, checked thumbnails, local page assets and Photo Library. Keep the existing six tone indices, support shuffling and expose missing thumbnails. No external image service or new saved fields. Keep free custom colors and gradients for S01 compatibility review.

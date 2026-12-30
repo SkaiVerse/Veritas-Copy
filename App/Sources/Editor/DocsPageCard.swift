@@ -240,9 +240,22 @@ struct DocsPageTile: View {
     }
 
     private var marker: some View {
-        Image(systemName: "doc.text.fill").font(.title2)
-            .foregroundStyle(.secondary).frame(width: 32, height: 38)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+        VStack(alignment: .leading, spacing: 2) {
+            if let name = row.images.first, let photo = image(name, edge: 112) {
+                Image(uiImage: photo).resizable().scaledToFill()
+                    .frame(width: 26, height: 21).clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 2))
+            }
+            let lines = row.images.isEmpty ? 4 : 2
+            ForEach(0..<lines, id: \.self) { i in
+                Capsule().fill(.secondary.opacity(0.32))
+                    .frame(width: i == lines - 1 ? 14 : 25, height: 2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(3).frame(width: 32, height: 38, alignment: .topLeading)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+        .accessibilityHidden(true)
     }
 
     private func gallery(_ count: Int) -> some View {

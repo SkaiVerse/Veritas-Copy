@@ -14,6 +14,10 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b05_page_excerpt_has_sibling_and_object_coverage(self):
+        self.assertIn(("DocsPageTests", "testPageExcerptIncludesObjectsAndStopsBeforeSibling"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b05_local_backdrops_have_order_and_filename_coverage(self):
         self.assertIn(("DocsPageTests", "testBackdropChoicesUseLocalSafeOrderedAssetsAndAllLegacyTones"),
                       test_inventory(Path(__file__).parent / "iOS"))

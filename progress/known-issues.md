@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B05.11 · BL-07 BL-14 BL-17 BM-03 · 2026-12-31
+
+Device verification remains open for B05.11. Verify real thumbnail cache, captions, missing assets, large pages, selection bounds, VoiceOver and live reflow. Next B05 Back transition.
+
 ## Docs B05.10 · BL-14 BM-20 BK-14 · 2026-12-31
 
 Device verification remains open for B05.10. Check actual preview, photo cancellation, references after cleanup and backup, both Split positions, VoiceOver and short heights. Next compare the plain page preview and Back transition.
