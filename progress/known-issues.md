@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs D02.3 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
+
+Device verification remains open for D02.3. Verify typed prefixes, hardware arrows and Tab with IME composition, short keyboard bounds, context help and status. Compare formatting previews next.
+
 ## Docs D02.2 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
 
 Device verification remains open for D02.2. Check wide-grid scrolling, typed references, drag cancellation, non-color cues, accessibility, formula suggestions and keyboard navigation.

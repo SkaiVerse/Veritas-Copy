@@ -50,6 +50,17 @@ struct DocsFormulaBuffer: Equatable {
         guard selection.length == 0 else { return "" }
         return String(beforeCaret.reversed().prefix { $0.isLetter || $0.isNumber || $0 == "_" }.reversed())
     }
+    var offersCompletion: Bool {
+        guard selection.length == 0, source.utf8.count <= 4096 else { return false }
+        let state = Self.context(beforeCaret)
+        guard state.valid, !state.quoted else { return false }
+        let suffix = (source as NSString).substring(from: selection.location)
+        if let next = suffix.first, next.isLetter || next.isNumber || next == "_" || next == "(" {
+            return false
+        }
+        return true
+    }
+
     var expectsArgument: Bool { beforeCaret.trimmingCharacters(in: .whitespacesAndNewlines).last == "(" }
 
     mutating func insert(_ text: String, completing name: String? = nil) {

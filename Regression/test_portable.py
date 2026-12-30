@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_d02_formula_completion_help_uses_the_live_caret(self):
+        root = Path(__file__).parent.parent
+        src = (root / "App/Sources/Editor/DocsFormulaBar.swift").read_text(encoding="utf-8")
+        self.assertIn("guard buffer.offersCompletion else { return [] }", src)
+        self.assertIn("Text(DocsFormulaHelp.detail(name))", src)
+        self.assertIn("proxy.scrollTo(name, anchor: .center)", src)
+        self.assertIn(("DocsFormulaTests", "testFunctionHelpCoversThePickerAndRespectsCaretBoundaries"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_d02_formula_range_frame_preserves_independent_picks(self):
         root = Path(__file__).parent.parent
         src = (root / "App/Sources/Editor/DocsTableGrid.swift").read_text(encoding="utf-8")

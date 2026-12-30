@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs D02.3 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
+
+Codex on codex/craft-tables from 81ab539. Describe formula suggestions and protect quoted text. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs D02.2 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
 
 Codex on codex/craft-tables from abb44ca. Outline picked formula ranges without covering cell values. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

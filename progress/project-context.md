@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs D02.3 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
+
+V19 at 61 seconds displays function help while completing a name. Give all 27 supported options concise explanations, scroll to keyboard highlights and reset them on caret movement. Suppress automatic suggestions inside strings, selections or an unfinished token suffix. Preserve explicit operator and menu choices.
+
 ## Docs D02.2 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
 
 V19 at 15 and 55 seconds shows a single reference, then one purple perimeter across the reversed range. Derive it from the actual table edges only for a picked rectangle. Separate taps keep separate outlines. Keep cyan destination and green dependency marks, per-cell VoiceOver and explicit badges under Differentiate Without Color.

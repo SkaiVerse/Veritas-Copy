@@ -4,6 +4,25 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsFormulaTests: XCTestCase {
+    @MainActor
+    func testFunctionHelpCoversThePickerAndRespectsCaretBoundaries() {
+        for name in TableFormulaEditor.functions {
+            XCTAssertFalse(DocsFormulaHelp.detail(name).isEmpty, name)
+        }
+        XCTAssertNotEqual(DocsFormulaHelp.detail("COUNT"), DocsFormulaHelp.detail("COUNTA"))
+        XCTAssertTrue(DocsFormulaBuffer("=AVERAGE(C").offersCompletion)
+        XCTAssertFalse(DocsFormulaBuffer("=SUM(\"C").offersCompletion)
+        var buffer = DocsFormulaBuffer("=COUNT(A1)")
+        let original = buffer.source
+        for offset in [2, 3, 6] {
+            buffer.edit(original, selection: NSRange(location: offset, length: 0))
+            XCTAssertFalse(buffer.offersCompletion)
+        }
+        buffer.edit(original, selection: NSRange(location: 1, length: 5))
+        XCTAssertFalse(buffer.offersCompletion)
+        XCTAssertEqual(buffer.source, original)
+    }
+
     func testRangeUsesOneMeasuredFrameAndSeparatePicksNeverEncloseGaps() throws {
         var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 780, height: 152),
                                        rows: 3, columns: 27)

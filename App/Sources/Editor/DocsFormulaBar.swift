@@ -247,6 +247,41 @@ struct DocsFormulaAnchor: PreferenceKey {
     }
 }
 
+enum DocsFormulaHelp {
+    static func detail(_ name: String) -> String {
+        switch name {
+        case "SUM": return "Adds the numeric values."
+        case "AVERAGE": return "Returns the arithmetic mean."
+        case "COUNT": return "Counts numeric values."
+        case "COUNTA": return "Counts nonempty values, including text and pages."
+        case "PRODUCT": return "Multiplies the numeric values."
+        case "MIN": return "Returns the smallest number."
+        case "MAX": return "Returns the largest number."
+        case "MEDIAN": return "Finds the middle of the sorted numbers."
+        case "MODE": return "Finds the most frequent number."
+        case "ABS": return "Returns the distance from zero."
+        case "SIGN": return "Returns −1, 0 or 1 according to the sign."
+        case "INT": return "Rounds down to an integer."
+        case "ROUND": return "Rounds a number to the specified digits."
+        case "ABOVE": return "Uses this column above the cell, excluding a header."
+        case "BELOW": return "Uses this column below the cell."
+        case "LEFT": return "Uses this row to the left, excluding a header."
+        case "RIGHT": return "Uses this row to the right."
+        case "PI": return "Returns the circle constant π."
+        case "E": return "Returns the natural logarithm base e."
+        case "LN2": return "Returns the natural logarithm of 2."
+        case "LN10": return "Returns the natural logarithm of 10."
+        case "LOG2E": return "Returns the base-2 logarithm of e."
+        case "LOG10E": return "Returns the base-10 logarithm of e."
+        case "SQRT1_2": return "Returns the square root of one half."
+        case "SQRT2": return "Returns the square root of 2."
+        case "TRUE": return "A true logical value."
+        case "FALSE": return "A false logical value."
+        default: return ""
+        }
+    }
+}
+
 enum DocsFormulaPlacement {
     static func compactTools(width: CGFloat, size: DynamicTypeSize) -> Bool {
         width >= 340 && size <= .xLarge
@@ -328,6 +363,7 @@ struct DocsFormulaBar: View {
     }
 
     private var suggestions: [String] {
+        guard buffer.offersCompletion else { return [] }
         let word = buffer.word.uppercased()
         if !word.isEmpty {
             return TableFormulaEditor.functions.filter {
@@ -418,11 +454,31 @@ struct DocsFormulaBar: View {
         if buffer.word.isEmpty && !suggestions.isEmpty {
             let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: buffer.expectsArgument ? 2 : 3)
             LazyVGrid(columns: columns, spacing: 4) {
-                ForEach(suggestions, id: \.self) { suggestion($0) }
+                ForEach(suggestions, id: \.self) { suggestion($0).id($0) }
                 if !buffer.expectsArgument { more }
             }
             .transition(reduce ? .identity : .scale(scale: 0.96).combined(with: .opacity))
         } else {
+            if !suggestions.isEmpty {
+                VStack(spacing: 2) {
+                    ForEach(suggestions, id: \.self) { name in
+                        Button { complete(name) } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(name).font(.subheadline.weight(.medium))
+                                Text(DocsFormulaHelp.detail(name)).font(.caption).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        .buttonStyle(DocsToolKey(selected: highlighted == name))
+                        .accessibilityAddTraits(highlighted == name ? .isSelected : [])
+                        .accessibilityLabel(TableFormulaEditor.suggestion(name).label)
+                        .accessibilityHint(DocsFormulaHelp.detail(name))
+                        .id(name)
+                    }
+                }
+            }
             operatorStrip
         }
     }
@@ -430,7 +486,6 @@ struct DocsFormulaBar: View {
     private var operatorStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 5) {
-                ForEach(suggestions, id: \.self) { suggestion($0) }
                 ForEach(["+", "-", "*", "/", "(", ")", ":", ","], id: \.self) { symbol in
                     Button { session.buffer.insert(symbol) } label: {
                         Text(symbol).font(.body.weight(.medium)).frame(width: 44, height: 44)
@@ -560,15 +615,21 @@ struct DocsFormulaBar: View {
             // alternatives. Scroll just the commands on a short keyboard pane.
             ViewThatFits(in: .vertical) {
                 commandRows(compact: compact).fixedSize(horizontal: false, vertical: true)
-                ScrollView {
-                    commandRows(compact: compact)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        commandRows(compact: compact)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .onChange(of: highlighted) { _, name in
+                        if let name { proxy.scrollTo(name, anchor: .center) }
+                    }
                 }
-                .scrollBounceBehavior(.basedOnSize)
             }
         }
         .font(.subheadline).padding(.horizontal, 12).padding(.vertical, 5)
         .frame(maxWidth: compact ? 356 : 400)
         .onChange(of: buffer.source) { _, _ in highlighted = nil }
+        .onChange(of: buffer.selection) { _, _ in highlighted = nil }
         .modifier(DocsToolSurface())
         .padding(5)
         .onChange(of: current, initial: true) { _, valid in if !valid { session.retired = true } }
