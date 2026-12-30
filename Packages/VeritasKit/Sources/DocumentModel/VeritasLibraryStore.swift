@@ -949,6 +949,28 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         }
     }
 
+    /// Library Tasks can edit existing Docs only. Never bootstrap a missing catalog,
+    /// flush other editors or claim a pending save as the baseline for this operation.
+    public func taskEditSnapshot(for ids: [UUID]) throws -> RestoreSnapshot {
+        try ioQueue.sync {
+            try requireReady()
+            guard !isRecordDraft, !ids.isEmpty, Set(ids).count == ids.count,
+                  pendingManifest == nil, ids.allSatisfy({ pendingDocSaves[$0] == nil }) else {
+                throw TextBlockError.stale
+            }
+            let bytes = try Data(contentsOf: manifestURL)
+            let manifest = try makeDecoder().decode(LibraryManifest.self, from: bytes)
+            let owners = Dictionary(grouping: manifest.summaries, by: \.id)
+            var revisions = [UUID: String]()
+            for id in ids {
+                guard let cards = owners[id], cards.count == 1, let card = cards.first,
+                      card.isTextDocument, card.deletedAt == nil else { throw TextBlockError.stale }
+                revisions[id] = try Self.sha256Hex(ofFile: noteURL(for: id))
+            }
+            return RestoreSnapshot(manifest: manifest, catalogHash: Self.sha256Hex(of: bytes), notes: revisions)
+        }
+    }
+
     public func observeRestoreTarget(_ id: UUID, in snapshot: inout RestoreSnapshot) throws {
         try ioQueue.sync {
             try requireReady()

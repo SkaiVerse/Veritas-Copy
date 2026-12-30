@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_task_snapshot_does_not_bootstrap_or_flush_other_notes(self):
+        store = Path("Packages/VeritasKit/Sources/DocumentModel/VeritasLibraryStore.swift").read_text(encoding="utf-8")
+        body = store[store.index("public func taskEditSnapshot"):store.index("public func observeRestoreTarget")]
+        for check in ("!isRecordDraft", "pendingManifest == nil", "pendingDocSaves", "cards.count == 1", "card.isTextDocument"):
+            self.assertIn(check, body)
+        self.assertNotIn("loadManifestOrBootstrap", body)
+        self.assertNotIn("flushPendingSaves", body)
+        planning = Path("App/Sources/Editor/DocsPlanning.swift").read_text(encoding="utf-8")
+        self.assertIn("publishRestoredNotes(owners, manifest: catalog, expected: baseline)", planning)
+
     def test_f02_filter_strip_preserves_alternate_scopes(self):
         view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
         for token in ('scope(.scheduledToday, "Today"', "scope(.upcoming", "scope(.all,", "scope(.completed",

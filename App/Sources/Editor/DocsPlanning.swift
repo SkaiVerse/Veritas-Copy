@@ -205,6 +205,55 @@ struct DocsPlannedTask: Identifiable, Equatable {
     }
 }
 
+/// An operation on the Library Tasks sheet must never act on a live pane or
+/// resolve an obsolete checkbox by its title. The caller owns the Library binding.
+@MainActor
+enum DocsTaskWorkspace {
+    static func edit(owners: [UUID], cards: [NoteCardSummary], store: VeritasLibraryStore,
+                     apply: (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument] {
+        let baseline = try store.taskEditSnapshot(for: owners)
+        var catalog = baseline.manifest
+        let displayed = Dictionary(grouping: cards, by: \.id)
+        var edits = [UUID: VeritasDocument]()
+        for id in owners {
+            guard let visible = displayed[id], visible.count == 1, let card = visible.first,
+                  card.deletedAt == nil, card.isTextDocument,
+                  let index = catalog.summaries.firstIndex(where: { $0.id == id }) else {
+                throw TextBlockError.stale
+            }
+            // Disk stores ISO 8601 dates at second precision. Preserve the original
+            // in-memory timestamps for unrelated cards.
+            var comparable = card
+            comparable.modifiedAt = Date(timeIntervalSince1970: floor(card.modifiedAt.timeIntervalSince1970))
+            comparable.createdAt = Date(timeIntervalSince1970: floor(card.createdAt.timeIntervalSince1970))
+            guard comparable == catalog.summaries[index] else { throw TextBlockError.stale }
+            let source = try store.loadDocument(id: id)
+            guard source.id == id, source.layoutMode == .textDocument, source.deletedAt == nil,
+                  source.isContentTemplate != true, source.isPrivateDocBoard != true else {
+                throw TextBlockError.stale
+            }
+            var changed = try apply(source)
+            guard changed.id == id, changed.layoutMode == .textDocument, changed.deletedAt == nil,
+                  changed.isContentTemplate != true, changed.isPrivateDocBoard != true else {
+                throw TextBlockError.stale
+            }
+            changed.modifiedAt = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
+            catalog.summaries[index].modifiedAt = changed.modifiedAt
+            edits[id] = changed
+        }
+        try store.publishRestoredNotes(owners, manifest: catalog, expected: baseline) { id in
+            guard let note = edits[id] else { throw TextBlockError.stale }
+            return note
+        }
+        return owners.compactMap { edits[$0] }
+    }
+
+    static func locate(_ row: TextTaskRow, in note: inout VeritasDocument) throws -> TextBlockAddress {
+        guard try TextTaskRow.checkedRows(in: note).contains(row) else { throw TextBlockError.stale }
+        return try row.resolve(in: &note)
+    }
+}
+
 /// Keep task order within each Doc. Equal titles and duplicate restored days are independent.
 struct DocsTaskGroup: Identifiable {
     let id: UUID

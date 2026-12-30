@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## F02 task editing safety · 2026-12-31
+
+Library Tasks edits use a read-only snapshot of existing unambiguous Docs. Reject pending saves and changed file revisions. Use the existing recoverable note and manifest publication path. No new schema, implicit bootstrap, write through a Collection draft or write to a live pane. The existing publication path invalidates derived link caches, so measure large libraries on target before release.
+
 ## F01 Inbox boundary and task reads · 2026-12-31
 
 The approved managed Inbox supersedes the visible Library proposal in the [planning contract](docs-planning-contract.md). Preserve the explicit v1 path until compatibility, restore and ownership tests pass.

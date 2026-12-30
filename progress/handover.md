@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F02.3 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 BK-14 IT-03 · 2026-12-31
+
+codex/craft-tables after 6b8ee5f070d42810395cc8a8b0fe16116ed3fa8d. Local-only instruction in effect. Windows Python 3.11. Added a read-only library snapshot for existing Docs. Reject unavailable, pending, duplicate, hidden board and stale task destinations. Stage all affected source changes before one revision-checked note and catalog publication. No schema change. No task controls write yet.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 BK-14 IT-03 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 168 tests. Hosted coverage simulates missing manifest, duplicate owners, pending save and a competing edit with the same timestamp. |
+| Local Apple suite | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 BK-14 IT-03 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 BK-14 IT-03 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next wire the Library-only completion control. Measure link cache rebuild and write latency. Verify failure recovery, active editors and backup. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F02.2 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
 
 codex/craft-tables after 1caa32d626d45a780516c07bfce73e50b1d5b0c3. Local-only instruction in effect. Windows Python 3.11. V50 at 15 and 19 seconds shows active-label expansion. Use named Open, scheduled Today, Upcoming, All Tasks and Completed. Keep the broader legacy Today predicate under Any date today and the remaining scopes and sorts in a menu. Task Alerts has a separate sheet. Leave Inbox absent until protected ownership exists.

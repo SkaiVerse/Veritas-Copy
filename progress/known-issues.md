@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F02.3 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 BK-14 IT-03 · 2026-12-31
+
+Device verification remains open for F02.3. Next wire the Library-only completion control. Measure link cache rebuild and write latency. Verify failure recovery, active editors and backup.
+
 ## Docs F02.2 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
 
 Device verification remains open for F02.2. Next verify and implement direct list completion against a fresh library owner. Check labels, dynamic type, dark contrast, VoiceOver and narrow pane scrolling.

@@ -4,6 +4,35 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    @MainActor
+    func testWorkspaceRejectsMissingCatalogAndCompetingOwnerBeforePublishing() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let note = dated(TextNoteDay(Date()))
+        let card = NoteCardSummary(from: note)
+        try store.saveDocument(note)
+        XCTAssertThrowsError(try store.taskEditSnapshot(for: [note.id]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("manifest.json").path))
+        try store.saveManifest(.init(summaries: [card, card]))
+        XCTAssertThrowsError(try store.taskEditSnapshot(for: [note.id]))
+        try store.saveManifest(.init(summaries: [card]))
+        let row = try XCTUnwrap(TextTaskRow.rows(in: store.loadDocument(id: note.id)).first)
+        XCTAssertThrowsError(try DocsTaskWorkspace.edit(owners: [note.id], cards: [card], store: store) { source in
+            var current = source
+            _ = try DocsTaskWorkspace.locate(row, in: &current)
+            current.richBodyPlainText = "○ Newer"
+            try store.saveDocument(current)
+            return source
+        })
+        var latest = try store.loadDocument(id: note.id)
+        XCTAssertEqual(latest.richBodyPlainText, "○ Newer")
+        XCTAssertThrowsError(try DocsTaskWorkspace.locate(row, in: &latest))
+        store.scheduleSaveDocument(latest, debounce: 60)
+        XCTAssertThrowsError(try store.taskEditSnapshot(for: [note.id]))
+        try store.flushPendingSavesOrThrow(for: note.id)
+    }
+
     func testTaskGroupsKeepDistinctOwnersAndSourceOrder() throws {
         let day = TextNoteDay(Date())
         var first = dated(day)

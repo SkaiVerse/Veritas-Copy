@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F02.3 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 BK-14 IT-03 · 2026-12-31
+
+Codex on codex/craft-tables from 6b8ee5f. Protected existing owner edits prepared for the task workspace. Docs scope with a guarded library read and existing atomic publication. No ink engine, canvas, schema or peer routing edits.
+
 ## Docs F02.2 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
 
 Codex on codex/craft-tables from 1caa32d. Source groups, compact scope strip, filters and alerts. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

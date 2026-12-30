@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.3 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 BK-14 IT-03 · 2026-12-31
+
+Added a read-only library snapshot for existing Docs. Reject unavailable, pending, duplicate, hidden board and stale task destinations. Stage all affected source changes before one revision-checked note and catalog publication. No schema change. No task controls write yet.
+
 ## Docs F02.2 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
 
 V50 at 15 and 19 seconds shows active-label expansion. Use named Open, scheduled Today, Upcoming, All Tasks and Completed. Keep the broader legacy Today predicate under Any date today and the remaining scopes and sorts in a menu. Task Alerts has a separate sheet. Leave Inbox absent until protected ownership exists.
