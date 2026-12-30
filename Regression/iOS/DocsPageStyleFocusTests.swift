@@ -21,6 +21,31 @@ final class DocsPageStyleFocusTests: XCTestCase {
         XCTAssertFalse(draft.accepts(doc, reading: false))
     }
 
+    func testAllPresetCompositionsAreDistinctWithoutChangingStoredSnapshots() {
+        let doc = VeritasDocument(title: "Layout", layoutMode: .textDocument)
+        var combinations = Set<String>()
+        for preset in DocsPagePreset.all {
+            var draft = DocsPageDraft(doc)
+            draft.style.spacing = .relaxed
+            draft.style.wide = true
+            preset.apply(to: &draft)
+            if preset.id == "original" {
+                XCTAssertNil(preset.layout)
+                XCTAssertEqual(draft.style.spacing, .relaxed)
+                XCTAssertTrue(draft.style.wide)
+            } else {
+                XCTAssertNotNil(preset.layout)
+                let key = "\(draft.style.face.rawValue)-\(draft.style.spacing.rawValue)-\(draft.style.wide)-\(preset.separator.rawValue)"
+                XCTAssertTrue(combinations.insert(key).inserted, preset.name)
+            }
+            XCTAssertTrue(preset.matches(draft))
+            draft.restoreInitial()
+            XCTAssertFalse(draft.hasChanges)
+        }
+        XCTAssertEqual(combinations.count, 15)
+        XCTAssertNil(doc.textPageStyle)
+    }
+
     func testPageStyleDraftRejectsDismissedReopenedAndPeerPhotoResults() {
         let doc = VeritasDocument(title: "Journal", layoutMode: .textDocument)
         var draft = DocsPageDraft(doc)

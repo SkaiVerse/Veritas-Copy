@@ -27,10 +27,22 @@ struct DocsPagePreset: Identifiable, Hashable, Sendable {
     /// Loaded snapshots never infer typography from an older preset ID.
     var layout: Layout? {
         switch id {
-        case "paper": return Layout(spacing: .relaxed, wide: false)
         case "midnight": return Layout(spacing: .tight, wide: true)
+        case "paper": return Layout(spacing: .relaxed, wide: false)
+        case "meadow": return Layout(spacing: .relaxed, wide: true)
+        case "skylight": return Layout(spacing: .regular, wide: true)
         case "sunset": return Layout(spacing: .regular, wide: false)
-        default: return nil
+        case "slate": return Layout(spacing: .tight, wide: false)
+        case "lavender": return Layout(spacing: .relaxed, wide: false)
+        case "nordic": return Layout(spacing: .regular, wide: false)
+        case "charcoal": return Layout(spacing: .tight, wide: true)
+        case "mint": return Layout(spacing: .regular, wide: true)
+        case "forest": return Layout(spacing: .regular, wide: false)
+        case "sepia": return Layout(spacing: .tight, wide: false)
+        case "blueprint": return Layout(spacing: .regular, wide: true)
+        case "citrus": return Layout(spacing: .tight, wide: false)
+        case "rose": return Layout(spacing: .relaxed, wide: true)
+        default: return nil // Original keeps the current reading width and leading.
         }
     }
 

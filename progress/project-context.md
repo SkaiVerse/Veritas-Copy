@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C02.7 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
+
+Compared the three exemplar combinations in source and extended the layout rule to all 15 named alternatives. Original keeps existing leading and width. Each layout is applied only by explicit selection. See [catalog](docs-style-catalog.md) for fixtures and known limits.
+
 ## Docs C02.6 · DS-24 DS-06 DS-13 DS-04 · 2026-12-31
 
 The dock used unscoped picker results and could assign through a binding after dismissal. Tie the dock to a draft presentation and reuse card request identities for both image loads. Reset, Remove and a new backdrop type invalidate pending work. Retain drag placement while editing, a bounded decode and Classic inspection.

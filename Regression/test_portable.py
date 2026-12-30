@@ -20,6 +20,18 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c02_distinct_layouts_in_the_catalog(self):
+        import re
+        source = (Path(__file__).parent.parent / "App/Sources/Editor/DocsStyleGallery.swift").read_text(encoding="utf-8")
+        layouts = {key: (space, wide) for key, space, wide in re.findall(
+            r'case "(\w+)": return Layout\(spacing: \.(\w+), wide: (\w+)\)', source)}
+        faces = {key: (face, separator) for key, face, separator in re.findall(
+            r'DocsPagePreset\(id: "(\w+)".*?face: \.(\w+), separator: \.(\w+)\)', source, re.S)}
+        self.assertEqual(set(layouts), set(faces) - {"original"})
+        self.assertEqual(len({faces[key] + layout for key, layout in layouts.items()}), 15)
+        self.assertIn(("DocsPageStyleFocusTests", "testAllPresetCompositionsAreDistinctWithoutChangingStoredSnapshots"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c02_cover_and_backdrop_load_ownership(self):
         source = Path(__file__).parent.parent / "App/Sources/Editor"
         panel = (source / "DocsPageStyleDock.swift").read_text(encoding="utf-8")

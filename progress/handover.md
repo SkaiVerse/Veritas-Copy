@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C02.7 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
+
+codex/craft-tables after ecfccc94b1158bd7c4ca48b93b0b270850ca83ad. Local-only instruction in effect. Windows Python 3.11. Compared the three exemplar combinations in source and extended the layout rule to all 15 named alternatives. Original keeps existing leading and width. Each layout is applied only by explicit selection. See [catalog](docs-style-catalog.md) for fixtures and known limits.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-04 DS-06 DS-13 DS-17 DS-24 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 102 tests. Portable checks compare every combination independently of hue. Hosted coverage checks drafts, identity and restoration. |
+| Local Apple suite | DS-04 DS-06 DS-13 DS-17 DS-24 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-04 DS-06 DS-13 DS-17 DS-24 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Review the three first examples on Apple before signing off the catalog. Original header treatments and richer divider controls still need work. Keep all visual results open. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C02.6 · DS-24 DS-06 DS-13 DS-04 · 2026-12-31
 
 codex/craft-tables after cbe0392c14c90bf265aad03b101b443b3a584683. Local-only instruction in effect. Windows Python 3.11. The dock used unscoped picker results and could assign through a binding after dismissal. Tie the dock to a draft presentation and reuse card request identities for both image loads. Reset, Remove and a new backdrop type invalidate pending work. Retain drag placement while editing, a bounded decode and Classic inspection.

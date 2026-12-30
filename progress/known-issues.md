@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C02.7 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
+
+Device verification remains open for C02.7. Review the three first examples on Apple before signing off the catalog. Original header treatments and richer divider controls still need work. Keep all visual results open.
+
 ## Docs C02.6 · DS-24 DS-06 DS-13 DS-04 · 2026-12-31
 
 Device verification remains open for C02.6. Exercise slow loads, both panes, Reset during decoding, removal, cancellation and reuse of the same photo. Confirm loading controls recover and no stale save occurs.
