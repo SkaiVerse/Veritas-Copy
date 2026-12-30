@@ -286,6 +286,7 @@ class EvidenceTests(unittest.TestCase):
         inventory = test_inventory(Path(__file__).parent / "iOS")
         required = {
             "DocsBlockOrganizerTests": (
+                "testB02PullTracksInitialTouchBeforeRecognitionOnBothSides",
                 "testR3ActiveRowGeometryTrailingReserveAndBandClamping",
                 "testR3SwipeBandCoversWrappedLinesAndPaddingWithoutCrossingParagraphs",
                 "testR3TrailingCircleHitZoneMatchesPaintedCenterAcrossZoomAndPairs",

@@ -13091,6 +13091,16 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         weak var blockSwipe: UIPanGestureRecognizer?
         private let pullFeedback = DocsPullFeedback()
+
+        private var pullOrigin = DocsPullOrigin()
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if gestureRecognizer === blockSwipe, let tv = attachedTextView {
+                guard swipeDirect == nil else { return false }
+                pullOrigin.touch(touch.location(in: tv))
+            }
+            return true
+        }
         private var swipeStart: (offset: Int, note: UUID, revision: Int, id: UUID, frame: CGRect)?
         private var swipeDirect: (layout: DocsDirectLayout, startIndex: Int, current: Set<UUID>)?
 
@@ -13111,9 +13121,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 traceInput(.swipeUnavailable, at: pan.location(in: tv))
                 return false
             }
-            let point = pan.location(in: tv)
-            let delta = pan.translation(in: tv)
-            let start = CGPoint(x: point.x - delta.x, y: point.y - delta.y)
+            let motion = pullOrigin.begin(at: pan.location(in: tv), translation: pan.translation(in: tv),
+                                          velocity: pan.velocity(in: tv))
+            guard let start = pullOrigin.start else { return false }
             let containerPoint = CGPoint(x: start.x - tv.textContainerInset.left, y: start.y - tv.textContainerInset.top)
             if tv.textContainer.exclusionPaths.contains(where: { $0.contains(containerPoint) }) {
                 traceInput(.ineligible, at: start, band: false)
@@ -13174,7 +13184,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 edgeStartX = start.x
                 edgeWidth = tv.bounds.width
             }
-            guard DocsBlockSession.maySwipeBlock(start: edgeStartX, width: edgeWidth, velocity: pan.velocity(in: tv),
+            guard DocsBlockSession.maySwipeBlock(start: edgeStartX, width: edgeWidth, velocity: motion,
                                                  selected: tv.selectedRange, marked: tv.markedTextRange != nil,
                                                  bodyFocused: tv.isFirstResponder, touchedRow: touchedRow, caretRow: caretRow,
                                                  enabled: parent.allowBlockSwipe) else {
@@ -13242,7 +13252,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     swipeStart = nil
                     return
                 }
-                let delta = pan.translation(in: tv)
+                let delta = pullOrigin.delta(pan.translation(in: tv))
                 if swipeDirect == nil {
                     pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false)
                     guard DocsBlockPull.engages(delta, zoom: parent.swipeZoom) else { return }
@@ -13305,7 +13315,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     traceInput(.rowChanged, at: pan.location(in: tv), offset: start.offset)
                     return
                 }
-                let delta = pan.translation(in: tv)
+                let delta = pullOrigin.delta(pan.translation(in: tv))
                 guard DocsBlockPull.engages(delta, zoom: parent.swipeZoom) else {
                     traceInput(.shortOrVertical, at: pan.location(in: tv), offset: start.offset)
                     return

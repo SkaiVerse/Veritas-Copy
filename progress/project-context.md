@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B02.1 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
+
+The inactive recognizer gated on instantaneous velocity and the active surface inferred the start from pan translation. Those two paths could disagree or lose the travel before recognition. Both now capture initial touch and correct translation once. No device trace yet identifies which rejection occurred on the reported build.
+
 ## Docs B01.2 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
 
 The previous drag preview used one caret plus eight points and subtracted the trailing reserve. A single TextKit content frame now covers all used line fragments of the paragraph, excluding spacing. Recognition caches that frame. Final paint converts to stage points once.

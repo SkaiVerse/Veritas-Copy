@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B02.1 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
+
+codex/craft-tables after 076abdc17dc7ed62fef722939a9d8678959e884b. Local-only instruction in effect. Windows Python 3.11. The inactive recognizer gated on instantaneous velocity and the active surface inferred the start from pan translation. Those two paths could disagree or lose the travel before recognition. Both now capture initial touch and correct translation once. No device trace yet identifies which rejection occurred on the reported build.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-03 BM-12 BM-18 KA-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 60 tests. Hosted input case covers either sign, reversal, a vertical start and zero, partial or full initial pan translation. |
+| Local Apple suite | BM-03 BM-12 BM-18 KA-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-03 BM-12 BM-18 KA-08 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Next B02.2 feedback and reversals. CircleCI returned error for A00, A01, B01.1 and B01.2 with no step detail available. No further pushes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B01.2 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
 
 codex/craft-tables after b320037b7d6f0b2e4b76c24d81d18f5126c9b3fa. Parent push verified. Windows Python 3.11. The previous drag preview used one caret plus eight points and subtracted the trailing reserve. A single TextKit content frame now covers all used line fragments of the paragraph, excluding spacing. Recognition caches that frame. Final paint converts to stage points once.

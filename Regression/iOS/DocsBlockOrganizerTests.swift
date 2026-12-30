@@ -599,6 +599,28 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testB02PullTracksInitialTouchBeforeRecognitionOnBothSides() {
+        var contact = DocsPullOrigin()
+        for sign: CGFloat in [-1, 1] {
+            for reported: CGFloat in [0, 4, 12] {
+                contact.touch(CGPoint(x: 130, y: 60))
+                let motion = contact.begin(at: CGPoint(x: 130 + sign * 12, y: 62),
+                                           translation: CGPoint(x: sign * reported, y: 0), velocity: .zero)
+                XCTAssertTrue(DocsBlockPull.horizontal(motion))
+                XCTAssertEqual(contact.start, CGPoint(x: 130, y: 60))
+                let travel = contact.delta(CGPoint(x: sign * (reported + 24), y: 0))
+                XCTAssertEqual(travel, CGPoint(x: sign * 36, y: 2))
+                XCTAssertTrue(DocsBlockPull.engages(travel))
+                XCTAssertFalse(DocsBlockPull.engages(contact.delta(CGPoint(x: sign * (reported - 12), y: -2))))
+            }
+        }
+        contact.touch(CGPoint(x: 1, y: 22))
+        let vertical = contact.begin(at: CGPoint(x: 2, y: 36), translation: .zero, velocity: CGPoint(x: 90, y: 0))
+        XCTAssertFalse(DocsBlockPull.horizontal(vertical))
+        XCTAssertEqual(contact.start?.x, 1)
+    }
+
+    @MainActor
     func testPullMirrorsInBothDirectionsAndUsesScreenDistance() {
         let box = CGRect(x: 30, y: 40, width: 300, height: 48)
         for sign: CGFloat in [-1, 1] {

@@ -2,6 +2,31 @@ import SwiftUI
 import UIKit
 import DocumentModel
 
+/// UIKit may report zero translation when the pan first recognizes.
+/// Preserve the original contact and account for travel before recognition
+/// without resetting the recognizer or its velocity.
+struct DocsPullOrigin {
+    private(set) var start: CGPoint?
+    private var correction = CGPoint.zero
+
+    mutating func touch(_ point: CGPoint) {
+        start = point
+        correction = .zero
+    }
+
+    mutating func begin(at point: CGPoint, translation: CGPoint, velocity: CGPoint) -> CGPoint {
+        let origin = start ?? CGPoint(x: point.x - translation.x, y: point.y - translation.y)
+        start = origin
+        let motion = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
+        correction = CGPoint(x: motion.x - translation.x, y: motion.y - translation.y)
+        return motion == .zero ? velocity : motion
+    }
+
+    func delta(_ translation: CGPoint) -> CGPoint {
+        CGPoint(x: translation.x + correction.x, y: translation.y + correction.y)
+    }
+}
+
 enum DocsBlockPull {
     static func horizontal(_ delta: CGPoint) -> Bool {
         abs(delta.x) > 1.6 * abs(delta.y)
@@ -553,12 +578,23 @@ struct DocsDirectSurface: UIViewRepresentable {
         private var pullStart: Int?
         var active: Bool { pick != nil || sweepStart != nil || pullStart != nil }
 
+        private var contact = DocsPullOrigin()
+        private var startsHorizontal = false
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if gestureRecognizer === pan {
+                guard !active else { return false }
+                contact.touch(touch.location(in: self))
+            }
+            return true
+        }
+
         private func isPull(_ gesture: UIGestureRecognizer) -> Bool {
-            gesture === pan && DocsBlockPull.horizontal(pan.translation(in: self))
+            gesture === pan && startsHorizontal
         }
 
         private func updatePull(_ index: Int) {
-            let delta = pan.translation(in: self)
+            let delta = contact.delta(pan.translation(in: self))
             let row = model.rows[index]
             let next = model.pull(base, at: index, translation: delta)
             if next != current {
@@ -673,13 +709,16 @@ struct DocsDirectSurface: UIViewRepresentable {
 
         private func origin(_ gesture: UIGestureRecognizer) -> CGPoint {
             let at = gesture.location(in: self)
-            guard gesture === pan else { return at }
-            let delta = pan.translation(in: self)
-            return CGPoint(x: at.x - delta.x, y: at.y - delta.y)
+            return gesture === pan ? (contact.start ?? at) : at
         }
 
         override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard gestureRecognizer === pan || gestureRecognizer === hold else { return !active }
+            if gestureRecognizer === pan {
+                let motion = contact.begin(at: pan.location(in: self), translation: pan.translation(in: self),
+                                           velocity: pan.velocity(in: self))
+                startsHorizontal = DocsBlockPull.horizontal(motion)
+            }
             let point = origin(gestureRecognizer)
             guard !active, let i = model.selectionHit(point) else { return false }
             if isPull(gestureRecognizer) {

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B02.1 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
+
+Device verification remains open for B02.1. Next B02.2 feedback and reversals. CircleCI returned error for A00, A01, B01.1 and B01.2 with no step detail available. No further pushes.
+
 ## Docs B01.2 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
 
 Device verification remains open for B01.2. Next B02 input arbitration. Verify P1 at several text sizes and across reflow on iPad.

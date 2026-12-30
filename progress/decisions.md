@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs B02.1 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
+
+Further changes are local only. Preserve the actual starting touch when resolving swipe intent. The existing 36 pt threshold and system edges remain unchanged pending paired native evidence.
+
 ## Docs A00 · PF-30 KA-06 ST-07 · 2026-12-30
 
 Carry out one issue and one part per change, including cross-phase prerequisites. The first 48 hours are a checkpoint. Preserve four-finger Quick Open, drag-capable panels, three Gallery sizes and both handwriting modes. The approved Inbox design supersedes the visible Doc proposal in D03.1. No new writes until F01 and S01 prove ownership and recovery.

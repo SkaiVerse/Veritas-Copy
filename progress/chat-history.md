@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs B02.1 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
+
+The owner changed publication to local commits only after 076abdc. Do not push subsequent work.
+
 ## Docs A00 · PF-30 KA-06 ST-07 · 2026-12-30
 
 The owner approved the nine-phase Docs plan, sequential work with verified pushes, protected handwriting and full completion beyond the initial checkpoint. Inbox uses a hidden system document with full Veritas backup protection.
