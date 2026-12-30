@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F02.15 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 · 2026-12-31
+
+Codex on codex/craft-tables from c21cefb. Rich list titles, guarded moves, selection, groups and dates. Docs Library task writes only. No ink engine, canvas, schema or peer routing edits.
+
 ## Docs F02.14 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from 8fe49ad. Explicit new Doc and existing owner moves. Docs Library task writes only. No ink engine, canvas, schema or peer routing edits.

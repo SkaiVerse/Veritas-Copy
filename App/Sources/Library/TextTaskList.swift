@@ -9,6 +9,7 @@ struct TextTaskList: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var alerts = TextTaskAlerts.shared
     @State private var rows: [TextTaskRow] = []
+    @State private var titles = [String: AttributedString]()
     @State private var loading = true
     @State private var skipped = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -118,15 +119,17 @@ struct TextTaskList: View {
                 loading = true
                 errorMessage = nil
                 do {
-                    let result = try await DocsTaskScan.read(summaries, store: store)
+                    let result = try await DocsTaskScan.read(summaries, store: store, includeTitles: true)
                     guard !Task.isCancelled else { return }
                     alerts.accept(result, ticket: ticket, summaries: summaries)
                     destinations = result.destinations
+                    titles = result.titles
                     rows = result.rows
                     skipped = result.failed
                 } catch {
                     guard !Task.isCancelled else { return }
                     destinations = []
+                    titles.removeAll()
                     rows = []
                     skipped = 0
                     errorMessage = error.localizedDescription
@@ -432,8 +435,9 @@ struct TextTaskList: View {
             Button { editHere(row) } label: {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(row.title.isEmpty ? "Untitled task" : row.title)
-                            .font(.headline).strikethrough(row.completed).foregroundStyle(.primary)
+                        Text(titles[row.id] ?? AttributedString(row.title))
+                            .font(.body).strikethrough(row.completed)
+                            .foregroundStyle(row.completed ? Color.secondary : Color.primary)
                         if order != .note {
                             Text("Origin: " + row.origin + (row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
                                 .font(.subheadline).foregroundStyle(.secondary)
@@ -529,7 +533,15 @@ struct TextTaskList: View {
         let notes = try edit(owners, creating, apply)
         if let creating { destinations.insert(creating, at: 0) }
         let changed = Set(notes.map(\.id))
-        let next = rows.filter { !changed.contains($0.noteID) } + notes.flatMap { TextTaskRow.rows(in: $0) }
+        var refreshed = titles
+        for row in rows where changed.contains(row.noteID) { refreshed.removeValue(forKey: row.id) }
+        var next = rows.filter { !changed.contains($0.noteID) }
+        for note in notes {
+            let items = TextTaskRow.rows(in: note)
+            next.append(contentsOf: items)
+            refreshed.merge(DocsTaskTitles.project(note, rows: items)) { _, current in current }
+        }
+        titles = refreshed
         withAnimation(reduceMotion ? nil : .snappy) { rows = next }
         errorMessage = nil
     }

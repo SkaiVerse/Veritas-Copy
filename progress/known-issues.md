@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F02.15 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 · 2026-12-31
+
+Device verification remains open for F02.15. Next verify compact dates and shortcut access. Profile large RTF notes, colors, links, dark mode and Dynamic Type on Apple.
+
 ## Docs F02.14 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 BK-14 · 2026-12-31
 
 Device verification remains open for F02.14. Next refine task appearance and shortcuts. Verify failures, title validation, restore, index and reminder routing.

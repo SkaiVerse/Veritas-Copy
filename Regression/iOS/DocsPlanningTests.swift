@@ -5,6 +5,23 @@ import DocumentModel
 
 final class DocsPlanningTests: XCTestCase {
     @MainActor
+    func testTaskTitlesKeepInlineRunsAndRejectStaleRichText() async throws {
+        let text = "○ Read 🔬 today"
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: text)
+        let rich = NSMutableAttributedString(string: text)
+        rich.addAttribute(.font, value: UIFont.boldSystemFont(ofSize: 22), range: (text as NSString).range(of: "Read"))
+        rich.addAttribute(.backgroundColor, value: UIColor.yellow, range: (text as NSString).range(of: "today"))
+        note = try TextBlockRTF.saving(rich, into: note)
+        let rows = TextTaskRow.rows(in: note)
+        let row = try XCTUnwrap(rows.first)
+        let title = try XCTUnwrap(DocsTaskTitles.project(note, rows: rows)[row.id])
+        XCTAssertEqual(String(title.characters), "Read 🔬 today")
+        XCTAssertTrue(title.runs.contains { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true })
+        note.richBodyPlainText = "○ Different"
+        XCTAssertTrue(DocsTaskTitles.project(note, rows: TextTaskRow.rows(in: note)).isEmpty)
+    }
+
+    @MainActor
     func testExplicitMoveToNewDocChecksBothDiskAndCatalog() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

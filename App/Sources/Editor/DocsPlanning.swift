@@ -443,6 +443,54 @@ struct DocsTaskGroup: Identifiable {
     }
 }
 
+/// Read only the title runs. Keep document fonts, paragraph layout, attachments and
+/// links out of the row's hit testing. A mismatched RTF body falls back to the exact saved text.
+enum DocsTaskTitles {
+    static func project(_ note: VeritasDocument, rows: [TextTaskRow]) -> [String: AttributedString] {
+        guard !rows.isEmpty, let data = note.richBodyRTFData else { return [:] }
+        return autoreleasepool {
+            guard let body = try? NSAttributedString(data: data,
+                options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil) else { return [:] }
+            let ns = body.string as NSString
+            let index = TextBlockIndex(body.string, saved: note.textBlocks)
+            guard note.textBlocks == nil || index.blocks == note.textBlocks else { return [:] }
+            var titles = [String: AttributedString]()
+            for row in rows where row.noteID == note.id && index.blocks.indices.contains(row.ordinal) {
+                let range = index.range(row.ordinal)
+                let text = ns.substring(with: range)
+                guard let marker = TextBlockTask.checklist(text), marker.completed == row.completed else { continue }
+                let title = String(text.dropFirst(marker.prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard title == row.title, !title.isEmpty else { continue }
+                let prefix = marker.prefix.utf16.count
+                let remaining = NSRange(location: range.location + prefix, length: range.length - prefix)
+                let content = ns.range(of: title, options: .literal, range: remaining)
+                guard content.location != NSNotFound else { continue }
+                var result = AttributedString()
+                body.enumerateAttributes(in: content) { attributes, part, _ in
+                    var run = AttributedString(ns.substring(with: part))
+                    if let font = attributes[.font] as? UIFont {
+                        let traits = font.fontDescriptor.symbolicTraits
+                        var intent: InlinePresentationIntent = []
+                        if traits.contains(.traitBold) { intent.insert(.stronglyEmphasized) }
+                        if traits.contains(.traitItalic) { intent.insert(.emphasized) }
+                        if !intent.isEmpty { run.inlinePresentationIntent = intent }
+                    }
+                    if let highlight = attributes[.backgroundColor] as? UIColor {
+                        run.backgroundColor = Color(uiColor: highlight).opacity(0.4)
+                    }
+                    if attributes[.link] != nil || (attributes[.underlineStyle] as? NSNumber)?.intValue ?? 0 != 0 {
+                        run.underlineStyle = Text.LineStyle(pattern: .solid)
+                    }
+                    if attributes[.link] != nil { run.foregroundColor = Color.accentColor }
+                    result.append(run)
+                }
+                if String(result.characters) == row.title { titles[row.id] = result }
+            }
+            return titles
+        }
+    }
+}
+
 /// The optional cache lives for one Calendar presentation. Only reuse successful reads
 /// with an unchanged summary. Open panes always supply live snapshots.
 struct DocsTaskScan {
@@ -451,6 +499,7 @@ struct DocsTaskScan {
         let rows: [TextTaskRow]
         let mounted: Bool
     }
+    var titles = [String: AttributedString]()
     var entries = [UUID: Entry]()
     var failed = 0
     var reads = 0
@@ -476,23 +525,26 @@ struct DocsTaskScan {
 
     static func read(_ cards: [NoteCardSummary], store: VeritasLibraryStore,
                      previous: Self = .init(), live: [UUID: VeritasDocument] = [:],
-                     remindersOnly: Bool = false) async throws -> Self {
+                     remindersOnly: Bool = false, includeTitles: Bool = false) async throws -> Self {
         guard !store.isRecordDraft else { throw DocsPlanningError.changed }
         try Task.checkCancellation()
         let worker = Task.detached(priority: .userInitiated) {
-            try scan(cards, previous: previous, live: live, remindersOnly: remindersOnly) { try store.loadDocument(id: $0) }
+            try scan(cards, previous: previous, live: live, remindersOnly: remindersOnly, includeTitles: includeTitles) {
+                try store.loadDocument(id: $0)
+            }
         }
         return try await withTaskCancellationHandler(operation: { try await worker.value },
                                                      onCancel: { worker.cancel() })
     }
 
     static func scan(_ cards: [NoteCardSummary], previous: Self, live: [UUID: VeritasDocument],
-                     remindersOnly: Bool = false, load: (UUID) throws -> VeritasDocument) throws -> Self {
+                     remindersOnly: Bool = false, includeTitles: Bool = false,
+                     load: (UUID) throws -> VeritasDocument) throws -> Self {
         let started = ProcessInfo.processInfo.systemUptime
         var result = Self()
         for card in NoteCardSummary.latestByID(cards).values where card.deletedAt == nil && card.isTextDocument {
             try Task.checkCancellation()
-            if let cached = previous.entries[card.id], cached.card == card, !cached.mounted, live[card.id] == nil {
+            if !includeTitles, let cached = previous.entries[card.id], cached.card == card, !cached.mounted, live[card.id] == nil {
                 result.entries[card.id] = cached
                 continue
             }
@@ -507,7 +559,11 @@ struct DocsTaskScan {
                 if remindersOnly && note.textBlocks?.contains(where: { $0.task?.reminder != nil }) != true {
                     continue
                 }
-                result.entries[card.id] = Entry(card: card, rows: try TextTaskRow.checkedRows(in: note), mounted: live[card.id] != nil)
+                let rows = try TextTaskRow.checkedRows(in: note)
+                result.entries[card.id] = Entry(card: card, rows: rows, mounted: live[card.id] != nil)
+                if includeTitles {
+                    result.titles.merge(DocsTaskTitles.project(note, rows: rows)) { _, fresh in fresh }
+                }
             } catch is CancellationError { throw CancellationError() }
             catch { result.failed += 1 }
         }

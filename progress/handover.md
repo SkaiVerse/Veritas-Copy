@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F02.15 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 · 2026-12-31
+
+codex/craft-tables after c21cefbbd94be7eb40dd60bd0fdd9a53f64f19c9. Local-only instruction in effect. Windows Python 3.11. V50 at 19 seconds shows inline emphasis. Extract bold, italic, highlight and linked or underlined spans while the Tasks reader holds each Doc. Use Dynamic Type and noninteractive link styling. Refresh only changed owners after an edit. Fall back to exact plain titles on mismatched rich text. Calendar and alerts skip title decoding.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 180 tests. Added hosted emoji, bold intent and stale text coverage. |
+| Local Apple suite | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next verify compact dates and shortcut access. Profile large RTF notes, colors, links, dark mode and Dynamic Type on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F02.14 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 BK-14 · 2026-12-31
 
 codex/craft-tables after 8fe49ad56a69ab7877b3b6036700bdcfab48af18. Local-only instruction in effect. Windows Python 3.11. Move to Document now includes New Document. Allocate a fresh ordinary Doc only on explicit Move. Require one existing source and an absent destination in both disk and catalog. Publish both notes and the updated manifest together. Refresh active indexing and reminders after publication. A failed move does not leave a new empty document. No change to Inbox or implicit Daily creation.

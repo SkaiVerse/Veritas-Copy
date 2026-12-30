@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.15 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 · 2026-12-31
+
+V50 at 19 seconds shows inline emphasis. Extract bold, italic, highlight and linked or underlined spans while the Tasks reader holds each Doc. Use Dynamic Type and noninteractive link styling. Refresh only changed owners after an edit. Fall back to exact plain titles on mismatched rich text. Calendar and alerts skip title decoding.
+
 ## Docs F02.14 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 BK-14 · 2026-12-31
 
 Move to Document now includes New Document. Allocate a fresh ordinary Doc only on explicit Move. Require one existing source and an absent destination in both disk and catalog. Publish both notes and the updated manifest together. Refresh active indexing and reminders after publication. A failed move does not leave a new empty document. No change to Inbox or implicit Daily creation.

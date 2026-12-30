@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_rich_titles_are_optional_and_never_replace_source_identity(self):
+        app = Path("App/Sources")
+        planning = (app / "Editor/DocsPlanning.swift").read_text(encoding="utf-8")
+        for token in ("guard title == row.title", "marker.completed == row.completed", "includeTitles: Bool = false", "String(result.characters) == row.title"):
+            self.assertIn(token, planning)
+        self.assertIn("titles[row.id] ?? AttributedString(row.title)", (app / "Library/TextTaskList.swift").read_text(encoding="utf-8"))
+
     def test_f02_explicit_new_move_requires_absent_destination(self):
         store = Path("Packages/VeritasKit/Sources/DocumentModel/VeritasLibraryStore.swift").read_text(encoding="utf-8")
         self.assertIn('owners[id] == nil, try noteRevision(id) == "absent"', store)
