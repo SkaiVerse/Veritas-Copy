@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F02.9 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-25 · 2026-12-31
+
+Device verification remains open for F02.9. Next add scoped multi-selection. Check scene restoration, separate windows, large source menus and label clipping in narrow Split.
+
 ## Docs F02.8 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
 
 Device verification remains open for F02.8. Next add pinning and multi-selection. Verify destination switching and compact keyboard recovery. Inbox remains behind S01.

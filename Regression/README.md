@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## TK-25 · Pinned task sources
+
+Test 20 and 21 in Tasks with separate windows, narrow Split, search, duplicate titles, an empty Doc and a deleted owner. Compare note and manifest bytes before and after pinning alone. Record scene restoration separately. No cross-device or archive pin persistence is claimed.
+
 ## TK-24 · Task groups
 
 Compare V50 at 19 seconds with single and both Split panes, large type and VoiceOver. Follow each duplicate title into its own Doc, then repeat in a flat sort and verify the same block. Check offline after restoring two same-day Daily Notes.

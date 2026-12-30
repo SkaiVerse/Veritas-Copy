@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_pin_limit_and_owner_only_presentation(self):
+        app = Path("App/Sources")
+        self.assertIn("static let limit = 20", (app / "Editor/DocsPlanning.swift").read_text(encoding="utf-8"))
+        view = (app / "Library/TextTaskList.swift").read_text(encoding="utf-8")
+        self.assertIn('@SceneStorage("veritas.docs.tasks.pinnedSources")', view)
+        self.assertIn("includeEmptyFrom: query.isEmpty", view)
+        self.assertIn("ForEach(pins.ids", view)
+
     def test_f02_composer_requires_explicit_source_and_keeps_selection(self):
         view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
         self.assertIn("destinations = result.destinations", view)

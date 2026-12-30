@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.9 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-25 · 2026-12-31
+
+SceneStorage keeps up to 20 source IDs per window. No document schema or Favorites changes. Pin empty sources, add tasks, keep an empty pinned group after completion and remove missing owners explicitly. Keep search and flat sorting scoped to matches. S01 still owns durable backup and restore decisions.
+
 ## Docs F02.8 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
 
 Toolbar plus can now create the first task in an existing Doc or Daily Note. Search the successful scan by title or date and disambiguate duplicate titles without opening another document. Group plus preselects the owner. No silent default destination. Exclude templates, record stores and failed readers.

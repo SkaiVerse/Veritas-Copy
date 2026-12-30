@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F02.9 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-25 · 2026-12-31
+
+codex/craft-tables after 3d82f3277e494a63fd0cd827fcbe54b45634e0dd. Local-only instruction in effect. Windows Python 3.11. SceneStorage keeps up to 20 source IDs per window. No document schema or Favorites changes. Pin empty sources, add tasks, keep an empty pinned group after completion and remove missing owners explicitly. Keep search and flat sorting scoped to matches. S01 still owns durable backup and restore decisions.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-25 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 174 tests. Registered TK-25 with hosted pin capacity, order and missing source coverage. |
+| Local Apple suite | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-25 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-25 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next add scoped multi-selection. Check scene restoration, separate windows, large source menus and label clipping in narrow Split. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F02.8 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
 
 codex/craft-tables after 6d30c18b7d3defa3207c3ac68054862b6e430f5a. Local-only instruction in effect. Windows Python 3.11. Toolbar plus can now create the first task in an existing Doc or Daily Note. Search the successful scan by title or date and disambiguate duplicate titles without opening another document. Group plus preselects the owner. No silent default destination. Exclude templates, record stores and failed readers.

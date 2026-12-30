@@ -22,6 +22,8 @@ struct TextTaskList: View {
     @State private var selectedDate = Date()
     @State private var filter = TextTaskRow.Filter.open
     @State private var order = TextTaskRow.Order.note
+    @SceneStorage("veritas.docs.tasks.pinnedSources") private var pinnedSources = ""
+    private var pins: DocsTaskPins { DocsTaskPins(pinnedSources) }
     @State private var collapsed = Set<UUID>()
     @State private var query = ""
     @State private var errorMessage: String?
@@ -32,19 +34,21 @@ struct TextTaskList: View {
             TimelineView(.everyMinute) { time in
                 let matches = TextTaskRow.select(rows, filter: filter, order: order, query: query, now: time.date, selectedDate: selectedDate)
                 let completedCount = TextTaskRow.select(rows, filter: .completed, order: order, query: query, now: time.date, selectedDate: selectedDate).count
+                let groups = order == .note ? pins.ordered(DocsTaskGroup.grouped(matches),
+                    includeEmptyFrom: query.isEmpty && (filter == .open || filter == .all) ? destinations : []) : []
                 List {
                     taskFilters(completedCount: completedCount)
                     if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
                     if skipped > 0 { Text("\(skipped) notes could not be read. Try Refresh.") }
                     if loading { ProgressView("Finding tasks…") }
-                    else if matches.isEmpty && (skipped > 0 || errorMessage != nil) {
+                    else if matches.isEmpty && groups.isEmpty && (skipped > 0 || errorMessage != nil) {
                         ContentUnavailableView("Task results incomplete", systemImage: "exclamationmark.arrow.circlepath",
                                                description: Text("Refresh to check unavailable documents."))
-                    } else if matches.isEmpty {
+                    } else if matches.isEmpty && groups.isEmpty {
                         ContentUnavailableView("No matching tasks", systemImage: "checklist",
                             description: Text(destinations.isEmpty ? "Create a document first." : "Use + to add a task to a document."))
                     } else if order == .note {
-                        ForEach(DocsTaskGroup.grouped(matches)) { group in
+                        ForEach(groups) { group in
                             taskSection(group, now: time.date)
                         }
                     } else {
@@ -62,7 +66,8 @@ struct TextTaskList: View {
             .navigationTitle("Tasks")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
-                ToolbarItem(placement: .secondaryAction) {
+                ToolbarItemGroup(placement: .secondaryAction) {
+                    pinMenu
                     Button("Task Alerts", systemImage: "bell") { showingAlerts = true }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
@@ -228,10 +233,50 @@ struct TextTaskList: View {
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
+    private var pinMenu: some View {
+        let titles = Dictionary(grouping: destinations, by: \.title)
+        func label(_ group: DocsTaskGroup) -> String {
+            let suffix = (titles[group.title]?.count ?? 0) > 1 ? " · " + String(group.id.uuidString.prefix(6)) : ""
+            return group.title + (group.day.map { " · \($0.key)" } ?? "") + suffix
+        }
+        return Menu {
+            Section("Pinned in this window · \(pins.ids.count) of \(DocsTaskPins.limit)") {
+                ForEach(pins.ids, id: \.self) { id in
+                    let source = destinations.first { $0.id == id }
+                    Button {
+                        togglePin(id)
+                    } label: {
+                        Label("Unpin " + (source.map(label) ?? "Unavailable document · " + String(id.uuidString.prefix(6))), systemImage: "pin.slash")
+                    }
+                }
+            }
+            Section("Pin a document") {
+                ForEach(destinations.filter { !pins.ids.contains($0.id) }) { group in
+                    Button { togglePin(group.id) } label: {
+                        Label(label(group), systemImage: "pin")
+                    }
+                    .disabled(pins.ids.count >= DocsTaskPins.limit)
+                }
+            }
+        } label: {
+            Label("Pinned Documents", systemImage: "pin")
+        }
+    }
+
+    private func togglePin(_ id: UUID) {
+        var next = pins
+        next.toggle(id)
+        pinnedSources = next.encoded
+        if next.ids.contains(id) { order = .note; collapsed.remove(id) }
+    }
+
     private func taskSection(_ group: DocsTaskGroup, now: Date) -> some View {
         let expanded = !collapsed.contains(group.id)
         return Section {
             if expanded {
+                if group.rows.isEmpty {
+                    Text("No matching tasks").font(.subheadline).foregroundStyle(.secondary)
+                }
                 ForEach(group.rows) { row in taskRow(row, now: now) }
             }
         } header: {
@@ -255,6 +300,13 @@ struct TextTaskList: View {
                 .textCase(nil)
                 .accessibilityLabel("Origin: \(group.title), \(group.rows.count) tasks")
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                Button { togglePin(group.id) } label: {
+                    Image(systemName: pins.ids.contains(group.id) ? "pin.fill" : "pin")
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .disabled(!pins.ids.contains(group.id) && pins.ids.count >= DocsTaskPins.limit)
+                .accessibilityLabel((pins.ids.contains(group.id) ? "Unpin " : "Pin ") + group.title)
                 Button { adding = group; composing = true } label: {
                     Image(systemName: "plus.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle())
                 }

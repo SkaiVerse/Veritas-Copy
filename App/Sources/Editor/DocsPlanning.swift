@@ -331,6 +331,33 @@ enum DocsTaskWorkspace {
     }
 }
 
+/// Scene presentation only. No role or ordering field is written into the document.
+struct DocsTaskPins {
+    static let limit = 20
+    private(set) var ids: [UUID] = []
+
+    init(_ value: String) {
+        for token in value.split(separator: ",") {
+            if let id = UUID(uuidString: String(token)), !ids.contains(id) { ids.append(id) }
+            if ids.count == Self.limit { break }
+        }
+    }
+
+    var encoded: String { ids.map(\.uuidString).joined(separator: ",") }
+
+    mutating func toggle(_ id: UUID) {
+        if ids.contains(id) { ids.removeAll { $0 == id } }
+        else if ids.count < Self.limit { ids.append(id) }
+    }
+
+    func ordered(_ matches: [DocsTaskGroup], includeEmptyFrom sources: [DocsTaskGroup]) -> [DocsTaskGroup] {
+        let visible = Dictionary(grouping: matches, by: \.id)
+        let available = Dictionary(grouping: sources, by: \.id)
+        let pinned = ids.compactMap { visible[$0]?.first ?? available[$0]?.first }
+        return pinned + matches.filter { !ids.contains($0.id) }
+    }
+}
+
 /// Keep task order within each Doc. Equal titles and duplicate restored days are independent.
 struct DocsTaskGroup: Identifiable {
     let id: UUID

@@ -34,6 +34,7 @@ F01 records the approved Inbox boundary. S01 compatibility and restore evidence 
 | Capability | Current Status | Storage / Authority |
 | --- | --- | --- |
 | Task sorting (`due`, `scheduled`, `priority`, `note`, `reminder`) | Implemented (view-only) | Transient state; never mutates documents |
+| Task pins | Window preference | Up to 20 source IDs. Separate from Favorites. Cross-device and archive support stays open under S01. |
 | Library group plus | Implemented | Append to the selected source root. Create stays in Tasks. Create & Open follows the committed block ID. |
 | Task grouping (by owner in Tasks, by ancestor path in Inspector, by day badges in Calendar) | Implemented (view-only) | Transient state; never mutates documents |
 | Cancel draft / picker (`Quick Entry`, `Add Task`, `Task Details`, `Move to Daily`) | Implemented | Dismisses with zero write and unchanged caret/undo |

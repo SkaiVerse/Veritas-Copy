@@ -4,6 +4,21 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    func testPinnedTaskGroupsStayUniqueAndRespectTwentyWithoutEviction() throws {
+        let ids = (0..<21).map { _ in UUID() }
+        var pins = DocsTaskPins("invalid")
+        for id in ids { pins.toggle(id) }
+        XCTAssertEqual(pins.ids, Array(ids.prefix(20)))
+        pins = DocsTaskPins(pins.encoded)
+        pins.toggle(ids[1])
+        pins.toggle(ids[20])
+        XCTAssertEqual(pins.ids.last, ids[20])
+        let groups = ids.map { DocsTaskGroup(id: $0, title: "Same", day: nil, rows: []) }
+        let sorted = pins.ordered([groups[1], groups[2]], includeEmptyFrom: groups)
+        XCTAssertEqual(sorted.map(\.id), pins.ids + [ids[1]])
+        XCTAssertEqual(pins.ordered([groups[1]], includeEmptyFrom: []).map(\.id), [ids[1]])
+    }
+
     func testTaskDestinationIndexKeepsEmptyDocsButNeverTemplates() throws {
         let empty = VeritasDocument(title: "List", layoutMode: .textDocument, richBodyPlainText: "No tasks")
         let daily = dated(TextNoteDay(Date()))
