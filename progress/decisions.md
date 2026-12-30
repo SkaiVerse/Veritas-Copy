@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs A00 · PF-30 KA-06 ST-07 · 2026-12-30
+
+Carry out one issue and one part per change, including cross-phase prerequisites. The first 48 hours are a checkpoint. Preserve four-finger Quick Open, drag-capable panels, three Gallery sizes and both handwriting modes. The approved Inbox design supersedes the visible Doc proposal in D03.1. No new writes until F01 and S01 prove ownership and recovery.
+
 ## Build 343 · DS-19 DS-18 · 2026-12-29
 
 Return the complete Pages backdrop explicitly after the geometry calculations. Retain the existing single writing surface, modifiers and break animation. A syntax scan alone missed the missing return.

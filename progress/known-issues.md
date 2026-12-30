@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs A00 · PF-30 KA-06 ST-07 · 2026-12-30
+
+The parent of 9d71ffe failed build 343. The CircleCI build status for 9d71ffe is successful. No physical verification follows from that result. BM-03 BM-12 BM-18 remain open for swipes in either direction, missing pull and inaccurate selection paint. Preserve the working sweep. No release clearance.
+
 ## Build 343 · DS-19 DS-18 · 2026-12-29
 
 Xcode 26.6 stopped at TextDocumentEditorView.swift line 3111 in the Debug simulator build. printLayoutBackdrop computed page dimensions and count, then discarded the modified VStack. Explicitly return the complete stack, including its frame and offset. Simulator execution did not start. Apple compilation, existing Swift concurrency warnings and device appearance remain open.

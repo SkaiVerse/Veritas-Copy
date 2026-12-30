@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs A00 · PF-30 KA-06 ST-07 · 2026-12-30
+
+The [Docs implementation register](docs-implementation.md) maps nine phases to 37 orders and dependencies. The baseline at 9d71ffe is shared by the Docs hosts, two handwriting modes and both pane roles. Preserve the shared document and restore boundaries.
+
 ## Build 343 · DS-19 DS-18 · 2026-12-29
 
 The Pages backdrop lives in TextDocumentEditorView.printLayoutBackdrop. Its returned sheet stack sits behind the writing surface with hit testing disabled. Sheet count, dimensions, opening offsets and zoom are unchanged.

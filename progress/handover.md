@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs A00 · PF-30 KA-06 ST-07 · 2026-12-30
+
+codex/craft-tables at 9d71ffeec5e871fbb64e4bb713c58ddc7b59140d. Windows with Python 3.11. No production edits. Ordered work in [Docs implementation](docs-implementation.md). The approved planning snapshot contains 176 comparison rows. The private evidence library is accessible here. Use disposable data and record the candidate build and device with each comparison.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Baseline | PF-30 KA-06 ST-07 | git status -sb, git log -1 --oneline, git ls-remote --heads origin refs/heads/codex/craft-tables | Passed | Clean branch and matching origin. CircleCI build-unsigned-ipa reported success for 9d71ffe. No GitHub Actions push run for this branch. |
+| Portable | ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 58 tests. 558 catalogue entries are inventory only. |
+| Physical | PF-30 KA-06 ST-07 | Reopen Docs after both handwriting modes, swap panes, switch orientation and undo | Unverified | No Swift, Xcode or attached iPad here. Require Apple and device results for each candidate. |
+
+Next A01 reference workbook, then B01 geometry. Rollback of A00 affects documentation only. Retain prior history and owner decisions. No R8.
+
 ### Build 343 · DS-19 DS-18 · 2026-12-29
 
 Q02.2 on codex/craft-tables from 785d6f0d67384762a658197125e4f2189eea9e7e. Private checkpoint 20261229T143117Z_Q02.2_Codex_013. Xcode 26.6 stopped at TextDocumentEditorView.swift line 3111 in the Debug simulator build. printLayoutBackdrop computed page dimensions and count, then discarded the modified VStack. Explicitly return the complete stack, including its frame and offset. No changes to sheet geometry, page controls, animation, input handling, storage or either handwriting mode.

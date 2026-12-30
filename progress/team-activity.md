@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs A00 · PF-30 KA-06 ST-07 · 2026-12-30
+
+Codex owns the serial Docs queue on codex/craft-tables at 9d71ffe. Working tree clean on intake. No competing local changes. Reference index available privately. No iPad or Apple toolchain attached to this host.
+
 ## Build 343 · DS-19 DS-18 · 2026-12-29
 
 Codex on codex/craft-tables from 785d6f0d67384762a658197125e4f2189eea9e7e. Single production line in the Docs Pages backdrop, a portable check and records. No change to handwriting, shared storage or Collection editing.
