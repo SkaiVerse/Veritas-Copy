@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F02.5 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-16 · 2026-12-31
+
+Device verification remains open for F02.5. Next add task creation within a source group. Test interrupted edits, keyboard behavior and alert delivery on iPad.
+
 ## Docs F02.4 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 BK-14 TK-15 · 2026-12-31
 
 Device verification remains open for F02.4. Next present a local task editor. Test latency, double taps, failure, reminder removal and restoration and both handwriting modes after backup.

@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_local_details_keep_draft_until_write_and_wait_for_notifications(self):
+        view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
+        self.assertIn("Button { editHere(row) }", view)
+        self.assertIn("editing == nil, !showingAlerts", view)
+        self.assertIn("Edit in Document", view)
+        form = view[view.index(".sheet(item: $editing"):view.index(".sheet(isPresented: $showingAlerts")]
+        self.assertLess(form.index("try session.applying"), form.index("editing = nil"))
+        self.assertIn(".interactiveDismissDisabled()", form)
+
     def test_f02_checkbox_stays_in_list_and_updates_indexes_after_commit(self):
         app = Path("App/Sources/Library")
         view = (app / "TextTaskList.swift").read_text(encoding="utf-8")

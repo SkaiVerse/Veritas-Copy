@@ -205,6 +205,46 @@ struct DocsPlannedTask: Identifiable, Equatable {
     }
 }
 
+struct DocsTaskSession: Identifiable {
+    let id = UUID()
+    let row: TextTaskRow
+    let snapshot: TextBlockSnapshot
+
+    @MainActor
+    init(row: TextTaskRow, source: VeritasDocument) throws {
+        self.row = row
+        var current = source
+        let address = try DocsTaskWorkspace.locate(row, in: &current)
+        let body = try DocsCapture.snapshot(current)
+        guard let i = body.index.blocks.firstIndex(where: { $0.id == address.blockID }) else {
+            throw TextBlockError.stale
+        }
+        snapshot = TextBlockSnapshot(noteID: source.id, index: body.index, rich: body.rich,
+                                     caret: body.index.starts[i])
+    }
+
+    @MainActor
+    func applying(_ draft: TextTaskDraft, remove: Bool, to source: VeritasDocument) throws -> VeritasDocument {
+        // Read the current attributed body again to retain unrelated formatting and attachments.
+        let current = try Self(row: row, source: source)
+        guard current.snapshot.titles[current.snapshot.caret] == snapshot.titles[snapshot.caret] else {
+            throw TextBlockError.stale
+        }
+        var next = draft
+        next.details = next.details.atStoragePrecision
+        return try next.applying(to: source, snapshot: current.snapshot, remove: remove)
+    }
+}
+
+extension TextBlockTask {
+    /// Match ISO 8601 storage so the next immediate action resolves the same task.
+    var atStoragePrecision: Self {
+        func seconds(_ date: Date) -> Date { Date(timeIntervalSince1970: floor(date.timeIntervalSince1970)) }
+        return Self(priority: priority, scheduled: scheduled.map(seconds),
+                    due: due.map(seconds), reminder: reminder.map(seconds))
+    }
+}
+
 /// An operation on the Library Tasks sheet must never act on a live pane or
 /// resolve an obsolete checkbox by its title. The caller owns the Library binding.
 @MainActor

@@ -5,6 +5,28 @@ import DocumentModel
 
 final class DocsPlanningTests: XCTestCase {
     @MainActor
+    func testTaskSessionSelectsExactLegacyRowAndTruncatesDatesOnlyOnCommit() async throws {
+        var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "○ One\n○ Two")
+        let row = try XCTUnwrap(TextTaskRow.rows(in: source).first)
+        let session = try DocsTaskSession(row: row, source: source)
+        var draft = TextTaskDraft(session.snapshot, recognizeLegacy: true)
+        draft.editedTitle = "Changed"
+        draft.details.scheduled = Date(timeIntervalSince1970: 123.5)
+        draft.details.due = Date(timeIntervalSince1970: 300.75)
+        draft.details.reminder = Date(timeIntervalSince1970: 200.25)
+        let saved = try session.applying(draft, remove: false, to: source)
+        XCTAssertNil(source.textBlocks)
+        XCTAssertEqual(saved.richBodyPlainText, "○ Changed\n○ Two")
+        let changed = try XCTUnwrap(TextTaskRow.rows(in: saved).first)
+        XCTAssertEqual(changed.details.scheduled?.timeIntervalSince1970, 123)
+        XCTAssertEqual(changed.details.due?.timeIntervalSince1970, 300)
+        XCTAssertEqual(changed.details.reminder?.timeIntervalSince1970, 200)
+        XCTAssertEqual(draft.details.reminder?.timeIntervalSince1970, 200.25)
+        source.richBodyPlainText = "○ New\n○ Two"
+        XCTAssertThrowsError(try session.applying(draft, remove: false, to: source))
+    }
+
+    @MainActor
     func testLibraryCheckboxPublishesAndReopensOnlyTheSelectedTask() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

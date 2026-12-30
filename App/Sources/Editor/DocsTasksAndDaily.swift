@@ -598,7 +598,7 @@ struct DocsTaskDetailsSheet: View {
                                 Image(systemName: "bell.badge")
                                     .foregroundStyle(.orange)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Reminder saved locally")
+                                    Text("Device alerts are off")
                                         .font(.caption.weight(.semibold))
                                     Text("Device alerts are optional and off. Enable local alerts to receive notifications when supported by iPadOS or LiveContainer.")
                                         .font(.caption2)

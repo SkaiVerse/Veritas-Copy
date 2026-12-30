@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.5 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-16 · 2026-12-31
+
+Task title now presents local Details. Source reveal stays separate and Edit in Document remains on the context menu. On Save validate the row and exact line against the latest rich body and normalize dates to storage precision. Preserve drafts on errors and wait for local sheets to close before following a notification. No implicit permission prompt.
+
 ## Docs F02.4 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 BK-14 TK-15 · 2026-12-31
 
 V50 at 30 seconds shows completion in place. Dedicated Library checkbox revalidates the exact row, toggles on the complete rich snapshot and publishes the owner and card atomically. Refresh visible rows, search, reminders and connected backup after successful publication only. Open from Completed to reverse. Source and details actions remain independent.

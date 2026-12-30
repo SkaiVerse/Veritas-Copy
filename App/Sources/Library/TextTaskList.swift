@@ -13,6 +13,7 @@ struct TextTaskList: View {
     @State private var skipped = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingAlerts = false
+    @State private var editing: DocsTaskSession?
     @State private var selectedDate = Date()
     @State private var filter = TextTaskRow.Filter.open
     @State private var order = TextTaskRow.Order.note
@@ -63,7 +64,17 @@ struct TextTaskList: View {
                     Button("Refresh", systemImage: "arrow.clockwise") { revision = UUID() }
                 }
             }
-            .sheet(isPresented: $showingAlerts) {
+            .sheet(item: $editing, onDismiss: resumeReminder) { session in
+                DocsTaskDetailsSheet(snapshot: session.snapshot, store: store, summaries: summaries,
+                                     ancestorPath: session.row.origin, canMoveToDaily: false, moveToDaily: nil) { draft, remove in
+                    try update([session.row.noteID]) { source in
+                        try session.applying(draft, remove: remove, to: source)
+                    }
+                    editing = nil
+                }
+                .interactiveDismissDisabled()
+            }
+            .sheet(isPresented: $showingAlerts, onDismiss: resumeReminder) {
                 NavigationStack {
                     Form { TaskAlertControls(store: store, summaries: summaries) }
                         .navigationTitle("Task Alerts")
@@ -77,7 +88,7 @@ struct TextTaskList: View {
                 .presentationDetents([.medium, .large])
             }
             .onChange(of: alerts.tapped) { _, id in
-                if !loading, let id { followReminder(id) }
+                if id != nil { resumeReminder() }
             }
             .task(id: revision) {
                 let ticket = alerts.listTicket
@@ -98,7 +109,7 @@ struct TextTaskList: View {
                     return
                 }
                 loading = false
-                if let id = TextTaskAlerts.shared.tapped { followReminder(id) }
+                resumeReminder()
             }
         }
     }
@@ -233,7 +244,7 @@ struct TextTaskList: View {
             }
             .accessibilityLabel((row.completed ? "Reopen " : "Complete ") + row.title)
             .accessibilityHint(row.origin)
-            Button { follow(row, edit: true) } label: {
+            Button { editHere(row) } label: {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(row.title.isEmpty ? "Untitled task" : row.title)
@@ -261,7 +272,11 @@ struct TextTaskList: View {
                     .contentShape(Rectangle())
                 }
             }
-            .accessibilityHint("Open task details in the note")
+            .accessibilityHint("Edit without leaving Tasks")
+            .contextMenu {
+                Button("Edit in Document", systemImage: "doc.text") { follow(row, edit: true) }
+                Button("Show in Document", systemImage: "arrow.up.right.square") { follow(row, edit: false) }
+            }
             Button { follow(row, edit: false) } label: {
                 Image(systemName: "arrow.up.right.square").frame(width: 44, height: 44)
             }
@@ -288,6 +303,22 @@ struct TextTaskList: View {
         } catch {
             errorMessage = "Could not update this task. Refresh and try again. " + error.localizedDescription
         }
+    }
+
+    @MainActor
+    private func editHere(_ row: TextTaskRow) {
+        do {
+            let source = try store.loadDocument(id: row.noteID)
+            editing = try DocsTaskSession(row: row, source: source)
+            errorMessage = nil
+        } catch {
+            errorMessage = "Cannot edit this task. Refresh and try again. " + error.localizedDescription
+        }
+    }
+
+    private func resumeReminder() {
+        guard !loading, editing == nil, !showingAlerts, let id = alerts.tapped else { return }
+        followReminder(id)
     }
 
     private func followReminder(_ id: String) {
