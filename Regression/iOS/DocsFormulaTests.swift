@@ -4,6 +4,26 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsFormulaTests: XCTestCase {
+    func testRangeUsesOneMeasuredFrameAndSeparatePicksNeverEncloseGaps() throws {
+        var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 780, height: 152),
+                                       rows: 3, columns: 27)
+        table.resizeDivider(1, by: 12)
+        let layout = DocsGridLayout(table, rect: table.rect, available: 520)
+        var buffer = DocsFormulaBuffer("=SUM(")
+        buffer.choose(.range)
+        buffer.select(a, dragStart: c)
+        let expected = VeritasTableCellRange(tableID: table.id, anchorRow: 0, anchorCol: 0, extentRow: 0, extentCol: 2)
+        XCTAssertEqual(try XCTUnwrap(layout.formulaBox(buffer.pick, in: table)), layout.box(expected))
+        buffer.select(a, dragStart: a)
+        XCTAssertNil(layout.formulaBox(buffer.pick, in: table))
+        buffer.choose(.cells)
+        buffer.select(c)
+        buffer.select(TableAddress(1, 26))
+        XCTAssertEqual(buffer.source, "=SUM(A1,C1,AA2")
+        XCTAssertNil(layout.formulaBox(buffer.pick, in: table))
+        XCTAssertFalse(buffer.pick?.contains(b) == true)
+    }
+
     func testCompactReferenceControlsRespectPaneAndTextSize() {
         XCTAssertTrue(DocsFormulaPlacement.compactTools(width: 340, size: .large))
         XCTAssertTrue(DocsFormulaPlacement.compactTools(width: 800, size: .xLarge))

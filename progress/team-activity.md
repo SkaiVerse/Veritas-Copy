@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs D02.2 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
+
+Codex on codex/craft-tables from abb44ca. Outline picked formula ranges without covering cell values. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs D02.1 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
 
 Codex on codex/craft-tables from aa897ca. Condense the floating formula tools around one live field. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

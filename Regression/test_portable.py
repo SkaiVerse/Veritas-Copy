@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_d02_formula_range_frame_preserves_independent_picks(self):
+        root = Path(__file__).parent.parent
+        src = (root / "App/Sources/Editor/DocsTableGrid.swift").read_text(encoding="utf-8")
+        self.assertIn("layout.formulaBox(session.buffer.pick, in: session.draft.table)", src)
+        self.assertIn("accessibilityDifferentiateWithoutColor", src)
+        self.assertIn(("DocsFormulaTests", "testRangeUsesOneMeasuredFrameAndSeparatePicksNeverEncloseGaps"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_d02_formula_grip_and_source_share_one_row(self):
         root = Path(__file__).parent.parent
         src = (root / "App/Sources/Editor/DocsFormulaBar.swift").read_text(encoding="utf-8")

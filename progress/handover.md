@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs D02.2 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
+
+codex/craft-tables after abb44ca007ee9da2d7e5ed5d1c04df360c4c9050. Local-only instruction in effect. Windows Python 3.11. V19 at 15 and 55 seconds shows a single reference, then one purple perimeter across the reversed range. Derive it from the actual table edges only for a picked rectangle. Separate taps keep separate outlines. Keep cyan destination and green dependency marks, per-cell VoiceOver and explicit badges under Differentiate Without Color.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 126 tests. Hosted regression checks C1 to A1, single A1, and A1 plus C1 plus AA2 without B1. Portable checks cover view routing. |
+| Local Apple suite | DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check wide-grid scrolling, typed references, drag cancellation, non-color cues, accessibility, formula suggestions and keyboard navigation. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs D02.1 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
 
 codex/craft-tables after aa897caba1caec0c8e8eb05fe462c09c4db92aed. Local-only instruction in effect. Windows Python 3.11. V19 at 12, 28 and 69 seconds shows compact controls at the source. The address doubles as a drag grip. Normal panes share one row for reference choices and feedback. Narrow and large-type panes keep scrolling labeled tools. The same mounted source, operator strip, keyboard, cancellation and validated Apply remain.

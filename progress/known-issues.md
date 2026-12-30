@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs D02.2 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
+
+Device verification remains open for D02.2. Check wide-grid scrolling, typed references, drag cancellation, non-color cues, accessibility, formula suggestions and keyboard navigation.
+
 ## Docs D02.1 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
 
 Device verification remains open for D02.1. Verify range versus separate taps, keyboard dismissal, accessibility names, result wrapping, rotation, grip clamp and source position on an iPad.

@@ -151,6 +151,15 @@ struct DocsGridLayout {
         return clipped(range)
     }
 
+    func formulaBox(_ pick: DocsFormulaBuffer.Pick?, in table: VeritasTableObject) -> CGRect? {
+        guard let pick, pick.members.count == 1, let start = pick.members.first,
+              let end = pick.end, start != end else { return nil }
+        let range = VeritasTableCellRange(tableID: table.id, anchorRow: start.row, anchorCol: start.col,
+                                          extentRow: end.row, extentCol: end.col)
+        guard range.fits(table), range.rowRange.upperBound + 1 < edges.count else { return nil }
+        return box(range)
+    }
+
     func box(_ range: VeritasTableCellRange) -> CGRect {
         let rows = range.rowRange
         return CGRect(x: columns.edge(range.colRange.lowerBound), y: edges[rows.lowerBound],
@@ -777,10 +786,12 @@ private struct DocsFormulaSurface: View {
             .onEnded { value in update(value.location); finish(cancel: false) }
     }
 
-    private func reference(_ cell: TableAddress) -> some View {
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
+
+    private func reference(_ cell: TableAddress, grouped: Bool, dependencies: Set<TableAddress>) -> some View {
         let destination = cell == session.draft.address
         let selected = session.buffer.pick?.contains(cell) == true
-        let dependency = session.dependencies.contains(cell)
+        let dependency = dependencies.contains(cell)
         let tint: Color = destination ? .cyan : selected ? .purple : .green
         let label = destination ? "ƒx" : selected ? cell.name : dependency ? "↳" + cell.name : ""
         let role = destination ? "destination" : selected ? "selected reference" : dependency ? "dependency" : "reference"
@@ -788,10 +799,14 @@ private struct DocsFormulaSurface: View {
             ZStack(alignment: .topTrailing) {
                 Rectangle().fill(Color.clear).contentShape(Rectangle())
                 if !label.isEmpty {
-                    RoundedRectangle(cornerRadius: 3).strokeBorder(tint, lineWidth: 1.6)
-                    Text(label).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.5)
-                        .padding(2).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
-                        .padding(2)
+                    if destination || !selected || !grouped {
+                        RoundedRectangle(cornerRadius: 3).strokeBorder(tint, lineWidth: 1.6)
+                    }
+                    if distinguish {
+                        Text(label).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.5)
+                            .padding(2).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
+                            .padding(2)
+                    }
                 }
             }
             .frame(width: layout.columns.width(cell.col), height: layout.rowHeight(cell.row))
@@ -807,11 +822,21 @@ private struct DocsFormulaSurface: View {
     }
 
     var body: some View {
+        let box = layout.formulaBox(session.buffer.pick, in: session.draft.table)
+        let dependencies = session.dependencies
         ZStack(alignment: .topLeading) {
+            if let box {
+                RoundedRectangle(cornerRadius: 3)
+                    .strokeBorder(Color.purple, lineWidth: 1.6)
+                    .frame(width: box.width, height: box.height)
+                    .position(x: box.midX, y: box.midY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             ForEach(rows, id: \.self) { r in
                 HStack(spacing: 0) {
                     ForEach(0..<session.draft.table.columns, id: \.self) { c in
-                        reference(TableAddress(r, c))
+                        reference(TableAddress(r, c), grouped: box != nil, dependencies: dependencies)
                     }
                 }
                 .position(x: layout.width / 2, y: layout.edges[r] + layout.rowHeight(r) / 2)
