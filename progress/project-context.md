@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C01.2 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+S42 shows an inset editor with a compact operator strip. Apply the Docs surface and command keys to formula suggestions, reference selection and operators. Grow the field with text size and scroll the reference choices independently. Keep the mounted input, composition, confirmation and evaluation paths.
+
 ## Docs C01.1 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 The fixed 420 pt style strip clipped controls in narrow panes. DocsToolSurface now provides a continuous outline, adaptive surface and separate shadow behind the tools. DocsToolKey distinguishes pressed and selected states. Keep the original history position, drag and reset actions. Reference S29 distinguishes inline selection from full block commands.

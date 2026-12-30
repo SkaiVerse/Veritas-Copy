@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C01.2 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+Codex on codex/craft-tables from 441011d. Formula surface and picking controls restyled. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C01.1 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 Codex on codex/craft-tables from f746c79. Style panel and adaptive command widths. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

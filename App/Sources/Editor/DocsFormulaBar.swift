@@ -251,6 +251,7 @@ struct DocsFormulaBar: View {
     @State private var discard = false
     @State private var submitted = false
     @State private var highlighted: String?
+    @ScaledMetric(relativeTo: .body) private var fieldHeight: CGFloat = 40
     @State private var panel = CGSize.zero
     @State private var offset = CGSize.zero
     @GestureState private var drag = CGSize.zero
@@ -346,9 +347,10 @@ struct DocsFormulaBar: View {
         Button {
             session.buffer.choose(buffer.mode == mode ? .normal : mode)
         } label: {
-            Label(label, systemImage: icon).frame(minHeight: 36)
+            Label(label, systemImage: icon).font(.subheadline.weight(.medium))
+                .padding(.horizontal, 8).frame(minHeight: 44)
         }
-        .tint(buffer.mode == mode ? Color.accentColor : Color.secondary)
+        .buttonStyle(DocsToolKey(selected: buffer.mode == mode))
         .accessibilityAddTraits(buffer.mode == mode ? .isSelected : [])
     }
 
@@ -357,16 +359,18 @@ struct DocsFormulaBar: View {
             ForEach(TableFormulaEditor.functions, id: \.self) { name in
                 Button(TableFormulaEditor.suggestion(name).label) { complete(name) }
             }
-        } label: { Image(systemName: "ellipsis").frame(maxWidth: .infinity, minHeight: 24) }
+        } label: { Image(systemName: "ellipsis").frame(minWidth: 44, maxWidth: .infinity, minHeight: 44) }
+        .buttonStyle(DocsToolKey())
         .accessibilityLabel("All functions")
     }
 
     private func suggestion(_ name: String) -> some View {
         Button { complete(name) } label: {
             Text(name).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, minHeight: 24)
+                .padding(.horizontal, 6).frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
         }
-        .tint(highlighted == name ? Color.accentColor : Color.primary)
+        .buttonStyle(DocsToolKey(selected: highlighted == name))
+        .accessibilityAddTraits(highlighted == name ? .isSelected : [])
         .accessibilityLabel(TableFormulaEditor.suggestion(name).label)
     }
 
@@ -377,8 +381,7 @@ struct DocsFormulaBar: View {
                 ForEach(suggestions, id: \.self) { suggestion($0) }
                 if !buffer.expectsArgument { more }
             }
-            .buttonStyle(.bordered)
-            .transition(.scale(scale: 0.96).combined(with: .opacity))
+            .transition(reduce ? .identity : .scale(scale: 0.96).combined(with: .opacity))
         } else {
             operatorStrip
         }
@@ -391,12 +394,12 @@ struct DocsFormulaBar: View {
                 more
                 ForEach(["+", "-", "*", "/", "(", ")", ":", ","], id: \.self) { symbol in
                     Button { session.buffer.insert(symbol) } label: {
-                        Text(symbol).frame(minWidth: 16, minHeight: 24)
+                        Text(symbol).font(.body.weight(.medium)).frame(width: 44, height: 44)
                     }
                 }
             }
         }
-        .buttonStyle(.bordered).animation(reduce ? nil : .easeOut(duration: 0.16), value: suggestions)
+        .buttonStyle(DocsToolKey()).animation(reduce ? nil : .easeOut(duration: 0.16), value: suggestions)
     }
 
     var body: some View {
@@ -422,7 +425,7 @@ struct DocsFormulaBar: View {
             Capsule()
                 .fill(.secondary.opacity(0.45))
                 .frame(width: 40, height: 5)
-                .frame(width: 84, height: 18)
+                .frame(width: 96, height: 24)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 3, coordinateSpace: .global)
@@ -442,24 +445,34 @@ struct DocsFormulaBar: View {
                     if buffer.source != draft.initialSource { discard = true } else { cancel() }
                 } label: { Image(systemName: "xmark").frame(width: 40, height: 44) }
                 .accessibilityLabel("Cancel formula").keyboardShortcut(.cancelAction)
-                Text(draft.address.name).foregroundStyle(.cyan).bold()
+                Text(draft.address.name).font(.caption.monospacedDigit().weight(.semibold))
+                    .lineLimit(1).foregroundStyle(.secondary)
+                    .accessibilityLabel("Editing " + draft.address.name)
                 DocsFormulaField(session: session, navigate: suggestions.isEmpty ? nil : move,
                                  complete: acceptSuggestion, submit: submit)
-                    .frame(height: 40).padding(.horizontal, 6)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
+                    .frame(height: max(40, fieldHeight)).padding(.horizontal, 9)
+                    .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.11), lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
                 Button(action: apply) { Image(systemName: "checkmark").frame(width: 40, height: 44) }
                     .accessibilityLabel("Apply formula").disabled(!canApply)
             }
             controls.disabled(session.composing || !current)
                 .animation(reduce ? nil : .easeOut(duration: 0.16), value: suggestions)
                 .onChange(of: buffer.source) { _, _ in highlighted = nil }
-            HStack {
-                choice(.range, "Select Range", "rectangle.dashed")
-                choice(.cells, "Select Cells", "square.grid.3x3")
-                Spacer(minLength: 0)
-                Button { fallback = true } label: { Image(systemName: "tablecells").frame(width: 36, height: 40) }
-                    .accessibilityLabel("Separate reference grid")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    choice(.range, "Select Range", "rectangle.dashed")
+                    choice(.cells, "Select Cells", "square.grid.3x3")
+                    Button { fallback = true } label: { Image(systemName: "tablecells").frame(width: 44, height: 44) }
+                        .buttonStyle(DocsToolKey())
+                        .accessibilityLabel("Separate reference grid")
+                }
             }
+            .scrollBounceBehavior(.basedOnSize)
             .disabled(session.composing || !current)
             HStack {
                 if draft.cell.spreadsheetFormula != nil {
@@ -474,8 +487,8 @@ struct DocsFormulaBar: View {
         }
         .font(.subheadline).padding(.horizontal, 12).padding(.vertical, 5)
         .frame(maxWidth: 400)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: .black.opacity(0.13), radius: 8, y: 3).padding(5)
+        .modifier(DocsToolSurface())
+        .padding(5)
         .onChange(of: current, initial: true) { _, valid in if !valid { session.retired = true } }
         .task(id: request) {
             guard !request.dragging else { return }

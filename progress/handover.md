@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C01.2 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+codex/craft-tables after 441011db1529d52554ad5c3d5a607a1294af7223. Local-only instruction in effect. Windows Python 3.11. S42 shows an inset editor with a compact operator strip. Apply the Docs surface and command keys to formula suggestions, reference selection and operators. Grow the field with text size and scroll the reference choices independently. Keep the mounted input, composition, confirmation and evaluation paths.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-02 DS-08 DS-22 DT-04 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 60 tests. Existing formula and hosted checks remain required. No new formula or persistence semantics. |
+| Local Apple suite | DS-02 DS-08 DS-22 DT-04 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-02 DS-08 DS-22 DT-04 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Next C01 formula placement relative to the active cell. Check narrow height, large type and keyboard clearance on device. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C01.1 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 codex/craft-tables after f746c79e6ea85770cb61dca64faaa7cd1c2dbe29. Local-only instruction in effect. Windows Python 3.11. The fixed 420 pt style strip clipped controls in narrow panes. DocsToolSurface now provides a continuous outline, adaptive surface and separate shadow behind the tools. DocsToolKey distinguishes pressed and selected states. Keep the original history position, drag and reset actions. Reference S29 distinguishes inline selection from full block commands.

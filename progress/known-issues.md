@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C01.2 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+Device verification remains open for C01.2. Next C01 formula placement relative to the active cell. Check narrow height, large type and keyboard clearance on device.
+
 ## Docs C01.1 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 Device verification remains open for C01.1. Next C01.2 apply the same surface to the formula field using S42. Verify contrast, typing and reset after keyboard and pane changes.
