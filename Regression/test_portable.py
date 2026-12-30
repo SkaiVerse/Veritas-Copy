@@ -55,6 +55,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("TextTemplateEditorTests", "testTripPlannerCopiesKeepExamplesSeparate"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c03_portfolio_workflow(self):
+        source = Path(__file__).parent.parent
+        self.assertIn('case "portfolio":', (source / "App/Sources/Editor/TextContentTemplates.swift").read_text(encoding="utf-8"))
+        self.assertIn('id: "portfolio"', (source / "Packages/VeritasKit/Sources/DocumentModel/DocsSourceAndSketch.swift").read_text(encoding="utf-8"))
+        self.assertIn(("TextTemplateEditorTests", "testPortfolioCopiesKeepExamplesSeparate"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c03_meeting_decision_table(self):
         source = Path(__file__).parent.parent / "App/Sources/Editor/TextContentTemplates.swift"
         self.assertIn('["Decision", "Owner", "Review"]', source.read_text(encoding="utf-8"))

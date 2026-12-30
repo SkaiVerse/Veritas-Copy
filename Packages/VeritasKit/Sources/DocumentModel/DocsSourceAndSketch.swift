@@ -187,6 +187,15 @@ public struct DocsTemplateCardDescriptor: Identifiable, Hashable, Sendable {
             previewLines: ["Route", "Connections", "Before leaving"],
             accentHex: "#087875",
             includesTable: true
+        ),
+        DocsTemplateCardDescriptor(
+            id: "portfolio",
+            title: "Portfolio",
+            category: .study,
+            summary: "Build a portfolio case study from a brief, evidence and a result.",
+            previewLines: ["Brief", "Work samples", "Outcome"],
+            accentHex: "#995649",
+            includesTable: true
         )
     ]
 

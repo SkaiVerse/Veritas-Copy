@@ -208,6 +208,18 @@ extension DocsTemplateBuilder {
             plan.section("Before leaving", filled ? ["○ Save rail tickets offline", "○ Pack a rain shell", "○ Confirm the return platform"] :
                 ["○ Save tickets and directions offline", "○ Pack for the forecast", "○ Check the return connection"])
             return plan.build()
+        case "portfolio":
+            var plan = Self("Portfolio")
+            plan.section("Brief", [filled ? "Make the library entrance easier to find from the bus stop." :
+                "Who needed help and what was your role?"])
+            plan.section("Work samples", ["Add an image beneath each decision you want to explain."])
+            plan.grid([["Artifact", "Decision", "Evidence"],
+                       filled ? ["Site plan", "Move sign west", "Bus stop sightline"] : ["", "", ""],
+                       filled ? ["Lettering", "Raise contrast", "Dusk photo test"] : ["", "", ""]])
+            plan.section("Outcome", filled ? ["Four of five first-time visitors found the entrance without asking.",
+                "○ Add a before and after photo with permission"] :
+                ["Describe the result and the next improvement.", "○ Verify credits and image permissions"])
+            return plan.build()
         default: return nil
         }
     }

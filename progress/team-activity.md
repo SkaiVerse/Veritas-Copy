@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C03.12 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+Codex on codex/craft-tables from e5dea58. Add blank and example versions of Portfolio. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C03.11 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 Codex on codex/craft-tables from 291a5e8. Add blank and example versions of Trip Planner. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
