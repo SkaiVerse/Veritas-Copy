@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.8 · AC-01 AC-16 DI-03 DI-17 DI-18 · 2026-12-31
+
+codex/craft-tables after fdb6d6c2cc5ccbbb228a9d7ece94ef00462c4324. Local-only instruction in effect. Windows Python 3.11. Use the source editor for three backticks or apostrophes followed by Space. Recognize smart single quotes and keep the original marker through cancellation. All typed shortcuts now share slash literal, marked input, link and owner checks. The portable assertion follows the shared gate and requires the extra protections.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-01 AC-16 DI-03 DI-17 DI-18 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 66 tests. Hosted code tests cover exact source, language, theme, smart quotes, cancellation and literal Menlo. |
+| Local Apple suite | AC-01 AC-16 DI-03 DI-17 DI-18 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-01 AC-16 DI-03 DI-17 DI-18 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.9 inline links. Verify smart punctuation, pasted code, source fidelity, history and Split keyboard transfer on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.7 · DI-06 DI-03 DI-10 BM-09 · 2026-12-31
 
 codex/craft-tables after 4aa9188706e90fd4bf3de1273a7a320e48455797. Local-only instruction in effect. Windows Python 3.11. Plus and Space on a fresh line now invoke the existing inline toggle transaction. Keep the complete prefix through cancellation or failure. Consume it only with a successful title and child insertion. Restore keyboard ownership through the existing pane checks.

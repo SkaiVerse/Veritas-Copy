@@ -379,6 +379,10 @@ struct DocsTypedBlock {
         switch command {
         case "===": kind = .pageBreak
         case "+ ": kind = .toggle
+        case "``` ": kind = .code
+        case _ where typed == " " && command.count == 4 &&
+            command.dropLast().allSatisfy({ "'‘’".contains($0) }):
+            kind = .code
         default: return nil
         }
         id = block.id

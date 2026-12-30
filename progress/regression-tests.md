@@ -482,7 +482,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 
 | ID | Action | Expected |
 |---|---|---|
-| AC-01 | Insert code beside emoji, tasks, nested titles and anchors. Edit, copy and remove. | Preserve exact source, whitespace and selected language. One undo step per commit. |
+| AC-01 | Insert code beside emoji, tasks, nested titles and anchors. Type three backticks or apostrophes and Space on a fresh line. Try smart quotes, paste, a Menlo paragraph, cancel, retry and commit with an explicit theme. Edit, copy and remove. | Preserve exact source, whitespace and selected language. One undo step per commit. |
 | AC-02 | Highlight comments, strings, numbers and keywords across languages. | Plain text remains literal. Highlighting never executes code or changes source. |
 | AC-03 | Enter scripts, Greek names, radicals and nested fractions. Edit and reopen. | Render supported notation. Unsupported or malformed input retains its source with visible feedback. |
 | AC-04 | Move, duplicate, reuse as a template and restore a note with content. | Copies have independent identities and preserve source. Links and anchors continue to work. |

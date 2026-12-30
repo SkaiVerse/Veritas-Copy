@@ -14001,16 +14001,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
             }
 
-            if typing, text == " " || text == "-", parent.projectsPages, !parent.isReadOnly, !parent.isSlashMenuOpen,
-               textView.markedTextRange == nil, range.length == 0, range == textView.selectedRange,
-               ns.length == blockIndex.length,
-               ownsLayout(textView, parent.noteID, parent.externalDocumentUndoNonce, parent.route),
+            let allowShortcut = typing && parent.projectsPages && !parent.isReadOnly &&
+                !parent.isSlashMenuOpen && textView.markedTextRange == nil && range.length == 0 &&
+                range == textView.selectedRange && ns.length == blockIndex.length &&
+                text.utf16.count == 1 && " -=*_~:`".contains(text) &&
+                ownsLayout(textView, parent.noteID, parent.externalDocumentUndoNonce, parent.route) &&
+                !TextDocSlashState.literal(blockIndex.blocks[blockIndex.index(at: range.location)],
+                                            font: textView.typingAttributes[.font] as? UIFont) &&
+                !isCaretStrictlyInsideLink(in: textView, at: range.location)
+            if allowShortcut, text == " " || text == "-",
                applyLineShortcut(textView, text: ns, caret: range.location, typed: text) { return false }
 
-            if typing, parent.projectsPages, !parent.isReadOnly, !parent.isSlashMenuOpen,
-               textView.markedTextRange == nil, range.length == 0, range == textView.selectedRange,
-               ns.length == blockIndex.length, text.utf16.count == 1, "*_~:=`".contains(text),
-               ownsLayout(textView, parent.noteID, parent.externalDocumentUndoNonce, parent.route) {
+            if allowShortcut, "*_~:=`".contains(text) {
                 let row = blockIndex.index(at: range.location)
                 let block = blockIndex.blocks[row]
                 if block.kind == .paragraph, block.content == nil,
@@ -14115,13 +14117,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
             }
 
-            if typing, parent.projectsPages, !parent.isReadOnly, !parent.isSlashMenuOpen,
-               range.length == 0, range == textView.selectedRange, textView.markedTextRange == nil,
-               let shortcut = DocsTypedBlock(index: blockIndex, text: ns, caret: range.location, typed: text),
-               !TextDocSlashState.literal(blockIndex.blocks[blockIndex.index(at: range.location)],
-                                           font: textView.typingAttributes[.font] as? UIFont),
-               !isCaretStrictlyInsideLink(in: textView, at: range.location),
-               ownsLayout(textView, parent.noteID, parent.externalDocumentUndoNonce, parent.route) {
+            if allowShortcut,
+               let shortcut = DocsTypedBlock(index: blockIndex, text: ns, caret: range.location, typed: text) {
                 pendingTypedBlock = (shortcut, parent.noteID, parent.externalDocumentUndoNonce, parent.route)
             }
 

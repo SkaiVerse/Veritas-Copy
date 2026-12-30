@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.8 · AC-01 AC-16 DI-03 DI-17 DI-18 · 2026-12-31
+
+Codex on codex/craft-tables from fdb6d6c. Typed code fences and literal safeguards wired. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.7 · DI-06 DI-03 DI-10 BM-09 · 2026-12-31
 
 Codex on codex/craft-tables from 4aa9188. Typed toggle uses inline title and child focus. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

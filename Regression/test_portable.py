@@ -14,6 +14,11 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b04_typed_fences_and_literal_text_have_hosted_checks(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedCodeFencesPreserveSourceAndCancel"), inventory)
+        self.assertIn(("DocsInsertionWorkflowTests", "testB04MonospacedTypingStaysLiteral"), inventory)
+
     def test_b04_typed_break_has_separate_stale_and_durable_checks(self):
         inventory = test_inventory(Path(__file__).parent / "iOS")
         self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedBreakRejectsSuffixAndStaleRow"), inventory)
@@ -35,7 +40,11 @@ class EvidenceTests(unittest.TestCase):
     def test_b04_inline_shortcuts_are_typing_only_and_require_hosted_results(self):
         source = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         self.assertIn("allowChange(tv, range: range, text: string.string, typing: false)", source)
-        self.assertIn("if typing, parent.projectsPages, !parent.isReadOnly", source)
+        self.assertIn("let allowShortcut = typing && parent.projectsPages && !parent.isReadOnly", source)
+        checks = source.split("let allowShortcut =", 1)[1].split("if allowShortcut,", 1)[0]
+        for guard in ("!TextDocSlashState.literal", "markedTextRange == nil", "ownsLayout(", "!isCaretStrictlyInsideLink"):
+            self.assertIn(guard, checks)
+        self.assertIn("if allowShortcut,", source.split("let match = DocsInlineShortcut(", 1)[0])
         inventory = test_inventory(Path(__file__).parent / "iOS")
         for method in ("testB04InlineShortcutFencesAndProtectedRuns", "testB04TypedBoldClosesOnceAndUndoRestoresOriginal"):
             self.assertIn(("DocsInsertionWorkflowTests", method), inventory)

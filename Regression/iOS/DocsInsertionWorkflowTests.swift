@@ -912,6 +912,56 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testB04TypedCodeFencesPreserveSourceAndCancel() async throws {
+        for fence in ["```", "\u{27}\u{27}\u{27}", "‘’’"] {
+            let cancel = fence != "```"
+            let note = VeritasDocument(title: "Fences", layoutMode: .textDocument, richBodyPlainText: fence)
+            try await mounted(note, secondary: cancel) { run, body in
+                XCTAssertTrue(body.becomeFirstResponder())
+                body.selectedRange = NSRange(location: fence.utf16.count, length: 0)
+                let input = run.events.count
+                body.insertText(" ")
+                try await run.waitFor(["picker"], since: input)
+                _ = try await sheet(in: body, run: run)
+                let picker = try XCTUnwrap(run.picker)
+                XCTAssertEqual(picker.request.option.kind, .code)
+                XCTAssertEqual(body.textStorage.string, fence + " ")
+                let start = run.events.count
+                if cancel {
+                    picker.cancel()
+                    try await run.waitFor(["dismiss"], since: start)
+                    XCTAssertEqual(body.textStorage.string, fence + " ")
+                    XCTAssertFalse(run.events.contains("published"))
+                } else {
+                    let code = TextBlockContent.code(.swift, "\tlet s = \"**😀**\"  \n")
+                    try picker.commit(.styledCode(code, languageID: "swift", themeID: "dracula"))
+                    let saved = try await verify(run, body, since: start, expected: "Swift code\n")
+                    let block = try XCTUnwrap(saved.textBlocks?.first)
+                    XCTAssertEqual(block.content, code)
+                    XCTAssertEqual(block.codeLanguageID, "swift")
+                    XCTAssertEqual(block.codeThemeID, "dracula")
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testB04MonospacedTypingStaysLiteral() async throws {
+        for token in ["#", "==", "```", "**text*"] {
+            let note = VeritasDocument(title: "Literal", layoutMode: .textDocument, richBodyPlainText: token)
+            try await mounted(note) { run, body in
+                let end = NSRange(location: token.utf16.count, length: 0)
+                body.selectedRange = end
+                body.typingAttributes[.font] = try XCTUnwrap(UIFont(name: "Menlo-Regular", size: 15))
+                let key = token == "==" ? "=" : (token == "**text*" ? "*" : " ")
+                XCTAssertEqual(body.delegate?.textView?(body, shouldChangeTextIn: end, replacementText: key), true)
+                XCTAssertEqual(body.textStorage.string, token)
+                XCTAssertNil(run.picker)
+            }
+        }
+    }
+
+    @MainActor
     func testB04TypedToggleUsesInlineTitleAndRestoresOnCancel() async throws {
         for cancel in [false, true] {
             let note = VeritasDocument(title: "Toggle", layoutMode: .textDocument, richBodyPlainText: "+")

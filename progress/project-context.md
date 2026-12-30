@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.8 · AC-01 AC-16 DI-03 DI-17 DI-18 · 2026-12-31
+
+Use the source editor for three backticks or apostrophes followed by Space. Recognize smart single quotes and keep the original marker through cancellation. All typed shortcuts now share slash literal, marked input, link and owner checks. The portable assertion follows the shared gate and requires the extra protections.
+
 ## Docs B04.7 · DI-06 DI-03 DI-10 BM-09 · 2026-12-31
 
 Plus and Space on a fresh line now invoke the existing inline toggle transaction. Keep the complete prefix through cancellation or failure. Consume it only with a successful title and child insertion. Restore keyboard ownership through the existing pane checks.
