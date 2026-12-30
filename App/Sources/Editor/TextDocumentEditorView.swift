@@ -3343,6 +3343,13 @@ public struct TextDocumentEditorView: View {
                 },
                 onTriggerTwoFingerUndo: { performUndo() },
                 onTriggerThreeFingerRedo: { performRedo() },
+                onTypedBlock: { shortcut in
+                    guard ownsActivePane, canInsert, insertMenu == nil, slashMenuState == nil,
+                          insertRequest == nil, presentedInsertionID == nil, pendingMediaRequest == nil,
+                          insertLinkTarget == nil, fileTicket == nil, sketchTicket == nil,
+                          let action = TextDocSlashOption.allOptions.first(where: { $0.kind == shortcut.kind }) else { return }
+                    runInsert(action, typedBlock: shortcut)
+                },
                 onSlashMoveSelection: { delta in
                     moveSlashSelection(delta: delta)
                 },
@@ -9320,7 +9327,7 @@ public struct TextDocumentEditorView: View {
         runInsert(option)
     }
 
-    private func runInsert(_ option: TextDocSlashOption) {
+    private func runInsert(_ option: TextDocSlashOption, typedBlock: DocsTypedBlock? = nil) {
         if recordSession != nil, recordDepth >= CollectionRecordBody.maximumDepth,
            [.collection, .gallery, .kanban].contains(option.kind) {
             showToast("This page has reached the Collection nesting limit.")
@@ -9333,6 +9340,7 @@ public struct TextDocumentEditorView: View {
         var retry: DocsInsertion?
         do {
             var insertion = try insertMenu ?? captureInsertion(slashMenuState)
+            insertion.typedBlock = typedBlock
             try validateInsertion(insertion)
             // Document-level actions do not consume a pending writing position.
             if [.widePage, .audio].contains(option.kind) { insertion.boundary = nil }
@@ -11923,6 +11931,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let onTextUndoTrimmed: (Int) -> Void
     let onTriggerTwoFingerUndo: () -> Void
     let onTriggerThreeFingerRedo: () -> Void
+    let onTypedBlock: (DocsTypedBlock) -> Void
     let onSlashMoveSelection: (Int) -> Void
     let onSlashConfirmSelection: () -> Void
     let onSlashDismiss: () -> Void
@@ -13523,7 +13532,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
             syncUndoRedoState(from: textView)
         }
 
+        private var pendingTypedBlock: (shortcut: DocsTypedBlock, owner: UUID, revision: Int, route: DocsPageRoute)?
+
         func textViewDidEndEditing(_ textView: UITextView) {
+            pendingTypedBlock = nil
             observe(.endEditing, textView)
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else {
                 observe(.rejectedSave, textView)
@@ -13681,6 +13693,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
+            let pending = pendingTypedBlock
+            pendingTypedBlock = nil
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else {
                 observe(.rejectedSave, textView)
                 return
@@ -13716,6 +13730,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 offerTag(tagDecoration.completion(in: textView, index: blockIndex), in: textView, tapped: false)
             }
             syncUndoRedoState(from: textView)
+            if let pending, !isApplyingUndoRedo, !loadingText, textView.isFirstResponder,
+               textView.markedTextRange == nil, parent.projectsPages, !parent.isReadOnly,
+               ownsLayout(textView, pending.owner, pending.revision, pending.route),
+               pending.shortcut.matches(blockIndex, text: textView.textStorage.string as NSString,
+                                        selection: textView.selectedRange),
+               flow.allows(pending.shortcut.range, in: blockIndex),
+               !rangeContainsLink(in: textView.textStorage, range: pending.shortcut.range) {
+                parent.onTypedBlock(pending.shortcut)
+            }
         }
 
         func beginWriting(_ text: String, in tv: UITextView, rich: NSAttributedString? = nil) -> Bool {
@@ -13818,6 +13841,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         private func allowChange(_ textView: UITextView, range: NSRange, text: String, typing: Bool) -> Bool {
+            pendingTypedBlock = nil
             guard !isApplyingUndoRedo else { return true }
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return false }
             if let token = parent.flushBox.literalSlash, range.location <= token.location {
@@ -14089,6 +14113,16 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     updateCursorAndSlashMenu(in: textView)
                     return false
                 }
+            }
+
+            if typing, parent.projectsPages, !parent.isReadOnly, !parent.isSlashMenuOpen,
+               range.length == 0, range == textView.selectedRange, textView.markedTextRange == nil,
+               let shortcut = DocsTypedBlock(index: blockIndex, text: ns, caret: range.location, typed: text),
+               !TextDocSlashState.literal(blockIndex.blocks[blockIndex.index(at: range.location)],
+                                           font: textView.typingAttributes[.font] as? UIFont),
+               !isCaretStrictlyInsideLink(in: textView, at: range.location),
+               ownsLayout(textView, parent.noteID, parent.externalDocumentUndoNonce, parent.route) {
+                pendingTypedBlock = (shortcut, parent.noteID, parent.externalDocumentUndoNonce, parent.route)
             }
 
             // Record word-boundary undo snapshots for typing, deletion, and replacement

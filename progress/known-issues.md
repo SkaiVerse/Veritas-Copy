@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.6 · DS-19 DI-19 DI-06 BM-09 · 2026-12-31
+
+Device verification remains open for B04.6. Next B04.7 typed toggle and code. Test rapid NEXT, interruption, rejection and physical page separation, including nested routes.
+
 ## Docs B04.5 · DI-19 DS-12 DS-13 DI-18 · 2026-12-31
 
 Device verification remains open for B04.5. Next B04.6 typed page break. Check iPad autocorrection of hyphens, RTL, export and ornament interaction. The editable three dots lack attachment selection.

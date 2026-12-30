@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.6 · DS-19 DI-19 DI-06 BM-09 · 2026-12-31
+
+Codex on codex/craft-tables from ae079c3. Typed page breaks use the shared insertion transaction. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.5 · DI-19 DS-12 DS-13 DI-18 · 2026-12-31
 
 Codex on codex/craft-tables from e1e7dbb. Typed dividers wired, structural shortcuts next. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

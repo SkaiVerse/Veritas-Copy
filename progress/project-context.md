@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.6 · DS-19 DI-19 DI-06 BM-09 · 2026-12-31
+
+Recognize a typed third equals on a standalone Docs paragraph. Validate the post-edit text, pane, route, block ID and caret. Strip only the captured range from the candidate. Reuse Insert for persistence, animated landing and history so a rejected save leaves the literal command editable. Preserve paste, slash and Classic behavior.
+
 ## Docs B04.5 · DI-19 DS-12 DS-13 DI-18 · 2026-12-31
 
 Recognize four typed divider patterns on an otherwise empty line. Existing rule attachments handle three patterns. Three dots use ordinary centered rich text to keep older documents and clients compatible. Keep page breaks on the durable insertion path.

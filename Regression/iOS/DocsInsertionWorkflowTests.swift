@@ -912,6 +912,66 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testB04TypedBreakRejectsSuffixAndStaleRow() throws {
+        let original = TextBlockIndex("==")
+        let shortcut = try XCTUnwrap(DocsTypedBlock(index: original, text: "==", caret: 2, typed: "="))
+        let after = TextBlockIndex("===", saved: original.blocks)
+        let caret = NSRange(location: 3, length: 0)
+        XCTAssertTrue(shortcut.matches(after, text: "===", selection: caret))
+        XCTAssertFalse(shortcut.matches(TextBlockIndex("==="), text: "===", selection: caret))
+        XCTAssertFalse(shortcut.matches(after, text: "==x", selection: caret))
+        XCTAssertFalse(shortcut.matches(after, text: "===", selection: NSRange(location: 2, length: 0)))
+        XCTAssertNil(DocsTypedBlock(index: TextBlockIndex("==suffix"), text: "==suffix", caret: 2, typed: "="))
+        XCTAssertNil(DocsTypedBlock(index: original, text: "==", caret: 2, typed: "==="))
+    }
+
+    @MainActor
+    func testB04TypedBreakFailedWritePreservesLiteral() async throws {
+        let note = VeritasDocument(title: "Retry", layoutMode: .textDocument, richBodyPlainText: "==")
+        try await mounted(note) { run, body in
+            XCTAssertTrue(body.becomeFirstResponder())
+            body.selectedRange = NSRange(location: 2, length: 0)
+            let url = run.store.noteURL(for: note.id)
+            let backup = url.appendingPathExtension("prior")
+            let files = FileManager.default
+            try files.moveItem(at: url, to: backup)
+            try files.createDirectory(at: url, withIntermediateDirectories: false)
+            try Data([1]).write(to: url.appendingPathComponent("occupied"))
+            defer {
+                try? files.removeItem(at: url)
+                try? files.moveItem(at: backup, to: url)
+            }
+            let start = run.events.count
+            body.insertText("=")
+            try await run.waitFor(["candidate"], since: start)
+            XCTAssertFalse(run.events.dropFirst(start).contains("published"))
+            XCTAssertEqual(body.textStorage.string, "===")
+            XCTAssertEqual(body.selectedRange.location, 3)
+        }
+    }
+
+    @MainActor
+    func testB04TypedBreakUsesDurableInsertionAndUndo() async throws {
+        for secondary in [false, true] {
+            let note = VeritasDocument(title: "Break", layoutMode: .textDocument, richBodyPlainText: "Above\n==\nBelow")
+            try await mounted(note, secondary: secondary) { run, body in
+                XCTAssertTrue(body.becomeFirstResponder())
+                body.selectedRange = NSRange(location: 8, length: 0)
+                let start = run.events.count
+                body.insertText("=")
+                try await run.waitFor(["published"], since: start)
+                let saved = try await verify(run, body, since: start, expected: "Above\n\n\nBelow", sheet: false)
+                XCTAssertEqual(saved.textBlocks?.filter { $0.content == .pageBreak }.count, 1)
+                XCTAssertEqual(body.selectedRange, NSRange(location: 7, length: 0))
+                let undo = run.events.count
+                try key("z", in: body, modifiers: .command)
+                try await run.waitFor(["reload"], since: undo)
+                XCTAssertEqual(body.textStorage.string, "Above\n===\nBelow")
+            }
+        }
+    }
+
+    @MainActor
     func testB04DividerShortcutsKeepFollowingTextAndUndo() async throws {
         XCTAssertNil(DocsTypedDivider("==="))
         XCTAssertNil(DocsTypedDivider("a--"))

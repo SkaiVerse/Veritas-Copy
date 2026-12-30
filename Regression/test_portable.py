@@ -14,6 +14,12 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b04_typed_break_has_separate_stale_and_durable_checks(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedBreakRejectsSuffixAndStaleRow"), inventory)
+        self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedBreakUsesDurableInsertionAndUndo"), inventory)
+        self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedBreakFailedWritePreservesLiteral"), inventory)
+
     def test_b04_divider_refresh_keeps_peer_attributes_independent(self):
         inventory = test_inventory(Path(__file__).parent / "iOS")
         self.assertIn(("DocsWritingTests", "testB04DividerRefreshIsLocalAndExplicitRulesSurvivePageStyle"), inventory)

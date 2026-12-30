@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.6 · DS-19 DI-19 DI-06 BM-09 · 2026-12-31
+
+codex/craft-tables after ae079c39894d0f08f590f1807e8fa6c0f0a55b4b. Local-only instruction in effect. Windows Python 3.11. Recognize a typed third equals on a standalone Docs paragraph. Validate the post-edit text, pane, route, block ID and caret. Strip only the captured range from the candidate. Reuse Insert for persistence, animated landing and history so a rejected save leaves the literal command editable. Preserve paste, slash and Classic behavior.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-19 DI-19 DI-06 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 65 tests. Hosted fixtures cover stale owner and suffix rejection, failed writes in a disposable store, both roles, durable reopen, landing and undo. |
+| Local Apple suite | DS-19 DI-19 DI-06 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-19 DI-19 DI-06 BM-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.7 typed toggle and code. Test rapid NEXT, interruption, rejection and physical page separation, including nested routes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.5 · DI-19 DS-12 DS-13 DI-18 · 2026-12-31
 
 codex/craft-tables after e1e7dbbbfea13cffcf7dea8cf548bc803b0303d1. Local-only instruction in effect. Windows Python 3.11. Recognize four typed divider patterns on an otherwise empty line. Existing rule attachments handle three patterns. Three dots use ordinary centered rich text to keep older documents and clients compatible. Keep page breaks on the durable insertion path.

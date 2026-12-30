@@ -359,6 +359,39 @@ struct DocsInsertionReveal: Equatable {
     }
 }
 
+/// A typed structural command is ordinary text until the insert transaction
+/// succeeds. It never opens a slash menu or consumes a neighboring row.
+struct DocsTypedBlock {
+    let id: UUID
+    let range: NSRange
+    let token: String
+    var kind: TextDocSlashOption.Kind { .pageBreak }
+
+    init?(index: TextBlockIndex, text: NSString, caret: Int, typed: String) {
+        guard typed == "=", caret >= 2, caret <= text.length, text.length == index.length else { return nil }
+        let row = index.index(at: caret)
+        let start = index.starts[row]
+        let block = index.blocks[row]
+        guard caret == start + 2, block.kind == .paragraph, block.content == nil, block.task == nil,
+              text.substring(with: NSRange(location: start, length: 2)) == "==",
+              caret == text.length || [10, 13, 0x2029].contains(Int(text.character(at: caret))) else { return nil }
+        id = block.id
+        token = "==="
+        range = NSRange(location: start, length: token.utf16.count)
+    }
+
+    func matches(_ index: TextBlockIndex, text: NSString, selection: NSRange) -> Bool {
+        guard text.length == index.length, NSMaxRange(range) <= text.length,
+              selection == NSRange(location: NSMaxRange(range), length: 0),
+              text.substring(with: range) == token else { return false }
+        let row = index.index(at: range.location)
+        let block = index.blocks[row]
+        return index.starts[row] == range.location && block.id == id && block.kind == .paragraph &&
+            block.content == nil && block.task == nil &&
+            (selection.location == text.length || [10, 13, 0x2029].contains(Int(text.character(at: selection.location))))
+    }
+}
+
 /// Keep the real TextKit body untouched throughout a picker. Only the successful
 /// result and its adjusted anchors enter the document history.
 struct DocsInsertion: Identifiable {
@@ -376,7 +409,8 @@ struct DocsInsertion: Identifiable {
     var selectedBlock: UUID?
     var stayInParent = false
     var boundary: DocsWritingBoundary?
-    var changesBody: Bool { slash != nil || boundary != nil }
+    var typedBlock: DocsTypedBlock?
+    var changesBody: Bool { slash != nil || boundary != nil || typedBlock != nil }
 
     // A cleaned command immediately below an anchored table already owns a row.
     // Never claim its neighbour, a task, or a line with a surviving suffix.
@@ -413,6 +447,12 @@ struct DocsInsertion: Identifiable {
     }
 
     private func checkToken(in text: String, selection: NSRange) throws {
+        if let typedBlock {
+            guard slash == nil, boundary == nil,
+                  typedBlock.matches(source.index, text: text as NSString, selection: selection) else {
+                throw TextBlockError.stale
+            }
+        }
         guard let slash else { return }
         guard let detected = TextDocSlashState.detect(text as NSString, selection: selection, caret: slash.caretRect),
               detected.range == slash.range, detected.query.utf16.elementsEqual(slash.query.utf16)
@@ -435,12 +475,12 @@ struct DocsInsertion: Identifiable {
             index = edit.index
             shifted = edit.offsets
             caret = edit.caret
-        } else if let slash, boundary == nil {
-            rich.deleteCharacters(in: slash.range)
+        } else if let range = slash?.range ?? typedBlock?.range, boundary == nil {
+            rich.deleteCharacters(in: range)
             index = TextBlockIndex(rich.string, saved: source.index.blocks)
             guard index.blocks == source.index.blocks else { throw TextBlockError.stale }
-            shifted = anchors.mapValues { CollectionPlacement.shiftedTextIndex($0, replacing: slash.range, withLength: 0) }
-            caret = slash.slashLocation
+            shifted = anchors.mapValues { CollectionPlacement.shiftedTextIndex($0, replacing: range, withLength: 0) }
+            caret = range.location
         } else { throw TextBlockError.stale }
         var updated = note
         updated.textBlocks = index.blocks
