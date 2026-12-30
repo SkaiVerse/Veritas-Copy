@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.18 · DS-08 DS-11 DS-20 · 2026-12-31
+
+S29 at 00:24 shows a popover with a circular ink row and checked square highlights. Keep removal, six ink presets, seven fill presets, both custom pickers and the captured range. Use 44 pt cells, a shared scroll fallback for narrow widths, and the applied paper color for each fill. Reset custom picker drafts on opening. Preserve the three adaptive highlight commands.
+
 ## Docs B04.17 · DS-11 DS-22 DS-20 · 2026-12-31
 
 Clip 08 at 04:22 shows two rows with a selected outline and a custom color cell. Use eleven paper-aware presets in that order, with Indigo retained under More. Reflect the active style on the color button and selected swatch. Keep custom text and fill, contrast warnings, mixed state and movement. Palette values are approximations pending paired color review.

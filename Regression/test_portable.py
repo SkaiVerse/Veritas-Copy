@@ -14,6 +14,10 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b04_quick_highlights_have_preview_command_coverage(self):
+        self.assertIn(("DocsWritingTests", "testQuickHighlightPreviewMatchesAppliedCommandOnEachPaper"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b04_palette_has_matching_and_mixed_selection_checks(self):
         self.assertIn(("DocsWritingTests", "testB04PaletteTracksAppliedColorWithoutMarkingMixedRuns"),
                       test_inventory(Path(__file__).parent / "iOS"))

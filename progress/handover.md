@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.18 · DS-08 DS-11 DS-20 · 2026-12-31
+
+codex/craft-tables after c669dff85de69c1078bc85242cb685893b986fde. Local-only instruction in effect. Windows Python 3.11. S29 at 00:24 shows a popover with a circular ink row and checked square highlights. Keep removal, six ink presets, seven fill presets, both custom pickers and the captured range. Use 44 pt cells, a shared scroll fallback for narrow widths, and the applied paper color for each fill. Reset custom picker drafts on opening. Preserve the three adaptive highlight commands.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-08 DS-11 DS-20 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 74 tests. Hosted tests compare all seven displayed fills against commands on each paper, including mixed runs. |
+| Local Apple suite | DS-08 DS-11 DS-20 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-08 DS-11 DS-20 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify compact popovers, selection retention, highlights, custom picker dismissal and color adaptation on iPad. Continue B04 command coverage. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.17 · DS-11 DS-22 DS-20 · 2026-12-31
 
 codex/craft-tables after 1c608188b90f80af1a2f858d1fcb40c17b758d0f. Local-only instruction in effect. Windows Python 3.11. Clip 08 at 04:22 shows two rows with a selected outline and a custom color cell. Use eleven paper-aware presets in that order, with Indigo retained under More. Reflect the active style on the color button and selected swatch. Keep custom text and fill, contrast warnings, mixed state and movement. Palette values are approximations pending paired color review.

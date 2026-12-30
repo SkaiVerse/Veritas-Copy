@@ -684,6 +684,44 @@ struct DocsInlineSheet: View {
     }
 }
 
+enum DocsQuickHighlight: String, CaseIterable {
+    case yellow = "Yellow", green = "Green", mint = "Mint", blue = "Blue"
+    case purple = "Purple", red = "Red", orange = "Orange"
+
+    var ink: Color {
+        switch self {
+        case .yellow: return .yellow
+        case .green: return .green
+        case .mint: return .mint
+        case .blue: return .blue
+        case .purple: return .purple
+        case .red: return .red
+        case .orange: return .orange
+        }
+    }
+
+    private var preset: DocsHighlight? {
+        switch self {
+        case .yellow: return .yellow
+        case .mint: return .mint
+        case .blue: return .blue
+        default: return nil
+        }
+    }
+
+    func fill(dark: Bool) -> UIColor {
+        if let preset { return preset.color(dark: dark) }
+        var hue: CGFloat = 0
+        UIColor(ink).getHue(&hue, saturation: nil, brightness: nil, alpha: nil)
+        return UIColor(hue: hue, saturation: dark ? 0.7 : 0.32, brightness: dark ? 0.42 : 1, alpha: 1)
+    }
+
+    func command(dark: Bool) -> TextDocFormatCommand {
+        if let preset { return .highlight(preset) }
+        return .customFill(fill(dark: dark))
+    }
+}
+
 struct DocsHighlightButton: View {
     let state: TextDocStyleSnapshot
     let dark: Bool
@@ -693,64 +731,93 @@ struct DocsHighlightButton: View {
     @State private var ink = Color.blue
     @State private var fill = Color.yellow
     @State private var customInk: Bool?
-    private let colors: [Color] = [.yellow, .green, .mint, .blue, .purple, .red, .orange]
-    private let labels = ["Yellow", "Green", "Mint", "Blue", "Purple", "Red", "Orange"]
-
     var body: some View {
-        Button { target = capture() } label: {
+        Button {
+            guard let selection = capture() else { return }
+            customInk = nil
+            ink = Color(uiColor: state.ink ?? DocsWritingPalette.defaultInk(dark: dark))
+            fill = Color(uiColor: state.fill ?? DocsHighlight.yellow.color(dark: dark))
+            target = selection
+        } label: {
             Image(systemName: "highlighter").font(.body.weight(.medium)).frame(width: 44, height: 44)
-                .background(state.shaded ? Color.cyan.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 9))
+                .foregroundStyle(target != nil ? Color.accentColor : Color.primary)
+                .background(target != nil || (state.shaded && !state.mixed) ? Color.cyan.opacity(0.16) : .clear,
+                            in: RoundedRectangle(cornerRadius: 9))
         }
         .accessibilityLabel("Highlight")
         .popover(item: $target, arrowEdge: .bottom) { selection in
             VStack(spacing: 4) {
-                HStack(spacing: 0) {
-                    Button { choose(selection, .highlight(nil)) } label: {
-                        Image(systemName: "circle.slash").foregroundStyle(.secondary).frame(width: 37, height: 42)
-                    }.accessibilityLabel("Remove Highlight")
-                    ForEach(1..<7, id: \.self) { i in
-                        Button { choose(selection, foreground(colors[i])) } label: {
-                            Circle().fill(colors[i].gradient).frame(width: 29, height: 29).frame(width: 37, height: 42)
-                        }.accessibilityLabel(labels[i] + " text")
-                    }
-                    ColorPicker("Ink", selection: $ink, supportsOpacity: false).labelsHidden()
-                        .onChange(of: ink) { _, _ in customInk = true }
-                }
-                Divider()
-                HStack(spacing: 0) {
-                    ForEach(colors.indices, id: \.self) { i in
-                        Button {
-                            switch i {
-                            case 0: choose(selection, .highlight(.yellow))
-                            case 2: choose(selection, .highlight(.mint))
-                            case 3: choose(selection, .highlight(.blue))
-                            default:
-                                let ui = UIColor(colors[i])
-                                var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0, a: CGFloat = 0
-                                ui.getHue(&h, saturation: &s, brightness: &v, alpha: &a)
-                                choose(selection, .customFill(UIColor(hue: h, saturation: dark ? 0.7 : 0.32,
-                                                                     brightness: dark ? 0.42 : 1, alpha: 1)))
-                            }
-                        } label: {
-                            RoundedRectangle(cornerRadius: 7).fill(colors[i]).frame(width: 29, height: 29)
-                                .frame(width: 37, height: 42)
-                        }.accessibilityLabel(labels[i] + " highlight")
-                    }
-                    ColorPicker("Fill", selection: $fill, supportsOpacity: false).labelsHidden()
-                        .onChange(of: fill) { _, _ in customInk = false }
+                ViewThatFits(in: .horizontal) {
+                    rows(selection)
+                    ScrollView(.horizontal) { rows(selection) }
                 }
                 if let customInk {
                     Button(customInk ? "Apply Text Color" : "Apply Background Color") {
                         choose(selection, customInk ? foreground(ink) : .customFill(UIColor(fill)))
-                        self.customInk = nil
                     }
-                    .frame(minHeight: 40)
+                    .frame(minHeight: 44)
                 }
             }
-            .padding(10)
-            .frame(width: 318)
+            .padding(8)
+            .frame(idealWidth: 368, maxWidth: 368)
             .presentationCompactAdaptation(.popover)
         }
+    }
+
+    private func rows(_ selection: DocsInsertion) -> some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 0) {
+                Button { choose(selection, .highlight(nil)) } label: {
+                    Image(systemName: "circle.slash").foregroundStyle(.secondary).frame(width: 44, height: 44)
+                }.accessibilityLabel("Remove Highlight")
+                ForEach(DocsQuickHighlight.allCases.dropFirst(), id: \.self) { item in
+                    let active = DocsWritingPalette.matches(state.ink, UIColor(item.ink), mixed: state.mixed)
+                    Button { choose(selection, foreground(item.ink)) } label: {
+                        Circle().fill(item.ink.gradient).frame(width: 32, height: 32)
+                            .overlay { checkmark(active, color: UIColor(item.ink)) }
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.accessibilityLabel(item.rawValue + " text")
+                        .accessibilityAddTraits(active ? .isSelected : [])
+                }
+                picker(text: true)
+            }
+            Divider()
+            HStack(spacing: 0) {
+                ForEach(DocsQuickHighlight.allCases, id: \.self) { item in
+                    let color = item.fill(dark: dark)
+                    let active = DocsWritingPalette.matches(state.fill, color, mixed: state.mixed)
+                    Button { choose(selection, item.command(dark: dark)) } label: {
+                        RoundedRectangle(cornerRadius: 7).fill(Color(uiColor: color))
+                            .frame(width: 32, height: 32)
+                            .overlay { checkmark(active, color: color) }
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.accessibilityLabel(item.rawValue + " highlight")
+                        .accessibilityAddTraits(active ? .isSelected : [])
+                }
+                picker(text: false)
+            }
+        }
+        .buttonStyle(.plain)
+        .frame(width: 352)
+    }
+
+    @ViewBuilder private func checkmark(_ active: Bool, color: UIColor) -> some View {
+        if active {
+            Image(systemName: "checkmark").font(.body.bold())
+                .foregroundStyle(DocsFormat.contrast(color, .white) > DocsFormat.contrast(color, .black)
+                                 ? Color.white : Color.black)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func picker(text: Bool) -> some View {
+        ColorPicker(text ? "Ink" : "Fill", selection: Binding(get: { text ? ink : fill }, set: { newColor in
+            if text { ink = newColor } else { fill = newColor }
+            customInk = text
+        }), supportsOpacity: false)
+        .labelsHidden()
+        .frame(width: 44, height: 44)
+        .accessibilityLabel(text ? "Custom text color" : "Custom highlight")
     }
 
     private func choose(_ selection: DocsInsertion, _ command: TextDocFormatCommand) {

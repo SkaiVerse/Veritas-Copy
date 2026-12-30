@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.18 · DS-08 DS-11 DS-20 · 2026-12-31
+
+Codex on codex/craft-tables from c669dff. Quick highlights preview the applied color and mark the selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.17 · DS-11 DS-22 DS-20 · 2026-12-31
 
 Codex on codex/craft-tables from 1c60818. Two-row color grid reflects the current style. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

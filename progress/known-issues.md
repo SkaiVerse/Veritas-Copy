@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.18 · DS-08 DS-11 DS-20 · 2026-12-31
+
+Device verification remains open for B04.18. Verify compact popovers, selection retention, highlights, custom picker dismissal and color adaptation on iPad. Continue B04 command coverage.
+
 ## Docs B04.17 · DS-11 DS-22 DS-20 · 2026-12-31
 
 Device verification remains open for B04.17. Next B04.18 highlight popover. Confirm colors, target width and VoiceOver in narrow panes and light or dark paper.

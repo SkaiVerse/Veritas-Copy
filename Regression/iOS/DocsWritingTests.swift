@@ -7,6 +7,31 @@ import DocumentModel
 
 final class DocsWritingTests: XCTestCase {
     @MainActor
+    func testQuickHighlightPreviewMatchesAppliedCommandOnEachPaper() {
+        XCTAssertEqual(DocsQuickHighlight.allCases.count, 7)
+        for dark in [false, true] {
+            var adaptive = 0
+            for item in DocsQuickHighlight.allCases {
+                let displayed = item.fill(dark: dark)
+                let actual: UIColor?
+                switch item.command(dark: dark) {
+                case .highlight(let shade):
+                    adaptive += 1
+                    actual = shade?.color(dark: dark)
+                case .customFill(let color):
+                    actual = color
+                default:
+                    return XCTFail("Unexpected highlight command")
+                }
+                XCTAssertTrue(DocsWritingPalette.matches(actual, displayed, mixed: false))
+                XCTAssertFalse(DocsWritingPalette.matches(actual, displayed, mixed: true))
+                XCTAssertFalse(DocsWritingPalette.matches(actual, item.fill(dark: !dark), mixed: false))
+            }
+            XCTAssertEqual(adaptive, 3)
+        }
+    }
+
+    @MainActor
     func testB04PaletteTracksAppliedColorWithoutMarkingMixedRuns() {
         for dark in [false, true] {
             let colors = DocsWritingPalette.swatches(dark: dark)
