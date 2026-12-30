@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.13 · BL-16 DS-11 DI-03 · 2026-12-31
+
+The mention picker recorded a destination before validating the live target. Check the editor and active pane, apply the selected link, verify the destination attribute and only then update the in-memory six-item list. No storage or navigation schema changes.
+
 ## Docs B04.12 · DI-02 DI-09 DI-01 · 2026-12-31
 
 Clear used to replace the whole navigation model and filtering erased the saved parent. Keep a separate return position for browsing and category navigation. Preserve the search result when leaving a category mid-query. Keep existing matching, Escape, IME and caret checks.

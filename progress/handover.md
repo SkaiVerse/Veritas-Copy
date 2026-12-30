@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.13 · BL-16 DS-11 DI-03 · 2026-12-31
+
+codex/craft-tables after b9153811bb6c3c5305ba48b64cca33264b2ee3c9. Local-only instruction in effect. Windows Python 3.11. The mention picker recorded a destination before validating the live target. Check the editor and active pane, apply the selected link, verify the destination attribute and only then update the in-memory six-item list. No storage or navigation schema changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-16 DS-11 DI-03 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 71 tests. Hosted regression covers failed application, update ordering and the existing six-item limit. |
+| Local Apple suite | BL-16 DS-11 DI-03 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-16 DS-11 DI-03 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.14 typed mention discovery. Inline rendering beyond the supported TeX subset remains tracked by G04 and S03. Verify cancellation, keyboard return and stale pane rejection on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.12 · DI-02 DI-09 DI-01 · 2026-12-31
 
 codex/craft-tables after 5ea86dde92a089f9091cc2738987737681eed6cc. Local-only instruction in effect. Windows Python 3.11. Clear used to replace the whole navigation model and filtering erased the saved parent. Keep a separate return position for browsing and category navigation. Preserve the search result when leaving a category mid-query. Keep existing matching, Escape, IME and caret checks.

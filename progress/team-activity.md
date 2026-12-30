@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.13 · BL-16 DS-11 DI-03 · 2026-12-31
+
+Codex on codex/craft-tables from b915381. Only accepted links enter recent mentions. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.12 · DI-02 DI-09 DI-01 · 2026-12-31
 
 Codex on codex/craft-tables from 5ea86dd. Clear and Back preserve command navigation. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -72,6 +72,16 @@ final class DocsInspectorTests: XCTestCase {
         XCTAssertEqual(stats.readingMinutes, 1)
     }
 
+    func testB04RejectedMentionDoesNotPolluteRecents() {
+        let cache = DocsRecentMentionCache.shared
+        let owner = UUID()
+        let valid = TextBlockAddress(noteID: owner, blockID: UUID())
+        let rejected = TextBlockAddress(noteID: owner, blockID: UUID())
+        cache.commit(valid) { XCTAssertTrue(cache.recentIDs(for: owner).isEmpty) }
+        XCTAssertThrowsError(try cache.commit(rejected) { throw TextBlockError.stale })
+        XCTAssertEqual(cache.recentIDs(for: owner), [valid.blockID])
+    }
+
     func testRecentMentionCacheDeduplicatesAndCapsAtSix() {
         let noteID = UUID()
         let ids = (0..<8).map { _ in UUID() }

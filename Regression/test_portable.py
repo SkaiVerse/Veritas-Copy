@@ -14,6 +14,11 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b04_mentions_record_only_after_acceptance(self):
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        self.assertIn(("DocsInspectorTests", "testB04RejectedMentionDoesNotPolluteRecents"), inventory)
+        self.assertIn(("DocsInspectorTests", "testRecentMentionCacheDeduplicatesAndCapsAtSix"), inventory)
+
     def test_b04_clear_keeps_navigation_context(self):
         host = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         clear = host.split("private func clearInsertQuery()", 1)[1].split("private func moveSlashSelection", 1)[0]

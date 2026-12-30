@@ -322,6 +322,11 @@ final class DocsRecentMentionCache {
         recentByNote[noteID] = list
     }
 
+    func commit(_ address: TextBlockAddress, apply: () throws -> Void) rethrows {
+        try apply()
+        record(noteID: address.noteID, blockID: address.blockID)
+    }
+
     func recentIDs(for noteID: UUID) -> [UUID] {
         recentByNote[noteID] ?? []
     }
@@ -344,8 +349,7 @@ struct DocsInlineSheet: View {
             return t.isEmpty ? nil : t
         }
         return Button {
-            DocsRecentMentionCache.shared.record(noteID: snapshot.noteID, blockID: block.id)
-            submit(.insertLink(text: request.text, url: address.url))
+            submit(.insertLink(text: request.text, url: address.url), mention: address)
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: block.kind == .page ? "doc.text" : "text.alignleft")
@@ -427,9 +431,15 @@ struct DocsInlineSheet: View {
         .preferredColorScheme(dark ? .dark : .light)
     }
 
-    private func submit(_ command: TextDocFormatCommand) {
-        do { try apply(command); dismiss() }
-        catch { self.error = error.localizedDescription }
+    private func submit(_ command: TextDocFormatCommand, mention: TextBlockAddress? = nil) {
+        do {
+            if let mention {
+                try DocsRecentMentionCache.shared.commit(mention) { try apply(command) }
+            } else {
+                try apply(command)
+            }
+            dismiss()
+        } catch { self.error = error.localizedDescription }
     }
 }
 

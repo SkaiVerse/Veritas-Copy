@@ -1476,7 +1476,9 @@ public struct TextDocumentEditorView: View {
         }
         .sheet(item: $inlineRequest) { request in
             DocsInlineSheet(request: request, dark: isPaperDark) { command in
-                guard inlineRequest?.id == request.id, let body = textFlushBox.activeView as? WordUndoTextView,
+                guard inlineRequest?.id == request.id, ownsActivePane, !classicToolbars,
+                      let body = textFlushBox.activeView as? WordUndoTextView,
+                      body.window != nil, body.isEditable, body.markedTextRange == nil,
                       let apply = body.onStyle else { throw TextBlockError.stale }
                 try validateInsertion(request.target)
                 let range = request.target.selection
@@ -1491,7 +1493,13 @@ public struct TextDocumentEditorView: View {
                     else { throw TextBlockError.invalidSelection }
                 }
                 apply(command, nil)
-                if request.mode == .mention { body.selectedRange = range }
+                if request.mode == .mention {
+                    guard case .insertLink(_, let url) = command, range.length > 0,
+                          NSMaxRange(range) <= body.textStorage.length,
+                          body.textStorage.attribute(.link, at: range.location, effectiveRange: nil) as? URL == url
+                    else { throw TextBlockError.stale }
+                    body.selectedRange = range
+                }
             }
         }
         .sheet(item: $taskTarget) { snapshot in

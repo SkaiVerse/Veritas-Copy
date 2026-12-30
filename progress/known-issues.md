@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.13 · BL-16 DS-11 DI-03 · 2026-12-31
+
+Device verification remains open for B04.13. Next B04.14 typed mention discovery. Inline rendering beyond the supported TeX subset remains tracked by G04 and S03. Verify cancellation, keyboard return and stale pane rejection on iPad.
+
 ## Docs B04.12 · DI-02 DI-09 DI-01 · 2026-12-31
 
 Device verification remains open for B04.12. Next B04.13 inline notation and mention entry. Check plus and slash query transitions, scroll position, IME, focus and Split on iPad.
