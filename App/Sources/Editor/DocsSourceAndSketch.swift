@@ -1229,11 +1229,13 @@ private struct DocsSketchCanvasRepresentable: UIViewRepresentable {
 final class DocsTemplateSample: Hashable {
     let document: VeritasDocument
     let example: VeritasDocument?
+    let summary: String?
     let accent: String
 
-    init(document: VeritasDocument, example: VeritasDocument? = nil, accent: String) {
+    init(document: VeritasDocument, example: VeritasDocument? = nil, summary: String? = nil, accent: String) {
         self.document = document
         self.example = example
+        self.summary = summary
         self.accent = accent
     }
 
@@ -1284,6 +1286,7 @@ private struct DocsTemplatePreview: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                if let summary = sample.summary { Text(summary).font(.callout).foregroundStyle(.secondary) }
                 if sample.document.isContentTemplate == true {
                     Text("Text and table preview. Photos copy with the template. Linked Collections stay shared.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -1396,7 +1399,47 @@ private struct DocsTemplatePreview: View {
     }
 }
 
+private struct DocsTemplateThumbnail: View {
+    let item: DocsTemplateCardDescriptor
+    let accent: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(item.title)
+                .font(.system(size: 13, weight: .bold, design: .serif))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+            ForEach(item.previewLines.prefix(3), id: \.self) { line in
+                Text(line)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if item.includesTable {
+                Grid(horizontalSpacing: 1, verticalSpacing: 1) {
+                    ForEach(0..<3, id: \.self) { row in
+                        GridRow {
+                            ForEach(0..<3, id: \.self) { _ in
+                                Rectangle().fill(accent.opacity(row == 0 ? 0.28 : 0.10))
+                                    .frame(height: 10)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .padding(7)
+        .background(accent.opacity(0.35), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
 struct DocsTemplateGallerySheet: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let store: VeritasLibraryStore
     let summaries: [NoteCardSummary]
     let currentID: UUID
@@ -1443,13 +1486,15 @@ struct DocsTemplateGallerySheet: View {
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.secondary)
                                     .padding(.horizontal, 16)
-
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 155, maximum: 220), spacing: 12)], spacing: 12) {
-                                    ForEach(items) { item in
-                                        templateCard(item)
+                                ScrollView(.horizontal) {
+                                    LazyHStack(alignment: .top, spacing: 14) {
+                                        ForEach(items) { item in templateCard(item) }
                                     }
+                                    .scrollTargetLayout()
                                 }
-                                .padding(.horizontal, 16)
+                                .contentMargins(.horizontal, 16, for: .scrollContent)
+                                .scrollIndicators(.hidden)
+                                .scrollTargetBehavior(.viewAligned)
                             }
                         }
                     }
@@ -1516,7 +1561,7 @@ struct DocsTemplateGallerySheet: View {
                 }
                 .padding(.top, 10)
             }
-            .searchable(text: $query, prompt: "Search templates")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search templates")
             .disabled(loading != nil)
             .overlay { if loading != nil { ProgressView() } }
             .navigationDestination(item: $sample) { candidate in
@@ -1559,47 +1604,27 @@ struct DocsTemplateGallerySheet: View {
             case "expense-tracker": example = TextTemplatePreset.expenseReview(filled: true)
             default: example = DocsTemplateBuilder.workflow(item.id, filled: true)
             }
-            sample = DocsTemplateSample(document: document(for: item), example: example, accent: item.accentHex)
+            sample = DocsTemplateSample(document: document(for: item), example: example, summary: item.summary, accent: item.accentHex)
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(item.previewLines.prefix(4), id: \.self) { line in
-                        Text(line)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    if item.includesTable {
-                        Label(item.id == "expense-tracker" ? "Formula Table" : "Editable Table", systemImage: "tablecells")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(accent)
-                            .padding(.top, 2)
-                    }
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, minHeight: 84, maxHeight: 84, alignment: .topLeading)
-                .background(accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(item.summary)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
+            VStack(alignment: .leading, spacing: 7) {
+                DocsTemplateThumbnail(item: item, accent: accent)
+                    .frame(width: cardWidth, height: cardWidth * 1.14)
+                Text(item.title)
+                    .font(.footnote)
+                    .foregroundStyle(.primary)
+                    .lineLimit(largeLabels ? nil : 2)
+                    .multilineTextAlignment(.leading)
             }
-            .padding(8)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.primary.opacity(0.09), lineWidth: 0.75)
-            )
+            .frame(width: cardWidth, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(item.title)
+        .accessibilityHint(Text(item.summary))
     }
+
+    private var largeLabels: Bool { typeSize.isAccessibilitySize }
+    private var cardWidth: CGFloat { largeLabels ? 218 : 156 }
 
     private func document(for item: DocsTemplateCardDescriptor) -> VeritasDocument {
         if let plan = DocsTemplateBuilder.workflow(item.id, filled: false) { return plan }

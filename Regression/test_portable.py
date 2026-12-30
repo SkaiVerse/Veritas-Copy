@@ -69,6 +69,16 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("TextTemplateEditorTests", "testHouseholdListCopiesKeepExamplesSeparate"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c03_catalog_has_twelve_searchable_builtins_and_a_paged_row(self):
+        import re
+        root = Path(__file__).parent.parent
+        gallery = (root / "App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        self.assertIn(".scrollTargetBehavior(.viewAligned)", gallery.split("struct DocsTemplateGallerySheet", 1)[1])
+        model = (root / "Packages/VeritasKit/Sources/DocumentModel/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        keys = re.findall(r'DocsTemplateCardDescriptor\(\s+id: "([^"]+)"', model)
+        self.assertEqual(len(set(keys)), 12)
+        self.assertEqual(len(set(keys)), len(keys))
+
     def test_c03_personal_journal_workflow(self):
         source = Path(__file__).parent.parent
         self.assertIn('case "personal-journal":', (source / "App/Sources/Editor/TextContentTemplates.swift").read_text(encoding="utf-8"))

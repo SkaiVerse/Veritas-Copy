@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C03.15 · TK-01 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
+
+Codex on codex/craft-tables from e84cfb4. Browse twelve templates in horizontally scrolling categories. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C03.14 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 Codex on codex/craft-tables from 29e67a4. Add blank and example versions of Personal Journal. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

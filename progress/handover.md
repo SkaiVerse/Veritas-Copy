@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C03.15 · TK-01 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
+
+codex/craft-tables after e84cfb44c3a218b29d241e4105f424414764ddba. Local-only instruction in effect. Windows Python 3.11. V52 at 6 and 31 seconds uses portrait samples in category rows with persistent search. Give each template a visual thumbnail, horizontal alignment and a dynamic outer label. Keep full summaries for accessibility, personal search and the explicit selection workflow. Modern plus and slash routes both open the gallery.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-01 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 119 tests. Portable catalog inventory requires 12 unique descriptors and a horizontally aligned row. |
+| Local Apple suite | TK-01 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-01 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare touch, keyboard and VoiceOver traversal, accessibility text, closing with Back, and nested pages. Check both entry paths and example insertion in each pane. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C03.14 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 codex/craft-tables after 29e67a41fbb453ab04234cdee370a12d233e1f79. Local-only instruction in effect. Windows Python 3.11. Record one moment, reflect on it and leave a note for tomorrow. Use the same native section, table and cursor insertion paths. Keep original content out of the blank start and create no alerts.

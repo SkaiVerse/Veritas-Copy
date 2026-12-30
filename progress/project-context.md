@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C03.15 · TK-01 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
+
+V52 at 6 and 31 seconds uses portrait samples in category rows with persistent search. Give each template a visual thumbnail, horizontal alignment and a dynamic outer label. Keep full summaries for accessibility, personal search and the explicit selection workflow. Modern plus and slash routes both open the gallery.
+
 ## Docs C03.14 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 Record one moment, reflect on it and leave a note for tomorrow. Use the same native section, table and cursor insertion paths. Keep original content out of the blank start and create no alerts.

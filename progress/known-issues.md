@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C03.15 · TK-01 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
+
+Device verification remains open for C03.15. Compare touch, keyboard and VoiceOver traversal, accessibility text, closing with Back, and nested pages. Check both entry paths and example insertion in each pane.
+
 ## Docs C03.14 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 Device verification remains open for C03.14. Check both versions from slash and plus in all panes, then two independent inserts and Undo. Next work is gallery preview and insertion checks.
