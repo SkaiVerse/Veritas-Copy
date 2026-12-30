@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs B05.7 · BL-14 · 2026-12-31
+
+The existing text, split and photo card values display as Standard, Book and Sticky Note. Preserve the text snippet, split image and text, and leading photo respectively. Keep Emoji, Gallery and the recorded None action. Older cards adopt the updated presentation on read without rewriting the saved style. Revert this presentation change alone to restore the old appearance.
+
 ## Docs B04.5 · DI-19 DS-12 · 2026-12-31
 
 Store the three-dot shortcut as a centered editable rich text row. It has no dedicated legacy divider token. Keep all five existing divider choices, clipboard and export markers unchanged. Native attachment interactions for the three-dot ornament remain open pending a compatible representation.

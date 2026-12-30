@@ -14,6 +14,10 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b05_preview_shape_matrix_is_registered(self):
+        self.assertIn(("DocsPageTests", "testEveryCardTreatmentFitsExistingFormatWithoutChangingPageIdentity"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b05_gallery_keeps_legacy_count_checks(self):
         self.assertIn(("DocsPageTests", "testGalleryUsesOneToThreeOverlappingFramesAndKeepsLegacyCounts"),
                       test_inventory(Path(__file__).parent / "iOS"))

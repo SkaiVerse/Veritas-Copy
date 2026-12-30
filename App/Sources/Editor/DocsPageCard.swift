@@ -146,6 +146,82 @@ enum DocsCardGallery {
     }
 }
 
+extension TextPageCard.Preview {
+    var displayName: String {
+        switch self {
+        case .text: return "Standard"
+        case .emoji: return "Emoji"
+        case .split: return "Book"
+        case .photo: return "Sticky Note"
+        case .stack: return "Gallery"
+        case .none: return "None"
+        }
+    }
+}
+
+/// Draw a small preview of the live page, never another editor.
+private struct DocsCardPaper: View {
+    let style: TextPageCard.Preview
+    let excerpt: String
+    let photo: UIImage?
+    private var sticky: Bool { style == .photo }
+    private var book: Bool { style == .split }
+
+    private func sheet(width: CGFloat, height: CGFloat, first: Bool) -> some View {
+        let ink = sticky ? Color.black : Color.primary
+        let paper = sticky ? Color(red: 1, green: 0.94, blue: 0.65) : Color(uiColor: .systemBackground)
+        let inset = min(12, width * 0.09)
+        return VStack(alignment: .leading, spacing: 5) {
+            if first, let photo {
+                Image(uiImage: photo).resizable().scaledToFill()
+                    .frame(width: max(1, width - inset * 2), height: max(1, height * 0.48))
+                    .clipped()
+            }
+            if !excerpt.isEmpty && (!book || !first || photo == nil) {
+                let sample = book && !first && photo == nil ? String(excerpt.dropFirst(55)) :
+                    (book && first ? String(excerpt.prefix(55)) : excerpt)
+                Text(sample).font(.system(size: min(10, max(6, width * 0.062))))
+                    .foregroundStyle(ink).lineLimit(5)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if photo == nil || !first {
+                ForEach(0..<3, id: \.self) { i in
+                    Capsule().fill(ink.opacity(0.11)).frame(width: width * (i == 2 ? 0.43 : 0.72), height: 3)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(inset)
+        .frame(width: width, height: height, alignment: .topLeading)
+        .background(paper, in: RoundedRectangle(cornerRadius: 6))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = min(geo.size.width * (book ? 0.9 : 0.8), max(140, geo.size.height * 2.4))
+            let height = max(geo.size.height, width * 0.62)
+            let side = max(1, book ? width * 0.5 : width)
+            HStack(spacing: 0) {
+                sheet(width: side, height: height, first: true)
+                if book { sheet(width: side, height: height, first: false) }
+            }
+            .overlay(alignment: .top) {
+                if sticky {
+                    Rectangle().fill(Color(red: 0.79, green: 0.73, blue: 0.46).opacity(0.55))
+                        .frame(width: width * 0.42, height: 14).offset(y: -6)
+                }
+            }
+            .rotationEffect(.degrees(sticky ? -4 : 0))
+            .position(x: geo.size.width * (book ? 0.56 : 0.68), y: height / 2 + geo.size.height * 0.14)
+        }
+        .padding(.bottom, -16).padding(.trailing, -16)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(excerpt)
+    }
+}
+
 struct DocsPageTile: View {
     let row: DocsPageRow
     let card: TextPageCard?
@@ -201,12 +277,15 @@ struct DocsPageTile: View {
             EmptyView()
         } else if style.preview == .stack && style.imageCount <= 3 {
             gallery(style.imageCount)
-        } else if style.preview == .text || row.images.isEmpty {
+        } else if style.preview == .text || style.preview == .split || style.preview == .photo {
+            DocsCardPaper(style: style.preview, excerpt: row.excerpt,
+                          photo: row.images.first.flatMap { image($0, edge: 384) })
+        } else if row.images.isEmpty {
             HStack(spacing: 7) { marker; caption }
         } else {
             HStack(spacing: 10) {
                 ZStack {
-                    ForEach(0..<min(row.images.count, style.preview == .stack ? DocsCardGallery.limit(style.imageCount) : 1),
+                    ForEach(0..<min(row.images.count, DocsCardGallery.limit(style.imageCount)),
                             id: \.self) { i in
                         if let photo = image(row.images[i], edge: 320) {
                             Image(uiImage: photo).resizable().scaledToFill()
@@ -216,8 +295,7 @@ struct DocsPageTile: View {
                                 .offset(x: CGFloat(i * 6))
                         }
                     }
-                }.padding(.trailing, style.preview == .stack ? 26 : 0)
-                if style.preview == .split { caption }
+                }.padding(.trailing, 26)
             }
         }
     }
@@ -226,7 +304,7 @@ struct DocsPageTile: View {
         let title = row.title.isEmpty ? "Page Title" : row.title
         if let card {
             let photo = draftPhoto ?? card.imageName.flatMap { image($0, edge: 640) }
-            let fillsPreview = card.preview == .emoji || (card.preview == .stack && card.imageCount <= 3)
+            let fillsPreview = card.preview != .stack || card.imageCount <= 3
             VStack(alignment: .leading, spacing: 8) {
                 if card.shape == .small && !fillsPreview {
                     Image(systemName: "doc.fill").font(.caption).foregroundStyle(.background)
@@ -301,12 +379,12 @@ struct DocsCardEditor: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3)) {
                     ForEach(TextPageCard.Preview.allCases, id: \.self) { item in
                         Button { draft.preview = item } label: {
-                            Image(systemName: ["doc.text", "face.smiling", "rectangle.split.2x1", "photo", "photo.stack", "nosign"][item.rawValue])
+                            Image(systemName: ["doc.text", "face.smiling", "book", "note", "photo.stack", "nosign"][item.rawValue])
                                 .font(.title3).frame(maxWidth: .infinity, minHeight: 46)
                                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
                                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(draft.preview == item ? Color.cyan : .clear, lineWidth: 2))
                         }
-                        .accessibilityLabel(["Text", "Emoji", "Image and text", "Photo", "Gallery", "None"][item.rawValue])
+                        .accessibilityLabel(item.displayName)
                         .accessibilityAddTraits(draft.preview == item ? .isSelected : [])
                     }
                 }

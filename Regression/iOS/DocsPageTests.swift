@@ -1,10 +1,34 @@
 import XCTest
+import SwiftUI
 import UIKit
 import PDFKit
 import DocumentModel
 @testable import Veritas
 
 final class DocsPageTests: XCTestCase {
+    @MainActor
+    func testEveryCardTreatmentFitsExistingFormatWithoutChangingPageIdentity() throws {
+        XCTAssertEqual(TextPageCard.Preview.allCases.map(\.displayName),
+                       ["Standard", "Emoji", "Book", "Sticky Note", "Gallery", "None"])
+        let page = TextBlock(kind: .page)
+        for shape in TextPageCard.Shape.allCases {
+            for preview in TextPageCard.Preview.allCases {
+                var card = TextPageCard()
+                card.shape = shape
+                card.preview = preview
+                let bytes = try JSONEncoder().encode(card)
+                XCTAssertEqual(try JSONDecoder().decode(TextPageCard.self, from: bytes), card)
+                let size = CGSize(width: card.wide ? 450 : 190, height: card.rowHeight)
+                let row = DocsPageRow(block: page, title: "Weekly", excerpt: "🌊 A long mixed text preview",
+                                      rect: CGRect(origin: .zero, size: size), images: [])
+                let view = DocsPageTile(row: row, card: card, directory: FileManager.default.temporaryDirectory)
+                let host = UIHostingController(rootView: view.frame(width: size.width, height: size.height))
+                XCTAssertEqual(host.sizeThatFits(in: size), size)
+                XCTAssertEqual(row.id, page.id)
+            }
+        }
+    }
+
     func testGalleryUsesOneToThreeOverlappingFramesAndKeepsLegacyCounts() {
         for size in [CGSize(width: 150, height: 65), CGSize(width: 445, height: 122)] {
             for count in 1...3 {

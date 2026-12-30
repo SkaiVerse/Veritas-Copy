@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B05.7 · BL-14 BL-17 DS-08 · 2026-12-31
+
+codex/craft-tables after 6e6baf4b397c076dbbcbc2886677e45c8371bb9f. Local-only instruction in effect. Windows Python 3.11. Clip 01 at 04:54–05:05 and S38 at 00:23.7–00:31 show miniature pages, taped yellow paper and an empty preview option. Use the existing text, split and photo values, keeping the first photo and excerpt in the same tile and configurator. No model migration. Retain the legacy stack and five sizes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-14 BL-17 DS-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 83 tests. Hosted matrix covers 30 shape and preview combinations, coding and outer size. Cropping and visual fidelity still require paired images. |
+| Local Apple suite | BL-14 BL-17 DS-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-14 BL-17 DS-08 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next compare and implement configuration choices and backgrounds. Check actual thumbnails, page content, motion preferences and archive round trips. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B05.6 · BL-14 BM-20 DS-08 · 2026-12-31
 
 codex/craft-tables after 8618534f194261b3e138218ee32df5c609575e52. Local-only instruction in effect. Windows Python 3.11. Clip 01 at 05:05 and 05:09 shows framed placeholders and a count picker. Fit a trailing collage into the existing clipped card and use one to three photos in page order. Preserve older four-to-six image stacks for display and restoration in the picker. This limit affects the preview only. Keep stored blocks, image count and assets intact.

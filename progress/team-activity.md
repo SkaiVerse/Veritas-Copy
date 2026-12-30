@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.7 · BL-14 BL-17 DS-08 · 2026-12-31
+
+Codex on codex/craft-tables from 6e6baf4. Standard, Book and Sticky Note use page content. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.6 · BL-14 BM-20 DS-08 · 2026-12-31
 
 Codex on codex/craft-tables from 8618534. Gallery cards use one to three overlapping previews. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
