@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C01.6 · DS-02 DS-08 DT-01 DT-04 · 2026-12-30
+
+Codex on codex/craft-tables from ff1d97d. Inspector adapts commands, visual checks open. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C01.5 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 Codex on codex/craft-tables from 2ea9f0a. Page Style handle moves its panel. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

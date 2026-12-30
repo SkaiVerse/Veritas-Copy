@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C01.6 · DS-02 DS-08 DT-01 DT-04 · 2026-12-30
+
+Device verification remains open for C01.6. Next B04 writing and command routing. Compare dark, light, narrow and accessible inspector states on device.
+
 ## Docs C01.5 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 Device verification remains open for C01.5. Next C01 inspector surface. Verify short panes, drag cancellation, keyboard, photo picker and Apply/Cancel on iPad.

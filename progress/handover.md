@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C01.6 · DS-02 DS-08 DT-01 DT-04 · 2026-12-30
+
+codex/craft-tables after ff1d97d7c92f07094e3f99b4ce5855319c26932f. Local-only instruction in effect. Windows Python 3.11. The table inspector previously compressed four command tiles into one fixed row in every pane. Use the shared Docs material and selected keys, two columns on narrow widths or large type, one accessible column at accessibility sizes. Keep protected edits, Back, Close, Delete Table and Clear Cell Contents distinct.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-02 DS-08 DT-01 DT-04 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 61 tests. Extended the inspector layout case with width and type-size boundaries. |
+| Local Apple suite | DS-02 DS-08 DT-01 DT-04 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-02 DS-08 DT-01 DT-04 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Next B04 writing and command routing. Compare dark, light, narrow and accessible inspector states on device. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C01.5 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 codex/craft-tables after 2ea9f0a29c412268c037b31bfe2ff4e8ea92649c. Local-only instruction in effect. Windows Python 3.11. The Page Style handle was decorative. It now moves the existing dock within the active pane using the same clamp as Style and Formula. Preserve the single draft, mode switch, photo pickers, gallery and Apply or Cancel path. Reset via accessibility action. No persistent position.

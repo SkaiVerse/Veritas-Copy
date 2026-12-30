@@ -33,6 +33,10 @@ final class DocsTableInspectorTests: XCTestCase {
         XCTAssertFalse(DocsTableInspector.sideBySide(width: 375, accessible: false))
         XCTAssertTrue(DocsTableInspector.sideBySide(width: 820, accessible: false))
         XCTAssertFalse(DocsTableInspector.sideBySide(width: 820, accessible: true))
+        XCTAssertEqual(DocsTableInspector.commandColumns(width: 308, size: .large), 4)
+        XCTAssertEqual(DocsTableInspector.commandColumns(width: 250, size: .large), 2)
+        XCTAssertEqual(DocsTableInspector.commandColumns(width: 308, size: .xxxLarge), 2)
+        XCTAssertEqual(DocsTableInspector.commandColumns(width: 308, size: .accessibility1), 1)
     }
 
     func testBoundsLockStaleAndSoleAxisGuards() throws {

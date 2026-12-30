@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C01.6 · DS-02 DS-08 DT-01 DT-04 · 2026-12-30
+
+The table inspector previously compressed four command tiles into one fixed row in every pane. Use the shared Docs material and selected keys, two columns on narrow widths or large type, one accessible column at accessibility sizes. Keep protected edits, Back, Close, Delete Table and Clear Cell Contents distinct.
+
 ## Docs C01.5 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 The Page Style handle was decorative. It now moves the existing dock within the active pane using the same clamp as Style and Formula. Preserve the single draft, mode switch, photo pickers, gallery and Apply or Cancel path. Reset via accessibility action. No persistent position.

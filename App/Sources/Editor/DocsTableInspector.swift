@@ -101,6 +101,11 @@ struct DocsTableInspector: View {
     }
 
     static func sideBySide(width: CGFloat, accessible: Bool) -> Bool { width >= 708 && !accessible }
+    static func commandColumns(width: CGFloat, size: DynamicTypeSize) -> Int {
+        if size.isAccessibilitySize { return 1 }
+        return size >= .xxLarge || width < 290 ? 2 : 4
+    }
+
     private var wide: Bool { Self.sideBySide(width: paneWidth, accessible: typeSize.isAccessibilitySize) }
     private var current: Bool { !table.isLocked && range.fits(table) && valid(table, range) }
     private var motion: Animation? { reduce ? nil : .easeInOut(duration: 0.18) }
@@ -137,7 +142,7 @@ struct DocsTableInspector: View {
             ScrollView { VStack(spacing: 3) { content() } }
         }
         .padding(9).frame(width: width).frame(maxHeight: 550)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+        .modifier(DocsToolSurface())
     }
 
     @ViewBuilder private func detail(_ page: Panel) -> some View {
@@ -181,14 +186,17 @@ struct DocsTableInspector: View {
     private func tile(_ title: String, _ icon: String, active: Bool = false,
                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: icon).font(.title3)
+            let direction = typeSize.isAccessibilitySize
+                ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 6))
+            direction {
+                Image(systemName: icon).font(.body.weight(.medium))
                 Text(title).font(.caption2.weight(.medium)).multilineTextAlignment(.center)
             }
-            .frame(maxWidth: .infinity, minHeight: 72)
-            .background(active ? Color.cyan.opacity(0.2) : Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
-            .modifier(DocsInspectorDimming())
-        }.accessibilityAddTraits(active ? .isSelected : [])
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, minHeight: typeSize.isAccessibilitySize ? 48 : 68)
+        }
+        .buttonStyle(DocsToolKey(selected: active))
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func row(_ name: String, _ icon: String, detail: Panel? = nil, destructive: Bool = false,
@@ -202,7 +210,7 @@ struct DocsTableInspector: View {
                 if detail != nil { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) }
             }
             .foregroundStyle(destructive ? Color.red : Color.primary)
-            .padding(.horizontal, 9).frame(minHeight: 40)
+            .padding(.horizontal, 9).frame(minHeight: 44)
             .background(Color.secondary.opacity(centered || (detail != nil && panel == detail) ? 0.12 : 0),
                         in: RoundedRectangle(cornerRadius: 9))
             .modifier(DocsInspectorDimming())
@@ -212,7 +220,8 @@ struct DocsTableInspector: View {
 
     private var main: some View {
         Group {
-            HStack(spacing: 4) {
+            let count = Self.commandColumns(width: min(308, detailWidth), size: typeSize)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: count), spacing: 4) {
                 tile("Edit Table", "tablecells", active: panel == .edit) { panel = .edit }
                 tile("Select Range", "rectangle.dashed", active: mode == .range) {
                     send(.mode(mode == .range ? .normal : .range))
@@ -250,7 +259,8 @@ struct DocsTableInspector: View {
     }
 
     private var select: some View {
-        HStack(spacing: 6) {
+        let columns = typeSize.isAccessibilitySize ? 1 : 3
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
             tile("Cell", "rectangle", active: mode == .cells) { send(.mode(mode == .cells ? .normal : .cells)) }
             tile("Column", "rectangle.split.2x1") { send(.select(.axis(table, column: range.colRange.lowerBound))) }
             tile("Row", "rectangle.split.1x2") { send(.select(.axis(table, row: range.rowRange.lowerBound))) }
