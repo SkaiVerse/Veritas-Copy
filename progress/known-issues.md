@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.10 · DI-01 DI-02 DI-05 DI-09 KA-06 · 2026-12-31
+
+Device verification remains open for B04.10. Next B04 slash and contextual ranking. G02 owns camera and Live Text. Check native menu size, ordering, scrolling, hardware keys, Pencil and pane isolation on device. Restore the previous button to roll back this entry point.
+
 ## Docs B04.9 · DI-17 DI-03 IX-23 BM-09 · 2026-12-31
 
 Device verification remains open for B04.9. Next B04.10 command discovery. Check autocorrection, keyboard, copy, export, inline equations and internal mention workflows.

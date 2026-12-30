@@ -6,6 +6,32 @@ import DocumentModel
 
 final class DocsInsertTests: XCTestCase {
     @MainActor
+    func testB04PlusTreeSeparatesCollectionFromMediaAndOrdinaryTable() throws {
+        var selected = [TextDocSlashOption.Kind]()
+        let menu = DocsPlusButton.items(TextDocSlashOption.filtered(query: "")) { selection in
+            if case .command(let option) = selection { selected.append(option.kind) }
+        }
+        XCTAssertEqual(menu.map(\.title), ["More", "File", "Scan", "Gallery"])
+        let more = try XCTUnwrap(menu.first as? UIMenu)
+        XCTAssertEqual(Array(more.children.prefix(5).map(\.title)),
+                       ["Text Styles", "Nested Content", "Separators", "Collection", "Table"])
+        let collection = try XCTUnwrap(more.children[3] as? UIMenu)
+        XCTAssertEqual(collection.children.map(\.title), ["Table", "Gallery", "Kanban"])
+        XCTAssertTrue(more.children.contains { $0.title == "All Commands" })
+        XCTAssertTrue(more.children.contains { $0.title == "Quick Insert" })
+        let button = UIButton(type: .system)
+        for item in collection.children + [more.children[4], menu[3]] {
+            let action = try XCTUnwrap(item as? UIAction)
+            button.addAction(action, for: .touchUpInside)
+            button.sendActions(for: .touchUpInside)
+            button.removeAction(action, for: .touchUpInside)
+        }
+        XCTAssertEqual(selected, [.collection, .gallery, .kanban, .table, .image])
+        let unavailable = DocsPlusButton.items(TextDocSlashOption.filtered(query: "", scan: false)) { _ in }
+        XCTAssertFalse(unavailable.contains { $0.title == "Scan" })
+    }
+
+    @MainActor
     func testAuditEachCommandFamilyHasDistinctIdentityAndCategoryRecovery() {
         let all = TextDocSlashOption.allOptions
         XCTAssertEqual(Set(all.map(\.id)).count, all.count)

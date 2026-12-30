@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.10 · DI-01 DI-02 DI-05 DI-09 KA-06 · 2026-12-31
+
+Clip 05 at 00:46 and 00:51 shows More then Collection then three layout choices. Replace only the modern lower plus entry with a native menu. Keep Quick Insert and full search under More, existing separate Classic and selection entry points, permission filtering and exact insertion ownership. Compare the captured target again on activation. Media Gallery and Gallery Collection use separate commands.
+
 ## Docs B04.9 · DI-17 DI-03 IX-23 BM-09 · 2026-12-31
 
 Closing a Markdown link converts a complete unescaped labeled span with a supported absolute web or mail address. Keep label styles and surrounding typing attributes. Literal images, incomplete parentheses, unsupported schemes, hidden rows, anchors and marked text remain untouched. No fetch or open on conversion.

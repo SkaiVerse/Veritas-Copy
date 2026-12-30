@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.10 · DI-01 DI-02 DI-05 DI-09 KA-06 · 2026-12-31
+
+Codex on codex/craft-tables from dda81a4. Modern plus opens native nested commands. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.9 · DI-17 DI-03 IX-23 BM-09 · 2026-12-31
 
 Codex on codex/craft-tables from 6ac736c. Typed web and mail links retain label formatting. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

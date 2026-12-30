@@ -586,6 +586,96 @@ enum DocsInsertLayout {
     }
 }
 
+/// Clip 05, 00:46–00:51. Keep the palette and full search reachable
+/// without forcing a second tap before the native branching menu.
+@MainActor
+struct DocsPlusButton: UIViewRepresentable {
+    enum Selection {
+        case command(TextDocSlashOption), separator(DocsRule), browse(expanded: Bool)
+    }
+    let tint: UIColor
+    let capture: () -> DocsInsertion?
+    let choices: () -> [TextDocSlashOption]
+    let select: (DocsInsertion, Selection) -> Void
+
+    @MainActor final class Coordinator {
+        var button: DocsPlusButton
+        init(_ button: DocsPlusButton) { self.button = button }
+
+        func menu() -> [UIMenuElement] {
+            guard let target = button.capture() else {
+                return [UIAction(title: "Finish editing to insert", attributes: .disabled) { _ in }]
+            }
+            return DocsPlusButton.items(button.choices()) { [weak self] selection in
+                self?.button.select(target, selection)
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UIButton {
+        let view = UIButton(type: .system)
+        view.accessibilityLabel = "Insert"
+        let symbol = UIImage.SymbolConfiguration(pointSize: 26, weight: .medium)
+        view.setImage(UIImage(systemName: "plus.circle.fill", withConfiguration: symbol), for: .normal)
+        view.showsMenuAsPrimaryAction = true
+        view.preferredMenuElementOrder = .fixed
+        view.menu = UIMenu(children: [
+            UIDeferredMenuElement.uncached { [weak coordinator = context.coordinator] complete in
+                complete(coordinator?.menu() ?? [])
+            }
+        ])
+        return view
+    }
+
+    func updateUIView(_ view: UIButton, context: Context) {
+        context.coordinator.button = self
+        view.tintColor = tint
+    }
+
+    static func items(_ options: [TextDocSlashOption], perform: @escaping (Selection) -> Void) -> [UIMenuElement] {
+        typealias Kind = TextDocSlashOption.Kind
+        func actions(_ choices: [(Kind, String, String)]) -> [UIMenuElement] {
+            choices.compactMap { kind, title, symbol in
+                guard let option = options.first(where: { $0.kind == kind && $0.id != "record-cover" }) else { return nil }
+                return UIAction(title: title, image: UIImage(systemName: symbol)) { _ in perform(.command(option)) }
+            }
+        }
+        func branch(_ title: String, _ symbol: String, _ children: [UIMenuElement]) -> UIMenu {
+            UIMenu(title: title, image: UIImage(systemName: symbol), children: children)
+        }
+        let styles = actions([(.text, "Body", "textformat"), (.heading1, "Title", "textformat.size.larger"),
+                              (.heading2, "Subtitle", "textformat.size"), (.heading3, "Heading", "textformat"),
+                              (.heading4, "Strong", "bold"), (.monospaced, "Code", "chevron.left.forwardslash.chevron.right")])
+        let nested = actions([(.page, "Page", "doc"), (.card, "Card", "rectangle"), (.toggle, "Toggle", "chevron.right"),
+                              (.group, "Group", "rectangle.3.group")])
+        var separators: [UIMenuElement] = DocsRule.allCases.map { rule in
+            UIAction(title: rule.preview + "  " + rule.rawValue) { _ in perform(.separator(rule)) }
+        }
+        separators += actions([(.pageBreak, "Page Break", "rectangle.split.1x2")])
+        let collections = actions([(.collection, "Table", "tablecells"), (.gallery, "Gallery", "square.grid.2x2"),
+                                   (.kanban, "Kanban", "rectangle.split.3x1")])
+        var more: [UIMenuElement] = [
+            branch("Text Styles", "textformat", styles), branch("Nested Content", "arrow.turn.down.right", nested),
+            branch("Separators", "minus", separators)
+        ]
+        if !collections.isEmpty { more.append(branch("Collection", "rectangle.stack", collections)) }
+        more += actions([(.table, "Table", "tablecells"), (.code, "Code Block", "chevron.left.forwardslash.chevron.right"),
+                         (.equation, "Formula", "function"), (.sketch, "Sketch", "scribble"),
+                         (.whiteboard, "Whiteboard", "rectangle.and.pencil.and.ellipsis")])
+        more.append(UIAction(title: "Quick Insert", image: UIImage(systemName: "rectangle.grid.1x2")) { _ in
+            perform(.browse(expanded: false))
+        })
+        more.append(UIAction(title: "All Commands", image: UIImage(systemName: "magnifyingglass")) { _ in
+            perform(.browse(expanded: true))
+        })
+        let media = actions([(.file, "File", "folder"), (.scan, "Scan", "doc.viewfinder"),
+                             (.image, "Gallery", "photo.on.rectangle")])
+        return [branch("More", "ellipsis", more)] + media
+    }
+}
+
 struct DocsInsertPanel: View {
     let options: [TextDocSlashOption]
     @Binding var navigation: DocsInsertNavigation

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.10 · DI-01 DI-02 DI-05 DI-09 KA-06 · 2026-12-31
+
+codex/craft-tables after dda81a4ee9d62a9299571a52423a34aa9f02cb3b. Local-only instruction in effect. Windows Python 3.11. Clip 05 at 00:46 and 00:51 shows More then Collection then three layout choices. Replace only the modern lower plus entry with a native menu. Keep Quick Insert and full search under More, existing separate Classic and selection entry points, permission filtering and exact insertion ownership. Compare the captured target again on activation. Media Gallery and Gallery Collection use separate commands.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-01 DI-02 DI-05 DI-09 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 68 tests. Hosted coverage checks branch order and real UIAction destinations including both Galleries. |
+| Local Apple suite | DI-01 DI-02 DI-05 DI-09 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-01 DI-02 DI-05 DI-09 KA-06 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04 slash and contextual ranking. G02 owns camera and Live Text. Check native menu size, ordering, scrolling, hardware keys, Pencil and pane isolation on device. Restore the previous button to roll back this entry point. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.9 · DI-17 DI-03 IX-23 BM-09 · 2026-12-31
 
 codex/craft-tables after 6ac736cd4f677c4d54495cbbe22aab81feef5422. Local-only instruction in effect. Windows Python 3.11. Closing a Markdown link converts a complete unescaped labeled span with a supported absolute web or mail address. Keep label styles and surrounding typing attributes. Literal images, incomplete parentheses, unsupported schemes, hidden rows, anchors and marked text remain untouched. No fetch or open on conversion.

@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b04_plus_menu_validates_captured_target_and_preserves_search(self):
+        root = Path(__file__).parent.parent / "App/Sources/Editor"
+        host = (root / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        route = host.split("private func choosePlus(", 1)[1].split("private func openInsert(", 1)[0]
+        for guard in ("ownsActivePane", "validateInsertion(target)", "runInsert(current, captured: target)",
+                      "openInsert(expanded: expanded, captured: target)"):
+            self.assertIn(guard, route)
+        self.assertIn(("DocsInsertTests", "testB04PlusTreeSeparatesCollectionFromMediaAndOrdinaryTable"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b04_typed_link_preserves_runs_and_undo(self):
         inventory = test_inventory(Path(__file__).parent / "iOS")
         self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedLinkKeepsLabelRunsAndExcludesUnsupportedSyntax"), inventory)

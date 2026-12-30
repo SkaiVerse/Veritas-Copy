@@ -6024,14 +6024,17 @@ public struct TextDocumentEditorView: View {
                     .disabled(!canSelectBlock)
                 let room = max(0, min(150, (documentAreaWidth - 460) / 2))
                 Spacer().frame(width: room)
-                Button { openInsert() } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 26, weight: .medium))
-                        .foregroundStyle(palette.accentBlue)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                if insertVisible {
+                    Button(action: cancelInsert) { docsGlyph("xmark.circle.fill") }
+                        .accessibilityLabel("Close Insert")
+                } else {
+                    DocsPlusButton(tint: UIColor(palette.accentBlue), capture: {
+                        guard ownsActivePane, !insertVisible else { return nil }
+                        return try? captureInsertion(nil)
+                    }, choices: { availableCommands }, select: choosePlus)
+                    .frame(width: 44, height: 44)
+                    .help("Insert")
                 }
-                .accessibilityLabel("Insert")
-                .help("Insert")
                 Spacer().frame(width: room)
                 Menu {
                     ForEach(DocsRule.allCases, id: \.self) { rule in
@@ -9263,11 +9266,35 @@ public struct TextDocumentEditorView: View {
         _ = resumeBody(body, at: original.selection)
     }
 
-    private func openInsert(expanded: Bool = false, reservedBlock: UUID? = nil, selectedBlock: UUID? = nil) {
+    private func choosePlus(_ target: DocsInsertion, _ selection: DocsPlusButton.Selection) {
+        guard ownsActivePane, !insertVisible, insertRequest == nil, presentedInsertionID == nil,
+              pendingMediaRequest == nil, insertLinkTarget == nil, styleTarget == nil,
+              fileTicket == nil, sketchTicket == nil, textFlushBox.pendingBody == nil,
+              (try? validateInsertion(target)) != nil else {
+            showToast("Selection changed. Open Insert again.")
+            return
+        }
+        switch selection {
+        case .browse(let expanded):
+            openInsert(expanded: expanded, captured: target)
+        case .separator(let rule):
+            do { try performInline(.separator(rule), insertion: target) }
+            catch { showToast(error.localizedDescription) }
+        case .command(let option):
+            guard let current = availableCommands.first(where: { $0.id == option.id }) else {
+                showToast("This command is no longer available.")
+                return
+            }
+            runInsert(current, captured: target)
+        }
+    }
+
+    private func openInsert(expanded: Bool = false, reservedBlock: UUID? = nil, selectedBlock: UUID? = nil,
+                            captured: DocsInsertion? = nil) {
         if insertVisible { cancelInsert(); return }
         styleTarget = nil
         do {
-            var insertion = try captureInsertion(nil)
+            var insertion = try captured ?? captureInsertion(nil)
             insertion.reservedBlock = reservedBlock
             insertion.selectedBlock = selectedBlock
             if let body = textFlushBox.activeView, let selection = body.selectedTextRange {
@@ -9327,7 +9354,8 @@ public struct TextDocumentEditorView: View {
         runInsert(option)
     }
 
-    private func runInsert(_ option: TextDocSlashOption, typedBlock: DocsTypedBlock? = nil) {
+    private func runInsert(_ option: TextDocSlashOption, typedBlock: DocsTypedBlock? = nil,
+                           captured: DocsInsertion? = nil) {
         if recordSession != nil, recordDepth >= CollectionRecordBody.maximumDepth,
            [.collection, .gallery, .kanban].contains(option.kind) {
             showToast("This page has reached the Collection nesting limit.")
@@ -9339,7 +9367,7 @@ public struct TextDocumentEditorView: View {
         }
         var retry: DocsInsertion?
         do {
-            var insertion = try insertMenu ?? captureInsertion(slashMenuState)
+            var insertion = try captured ?? insertMenu ?? captureInsertion(slashMenuState)
             insertion.typedBlock = typedBlock
             try validateInsertion(insertion)
             // Document-level actions do not consume a pending writing position.
