@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B05.14 · BL-15 DS-23 DI-12 · 2026-12-31
+
+A visually blank child could be mistaken for a disposable placeholder because only offset-based attachments were checked. Include stored file, link card and sketch owners in both disclosure state and cleanup eligibility, even when the visible projection filters those items. Leave audio tracks, assets, drawing data and model unchanged.
+
 ## Docs B05.13 · DS-23 BL-15 BM-09 · 2026-12-31
 
 Clip 03 leaves the Tomato caret outside folded Fruits. Checking only the start offset could keep a native range over hidden content. Check both handles including a range that crosses the entire branch. End editing only for affected ranges, use the same rule for Style and reject stale hidden disclosures. Preserve sibling focus, nested states, undo and stored content.

@@ -155,6 +155,24 @@ struct DocsSectionGuide: Identifiable, Equatable {
 }
 
 extension DocsPageFlow {
+    /// Use the stored owners, including hidden rows omitted by the layout projection.
+    static func mediaOwners(_ note: VeritasDocument) -> Set<UUID> {
+        var ids = Set((note.docsFiles ?? []).compactMap(\.blockID))
+        ids.formUnion((note.docsLinkCards ?? []).compactMap(\.blockID))
+        ids.formUnion((note.docsSketches ?? []).compactMap(\.blockID))
+        return ids
+    }
+
+    static func occupiedRows(in index: TextBlockIndex, offsets: [UUID: Int], owners: Set<UUID>) -> Set<Int> {
+        var occupied = Set(offsets.values.map { index.index(at: $0) })
+        if !owners.isEmpty {
+            for (row, block) in index.blocks.enumerated() where owners.contains(block.id) {
+                occupied.insert(row)
+            }
+        }
+        return occupied
+    }
+
     /// Distinguish empty prompt, folded branch, and expanded branch without
     /// treating a single blank placeholder child as populated content.
     static func toggleState(at row: Int, in index: TextBlockIndex, text: NSString,

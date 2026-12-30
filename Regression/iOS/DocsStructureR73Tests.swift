@@ -86,6 +86,29 @@ final class DocsStructureR73Tests: XCTestCase {
         XCTAssertEqual(keptExternal, externalURL)
     }
 
+    func testHiddenMediaOwnerIsNeverATogglePlaceholder() {
+        let rows = [TextBlock(kind: .section), TextBlock(depth: 1)]
+        let index = TextBlockIndex("Section\n", saved: rows)
+        let child = rows[1].id
+        var file = VeritasDocument(layoutMode: .textDocument)
+        file.docsFiles = [.init(assetFilename: "a.txt", displayName: "A", fileExtension: "txt",
+                                byteCount: 1, blockID: child)]
+        var link = VeritasDocument(layoutMode: .textDocument)
+        link.docsLinkCards = [.init(urlString: "https://example.org", blockID: child)]
+        var sketch = VeritasDocument(layoutMode: .textDocument)
+        sketch.docsSketches = [.init(drawingFilename: "drawing.data", blockID: child)]
+        for note in [file, link, sketch] {
+            let occupied = DocsPageFlow.occupiedRows(in: index, offsets: [:], owners: DocsPageFlow.mediaOwners(note))
+            XCTAssertEqual(occupied, Set([1]))
+            XCTAssertFalse(DocsPageFlow.hasSingleEmptyPlaceholderChild(at: 0, in: index,
+                                                                       text: "Section\n", anchoredRows: occupied))
+            XCTAssertEqual(DocsPageFlow.toggleState(at: 0, in: index, text: "Section\n",
+                                                     folded: [rows[0].id], anchoredRows: occupied),
+                           .collapsed(hiddenCount: 1))
+        }
+        XCTAssertTrue(DocsPageFlow.occupiedRows(in: index, offsets: [:], owners: [UUID()]).isEmpty)
+    }
+
     func testFoldingProtectsSpanningSelectionAndKeepsSiblingCaret() throws {
         let rows = [TextBlock(), TextBlock(kind: .section), TextBlock(depth: 1), TextBlock()]
         let index = TextBlockIndex("Before\nFruits\nApple 🌊\nTomato", saved: rows)

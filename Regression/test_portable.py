@@ -14,6 +14,12 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b05_toggle_cleanup_protects_hidden_media(self):
+        self.assertIn(("DocsStructureR73Tests", "testHiddenMediaOwnerIsNeverATogglePlaceholder"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+        host = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("owners: DocsPageFlow.mediaOwners(document)", host)
+
     def test_b05_disclosure_protects_crossing_selection(self):
         self.assertIn(("DocsStructureR73Tests", "testFoldingProtectsSpanningSelectionAndKeepsSiblingCaret"),
                       test_inventory(Path(__file__).parent / "iOS"))

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.14 · BL-15 DS-23 DI-12 · 2026-12-31
+
+Codex on codex/craft-tables from 3891e9c. Preserve media-owning child rows when removing toggles. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.13 · DS-23 BL-15 BM-09 · 2026-12-31
 
 Codex on codex/craft-tables from 69922e5. Folding protects selections spanning a whole branch. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -3302,6 +3302,7 @@ public struct TextDocumentEditorView: View {
                 sectionGuides: $sectionGuides,
                 pageImages: Dictionary(uniqueKeysWithValues: document.images.filter(\.isAnchored).map { ($0.id, $0.assetFilename) }),
                 pageTableIDs: Set(document.tables.filter(\.isAnchored).map(\.id)),
+                pageMediaOwners: DocsPageFlow.mediaOwners(document),
                 revealBlock: revealBlock,
                 insertAfterSection: insertAfterSection,
                 liftEmptyChild: liftEmptyChild,
@@ -6210,7 +6211,8 @@ public struct TextDocumentEditorView: View {
             let block = index.blocks[row]
             let isDoubleToggleOff = block.kind == .section && kind == .section
             if isDoubleToggleOff {
-                let anchoredRows = Set(collectionOffsets.values.map { index.index(at: $0) })
+                let anchoredRows = DocsPageFlow.occupiedRows(in: index, offsets: collectionOffsets,
+                                                              owners: DocsPageFlow.mediaOwners(document))
                 if DocsPageFlow.hasSingleEmptyPlaceholderChild(
                     at: row, in: index, text: target.source.rich.string as NSString, anchoredRows: anchoredRows
                 ) {
@@ -12006,6 +12008,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     @Binding var sectionGuides: [DocsSectionGuide]
     let pageImages: [UUID: String]
     let pageTableIDs: Set<UUID>
+    let pageMediaOwners: Set<UUID>
     let revealBlock: (UUID) -> Void
     let insertAfterSection: (UUID) -> Void
     let liftEmptyChild: (UUID) -> Void
@@ -13149,7 +13152,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard index.length == string.length else { return }
             let offsets = pendingOffsets ?? parent.collectionOffsets
             var hidden = Set<UUID>()
-            var anchoredRows = Set<Int>()
+            let anchoredRows = DocsPageFlow.occupiedRows(in: index, offsets: offsets, owners: parent.pageMediaOwners)
             var previewLabels = [Int: [String]]()
             for object in parent.anchoredObjects {
                 guard let offset = offsets[object.id] else { continue }
@@ -13162,7 +13165,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
                                                offsets: offsets, index: index)
             for (id, offset) in offsets {
                 let row = index.index(at: offset)
-                anchoredRows.insert(row)
                 if flow.hidden.contains(row) || flow.previews.contains(row) { hidden.insert(id) }
             }
             func title(_ row: Int) -> String {

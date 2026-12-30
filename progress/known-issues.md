@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B05.14 · BL-15 DS-23 DI-12 · 2026-12-31
+
+Device verification remains open for B05.14. Verify the three placements in expanded and folded states, undo, backup and reopen. Next compare empty disclosure prompts and nested guides.
+
 ## Docs B05.13 · DS-23 BL-15 BM-09 · 2026-12-31
 
 Device verification remains open for B05.13. Verify actual native handles, composition, undo, Style dismissal, folding with a focused peer and rapid reversal. Next match the empty toggle child prompt and guide.
