@@ -27,12 +27,25 @@ enum TextNoteLibrary {
         return await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
     }
 
-    static func template(_ id: UUID, store: VeritasLibraryStore) async throws -> VeritasDocument {
-        try await Task.detached(priority: .userInitiated) {
-            var source = try store.loadDocument(id: id)
-            guard source.id == id, source.isContentTemplate == true,
-                  source.deletedAt == nil, source.layoutMode == .textDocument else { throw TextBlockError.stale }
+    private static func readTemplate(_ id: UUID, store: VeritasLibraryStore) throws -> VeritasDocument {
+        let source = try store.loadDocument(id: id)
+        guard source.id == id, source.isContentTemplate == true,
+              source.deletedAt == nil, source.layoutMode == .textDocument else { throw TextBlockError.stale }
+        return source
+    }
+
+    /// Browsing must not import legacy photos or change any assets.
+    static func preview(_ id: UUID, store: VeritasLibraryStore) async throws -> VeritasDocument {
+        try await Task.detached(priority: .userInitiated) { try readTemplate(id, store: store) }.value
+    }
+
+    static func template(_ id: UUID, store: VeritasLibraryStore,
+                         expected: VeritasDocument? = nil) async throws -> VeritasDocument {
+        let worker = Task.detached(priority: .userInitiated) {
+            var source = try readTemplate(id, store: store)
+            if let expected, source != expected { throw TextBlockError.stale }
             for i in source.images.indices {
+                try Task.checkCancellation()
                 let name = source.images[i].assetFilename
                 guard name == (name as NSString).lastPathComponent, !name.isEmpty,
                       name != ".", name != ".." else { throw TextBlockError.cannotSave }
@@ -42,8 +55,13 @@ enum TextNoteLibrary {
                     source.images[i].assetFilename = try store.importDeduplicatedAsset(from: url)
                 }
             }
+            try Task.checkCancellation()
+            if let expected, !source.images.isEmpty, try readTemplate(id, store: store) != expected {
+                throw TextBlockError.stale
+            }
             return source
-        }.value
+        }
+        return try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
     }
 }
 

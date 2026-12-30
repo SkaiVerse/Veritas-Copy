@@ -20,6 +20,16 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c03_personal_template_previews_are_read_only(self):
+        folder = Path(__file__).parent.parent / "App/Sources/Editor"
+        library = (folder / "TextContentTemplates.swift").read_text(encoding="utf-8")
+        preview = library.split("static func preview(", 1)[1].split("static func template(", 1)[0]
+        self.assertNotIn("importDeduplicatedAsset", preview)
+        self.assertIn("source != expected", library)
+        self.assertIn("expected: sample.document", (folder / "DocsSourceAndSketch.swift").read_text(encoding="utf-8"))
+        self.assertIn(("TextTemplateEditorTests", "testPersonalPreviewRejectsAnEditedOrRetiredSource"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c03_builtins_open_a_preview_before_insertion(self):
         code = (Path(__file__).parent.parent / "App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
         card = code.split("private func templateCard(", 1)[1].split("private func document(", 1)[0]

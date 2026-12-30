@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C03.2 · TK-02 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
+
+The modern gallery now reads the saved template without asset copying. Confirming checks the exact reviewed document, rechecks after image preparation and delivers to the existing caret validation only if the task is still active. Classic and Daily callers keep direct insertion.
+
 ## Docs C03.1 · TK-01 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
 
 V52 at 6, 10, 17, 31 and 39 seconds shows gallery, preview, explicit Use Template and inserted content. Pin the selected built-in in the modern gallery, show real rows and formula source and insert only on confirmation through the captured snapshot. Preserve Classic, Daily, ID remapping and Undo behavior.

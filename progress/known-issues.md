@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C03.2 · TK-02 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
+
+Device verification remains open for C03.2. Verify shared links, stale note and selection handling, cancel during image preparation and single Undo. User preview is text and table based with photo and Collection counts. Continue with Lab Report.
+
 ## Docs C03.1 · TK-01 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
 
 Device verification remains open for C03.1. Check Back, Cancel, actual grid, one Undo, stale caret and nested Split insertion. Add equivalent personal-template review before upgrading each built-in.

@@ -1273,6 +1273,7 @@ final class DocsTemplateSample: Hashable {
 
 private struct DocsTemplatePreview: View {
     let sample: DocsTemplateSample
+    let store: VeritasLibraryStore
     let insert: (VeritasDocument) throws -> Void
     @State private var filled = false
     @State private var failure: String?
@@ -1283,6 +1284,14 @@ private struct DocsTemplatePreview: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                if sample.document.isContentTemplate == true {
+                    Text("Text and table preview. Photos copy with the template. Linked Collections stay shared.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    if !sample.document.images.isEmpty || !sample.document.collectionReferences.isEmpty {
+                        Text("\(sample.document.images.count) photos · \(sample.document.collectionReferences.count) Collection links")
+                            .font(.caption)
+                    }
+                }
                 if sample.example != nil {
                     Picker("Template contents", selection: $filled) {
                         Text("Blank").tag(false)
@@ -1302,6 +1311,7 @@ private struct DocsTemplatePreview: View {
                     .padding(.top, row.heading ? 8 : 0)
                 }
             }
+            .disabled(inserting)
             .padding(20)
             .background(Color(uiColor: .secondarySystemGroupedBackground),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -1315,14 +1325,17 @@ private struct DocsTemplatePreview: View {
                 if let failure { Text(failure).font(.callout).foregroundStyle(.red) }
                 Button {
                     guard !inserting else { return }
-                    inserting = true
-                    do { try insert(sample.source(filled: filled)) }
-                    catch {
-                        failure = error.localizedDescription
-                        inserting = false
+                    failure = nil
+                    if sample.document.isContentTemplate == true {
+                        inserting = true
+                    } else {
+                        do {
+                            try insert(sample.source(filled: filled))
+                            inserting = true
+                        } catch { failure = error.localizedDescription }
                     }
                 } label: {
-                    Text(filled ? "Insert Example" : "Use Template")
+                    Text(inserting ? "Inserting…" : (filled ? "Insert Example" : "Use Template"))
                         .font(.headline).frame(maxWidth: 300, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
@@ -1332,6 +1345,19 @@ private struct DocsTemplatePreview: View {
             .padding(12)
             .frame(maxWidth: .infinity)
             .background(.regularMaterial)
+        }
+        .task(id: inserting) {
+            guard inserting, sample.document.isContentTemplate == true else { return }
+            do {
+                let template = try await TextNoteLibrary.template(sample.document.id, store: store,
+                                                                  expected: sample.document)
+                try Task.checkCancellation()
+                try insert(template)
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = error.localizedDescription
+                inserting = false
+            }
         }
     }
 
@@ -1485,7 +1511,7 @@ struct DocsTemplateGallerySheet: View {
             .disabled(loading != nil)
             .overlay { if loading != nil { ProgressView() } }
             .navigationDestination(item: $sample) { candidate in
-                DocsTemplatePreview(sample: candidate, insert: insert)
+                DocsTemplatePreview(sample: candidate, store: store, insert: insert)
             }
             .navigationTitle("Templates")
             .navigationBarTitleDisplayMode(.inline)
@@ -1504,10 +1530,12 @@ struct DocsTemplateGallerySheet: View {
                 guard let id = loading else { return }
                 defer { loading = nil }
                 do {
-                    let template = try await TextNoteLibrary.template(id, store: store)
-                    try Task.checkCancellation()
-                    try insert(template)
-                } catch { self.error = error.localizedDescription }
+                    let template = try await TextNoteLibrary.preview(id, store: store)
+                    guard !Task.isCancelled, loading == id else { return }
+                    sample = DocsTemplateSample(document: template, accent: "#42768E")
+                } catch {
+                    if !Task.isCancelled { self.error = error.localizedDescription }
+                }
             }
         }
     }

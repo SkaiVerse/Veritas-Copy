@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C03.2 · TK-02 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
+
+codex/craft-tables after 29da7ea6720ffa53cca7276af5c962cf914c5d27. Local-only instruction in effect. Windows Python 3.11. The modern gallery now reads the saved template without asset copying. Confirming checks the exact reviewed document, rechecks after image preparation and delivers to the existing caret validation only if the task is still active. Classic and Daily callers keep direct insertion.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-02 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 106 tests. New temporary-library hosted test accepts an unchanged source and rejects cell edits and retired templates. |
+| Local Apple suite | TK-02 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-02 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify shared links, stale note and selection handling, cancel during image preparation and single Undo. User preview is text and table based with photo and Collection counts. Continue with Lab Report. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C03.1 · TK-01 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
 
 codex/craft-tables after a63436fe3d14481b5b931a2d5cef07e434525d35. Local-only instruction in effect. Windows Python 3.11. V52 at 6, 10, 17, 31 and 39 seconds shows gallery, preview, explicit Use Template and inserted content. Pin the selected built-in in the modern gallery, show real rows and formula source and insert only on confirmation through the captured snapshot. Preserve Classic, Daily, ID remapping and Undo behavior.

@@ -5,6 +5,31 @@ import DocumentModel
 
 final class TextTemplateEditorTests: XCTestCase {
     @MainActor
+    func testPersonalPreviewRejectsAnEditedOrRetiredSource() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = VeritasLibraryStore(rootDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var doc = TextTemplatePreset.expenses.document
+        doc.isContentTemplate = true
+        try store.saveDocument(doc)
+        let shown = try await TextNoteLibrary.preview(doc.id, store: store)
+        let accepted = try await TextNoteLibrary.template(doc.id, store: store, expected: shown)
+        XCTAssertEqual(accepted, shown)
+        doc.tables[0].cells[2].text = "Later change"
+        try store.saveDocument(doc)
+        do {
+            _ = try await TextNoteLibrary.template(doc.id, store: store, expected: shown)
+            XCTFail("A changed table requires a new preview")
+        } catch TextBlockError.stale { }
+        doc.isContentTemplate = nil
+        try store.saveDocument(doc)
+        do {
+            _ = try await TextNoteLibrary.preview(doc.id, store: store)
+            XCTFail("A retired template must not open")
+        } catch TextBlockError.stale { }
+    }
+
+    @MainActor
     func testTemplatePreviewPinsTheActualSourceAndAnchorsFormulaRows() throws {
         let blank = TextTemplatePreset.expenses.document
         var example = TextTemplatePreset.expenses.document
