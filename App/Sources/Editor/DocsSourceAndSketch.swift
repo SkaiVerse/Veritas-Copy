@@ -1362,18 +1362,27 @@ private struct DocsTemplatePreview: View {
     }
 
     private func previewGrid(_ table: VeritasTableObject) -> some View {
-        ScrollView(.horizontal) {
+        // Built-ins are small and local. Personal previews show source without
+        // evaluating a potentially large dependency tree while browsing.
+        let calculation = sample.document.isContentTemplate == true ? nil : TableCalculation(table)
+        return ScrollView(.horizontal) {
             Grid(alignment: .leading, horizontalSpacing: 1, verticalSpacing: 1) {
                 ForEach(0..<min(12, max(0, table.rows)), id: \.self) { row in
                     GridRow {
                         ForEach(0..<min(8, max(0, table.columns)), id: \.self) { col in
                             let cell = table.cell(row: row, col: col)
-                            Text(cell.text)
-                                .font(cell.isFormula == true ? .caption.monospaced() : .subheadline)
-                                .fontWeight(row == 0 ? .semibold : .regular)
-                                .padding(8)
-                                .frame(minWidth: 108, minHeight: 36, alignment: .leading)
-                                .background(row == 0 ? accent.opacity(0.16) : Color(uiColor: .systemBackground))
+                            VStack(alignment: .leading, spacing: 2) {
+                                if cell.isFormula == true, let calculation {
+                                    Text(calculation.display(cell))
+                                        .font(.subheadline.monospacedDigit().weight(.semibold))
+                                }
+                                Text(cell.text)
+                                    .font(cell.isFormula == true ? .caption.monospaced() : .subheadline)
+                                    .fontWeight(row == 0 ? .semibold : .regular)
+                            }
+                            .padding(8)
+                            .frame(minWidth: 108, minHeight: 36, alignment: .leading)
+                            .background(row == 0 ? accent.opacity(0.16) : Color(uiColor: .systemBackground))
                         }
                     }
                 }
@@ -1547,6 +1556,7 @@ struct DocsTemplateGallerySheet: View {
             switch item.id {
             case "lab-report": example = TextTemplatePreset.labReport(filled: true)
             case "revision-schedule": example = TextTemplatePreset.revisionWeek(filled: true)
+            case "expense-tracker": example = TextTemplatePreset.expenseReview(filled: true)
             default: example = nil
             }
             sample = DocsTemplateSample(document: document(for: item), example: example, accent: item.accentHex)
@@ -1595,7 +1605,7 @@ struct DocsTemplateGallerySheet: View {
         switch item.id {
         case "lab-report": return TextTemplatePreset.lab.document
         case "revision-schedule": return TextTemplatePreset.revision.document
-        case "expense-tracker": return TextTemplatePreset.expenses.document
+        case "expense-tracker": return TextTemplatePreset.expenseReview(filled: false)
         case "meeting-notes":
             return Self.structuredTemplate(
                 title: "Meeting Notes",

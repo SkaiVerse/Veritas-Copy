@@ -20,6 +20,14 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c03_budget_grid_has_the_expected_formula_references(self):
+        source = Path(__file__).parent.parent / "App/Sources/Editor/TextContentTemplates.swift"
+        budget = source.read_text(encoding="utf-8").split("static func expenseReview(", 1)[1].split("var document:", 1)[0]
+        for ref in ("B2-C2", "B3-C3", "B4-C4", "SUM(B2:B4)", "SUM(C2:C4)", "B5-C5"):
+            self.assertIn('"=' + ref + '"', budget)
+        self.assertIn(("TextTemplateEditorTests", "testModernBudgetRecalculatesAfterAnEditAndHasACleanBlankStart"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c03_study_dates_are_examples_only(self):
         code = (Path(__file__).parent.parent / "App/Sources/Editor/TextContentTemplates.swift").read_text(encoding="utf-8")
         self.assertIn("case .revision: return Self.revisionWeek(filled: false)", code)

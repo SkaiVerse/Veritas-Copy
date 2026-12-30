@@ -5,6 +5,27 @@ import DocumentModel
 
 final class TextTemplateEditorTests: XCTestCase {
     @MainActor
+    func testModernBudgetRecalculatesAfterAnEditAndHasACleanBlankStart() throws {
+        let sample = TextTemplatePreset.expenseReview(filled: true)
+        let blank = TextTemplatePreset.expenseReview(filled: false)
+        var table = try XCTUnwrap(sample.tables.first)
+        let original = TableCalculation(table)
+        XCTAssertEqual(original.value(at: TableAddress(4, 1)), .number(180))
+        XCTAssertEqual(original.value(at: TableAddress(4, 2)), .number(170))
+        XCTAssertEqual(original.value(at: TableAddress(4, 3)), .number(10))
+        XCTAssertEqual(original.value(at: TableAddress(2, 3)), .number(-8))
+        table.cells[6].text = "90"
+        let edited = TableCalculation(table, previous: original)
+        XCTAssertEqual(edited.value(at: TableAddress(4, 2)), .number(188))
+        XCTAssertEqual(edited.value(at: TableAddress(4, 3)), .number(-8))
+        let empty = try XCTUnwrap(blank.tables.first)
+        XCTAssertEqual(TableCalculation(empty).value(at: TableAddress(4, 3)), .number(0))
+        XCTAssertEqual(empty.cell(row: 1, col: 0).text, "")
+        XCTAssertNotEqual(empty.id, table.id)
+        XCTAssertEqual(TextTemplatePreset.expenses.document.tables.first?.cells.last?.text, "=SUM(B2:B4)")
+    }
+
+    @MainActor
     func testRevisionWeekUsesCivilDatesAndNeverSchedulesAnAlert() throws {
         let start = try JSONDecoder().decode(TextNoteDay.self, from: Data(#""2028-02-27""#.utf8))
         let example = TextTemplatePreset.revisionWeek(filled: true, start: start)

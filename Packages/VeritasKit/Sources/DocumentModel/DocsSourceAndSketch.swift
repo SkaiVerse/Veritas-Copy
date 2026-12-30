@@ -129,8 +129,8 @@ public struct DocsTemplateCardDescriptor: Identifiable, Hashable, Sendable {
             id: "expense-tracker",
             title: "Expense Tracker",
             category: .finance,
-            summary: "Ready-to-edit 5×2 table with a live SUM total formula.",
-            previewLines: ["Item | Amount", "Total =SUM(B2:B4)"],
+            summary: "Compare planned and actual costs with live totals and a remaining balance.",
+            previewLines: ["Category · Planned · Actual", "Total and balance", "Close the period"],
             accentHex: "#C77D20",
             includesTable: true
         ),

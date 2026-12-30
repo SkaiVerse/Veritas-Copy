@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C03.5 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
+
+Codex on codex/craft-tables from 0149dc3. Compare planned and actual costs with live totals in modern templates. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C03.4 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
 
 Codex on codex/craft-tables from 632ae22. Give Revision Schedule a week grid and active recall workflow. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

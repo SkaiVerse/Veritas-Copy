@@ -186,6 +186,29 @@ enum TextTemplatePreset: String, CaseIterable {
         return draft.build()
     }
 
+    /// The modern gallery has room for a budget comparison. Keep the saved
+    /// Daily and Classic two-column preset and its original B5 total intact.
+    static func expenseReview(filled: Bool) -> VeritasDocument {
+        var draft = DocsTemplateBuilder(Self.expenses.rawValue)
+        draft.section("Budget period", [filled ? "Weekend trip · Friday to Sunday · USD" :
+            "Name the period and currency. Use one currency for the whole grid."])
+        draft.section("Plan and spending", [
+            "Enter a category, planned amount and actual cost. A negative balance marks an overrun."
+        ])
+        draft.grid([
+            ["Category", "Planned", "Actual", "Balance"],
+            [filled ? "Train" : "", filled ? "80" : "", filled ? "72" : "", "=B2-C2"],
+            [filled ? "Meals" : "", filled ? "60" : "", filled ? "68" : "", "=B3-C3"],
+            [filled ? "Entry fees" : "", filled ? "40" : "", filled ? "30" : "", "=B4-C4"],
+            ["Total", "=SUM(B2:B4)", "=SUM(C2:C4)", "=B5-C5"]
+        ])
+        draft.section("Close the period", filled ? [
+            "Meals ran over by 8. Train and entry savings left 10 overall.",
+            "Next time move 8 from transport to meals before booking."
+        ] : ["Which category changed the most?", "Record the adjustment for next time."])
+        return draft.build()
+    }
+
     var document: VeritasDocument {
         let lines: [String]
         switch self {

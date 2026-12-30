@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C03.5 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
+
+The modern Expense Tracker provides an editable category grid, planned cost, actual cost, per-row differences and balance. Preview shows computed results and formulas for bounded built-ins. Keep the established two-column B5 sum for Classic and existing Daily defaults. Personal previews show source only.
+
 ## Docs C03.4 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
 
 Offer a seven-day grid and three checklist checkpoints with an independent filled example. Only the example shows dates, computed by civil day. No automatic dates, reminders or Daily creation. Keep the existing raw template key and ordinary blank default.
