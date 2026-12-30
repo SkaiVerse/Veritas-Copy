@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B05.15 · BL-15 DS-23 DS-08 · 2026-12-31
+
+Device verification remains open for B05.15. Check nested disclosure, rotation, Reduce Motion, first input and folds on hardware. Continue B06 preview and print page boundaries.
+
 ## Docs B05.14 · BL-15 DS-23 DI-12 · 2026-12-31
 
 Device verification remains open for B05.14. Verify the three placements in expanded and folded states, undo, backup and reopen. Next compare empty disclosure prompts and nested guides.

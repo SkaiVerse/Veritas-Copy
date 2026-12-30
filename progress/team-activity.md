@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.15 · BL-15 DS-23 DS-08 · 2026-12-31
+
+Codex on codex/craft-tables from b850db3. Empty toggle prompt follows the measured blank child. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.14 · BL-15 DS-23 DI-12 · 2026-12-31
 
 Codex on codex/craft-tables from 3891e9c. Preserve media-owning child rows when removing toggles. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

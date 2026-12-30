@@ -14,6 +14,10 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b05_empty_toggle_uses_child_line_geometry(self):
+        self.assertIn(("DocsStructureR73Tests", "testEmptyTogglePromptUsesMeasuredChildAndNeverOverlaysTitleOrPeers"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b05_toggle_cleanup_protects_hidden_media(self):
         self.assertIn(("DocsStructureR73Tests", "testHiddenMediaOwnerIsNeverATogglePlaceholder"),
                       test_inventory(Path(__file__).parent / "iOS"))

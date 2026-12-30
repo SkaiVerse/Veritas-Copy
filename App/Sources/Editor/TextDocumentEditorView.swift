@@ -4506,17 +4506,18 @@ public struct TextDocumentEditorView: View {
                     let hitX = max(hitWidth / 2, row.rect.minX - hitWidth / 2 - 1)
                     let hitY = min(max(row.rect.minY + row.firstLineHeight / 2, row.rect.minY + 11),
                                    max(row.rect.minY + 11, row.rect.maxY - 6))
-                    if row.isUntitledToggle {
+                    if let prompt = row.emptyChildPrompt, !route.folded.contains(row.id) {
                         Text("Empty Toggle")
-                            .font(.system(size: 16))
+                            .font(.body)
                             .foregroundStyle(paperSecondaryText.opacity(0.65))
                             .lineLimit(1)
-                            .position(x: row.rect.minX + 54, y: row.rect.minY + row.firstLineHeight / 2)
+                            .frame(width: prompt.width, height: prompt.height, alignment: .leading)
+                            .position(x: prompt.midX, y: prompt.midY)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
                     Button { toggleSection(row) } label: {
-                        Image(systemName: state.isEmpty ? "chevron.right" : "play.fill")
+                        Image(systemName: "play.fill")
                             .font(.system(size: state.isEmpty ? 10 : 11, weight: .bold))
                             .rotationEffect(.degrees(closed ? 0 : 90))
                             .foregroundStyle(state.isEmpty ? paperSecondaryText.opacity(0.45) : paperSecondaryText)
@@ -13226,7 +13227,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                                         depth: block.depth,
                                         firstLineHeight: max(18, first.height),
                                         toggleState: tState,
-                                        isUntitledToggle: block.kind == .section && rowTitle.isEmpty))
+                                        emptyChildPrompt: DocsPageFlow.emptyPrompt(for: i, state: tState, in: index,
+                                                                                   firstLines: firstLines,
+                                                                                   columnWidth: parent.columnWidth)))
             }
             let guides = DocsPageFlow.sectionGuides(
                 index: index, flow: flow, folded: route.folded,
@@ -13239,7 +13242,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     ? nil : .easeInOut(duration: DocsFoldMotion.duration)
                 if self.parent.pageRows != rows { withAnimation(motion) { self.parent.pageRows = rows } }
                 if self.parent.hiddenObjects != hidden { self.parent.hiddenObjects = hidden }
-                if self.parent.sectionGuides != guides { self.parent.sectionGuides = guides }
+                if self.parent.sectionGuides != guides {
+                    withAnimation(motion) { self.parent.sectionGuides = guides }
+                }
             }
         }
 

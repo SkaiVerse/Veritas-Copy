@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B05.15 · BL-15 DS-23 DS-08 · 2026-12-31
+
+Clip 03 at 00:18 and 01:55 shows the prompt beneath the title, even for named empty toggles. The old overlay depended on a blank title and used a fixed title offset. Show a noninteractive hint only on an expanded, empty, measured first child. Use subdued filled triangles for empty branches and move guides with the same fold timing. Keep model depths and eight-step typing limits unchanged per comparison 79.
+
 ## Docs B05.14 · BL-15 DS-23 DI-12 · 2026-12-31
 
 A visually blank child could be mistaken for a disposable placeholder because only offset-based attachments were checked. Include stored file, link card and sketch owners in both disclosure state and cleanup eligibility, even when the visible projection filters those items. Leave audio tracks, assets, drawing data and model unchanged.

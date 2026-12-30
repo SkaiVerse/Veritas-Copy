@@ -86,6 +86,24 @@ final class DocsStructureR73Tests: XCTestCase {
         XCTAssertEqual(keptExternal, externalURL)
     }
 
+    func testEmptyTogglePromptUsesMeasuredChildAndNeverOverlaysTitleOrPeers() {
+        let index = TextBlockIndex("Mango\n\nSibling", saved: [
+            TextBlock(kind: .section), TextBlock(depth: 1), TextBlock()
+        ])
+        let lines = [0: CGRect(x: 63, y: 12, width: 180, height: 22),
+                     1: CGRect(x: 63, y: 52, width: 180, height: 22)]
+        func prompt(_ state: DocsToggleState, width: CGFloat = 243) -> CGRect? {
+            DocsPageFlow.emptyPrompt(for: 0, state: state, in: index, firstLines: lines, columnWidth: width)
+        }
+        XCTAssertEqual(prompt(.empty(collapsed: false)), lines[1])
+        XCTAssertNil(prompt(.empty(collapsed: true)))
+        XCTAssertNil(prompt(.expanded(childCount: 1)))
+        XCTAssertNil(prompt(.empty(collapsed: false), width: 60))
+        let noChild = TextBlockIndex("A\nB", saved: [TextBlock(kind: .section), TextBlock()])
+        XCTAssertNil(DocsPageFlow.emptyPrompt(for: 0, state: .empty(collapsed: false), in: noChild,
+                                             firstLines: lines, columnWidth: 243))
+    }
+
     func testHiddenMediaOwnerIsNeverATogglePlaceholder() {
         let rows = [TextBlock(kind: .section), TextBlock(depth: 1)]
         let index = TextBlockIndex("Section\n", saved: rows)

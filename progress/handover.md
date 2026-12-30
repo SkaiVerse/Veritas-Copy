@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B05.15 · BL-15 DS-23 DS-08 · 2026-12-31
+
+codex/craft-tables after b850db376dc3ed51ff2bb5d0ad479fccc51d8ba0. Local-only instruction in effect. Windows Python 3.11. Clip 03 at 00:18 and 01:55 shows the prompt beneath the title, even for named empty toggles. The old overlay depended on a blank title and used a fixed title offset. Show a noninteractive hint only on an expanded, empty, measured first child. Use subdued filled triangles for empty branches and move guides with the same fold timing. Keep model depths and eight-step typing limits unchanged per comparison 79.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-15 DS-23 DS-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 91 tests. Hosted cases cover inset child geometry, hidden branches, no child, limited width and populated content. |
+| Local Apple suite | BL-15 DS-23 DS-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-15 DS-23 DS-08 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check nested disclosure, rotation, Reduce Motion, first input and folds on hardware. Continue B06 preview and print page boundaries. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B05.14 · BL-15 DS-23 DI-12 · 2026-12-31
 
 codex/craft-tables after 3891e9ce70cd652bb75f8fd0d9509bc4ce202fcc. Local-only instruction in effect. Windows Python 3.11. A visually blank child could be mistaken for a disposable placeholder because only offset-based attachments were checked. Include stored file, link card and sketch owners in both disclosure state and cleanup eligibility, even when the visible projection filters those items. Leave audio tracks, assets, drawing data and model unchanged.

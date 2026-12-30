@@ -195,6 +195,17 @@ extension DocsPageFlow {
         return isFolded ? .collapsed(hiddenCount: childRows.count) : .expanded(childCount: childRows.count)
     }
 
+    static func emptyPrompt(for row: Int, state: DocsToggleState?, in index: TextBlockIndex,
+                            firstLines: [Int: CGRect], columnWidth: CGFloat) -> CGRect? {
+        let child = row + 1
+        guard state == .empty(collapsed: false), index.blocks.indices.contains(child),
+              index.parent(of: child) == row, let line = firstLines[child],
+              line.minY.isFinite, line.height > 0, columnWidth.isFinite else { return nil }
+        let x = max(line.minX, firstLines[row]?.minX ?? 0)
+        guard x.isFinite, columnWidth > x else { return nil }
+        return CGRect(x: x, y: line.minY, width: columnWidth - x, height: min(30, line.height))
+    }
+
     /// Derive vertical indent guides directly from the actual depth and measured
     /// bounds of expanded sections and their last visible descendant.
     static func sectionGuides(index: TextBlockIndex, flow: DocsPageFlow, folded: Set<UUID>,
@@ -448,7 +459,7 @@ struct DocsPageRow: Identifiable, Equatable {
     var depth: Int = 0
     var firstLineHeight: CGFloat = 22
     var toggleState: DocsToggleState? = nil
-    var isUntitledToggle: Bool = false
+    var emptyChildPrompt: CGRect?
     var id: UUID { block.id }
 }
 
