@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B02.3 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
+
+Codex on codex/craft-tables from 4056452. Release and reversal handling shared, device proof open. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B02.2 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
 
 Codex on codex/craft-tables from 0ee0059. Feedback from first sample, device verification open. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

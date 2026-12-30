@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B02.3 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
+
+Device verification remains open for B02.3. Next B03 gesture ownership and stale selection during reflow. Verify short pull, final removal and continuous sweep in both panes.
+
 ## Docs B02.2 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
 
 Device verification remains open for B02.2. Next B02 release and cancellation checks. Compare the initial body pull with an active selection on iPad. No recorded timing claimed.

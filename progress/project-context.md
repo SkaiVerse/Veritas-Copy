@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B02.3 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
+
+Active selection re-tested the 36 pt threshold on each tick while body selection retained it until 18 pt. Both paths now capture direction and preserve engagement through minor drift. A final reversal on lift can cancel the initial row without clearing an extended sweep.
+
 ## Docs B02.2 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
 
 The body used to ignore began and remove the preview on a fast end. Feedback now starts with the first accepted sample. The moving edge tracks both directions and settles toward the marker on commit or returns to the original edge on cancel. No vertical scaling or changes to saved text. Reduce Motion keeps static feedback.

@@ -642,6 +642,28 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testB02TrackingSurvivesDriftAndResetsOnFinalReversal() {
+        for sign: CGFloat in [-1, 1] {
+            for zoom: CGFloat in [0.5, 1, 2] {
+                var tracking = DocsBlockPull.Tracking()
+                func sample(_ x: CGFloat, _ y: CGFloat = 0) -> Bool {
+                    tracking.update(CGPoint(x: sign * x / zoom, y: y / zoom), zoom: zoom)
+                }
+                XCTAssertFalse(sample(30))
+                XCTAssertTrue(sample(36))
+                XCTAssertTrue(sample(29, 20))
+                XCTAssertFalse(sample(17))
+                XCTAssertFalse(sample(29))
+                XCTAssertTrue(sample(40))
+                XCTAssertFalse(sample(-22))
+                XCTAssertTrue(sample(-40))
+                XCTAssertFalse(sample(0))
+                XCTAssertFalse(sample(44, 36))
+            }
+        }
+    }
+
+    @MainActor
     func testPullMirrorsInBothDirectionsAndUsesScreenDistance() {
         let box = CGRect(x: 30, y: 40, width: 300, height: 48)
         for sign: CGFloat in [-1, 1] {

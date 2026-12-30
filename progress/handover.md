@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B02.3 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
+
+codex/craft-tables after 4056452983b2ac2b30c4569fb883393cb90b67dc. Local-only instruction in effect. Windows Python 3.11. Active selection re-tested the 36 pt threshold on each tick while body selection retained it until 18 pt. Both paths now capture direction and preserve engagement through minor drift. A final reversal on lift can cancel the initial row without clearing an extended sweep.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-03 BM-12 BM-18 KA-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 60 tests. New hosted case checks three zoom levels, both signs, drift, reversal and diagonal rejection. |
+| Local Apple suite | BM-03 BM-12 BM-18 KA-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-03 BM-12 BM-18 KA-08 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Next B03 gesture ownership and stale selection during reflow. Verify short pull, final removal and continuous sweep in both panes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B02.2 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
 
 codex/craft-tables after 0ee005924e887f451ae6331d974fb179806168d7. Local-only instruction in effect. Windows Python 3.11. The body used to ignore began and remove the preview on a fast end. Feedback now starts with the first accepted sample. The moving edge tracks both directions and settles toward the marker on commit or returns to the original edge on cancel. No vertical scaling or changes to saved text. Reduce Motion keeps static feedback.

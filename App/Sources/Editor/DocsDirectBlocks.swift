@@ -36,6 +36,20 @@ enum DocsBlockPull {
         horizontal(delta) && abs(delta.x) * zoom >= 36
     }
 
+    // Once the horizontal pull is accepted, a little drift cannot undo it.
+    // Returning through the center releases it. Crossing to the opposite
+    // side requires a new threshold crossing even between sparse samples.
+    struct Tracking {
+        private(set) var direction = 0
+
+        mutating func update(_ delta: CGPoint, zoom: CGFloat) -> Bool {
+            let sign = delta.x < 0 ? -1 : 1
+            if sign != direction || abs(delta.x) * zoom < 18 { direction = 0 }
+            if direction == 0 && DocsBlockPull.engages(delta, zoom: zoom) { direction = sign }
+            return direction != 0
+        }
+    }
+
     static func band(_ row: CGRect, x: CGFloat, zoom: CGFloat) -> CGRect {
         let fraction = min(1, abs(x) * zoom / 36)
         let width = row.width * (1 - (1 - fraction) * (1 - fraction))
@@ -620,6 +634,7 @@ struct DocsDirectSurface: UIViewRepresentable {
         private var resizeOwner: UUID?
         private let feedback = DocsPullFeedback()
         private var pullStart: Int?
+        private var tracking = DocsBlockPull.Tracking()
         var active: Bool { pick != nil || sweepStart != nil || pullStart != nil }
 
         private var contact = DocsPullOrigin()
@@ -640,7 +655,8 @@ struct DocsDirectSurface: UIViewRepresentable {
         private func updatePull(_ index: Int) {
             let delta = contact.delta(pan.translation(in: self))
             let row = model.rows[index]
-            let next = model.pull(base, at: index, translation: delta)
+            let engaged = tracking.update(delta, zoom: model.zoom)
+            let next = engaged ? model.sweep(base, from: index, through: index) : base
             if next != current {
                 current = next
                 paint(current)
@@ -796,7 +812,8 @@ struct DocsDirectSurface: UIViewRepresentable {
                 if isPull(gesture) {
                     base = input.selection
                     current = base
-                    pullStart = i
+                    tracking = DocsBlockPull.Tracking()
+                pullStart = i
                     updatePull(i)
                     return
                 }

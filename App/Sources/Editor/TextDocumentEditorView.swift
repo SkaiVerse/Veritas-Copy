@@ -13093,10 +13093,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
         private let pullFeedback = DocsPullFeedback()
 
         private var pullOrigin = DocsPullOrigin()
+        private var pullTracking = DocsBlockPull.Tracking()
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             if gestureRecognizer === blockSwipe, let tv = attachedTextView {
                 guard swipeDirect == nil else { return false }
+                pullTracking = DocsBlockPull.Tracking()
                 pullOrigin.touch(touch.location(in: tv))
             }
             return true
@@ -13252,9 +13254,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     return
                 }
                 let delta = pullOrigin.delta(pan.translation(in: tv))
+                let engaged = pullTracking.update(delta, zoom: parent.swipeZoom)
                 if swipeDirect == nil {
                     pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false)
-                    guard DocsBlockPull.engages(delta, zoom: parent.swipeZoom) else { return }
+                    guard engaged else { return }
                     let touchedRow = blockIndex.index(at: start.offset)
                     let caretRow = blockIndex.index(at: min(max(0, tv.selectedRange.location), blockIndex.length))
                     guard blockIndex.blocks[touchedRow].id == start.id,
@@ -13278,7 +13281,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 let stagePoint = CGPoint(x: max(0, loc.x), y: loc.y - tv.contentOffset.y)
                 if let hitRow = active.layout.sweepRow(at: stagePoint) {
                     let next: Set<UUID>
-                    if hitRow == active.startIndex && abs(delta.x) * parent.swipeZoom < 18 {
+                    if hitRow == active.startIndex && !engaged {
                         next = []
                     } else {
                         next = active.layout.sweep([], from: active.startIndex, through: hitRow)
@@ -13298,7 +13301,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     guard parent.directSelectionID() == active.layout.id else { return }
                     let valid = !parent.isReadOnly && tv.markedTextRange == nil &&
                         swipeStart.map { parent.isCurrent($0.note, $0.revision) } == true
-                    parent.finishDirectSwipe(active.current, valid && !active.current.isEmpty)
+                    let delta = pullOrigin.delta(pan.translation(in: tv))
+                    let engaged = pullTracking.update(delta, zoom: parent.swipeZoom)
+                    // A final reversal may arrive only with the lift. Do not
+                    // discard a vertical sweep spanning other rows.
+                    let initial = active.layout.initial
+                    let singleRow = active.current.isEmpty || active.current == [initial]
+                    let finalIDs: Set<UUID> = singleRow ? (engaged ? [initial] : []) : active.current
+                    parent.finishDirectSwipe(finalIDs, valid && !finalIDs.isEmpty)
                     return
                 }
                 guard let start = swipeStart,

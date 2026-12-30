@@ -287,6 +287,7 @@ class EvidenceTests(unittest.TestCase):
         required = {
             "DocsBlockOrganizerTests": (
                 "testB02PullTracksInitialTouchBeforeRecognitionOnBothSides",
+                "testB02TrackingSurvivesDriftAndResetsOnFinalReversal",
                 "testB02PullFeedbackTracksReversalAndCleansUp",
                 "testR3ActiveRowGeometryTrailingReserveAndBandClamping",
                 "testR3SwipeBandCoversWrappedLinesAndPaddingWithoutCrossingParagraphs",
