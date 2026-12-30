@@ -1152,13 +1152,16 @@ public struct TextDocumentEditorView: View {
                 }
                 .animation(selectionMotion, value: directLift)
                 .animation(selectionMotion, value: directLayout?.id)
-                .overlay(alignment: .bottom) {
-                    if directLayout != nil {
-                        EmptyView()
-                    } else if let session = docsFormula, !classicToolbars, !docViewMode.isReadOnly {
-                        LazyTypeErasedNode { formulaPanel(session) }
+                .overlayPreferenceValue(DocsFormulaAnchor.self) { anchors in
+                    if let session = docsFormula, directLayout == nil, !classicToolbars, !docViewMode.isReadOnly {
+                        LazyTypeErasedNode { formulaPanel(session, source: anchors[session.draft.id]) }
                             .id(session.draft.id)
-                            .transition(.scale(scale: 0.94, anchor: .bottom).combined(with: .opacity))
+                            .transition(reduceSelectionMotion ? .identity : .scale(scale: 0.94, anchor: .bottom).combined(with: .opacity))
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if directLayout != nil || (docsFormula != nil && !classicToolbars && !docViewMode.isReadOnly) {
+                        EmptyView()
                     } else if let slash = cellSlashSession, !classicToolbars, !docViewMode.isReadOnly,
                               let liveTable = document.tables.first(where: { $0.id == slash.tableID }),
                               formulaDraft == nil, editingTableCell == VeritasTableCellSelection(tableID: slash.tableID, row: slash.row, col: slash.col),
@@ -1401,8 +1404,8 @@ public struct TextDocumentEditorView: View {
         docsFormula = DocsFormulaSession(draft, revision: externalDocumentUndoNonce)
     }
 
-    private func formulaPanel(_ session: DocsFormulaSession) -> some View {
-        DocsFormulaBar(session: session, document: $document, revision: externalDocumentUndoNonce,
+    private func formulaPanel(_ session: DocsFormulaSession, source: Anchor<CGRect>?) -> some View {
+        DocsFormulaBar(session: session, document: $document, sourceCell: source, revision: externalDocumentUndoNonce,
                        cancel: { if docsFormula === session { closeFormula() } }) { updated in
             let draft = session.draft
             guard docsFormula === session, formulaDraft?.id == draft.id, !classicToolbars, !docViewMode.isReadOnly,

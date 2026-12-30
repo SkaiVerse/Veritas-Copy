@@ -3,6 +3,23 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsFormulaTests: XCTestCase {
+    func testC01FormulaPanelAvoidsVisibleDestinationAndClampsToPane() {
+        let panel = CGSize(width: 390, height: 215)
+        let pane = CGSize(width: 860, height: 520)
+        for cell in [CGRect(x: 12, y: 62, width: 130, height: 44),
+                     CGRect(x: 680, y: 414, width: 130, height: 44),
+                     CGRect(x: 20, y: 186, width: 130, height: 150)] {
+            let shift = DocsFormulaPlacement.offset(cell: cell, panel: panel, pane: pane)
+            let box = CGRect(x: (pane.width - panel.width) / 2 + shift.width,
+                             y: pane.height - panel.height + shift.height, width: panel.width, height: panel.height)
+            XCTAssertTrue(CGRect(origin: .zero, size: pane).contains(box))
+            XCTAssertFalse(cell.intersects(box))
+        }
+        XCTAssertEqual(DocsFormulaPlacement.offset(cell: nil, panel: panel, pane: pane), .zero)
+        XCTAssertEqual(DocsFormulaPlacement.offset(cell: CGRect(x: 0, y: -400, width: 80, height: 40),
+                                                   panel: panel, pane: pane), .zero)
+    }
+
     private let a = TableAddress(0, 0), b = TableAddress(0, 1), c = TableAddress(0, 2)
     private let d = TableAddress(0, 3), v = TableAddress(0, 21)
 

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C01.3 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+Formula editing previously started at pane bottom regardless of the destination. Resolve the destination anchor by draft inside its own editor. Prefer below, above or beside the cell, then the farther edge. A drag sets an independent manual position. Reset resumes tracking. An unavailable anchor uses the prior bottom placement.
+
 ## Docs C01.2 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 S42 shows an inset editor with a compact operator strip. Apply the Docs surface and command keys to formula suggestions, reference selection and operators. Grow the field with text size and scroll the reference choices independently. Keep the mounted input, composition, confirmation and evaluation paths.

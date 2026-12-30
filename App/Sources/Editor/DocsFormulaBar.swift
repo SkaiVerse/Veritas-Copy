@@ -238,9 +238,44 @@ private struct DocsFormulaField: UIViewRepresentable {
     }
 }
 
+/// Only the live destination cell contributes an anchor. The draft ID keeps
+/// preferences local even when equal cell addresses appear in Split View.
+struct DocsFormulaAnchor: PreferenceKey {
+    static var defaultValue: [UUID: Anchor<CGRect>] { [:] }
+    static func reduce(value: inout [UUID: Anchor<CGRect>], nextValue: () -> [UUID: Anchor<CGRect>]) {
+        value.merge(nextValue()) { _, latest in latest }
+    }
+}
+
+enum DocsFormulaPlacement {
+    /// Offset relative to the bottom center of the editor overlay.
+    static func offset(cell: CGRect?, panel: CGSize, pane: CGSize) -> CGSize {
+        guard let cell, !cell.isEmpty, !cell.isInfinite, panel.width > 0, panel.height > 0,
+              cell.intersects(CGRect(origin: .zero, size: pane)) else { return .zero }
+        let gap: CGFloat = 6
+        let below = cell.maxY + gap
+        let above = cell.minY - gap - panel.height
+        var x = cell.midX - panel.width / 2
+        let y: CGFloat
+        if below + panel.height <= pane.height {
+            y = below
+        } else if above >= 0 {
+            y = above
+        } else if cell.maxX + gap + panel.width <= pane.width || cell.minX >= panel.width + gap {
+            x = cell.maxX + gap + panel.width <= pane.width ? cell.maxX + gap : cell.minX - gap - panel.width
+            y = cell.midY - panel.height / 2
+        } else {
+            y = cell.midY < pane.height / 2 ? pane.height - panel.height : 0
+        }
+        let relative = CGSize(width: x + (panel.width - pane.width) / 2, height: y + panel.height - pane.height)
+        return DocsStyleScope.clamp(relative, panel: panel, pane: pane)
+    }
+}
+
 struct DocsFormulaBar: View {
     @ObservedObject var session: DocsFormulaSession
     @Binding var document: VeritasDocument
+    let sourceCell: Anchor<CGRect>?
     let revision: Int
     let cancel: () -> Void
     let commit: (VeritasTableCell) -> Bool
@@ -253,7 +288,7 @@ struct DocsFormulaBar: View {
     @State private var highlighted: String?
     @ScaledMetric(relativeTo: .body) private var fieldHeight: CGFloat = 40
     @State private var panel = CGSize.zero
-    @State private var offset = CGSize.zero
+    @State private var manualOffset: CGSize?
     @GestureState private var drag = CGSize.zero
 
     private struct Request: Equatable {
@@ -404,9 +439,12 @@ struct DocsFormulaBar: View {
 
     var body: some View {
         let request = Request(source: buffer.source, closing: buffer.closedCandidate, locale: locale, dragging: session.dragging)
-        let translation = CGSize(width: offset.width + drag.width, height: offset.height + drag.height)
         return GeometryReader { pane in
-            formulaCard(paneSize: pane.size, request: request)
+            let position = manualOffset ?? DocsFormulaPlacement.offset(
+                cell: sourceCell.map { pane[$0] }, panel: panel, pane: pane.size)
+            let base = DocsStyleScope.clamp(position, panel: panel, pane: pane.size)
+            let translation = CGSize(width: base.width + drag.width, height: base.height + drag.height)
+            formulaCard(paneSize: pane.size, origin: base, request: request)
                 .background {
                     GeometryReader { geometry in
                         Color.clear.onChange(of: geometry.size, initial: true) { _, size in panel = size }
@@ -415,12 +453,14 @@ struct DocsFormulaBar: View {
                 .offset(DocsStyleScope.clamp(translation, panel: panel, pane: pane.size))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .onChange(of: pane.size) { _, newSize in
-                    offset = DocsStyleScope.clamp(offset, panel: panel, pane: newSize)
+                    if let manualOffset {
+                        self.manualOffset = DocsStyleScope.clamp(manualOffset, panel: panel, pane: newSize)
+                    }
                 }
         }
     }
 
-    private func formulaCard(paneSize: CGSize, request: Request) -> some View {
+    private func formulaCard(paneSize: CGSize, origin: CGSize, request: Request) -> some View {
         VStack(spacing: 3) {
             Capsule()
                 .fill(.secondary.opacity(0.45))
@@ -431,15 +471,15 @@ struct DocsFormulaBar: View {
                     DragGesture(minimumDistance: 3, coordinateSpace: .global)
                         .updating($drag) { value, state, _ in state = value.translation }
                         .onEnded { value in
-                            offset = DocsStyleScope.clamp(
-                                CGSize(width: offset.width + value.translation.width,
-                                       height: offset.height + value.translation.height),
+                            manualOffset = DocsStyleScope.clamp(
+                                CGSize(width: origin.width + value.translation.width,
+                                       height: origin.height + value.translation.height),
                                 panel: panel, pane: paneSize
                             )
                         }
                 )
                 .accessibilityLabel("Move formula panel")
-                .accessibilityAction(named: Text("Reset position")) { offset = .zero }
+                .accessibilityAction(named: Text("Reset position")) { manualOffset = nil }
             HStack(spacing: 6) {
                 Button {
                     if buffer.source != draft.initialSource { discard = true } else { cancel() }

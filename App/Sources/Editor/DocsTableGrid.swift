@@ -746,6 +746,9 @@ private struct DocsFormulaSurface: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .anchorPreference(key: DocsFormulaAnchor.self, value: .bounds) { anchor in
+            destination ? [session.draft.id: anchor] : [:]
+        }
         .accessibilityLabel(cell.name + ", " + role)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .animation(reduce || session.dragging ? nil : .easeOut(duration: 0.14), value: label)

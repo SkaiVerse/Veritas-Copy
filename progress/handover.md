@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C01.3 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+codex/craft-tables after 3a3cd71a125261e57226a7e4c09ca3cbe0fc0185. Local-only instruction in effect. Windows Python 3.11. Formula editing previously started at pane bottom regardless of the destination. Resolve the destination anchor by draft inside its own editor. Prefer below, above or beside the cell, then the farther edge. A drag sets an independent manual position. Reset resumes tracking. An unavailable anchor uses the prior bottom placement.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-02 DS-08 DS-22 DT-04 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 60 tests. Hosted placement case checks top, bottom, tall and missing cells. Verify keyboard and scroll behavior on device. |
+| Local Apple suite | DS-02 DS-08 DS-22 DT-04 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-02 DS-08 DS-22 DT-04 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Next C01 short-height layout and controls. Check live floating keyboards, offscreen targets, reset and Split panes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C01.2 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 codex/craft-tables after 441011db1529d52554ad5c3d5a607a1294af7223. Local-only instruction in effect. Windows Python 3.11. S42 shows an inset editor with a compact operator strip. Apply the Docs surface and command keys to formula suggestions, reference selection and operators. Grow the field with text size and scroll the reference choices independently. Keep the mounted input, composition, confirmation and evaluation paths.
