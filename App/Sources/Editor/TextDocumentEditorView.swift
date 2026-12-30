@@ -7862,7 +7862,6 @@ public struct TextDocumentEditorView: View {
         let same = selectedTableID == table.id
         let mode = same ? gridMode : .normal
         let prior = same ? selectedTableRange : nil
-        let again = prior?.cellCount == 1 && prior?.contains(row: row, col: col) == true
         let point = VeritasTableCellCoord(row: row, col: col)
         selectedImageID = nil
         selectedTableID = table.id
@@ -7872,7 +7871,8 @@ public struct TextDocumentEditorView: View {
         selectedTableRange = mode.pick(table.id, at: point, previous: prior, shift: shift, toggle: toggle)
         if selectedTableRange == nil {
             dismissTableSelection()
-        } else if again && mode == .normal && !shift && !toggle {
+        } else if mode.beginsEditing(table.cell(row: row, col: col), previous: prior,
+                                      tableID: table.id, shift: shift, toggle: toggle) {
             editGridCell(table, row: row, col: col)
         }
     }

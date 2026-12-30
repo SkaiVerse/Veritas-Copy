@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs D01.2 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-13 DT-20 · 2026-12-31
+
+Modern Docs still required two taps to type. Use the D01 single-tap rule for ordinary cells through the existing edit and focus path. Preserve explicit page and formula opening, modified selection, mode switches and finish-to-select.
+
 ## Docs D01.1 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DS-18 · 2026-12-31
 
 Clip 14 at 18 and 72 seconds shows a regular blank grid with distinct cell focus. The supplied three-row sample has 120 points of body height. Previously a 44 point multiplier included the rail, giving different row heights at different counts. Add the 32 point rail once and allocate 40 per new row. Preserve Classic and saved dimensions, 38 point minimum, wrapping, page previews, footer and zoom.

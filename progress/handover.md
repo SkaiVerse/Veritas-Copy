@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs D01.2 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-13 DT-20 · 2026-12-31
+
+codex/craft-tables after 3b8c78a8aad60a6e2fa528079314fe0d0003a8ce. Local-only instruction in effect. Windows Python 3.11. Modern Docs still required two taps to type. Use the D01 single-tap rule for ordinary cells through the existing edit and focus path. Preserve explicit page and formula opening, modified selection, mode switches and finish-to-select.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-13 DT-20 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 121 tests. Portable wiring and hosted tests for first tap, existing text, modifiers, multiple selection modes and separate page and formula destinations. |
+| Local Apple suite | DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-13 DT-20 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-13 DT-20 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify first character, keyboard, range handles, drag cancellation, document focus and Undo on iPad. Compare grid rules on custom paper. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs D01.1 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DS-18 · 2026-12-31
 
 codex/craft-tables after 23697f9a806c201fce604d5c1426a34b62679be1. Local-only instruction in effect. Windows Python 3.11. Clip 14 at 18 and 72 seconds shows a regular blank grid with distinct cell focus. The supplied three-row sample has 120 points of body height. Previously a 44 point multiplier included the rail, giving different row heights at different counts. Add the 32 point rail once and allocate 40 per new row. Preserve Classic and saved dimensions, 38 point minimum, wrapping, page previews, footer and zoom.

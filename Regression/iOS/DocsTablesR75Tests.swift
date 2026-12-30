@@ -4,6 +4,33 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsTablesR75Tests: XCTestCase {
+    func testSingleOrdinaryTapEditsWithoutStealingSelectionOrOpeningDestinations() {
+        let table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 780, height: 152),
+                                       rows: 3, columns: 3)
+        var cell = table.cell(row: 1, col: 2)
+        func edits(_ mode: DocsPickMode = .normal, prior: VeritasTableCellRange? = nil,
+                   shift: Bool = false, toggle: Bool = false) -> Bool {
+            mode.beginsEditing(cell, previous: prior, tableID: table.id, shift: shift, toggle: toggle)
+        }
+        XCTAssertTrue(edits())
+        cell.text = "Existing"
+        XCTAssertTrue(edits())
+        XCTAssertFalse(edits(.range))
+        XCTAssertFalse(edits(.cells))
+        XCTAssertFalse(edits(shift: true))
+        XCTAssertFalse(edits(toggle: true))
+        let same = VeritasTableCellRange(tableID: table.id, anchorRow: 1, anchorCol: 2)
+        cell.docsPageID = UUID()
+        XCTAssertFalse(edits())
+        XCTAssertFalse(edits(prior: .axis(table)))
+        XCTAssertTrue(edits(prior: same))
+        cell.docsPageID = nil
+        cell.isFormula = true
+        XCTAssertFalse(edits())
+        XCTAssertFalse(edits(prior: .init(tableID: UUID(), anchorRow: 1, anchorCol: 2)))
+        XCTAssertTrue(edits(prior: same))
+    }
+
     func testNewDocsGridKeepsFortyPointRowsAndSeparateCoordinateSpace() {
         for count in [1, 3, 8, 24] {
             let height = DocsGridLayout.insertionHeight(rows: count, classic: false)

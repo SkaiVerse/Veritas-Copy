@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs D01.2 · DT-01 DT-13 DT-20 · 2026-12-31
+
+The approved D01 one-tap editing step supersedes the 8K.1 two-tap rule for modern ordinary Docs cells. A plain tap both selects and starts writing. Finish editing to retain a selected cell and its range handle. The first tap on a formula or page still selects so its actions remain available without opening a separate destination. Keep modifier and range selection, locked tables, Classic and canvas as before.
+
 ## Docs B05.7 · BL-14 · 2026-12-31
 
 The existing text, split and photo card values display as Standard, Book and Sticky Note. Preserve the text snippet, split image and text, and leading photo respectively. Keep Emoji, Gallery and the recorded None action. Older cards adopt the updated presentation on read without rewriting the saved style. Revert this presentation change alone to restore the old appearance.

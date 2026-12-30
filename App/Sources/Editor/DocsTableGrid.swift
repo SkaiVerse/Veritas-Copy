@@ -160,6 +160,16 @@ struct DocsGridStep {
 enum DocsPickMode: Equatable {
     case normal, range, cells
 
+    /// A plain tap enters text directly. Pages and formulas have separate
+    /// destinations, so the first tap must leave their cell tools accessible.
+    func beginsEditing(_ cell: VeritasTableCell, previous: VeritasTableCellRange?,
+                       tableID: UUID, shift: Bool, toggle: Bool) -> Bool {
+        guard self == .normal, !shift, !toggle else { return false }
+        if cell.docsPageID == nil && cell.isFormula != true { return true }
+        guard let previous, previous.tableID == tableID, previous.cellCount == 1 else { return false }
+        return previous.contains(row: cell.row, col: cell.col)
+    }
+
     func pick(_ id: UUID, at point: VeritasTableCellCoord, previous: VeritasTableCellRange?,
               shift: Bool = false, toggle: Bool = false) -> VeritasTableCellRange? {
         let old = previous.flatMap { $0.tableID == id ? $0 : nil }

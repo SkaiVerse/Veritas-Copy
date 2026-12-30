@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs D01.2 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-13 DT-20 · 2026-12-31
+
+Device verification remains open for D01.2. Verify first character, keyboard, range handles, drag cancellation, document focus and Undo on iPad. Compare grid rules on custom paper.
+
 ## Docs D01.1 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DS-18 · 2026-12-31
 
 Device verification remains open for D01.1. Verify new and existing tables on device and compare the cell and whole selection states. Inspect paper, grid lines and header tint next.
