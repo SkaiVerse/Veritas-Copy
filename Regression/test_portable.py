@@ -20,6 +20,16 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c02_export_uses_frozen_paper_color_for_png_and_pdf(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        sheet = (editor / "DocsExportSheet.swift").read_text(encoding="utf-8")
+        self.assertIn(r'option(\.usePageColors)', sheet)
+        self.assertIn("let palette = printColors(document, options: options)", sheet)
+        self.assertIn("printColors(source.document, options: options).paper.setFill()",
+                      (editor / "DocsExportPayload.swift").read_text(encoding="utf-8"))
+        self.assertIn(("DocsPageStyleFocusTests", "testPrintColorsHonorTheDraftSnapshotWhitePaperAndDarkOverride"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c02_gallery_contract_and_all_preset_contrasts(self):
         import re
         source = (Path(__file__).parent.parent / "App/Sources/Editor/DocsStyleGallery.swift").read_text(encoding="utf-8")

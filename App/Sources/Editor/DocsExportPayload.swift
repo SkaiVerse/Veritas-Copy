@@ -59,7 +59,7 @@ struct DocsExportPayload {
         format.scale = 1
         format.opaque = true
         let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
-            (options.useDarkAppearance ? UIColor.black : UIColor.white).setFill()
+            DocsExportRenderer.printColors(source.document, options: options).paper.setFill()
             context.fill(CGRect(x: 0, y: 0, width: width, height: height))
             let cg = context.cgContext
             let pageLimit = spec.fixedHeight == nil ? doc.pageCount : 1

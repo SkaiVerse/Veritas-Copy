@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C02.4 · DS-13 DS-04 IT-10 IT-13 · 2026-12-31
+
+Codex on codex/craft-tables from 02c68e6. Keep chosen paper and ink in reviewed PDF and image output. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C02.3 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
 
 Codex on codex/craft-tables from 32640fe. Set distinct study, planning and journal layouts on selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -21,6 +21,30 @@ final class DocsPageStyleFocusTests: XCTestCase {
         XCTAssertFalse(draft.accepts(doc, reading: false))
     }
 
+    func testPrintColorsHonorTheDraftSnapshotWhitePaperAndDarkOverride() throws {
+        var doc = VeritasDocument(title: "Study", layoutMode: .textDocument)
+        var options = DocsExportOptions()
+        XCTAssertFalse(options.usePageColors)
+        for preset in DocsPagePreset.all {
+            var draft = DocsPageDraft(doc)
+            preset.apply(to: &draft)
+            doc.textPageStyle = draft.style
+            doc.paperColor = draft.paper
+            options.usePageColors = true
+            let colors = DocsExportRenderer.printColors(doc, options: options)
+            if let paper = preset.documentColorHex {
+                XCTAssertEqual(DocsPageLayout.hexString(from: colors.paper), paper)
+                XCTAssertEqual(DocsPageLayout.hexString(from: colors.ink), preset.textColorHex)
+            }
+            XCTAssertGreaterThanOrEqual(DocsPageLayout.contrastRatio(colors.ink, colors.paper), 4.5)
+            options.useDarkAppearance = true
+            XCTAssertTrue(DocsPageLayout.isDarkColor(DocsExportRenderer.printColors(doc, options: options).paper))
+            options.useDarkAppearance = false
+            options.usePageColors = false
+            XCTAssertEqual(DocsPageLayout.hexString(from: DocsExportRenderer.printColors(doc, options: options).paper), "#FFFFFF")
+        }
+    }
+
     func testStudyPlannerAndJournalApplyOnlyToDraftAndPreservePersonalCover() throws {
         var doc = VeritasDocument(title: "Fieldwork", layoutMode: .textDocument, richBodyPlainText: "Body")
         var original = TextPageStyle()

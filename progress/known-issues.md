@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C02.4 · DS-13 DS-04 IT-10 IT-13 · 2026-12-31
+
+Device verification remains open for C02.4. Verify reviewed payload pixels, text contrast and page fill after switching formats. Check cover crop and vertical position next.
+
 ## Docs C02.3 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
 
 Device verification remains open for C02.3. Compare all three in print and on device. Inspect linked text, chips and code separately. Existing body restyling remains opt-in.

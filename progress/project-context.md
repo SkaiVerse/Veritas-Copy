@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C02.4 · DS-13 DS-04 IT-10 IT-13 · 2026-12-31
+
+Offer Use Page Colors for styled Docs. Select it initially for explicit paper or text colors in the review sheet. Dark Appearance overrides it. Both off keeps white print paper. The option participates in review equality and invalidation, including PNG padding. Warn on low contrast and preserve the authored choice. No new stored property on documents or backups.
+
 ## Docs C02.3 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
 
 Warm Paper uses relaxed serif type, Midnight compact wide system type and Sunset rounded regular type with a faded horizon. Preserve existing cover, crop and description. Show custom status when width, rhythm or backdrop diverge. Stored preset IDs do not restyle notes on read.

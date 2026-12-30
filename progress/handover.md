@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C02.4 · DS-13 DS-04 IT-10 IT-13 · 2026-12-31
+
+codex/craft-tables after 02c68e692999d2010657fe830dac8027324631c8. Local-only instruction in effect. Windows Python 3.11. Offer Use Page Colors for styled Docs. Select it initially for explicit paper or text colors in the review sheet. Dark Appearance overrides it. Both off keeps white print paper. The option participates in review equality and invalidation, including PNG padding. Warn on low contrast and preserve the authored choice. No new stored property on documents or backups.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-13 DS-04 IT-10 IT-13 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 99 tests. Hosted checks for all 16 paper and ink choices plus dark and white overrides. |
+| Local Apple suite | DS-13 DS-04 IT-10 IT-13 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-13 DS-04 IT-10 IT-13 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify reviewed payload pixels, text contrast and page fill after switching formats. Check cover crop and vertical position next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C02.3 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
 
 codex/craft-tables after 32640fe17e3b1d9ca69e496353228581fb7082fc. Local-only instruction in effect. Windows Python 3.11. Warm Paper uses relaxed serif type, Midnight compact wide system type and Sunset rounded regular type with a faded horizon. Preserve existing cover, crop and description. Show custom status when width, rhythm or backdrop diverge. Stored preset IDs do not restyle notes on read.

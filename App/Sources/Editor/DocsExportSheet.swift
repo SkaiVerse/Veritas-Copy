@@ -55,6 +55,19 @@ enum DocsExportRenderer {
         return (labels, height)
     }
 
+    static func printColors(_ document: VeritasDocument?, options: DocsExportOptions) -> (paper: UIColor, ink: UIColor) {
+        if options.useDarkAppearance {
+            return (UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1),
+                    UIColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1))
+        }
+        if options.usePageColors, let document, let style = document.textPageStyle {
+            let paper = DocsPageLayout.effectivePaperUIColor(paper: document.paperColor, style: style)
+            let ink = DocsPageLayout.effectiveTextUIColor(paper: document.paperColor, style: style)
+            return (paper, ink)
+        }
+        return (.white, UIColor(white: 0.08, alpha: 1))
+    }
+
     static func renderPDF(
         title: String,
         body: String,
@@ -86,13 +99,19 @@ enum DocsExportRenderer {
         let verticalMargin = DocsSheetGeometry(width: TextDocPageMetrics.textWidth).margin
         let page = DocsSheetGeometry(printHeight: pageBounds.height, margin: verticalMargin)
         let contentWidth = pageBounds.width - margin * 2
-        let bgColor: UIColor = options.useDarkAppearance ? UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1) : .white
-        let fgColor: UIColor = options.useDarkAppearance ? UIColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1) : UIColor(white: 0.08, alpha: 1)
-        let mutedColor: UIColor = options.useDarkAppearance ? UIColor(white: 0.65, alpha: 1) : UIColor(white: 0.42, alpha: 1)
-        let accentColor: UIColor = options.useDarkAppearance ? UIColor(red: 0.40, green: 0.66, blue: 1.0, alpha: 1) : UIColor(red: 0.09, green: 0.41, blue: 0.85, alpha: 1)
-        let gridStroke: UIColor = options.useDarkAppearance ? UIColor(white: 0.32, alpha: 1) : UIColor(white: 0.78, alpha: 1)
-        let headerFill: UIColor = options.useDarkAppearance ? UIColor(white: 0.16, alpha: 1) : UIColor(white: 0.93, alpha: 1)
-        let cardFill: UIColor = options.useDarkAppearance ? UIColor(white: 0.14, alpha: 1) : UIColor(white: 0.96, alpha: 1)
+        let palette = printColors(document, options: options)
+        let bgColor = palette.paper
+        let fgColor = palette.ink
+        let dark = DocsPageLayout.isDarkColor(bgColor)
+        func legible(_ candidate: UIColor) -> UIColor {
+            DocsPageLayout.contrastRatio(candidate, bgColor) >= 4.5 ? candidate : fgColor
+        }
+        let mutedColor = legible(UIColor(white: dark ? 0.70 : 0.40, alpha: 1))
+        let accentColor = legible(dark ? UIColor(red: 0.49, green: 0.73, blue: 1.0, alpha: 1)
+                                       : UIColor(red: 0.08, green: 0.36, blue: 0.76, alpha: 1))
+        let gridStroke = UIColor(white: dark ? 0.43 : 0.68, alpha: 1)
+        let headerFill = fgColor.withAlphaComponent(0.08)
+        let cardFill = fgColor.withAlphaComponent(0.05)
 
         struct Anchor { let pageIndex: Int; let point: CGPoint }
         struct InternalLink {
@@ -555,8 +574,9 @@ enum DocsExportRenderer {
         let width = CGFloat(spec.width)
         let pad: CGFloat = 44
         let innerWidth = width - pad * 2
-        let bgColor: UIColor = options.useDarkAppearance ? UIColor(red: 0.09, green: 0.09, blue: 0.10, alpha: 1) : .white
-        let fgColor: UIColor = options.useDarkAppearance ? UIColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1) : UIColor(white: 0.08, alpha: 1)
+        let palette = printColors(document, options: options)
+        let bgColor = palette.paper
+        let fgColor = palette.ink
 
         let coverImage: UIImage? = {
             guard options.showCover, options.scope == .wholeDocument,
@@ -688,7 +708,10 @@ struct DocsExportSheet: View {
         self.store = store
         self.assetDirectory = assetDirectory
         self.isCurrent = isCurrent
-        _options = State(initialValue: DocsExportOptions(scope: source.initialScope, format: source.initialFormat))
+        var initial = DocsExportOptions(scope: source.initialScope, format: source.initialFormat)
+        let style = source.document.textPageStyle
+        initial.usePageColors = style?.documentColorHex != nil || style?.textColorHex != nil
+        _options = State(initialValue: initial)
         _confirmFullBackup = State(initialValue: source.reviewBackup)
     }
 
@@ -1077,6 +1100,19 @@ struct DocsExportSheet: View {
                 }
                 if options.format == .markdown {
                     Toggle("Properties as Frontmatter", isOn: option(\.includeFrontmatter))
+                }
+                if (options.format == .pdf || options.format == .image), document.textPageStyle != nil {
+                    Toggle("Use Page Colors", isOn: option(\.usePageColors))
+                        .disabled(options.useDarkAppearance)
+                    if options.useDarkAppearance {
+                        Text("Dark Appearance overrides page colors.").font(.caption)
+                    } else if options.usePageColors {
+                        let colors = DocsExportRenderer.printColors(document, options: options)
+                        if DocsPageLayout.contrastRatio(colors.paper, colors.ink) < 4.5 {
+                            Text("Low text contrast. Turn off Use Page Colors for dark text on white.")
+                                .font(.caption)
+                        }
+                    }
                 }
                 if options.format == .pdf || options.format == .image || options.format == .html {
                     Toggle("Dark Appearance", isOn: option(\.useDarkAppearance))

@@ -150,6 +150,8 @@ public struct DocsExportOptions: Equatable, Sendable {
     public var showPageNumbers: Bool
     public var includeFrontmatter: Bool
     public var useDarkAppearance: Bool
+    /// Review-only option for PDF and rendered images. Dark appearance takes priority.
+    public var usePageColors = false
     /// Private by default: never auto-includes Collection records unless explicitly enabled.
     public var includeCollectionPreviews: Bool
     /// Matches Craft Apple default (OFF): forces each nested subpage to start on a fresh PDF sheet.
