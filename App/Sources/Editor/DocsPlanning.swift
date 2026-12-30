@@ -315,24 +315,34 @@ struct DocsTaskTransfer {
 @MainActor
 enum DocsTaskWorkspace {
     static func edit(owners: [UUID], cards: [NoteCardSummary], store: VeritasLibraryStore,
+                     creating: VeritasDocument? = nil,
                      apply: (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument] {
-        let baseline = try store.taskEditSnapshot(for: owners)
+        let baseline = try store.taskEditSnapshot(for: owners, creating: creating?.id)
         var catalog = baseline.manifest
         let displayed = Dictionary(grouping: cards, by: \.id)
         var edits = [UUID: VeritasDocument]()
         for id in owners {
-            guard let visible = displayed[id], visible.count == 1, let card = visible.first,
-                  card.deletedAt == nil, card.isTextDocument,
-                  let index = catalog.summaries.firstIndex(where: { $0.id == id }) else {
-                throw TextBlockError.stale
+            let source: VeritasDocument
+            if let creating, creating.id == id {
+                guard displayed[id] == nil, creating.dailyDate == nil,
+                      !creating.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw TextBlockError.stale
+                }
+                source = creating
+            } else {
+                guard let visible = displayed[id], visible.count == 1, let card = visible.first,
+                      card.deletedAt == nil, card.isTextDocument,
+                      let index = catalog.summaries.firstIndex(where: { $0.id == id }) else {
+                    throw TextBlockError.stale
+                }
+                // Disk stores ISO 8601 dates at second precision. Preserve the original
+                // in-memory timestamps for unrelated cards.
+                var comparable = card
+                comparable.modifiedAt = Date(timeIntervalSince1970: floor(card.modifiedAt.timeIntervalSince1970))
+                comparable.createdAt = Date(timeIntervalSince1970: floor(card.createdAt.timeIntervalSince1970))
+                guard comparable == catalog.summaries[index] else { throw TextBlockError.stale }
+                source = try store.loadDocument(id: id)
             }
-            // Disk stores ISO 8601 dates at second precision. Preserve the original
-            // in-memory timestamps for unrelated cards.
-            var comparable = card
-            comparable.modifiedAt = Date(timeIntervalSince1970: floor(card.modifiedAt.timeIntervalSince1970))
-            comparable.createdAt = Date(timeIntervalSince1970: floor(card.createdAt.timeIntervalSince1970))
-            guard comparable == catalog.summaries[index] else { throw TextBlockError.stale }
-            let source = try store.loadDocument(id: id)
             guard source.id == id, source.layoutMode == .textDocument, source.deletedAt == nil,
                   source.isContentTemplate != true, source.isPrivateDocBoard != true else {
                 throw TextBlockError.stale
@@ -343,7 +353,12 @@ enum DocsTaskWorkspace {
                 throw TextBlockError.stale
             }
             changed.modifiedAt = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
-            catalog.summaries[index].modifiedAt = changed.modifiedAt
+            if id == creating?.id {
+                guard try !TextTaskRow.checkedRows(in: changed).isEmpty else { throw TextBlockError.cannotSave }
+                catalog.summaries.insert(NoteCardSummary(from: changed), at: 0)
+            } else if let index = catalog.summaries.firstIndex(where: { $0.id == id }) {
+                catalog.summaries[index].modifiedAt = changed.modifiedAt
+            } else { throw TextBlockError.stale }
             edits[id] = changed
         }
         try store.publishRestoredNotes(owners, manifest: catalog, expected: baseline) { id in

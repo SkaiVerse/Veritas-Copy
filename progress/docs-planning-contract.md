@@ -34,7 +34,7 @@ F01 records the approved Inbox boundary. S01 compatibility and restore evidence 
 | Capability | Current Status | Storage / Authority |
 | --- | --- | --- |
 | Task sorting (`due`, `scheduled`, `priority`, `note`, `reminder`) | Implemented (view-only) | Transient state; never mutates documents |
-| Library task moves | Existing Doc or Daily Note | Stage both owners before publication. Retain block ID, rich title and date fields. Warn about links to the old owner and refuse attached blocks. |
+| Library task moves | Existing Doc, Daily Note or explicit new Doc | A new ID must be absent in the catalog and on disk. Stage both owners before publication. Retain block ID, rich title and date fields. Warn about links to the old owner and refuse attached blocks. |
 | Task selection | Implemented | Select visible results or a group. Complete or reopen across sources with one guarded publication. Cancellation is a distinct, unavailable task state. |
 | Task pins | Window preference | Up to 20 source IDs. Separate from Favorites. Cross-device and archive support stays open under S01. |
 | Library group plus | Implemented | Append to the selected source root. Create stays in Tasks. Create & Open follows the committed block ID. |

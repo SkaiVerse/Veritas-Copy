@@ -5,6 +5,33 @@ import DocumentModel
 
 final class DocsPlanningTests: XCTestCase {
     @MainActor
+    func testExplicitMoveToNewDocChecksBothDiskAndCatalog() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let source = dated(TextNoteDay(Date()))
+        let newDoc = VeritasDocument(title: "Fresh", layoutMode: .textDocument)
+        let cards = [NoteCardSummary(from: source)]
+        try store.saveDocument(source)
+        try store.saveManifest(.init(summaries: cards))
+        let row = try XCTUnwrap(TextTaskRow.rows(in: store.loadDocument(id: source.id)).first)
+        let target = DocsTaskGroup(id: newDoc.id, title: newDoc.title, day: nil, rows: [])
+        var move = DocsTaskTransfer(row: row, destination: target)
+        let ids = [source.id, newDoc.id]
+        XCTAssertThrowsError(try DocsTaskWorkspace.edit(owners: ids, cards: cards, store: store, creating: newDoc) { note in
+            if note.id == newDoc.id { throw TextBlockError.cannotSave }
+            return try move.stage(note)
+        })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.noteURL(for: newDoc.id).path))
+        XCTAssertEqual(try store.loadDocument(id: source.id).richBodyPlainText, source.richBodyPlainText)
+        _ = try DocsTaskWorkspace.edit(owners: ids, cards: cards, store: store, creating: newDoc) { try move.stage($0) }
+        XCTAssertEqual(try store.loadDocument(id: newDoc.id).textBlocks?.first?.id, row.blockID)
+        XCTAssertThrowsError(try store.taskEditSnapshot(for: ids, creating: newDoc.id))
+        try store.saveManifest(.init(summaries: cards))
+        XCTAssertThrowsError(try store.taskEditSnapshot(for: ids, creating: newDoc.id))
+    }
+
+    @MainActor
     func testTaskTransferKeepsReminderAndRejectsWrongOwnerOrRepeatedBlock() async throws {
         let source = dated(TextNoteDay(Date()))
         var original = source

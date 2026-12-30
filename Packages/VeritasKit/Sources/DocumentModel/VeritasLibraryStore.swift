@@ -949,9 +949,10 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         }
     }
 
-    /// Library Tasks can edit existing Docs only. Never bootstrap a missing catalog,
+    /// Library Tasks can target existing Docs and one explicitly requested new Doc.
+    /// Never bootstrap a missing catalog,
     /// flush other editors or claim a pending save as the baseline for this operation.
-    public func taskEditSnapshot(for ids: [UUID]) throws -> RestoreSnapshot {
+    public func taskEditSnapshot(for ids: [UUID], creating: UUID? = nil) throws -> RestoreSnapshot {
         try ioQueue.sync {
             try requireReady()
             guard !isRecordDraft, !ids.isEmpty, Set(ids).count == ids.count,
@@ -960,9 +961,17 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             }
             let bytes = try Data(contentsOf: manifestURL)
             let manifest = try makeDecoder().decode(LibraryManifest.self, from: bytes)
+            if let creating {
+                guard ids.count == 2, ids.last == creating else { throw TextBlockError.stale }
+            }
             let owners = Dictionary(grouping: manifest.summaries, by: \.id)
             var revisions = [UUID: String]()
             for id in ids {
+                if id == creating {
+                    guard owners[id] == nil, try noteRevision(id) == "absent" else { throw TextBlockError.stale }
+                    revisions[id] = "absent"
+                    continue
+                }
                 guard let cards = owners[id], cards.count == 1, let card = cards.first,
                       card.isTextDocument, card.deletedAt == nil else { throw TextBlockError.stale }
                 revisions[id] = try Self.sha256Hex(ofFile: noteURL(for: id))

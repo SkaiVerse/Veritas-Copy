@@ -4,7 +4,7 @@ import DocumentModel
 struct TextTaskList: View {
     let store: VeritasLibraryStore
     let summaries: [NoteCardSummary]
-    let edit: @MainActor ([UUID], (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument]
+    let edit: @MainActor ([UUID], DocsTaskGroup?, (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument]
     let open: (VeritasDocument, TextBlockJump) -> Void
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var alerts = TextTaskAlerts.shared
@@ -73,9 +73,13 @@ struct TextTaskList: View {
                 .presentationDetents([.medium, .large])
             }
             .sheet(item: $moving, onDismiss: resumeReminder) { row in
-                DocsTaskMoveSheet(row: row, destinations: destinations.filter { $0.id != row.noteID }) { target in
+                DocsTaskMoveSheet(row: row, destinations: destinations.filter { $0.id != row.noteID }) { target, createNew in
                     var transfer = DocsTaskTransfer(row: row, destination: target)
-                    try update([row.noteID, target.id]) { try transfer.stage($0) }
+                    if createNew {
+                        try update([row.noteID, target.id], creating: target) { try transfer.stage($0) }
+                    } else {
+                        try update([row.noteID, target.id]) { try transfer.stage($0) }
+                    }
                     collapsed.remove(target.id)
                     query = ""
                     filter = row.completed ? .completed : .open
@@ -456,7 +460,6 @@ struct TextTaskList: View {
             .accessibilityHint("Edit without leaving Tasks")
             .contextMenu {
                 Button("Move to Document…", systemImage: "folder") { moving = row }
-                    .disabled(!destinations.contains { $0.id != row.noteID })
                 Button("Duplicate Task", systemImage: "plus.square.on.square") { duplicate(row) }
                 Button("Edit in Document", systemImage: "doc.text") { follow(row, edit: true) }
                 Button("Show in Document", systemImage: "arrow.up.right.square") { follow(row, edit: false) }
@@ -521,9 +524,10 @@ struct TextTaskList: View {
     }
 
     @MainActor
-    private func update(_ owners: [UUID], apply: (VeritasDocument) throws -> VeritasDocument) throws {
+    private func update(_ owners: [UUID], creating: DocsTaskGroup? = nil, apply: (VeritasDocument) throws -> VeritasDocument) throws {
         guard !loading else { throw TextBlockError.stale }
-        let notes = try edit(owners, apply)
+        let notes = try edit(owners, creating, apply)
+        if let creating { destinations.insert(creating, at: 0) }
         let changed = Set(notes.map(\.id))
         let next = rows.filter { !changed.contains($0.noteID) } + notes.flatMap { TextTaskRow.rows(in: $0) }
         withAnimation(reduceMotion ? nil : .snappy) { rows = next }
@@ -592,7 +596,10 @@ struct TextTaskList: View {
 private struct DocsTaskMoveSheet: View {
     let row: TextTaskRow
     let destinations: [DocsTaskGroup]
-    let move: (DocsTaskGroup) throws -> Void
+    let move: (DocsTaskGroup, Bool) throws -> Void
+    @State private var createNew = false
+    @State private var title = ""
+    private var name: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
     @State private var target: DocsTaskGroup?
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
@@ -605,17 +612,26 @@ private struct DocsTaskMoveSheet: View {
                     Text(row.origin).foregroundStyle(.secondary)
                 }
                 Section {
-                    NavigationLink {
-                        DocsTaskDestinationSearch(destinations: destinations, owner: $target)
-                    } label: {
-                        if let target {
-                            Label(target.title, systemImage: target.day == nil ? "doc.text" : "calendar")
-                            if let day = target.day { Text(day.key) }
-                            if destinations.filter({ $0.title == target.title }).count > 1 {
-                                Text(String(target.id.uuidString.prefix(6))).font(.caption.monospaced())
+                    Picker("Destination", selection: $createNew) {
+                        Text("Existing").tag(false)
+                        Text("New Document").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    if createNew {
+                        TextField("Document title", text: $title)
+                    } else {
+                        NavigationLink {
+                            DocsTaskDestinationSearch(destinations: destinations, owner: $target)
+                        } label: {
+                            if let target {
+                                Label(target.title, systemImage: target.day == nil ? "doc.text" : "calendar")
+                                if let day = target.day { Text(day.key) }
+                                if destinations.filter({ $0.title == target.title }).count > 1 {
+                                    Text(String(target.id.uuidString.prefix(6))).font(.caption.monospaced())
+                                }
+                            } else {
+                                Label("Choose a document", systemImage: "folder")
                             }
-                        } else {
-                            Label("Choose a document", systemImage: "folder")
                         }
                     }
                 } footer: {
@@ -629,11 +645,16 @@ private struct DocsTaskMoveSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Move") {
-                        guard let target else { return }
-                        do { try move(target) }
-                        catch { failure = error.localizedDescription }
+                        do {
+                            if createNew {
+                                guard !name.isEmpty else { return }
+                                try move(DocsTaskGroup(id: UUID(), title: name, day: nil, rows: []), true)
+                            } else if let target {
+                                try move(target, false)
+                            }
+                        } catch { failure = error.localizedDescription }
                     }
-                    .disabled(target == nil)
+                    .disabled(createNew ? name.isEmpty : target == nil)
                 }
             }
         }

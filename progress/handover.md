@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F02.14 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 BK-14 · 2026-12-31
+
+codex/craft-tables after 8fe49ad56a69ab7877b3b6036700bdcfab48af18. Local-only instruction in effect. Windows Python 3.11. Move to Document now includes New Document. Allocate a fresh ordinary Doc only on explicit Move. Require one existing source and an absent destination in both disk and catalog. Publish both notes and the updated manifest together. Refresh active indexing and reminders after publication. A failed move does not leave a new empty document. No change to Inbox or implicit Daily creation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 179 tests. Added hosted failed staging, successful move and catalog plus orphan disk collision tests. |
+| Local Apple suite | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next refine task appearance and shortcuts. Verify failures, title validation, restore, index and reminder routing. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F02.13 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 BK-14 · 2026-12-31
 
 codex/craft-tables after 833b6c80ac170c03cf2b791a0f58b5efde8d1c13. Local-only instruction in effect. Windows Python 3.11. Clip 02 at 7m10s through 8m40s separates moving and source navigation. Choose an existing destination explicitly by ID. Preserve block, attributed title, completion, priority and independent dates. Use the existing attachment refusal and stage both owners before one publication. Warn that old owner links are not rewritten.

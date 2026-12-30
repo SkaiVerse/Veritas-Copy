@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_explicit_new_move_requires_absent_destination(self):
+        store = Path("Packages/VeritasKit/Sources/DocumentModel/VeritasLibraryStore.swift").read_text(encoding="utf-8")
+        self.assertIn('owners[id] == nil, try noteRevision(id) == "absent"', store)
+        self.assertIn("ids.count == 2, ids.last == creating", store)
+        view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
+        self.assertIn("try update([row.noteID, target.id], creating: target)", view)
+
     def test_f02_task_transfer_stages_both_owners(self):
         app = Path("App/Sources")
         model = (app / "Editor/DocsPlanning.swift").read_text(encoding="utf-8")

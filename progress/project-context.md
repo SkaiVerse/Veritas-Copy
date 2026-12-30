@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.14 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 BK-14 · 2026-12-31
+
+Move to Document now includes New Document. Allocate a fresh ordinary Doc only on explicit Move. Require one existing source and an absent destination in both disk and catalog. Publish both notes and the updated manifest together. Refresh active indexing and reminders after publication. A failed move does not leave a new empty document. No change to Inbox or implicit Daily creation.
+
 ## Docs F02.13 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 BK-14 · 2026-12-31
 
 Clip 02 at 7m10s through 8m40s separates moving and source navigation. Choose an existing destination explicitly by ID. Preserve block, attributed title, completion, priority and independent dates. Use the existing attachment refusal and stage both owners before one publication. Warn that old owner links are not rewritten.

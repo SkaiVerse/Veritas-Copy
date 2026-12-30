@@ -2367,17 +2367,28 @@ public struct LibraryRootView: View {
     }
 
     @MainActor
-    private func editTaskSources(_ owners: [UUID],
+    private func editTaskSources(_ owners: [UUID], creating: DocsTaskGroup?,
                                  apply: (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument] {
         guard showTasks, activeDocument == nil else { throw TextBlockError.stale }
-        let notes = try DocsTaskWorkspace.edit(owners: owners, cards: manifest.summaries, store: store, apply: apply)
+        let newDoc = creating.map {
+            VeritasDocument(id: $0.id, title: $0.title, subjectId: resolvedTargetSubjectID(), layoutMode: .textDocument,
+                            paperColor: palette.isDark ? .dark : .white, narrowMargins: manifest.settings.narrowMargins)
+        }
+        let notes = try DocsTaskWorkspace.edit(owners: owners, cards: manifest.summaries, store: store,
+                                               creating: newDoc, apply: apply)
         var cards = manifest.summaries
         for note in notes {
             if let index = cards.firstIndex(where: { $0.id == note.id }) {
                 cards[index].modifiedAt = note.modifiedAt
+            } else if note.id == newDoc?.id {
+                cards.insert(NoteCardSummary(from: note), at: 0)
             }
         }
         manifest.summaries = cards
+        if newDoc != nil {
+            ocrIndexer.updateActiveSummaries(cards)
+            TextTaskAlerts.shared.refresh(store: store, summaries: cards, membershipOnly: true)
+        }
         for note in notes {
             ocrIndexer.indexEntireDocument(note)
             TextTaskAlerts.shared.changed(note)
