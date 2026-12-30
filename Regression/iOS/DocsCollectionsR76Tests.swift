@@ -4,6 +4,27 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testCardFieldLimitSkipsEmptyValuesAndKeepsZeroAndFalse() {
+        let title = CollectionField(name: "Title", kind: .text)
+        let empty = CollectionField(name: "Blank", kind: .text)
+        let amount = CollectionField(name: "Total", kind: .number)
+        let checked = CollectionField(name: "Done", kind: .checkbox)
+        let choices = (1...4).map { CollectionChoice(name: "Choice \($0)") }
+        let tags = CollectionField(name: "Tags", kind: .multipleChoice, choices: choices)
+        let secret = CollectionField(name: "Hidden", kind: .text)
+        let record = CollectionRecord(values: [title.id: .text("  "), empty.id: .text("\n"),
+                                               amount.id: .number(0), checked.id: .checkbox(false),
+                                               tags.id: .multipleChoice(choices.map(\.id)), secret.id: .text("Private")])
+        let visible = [title, empty, amount, checked, tags]
+        let summary = DocsCardFields(visible, record: record, limit: 2)
+        XCTAssertTrue(summary.title.isEmpty)
+        XCTAssertEqual(summary.shown.map(\.id), [amount.id, checked.id])
+        XCTAssertEqual(summary.hiddenCount, 1)
+        let full = DocsCardFields(visible, record: record, limit: nil)
+        XCTAssertEqual(full.shown.map(\.id), [amount.id, checked.id, tags.id])
+        XCTAssertEqual(full.hiddenCount, 0)
+    }
+
     func testGalleryThumbnailRequestFollowsSizeAndImageReplacement() {
         let first = DocsCoverRequest(data: Data([1, 2]), pixels: 380)
         XCTAssertEqual(first, DocsCoverRequest(data: first.data, pixels: 380))

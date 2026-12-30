@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E01.4 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
+
+codex/craft-tables after a8a87f4e85d047eaf055018fe0be8893975caa1a. Local-only instruction in effect. Windows Python 3.11. Gallery applies the field limit after removing absent or empty properties from the visible projection. Keep zero and unchecked. Show additional choices separately from extra fields. Stack the choice labels and allow full titles at accessibility sizes. No hidden properties or writes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-96 CL-102 CL-104 CL-108 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 136 tests. Hosted sparse, hidden, zero and unchecked fixture plus portable overflow routing checks. |
+| Local Apple suite | CL-96 CL-102 CL-104 CL-108 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-96 CL-102 CL-104 CL-108 CL-110 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify narrow cards, many choices, long titles, accessibility and field visibility under search. Check pressed and selected states next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E01.3 · CL-96 CL-102 CL-104 CL-108 CL-109 · 2026-12-31
 
 codex/craft-tables after 138e2578dd2b0176a0776f45b97903fab50b00e0. Local-only instruction in effect. Windows Python 3.11. Clip 05 at 557 seconds and V42 at 23 and 37 show a flush photo above the title. The Gallery card now owns the outside corners. The record page keeps its rounded image. Tie thumbnail loading and visible image identity to both bytes and decode bound, preventing stale size or image display during replacement.

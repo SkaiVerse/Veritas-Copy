@@ -1,6 +1,36 @@
 import SwiftUI
 import DocumentModel
 
+/// Consume only fields exposed by the current view. Empty properties must
+/// not displace an actual value from a limited card or inflate its overflow.
+struct DocsCardFields {
+    let title: String
+    let shown: [CollectionField]
+    let hiddenCount: Int
+
+    init(_ fields: [CollectionField], record: CollectionRecord, limit: Int?) {
+        if let field = fields.first, case .text(let value)? = record.values[field.id] {
+            title = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            title = fields.first.flatMap { $0.display(record.values[$0.id]) } ?? ""
+        }
+        let populated = fields.dropFirst().filter { field in
+            guard let value = record.values[field.id] else { return false }
+            switch value {
+            case .text(let text), .url(let text):
+                return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            case .relation(let links): return !links.isEmpty
+            case .singleChoice(let id): return field.choices.contains { $0.id == id }
+            case .multipleChoice(let ids): return field.choices.contains { ids.contains($0.id) }
+            case .number, .date, .checkbox: return true
+            }
+        }
+        let count = max(0, limit ?? populated.count)
+        shown = Array(populated.prefix(count))
+        hiddenCount = max(0, populated.count - count)
+    }
+}
+
 /// Adaptive lazy Gallery view for modern Docs Collections (8L.3c, V23 149s, V26, V42).
 /// Note: `Move Out` remains intentionally gated until property/relation conversion rules are agreed.
 struct DocsCollectionGallery: View {
@@ -137,11 +167,9 @@ struct DocsCollectionGallery: View {
     }
 
     private func card(_ record: CollectionRecord, groupKey: String, rowIndex: Int) -> some View {
-        let fields = projection.result.fields
-        let titleField = fields.first
-        let titleText = titleField.flatMap { $0.display(record.values[$0.id]) } ?? ""
-        let secondaryFields = fields.dropFirst().filter { record.values[$0.id] != nil }
-        let shownFields = limitFieldSpace ? Array(secondaryFields.prefix(3)) : secondaryFields
+        let fields = DocsCardFields(projection.result.fields, record: record, limit: limitFieldSpace ? 3 : nil)
+        let titleText = fields.title
+        let shownFields = fields.shown
         let isSelected = selectedRecord == record.id
 
         return Button {
@@ -159,12 +187,12 @@ struct DocsCollectionGallery: View {
                     Text(titleText.isEmpty ? "Title" : titleText)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(titleText.isEmpty ? palette.secondaryText : palette.primaryText)
-                        .lineLimit(2)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     if !shownFields.isEmpty {
                         propertyChips(record, fields: shownFields)
                     }
-                    if limitFieldSpace && secondaryFields.count > shownFields.count {
-                        Text("+\(secondaryFields.count - shownFields.count) more")
+                    if fields.hiddenCount > 0 {
+                        Text("+\(fields.hiddenCount) more")
                             .font(.caption2).foregroundStyle(palette.secondaryText)
                     }
                 }
@@ -255,11 +283,20 @@ struct DocsCollectionGallery: View {
                 DocsChip.label(field.choices[idx], fallback: idx).lineLimit(1)
             }
         case .multipleChoice(let ids):
-            HStack(spacing: 4) {
-                ForEach(Array(field.choices.enumerated().filter { ids.contains($0.element.id) }.prefix(3)), id: \.element.id) { idx, choice in
+            let choices = field.choices.enumerated().filter { ids.contains($0.element.id) }
+            let direction = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+            direction {
+                ForEach(Array(choices.prefix(3)), id: \.element.id) { idx, choice in
                     DocsChip.label(choice, fallback: idx).lineLimit(1)
                 }
+                if choices.count > 3 {
+                    Text("+\(choices.count - 3)").font(.caption2).fixedSize()
+                }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(field.name)
+            .accessibilityValue(choices.map { $0.element.name }.joined(separator: ", "))
         case .checkbox(let checked):
             Label(field.name, systemImage: checked ? "checkmark.square.fill" : "square")
                 .font(.caption)

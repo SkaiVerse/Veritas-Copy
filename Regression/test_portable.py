@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e01_gallery_counts_populated_visible_properties_and_extra_choices(self):
+        root = Path(__file__).parent.parent
+        src = (root / "App/Sources/Editor/DocsCollectionGallery.swift").read_text(encoding="utf-8")
+        self.assertIn("DocsCardFields(projection.result.fields, record: record", src)
+        self.assertIn("if fields.hiddenCount > 0", src)
+        self.assertIn("if choices.count > 3", src)
+        self.assertIn(("DocsCollectionsR76Tests", "testCardFieldLimitSkipsEmptyValuesAndKeepsZeroAndFalse"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_e01_preview_crop_and_request_include_decode_size(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         cover = (editor / "DocsRecordCover.swift").read_text(encoding="utf-8")

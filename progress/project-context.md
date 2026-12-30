@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E01.4 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
+
+Gallery applies the field limit after removing absent or empty properties from the visible projection. Keep zero and unchecked. Show additional choices separately from extra fields. Stack the choice labels and allow full titles at accessibility sizes. No hidden properties or writes.
+
 ## Docs E01.3 · CL-96 CL-102 CL-104 CL-108 CL-109 · 2026-12-31
 
 Clip 05 at 557 seconds and V42 at 23 and 37 show a flush photo above the title. The Gallery card now owns the outside corners. The record page keeps its rounded image. Tie thumbnail loading and visible image identity to both bytes and decode bound, preventing stale size or image display during replacement.
