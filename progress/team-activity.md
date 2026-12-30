@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E02.5 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+Codex on codex/craft-tables from 7a1d2af. Number lift, drop guide and guarded session ordering in Table. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E02.4 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 Codex on codex/craft-tables from aeca179. Session row actions scoped by placement, view, grouping and record. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E02.5 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+Row numbers lift an own-process identity payload. A cyan guide marks the insertion edge. Drop revalidates table session, revision, view, occurrence and both visible IDs. Read-only, sorted and single-row groups omit the drag route. No schema or order persistence.
+
 ## Docs E02.4 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 Added number menu and accessibility movement, sort guidance and reset. Search uses visible slots and current row indices. Session ordering does not write a new shared order ahead of S01. CL-114 added.

@@ -1,4 +1,6 @@
 import SwiftUI
+import CoreTransferable
+import UniformTypeIdentifiers
 import DocumentModel
 
 private struct DocsTableHScrollOffsetKey: PreferenceKey {
@@ -42,6 +44,8 @@ struct DocsCollectionTable: View {
     @State private var pinnedGutterOffset: CGFloat = 0
     @State private var filter: DocsTableFilter?
     @State private var savingView = false
+    @State private var tableSession = UUID()
+    @State private var lifted: DocsRowLift?
     @GestureState private var resizing: DocsTableWidths.Preview?
     @Environment(\.layoutDirection) private var direction
     @State private var failure: String?
@@ -128,8 +132,8 @@ struct DocsCollectionTable: View {
                 let totalDataWidth = fields.enumerated().reduce(CGFloat.zero) {
                     $0 + displayWidth($1.element, $1.offset, extraPerCol)
                 }
-                let groupsWithRows = projection.result.groups.map { group in
-                    (group: group, rows: rowOrder.rows(in: group, projection: projection, query: searchQuery))
+                let groupsWithRows = projection.result.groups.enumerated().map { offset, group in
+                    (group: group, rows: rowOrder.rows(in: group, projection: projection, query: searchQuery), ordinal: offset)
                 }
                 let totalMatched = groupsWithRows.reduce(0) { $0 + $1.rows.count }
 
@@ -181,49 +185,8 @@ struct DocsCollectionTable: View {
                                         }
                                         if !isGrouped || !collapsedGroups.contains(entry.group.id) {
                                             ForEach(Array(entry.rows.enumerated()), id: \.element.id) { localIndex, row in
-                                                let record = projection.item.records[row.index]
-                                                let isSelected = selectedRecord == record.id
-                                                let groupKey = String(describing: entry.group.id)
-                                                HStack(spacing: 0) {
-                                                    HStack(spacing: 0) {
-                                                        Button {
-                                                            if !readOnly {
-                                                                if let onSelectRecord { onSelectRecord(record.id) }
-                                                                else if let onOpenRecordWithOrigin { onOpenRecordWithOrigin(record.id, groupKey, localIndex) }
-                                                                else { onOpenRecord(record.id) }
-                                                            }
-                                                        } label: {
-                                                            ZStack {
-                                                                if isSelected {
-                                                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
-                                                                } else {
-                                                                    Text("\(localIndex + 1)").font(.caption.monospacedDigit())
-                                                                        .foregroundStyle(palette.secondaryText)
-                                                                        .frame(width: 24, height: 24)
-                                                                        .overlay(Circle().stroke(palette.cardBorder))
-                                                                }
-                                                            }
-                                                            .frame(width: gutterWidth, height: rowHeight)
-                                                            .background(palette.cardBackground)
-                                                            .contentShape(Rectangle())
-                                                        }
-                                                        .buttonStyle(.plain)
-                                                        .disabled(readOnly)
-                                                        .accessibilityLabel("Row \(localIndex + 1)")
-                                                        .accessibilityHint(rowHint)
-                                                        .accessibilityAddTraits(isSelected ? .isSelected : [])
-                                                        .contextMenu {
-                                                            positionActions(row, group: entry.group, rows: entry.rows, index: localIndex)
-                                                        }
-                                                        .accessibilityActions {
-                                                            positionActions(row, group: entry.group, rows: entry.rows, index: localIndex)
-                                                        }
-                                                        Divider().frame(height: rowHeight).opacity(0.55)
-                                                    }
-                                                    .offset(x: pinnedGutterOffset)
-                                                    .zIndex(2)
-                                                    dataRow(row, displayNumber: localIndex + 1, fields: fields, extra: extraPerCol, groupID: entry.group.id)
-                                                }
+                                                positionedRow(row, group: entry.group, ordinal: entry.ordinal,
+                                                              rows: entry.rows, localIndex: localIndex, extra: extraPerCol)
                                                 Divider().opacity(0.55)
                                             }
                                         }
@@ -435,6 +398,61 @@ struct DocsCollectionTable: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(field.name), \(title), \(visibleCount) records")
         .accessibilityValue(closed ? "Collapsed" : "Expanded")
+    }
+
+    private func positionedRow(_ row: CollectionViewResult.Row, group: CollectionViewResult.Group,
+                               ordinal: Int, rows: [CollectionViewResult.Row], localIndex: Int,
+                               extra: CGFloat) -> some View {
+        let record = projection.item.records[row.index]
+        let isSelected = selectedRecord == record.id
+        let groupKey = String(describing: group.id)
+        let identity = DocsRowLift(session: tableSession, revision: projection.item.revision,
+                                       view: projection.view.id, group: ordinal, record: record.id)
+        let enabled = !readOnly && projection.view.configuration.sorts.isEmpty && rows.count > 1
+        return HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Button {
+                    if !readOnly {
+                        if let onSelectRecord { onSelectRecord(record.id) }
+                        else if let onOpenRecordWithOrigin { onOpenRecordWithOrigin(record.id, groupKey, localIndex) }
+                        else { onOpenRecord(record.id) }
+                    }
+                } label: {
+                    ZStack {
+                        if isSelected {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                        } else {
+                            Text("\(localIndex + 1)").font(.caption.monospacedDigit())
+                                .foregroundStyle(palette.secondaryText)
+                                .frame(width: 24, height: 24)
+                                .overlay(Circle().stroke(palette.cardBorder))
+                        }
+                    }
+                    .frame(width: gutterWidth, height: rowHeight)
+                    .background(palette.cardBackground)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(readOnly)
+                .accessibilityLabel("Row \(localIndex + 1)")
+                .accessibilityHint(rowHint)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .modifier(DocsNumberLift(enabled: enabled, identity: identity, number: localIndex + 1, lifted: $lifted))
+                .contextMenu {
+                    positionActions(row, group: group, rows: rows, index: localIndex)
+                }
+                .accessibilityActions {
+                    positionActions(row, group: group, rows: rows, index: localIndex)
+                }
+                Divider().frame(height: rowHeight).opacity(0.55)
+            }
+            .offset(x: pinnedGutterOffset)
+            .zIndex(2)
+            dataRow(row, displayNumber: localIndex + 1, fields: fields, extra: extra, groupID: group.id)
+        }
+        .modifier(DocsRowLanding(enabled: enabled, identity: identity, rows: rows, lifted: $lifted) { source in
+            rowOrder.move(source, onto: row.id, in: group, projection: projection, query: searchQuery)
+        })
     }
 
     @ViewBuilder
@@ -834,5 +852,72 @@ struct DocsTableWidths: Equatable {
     mutating func reset(view: UUID, field: UUID) {
         values[view]?[field] = nil
         if values[view]?.isEmpty == true { values[view] = nil }
+    }
+}
+
+struct DocsRowLift: Codable, Transferable, Equatable {
+    let session: UUID
+    let revision: UUID
+    let view: UUID
+    let group: Int
+    let record: UUID
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: UTType(exportedAs: "com.veritas.notes.collection-row", conformingTo: .data))
+            .visibility(.ownProcess)
+    }
+
+    func accepts(_ source: Self) -> Bool {
+        session == source.session && revision == source.revision && view == source.view &&
+        group == source.group && record != source.record
+    }
+}
+
+private struct DocsNumberLift: ViewModifier {
+    let enabled: Bool
+    let identity: DocsRowLift
+    let number: Int
+    @Binding var lifted: DocsRowLift?
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.draggable(identity) {
+                Label("Row \(number)", systemImage: "line.3.horizontal")
+                    .font(.callout.weight(.medium)).padding(12)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                    .onAppear { lifted = identity }
+            }
+        } else { content }
+    }
+}
+
+private struct DocsRowLanding: ViewModifier {
+    let enabled: Bool
+    let identity: DocsRowLift
+    let rows: [CollectionViewResult.Row]
+    @Binding var lifted: DocsRowLift?
+    let move: (UUID) -> Bool
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .overlay {
+                    if targeted, let source = lifted, identity.accepts(source),
+                       let from = rows.firstIndex(where: { $0.id == source.record }),
+                       let to = rows.firstIndex(where: { $0.id == identity.record }) {
+                        Capsule().fill(Color.cyan).frame(height: 2.5)
+                            .frame(maxHeight: .infinity, alignment: from < to ? .bottom : .top)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .dropDestination(for: DocsRowLift.self) { items, _ in
+                    targeted = false
+                    lifted = nil
+                    guard items.count == 1, let source = items.first, identity.accepts(source) else { return false }
+                    return move(source.record)
+                } isTargeted: { targeted = $0 }
+                .onDisappear { targeted = false }
+        } else { content }
     }
 }

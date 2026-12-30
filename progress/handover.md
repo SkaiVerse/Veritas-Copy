@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E02.5 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+codex/craft-tables after 7a1d2af1b39b577203f3e51a17246f6e123472b3. Local-only instruction in effect. Windows Python 3.11. Row numbers lift an own-process identity payload. A cyan guide marks the insertion edge. Drop revalidates table session, revision, view, occurrence and both visible IDs. Read-only, sorted and single-row groups omit the drag route. No schema or order persistence.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 142 tests. Hosted tests cover isolation and JSON round trip. Portable test also parses the declared type in Info.plist. |
+| Local Apple suite | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify native lift and edge scrolling, guide, context menu coexistence, cancellation, sorted state, split isolation and return after edits. Next check Board lane and card targets. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E02.4 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 codex/craft-tables after aeca179727ffb69e633c665a7c48ce642afc25f0. Local-only instruction in effect. Windows Python 3.11. Added number menu and accessibility movement, sort guidance and reset. Search uses visible slots and current row indices. Session ordering does not write a new shared order ahead of S01. CL-114 added.

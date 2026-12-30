@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E02.5 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+Device verification remains open for E02.5. Verify native lift and edge scrolling, guide, context menu coexistence, cancellation, sorted state, split isolation and return after edits. Next check Board lane and card targets.
+
 ## Docs E02.4 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 Device verification remains open for E02.4. Check visible order across expansion and both panes. Drag guide and lane targets next. Durable order and widths remain gated on S01.

@@ -4,6 +4,19 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testRowLandingRejectsStaleRevisionOtherGroupAndPeerPane() throws {
+        let pane = UUID(), revision = UUID(), view = UUID(), record = UUID()
+        let target = DocsRowLift(session: pane, revision: revision, view: view, group: 1, record: record)
+        XCTAssertFalse(target.accepts(target))
+        let source = DocsRowLift(session: pane, revision: revision, view: view, group: 1, record: UUID())
+        XCTAssertTrue(target.accepts(source))
+        XCTAssertEqual(try JSONDecoder().decode(DocsRowLift.self, from: JSONEncoder().encode(source)), source)
+        XCTAssertFalse(target.accepts(.init(session: UUID(), revision: revision, view: view, group: 1, record: UUID())))
+        XCTAssertFalse(target.accepts(.init(session: pane, revision: UUID(), view: view, group: 1, record: UUID())))
+        XCTAssertFalse(target.accepts(.init(session: pane, revision: revision, view: UUID(), group: 1, record: UUID())))
+        XCTAssertFalse(target.accepts(.init(session: pane, revision: revision, view: view, group: 2, record: UUID())))
+    }
+
     func testSessionPositionsKeepSearchGapsAndRejectSortedMoves() async throws {
         let field = CollectionField(name: "Name", kind: .text)
         let records = ["Match A", "Hidden", "Match C"].map { CollectionRecord(values: [field.id: .text($0)]) }

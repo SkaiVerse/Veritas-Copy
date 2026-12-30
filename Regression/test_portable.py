@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e02_table_lift_is_private_and_drop_only(self):
+        import plistlib
+        app = Path(__file__).parent.parent / "App"
+        table = (app / "Sources/Editor/DocsCollectionTable.swift").read_text(encoding="utf-8")
+        self.assertIn("!readOnly && projection.view.configuration.sorts.isEmpty && rows.count > 1", table)
+        self.assertIn("from < to ? .bottom : .top", table)
+        self.assertIn("items.count == 1, let source = items.first, identity.accepts(source)", table)
+        self.assertIn(".visibility(.ownProcess)", table)
+        types = plistlib.loads((app / "Info.plist").read_bytes())["UTExportedTypeDeclarations"]
+        self.assertEqual(sum(t["UTTypeIdentifier"] == "com.veritas.notes.collection-row" for t in types), 1)
+
     def test_e02_placement_scoped_row_actions_suspend_under_sort(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         store = (editor / "DocsCollectionInlineStore.swift").read_text(encoding="utf-8")
