@@ -10,7 +10,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | A01 | Reference workbook and fixtures | A00 | BM-18 CL-104 DS-19 | Fixtures ready, measurements open |
 | B01 | Row frames and selection bounds | A00 A01 | BM-03 BM-04 BM-18 DS-21 | Wrapped text shares geometry, physical checks open |
 | B02 | Two-way selection and pull | B01 | BM-03 BM-12 BM-18 KA-08 | Release and reversal handling shared, device proof open |
-| B03 | Sweep, hold, move and pane ownership | B02 | BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 | Pane reflow rebuilds compatible selection |
+| B03 | Sweep, hold, move and pane ownership | B02 | BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 | Docs drags release their own tokens |
 | C01 | Shared Docs appearance and floating tools | A01 | DS-02 DS-08 DS-22 DT-04 | Queued |
 | B04 | Writing and commands | B03 C01 | DI-01 DI-02 DI-09 DI-10 BM-09 BM-10 DS-20 | Queued |
 | B05 | Pages, cards, toggles and Back | B04 | BL-07 BL-13 BL-14 BL-15 BL-17 | Queued |

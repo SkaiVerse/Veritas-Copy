@@ -353,6 +353,7 @@ struct DocsTableGrid: View {
     @State private var draft: VeritasTableCellRange?
     @State private var showingMenu = false
     @GestureState private var active = false
+    @State private var dragLease = DocsDragLease()
 
     private var rail: CGFloat { DocsGridLayout.rail }
     private var tint: Color { DocsGridLayout.selectionTint(darkPaper: darkPaper) }
@@ -405,7 +406,7 @@ struct DocsTableGrid: View {
         guard draft != nil else { return }
         draft = nil
         dragging(false)
-        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        dragLease.end()
     }
 
     private func drag(from initial: VeritasTableCellCoord?) -> some Gesture {
@@ -417,7 +418,7 @@ struct DocsTableGrid: View {
                     let anchor = initial ?? layout.hit(value.startLocation)
                     draft = .init(tableID: table.id, anchorRow: anchor.row, anchorCol: anchor.col)
                     dragging(true)
-                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                    dragLease.begin()
                 }
                 updateDrag(value.location)
                 scroll.follow(value.location) { updateDrag($0) }
@@ -678,6 +679,7 @@ private struct DocsFormulaSurface: View {
     @State private var anchor: TableAddress?
     @State private var last: TableAddress?
     @GestureState private var active = false
+    @State private var dragLease = DocsDragLease()
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     private func address(_ point: CGPoint) -> TableAddress {
@@ -702,7 +704,7 @@ private struct DocsFormulaSurface: View {
         last = nil
         session.dragging = false
         dragging(false)
-        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        dragLease.end()
     }
 
     private var drag: some Gesture {
@@ -715,7 +717,7 @@ private struct DocsFormulaSurface: View {
                     anchor = address(value.startLocation)
                     session.dragging = true
                     dragging(true)
-                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                    dragLease.begin()
                 }
                 update(value.location)
                 scroll.follow(value.location) { update($0) }

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B03.2 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
+
+Device verification remains open for B03.2. Test simultaneous Docs and canvas use and recovery after backgrounding on iPad. Next review sweep interruption and long-press handling.
+
 ## Docs B03.1 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
 
 Device verification remains open for B03.1. Next B03 interruption and pane drag protection. Check actual Split resizing during sweep and lift on iPad.

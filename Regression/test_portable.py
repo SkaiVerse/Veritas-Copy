@@ -288,6 +288,7 @@ class EvidenceTests(unittest.TestCase):
             "DocsBlockOrganizerTests": (
                 "testB02PullTracksInitialTouchBeforeRecognitionOnBothSides",
                 "testB03ReflowKeepsSparseIDsAndRetiresOldGesture",
+                "testB03DisappearingPaneReleasesOnlyItsOwnDocsDrag",
                 "testB02TrackingSurvivesDriftAndResetsOnFinalReversal",
                 "testB02PullFeedbackTracksReversalAndCleansUp",
                 "testR3ActiveRowGeometryTrailingReserveAndBandClamping",

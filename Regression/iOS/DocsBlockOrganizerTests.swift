@@ -689,6 +689,26 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testB03DisappearingPaneReleasesOnlyItsOwnDocsDrag() {
+        let tracker = VeritasFingerModifierTracker.shared
+        let range = DocsDragLease()
+        let photo = DocsDragLease()
+        defer { range.end(); photo.end() }
+        XCTAssertFalse(tracker.isActivelyResizingElement)
+        let lift = DocsDirectResizeLocks.acquire()
+        range.begin()
+        range.begin()
+        DocsDirectResizeLocks.release(lift)
+        XCTAssertTrue(tracker.isActivelyResizingElement)
+        photo.begin()
+        range.end()
+        range.end()
+        XCTAssertTrue(tracker.isActivelyResizingElement)
+        photo.end()
+        XCTAssertFalse(tracker.isActivelyResizingElement)
+    }
+
+    @MainActor
     func testB03ReflowKeepsSparseIDsAndRetiresOldGesture() throws {
         let body = "ONE\nSKIP\nTHREE"
         var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: body)

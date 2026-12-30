@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B03.2 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
+
+codex/craft-tables after ba1428fc84602ebc21967df964932c3d50ef6ad5. Local-only instruction in effect. Windows Python 3.11. The direct surface already tracked concurrent owners. Editor teardown and image, table and formula drags bypassed it by clearing the shared flag. Those Docs paths now acquire once and release per gesture, including cancellation and teardown. Neither handwriting path was edited.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 60 tests. The hosted overlap test interleaves a lift, table range and image adjustment with duplicate changes and teardown. |
+| Local Apple suite | BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Test simultaneous Docs and canvas use and recovery after backgrounding on iPad. Next review sweep interruption and long-press handling. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B03.1 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
 
 codex/craft-tables after 12bae67c64b7eb115b6a1e84d9d1b6551efe4e1b. Local-only instruction in effect. Windows Python 3.11. The old layout survived a content width change with stale boxes or closed when object tops changed. Rebuild after the measured layout generation settles. Match document, revision, route, body, selected IDs and row ownership. Keep the sparse set but retire prior gesture callbacks. A move cannot reuse a stale drop.

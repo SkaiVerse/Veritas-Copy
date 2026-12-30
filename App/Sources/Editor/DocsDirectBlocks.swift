@@ -505,6 +505,28 @@ enum DocsDirectResizeLocks {
     }
 }
 
+/// Each logical drag owns one token, independent of how often SwiftUI calls
+/// onChanged. A cancelled or retired pane can only release its own token.
+final class DocsDragLease {
+    private var token: UUID?
+
+    @MainActor func begin() {
+        if token == nil { token = DocsDirectResizeLocks.acquire() }
+    }
+
+    @MainActor func end() {
+        guard let owner = token else { return }
+        token = nil
+        DocsDirectResizeLocks.release(owner)
+    }
+
+    deinit {
+        if let owner = token {
+            Task { @MainActor in DocsDirectResizeLocks.release(owner) }
+        }
+    }
+}
+
 /// This view shares the stage's transform. Gesture locations stay in stage
 /// points, including while the enclosing ScrollView moves under the finger.
 struct DocsDirectSurface: UIViewRepresentable {

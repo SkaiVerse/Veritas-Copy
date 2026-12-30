@@ -2195,7 +2195,6 @@ public struct TextDocumentEditorView: View {
             if !retired { checkpointNavigation() }
             bridge.session.editors[bridge.role] = nil
         }
-        let hadDirectLift = directLift
         closeDirect()
         editWarning = nil
         clearImagePreview()
@@ -2206,9 +2205,11 @@ public struct TextDocumentEditorView: View {
         }
         endRangeDrag()
         clearTablePreview()
-        if imageTransformActive || tableTransformActive || isTextDocRangeDragActive || hadDirectLift {
-            VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
-        }
+        // A direct lift is released by its Surface. The peer pane may
+        // still have an active sweep, table range or image adjustment.
+        textFlushBox.imageDrag.end()
+        textFlushBox.tableDrag.end()
+        textFlushBox.rangeDrag.end()
         isMultiSelectCellMode = false
         if !settings.keepScreenAwake {
             UIApplication.shared.isIdleTimerDisabled = false
@@ -7237,7 +7238,7 @@ public struct TextDocumentEditorView: View {
     private func clearImagePreview() {
         guard imagePreview != nil else { return }
         imagePreview = nil
-        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        textFlushBox.imageDrag.end()
     }
 
     private func imageGesture(_ image: VeritasImageObject, resize: Bool) -> some Gesture {
@@ -7258,7 +7259,7 @@ public struct TextDocumentEditorView: View {
                     startY: Double(displayTopY(id: image.id, modelY: image.rect.y, isAnchored: image.isAnchored)),
                     marginBound: !classicToolbars)
                 guard draft.original.id == image.id, draft.resize == resize else { return }
-                VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                textFlushBox.imageDrag.begin()
                 draft.update(value.translation, width: Double(effectiveColumnWidth))
                 imagePreview = draft
             }
@@ -7686,7 +7687,7 @@ public struct TextDocumentEditorView: View {
     private func endRangeDrag() {
         if textDocRangeAnchorCell != nil {
             textDocRangeAnchorCell = nil
-            VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+            textFlushBox.rangeDrag.end()
         }
     }
 
@@ -7694,7 +7695,7 @@ public struct TextDocumentEditorView: View {
         guard tablePreview != nil else { return }
         tablePreview = nil
         tableStartY = nil
-        VeritasFingerModifierTracker.shared.isActivelyResizingElement = false
+        textFlushBox.tableDrag.end()
     }
 
     private func tableGesture(_ table: VeritasTableObject, resize: Bool) -> some Gesture {
@@ -7713,7 +7714,7 @@ public struct TextDocumentEditorView: View {
                     selectedImageID = nil
                     tableStartY = Double(displayTopY(id: table.id, modelY: table.rect.y, isAnchored: table.isAnchored))
                 }
-                VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                textFlushBox.tableDrag.begin()
                 let base = draft.original.rect
                 let dx = Double(value.translation.width)
                 let dy = Double(value.translation.height)
@@ -8057,7 +8058,7 @@ public struct TextDocumentEditorView: View {
                                 }
                                 .onChanged { val in
                                     guard imagePreview == nil, tablePreview == nil else { return }
-                                    VeritasFingerModifierTracker.shared.isActivelyResizingElement = true
+                                    textFlushBox.rangeDrag.begin()
                                     if textDocRangeAnchorCell == nil {
                                         textDocRangeAnchorCell = (activeRange.anchorRow, activeRange.anchorCol)
                                     }
@@ -11775,6 +11776,9 @@ struct DocsBodyInstallation {
 }
 
 private final class TextDocCoordinatorFlushBox {
+    let imageDrag = DocsDragLease()
+    let tableDrag = DocsDragLease()
+    let rangeDrag = DocsDragLease()
     weak var activeView: UITextView?
     var mount = UUID()
     var revealTyping: (() -> Void)?
