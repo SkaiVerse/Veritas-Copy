@@ -4,6 +4,17 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsStylesR74Tests: XCTestCase {
+    func testC01DockClampsAfterChangingFaceAndPane() {
+        let placement = CGSize(width: 150, height: -220)
+        let narrow = CGSize(width: 350, height: 450)
+        XCTAssertEqual(DocsStyleScope.clamp(placement, panel: CGSize(width: 350, height: 405), pane: narrow),
+                       CGSize(width: 0, height: -45))
+        let large = CGSize(width: 850, height: 720)
+        XCTAssertEqual(DocsStyleScope.clamp(placement, panel: CGSize(width: 428, height: 440), pane: large),
+                       placement)
+        XCTAssertEqual(DocsStyleScope.clamp(.zero, panel: CGSize(width: 428, height: 440), pane: large), .zero)
+    }
+
     func testC01ToolWidthsAndDragLimitsStayLocalToPane() {
         XCTAssertEqual(DocsStyleScope.toolsWidth(pane: 800, symbols: 6, accessibility: false), 420)
         XCTAssertEqual(DocsStyleScope.toolsWidth(pane: 370, symbols: 6, accessibility: false), 330)

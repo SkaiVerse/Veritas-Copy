@@ -18,6 +18,9 @@ struct DocsPageStyleDock: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @State private var mode: Mode = .bento
+    @State private var panelSize = CGSize.zero
+    @State private var position = CGSize.zero
+    @GestureState private var drag = CGSize.zero
     @State private var showGallery = false
     @State private var coverPicker: PhotosPickerItem?
     @State private var backdropPicker: PhotosPickerItem?
@@ -44,12 +47,37 @@ struct DocsPageStyleDock: View {
     }
 
     var body: some View {
+        GeometryReader { pane in
+            let base = DocsStyleScope.clamp(position, panel: panelSize, pane: pane.size)
+            let proposed = CGSize(width: base.width + drag.width, height: base.height + drag.height)
+            dock(in: pane.size, base: base)
+                .background {
+                    GeometryReader { measured in
+                        Color.clear.onChange(of: measured.size, initial: true) { _, size in panelSize = size }
+                    }
+                }
+                .offset(DocsStyleScope.clamp(proposed, panel: panelSize, pane: pane.size))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        }
+    }
+
+    private func dock(in pane: CGSize, base: CGSize) -> some View {
         VStack(spacing: 0) {
             Capsule()
                 .fill(Color.secondary.opacity(0.35))
                 .frame(width: 36, height: 4)
-                .padding(.top, 8)
-                .padding(.bottom, 6)
+                .frame(width: 96, height: 44)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                    .updating($drag) { value, state, _ in state = value.translation }
+                    .onEnded { value in
+                        let next = CGSize(width: base.width + value.translation.width,
+                                          height: base.height + value.translation.height)
+                        position = DocsStyleScope.clamp(next, panel: panelSize, pane: pane)
+                    })
+                .accessibilityElement()
+                .accessibilityLabel("Move page style panel")
+                .accessibilityAction(named: Text("Reset position")) { position = .zero }
 
             Group {
                 switch mode {
@@ -76,12 +104,7 @@ struct DocsPageStyleDock: View {
             dockFooter
         }
         .frame(maxWidth: mode == .bento ? 404 : 360)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.primary.opacity(0.10), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(colorScheme == .dark ? 0.42 : 0.16), radius: 22, y: 8)
+        .modifier(DocsToolSurface())
         .padding(.horizontal, 12)
         .padding(.bottom, 10)
         .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86), value: mode)

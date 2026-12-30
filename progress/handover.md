@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C01.5 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+codex/craft-tables after 2ea9f0a29c412268c037b31bfe2ff4e8ea92649c. Local-only instruction in effect. Windows Python 3.11. The Page Style handle was decorative. It now moves the existing dock within the active pane using the same clamp as Style and Formula. Preserve the single draft, mode switch, photo pickers, gallery and Apply or Cancel path. Reset via accessibility action. No persistent position.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-02 DS-08 DS-22 DT-04 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 61 tests. Added hosted checks for switching panel sizes, narrowing the pane and resetting. |
+| Local Apple suite | DS-02 DS-08 DS-22 DT-04 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-02 DS-08 DS-22 DT-04 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Next C01 inspector surface. Verify short panes, drag cancellation, keyboard, photo picker and Apply/Cancel on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C01.4 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 codex/craft-tables after 06da96e3bf141151863cb25b482cc30e4328739f. Local-only instruction in effect. Windows Python 3.11. The formula keypad, function choices and status shared a fixed stack with the active field. Move only command rows into a height-adaptive scroll area. The single input and its cancel and apply actions stay mounted. Use the observed operator order before additional actions.

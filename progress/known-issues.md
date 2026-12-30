@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C01.5 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+Device verification remains open for C01.5. Next C01 inspector surface. Verify short panes, drag cancellation, keyboard, photo picker and Apply/Cancel on iPad.
+
 ## Docs C01.4 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 Device verification remains open for C01.4. Next compare the inspector and page-style surfaces before B04 writing commands. Verify large text and floating keyboard reach on hardware.

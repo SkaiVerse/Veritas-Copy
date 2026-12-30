@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C01.5 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+The Page Style handle was decorative. It now moves the existing dock within the active pane using the same clamp as Style and Formula. Preserve the single draft, mode switch, photo pickers, gallery and Apply or Cancel path. Reset via accessibility action. No persistent position.
+
 ## Docs C01.4 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
 
 The formula keypad, function choices and status shared a fixed stack with the active field. Move only command rows into a height-adaptive scroll area. The single input and its cancel and apply actions stay mounted. Use the observed operator order before additional actions.
