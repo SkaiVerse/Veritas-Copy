@@ -9,6 +9,126 @@ struct DocsCardRequest: Identifiable {
     var id: UUID { session.id }
 }
 
+enum DocsCardEmoji {
+    static func replacing(_ source: String, slot: Int, with value: Character?) -> String {
+        var items = Array(source)
+        // Keep the additional slots in older six-character cards until edited.
+        guard slot >= 0, slot < max(4, items.count) else { return source }
+        if let value {
+            if slot < items.count { items[slot] = value }
+            else { items.append(value) }
+        } else if slot < items.count {
+            items.remove(at: slot)
+        }
+        return String(items)
+    }
+
+    static let catalogue: [String] = {
+        let common = "😀😃😄😁😆😅😂🤣😊😇🙂🙃😉🥳😍🤩😎🤓🤯🚀🔥🚗💡⭐️❤️📚🎯🌱🥇✅📌"
+        var items = common.map { String($0) }
+        var seen = Set(items)
+        for range in [0x1F600...0x1F64F, 0x1F300...0x1F5FF, 0x1F680...0x1F6FF,
+                      0x1F900...0x1FAFF, 0x2600...0x27BF] {
+            for code in range {
+                guard let scalar = Unicode.Scalar(code), scalar.properties.isEmojiPresentation,
+                      !scalar.properties.isEmojiModifier else { continue }
+                let item = String(scalar)
+                if seen.insert(item).inserted { items.append(item) }
+            }
+        }
+        return items
+    }()
+
+    static func choices(_ query: String) -> [String] {
+        let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return catalogue }
+        return catalogue.filter { value in
+            value.contains(key) || value.unicodeScalars.first?.properties.name?.localizedCaseInsensitiveContains(key) == true
+        }
+    }
+}
+
+private struct DocsCardEmojiPicker: View {
+    @Binding var value: String
+    @State private var slot = 0
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Select Emojis").font(.headline)
+                Spacer()
+                Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44) }
+                    .accessibilityLabel("Close emoji picker")
+            }
+            TextField("Search", text: $query).textFieldStyle(.roundedBorder)
+            Text("CARD EMOJI").font(.caption).foregroundStyle(.secondary)
+            let items = Array(value)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 4) {
+                ForEach(0..<max(4, items.count), id: \.self) { i in
+                    Button { slot = i } label: {
+                        Text(i < items.count ? String(items[i]) : "+")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
+                            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(slot == i ? Color.cyan : .clear, lineWidth: 2))
+                    }
+                    .accessibilityLabel("Slot \(i + 1), \(i < items.count ? String(items[i]) : "empty")")
+                    .accessibilityAddTraits(slot == i ? .isSelected : [])
+                }
+            }
+            HStack {
+                TextField("Use keyboard", text: Binding(get: { value }, set: { input in
+                    value = String(input.prefix(max(4, value.count)))
+                    slot = min(slot, max(3, value.count - 1))
+                })).textFieldStyle(.roundedBorder)
+                Button {
+                    value = DocsCardEmoji.replacing(value, slot: slot, with: nil)
+                    slot = min(slot, max(0, value.count - 1))
+                } label: { Image(systemName: "delete.left").frame(width: 44, height: 44) }
+                .disabled(slot >= items.count).accessibilityLabel("Remove selected emoji")
+            }
+            Text("BROWSE").font(.caption).foregroundStyle(.secondary)
+            let matches = DocsCardEmoji.choices(query)
+            ScrollView {
+                if matches.isEmpty { Text("No matches").foregroundStyle(.secondary) }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 0)], spacing: 0) {
+                    ForEach(matches, id: \.self) { item in
+                        Button {
+                            value = DocsCardEmoji.replacing(value, slot: slot, with: item.first)
+                            slot = min(max(3, value.count - 1), min(slot + 1, value.count))
+                        } label: { Text(item).font(.title2).frame(width: 44, height: 44) }
+                    }
+                }
+            }.id(query)
+        }
+        .padding(14).frame(idealWidth: 356, idealHeight: 472)
+        .buttonStyle(.plain)
+    }
+}
+
+private struct DocsCardEmojiPreview: View {
+    let value: String
+    private let positions = [CGPoint(x: 0.58, y: 0.35), CGPoint(x: 0.82, y: 0.72),
+                             CGPoint(x: 0.79, y: 0.22), CGPoint(x: 0.26, y: 0.66),
+                             CGPoint(x: 0.45, y: 0.82), CGPoint(x: 0.17, y: 0.2)]
+
+    var body: some View {
+        let items = Array(value.prefix(positions.count))
+        GeometryReader { geo in
+            let edge = min(54, geo.size.width * 0.24, geo.size.height * 0.66)
+            ForEach(items.indices, id: \.self) { i in
+                let point = positions[i]
+                Text(String(items[i]))
+                    .font(.system(size: max(12, edge * (i == 0 ? 1 : 0.72))))
+                    .rotationEffect(.degrees(i.isMultiple(of: 2) ? -8 : 6))
+                    .position(x: geo.size.width * point.x, y: geo.size.height * point.y)
+            }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(value)
+    }
+}
+
 struct DocsPageTile: View {
     let row: DocsPageRow
     let card: TextPageCard?
@@ -34,7 +154,7 @@ struct DocsPageTile: View {
 
     @ViewBuilder private func preview(_ style: TextPageCard) -> some View {
         if style.preview == .emoji {
-            Text(style.emoji).font(.largeTitle).rotationEffect(.degrees(-10))
+            DocsCardEmojiPreview(value: style.emoji)
         } else if style.preview == .none {
             EmptyView()
         } else if style.preview == .text || row.images.isEmpty {
@@ -63,12 +183,12 @@ struct DocsPageTile: View {
         if let card {
             let photo = draftPhoto ?? card.imageName.flatMap { image($0, edge: 640) }
             VStack(alignment: .leading, spacing: 8) {
-                if card.shape == .small {
+                if card.shape == .small && card.preview != .emoji {
                     Image(systemName: "doc.fill").font(.caption).foregroundStyle(.background)
                         .frame(width: 28, height: 28).background(.primary, in: Circle())
                 }
                 Text(title).font(.headline).lineLimit(1)
-                Spacer(minLength: 0)
+                if card.preview != .emoji { Spacer(minLength: 0) }
                 preview(card)
             }
             .padding(16)
@@ -111,6 +231,7 @@ struct DocsCardEditor: View {
     @State private var draft: TextPageCard
     @State private var asRow: Bool
     @State private var backdrop = false
+    @State private var selectingEmoji = false
     @State private var picker: PhotosPickerItem?
     @State private var photo: UIImage?
     @State private var loading = false
@@ -145,8 +266,17 @@ struct DocsCardEditor: View {
                     }
                 }
                 if draft.preview == .emoji {
-                    TextField("Emoji", text: $draft.emoji).textFieldStyle(.roundedBorder)
-                        .onChange(of: draft.emoji) { _, value in draft.emoji = String(value.prefix(6)) }
+                    Button { selectingEmoji = true } label: {
+                        HStack {
+                            Text("Emoji")
+                            Spacer()
+                            Text(draft.emoji.isEmpty ? "Choose" : draft.emoji).lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down").font(.caption)
+                        }.frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .popover(isPresented: $selectingEmoji) {
+                        DocsCardEmojiPicker(value: $draft.emoji).presentationCompactAdaptation(.popover)
+                    }
                 }
                 if draft.preview == .stack { Stepper("\(draft.imageCount) images", value: $draft.imageCount, in: 1...6) }
                 Text("CUSTOM BACKGROUND").font(.caption).foregroundStyle(.secondary)

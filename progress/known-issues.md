@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B05.4 · BL-14 BL-17 DS-08 · 2026-12-31
+
+Device verification remains open for B05.4. Confirm popover focus, VoiceOver, Reduce Motion, draft cancellation and Apply on device. Next B05.5 gallery previews.
+
 ## Docs B05.3 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
 
 Device verification remains open for B05.3. Verify first typing and multiline paste, active keyboard, title editing, cancelled entry, record/cell destinations, page fit, and IME on iPad. Next compare horizontal navigation and card options.

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.4 · BL-14 BL-17 DS-08 · 2026-12-31
+
+Codex on codex/craft-tables from cbe0b71. Card emoji preview and searchable slot picker. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.3 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
 
 Codex on codex/craft-tables from 2482dce. Open structured pages at a transient body caret. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

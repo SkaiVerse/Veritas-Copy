@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B05.4 · BL-14 BL-17 DS-08 · 2026-12-31
+
+codex/craft-tables after cbe0b7196679b8384c55ad890749e4735cf3f794. Local-only instruction in effect. Windows Python 3.11. S38 at 00:10–00:14 and the [Craft card guide](https://support.craft.do/en/write-and-edit/styling/cards) show four editable emoji with a scattered preview. Use four slots, local Unicode name search and keyboard input. Preserve existing longer cards and edit the local draft only. No network, new model fields or asset changes. The browser is a curated Unicode subset. Keyboard paste supports complex sequences.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-14 BL-17 DS-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 80 tests. Hosted tests exercise four slots, flags, joined emoji, removal, replacement, search and six-character legacy values. |
+| Local Apple suite | BL-14 BL-17 DS-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-14 BL-17 DS-08 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Confirm popover focus, VoiceOver, Reduce Motion, draft cancellation and Apply on device. Next B05.5 gallery previews. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B05.3 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
 
 codex/craft-tables after 2482dced8c3f2f404710466c73ecc0d1977271e3. Local-only instruction in effect. Windows Python 3.11. Connect page-end placement to the existing writing boundary, first input, paste, composition, Insert Below, picker and undo paths. Use visible text and object bottoms, check pane and responder ownership, and yield to a newly focused body before a queued page jump. No placeholder is persisted on entry. Existing plain paragraphs keep their ordinary entry offset.

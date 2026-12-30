@@ -5,6 +5,18 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPageTests: XCTestCase {
+    func testCardEmojiEditingPreservesGraphemesAndLegacySlots() {
+        let four = "🚀👩🏾‍💻🇦🇺🌊"
+        XCTAssertEqual(four.count, 4)
+        XCTAssertEqual(DocsCardEmoji.replacing(four, slot: 4, with: "🎯"), four)
+        XCTAssertEqual(DocsCardEmoji.replacing(four, slot: 1, with: "🔥"), "🚀🔥🇦🇺🌊")
+        XCTAssertEqual(DocsCardEmoji.replacing(four, slot: 1, with: nil), "🚀🇦🇺🌊")
+        XCTAssertEqual(DocsCardEmoji.replacing(four + "🦉😀", slot: 5, with: "🎯"), four + "🦉🎯")
+        XCTAssertEqual(DocsCardEmoji.replacing("", slot: 3, with: "🚀"), "🚀")
+        XCTAssertTrue(DocsCardEmoji.choices("rocket").contains("🚀"))
+        XCTAssertEqual(Set(DocsCardEmoji.catalogue).count, DocsCardEmoji.catalogue.count)
+    }
+
     func testStructuredPageReservesFirstInputAfterItsSubtreeWithoutRenamingTitle() throws {
         let rows = [TextBlock(kind: .page), TextBlock(kind: .page, depth: 1),
                     TextBlock(depth: 2), TextBlock()]

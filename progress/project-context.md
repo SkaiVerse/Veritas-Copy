@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B05.4 · BL-14 BL-17 DS-08 · 2026-12-31
+
+S38 at 00:10–00:14 and the [Craft card guide](https://support.craft.do/en/write-and-edit/styling/cards) show four editable emoji with a scattered preview. Use four slots, local Unicode name search and keyboard input. Preserve existing longer cards and edit the local draft only. No network, new model fields or asset changes. The browser is a curated Unicode subset. Keyboard paste supports complex sequences.
+
 ## Docs B05.3 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
 
 Connect page-end placement to the existing writing boundary, first input, paste, composition, Insert Below, picker and undo paths. Use visible text and object bottoms, check pane and responder ownership, and yield to a newly focused body before a queued page jump. No placeholder is persisted on entry. Existing plain paragraphs keep their ordinary entry offset.

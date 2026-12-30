@@ -14,6 +14,10 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b05_card_emoji_coverage_includes_old_slots(self):
+        self.assertIn(("DocsPageTests", "testCardEmojiEditingPreservesGraphemesAndLegacySlots"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b05_page_end_uses_existing_first_input_and_insertion_paths(self):
         host = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         self.assertIn("canResumeBody(body) && textFlushBox.focusPageEnd?(target) == true", host)
