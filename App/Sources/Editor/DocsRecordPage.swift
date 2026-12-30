@@ -278,6 +278,7 @@ struct DocsRecordPage: View {
     let save: @MainActor (CollectionEdit) async throws -> Void
     @State private var draft: DocsRecordDraft
     @State private var session: DocsRecordSession?
+    @State private var failedOpen: UUID?
     @State private var showCover = false
     @State private var labels = [CollectionRelation: CollectionLinkLabel]()
     @State private var adding = false
@@ -321,17 +322,21 @@ struct DocsRecordPage: View {
                                       cover: { showCover = true }, finish: { finish() }, focusBody: { focus = nil },
                                       pageHeader: { AnyView(header) })
                     .id(draft.record.id)
+            } else if failedOpen == draft.record.id {
+                ContentUnavailableView {
+                    Label("Couldn’t open this record", systemImage: "doc.badge.ellipsis")
+                } description: {
+                    Text("The saved record is unchanged. Check available storage and try again.")
+                } actions: {
+                    Button("Retry", action: openBody).buttonStyle(.borderedProminent)
+                    Button("Close") { request(.cancel) }.keyboardShortcut(.cancelAction)
+                    if !draft.page.isNew { HStack { paging } }
+                }
             } else {
-                header
                 ProgressView("Opening record…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task(id: draft.record.id) {
-            guard session?.initial.id != draft.record.id else { return }
-            do {
-                session = try DocsRecordSession(draft.record, dark: scheme == .dark)
-            } catch { failure = "Could not open the record body. Its saved data is unchanged." }
-        }
+        .task(id: draft.record.id) { openBody() }
         .confirmationDialog("Record cover", isPresented: $showCover) { coverActions(token: "/cover") }
         .background(Color(uiColor: .systemBackground))
         .tint(.cyan)
@@ -371,6 +376,16 @@ struct DocsRecordPage: View {
                 photo = nil
                 importCover { try await DocsCoverImage.load(photo: value, store: context.store) }
             }
+        }
+    }
+
+    private func openBody() {
+        guard session == nil, !working, !Task.isCancelled else { return }
+        do {
+            session = try DocsRecordSession(draft.record, dark: scheme == .dark)
+            failedOpen = nil
+        } catch {
+            failedOpen = draft.record.id
         }
     }
 
@@ -551,7 +566,11 @@ struct DocsRecordPage: View {
         session?.audio.stopPlayback()
         switch action {
         case .cancel: exit(nil)
-        case .move(let index): focus = nil; session = nil; draft.move(to: index)
+        case .move(let index):
+            focus = nil
+            failedOpen = nil
+            session = nil
+            draft.move(to: index)
         }
     }
 

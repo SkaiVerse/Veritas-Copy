@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E03.6 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+codex/craft-tables after 20ea0b63fc09ba4513333c48fe7e44dd2a97d960. Local-only instruction in effect. Windows Python 3.11. A failed session previously left a permanent progress indicator and active editing header. Show Retry, Close and previous or next instead. No fallback body, property changes or stale editor actions while the record is unavailable. Clear the failure on successful retry or sibling navigation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 151 tests. Hosted fixture rejects a mismatched body projection and reopens the intact record. |
+| Local Apple suite | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise transient low storage, malformed body, valid retry and navigation, then check that disk and backup contents are unchanged. Verify nested child edits, audio and board transitions on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E03.5 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 codex/craft-tables after 355a1a10bd12e0c4d1294f27e602f8b62f6388d4. Local-only instruction in effect. Windows Python 3.11. The record header checked body serialization alone. Relay the editor’s existing pending-draft predicate at attachment and on changes. Save, Delete, previous, next and Cancel cannot bypass unresolved inner editing. Preserve failure and retry without mutating the draft.

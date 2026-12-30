@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E03.6 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+Device verification remains open for E03.6. Exercise transient low storage, malformed body, valid retry and navigation, then check that disk and backup contents are unchanged. Verify nested child edits, audio and board transitions on Apple.
+
 ## Docs E03.5 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 Device verification remains open for E03.5. Test formula, cell, slash, picker, child page and marked-text transitions with Save, Delete, Cancel, previous and next. Ensure the warning clears on resolution and first type remains usable.

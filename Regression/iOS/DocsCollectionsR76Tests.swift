@@ -5,6 +5,21 @@ import DocumentModel
 
 final class DocsCollectionsR76Tests: XCTestCase {
     @MainActor
+    func testRecordOpenFailurePreservesSavedBodyAndAllowsCleanRetry() throws {
+        var good = CollectionRecord(pageText: "Original")
+        let session = try DocsRecordSession(good)
+        good.docsBody = try DocsRecordSession.snapshot(session.document, store: session.store)
+        let original = good
+        var mismatch = good
+        mismatch.pageText = "Changed"
+        XCTAssertThrowsError(try DocsRecordSession(mismatch))
+        let retry = try DocsRecordSession(good)
+        XCTAssertFalse(retry.dirty)
+        XCTAssertEqual(retry.document.richBodyPlainText, "Original")
+        XCTAssertEqual(good, original)
+    }
+
+    @MainActor
     func testRecordExitRequiresBothDraftResolutionAndSuccessfulTextFlush() throws {
         let session = try DocsRecordSession(CollectionRecord())
         XCTAssertFalse(session.prepareToLeave())

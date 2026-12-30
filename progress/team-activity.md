@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E03.6 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+Codex on codex/craft-tables from 20ea0b6. Recover failed record opening without editing an unloaded body. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E03.5 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 Codex on codex/craft-tables from 355a1a1. Resolve pending inner edits before leaving a record. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

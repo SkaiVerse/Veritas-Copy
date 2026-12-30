@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E03.6 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+A failed session previously left a permanent progress indicator and active editing header. Show Retry, Close and previous or next instead. No fallback body, property changes or stale editor actions while the record is unavailable. Clear the failure on successful retry or sibling navigation.
+
 ## Docs E03.5 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 The record header checked body serialization alone. Relay the editor’s existing pending-draft predicate at attachment and on changes. Save, Delete, previous, next and Cancel cannot bypass unresolved inner editing. Preserve failure and retry without mutating the draft.

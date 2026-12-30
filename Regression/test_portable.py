@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e03_record_open_failure_has_retry_and_no_mutating_header(self):
+        page = (Path(__file__).parent.parent / "App/Sources/Editor/DocsRecordPage.swift").read_text(encoding="utf-8")
+        recovery = page.split("else if failedOpen == draft.record.id {")[1].split('ProgressView("Opening record')[0]
+        self.assertIn('Button("Retry", action: openBody)', recovery)
+        self.assertIn("request(.cancel)", recovery)
+        self.assertNotIn("finish(", recovery)
+        self.assertNotIn("header", recovery)
+        self.assertIn("failedOpen = draft.record.id", page)
+
     def test_e03_record_navigation_respects_inner_drafts(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         body = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
