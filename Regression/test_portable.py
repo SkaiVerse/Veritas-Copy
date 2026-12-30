@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_source_groups_are_optional_and_id_based(self):
+        app = Path("App/Sources")
+        self.assertIn(r"Dictionary(grouping: matches, by: \.noteID)", (app / "Editor/DocsPlanning.swift").read_text(encoding="utf-8"))
+        view = (app / "Library/TextTaskList.swift").read_text(encoding="utf-8")
+        for token in ("order == .note", "collapsed.contains(group.id)", "row.ancestorTitles", "row.origin"):
+            self.assertIn(token, view)
+
     def test_f01_sidebar_and_library_share_checklist_grammar(self):
         for source in ("App/Sources/Editor/DocsInspectorModel.swift",
                        "Packages/VeritasKit/Sources/DocumentModel/TextBlockTask.swift",

@@ -12,7 +12,8 @@ struct TextTaskList: View {
     @State private var skipped = 0
     @State private var selectedDate = Date()
     @State private var filter = TextTaskRow.Filter.open
-    @State private var order = TextTaskRow.Order.due
+    @State private var order = TextTaskRow.Order.note
+    @State private var collapsed = Set<UUID>()
     @State private var query = ""
     @State private var errorMessage: String?
     @State private var revision = UUID()
@@ -70,6 +71,10 @@ struct TextTaskList: View {
                     } else if matches.isEmpty {
                         ContentUnavailableView("No matching tasks", systemImage: "checklist",
                             description: Text("Use Insert → Create or Edit Task in a Text Note."))
+                    } else if order == .note {
+                        ForEach(DocsTaskGroup.grouped(matches)) { group in
+                            taskSection(group, now: time.date)
+                        }
                     } else {
                         Section("\(matches.count) tasks") {
                             ForEach(matches) { row in
@@ -79,7 +84,9 @@ struct TextTaskList: View {
                     }
                 }
             }
-            .searchable(text: $query, prompt: "Task or note")
+            .searchable(text: $query, prompt: "Task, page or note")
+            .onChange(of: query) { _, _ in collapsed.removeAll() }
+            .onChange(of: filter) { _, _ in collapsed.removeAll() }
             .navigationTitle("Tasks")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
@@ -114,6 +121,35 @@ struct TextTaskList: View {
         }
     }
 
+    private func taskSection(_ group: DocsTaskGroup, now: Date) -> some View {
+        let expanded = !collapsed.contains(group.id)
+        return Section {
+            if expanded {
+                ForEach(group.rows) { row in taskRow(row, now: now) }
+            }
+        } header: {
+            Button {
+                if expanded { collapsed.insert(group.id) } else { collapsed.remove(group.id) }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: group.day == nil ? "doc.text" : "calendar")
+                    Text(group.title).font(.headline)
+                    if let day = group.day { Text(day.key).font(.caption).foregroundStyle(.secondary) }
+                    Spacer(minLength: 4)
+                    Text("\(group.rows.count)").monospacedDigit().foregroundStyle(.secondary)
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.caption.bold())
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.primary)
+            .textCase(nil)
+            .accessibilityLabel("Origin: \(group.title), \(group.rows.count) tasks")
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+        }
+    }
+
     private func taskRow(_ row: TextTaskRow, now: Date) -> some View {
         HStack {
             Button { follow(row, edit: true) } label: {
@@ -123,8 +159,15 @@ struct TextTaskList: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(row.title.isEmpty ? "Untitled task" : row.title)
                             .font(.headline).strikethrough(row.completed).foregroundStyle(.primary)
-                        Text("Origin: " + row.origin + (row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                        if order != .note {
+                            Text("Origin: " + row.origin + (row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        } else if !row.ancestorTitles.isEmpty {
+                            Label(row.ancestorTitles.joined(separator: " › "), systemImage: "doc")
+                                .font(.caption).foregroundStyle(.secondary)
+                                .padding(.horizontal, 6).padding(.vertical, 3)
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                        }
                         Text(row.details.priority.rawValue.capitalized + " priority")
                             .font(.caption).foregroundStyle(.secondary)
                         if let start = row.details.scheduled { Text("Scheduled \(start.formatted())") }

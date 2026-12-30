@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.1 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
+
+V50 at 19 seconds shows source groups with nested page labels. Tasks defaults to Note order, retaining flat date, priority and reminder sorts. Collapse is local per owner UUID. A new search or filter reveals matches. Restored same-day Docs stay separate.
+
 ## Docs F01.5 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-09 TK-19 · 2026-12-31
 
 V11 at 6 and 13 seconds excludes unfilled rows. The later sidebar actions at 19, 25 and 48 seconds track completion and source selection. Tasks, Calendar and inspector now share native and legacy checklist parsing. Keep schedules on intact legacy markers, exclude blank lines and ignore detached metadata.

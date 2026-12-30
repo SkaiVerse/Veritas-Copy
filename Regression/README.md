@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## TK-24 · Task groups
+
+Compare V50 at 19 seconds with single and both Split panes, large type and VoiceOver. Follow each duplicate title into its own Doc, then repeat in a flat sort and verify the same block. Check offline after restoring two same-day Daily Notes.
+
 ## CL-114 · Collection row position
 
 Use a disposable Collection with title values Match A, Hidden, Match C. Search Match, move A below C via number actions and clear search. Expect C, Hidden, A. Reset, sort and check the guidance. Repeat with two memberships and both Split panes. Verify no status, summary or disk change. For a drag, check the insertion guide, cancellation, external drops and a changed revision before release. Session order expires on remount.

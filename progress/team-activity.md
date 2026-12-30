@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F02.1 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
+
+Codex on codex/craft-tables from 7a6043b. Collapsible source groups and nested labels. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs F01.5 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-09 TK-19 · 2026-12-31
 
 Codex on codex/craft-tables from 56ae97a. Shared checklist projection, nested identity, alerts and unavailable states. Apple proof open. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

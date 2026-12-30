@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F02.1 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
+
+Device verification remains open for F02.1. Next build the filter strip with all existing filters and completed recovery. Check VoiceOver and large-type headings and duplicate names.
+
 ## Docs F01.5 · TK-07 TK-10 TK-12 TK-21 IT-01 TK-08 TK-09 TK-19 · 2026-12-31
 
 Device verification remains open for F01.5. Proceed to F02. Verify notification source, first edit and sidebar focus on iPad. Test legacy save and undo, both time zones and both handwriting modes.

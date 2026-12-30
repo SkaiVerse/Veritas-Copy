@@ -4,6 +4,20 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    func testTaskGroupsKeepDistinctOwnersAndSourceOrder() throws {
+        let day = TextNoteDay(Date())
+        var first = dated(day)
+        first.richBodyPlainText = "○ One\n○ Two"
+        first.textBlocks = [TextBlock(), TextBlock()]
+        let second = dated(day)
+        let groups = DocsTaskGroup.grouped(TextTaskRow.rows(in: first) + TextTaskRow.rows(in: second))
+        XCTAssertEqual(groups.map(\.id), [first.id, second.id])
+        XCTAssertEqual(groups.map(\.day), [day, day])
+        XCTAssertEqual(groups.first?.rows.map(\.title), ["One", "Two"])
+        XCTAssertEqual(groups.last?.rows.map(\.title), ["First"])
+        XCTAssertTrue(DocsTaskGroup.grouped([]).isEmpty)
+    }
+
     @MainActor
     func testVisibleInspectorAndLibraryTasksShareIDsAndSkipBlankLines() async throws {
         let body = "○   \n☐ A\n\t- [ ] B\n  - [X] C\n✓ D\n☑ E\n○ F\nPlain"

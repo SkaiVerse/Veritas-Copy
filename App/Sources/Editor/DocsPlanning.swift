@@ -205,6 +205,24 @@ struct DocsPlannedTask: Identifiable, Equatable {
     }
 }
 
+/// Keep task order within each Doc. Equal titles and duplicate restored days are independent.
+struct DocsTaskGroup: Identifiable {
+    let id: UUID
+    let title: String
+    let day: TextNoteDay?
+    let rows: [TextTaskRow]
+
+    static func grouped(_ matches: [TextTaskRow]) -> [Self] {
+        let byID = Dictionary(grouping: matches, by: \.noteID)
+        var seen = Set<UUID>()
+        return matches.compactMap { row in
+            guard seen.insert(row.noteID).inserted, let items = byID[row.noteID] else { return nil }
+            return Self(id: row.noteID, title: row.noteTitle.isEmpty ? "Untitled" : row.noteTitle,
+                        day: row.dailyDate, rows: items)
+        }
+    }
+}
+
 /// The optional cache lives for one Calendar presentation. Only reuse successful reads
 /// with an unchanged summary. Open panes always supply live snapshots.
 struct DocsTaskScan {
