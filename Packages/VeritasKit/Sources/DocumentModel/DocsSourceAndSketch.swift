@@ -138,9 +138,10 @@ public struct DocsTemplateCardDescriptor: Identifiable, Hashable, Sendable {
             id: "meeting-notes",
             title: "Meeting Notes",
             category: .planning,
-            summary: "Capture agenda, decisions, and action items with checkboxes.",
-            previewLines: ["Agenda", "Discussion", "Decisions", "○ Follow up"],
-            accentHex: "#7A5AF8"
+            summary: "Turn the discussion into decisions, owners and review dates.",
+            previewLines: ["Agenda", "Decision log", "Action items"],
+            accentHex: "#7A5AF8",
+            includesTable: true
         ),
         DocsTemplateCardDescriptor(
             id: "weekly-review",

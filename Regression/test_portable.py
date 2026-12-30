@@ -20,6 +20,12 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c03_meeting_decision_table(self):
+        source = Path(__file__).parent.parent / "App/Sources/Editor/TextContentTemplates.swift"
+        self.assertIn('["Decision", "Owner", "Review"]', source.read_text(encoding="utf-8"))
+        self.assertIn(("TextTemplateEditorTests", "testMeetingDecisionsHaveOwnersAndIndependentActions"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c03_budget_grid_has_the_expected_formula_references(self):
         source = Path(__file__).parent.parent / "App/Sources/Editor/TextContentTemplates.swift"
         budget = source.read_text(encoding="utf-8").split("static func expenseReview(", 1)[1].split("var document:", 1)[0]

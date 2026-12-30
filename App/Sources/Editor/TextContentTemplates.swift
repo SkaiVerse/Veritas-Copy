@@ -116,6 +116,33 @@ struct DocsTemplateBuilder {
     }
 }
 
+extension DocsTemplateBuilder {
+    static func workflow(_ id: String, filled: Bool) -> VeritasDocument? {
+        switch id {
+        case "meeting-notes":
+            var plan = Self("Meeting Notes")
+            plan.section("Agenda", filled ? [
+                "Library reading room · Monday · Isha and Alex",
+                "Decide whether the quiet hour should run before or after lunch."
+            ] : ["Where, when and who attended?", "What decision needs to be made today?"])
+            plan.section("Discussion", filled ? [
+                "Morning attendance is higher. The adjoining class uses the hall until noon.",
+                "Try two afternoon sessions before changing the permanent schedule."
+            ] : ["Record the options and the strongest objection.", "What evidence would change the decision?"])
+            plan.section("Decision log", ["Capture the person responsible and the review date."])
+            plan.grid([["Decision", "Owner", "Review"],
+                       filled ? ["Pilot 2–3 pm", "Isha", "Friday"] : ["", "", ""],
+                       filled ? ["Count visits", "Alex", "Friday"] : ["", "", ""]])
+            plan.section("Action items", filled ? [
+                "○ Isha · Post the trial hours at the entrance",
+                "○ Alex · Send the visit count before Friday’s review"
+            ] : ["○ Share the decision with everyone affected", "○ Confirm the next review with the owner"])
+            return plan.build()
+        default: return nil
+        }
+    }
+}
+
 enum TextTemplatePreset: String, CaseIterable {
     case lab = "Lab Report"
     case revision = "Revision Schedule"

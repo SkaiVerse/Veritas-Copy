@@ -5,6 +5,19 @@ import DocumentModel
 
 final class TextTemplateEditorTests: XCTestCase {
     @MainActor
+    func testMeetingDecisionsHaveOwnersAndIndependentActions() throws {
+        let empty = try XCTUnwrap(DocsTemplateBuilder.workflow("meeting-notes", filled: false))
+        let example = try XCTUnwrap(DocsTemplateBuilder.workflow("meeting-notes", filled: true))
+        XCTAssertEqual(empty.tables.first?.cell(row: 1, col: 1).text, "")
+        XCTAssertEqual(example.tables.first?.cell(row: 1, col: 1).text, "Isha")
+        XCTAssertEqual(TextTaskRow.rows(in: example).count, 2)
+        XCTAssertEqual(TextTaskRow.rows(in: empty).count, 2)
+        XCTAssertFalse(empty.richBodyPlainText.contains("Isha"))
+        XCTAssertNotEqual(empty.textBlocks?.first?.id, example.textBlocks?.first?.id)
+        XCTAssertTrue(TextBlockIndex.valid(try XCTUnwrap(example.textBlocks)))
+    }
+
+    @MainActor
     func testModernBudgetRecalculatesAfterAnEditAndHasACleanBlankStart() throws {
         let sample = TextTemplatePreset.expenseReview(filled: true)
         let blank = TextTemplatePreset.expenseReview(filled: false)

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C03.6 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+codex/craft-tables after 00533a9c25c20a26aa27e2584d07353d23fa8ee5. Local-only instruction in effect. Windows Python 3.11. Preserve the agenda, discussion, decisions and two real action items. Link each decision to an owner and review prompt in a native table. Offer separate blank and worked versions with no scheduled alerts.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-01 TK-04 TK-05 TK-20 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 110 tests. Hosted checks cover independent IDs, meeting owner cells, blank sample isolation and two task rows. |
+| Local Apple suite | TK-01 TK-04 TK-05 TK-20 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-01 TK-04 TK-05 TK-20 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check slash and plus previews, insertion, competing edits and Undo. Weekly Review is next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C03.5 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
 
 codex/craft-tables after 0149dc33289c1291e380acdb19000f786c5cae88. Local-only instruction in effect. Windows Python 3.11. The modern Expense Tracker provides an editable category grid, planned cost, actual cost, per-row differences and balance. Preview shows computed results and formulas for bounded built-ins. Keep the established two-column B5 sum for Classic and existing Daily defaults. Personal previews show source only.

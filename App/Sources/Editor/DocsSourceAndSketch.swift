@@ -1557,7 +1557,7 @@ struct DocsTemplateGallerySheet: View {
             case "lab-report": example = TextTemplatePreset.labReport(filled: true)
             case "revision-schedule": example = TextTemplatePreset.revisionWeek(filled: true)
             case "expense-tracker": example = TextTemplatePreset.expenseReview(filled: true)
-            default: example = nil
+            default: example = DocsTemplateBuilder.workflow(item.id, filled: true)
             }
             sample = DocsTemplateSample(document: document(for: item), example: example, accent: item.accentHex)
         } label: {
@@ -1602,20 +1602,11 @@ struct DocsTemplateGallerySheet: View {
     }
 
     private func document(for item: DocsTemplateCardDescriptor) -> VeritasDocument {
+        if let plan = DocsTemplateBuilder.workflow(item.id, filled: false) { return plan }
         switch item.id {
         case "lab-report": return TextTemplatePreset.lab.document
         case "revision-schedule": return TextTemplatePreset.revision.document
         case "expense-tracker": return TextTemplatePreset.expenseReview(filled: false)
-        case "meeting-notes":
-            return Self.structuredTemplate(
-                title: "Meeting Notes",
-                sections: [
-                    ("Agenda", ["Topic 1", "Topic 2"], false),
-                    ("Discussion", ["Key point", "Context"], false),
-                    ("Decisions", ["Decision 1"], false),
-                    ("Action Items", ["○ Follow up on next steps", "○ Share summary with team"], true)
-                ]
-            )
         case "weekly-review":
             return Self.structuredTemplate(
                 title: "Weekly Review",

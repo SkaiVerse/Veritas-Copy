@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C03.6 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+Preserve the agenda, discussion, decisions and two real action items. Link each decision to an owner and review prompt in a native table. Offer separate blank and worked versions with no scheduled alerts.
+
 ## Docs C03.5 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
 
 The modern Expense Tracker provides an editable category grid, planned cost, actual cost, per-row differences and balance. Preview shows computed results and formulas for bounded built-ins. Keep the established two-column B5 sum for Classic and existing Daily defaults. Personal previews show source only.
