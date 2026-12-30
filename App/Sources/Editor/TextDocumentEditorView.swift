@@ -630,6 +630,8 @@ public struct TextDocumentEditorView: View {
     @State private var showMultiCellFillPopover = false
     @State private var selectedImageID: UUID?
     @State private var toastMessage: String?
+    @State private var toastAtTop = false
+    @State private var toastID = UUID()
     private struct TaskCompletionNotice: Equatable {
         let id = UUID()
         let noteID: UUID
@@ -1418,14 +1420,15 @@ public struct TextDocumentEditorView: View {
 
             if let toastMessage {
                 VStack {
-                    Spacer()
+                    if !toastAtTop { Spacer() }
                     Text(toastMessage)
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .background(.ultraThickMaterial, in: Capsule())
                         .shadow(radius: 6)
-                        .padding(.bottom, 28)
+                        .padding(toastAtTop ? .top : .bottom, 28)
+                    if toastAtTop { Spacer() }
                 }
                 .allowsHitTesting(false)
                 .zIndex(70)
@@ -8437,6 +8440,12 @@ public struct TextDocumentEditorView: View {
         } else { apply() }
     }
 
+    private func reportCellCopy(_ range: VeritasTableCellRange, operation: String) {
+        let message = operation + " · " + range.docsLabel
+        showToast(message, atTop: true)
+        UIAccessibility.post(notification: .announcement, argument: message)
+    }
+
     private func pasteCells(_ table: VeritasTableObject, range: VeritasTableCellRange) {
         guard range.isRectangle, range.fits(table), !table.isLocked,
               document.tables.first(where: { $0.id == table.id }) == table else { return }
@@ -8524,6 +8533,10 @@ public struct TextDocumentEditorView: View {
                             pages: cellPages?.entries ?? [], valid: valid) { action in
             guard valid(table, scope) else { showToast("Table changed. Select it again."); return }
             switch action {
+            case .copyValues:
+                let range = scope ?? .axis(table)
+                _ = VeritasTableRangeHelper.copyTSV(from: table, range: range)
+                reportCellCopy(range, operation: "Copied values")
             case .copyCells(let cut):
                 guard !table.isLocked || !cut else { return }
                 let range = scope ?? .axis(table)
@@ -8532,6 +8545,7 @@ public struct TextDocumentEditorView: View {
                     editingTableCell = nil
                     modifyTable(id: table.id) { VeritasTableRangeHelper.clearCells(in: &$0, range: range) }
                 }
+                if !classicToolbars { reportCellCopy(range, operation: cut ? "Cut" : "Copied") }
             case .paste:
                 pasteCells(table, range: scope ?? .axis(table))
             case .createPage, .linkPage:
@@ -11183,9 +11197,16 @@ public struct TextDocumentEditorView: View {
     }
 
     private func showToast(_ msg: String) {
+        showToast(msg, atTop: false)
+    }
+
+    private func showToast(_ msg: String, atTop: Bool) {
+        let id = UUID()
+        toastID = id
+        toastAtTop = atTop
         toastMessage = msg
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-            if toastMessage == msg { toastMessage = nil }
+            if toastID == id { toastMessage = nil }
         }
     }
 }

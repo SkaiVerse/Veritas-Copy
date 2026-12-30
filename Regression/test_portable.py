@@ -14,6 +14,20 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_d03_copy_feedback_after_validation_for_both_command_sources(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        host = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        strip = (editor / "DocsTableBar.swift").read_text(encoding="utf-8")
+        panel = (editor / "DocsTableInspector.swift").read_text(encoding="utf-8")
+        self.assertIn('Button("Copy Cells") { perform(.copyCells(cut: false)) }', strip)
+        self.assertIn("send(formulas ? .copyCells(cut: false) : .copyValues)", panel)
+        scope = host.split("private func tableControls(", 1)[1].split("case .paste:", 1)[0]
+        self.assertLess(scope.index("guard valid(table, scope)"), scope.index("case .copyValues:"))
+        self.assertEqual(scope.count("reportCellCopy(range,"), 2)
+        self.assertIn("showToast(message, atTop: true)", host)
+        self.assertIn("if toastID == id { toastMessage = nil }", host)
+        self.assertIn("UIAccessibility.post(notification: .announcement, argument: message)", host)
+
     def test_d03_structured_copy_keeps_bounds_for_rows_without_pages(self):
         root = Path(__file__).parent.parent
         src = (root / "App/Sources/Editor/DocsCellPage.swift").read_text(encoding="utf-8")

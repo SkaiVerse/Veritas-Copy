@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs D03.4 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-03 · 2026-12-31
+
+Clip 14 shows feedback for copying a formatted row and a child page. Modern Docs now offers Copy Cells from the toolbar even without formulas. The inspector and toolbar share validated value and structured commands. Use the existing pane toast at the top with repeat-safe dismissal and an accessibility announcement identifying the range after copying. Keep literal Copy Values and Classic.
+
 ## Docs D03.3 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-02 · 2026-12-31
 
 The Docs clipboard previously dropped bounds when there were no page targets. Retain the source footprint for every local structured copy so an edge paste cannot silently truncate a formatted row or cut. Reject locked and invalid destinations. Preserve page cloning, literal external text and shared canvas behavior.

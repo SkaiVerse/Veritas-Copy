@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs D03.4 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-03 · 2026-12-31
+
+Codex on codex/craft-tables from e2c8cdf. Offer formatted Copy Cells on the strip and confirm the copied range. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs D03.3 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-02 · 2026-12-31
 
 Codex on codex/craft-tables from 0ce1398. Validate complete formatted paste bounds even without page cells. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

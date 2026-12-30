@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs D03.4 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-03 · 2026-12-31
+
+Device verification remains open for D03.4. Check timing, clipboard, formula remapping, nested page identity and confirmation on device. Check repeated top confirmations and ordinary bottom messages with the keyboard open. Check Collection insertion and gallery next.
+
 ## Docs D03.3 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-02 · 2026-12-31
 
 Device verification remains open for D03.3. Try same and other table paste after refusal, Cut then Paste twice, duplicate pages and explicit links in each pane. Verify copy feedback.

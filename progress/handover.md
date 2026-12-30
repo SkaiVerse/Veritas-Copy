@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs D03.4 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-03 · 2026-12-31
+
+codex/craft-tables after e2c8cdf737649e80d3e7319fd73df60542ac1b46. Local-only instruction in effect. Windows Python 3.11. Clip 14 shows feedback for copying a formatted row and a child page. Modern Docs now offers Copy Cells from the toolbar even without formulas. The inspector and toolbar share validated value and structured commands. Use the existing pane toast at the top with repeat-safe dismissal and an accessibility announcement identifying the range after copying. Keep literal Copy Values and Classic.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DT-20 DT-21 DT-22 DT-24 BL-17 DT-03 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 132 tests. Portable checks cover direct Copy Cells, validated routing, distinct value copy and feedback. Existing hosted cut, format, page and foreign clipboard cases remain. |
+| Local Apple suite | DT-20 DT-21 DT-22 DT-24 BL-17 DT-03 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DT-20 DT-21 DT-22 DT-24 BL-17 DT-03 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check timing, clipboard, formula remapping, nested page identity and confirmation on device. Check repeated top confirmations and ordinary bottom messages with the keyboard open. Check Collection insertion and gallery next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs D03.3 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-02 · 2026-12-31
 
 codex/craft-tables after 0ce13985f6775a98328f69d1fb5b8ccdde30e5ca. Local-only instruction in effect. Windows Python 3.11. The Docs clipboard previously dropped bounds when there were no page targets. Retain the source footprint for every local structured copy so an edge paste cannot silently truncate a formatted row or cut. Reject locked and invalid destinations. Preserve page cloning, literal external text and shared canvas behavior.

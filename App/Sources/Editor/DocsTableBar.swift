@@ -41,7 +41,7 @@ extension VeritasTableObject {
 
 enum DocsTableAction {
     case block, edit, writeBelow, clearPick
-    case createPage, linkPage(UUID), paste, copyCells(cut: Bool)
+    case createPage, linkPage(UUID), paste, copyCells(cut: Bool), copyValues
     case mode(DocsPickMode)
     case select(VeritasTableCellRange?, modify: Bool = false)
     case formula(VeritasTableCell), placement, duplicate, lock, remove, close
@@ -363,7 +363,12 @@ struct DocsTableBar: View {
 
     private var clipboard: some View {
         Menu {
-            Button("Copy Values") { _ = VeritasTableRangeHelper.copyTSV(from: table, range: range) }
+            if modern {
+                Button("Copy Cells") { perform(.copyCells(cut: false)) }
+                Button("Copy Values") { perform(.copyValues) }
+            } else {
+                Button("Copy Values") { _ = VeritasTableRangeHelper.copyTSV(from: table, range: range) }
+            }
             Button("Copy Formulas") { perform(.copyCells(cut: false)) }
                 .disabled(!table.cells.contains { $0.isFormula == true && range.contains(row: $0.row, col: $0.col) })
             if !table.isLocked {

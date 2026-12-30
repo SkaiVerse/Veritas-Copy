@@ -304,10 +304,7 @@ struct DocsTableInspector: View {
 
     private func copy(formulas: Bool) {
         guard current else { return }
-        if formulas { send(.copyCells(cut: false)); return }
-        _ = VeritasTableRangeHelper.copyTSV(from: table, range: range)
-        UIAccessibility.post(notification: .announcement, argument: "\(range.cellCount) cells copied")
-        dismiss()
+        send(formulas ? .copyCells(cut: false) : .copyValues)
     }
 
     private func clear(cut: Bool) {
