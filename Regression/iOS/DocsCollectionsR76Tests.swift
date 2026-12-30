@@ -4,6 +4,28 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testLiveSearchCountsDistinctRecordsAndPreservesSavedSummary() async throws {
+        let title = CollectionField(name: "Title", kind: .text)
+        let first = CollectionChoice(name: "One"), second = CollectionChoice(name: "Two")
+        let tags = CollectionField(name: "Tags", kind: .multipleChoice, choices: [first, second])
+        let both = CollectionRecord(values: [title.id: .text("Visible"), tags.id: .multipleChoice([first.id, second.id])])
+        let only = CollectionRecord(values: [title.id: .text("Private"), tags.id: .multipleChoice([first.id])])
+        var view = CollectionSavedView(name: "Board", layout: .kanban)
+        view.configuration.grouping = CollectionSort(tags.id)
+        view.configuration.summaries = [CollectionSummary(title.id, .total, scope: .all)]
+        var item = VeritasCollection(name: "Test", fields: [title, tags], records: [both, only], views: [view])
+        let all = try await DocsCollectionInlineProjection.make(item, viewID: view.id)
+        XCTAssertEqual(all.searchCount("Visible"), 1)
+        XCTAssertEqual(all.searchCount("  "), 2)
+        view.configuration.docsHiddenLanes = [first.id]
+        item.views = [view]
+        let subset = try await DocsCollectionInlineProjection.make(item, viewID: view.id)
+        XCTAssertEqual(subset.searchCount("Private"), 0)
+        XCTAssertEqual(subset.searchCount(""), 1)
+        XCTAssertEqual(subset.result.summaries[title.id], .count(2))
+        XCTAssertEqual(subset.matchingCount, 2)
+    }
+
     func testCollectionSettingsRejectAnotherOwnerOrViewAndSkipUnchangedWrites() throws {
         let title = CollectionField(name: "Title", kind: .text)
         let first = CollectionSavedView(name: "One")

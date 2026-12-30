@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e04_search_count_never_replaces_saved_summary(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        cards = (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8")
+        table = (editor / "DocsCollectionTable.swift").read_text(encoding="utf-8")
+        self.assertEqual(cards.count("projection.searchCount(uiState.searchQuery)"), 4)
+        self.assertIn("result: projection.result.summaries[field.id]", table)
+        self.assertIn("This calculation includes all records", table)
+        self.assertIn("This calculation uses the saved filters", table)
+
     def test_e04_field_route_distinguishes_missing_ids_from_new_fields(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         fields = (editor / "DocsRecordFields.swift").read_text(encoding="utf-8")

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E04.8 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+codex/craft-tables after 538ac7b5abe9ec93966ad504bd66d7bceec94936. Local-only instruction in effect. Windows Python 3.11. The compact Open count previously ignored the live query and hidden lanes. Show distinct matching records in search, compact expansion and VoiceOver. Repeated memberships count once. Keep group counts and All or Matching summaries independent. Correct the All description during search.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-100 CL-102 CL-103 CL-105 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 160 tests. Hosted fixture checks multi-choice lanes, hidden matches and unchanged All summary. |
+| Local Apple suite | CL-100 CL-102 CL-103 CL-105 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-100 CL-102 CL-103 CL-105 CL-110 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check 70/45 totals, large data search timing, compact and expanded results, All and Any logic and clearing search in each pane. Reciprocal external links, durable position and width remain gated at S01. Proceed to F01. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E04.7 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 codex/craft-tables after c26c07be114e1ed87ced19f007825671243b725d. Local-only instruction in effect. Windows Python 3.11. All three Collection field routes now fail visibly if a requested ID disappears. Check owner and revision at submission, skip unchanged existing field updates and keep dirty field drafts open until an explicit decision. Preserve fixed field types, existing data beyond 20 fields and honest one-way external relation labels.

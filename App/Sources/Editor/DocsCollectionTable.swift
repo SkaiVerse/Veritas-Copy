@@ -675,7 +675,9 @@ struct DocsSummaryFooterCell: View {
                     }
                 }
                 if isSearchActive {
-                    Text("Summaries reflect saved filters, not live search.")
+                    Text(rule.scope == .visible
+                            ? "This calculation uses the saved filters. Search only narrows the list."
+                            : "This calculation includes all records, even those hidden by filters or search.")
                 }
             }
         } label: {

@@ -444,6 +444,19 @@ struct DocsCollectionInlineProjection: Sendable {
         }
     }
 
+    /// The placement count follows live search and visible lanes, independent of summary scope.
+    /// Multi-choice membership must not multiply records in the result count.
+    func searchCount(_ query: String) -> Int {
+        let empty = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if empty && (view.layout != .kanban || hiddenLaneCount == 0) { return matchingCount }
+        var ids = Set<UUID>()
+        let groups = view.layout == .kanban ? visibleGroups : result.groups
+        for group in groups {
+            for row in matchingRows(in: group, query: query) { ids.insert(row.id) }
+        }
+        return ids.count
+    }
+
     /// Non-empty search over visible fields only (never exposes hidden fields).
     func matchingRows(in group: CollectionViewResult.Group, query: String) -> [CollectionViewResult.Row] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)

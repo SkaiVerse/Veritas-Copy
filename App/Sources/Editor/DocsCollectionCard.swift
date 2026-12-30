@@ -361,7 +361,7 @@ struct DocsCollectionCard: View {
                     LazyTypeErasedNode { contentArea(projection) }
                 } else {
                     Button { expanded = true } label: {
-                        Label("Open \(projection.matchingCount) records", systemImage: projection.view.layout.symbol)
+                        Label("Open \(projection.searchCount(uiState.searchQuery)) records", systemImage: projection.view.layout.symbol)
                             .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
                     }
                     .buttonStyle(.plain)
@@ -535,7 +535,7 @@ struct DocsCollectionCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("View \(projection.view.name), \(projection.matchingCount) records")
+        .accessibilityLabel("View \(projection.view.name), \(projection.searchCount(uiState.searchQuery)) records")
     }
 
     private func compactActionsMenu(_ projection: DocsCollectionInlineProjection) -> some View {
@@ -608,6 +608,9 @@ struct DocsCollectionCard: View {
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
             if !uiState.searchQuery.isEmpty {
+                let count = projection.searchCount(uiState.searchQuery)
+                Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(palette.secondaryText)
+                    .accessibilityLabel("\(count) matching records")
                 Button { uiState.searchQuery = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(palette.secondaryText)
                 }
@@ -1112,7 +1115,7 @@ struct DocsCollectionExpanded: View {
                             }.disabled(working || readOnly)
                         }
                         if uiState.isSearching {
-                            searchBar
+                            searchBar(projection)
                         }
                         if let banner = uiState.returnBanner {
                             HStack(spacing: 8) {
@@ -1290,17 +1293,21 @@ struct DocsCollectionExpanded: View {
         }
     }
 
-    private var searchBar: some View {
+    private func searchBar(_ projection: DocsCollectionInlineProjection) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(palette.secondaryText)
             TextField("Search visible fields", text: $uiState.searchQuery)
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
             if !uiState.searchQuery.isEmpty {
+                let count = projection.searchCount(uiState.searchQuery)
+                Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(palette.secondaryText)
+                    .accessibilityLabel("\(count) matching records")
                 Button { uiState.searchQuery = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(palette.secondaryText)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)

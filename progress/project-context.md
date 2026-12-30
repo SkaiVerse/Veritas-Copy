@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E04.8 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+The compact Open count previously ignored the live query and hidden lanes. Show distinct matching records in search, compact expansion and VoiceOver. Repeated memberships count once. Keep group counts and All or Matching summaries independent. Correct the All description during search.
+
 ## Docs E04.7 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 All three Collection field routes now fail visibly if a requested ID disappears. Check owner and revision at submission, skip unchanged existing field updates and keep dirty field drafts open until an explicit decision. Preserve fixed field types, existing data beyond 20 fields and honest one-way external relation labels.
