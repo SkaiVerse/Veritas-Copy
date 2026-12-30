@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E02.8 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+Board now shares the Gallery populated-field calculation. Empty values no longer use the two-field allowance. Separate choice and field overflow, stacked properties, named checkboxes and accessible values prevent silent loss of meaningful properties.
+
 ## Docs E02.7 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 Only a specific card target accepts same-lane positioning in the active unsorted Board session. Empty lane background retains its previous rule. Explicit transfers to another lane keep existing revision, history and multi-choice confirmation. Position actions, reset and sort guidance are available in both presentations.

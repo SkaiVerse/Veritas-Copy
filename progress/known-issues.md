@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E02.8 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+Device verification remains open for E02.8. Compare V25 at accessibility sizes, long tags, sparse fields, press, VoiceOver, movement and count labels. Verify Apple builds, guide timing and session ordering. S01 owns durable width and order decisions. Continue E03 record lifecycle.
+
 ## Docs E02.7 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 Device verification remains open for E02.7. Verify repeated memberships, guide, cancellation, clear confirmation and filtered lane changes across panes. Same-lane position stays local pending S01. Check sparse Board fields next.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E02.8 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+codex/craft-tables after ca6e7bb9e9a09de78b93ae2e5842b744400386ed. Local-only instruction in effect. Windows Python 3.11. Board now shares the Gallery populated-field calculation. Empty values no longer use the two-field allowance. Separate choice and field overflow, stacked properties, named checkboxes and accessible values prevent silent loss of meaningful properties.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 145 tests. Portable checks connect Board to the hosted sparse-field fixture. |
+| Local Apple suite | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare V25 at accessibility sizes, long tags, sparse fields, press, VoiceOver, movement and count labels. Verify Apple builds, guide timing and session ordering. S01 owns durable width and order decisions. Continue E03 record lifecycle. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E02.7 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 codex/craft-tables after 4117f50943f6509244b652d5c5a37f69998c8e9c. Local-only instruction in effect. Windows Python 3.11. Only a specific card target accepts same-lane positioning in the active unsorted Board session. Empty lane background retains its previous rule. Explicit transfers to another lane keep existing revision, history and multi-choice confirmation. Position actions, reset and sort guidance are available in both presentations.

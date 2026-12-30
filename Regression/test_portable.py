@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e02_board_applies_density_after_ignoring_empty_fields(self):
+        board = (Path(__file__).parent.parent / "App/Sources/Editor/DocsCollectionBoard.swift").read_text(encoding="utf-8")
+        self.assertIn("DocsCardFields(projection.result.fields, record: record, limit: limitFieldSpace ? 2 : nil)", board)
+        self.assertNotIn("secondaryFields.prefix", board)
+        self.assertIn("fields.hiddenCount", board)
+        self.assertIn("choices.count - 2", board)
+        self.assertIn("typeSize.isAccessibilitySize", board)
+        self.assertIn("accessibilityValue(shownFields.compactMap", board)
+
     def test_e02_same_lane_card_position_never_dispatches_status_edit(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         board = (editor / "DocsCollectionBoard.swift").read_text(encoding="utf-8")

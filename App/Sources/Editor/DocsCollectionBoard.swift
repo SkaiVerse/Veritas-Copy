@@ -39,6 +39,7 @@ struct DocsCollectionBoard: View {
     let onOpenGroupSettings: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var boardSession = UUID()
     @State private var targetedLaneKey: String?
     @State private var draggingSource: CollectionCardSource?
@@ -283,11 +284,9 @@ struct DocsCollectionBoard: View {
                            groupKey: String, rowIndex: Int, group: CollectionViewResult.Group,
                            rows: [CollectionViewResult.Row]) -> some View {
         let source = CollectionCardSource(item: projection.item, viewID: projection.view.id, recordID: record.id, column: columnID)
-        let fields = projection.result.fields
-        let titleField = fields.first
-        let titleText = titleField.flatMap { $0.display(record.values[$0.id]) } ?? ""
-        let secondaryFields = Array(fields.dropFirst())
-        let shownFields = limitFieldSpace ? Array(secondaryFields.prefix(2)) : secondaryFields
+        let fields = DocsCardFields(projection.result.fields, record: record, limit: limitFieldSpace ? 2 : nil)
+        let titleText = fields.title
+        let shownFields = fields.shown
         let isSelected = selectedRecord == record.id
         let isDragging = draggingSource == source
 
@@ -304,18 +303,18 @@ struct DocsCollectionBoard: View {
                 Text(titleText.isEmpty ? "Title" : titleText)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(titleText.isEmpty ? palette.secondaryText : palette.primaryText)
-                    .lineLimit(2)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 .padding(.trailing, !readOnly && onSelectRecord != nil ? 36 : 0)
 
-                if !shownFields.isEmpty {
-                    HStack(spacing: 4) {
-                        ForEach(shownFields) { f in
-                            if let value = record.values[f.id] {
-                                compactPropertyBadge(field: f, value: value)
-                            }
-                        }
+                ForEach(shownFields) { property in
+                    if let value = record.values[property.id] {
+                        compactPropertyBadge(field: property, value: value)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     }
-                    .lineLimit(1)
+                }
+                if fields.hiddenCount > 0 {
+                    Text("+\(fields.hiddenCount) more")
+                        .font(.caption2).foregroundStyle(palette.secondaryText)
                 }
             }
             .padding(10)
@@ -391,6 +390,10 @@ struct DocsCollectionBoard: View {
             }
         }
         .accessibilityLabel((titleText.isEmpty ? "Untitled" : titleText) + ", in \(field.display(columnID.map { .singleChoice($0) }) ?? "Unassigned")")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(shownFields.compactMap { property in
+            property.display(record.values[property.id]).map { property.name + ", " + $0 }
+        }.joined(separator: ". "))
         .accessibilityHint(readOnly ? "" : (projection.view.configuration.sorts.isEmpty
             ? "Move cards within this lane for this session. Moving to another lane changes the record."
             : "Remove sorting to position cards. Moving to another lane changes the record."))
@@ -445,11 +448,19 @@ struct DocsCollectionBoard: View {
                 DocsChip.label(field.choices[idx], fallback: idx)
             }
         case .multipleChoice(let ids):
-            if let firstID = ids.first, let idx = field.choices.firstIndex(where: { $0.id == firstID }) {
-                DocsChip.label(field.choices[idx], fallback: idx)
+            let choices = field.choices.enumerated().filter { ids.contains($0.element.id) }
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+            layout {
+                ForEach(Array(choices.prefix(2)), id: \.element.id) { idx, choice in
+                    DocsChip.label(choice, fallback: idx)
+                }
+                if choices.count > 2 {
+                    Text("+\(choices.count - 2)").font(.caption2).fixedSize()
+                }
             }
         case .checkbox(let checked):
-            Image(systemName: checked ? "checkmark.square.fill" : "square")
+            Label(field.name, systemImage: checked ? "checkmark.square.fill" : "square")
                 .font(.caption)
                 .foregroundStyle(checked ? palette.accentBlue : palette.secondaryText)
         default:
