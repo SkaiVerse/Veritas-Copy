@@ -6,6 +6,21 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsWritingTests: XCTestCase {
+    func testCaretListIndicatorDistinguishesTogglePlainAndMixedRows() {
+        var state = TextDocStyleSnapshot()
+        XCTAssertEqual(state.activeList, .noneSelected)
+        state.list = .bullet
+        XCTAssertEqual(state.activeList, .bullet)
+        state.list = .task
+        XCTAssertEqual(state.activeList, .task)
+        state.list = .number
+        XCTAssertEqual(state.activeList, .number)
+        state.isToggle = true
+        XCTAssertEqual(state.activeList, .toggle)
+        state.mixed = true
+        XCTAssertNil(state.activeList)
+    }
+
     @MainActor
     func testStyleAtInteriorCaretUsesPendingTypingAttributesAndRangeUsesText() {
         let view = UITextView()

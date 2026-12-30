@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.20 · DS-02 DS-22 DS-23 · 2026-12-31
+
+The caret list menu had no current state, the Style panel omitted active disclosure, and Indent remained available at its maximum. Use the live block kind plus marker, hide single choices for mixed runs and share depth limits. Preserve the original command handlers including ungrouping. Standalone and block reminders need F04, and richer colors remain C02. Keep the direct reminder command with its actual F04 storage rather than converting arbitrary text to a task.
+
 ## Docs B04.19 · DS-22 DS-11 BM-09 · 2026-12-31
 
 An interior caret used the next stored character even after a typing-only format change. Read UIKit typing attributes at a modern Docs caret. Continue reading selected characters for ranges and preserve Classic behavior. Leave link probes, list markers, mixed-state checks, storage and undo intact.

@@ -6027,17 +6027,8 @@ public struct TextDocumentEditorView: View {
             }
         } else {
             HStack(spacing: 7) {
-                Menu {
-                    Button("Todo List", systemImage: "checkmark.square") { styleCommand(.toggleChecklist) }
-                    Button("Toggle List", systemImage: "play.fill") { convertParagraph(.section) }
-                    Button("Bullet List", systemImage: "list.bullet") { styleCommand(.toggleBulletList) }
-                    Button("Numbered List", systemImage: "list.number") { styleCommand(.toggleNumberedList) }
-                    Button("No List", systemImage: "text.alignleft") { styleCommand(.noList) }
-                    Divider()
-                    Button("Outdent", systemImage: "decrease.indent") { styleCommand(.indent(-1)) }
-                        .disabled(activeStyleSnapshot.depth == 0)
-                    Button("Indent", systemImage: "increase.indent") { styleCommand(.indent(1)) }
-                } label: { docsGlyph("list.bullet.indent") }.accessibilityLabel("Lists")
+                DocsListMenu(state: activeStyleSnapshot, command: styleCommand,
+                             toggle: { convertParagraph(.section) })
                 Button(action: openStyle) { Text("Aa").font(.headline).frame(width: 44, height: 44) }
                     .accessibilityLabel("Text style")
                 Menu {
@@ -11117,6 +11108,17 @@ public struct TextDocStyleSnapshot: Equatable {
     public var blockStyle: TextDocBlockStyle = .body
     public var mixed = false
     var list: DocsList = .plain
+    var isToggle = false
+    var activeList: DocsListChoice? {
+        guard !mixed else { return nil }
+        if isToggle { return .toggle }
+        switch list {
+        case .task: return .task
+        case .bullet: return .bullet
+        case .number: return .number
+        case .plain: return .noneSelected
+        }
+    }
     var rule = false
     var shaded = false
     var depth = 0
@@ -15787,6 +15789,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 blockStyle: block,
                 mixed: mixed,
                 list: DocsMarker(curLine).kind,
+                isToggle: blockIndex.blocks[blockIndex.index(at: selLoc)].kind == .section,
                 rule: blockIndex.blocks[blockIndex.index(at: selLoc)].focusRule == true,
                 shaded: attrs[.backgroundColor] != nil,
                 depth: DocsLists.depth(para),

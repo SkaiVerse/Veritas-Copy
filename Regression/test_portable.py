@@ -14,6 +14,10 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b04_current_list_has_toggle_and_mixed_coverage(self):
+        self.assertIn(("DocsWritingTests", "testCaretListIndicatorDistinguishesTogglePlainAndMixedRows"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b04_style_uses_pending_typing_at_interior_caret(self):
         self.assertIn(("DocsWritingTests", "testStyleAtInteriorCaretUsesPendingTypingAttributesAndRangeUsesText"),
                       test_inventory(Path(__file__).parent / "iOS"))

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.20 · DS-02 DS-22 DS-23 · 2026-12-31
+
+Device verification remains open for B04.20. Check list changes, Back, IME, VoiceOver and nested disclosure on device. Next B05 page creation and return routing. Full B04 interaction and comparison approval remains open.
+
 ## Docs B04.19 · DS-22 DS-11 BM-09 · 2026-12-31
 
 Device verification remains open for B04.19. Check typing after style changes, link edges, composition and heading Return on device. Next review list-state indicators.

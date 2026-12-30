@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.20 · DS-02 DS-22 DS-23 · 2026-12-31
+
+codex/craft-tables after 54ff0148cbeef581901aca450548e02973150eed. Local-only instruction in effect. Windows Python 3.11. The caret list menu had no current state, the Style panel omitted active disclosure, and Indent remained available at its maximum. Use the live block kind plus marker, hide single choices for mixed runs and share depth limits. Preserve the original command handlers including ungrouping. Standalone and block reminders need F04, and richer colors remain C02. Keep the direct reminder command with its actual F04 storage rather than converting arbitrary text to a task.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-02 DS-22 DS-23 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 76 tests. Hosted test covers each list indicator, mixed rows and toggle precedence. |
+| Local Apple suite | DS-02 DS-22 DS-23 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-02 DS-22 DS-23 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check list changes, Back, IME, VoiceOver and nested disclosure on device. Next B05 page creation and return routing. Full B04 interaction and comparison approval remains open. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.19 · DS-22 DS-11 BM-09 · 2026-12-31
 
 codex/craft-tables after 4e1ea81a2f7e3cb534d90ba7e090bc63afbc0f94. Local-only instruction in effect. Windows Python 3.11. An interior caret used the next stored character even after a typing-only format change. Read UIKit typing attributes at a modern Docs caret. Continue reading selected characters for ranges and preserve Classic behavior. Leave link probes, list markers, mixed-state checks, storage and undo intact.

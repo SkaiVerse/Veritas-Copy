@@ -115,6 +115,59 @@ enum DocsWritingPalette {
     }
 }
 
+enum DocsListChoice: String, CaseIterable {
+    case task = "Todo List", toggle = "Toggle List", bullet = "Bullet List"
+    case number = "Numbered List", noneSelected = "No List"
+
+    var symbol: String {
+        switch self {
+        case .task: return "checkmark.square"
+        case .toggle: return "play.fill"
+        case .bullet: return "list.bullet"
+        case .number: return "list.number"
+        case .noneSelected: return "text.alignleft"
+        }
+    }
+}
+
+struct DocsListMenu: View {
+    let state: TextDocStyleSnapshot
+    let command: (TextDocFormatCommand) -> Void
+    let toggle: () -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(DocsListChoice.allCases, id: \.self) { choice in
+                let current = state.activeList == choice
+                Button(choice.rawValue, systemImage: current ? "checkmark" : choice.symbol) {
+                    switch choice {
+                    case .task: command(.toggleChecklist)
+                    case .toggle: toggle()
+                    case .bullet: command(.toggleBulletList)
+                    case .number: command(.toggleNumberedList)
+                    case .noneSelected: command(.noList)
+                    }
+                }
+                .accessibilityAddTraits(current ? .isSelected : [])
+            }
+            Divider()
+            Button("Outdent", systemImage: "decrease.indent") { command(.indent(-1)) }
+                .disabled(!state.mixed && state.depth == 0)
+            Button("Indent", systemImage: "increase.indent") { command(.indent(1)) }
+                .disabled(!state.mixed && state.depth >= 8)
+        } label: {
+            let active = state.activeList != nil && state.activeList != .noneSelected
+            Image(systemName: active ? (state.activeList?.symbol ?? "list.bullet.indent") : "list.bullet.indent")
+                .font(.body.weight(.medium))
+                .frame(width: 44, height: 44)
+                .background(active ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 9))
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Lists")
+        .accessibilityValue(state.activeList?.rawValue ?? "Mixed")
+    }
+}
+
 /// Keep one palette mounted while changing faces. Dragging only changes the overlay.
 struct DocsStylePanel: View {
     let state: TextDocStyleSnapshot
@@ -240,10 +293,10 @@ struct DocsStylePanel: View {
             tile("Card", active: cardSelected, action: card).disabled(!wholeRows || cardSelected || pageSelected)
         }
         HStack(spacing: 5) {
-            tile("Todo List", "checkmark.square", active: state.list == .task) { command(.toggleChecklist) }
-            tile("Toggle List", "play.fill") { convert(.section) }.disabled(!wholeRows)
-            tile("Bullet List", "list.bullet", active: state.list == .bullet) { command(.toggleBulletList) }
-            tile("Numbered List", "list.number", active: state.list == .number) { command(.toggleNumberedList) }
+            tile("Todo List", "checkmark.square", active: state.activeList == .task) { command(.toggleChecklist) }
+            tile("Toggle List", "play.fill", active: state.activeList == .toggle) { convert(.section) }.disabled(!wholeRows)
+            tile("Bullet List", "list.bullet", active: state.activeList == .bullet) { command(.toggleBulletList) }
+            tile("Numbered List", "list.number", active: state.activeList == .number) { command(.toggleNumberedList) }
             tile("Outdent", "decrease.indent") { command(.indent(-1)) }.disabled(!state.mixed && state.depth == 0)
             tile("Indent", "increase.indent") { command(.indent(1)) }.disabled(!state.mixed && state.depth >= 8)
         }
