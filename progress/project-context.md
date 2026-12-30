@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E03.1 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+V25 at 39 seconds shows the new page title, properties and keyboard. The opening task set focus before the conditional writing area mounted. Request it from the mounted title once per new record, including duplicates, and preserve body focus after nested navigation.
+
 ## Docs E02.8 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 Board now shares the Gallery populated-field calculation. Empty values no longer use the two-field allowance. Separate choice and field overflow, stacked properties, named checkboxes and accessible values prevent silent loss of meaningful properties.

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E03.1 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+Codex on codex/craft-tables from d62e6ba. First title focus follows the mounted record field. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E02.8 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 Codex on codex/craft-tables from ca6e7bb. Table cell, header, width and position actions plus Board movement and sparse cards. Session only for order and widths. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

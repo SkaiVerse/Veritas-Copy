@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E03.1 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+Device verification remains open for E03.1. Check first hardware and touch input, title to body, board return and nested navigation on iPad. Keep existing record opens free of forced focus. Next reconcile navigation with visible rows.
+
 ## Docs E02.8 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 Device verification remains open for E02.8. Compare V25 at accessibility sizes, long tags, sparse fields, press, VoiceOver, movement and count labels. Verify Apple builds, guide timing and session ordering. S01 owns durable width and order decisions. Continue E03 record lifecycle.

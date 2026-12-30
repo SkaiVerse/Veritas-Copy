@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E03.1 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+codex/craft-tables after d62e6ba90d0bd2539f7cad52a54ce1b3d373d54c. Local-only instruction in effect. Windows Python 3.11. V25 at 39 seconds shows the new page title, properties and keyboard. The opening task set focus before the conditional writing area mounted. Request it from the mounted title once per new record, including duplicates, and preserve body focus after nested navigation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 146 tests. Portable test checks the focus owner, lifecycle and one-shot guard. |
+| Local Apple suite | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check first hardware and touch input, title to body, board return and nested navigation on iPad. Keep existing record opens free of forced focus. Next reconcile navigation with visible rows. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E02.8 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 codex/craft-tables after ca6e7bb9e9a09de78b93ae2e5842b744400386ed. Local-only instruction in effect. Windows Python 3.11. Board now shares the Gallery populated-field calculation. Empty values no longer use the two-field allowance. Separate choice and field overflow, stacked properties, named checkboxes and accessible values prevent silent loss of meaningful properties.

@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e03_title_focus_is_once_per_new_mounted_record(self):
+        page = (Path(__file__).parent.parent / "App/Sources/Editor/DocsRecordPage.swift").read_text(encoding="utf-8")
+        title = page.split('TextField("Page Title"', 1)[1].split(".contextMenu", 1)[0]
+        self.assertIn(".onAppear", title)
+        self.assertIn("draft.page.isNew, session?.initial.id == draft.record.id", title)
+        self.assertLess(title.index("focusedNewRecord = draft.record.id"), title.index("focus = .title"))
+        self.assertEqual(page.count("focus = .title"), 1)
+
     def test_e02_board_applies_density_after_ignoring_empty_fields(self):
         board = (Path(__file__).parent.parent / "App/Sources/Editor/DocsCollectionBoard.swift").read_text(encoding="utf-8")
         self.assertIn("DocsCardFields(projection.result.fields, record: record, limit: limitFieldSpace ? 2 : nil)", board)

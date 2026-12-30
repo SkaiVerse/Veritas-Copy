@@ -284,6 +284,7 @@ struct DocsRecordPage: View {
     @State private var failure: String?
     @State private var exiting: Exit?
     @FocusState private var focus: Focus?
+    @State private var focusedNewRecord: UUID?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var size
@@ -322,7 +323,6 @@ struct DocsRecordPage: View {
             guard session?.initial.id != draft.record.id else { return }
             do {
                 session = try DocsRecordSession(draft.record, dark: scheme == .dark)
-                if draft.page.isNew && draft.title != nil { focus = .title }
             } catch { failure = "Could not open the record body. Its saved data is unchanged." }
         }
         .confirmationDialog("Record cover", isPresented: $showCover) { coverActions(token: "/cover") }
@@ -453,6 +453,14 @@ struct DocsRecordPage: View {
         if let field = draft.title {
             TextField("Page Title", text: titleText(field), axis: .vertical)
                 .font(.title.bold()).focused($focus, equals: .title).accessibilityLabel(field.name)
+                .onAppear {
+                    // The session publishes before its editor hierarchy exists. Only the first
+                    // mounted title in this draft may take focus, never a returning subpage.
+                    guard draft.page.isNew, session?.initial.id == draft.record.id,
+                          focusedNewRecord != draft.record.id else { return }
+                    focusedNewRecord = draft.record.id
+                    focus = .title
+                }
                 .contextMenu {
                     Button("Edit Title Field") { editingTitle = true }
                     Button("Clear Value") { draft.clear(field.id) }
