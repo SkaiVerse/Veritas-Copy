@@ -6,6 +6,50 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPageTests: XCTestCase {
+    @MainActor
+    func testNavigationTransitionOwnsOnlyTheDocumentViewportAndCancels() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 820, height: 600))
+        let root = UIViewController()
+        window.rootViewController = root
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let pane = UIScrollView(frame: CGRect(x: 0, y: 0, width: 400, height: 560))
+        let peer = UIScrollView(frame: pane.frame.offsetBy(dx: 410, dy: 0))
+        let body = UITextView(frame: pane.bounds)
+        root.view.addSubview(pane)
+        root.view.addSubview(peer)
+        pane.addSubview(body)
+        pane.semanticContentAttribute = .forceLeftToRight
+        let parent = DocsPageRoute()
+        var child = parent
+        child.path = [UUID()]
+        let key = DocsPageMotion.key
+        func direction() throws -> CATransitionSubtype? {
+            try XCTUnwrap(pane.layer.animation(forKey: key) as? CATransition).subtype
+        }
+        DocsPageMotion.apply(to: body, previous: parent, next: child, enabled: true)
+        XCTAssertEqual(try direction(), .fromRight)
+        XCTAssertNil(body.layer.animation(forKey: key))
+        XCTAssertNil(peer.layer.animation(forKey: key))
+        DocsPageMotion.apply(to: body, previous: child, next: parent, enabled: true)
+        XCTAssertEqual(try direction(), .fromLeft)
+        pane.semanticContentAttribute = .forceRightToLeft
+        DocsPageMotion.apply(to: body, previous: child, next: parent, enabled: true)
+        XCTAssertEqual(try direction(), .fromRight)
+        DocsPageMotion.apply(to: body, previous: parent, next: child, enabled: false)
+        XCTAssertNil(pane.layer.animation(forKey: key))
+        var folded = parent
+        folded.folded.insert(UUID())
+        DocsPageMotion.apply(to: body, previous: parent, next: folded, enabled: true)
+        XCTAssertNil(pane.layer.animation(forKey: key))
+        let unrelated = CATransition()
+        unrelated.type = .fade
+        unrelated.duration = 1
+        pane.layer.add(unrelated, forKey: key)
+        DocsPageMotion.apply(to: body, previous: parent, next: child, enabled: false)
+        XCTAssertEqual((pane.layer.animation(forKey: key) as? CATransition)?.type, .fade)
+    }
+
     func testPageExcerptIncludesObjectsAndStopsBeforeSibling() {
         let text = "Weekly\nSample\nSentence\n\nToggle\nOne line\n\nInside\nNow" as NSString
         let rows = [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock(depth: 1), TextBlock(depth: 1),

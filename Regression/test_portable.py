@@ -14,6 +14,10 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b05_navigation_animation_has_pane_scope_coverage(self):
+        self.assertIn(("DocsPageTests", "testNavigationTransitionOwnsOnlyTheDocumentViewportAndCancels"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b05_page_excerpt_has_sibling_and_object_coverage(self):
         self.assertIn(("DocsPageTests", "testPageExcerptIncludesObjectsAndStopsBeforeSibling"),
                       test_inventory(Path(__file__).parent / "iOS"))

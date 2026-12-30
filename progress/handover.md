@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B05.12 · BL-07 BL-13 BL-15 KA-06 · 2026-12-31
+
+codex/craft-tables after f1a3a36842da26dfae440a79d3650aed7417a4f2. Local-only instruction in effect. Windows Python 3.11. Clip 01 at 04:21.45 shows the outgoing photo, text and incoming document side by side. The transition previously targeted only UITextView. Move the same 0.24 s push to the nearest enclosing scroll viewport, mirror it for RTL and cancel on disabled motion or owner changes. Keep one editor, existing fold geometry, scroll restoration and responder guards. No screenshot or window animation. Respect [Core Animation transition keys](https://developer.apple.com/documentation/quartzcore/calayer/add%28_%3Aforkey%3A%29) and skip any transition owned by another feature.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-07 BL-13 BL-15 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 88 tests. Hosted checks cover both directions, RTL, sibling pane isolation, fold exclusion and cancellation. |
+| Local Apple suite | BL-07 BL-13 BL-15 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-07 BL-13 BL-15 KA-06 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify frame timing, rapid reversal, late overlay publication, tall pages, both panes and Release memory on device. Next review disclosure and depth behavior. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B05.11 · BL-07 BL-14 BL-17 BM-03 · 2026-12-31
 
 codex/craft-tables after 1b53dd2abbfb52d4a74b794383a9411156932c37. Local-only instruction in effect. Windows Python 3.11. Clip 01 at 03:34 and 04:27 distinguishes an empty preview from a mixed page summary. Show an ordered miniature photo when present and include anchored image, table and Collection labels across up to sixteen rows and ten tokens. Exclude cell-only branches from the text excerpt. Preserve the empty prompt, existing 180-character cap, navigation IDs and tile bounds.

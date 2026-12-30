@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.12 · BL-07 BL-13 BL-15 KA-06 · 2026-12-31
+
+Codex on codex/craft-tables from f1a3a36. Page transitions include media in the owning viewport. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.11 · BL-07 BL-14 BL-17 BM-03 · 2026-12-31
 
 Codex on codex/craft-tables from 1b53dd2. Parent rows show the first image and a bounded content summary. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

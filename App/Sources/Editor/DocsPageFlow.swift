@@ -567,6 +567,38 @@ struct DocsViewportAnchor {
     }
 }
 
+/// One transition on the visible document viewport includes TextKit and
+/// its sibling page, table and media views without mounting another editor.
+@MainActor
+enum DocsPageMotion {
+    // Core Animation always uses the transition key, even if a caller
+    // passes its own. Only cancel a transition that this editor installed.
+    static let key = kCATransition
+    private final class PageTransitionOwner: NSObject, CAAnimationDelegate {}
+    private static let owner = PageTransitionOwner()
+
+    static func apply(to body: UITextView, previous: DocsPageRoute, next: DocsPageRoute, enabled: Bool) {
+        guard let viewport = DocsPagePosition.pane(body) else { return }
+        let layer = viewport.layer
+        if let active = layer.animation(forKey: key), active.delegate !== owner { return }
+        guard enabled, body.window != nil, !viewport.bounds.isEmpty else {
+            layer.removeAnimation(forKey: key)
+            return
+        }
+        guard previous.current != next.current else { return }
+        layer.removeAnimation(forKey: key)
+        let returning = next.path.count < previous.path.count
+        let rtl = viewport.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let transition = CATransition()
+        transition.delegate = owner
+        transition.type = .push
+        transition.subtype = returning != rtl ? .fromLeft : .fromRight
+        transition.duration = 0.24
+        transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(transition, forKey: key)
+    }
+}
+
 struct DocsPagePosition {
     let note: UUID
     let block: UUID

@@ -12352,24 +12352,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
         if changedNote || projectionChanged || isReadOnly { context.coordinator.clearBoundary() }
         let manager = tv.layoutManager as? DocsFlowManager
         manager?.foldView = tv
-        if changedNote || UIAccessibility.isReduceMotionEnabled || tv.window == nil { manager?.endFold() }
-        if previous != route && tv.window != nil {
+        let movesPages = !changedNote && projectsPages && context.coordinator.parent.projectsPages &&
+            !UIAccessibility.isReduceMotionEnabled && tv.window != nil
+        if !movesPages { manager?.endFold() }
+        if !movesPages || previous.current != route.current {
+            DocsPageMotion.apply(to: tv, previous: previous, next: route, enabled: movesPages)
+        }
+        if previous != route && movesPages {
             let changed = route.folded.symmetricDifference(previous.folded)
-            if UIAccessibility.isReduceMotionEnabled || changedNote {
-                tv.layer.removeAnimation(forKey: "pageNavigation")
-            } else if route.current == previous.current, changed.count == 1, let id = changed.first {
+            if route.current == previous.current, changed.count == 1, let id = changed.first {
                 manager?.prepareFold(id, index: context.coordinator.blockIndex)
             } else {
                 manager?.endFold()
-                tv.layer.removeAnimation(forKey: "pageNavigation")
-                if route.current != previous.current {
-                    let transition = CATransition()
-                    transition.type = .push
-                    transition.subtype = route.path.count < previous.path.count ? .fromLeft : .fromRight
-                    transition.duration = 0.24
-                    transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                    tv.layer.add(transition, forKey: "pageNavigation")
-                }
             }
         }
         let sheetsChanged = context.coordinator.parent.sheets != sheets
