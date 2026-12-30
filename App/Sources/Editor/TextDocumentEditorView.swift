@@ -5392,7 +5392,7 @@ public struct TextDocumentEditorView: View {
         commitStructuredEdit(nextNote, focus: insertion.first)
     }
 
-    private func commitStructuredEdit(_ updated: VeritasDocument, focus: UUID,
+    private func commitStructuredEdit(_ updated: VeritasDocument, focus: UUID?,
                                       prepared: DocsInsertionBody? = nil, operation: UUID = UUID(),
                                       revealFocus: Bool = true) {
         textFlushBox.endEditGroup?()
@@ -5403,7 +5403,7 @@ public struct TextDocumentEditorView: View {
         editingTableCell = nil
         activeTappedLinkURL = nil
         document = updated
-        let landing = pageAdvance.flatMap { prepared?.index.location(of: $0) }
+        let landing = focus == nil ? nil : pageAdvance.flatMap { prepared?.index.location(of: $0) }
         reloadStructuredText(at: landing, prepared: prepared, operation: operation)
         onSaveDocument(updated)
         ocrIndexer?.syncImagesImmediately(document: updated)
@@ -5412,6 +5412,9 @@ public struct TextDocumentEditorView: View {
         advancedTarget = nil
         taskTarget = nil
         templateTarget = nil
+        // A new cell page is hidden until Open. There is no body destination
+        // to scroll to, resume typing in, or register as a return route yet.
+        guard let focus else { return }
         let jump = TextBlockJump(address: .init(noteID: updated.id, blockID: focus))
         insertionJumpID = prepared == nil ? nil : jump.id
         if !revealFocus {
@@ -8296,16 +8299,14 @@ public struct TextDocumentEditorView: View {
             linked.isFormula = nil
             edit.note.tables[i].updateCell(linked)
             let updated = try edit.finish()
-            let body = try DocsInsertionBody(updated, focus: target.page, caret: 0, dark: isPaperDark,
+            let body = try DocsInsertionBody(updated, focus: nil, caret: 0, dark: isPaperDark,
                                              width: max(220, effectiveColumnWidth - 4))
             try persistInsertion(updated)
-            cellOrigins[target.page] = DocsCellOrigin(table: table.id, cell: linked.id, path: route.path)
             gridPositions.capture(table.id)
-            rememberParent(target.page)
             // Owner explicit-open decision (DT-20 / N03.1): stay on the table cell
             // showing the new page preview until the user explicitly taps to open it.
             editingTableCell = nil
-            commitStructuredEdit(updated, focus: target.page, prepared: body, revealFocus: false)
+            commitStructuredEdit(updated, focus: nil, prepared: body)
             selectedTableID = table.id
             selectedTableRange = .init(tableID: table.id, anchorRow: linked.row, anchorCol: linked.col)
             setGridMode(.normal)

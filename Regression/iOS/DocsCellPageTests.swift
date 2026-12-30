@@ -5,6 +5,17 @@ import DocumentModel
 
 final class DocsCellPageTests: XCTestCase {
     @MainActor
+    func testNewCellPageCanInstallWithoutTargetingItsHiddenBody() throws {
+        let (note, page) = try fixture("")
+        let body = try DocsInsertionBody(note, focus: nil, caret: 0, dark: false, width: 320)
+        let route = DocsPageRoute()
+        XCTAssertEqual(DocsPageFlow(body.index, route: route).visible, [0])
+        XCTAssertNotNil(body.index.location(of: page))
+        XCTAssertNil(route.current)
+        XCTAssertEqual(note.tables[0].cell(row: 0, col: 0).docsPageID, page)
+    }
+
+    @MainActor
     func testMixedCutRequiresFullFootprintAndLiveReturnOwner() throws {
         let (doc, _) = try fixture()
         var grid = doc.tables[0]

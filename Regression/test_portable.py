@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_d03_cell_creation_defers_navigation_until_open(self):
+        root = Path(__file__).parent.parent
+        src = (root / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        create = src.split("private func createCellPage(", 1)[1].split("private func copyPageCells(", 1)[0]
+        self.assertIn("commitStructuredEdit(updated, focus: nil, prepared: body)", create)
+        self.assertNotIn("cellOrigins[", create)
+        self.assertIn("if route.current == id { cellOrigins[id] = origin }", src)
+        self.assertIn(("DocsCellPageTests", "testNewCellPageCanInstallWithoutTargetingItsHiddenBody"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_d02_table_preview_uses_the_pane_paper_and_grid_rules(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         host = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

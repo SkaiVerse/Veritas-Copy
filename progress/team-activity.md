@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs D03.1 · DT-20 DT-21 DT-22 DT-24 BL-17 · 2026-12-31
+
+Codex on codex/craft-tables from c3117c1. Keep new cell pages in the table until Open. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs D02.4 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 DT-06 · 2026-12-31
 
 Codex on codex/craft-tables from a758263. Preview table formatting on the receiving document paper. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

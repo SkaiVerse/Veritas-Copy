@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs D03.1 · DT-20 DT-21 DT-22 DT-24 BL-17 · 2026-12-31
+
+codex/craft-tables after c3117c1d3289deb6130e41fcef9dd804a36e8d6f. Local-only instruction in effect. Windows Python 3.11. Creation previously queued a body jump and registered a cell return for a hidden target. Commit the structured edit with no body destination. Reserve origin and parent capture for an explicit successful open. Other structured commands retain their focus and reveal policies.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DT-20 DT-21 DT-22 DT-24 BL-17 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 129 tests. Hosted no-target install and projection coverage. Portable checks prevent pre-registering a cell return or committing a hidden focus. |
+| Local Apple suite | DT-20 DT-21 DT-22 DT-24 BL-17 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DT-20 DT-21 DT-22 DT-24 BL-17 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify immediate Open, first child character, Back after scrolling, Outline jumps, Undo and rich editing from nested record pages. Compare naming a new page in its cell with Clip 14. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs D02.4 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 DT-06 · 2026-12-31
 
 codex/craft-tables after a758263fcdc33e495c35fe6b3829b308ba2e4ddc. Local-only instruction in effect. Windows Python 3.11. V16 at 9, 17 and 43 seconds separates format, style and header commands. Keep preview and Apply, with separate Cell Format and Cell Style sections. Supply document paper per pane to both formatting paths. Sample uses the authored text, grid and header fallbacks. Keep overrides, dark-paper inversion and draft boundaries.

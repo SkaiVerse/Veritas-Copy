@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs D03.1 · DT-20 DT-21 DT-22 DT-24 BL-17 · 2026-12-31
+
+Device verification remains open for D03.1. Verify immediate Open, first child character, Back after scrolling, Outline jumps, Undo and rich editing from nested record pages. Compare naming a new page in its cell with Clip 14.
+
 ## Docs D02.4 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 DT-06 · 2026-12-31
 
 Device verification remains open for D02.4. Compare preview and committed color, typography, number format, currency and header switches on real custom paper, including both panes, large type, Cancel and Undo. Check cell page copy next.

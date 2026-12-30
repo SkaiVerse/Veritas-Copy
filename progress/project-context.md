@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs D03.1 · DT-20 DT-21 DT-22 DT-24 BL-17 · 2026-12-31
+
+Creation previously queued a body jump and registered a cell return for a hidden target. Commit the structured edit with no body destination. Reserve origin and parent capture for an explicit successful open. Other structured commands retain their focus and reveal policies.
+
 ## Docs D02.4 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 DT-06 · 2026-12-31
 
 V16 at 9, 17 and 43 seconds separates format, style and header commands. Keep preview and Apply, with separate Cell Format and Cell Style sections. Supply document paper per pane to both formatting paths. Sample uses the authored text, grid and header fallbacks. Keep overrides, dark-paper inversion and draft boundaries.
