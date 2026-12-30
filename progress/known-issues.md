@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.5 · DI-19 DS-12 DS-13 DI-18 · 2026-12-31
+
+Device verification remains open for B04.5. Next B04.6 typed page break. Check iPad autocorrection of hyphens, RTL, export and ornament interaction. The editable three dots lack attachment selection.
+
 ## Docs B04.4 · DS-12 DS-13 DI-18 · 2026-12-31
 
 Device verification remains open for B04.4. Next B04.5 typed divider shortcuts. Compare widths, rotation, style preview, undo and reopen in both panes.

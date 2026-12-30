@@ -18,6 +18,7 @@ class EvidenceTests(unittest.TestCase):
         inventory = test_inventory(Path(__file__).parent / "iOS")
         self.assertIn(("DocsWritingTests", "testB04DividerRefreshIsLocalAndExplicitRulesSurvivePageStyle"), inventory)
         self.assertIn(("DocsWritingTests", "testEachSeparatorRoundTripsAsOneAttachment"), inventory)
+        self.assertIn(("DocsInsertionWorkflowTests", "testB04DividerShortcutsKeepFollowingTextAndUndo"), inventory)
 
     def test_b04_line_shortcuts_have_hosted_undo_and_prefix_checks(self):
         inventory = test_inventory(Path(__file__).parent / "iOS")

@@ -68,6 +68,42 @@ struct DocsMarker {
     }
 }
 
+enum DocsTypedDivider {
+    case rule(DocsRule), threeDots
+
+    init?(_ token: String) {
+        switch token {
+        case "---": self = .rule(.regular)
+        case "=--": self = .rule(.strong)
+        case ".--": self = .rule(.dotted)
+        case "..-": self = .threeDots
+        default: return nil
+        }
+    }
+
+    @MainActor
+    func rendered(dark: Bool, width: CGFloat, pageRule: TextPageStyle.SeparatorStyle?,
+                  body: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        let result: NSMutableAttributedString
+        switch self {
+        case .rule(let style):
+            let divider = VeritasDividerAttachment(isDark: dark, width: width, rule: style, separatorOverride: pageRule)
+            result = NSMutableAttributedString(attachment: divider)
+            result.addAttribute(.font, value: UIFont.systemFont(ofSize: 15.5), range: NSRange(location: 0, length: 1))
+        case .threeDots:
+            // Standard rich text preserves the ornament on earlier clients
+            // without changing the five legacy divider tokens.
+            let centered = NSMutableParagraphStyle()
+            centered.alignment = .center
+            var attrs = body
+            attrs[.paragraphStyle] = centered
+            result = NSMutableAttributedString(string: "·   ·   ·", attributes: attrs)
+        }
+        result.append(NSAttributedString(string: "\n", attributes: body))
+        return result
+    }
+}
+
 /// Space commits a paragraph prefix. Decimal prefixes are already
 /// native DocsMarker text, including explicit starts above one.
 enum DocsLineShortcut {

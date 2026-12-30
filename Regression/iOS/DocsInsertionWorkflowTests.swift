@@ -912,6 +912,38 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testB04DividerShortcutsKeepFollowingTextAndUndo() async throws {
+        XCTAssertNil(DocsTypedDivider("==="))
+        XCTAssertNil(DocsTypedDivider("a--"))
+        let cases: [(String, DocsRule?)] = [("--", .regular), ("=-", .strong), (".-", .dotted), ("..", nil)]
+        for (prefix, rule) in cases {
+            let text = prefix + "\nNext😀"
+            let note = VeritasDocument(title: "Divider", layoutMode: .textDocument, richBodyPlainText: text)
+            try await mounted(note, secondary: prefix.first == ".") { run, body in
+                body.selectedRange = NSRange(location: 2, length: 0)
+                let start = run.events.count
+                XCTAssertEqual(body.delegate?.textView?(body, shouldChangeTextIn: body.selectedRange, replacementText: "-"), false)
+                if let rule {
+                    let attachment = try XCTUnwrap(body.textStorage.attribute(.attachment, at: 0, effectiveRange: nil) as? VeritasDividerAttachment)
+                    XCTAssertEqual(attachment.rule, rule)
+                    XCTAssertEqual(body.selectedRange.location, 2)
+                } else {
+                    let style = try XCTUnwrap(body.textStorage.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+                    XCTAssertEqual(style.alignment, .center)
+                    XCTAssertEqual(body.selectedRange.location, "·   ·   ·\n".utf16.count)
+                }
+                XCTAssertNil(body.typingAttributes[.attachment])
+                try await run.waitFor(["saved"], since: start)
+                XCTAssertEqual(try run.reopen().richBodyPlainText, (rule == nil ? "·   ·   ·" : "---") + "\n\nNext😀")
+                let undo = run.events.count
+                try key("z", in: body, modifiers: .command)
+                try await run.waitFor(["saved"], since: undo)
+                XCTAssertEqual(try decoded(run.reopen()), text)
+            }
+        }
+    }
+
+    @MainActor
     func testB04SpaceCommitsOnlyExactLineShortcuts() throws {
         for literal in ["#####", " #", "# ", "\\#", "xoxo", "[] more", "foo-", "23."] {
             XCTAssertNil(DocsLineShortcut(literal))

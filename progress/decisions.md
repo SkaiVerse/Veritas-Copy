@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs B04.5 · DI-19 DS-12 · 2026-12-31
+
+Store the three-dot shortcut as a centered editable rich text row. It has no dedicated legacy divider token. Keep all five existing divider choices, clipboard and export markers unchanged. Native attachment interactions for the three-dot ornament remain open pending a compatible representation.
+
 ## Docs B04.1 · BM-21 · 2026-12-31
 
 Craft’s [iOS gesture guide](https://support.craft.do/en/introduction/mobile-features/gestures) differentiates caret indentation from selection. Use right to indent and left to outdent pending paired iPad evidence. Protect direct caret positioning and composition.

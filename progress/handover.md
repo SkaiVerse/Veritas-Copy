@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.5 · DI-19 DS-12 DS-13 DI-18 · 2026-12-31
+
+codex/craft-tables after e1e7dbbbfea13cffcf7dea8cf548bc803b0303d1. Local-only instruction in effect. Windows Python 3.11. Recognize four typed divider patterns on an otherwise empty line. Existing rule attachments handle three patterns. Three dots use ordinary centered rich text to keep older documents and clients compatible. Keep page breaks on the durable insertion path.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-19 DS-12 DS-13 DI-18 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 64 tests. Hosted tests cover selection landing, rule identity, centered dots, undo and neighbor content. |
+| Local Apple suite | DI-19 DS-12 DS-13 DI-18 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-19 DS-12 DS-13 DI-18 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.6 typed page break. Check iPad autocorrection of hyphens, RTL, export and ornament interaction. The editable three dots lack attachment selection. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.4 · DS-12 DS-13 DI-18 · 2026-12-31
 
 codex/craft-tables after b071f09b32f7358489d14f55d893ef2bbc38b484. Local-only instruction in effect. Windows Python 3.11. The previous refresh mutated shared attachments in place and applied page defaults to every divider. On restore, style and width changes, update only mismatched local attachment attributes. Preserve explicit styles, existing tokens, regular inheritance, undo snapshots and peer appearance.

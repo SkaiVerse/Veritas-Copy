@@ -13753,7 +13753,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             allowChange(textView, range: range, text: text, typing: true)
         }
 
-        private func applyLineShortcut(_ tv: UITextView, text: NSString, caret: Int) -> Bool {
+        private func applyLineShortcut(_ tv: UITextView, text: NSString, caret: Int, typed: String) -> Bool {
             let row = blockIndex.index(at: caret)
             let block = blockIndex.blocks[row]
             let start = blockIndex.starts[row]
@@ -13762,12 +13762,24 @@ private struct TextDocRichTextView: UIViewRepresentable {
                   caret == text.length || [10, 13, 0x2029].contains(Int(text.character(at: caret))),
                   !flow.hidden.contains(row), !flow.previews.contains(row) else { return false }
             let source = NSRange(location: start, length: caret - start)
-            guard let shortcut = DocsLineShortcut(text.substring(with: source)),
-                  flow.allows(source, in: blockIndex),
+            let prefix = text.substring(with: source)
+            guard flow.allows(source, in: blockIndex),
                   !rangeContainsLink(in: tv.textStorage, range: source),
                   !(pendingOffsets ?? parent.collectionOffsets).values.contains(where: { blockIndex.index(at: $0) == row })
             else { return false }
 
+            if typed == "-", let divider = DocsTypedDivider(prefix + typed) {
+                let body = DocsPageLayout.body(parent.pageStyle, color: parent.defaultForeground)
+                let replacement = divider.rendered(dark: parent.isPaperDark, width: max(220, parent.columnWidth - 4),
+                                                   pageRule: parent.pageStyle?.separatorStyle, body: body)
+                let target = NSRange(location: start + replacement.length, length: 0)
+                editOccurrences(in: tv, edits: [(source, replacement)], selection: target)
+                tv.typingAttributes = body
+                syncStyleSnapshot(from: tv)
+                updateCursorAndSlashMenu(in: tv)
+                return true
+            }
+            guard typed == " ", let shortcut = DocsLineShortcut(prefix) else { return false }
             var attrs = tv.typingAttributes
             attrs[.attachment] = nil
             if attrs[.link] != nil { stripLinkFormatting(from: &attrs) }
@@ -13965,11 +13977,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
             }
 
-            if typing, text == " ", parent.projectsPages, !parent.isReadOnly, !parent.isSlashMenuOpen,
+            if typing, text == " " || text == "-", parent.projectsPages, !parent.isReadOnly, !parent.isSlashMenuOpen,
                textView.markedTextRange == nil, range.length == 0, range == textView.selectedRange,
                ns.length == blockIndex.length,
                ownsLayout(textView, parent.noteID, parent.externalDocumentUndoNonce, parent.route),
-               applyLineShortcut(textView, text: ns, caret: range.location) { return false }
+               applyLineShortcut(textView, text: ns, caret: range.location, typed: text) { return false }
 
             if typing, parent.projectsPages, !parent.isReadOnly, !parent.isSlashMenuOpen,
                textView.markedTextRange == nil, range.length == 0, range == textView.selectedRange,

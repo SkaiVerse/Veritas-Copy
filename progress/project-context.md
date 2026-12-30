@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.5 · DI-19 DS-12 DS-13 DI-18 · 2026-12-31
+
+Recognize four typed divider patterns on an otherwise empty line. Existing rule attachments handle three patterns. Three dots use ordinary centered rich text to keep older documents and clients compatible. Keep page breaks on the durable insertion path.
+
 ## Docs B04.4 · DS-12 DS-13 DI-18 · 2026-12-31
 
 The previous refresh mutated shared attachments in place and applied page defaults to every divider. On restore, style and width changes, update only mismatched local attachment attributes. Preserve explicit styles, existing tokens, regular inheritance, undo snapshots and peer appearance.
