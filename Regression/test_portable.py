@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e02_placement_scoped_row_actions_suspend_under_sort(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        store = (editor / "DocsCollectionInlineStore.swift").read_text(encoding="utf-8")
+        self.assertIn("Scope(projection, group: group.id)", store)
+        self.assertIn("projection.view.configuration.sorts.isEmpty, id != target", store)
+        table = (editor / "DocsCollectionTable.swift").read_text(encoding="utf-8")
+        self.assertIn("Remove sorting to move rows", table)
+        self.assertEqual(table.count("positionActions(row, group:"), 2)
+
     def test_e02_transient_widths_cover_both_presentations_and_all_three_bands(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         table = (editor / "DocsCollectionTable.swift").read_text(encoding="utf-8")

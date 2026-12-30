@@ -4,6 +4,30 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testSessionPositionsKeepSearchGapsAndRejectSortedMoves() async throws {
+        let field = CollectionField(name: "Name", kind: .text)
+        let records = ["Match A", "Hidden", "Match C"].map { CollectionRecord(values: [field.id: .text($0)]) }
+        var view = CollectionSavedView(name: "Main")
+        var item = VeritasCollection(name: "Work", fields: [field], records: records, views: [view])
+        let projection = try await DocsCollectionInlineProjection.make(item, viewID: view.id)
+        let group = try XCTUnwrap(projection.result.groups.first)
+        var ordering = DocsRowOrder()
+        XCTAssertFalse(ordering.move(records[1].id, onto: records[0].id, in: group, projection: projection, query: "Match"))
+        XCTAssertTrue(ordering.move(records[0].id, onto: records[2].id, in: group, projection: projection, query: "Match"))
+        let result = ordering.rows(in: group, projection: projection, query: "")
+        XCTAssertEqual(result.map(\.index), [2, 1, 0])
+        XCTAssertEqual(result.map(\.id), records.reversed().map(\.id))
+        view.configuration.sorts = [CollectionSort(field.id)]
+        item.views = [view]
+        let sorted = try await DocsCollectionInlineProjection.make(item, viewID: view.id)
+        let sortedGroup = try XCTUnwrap(sorted.result.groups.first)
+        XCTAssertFalse(ordering.move(records[0].id, onto: records[2].id, in: sortedGroup, projection: sorted, query: ""))
+        XCTAssertEqual(ordering.rows(in: sortedGroup, projection: sorted, query: "").map(\.id), sortedGroup.rows.map(\.id))
+        ordering.reset(projection, group: group.id)
+        XCTAssertEqual(ordering, DocsRowOrder())
+        XCTAssertEqual(item.records, records)
+    }
+
     func testColumnWidthsFollowTheFieldAndPreviewNeverCommits() {
         var widths = DocsTableWidths()
         let view = UUID(), field = UUID()

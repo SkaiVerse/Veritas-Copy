@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E02.4 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+Codex on codex/craft-tables from aeca179. Session row actions scoped by placement, view, grouping and record. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E02.3 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
 
 Codex on codex/craft-tables from 49ebb70. Table border resizing in the active placement, alongside cell and header actions. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E02.4 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+Device verification remains open for E02.4. Check visible order across expansion and both panes. Drag guide and lane targets next. Durable order and widths remain gated on S01.
+
 ## Docs E02.3 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
 
 Device verification remains open for E02.3. Check horizontal scrolling and divider arbitration, rotation, RTL, VoiceOver, cancellation, expansion and adjacent panes. Row and Board positioning remain.

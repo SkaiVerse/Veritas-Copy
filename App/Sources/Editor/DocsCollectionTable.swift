@@ -15,6 +15,7 @@ private struct DocsTableHScrollOffsetKey: PreferenceKey {
 struct DocsCollectionTable: View {
     let context: DocsRecordContext
     @Binding var tableWidths: DocsTableWidths
+    @Binding var rowOrder: DocsRowOrder
     let commitEdit: @MainActor (CollectionEdit, UUID) async throws -> Void
     let projection: DocsCollectionInlineProjection
     let palette: VeritasThemePalette
@@ -44,6 +45,12 @@ struct DocsCollectionTable: View {
     @GestureState private var resizing: DocsTableWidths.Preview?
     @Environment(\.layoutDirection) private var direction
     @State private var failure: String?
+
+    private var rowHint: String {
+        let tap = onSelectRecord == nil ? "Open record page" : "Toggle selection"
+        return tap + (projection.view.configuration.sorts.isEmpty
+            ? ". Move rows for this session using actions." : ". Remove sorting to move rows.")
+    }
 
     private var gutterWidth: CGFloat { 36 }
     private var trailingPlusWidth: CGFloat { 34 }
@@ -122,7 +129,7 @@ struct DocsCollectionTable: View {
                     $0 + displayWidth($1.element, $1.offset, extraPerCol)
                 }
                 let groupsWithRows = projection.result.groups.map { group in
-                    (group: group, rows: projection.matchingRows(in: group, query: searchQuery))
+                    (group: group, rows: rowOrder.rows(in: group, projection: projection, query: searchQuery))
                 }
                 let totalMatched = groupsWithRows.reduce(0) { $0 + $1.rows.count }
 
@@ -203,8 +210,14 @@ struct DocsCollectionTable: View {
                                                         .buttonStyle(.plain)
                                                         .disabled(readOnly)
                                                         .accessibilityLabel("Row \(localIndex + 1)")
-                                                        .accessibilityHint(onSelectRecord == nil ? "Open record page" : "Toggle selection")
+                                                        .accessibilityHint(rowHint)
                                                         .accessibilityAddTraits(isSelected ? .isSelected : [])
+                                                        .contextMenu {
+                                                            positionActions(row, group: entry.group, rows: entry.rows, index: localIndex)
+                                                        }
+                                                        .accessibilityActions {
+                                                            positionActions(row, group: entry.group, rows: entry.rows, index: localIndex)
+                                                        }
                                                         Divider().frame(height: rowHeight).opacity(0.55)
                                                     }
                                                     .offset(x: pinnedGutterOffset)
@@ -422,6 +435,30 @@ struct DocsCollectionTable: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(field.name), \(title), \(visibleCount) records")
         .accessibilityValue(closed ? "Collapsed" : "Expanded")
+    }
+
+    @ViewBuilder
+    private func positionActions(_ row: CollectionViewResult.Row, group: CollectionViewResult.Group,
+                                 rows: [CollectionViewResult.Row], index: Int) -> some View {
+        if !readOnly {
+            if projection.view.configuration.sorts.isEmpty {
+                if index > 0 {
+                    Button("Move Row Up", systemImage: "arrow.up") {
+                        rowOrder.move(row.id, onto: rows[index - 1].id, in: group, projection: projection, query: searchQuery)
+                    }
+                }
+                if index + 1 < rows.count {
+                    Button("Move Row Down", systemImage: "arrow.down") {
+                        rowOrder.move(row.id, onto: rows[index + 1].id, in: group, projection: projection, query: searchQuery)
+                    }
+                }
+                Button("Reset Session Order", systemImage: "arrow.counterclockwise") {
+                    rowOrder.reset(projection, group: group.id)
+                }
+            } else {
+                Text("Remove sorting to move rows")
+            }
+        }
     }
 
     private func dataRow(_ row: CollectionViewResult.Row, displayNumber: Int,

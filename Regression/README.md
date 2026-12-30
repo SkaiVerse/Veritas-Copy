@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## CL-114 · Collection row position
+
+Use a disposable Collection with title values Match A, Hidden, Match C. Search Match, move A below C via number actions and clear search. Expect C, Hidden, A. Reset, sort and check the guidance. Repeat with two memberships and both Split panes. Verify no status, summary or disk change. For a drag, check the insertion guide, cancellation, external drops and a changed revision before release. Session order expires on remount.
+
 ## Docs cover illustrations · DS-25 · 2026-12-31
 
 Run [DS-25](../progress/regression-tests.md) with DS-06, DS-13 and DS-24. Check all three designs on a real iPad, both Split panes, rotation, Cancel and restoring an applied cover from backup. Run DocsPageStyleFocusTests on both simulator configurations. Catalog presence alone is unverified.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E02.4 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+codex/craft-tables after aeca179727ffb69e633c665a7c48ce642afc25f0. Local-only instruction in effect. Windows Python 3.11. Added number menu and accessibility movement, sort guidance and reset. Search uses visible slots and current row indices. Session ordering does not write a new shared order ahead of S01. CL-114 added.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 141 tests. Hosted fixture exercises hidden search slots, stable IDs, reset and sort suppression. |
+| Local Apple suite | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check visible order across expansion and both panes. Drag guide and lane targets next. Durable order and widths remain gated on S01. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E02.3 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
 
 codex/craft-tables after 49ebb702c44f8b40ddc4506ef44ec80e2e62e3e2. Local-only instruction in effect. Windows Python 3.11. Rechecked V21 at 12 and 15 seconds. Drag the header edge to preview the same width in header, rows and summary. Release updates the placement UI by view and field. Reset from the menu or accessibility actions. Cancellation drops the preview. No durable width metadata ahead of S01.

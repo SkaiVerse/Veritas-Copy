@@ -28,6 +28,7 @@ struct DocsCollectionUIState: Equatable {
     var scrollColumnID: UUID?
     var horizontalOffset: CGFloat = 0
     var tableWidths = DocsTableWidths()
+    var rowOrder = DocsRowOrder()
     var restored: DocsRecordReturn?
 
     mutating func toggleRecord(_ id: UUID) {
@@ -347,5 +348,57 @@ struct DocsCollectionOffsetRestore: UIViewRepresentable {
     func updateUIView(_ marker: Marker, context: Context) {
         marker.pending = request
         marker.setNeedsLayout()
+    }
+}
+
+/// Session-only order for one placement. Repeated memberships can move independently.
+/// Keep record indices tied to the current projection. Never cache row indices.
+struct DocsRowOrder: Equatable {
+    struct Scope: Hashable {
+        let collection: UUID
+        let view: UUID
+        let field: UUID?
+        let group: CollectionValue?
+
+        init(_ projection: DocsCollectionInlineProjection, group: CollectionValue?) {
+            collection = projection.item.id
+            view = projection.view.id
+            field = projection.view.configuration.grouping?.fieldID
+            self.group = group
+        }
+    }
+
+    private var orders: [Scope: [UUID]] = [:]
+
+    func rows(in group: CollectionViewResult.Group, projection: DocsCollectionInlineProjection,
+              query: String) -> [CollectionViewResult.Row] {
+        let visible = projection.matchingRows(in: group, query: query)
+        let scope = Scope(projection, group: group.id)
+        guard projection.view.configuration.sorts.isEmpty, let order = orders[scope] else { return visible }
+        var pending = Dictionary(uniqueKeysWithValues: visible.map { ($0.id, $0) })
+        let ranked = order.compactMap { pending.removeValue(forKey: $0) }
+        return ranked + visible.filter { pending[$0.id] != nil }
+    }
+
+    @discardableResult
+    mutating func move(_ id: UUID, onto target: UUID, in group: CollectionViewResult.Group,
+                       projection: DocsCollectionInlineProjection, query: String) -> Bool {
+        guard projection.view.configuration.sorts.isEmpty, id != target else { return false }
+        var visible = rows(in: group, projection: projection, query: query).map(\.id)
+        guard let from = visible.firstIndex(of: id), let to = visible.firstIndex(of: target) else { return false }
+        let scope = Scope(projection, group: group.id)
+        let original = orders[scope] ?? []
+        let known = Set(original)
+        let slots = original + group.rows.map(\.id).filter { !known.contains($0) }
+        visible.remove(at: from)
+        visible.insert(id, at: to)
+        let matched = Set(visible)
+        var replacements = visible.makeIterator()
+        orders[scope] = slots.map { matched.contains($0) ? (replacements.next() ?? $0) : $0 }
+        return true
+    }
+
+    mutating func reset(_ projection: DocsCollectionInlineProjection, group: CollectionValue?) {
+        orders[Scope(projection, group: group)] = nil
     }
 }
