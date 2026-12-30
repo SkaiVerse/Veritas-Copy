@@ -400,6 +400,15 @@ private struct DocsCardThumbnail: View {
     }
 }
 
+struct DocsCardPhotoRequest: Identifiable {
+    let id = UUID()
+    let item: PhotosPickerItem
+
+    static func accepts(_ id: UUID, current: UUID?, cancelled: Bool) -> Bool {
+        !cancelled && current == id
+    }
+}
+
 struct DocsCardEditor: View {
     let row: DocsPageRow
     let directory: URL
@@ -411,9 +420,9 @@ struct DocsCardEditor: View {
     @State private var asRow: Bool
     @State private var backdrop = false
     @State private var selectingEmoji = false
-    @State private var picker: PhotosPickerItem?
+    @State private var request: DocsCardPhotoRequest?
     @State private var photo: UIImage?
-    @State private var loading = false
+    private var loading: Bool { request != nil }
     @State private var message: String?
 
     init(row: DocsPageRow, directory: URL, apply: @escaping (TextPageCard?, UIImage?) throws -> Void) {
@@ -480,8 +489,7 @@ struct DocsCardEditor: View {
     private func reset() {
         draft = TextPageCard()
         photo = nil
-        picker = nil
-        loading = false
+        request = nil
         asRow = false
         message = nil
     }
@@ -497,8 +505,8 @@ struct DocsCardEditor: View {
                 let tones: [Color] = [.secondary, .blue, .purple, .pink, .orange, .green]
                 ForEach(tones.indices, id: \.self) { i in
                     Button {
-                        picker = nil
-                        loading = false
+                        request = nil
+                        message = nil
                         photo = nil
                         draft.backgroundFilename = nil
                         draft.background = i
@@ -508,9 +516,21 @@ struct DocsCardEditor: View {
                     }.accessibilityLabel(["Default", "Blue", "Purple", "Pink", "Orange", "Green"][i])
                 }
             }
-            PhotosPicker(selection: $picker, matching: .images) {
+            PhotosPicker(selection: Binding<PhotosPickerItem?>(get: { request?.item }, set: { item in
+                guard let item else { return }
+                message = nil
+                request = DocsCardPhotoRequest(item: item)
+            }), matching: .images) {
                 Label("Photo Library", systemImage: "photo.on.rectangle")
+                    .frame(minHeight: 44)
             }
+            if loading {
+                HStack {
+                    ProgressView()
+                    Button("Cancel loading") { request = nil }.frame(minHeight: 44)
+                }
+            }
+            if let message { Text(message).font(.caption).foregroundStyle(.red) }
         }.padding().frame(width: 288).presentationCompactAdaptation(.popover)
     }
 
@@ -537,6 +557,7 @@ struct DocsCardEditor: View {
     private var applyButton: some View {
         Button {
             do {
+                guard request == nil else { return }
                 try apply(asRow ? nil : draft, asRow ? nil : photo)
                 dismiss()
             } catch { message = error.localizedDescription }
@@ -576,19 +597,28 @@ struct DocsCardEditor: View {
                 }
             }
         }
-        .task(id: picker) {
-            guard let picker else { return }
-            loading = true
-            defer { if !Task.isCancelled { loading = false } }
+        .task(id: request?.id) {
+            guard let pending = request else { return }
             do {
-                guard let data = try await picker.loadTransferable(type: Data.self),
-                      let result = PDFAndExportManager.downsampledImage(data: data, maxPixelEdge: 2048)
-                else { throw CocoaError(.fileReadCorruptFile) }
+                guard let data = try await pending.item.loadTransferable(type: Data.self) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                guard DocsCardPhotoRequest.accepts(pending.id, current: request?.id, cancelled: Task.isCancelled)
+                else { return }
+                guard let result = PDFAndExportManager.downsampledImage(data: data, maxPixelEdge: 2048) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
                 try Task.checkCancellation()
                 photo = result
+                request = nil
                 message = nil
                 backdrop = false
-            } catch { if !Task.isCancelled { message = "Could not load photo" } }
+            } catch {
+                guard DocsCardPhotoRequest.accepts(pending.id, current: request?.id, cancelled: Task.isCancelled)
+                else { return }
+                request = nil
+                message = "Could not load photo. Choose a photo to try again."
+            }
         }
     }
 }

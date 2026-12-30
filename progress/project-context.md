@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B05.9 · BL-14 DS-08 BK-14 · 2026-12-31
+
+Loading was set inside the asynchronous photo task, leaving an early Apply window. Bind loading to the selected request immediately. Reject cancelled and superseded callbacks, allow a same-item retry and retain the previous preview on failure. Cancel loading, Reset and tone selection invalidate pending work. Keep import on Apply only with existing downsampling and asset handling.
+
 ## Docs B05.8 · BL-14 DS-08 DS-09 · 2026-12-31
 
 S38 at 00:08 shows a two-row illustrated choice grid alongside the preview. Replace generic glyphs with original miniature treatments and retain named VoiceOver choices. Previously a 260 pt minimum carousel could take the full height in a short pane. Keep preview, settings and Apply in one vertical scroll there and at accessibility text sizes. Keep Cancel outside it, the page-style carousel and the draft transaction intact.

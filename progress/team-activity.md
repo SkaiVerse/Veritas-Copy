@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.9 · BL-14 DS-08 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from 3479616. Prevent stale background photos and early Apply. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.8 · BL-14 DS-08 DS-09 · 2026-12-31
 
 Codex on codex/craft-tables from 1b05606. Card configuration uses illustrated choices and scrolls in short panes. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

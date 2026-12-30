@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b05_pending_backdrop_prevents_early_apply(self):
+        card = (Path(__file__).parent.parent / "App/Sources/Editor/DocsPageCard.swift").read_text(encoding="utf-8")
+        self.assertIn("private var loading: Bool { request != nil }", card)
+        self.assertIn("guard request == nil else { return }", card)
+        self.assertIn(("DocsPageTests", "testBackdropRequestRejectsLateCancelledReplacedAndResetResults"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b05_configurator_handles_short_and_narrow_layouts(self):
         self.assertIn(("DocsPageTests", "testCardControlsShareScrollWhenShortNarrowOrAccessible"),
                       test_inventory(Path(__file__).parent / "iOS"))

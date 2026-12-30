@@ -6,6 +6,14 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPageTests: XCTestCase {
+    func testBackdropRequestRejectsLateCancelledReplacedAndResetResults() {
+        let request = UUID()
+        XCTAssertTrue(DocsCardPhotoRequest.accepts(request, current: request, cancelled: false))
+        XCTAssertFalse(DocsCardPhotoRequest.accepts(request, current: request, cancelled: true))
+        XCTAssertFalse(DocsCardPhotoRequest.accepts(request, current: UUID(), cancelled: false))
+        XCTAssertFalse(DocsCardPhotoRequest.accepts(request, current: nil, cancelled: false))
+    }
+
     func testCardControlsShareScrollWhenShortNarrowOrAccessible() {
         let large = CGSize(width: 900, height: 600)
         XCTAssertTrue(DocsCardLayout.sideBySide(size: large, accessibility: false))
