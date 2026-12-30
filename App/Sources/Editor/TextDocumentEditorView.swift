@@ -3262,9 +3262,15 @@ public struct TextDocumentEditorView: View {
                 },
                 didJump: completeBlockJump,
                 editingPageJump: editingPageJump,
+                returningPageJump: pageReturn == nil ? nil : pageLanding,
                 supersededEntry: { id in
-                    if blockJump?.id == id, editingPageJump == id {
+                    guard blockJump?.id == id else { return }
+                    if editingPageJump == id {
                         editingPageJump = nil
+                        blockJump = nil
+                    } else if pageLanding == id {
+                        pageLanding = nil
+                        pageReturn = nil
                         blockJump = nil
                     }
                 },
@@ -3671,6 +3677,7 @@ public struct TextDocumentEditorView: View {
         insertionJumpID = nil
         blockJump = nil
         guard let y else {
+            if pageLanding == token { pageLanding = nil; pageReturn = nil }
             pageAdvance = nil
             if let delivery { cancelReveal(delivery) }
             showToast(inserted ? "Saved, but the target changed. Undo is available." : "This paragraph is no longer available")
@@ -3707,7 +3714,11 @@ public struct TextDocumentEditorView: View {
         pageAdvance = nil
         if pageLanding == token, let position = pageReturn, let body = textFlushBox.activeView,
            position.note == document.id && position.block == target {
-            position.restore(body, index: textFlushBox.snapshot?()?.index, route: route)
+            let restored = position.restore(body, index: textFlushBox.snapshot?()?.index, route: route)
+            if position.resumeTyping, let restored, selectedTableID == nil, selectedImageID == nil,
+               position.entry?.returningPath() == route.path, body.selectedRange == restored {
+                _ = resumeBody(body, at: restored)
+            }
         } else if token != gapJump && delivery == nil {
             blockScrollY = y
             blockScrollToken = token
@@ -4188,12 +4199,16 @@ public struct TextDocumentEditorView: View {
             }
     }
 
-    private func rememberParent(_ id: UUID) {
-        guard let body = textFlushBox.activeView else { return }
-        parentNames[id] = pageName(id)
+    private func parentPosition(_ id: UUID, resumeTyping: Bool) -> DocsPagePosition? {
+        guard let body = textFlushBox.activeView, body.markedTextRange == nil else { return nil }
         let entry = DocsPageEntryRoute.childPage(parentID: route.current, destinationID: id, routePath: route.path)
-        parentPositions[id] = DocsPagePosition(note: document.id, block: id, body: body,
-                                               index: textFlushBox.snapshot?()?.index, entry: entry)
+        return DocsPagePosition(note: document.id, block: id, body: body,
+                                index: textFlushBox.snapshot?()?.index, entry: entry, resumeTyping: resumeTyping)
+    }
+
+    private func rememberParent(_ id: UUID, captured: DocsPagePosition? = nil) {
+        parentNames[id] = pageName(id)
+        parentPositions[id] = captured ?? parentPosition(id, resumeTyping: false)
     }
 
     @MainActor
@@ -4224,14 +4239,15 @@ public struct TextDocumentEditorView: View {
         revealBlock(id, fromInspector: fromInspector, highlightRange: nil)
     }
 
-    private func revealBlock(_ id: UUID, fromInspector: Bool, highlightRange: NSRange?) {
+    private func revealBlock(_ id: UUID, fromInspector: Bool, highlightRange: NSRange?,
+                             capturedParent: DocsPagePosition? = nil) {
         guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
               let row = snapshot.index.blocks.firstIndex(where: { $0.id == id }),
               let blockStart = snapshot.index.location(of: id), blockJump == nil else { return }
         textFlushBox.flush?()
         textFlushBox.endEditGroup?()
         if snapshot.index.blocks[row].kind == .page, id != route.current {
-            rememberParent(id)
+            rememberParent(id, captured: capturedParent)
         }
         var next = route
         next.reveal(id, in: snapshot.index, enter: true)
@@ -4268,14 +4284,16 @@ public struct TextDocumentEditorView: View {
 
     private func enterPage(_ id: UUID) { enterPage(id, fromInspector: false) }
 
-    private func enterPage(_ id: UUID, fromInspector: Bool) {
-        guard directLayout == nil, insertRequest == nil, !insertVisible,
-              textFlushBox.endBodyEditing?() == true else { return }
+    private func enterPage(_ id: UUID, fromInspector: Bool, fromCell: Bool = false) {
+        guard directLayout == nil, insertRequest == nil, !insertVisible, blockJump == nil else { return }
+        // Resigning can change both the visible viewport and the selected range.
+        let saved = fromInspector ? nil : parentPosition(id, resumeTyping: !fromCell && ownsActivePane && !docViewMode.isReadOnly)
+        guard textFlushBox.endBodyEditing?() == true else { return }
         onOrganizeBlocks()
         dismissTableSelection()
         selectedImageID = nil
         guard blockJump == nil, textFlushBox.flushForNavigation?() == true else { return }
-        revealBlock(id, fromInspector: fromInspector)
+        revealBlock(id, fromInspector: fromInspector, highlightRange: nil, capturedParent: saved)
         if !fromInspector, !docViewMode.isReadOnly, route.current == id {
             editingPageJump = blockJump?.id
         }
@@ -8186,7 +8204,7 @@ public struct TextDocumentEditorView: View {
               cellPages?[id] != nil else { showToast("Page unavailable. Check Outline or Undo."); return }
         let origin = DocsCellOrigin(table: table.id, cell: cell.id, path: route.path)
         gridPositions.capture(table.id)
-        enterPage(id)
+        enterPage(id, fromInspector: false, fromCell: true)
         if route.current == id { cellOrigins[id] = origin }
     }
 
@@ -11946,6 +11964,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let currentJump: (UUID) -> Bool
     let didJump: (UUID, CGFloat?) -> Void
     let editingPageJump: UUID?
+    let returningPageJump: UUID?
     let supersededEntry: (UUID) -> Void
     let supersededBreak: (UUID) -> Void
     let rtfData: Data?
@@ -12462,8 +12481,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                       currentRoute() == route, coordinator.owns(tv, noteID, externalDocumentUndoNonce),
                       coordinator.parent.currentJump(jump.id) else { return }
                 coordinator.lastJump = jump.id
-                if coordinator.parent.editingPageJump == jump.id,
-                   submittedEdit != coordinator.bodyEdit || tv.markedTextRange != nil {
+                let returning = coordinator.parent.returningPageJump == jump.id
+                if coordinator.parent.editingPageJump == jump.id || returning,
+                   submittedEdit != coordinator.bodyEdit || tv.markedTextRange != nil || (returning && tv.isFirstResponder) {
                     coordinator.parent.supersededEntry(jump.id)
                     return
                 }

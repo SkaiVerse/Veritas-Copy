@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b05_parent_capture_precedes_keyboard_dismissal(self):
+        host = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        enter = host.split("private func enterPage(_ id: UUID, fromInspector: Bool, fromCell: Bool = false)", 1)[1].split("private var hasInspectorReturn", 1)[0]
+        self.assertLess(enter.index("parentPosition(id"), enter.index("endBodyEditing"))
+        self.assertIn("resumeTyping: !fromCell && ownsActivePane", enter)
+        self.assertIn("enterPage(id, fromInspector: false, fromCell: true)", host)
+        self.assertIn(("DocsBlockOrganizerTests", "testParentReturnRejectsHiddenDeletedAndSplitGraphemeCarets"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b04_current_list_has_toggle_and_mixed_coverage(self):
         self.assertIn(("DocsWritingTests", "testCaretListIndicatorDistinguishesTogglePlainAndMixedRows"),
                       test_inventory(Path(__file__).parent / "iOS"))

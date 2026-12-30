@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.1 · BL-07 BL-13 BL-17 DS-09 · 2026-12-31
+
+Codex on codex/craft-tables from df840cc. Capture parent selection and keyboard before page entry. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.20 · DS-02 DS-22 DS-23 · 2026-12-31
 
 Codex on codex/craft-tables from 54ff014. Caret menu and Style show the active list including toggles. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

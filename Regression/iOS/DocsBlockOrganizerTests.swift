@@ -52,6 +52,26 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testParentReturnRejectsHiddenDeletedAndSplitGraphemeCarets() {
+        let rows = [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock()]
+        let body = UITextView()
+        body.text = "Page\nBody\nAB"
+        let index = TextBlockIndex(body.text, saved: rows)
+        body.selectedRange = NSRange(location: index.starts[2] + 1, length: 0)
+        let saved = DocsPagePosition(note: UUID(), block: rows[0].id, body: body, index: index, resumeTyping: true)
+        XCTAssertFalse(saved.resumeTyping, "A detached editor cannot request keyboard restoration")
+        XCTAssertEqual(saved.restore(body, index: index, route: DocsPageRoute()), body.selectedRange)
+        var route = DocsPageRoute()
+        route.reveal(rows[0].id, in: index, enter: true)
+        XCTAssertNil(saved.restore(body, index: index, route: route))
+        body.text = "Page\nBody\n🌊"
+        XCTAssertNil(saved.restore(body, index: TextBlockIndex(body.text, saved: rows), route: DocsPageRoute()))
+        body.text = "Page\nBody"
+        let removed = TextBlockIndex(body.text, saved: Array(rows.prefix(2)))
+        XCTAssertNil(saved.restore(body, index: removed, route: DocsPageRoute()))
+    }
+
+    @MainActor
     func testBackRestoresParentSelectionAfterChildGrows() {
         let rows = [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock()]
         let body = UITextView()

@@ -543,6 +543,7 @@ struct DocsPagePosition {
         }
     }
     let entry: DocsPageEntryRoute?
+    let resumeTyping: Bool
     private let viewport: DocsViewportAnchor?
     private let endpoints: (Endpoint, Endpoint)?
     let y: CGFloat
@@ -557,8 +558,9 @@ struct DocsPagePosition {
     }
 
     @MainActor init(note: UUID, block: UUID, body: UITextView, index: TextBlockIndex?,
-                    entry: DocsPageEntryRoute? = nil) {
+                    entry: DocsPageEntryRoute? = nil, resumeTyping: Bool = false) {
         self.entry = entry
+        self.resumeTyping = resumeTyping && body.isFirstResponder && body.markedTextRange == nil
         if let pane = Self.pane(body), let index, index.length == body.textStorage.length,
            let position = body.closestPosition(to: body.convert(
                 CGPoint(x: pane.bounds.midX, y: pane.bounds.minY + pane.adjustedContentInset.top + 1), from: pane)) {
@@ -575,11 +577,17 @@ struct DocsPagePosition {
         y = Self.pane(body)?.contentOffset.y ?? 0
     }
 
-    @MainActor func restore(_ body: UITextView, index: TextBlockIndex?, route: DocsPageRoute) {
+    @discardableResult
+    @MainActor func restore(_ body: UITextView, index: TextBlockIndex?, route: DocsPageRoute) -> NSRange? {
+        var restoredRange: NSRange?
         if let index, index.length == body.textStorage.length, let endpoints,
            let start = endpoints.0.resolve(in: index), let end = endpoints.1.resolve(in: index), start <= end {
             let range = NSRange(location: start, length: end - start)
-            if DocsPageFlow(index, route: route).allows(range, in: index) { body.selectedRange = range }
+            if DocsPageFlow(index, route: route).allows(range, in: index),
+               DocsTextBoundaries.complete(range, in: body.textStorage.string as NSString) {
+                body.selectedRange = range
+                restoredRange = range
+            }
         }
         if let pane = Self.pane(body) {
             pane.layoutIfNeeded()
@@ -593,5 +601,6 @@ struct DocsPagePosition {
             }
             pane.contentOffset.y = max(-pane.adjustedContentInset.top, min(restored, end))
         }
+        return restoredRange
     }
 }

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B05.1 · BL-07 BL-13 BL-17 DS-09 · 2026-12-31
+
+Device verification remains open for B05.1. Verify keyboard on and off across six levels, rapid Back, pane switches, table and record entry. Compare horizontal travel separately. Next check first-open behavior on pages with only structured children.
+
 ## Docs B04.20 · DS-02 DS-22 DS-23 · 2026-12-31
 
 Device verification remains open for B04.20. Check list changes, Back, IME, VoiceOver and nested disclosure on device. Next B05 page creation and return routing. Full B04 interaction and comparison approval remains open.

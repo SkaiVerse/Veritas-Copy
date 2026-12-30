@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B05.1 · BL-07 BL-13 BL-17 DS-09 · 2026-12-31
+
+Clip 01 at 03:16–04:26 keeps the parent continuation separate from explicit entry. Previously page entry resigned before saving the parent and Back never resumed typing. Capture before resignation, resolve visible stable endpoints with whole graphemes, and resume only through the pane and responder guarded body route. Yield to a newer edit or focused body. Keep cell selection, inspector routing, child opening and scroll anchors. No storage changes.
+
 ## Docs B04.20 · DS-02 DS-22 DS-23 · 2026-12-31
 
 The caret list menu had no current state, the Style panel omitted active disclosure, and Indent remained available at its maximum. Use the live block kind plus marker, hide single choices for mixed runs and share depth limits. Preserve the original command handlers including ungrouping. Standalone and block reminders need F04, and richer colors remain C02. Keep the direct reminder command with its actual F04 storage rather than converting arbitrary text to a task.

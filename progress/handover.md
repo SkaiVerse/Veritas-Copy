@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B05.1 · BL-07 BL-13 BL-17 DS-09 · 2026-12-31
+
+codex/craft-tables after df840ccf957c56f666737d2ed1ffa16122ed05d0. Local-only instruction in effect. Windows Python 3.11. Clip 01 at 03:16–04:26 keeps the parent continuation separate from explicit entry. Previously page entry resigned before saving the parent and Back never resumed typing. Capture before resignation, resolve visible stable endpoints with whole graphemes, and resume only through the pane and responder guarded body route. Yield to a newer edit or focused body. Keep cell selection, inspector routing, child opening and scroll anchors. No storage changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-07 BL-13 BL-17 DS-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 77 tests. Hosted tests cover detached keyboards, hidden or deleted endpoints and a surrogate pair at the saved offset. |
+| Local Apple suite | BL-07 BL-13 BL-17 DS-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-07 BL-13 BL-17 DS-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify keyboard on and off across six levels, rapid Back, pane switches, table and record entry. Compare horizontal travel separately. Next check first-open behavior on pages with only structured children. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.20 · DS-02 DS-22 DS-23 · 2026-12-31
 
 codex/craft-tables after 54ff0148cbeef581901aca450548e02973150eed. Local-only instruction in effect. Windows Python 3.11. The caret list menu had no current state, the Style panel omitted active disclosure, and Indent remained available at its maximum. Use the live block kind plus marker, hide single choices for mixed runs and share depth limits. Preserve the original command handlers including ungrouping. Standalone and block reminders need F04, and richer colors remain C02. Keep the direct reminder command with its actual F04 storage rather than converting arbitrary text to a task.
