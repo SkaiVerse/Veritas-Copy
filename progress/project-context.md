@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C03.11 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+Build a trip itinerary with connections, alternatives and a packing list. Use the same native section, table and cursor insertion paths. Keep original content out of the blank start and create no alerts.
+
 ## Docs C03.10 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 Track milestones, owners and blockers through a project handoff. Use the same native section, table and cursor insertion paths. Keep original content out of the blank start and create no alerts.

@@ -196,6 +196,18 @@ extension DocsTemplateBuilder {
             plan.section("Sign-off", filled ? ["○ Test a checkout with one volunteer", "○ Confirm the returns desk is staffed"] :
                 ["○ Test the finished work with its recipient", "○ Record acceptance and the next owner"])
             return plan.build()
+        case "trip-planner":
+            var plan = Self("Trip Planner")
+            plan.section("Route", [filled ? "Two days on the coast by rail · Friday to Saturday" :
+                "Destination · departure · return · travelers"])
+            plan.section("Connections", ["Include local times and a backup for tight connections."])
+            plan.grid([["When", "Route", "Alternative"],
+                       filled ? ["Fri 08:10", "Train to harbor", "09:20 train"] : ["", "", ""],
+                       filled ? ["Fri 10:00", "Lighthouse path", "Maritime museum if wet"] : ["", "", ""],
+                       filled ? ["Sat 16:40", "Return train", "18:00 coach"] : ["", "", ""]])
+            plan.section("Before leaving", filled ? ["○ Save rail tickets offline", "○ Pack a rain shell", "○ Confirm the return platform"] :
+                ["○ Save tickets and directions offline", "○ Pack for the forecast", "○ Check the return connection"])
+            return plan.build()
         default: return nil
         }
     }

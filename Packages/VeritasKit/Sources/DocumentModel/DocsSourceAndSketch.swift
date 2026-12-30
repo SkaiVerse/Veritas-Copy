@@ -178,6 +178,15 @@ public struct DocsTemplateCardDescriptor: Identifiable, Hashable, Sendable {
             previewLines: ["Outcome", "Milestones", "Sign-off"],
             accentHex: "#4A68B1",
             includesTable: true
+        ),
+        DocsTemplateCardDescriptor(
+            id: "trip-planner",
+            title: "Trip Planner",
+            category: .planning,
+            summary: "Build a trip itinerary with connections, alternatives and a packing list.",
+            previewLines: ["Route", "Connections", "Before leaving"],
+            accentHex: "#087875",
+            includesTable: true
         )
     ]
 
