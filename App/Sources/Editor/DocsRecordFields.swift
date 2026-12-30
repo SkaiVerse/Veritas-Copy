@@ -38,10 +38,36 @@ enum DocsChip {
     }
 }
 
+/// A missing requested ID must never become an implicit Add Field operation.
+struct DocsFieldRouteEditor: View {
+    let item: VeritasCollection
+    let fieldID: UUID?
+    let commit: @MainActor (CollectionEdit) async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let field = item.fields.first { $0.id == fieldID }
+        if fieldID != nil && field == nil {
+            ContentUnavailableView {
+                Label("Field unavailable", systemImage: "rectangle.slash")
+            } description: {
+                Text("This field no longer exists in this Collection.")
+            } actions: {
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+        } else {
+            DocsFieldEditor(item: item, field: field, commit: commit)
+        }
+    }
+}
+
 struct DocsFieldEditor: View {
     let item: VeritasCollection
     let isNew: Bool
     let commit: @MainActor (CollectionEdit) async throws -> Void
+    @State private var sourceOwner: UUID
+    @State private var sourceRevision: UUID
+    @State private var original: CollectionField
     @State private var field: CollectionField
     @State private var option: CollectionChoice?
     @State private var icons = false
@@ -55,7 +81,11 @@ struct DocsFieldEditor: View {
         self.item = item
         isNew = field == nil
         self.commit = commit
-        _field = State(initialValue: field ?? CollectionField(name: "", kind: .text))
+        let starting = field ?? CollectionField(name: "", kind: .text)
+        _sourceOwner = State(initialValue: item.id)
+        _sourceRevision = State(initialValue: item.revision)
+        _original = State(initialValue: starting)
+        _field = State(initialValue: starting)
     }
 
     private var usesOptions: Bool { field.kind == .singleChoice || field.kind == .multipleChoice }
@@ -67,7 +97,7 @@ struct DocsFieldEditor: View {
         }
         .frame(idealWidth: 340, maxWidth: 450, maxHeight: 560)
         .disabled(busy)
-        .interactiveDismissDisabled(busy)
+        .interactiveDismissDisabled(busy || field != original)
         .collectionError($error)
         .confirmationDialog("Delete \(field.name) and its values?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete Field and Values", role: .destructive) { submit(.deleteField(field.id)) }
@@ -110,6 +140,10 @@ struct DocsFieldEditor: View {
                     Image(systemName: "chevron.down").font(.caption)
                 }.padding(11).background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
             }.disabled(!isNew)
+            if !isNew {
+                Text("To use a different type, add a new field. Existing values keep their type.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if usesOptions { options }
             if field.kind == .relation {
                 Toggle("Separate Directions", isOn: Binding(
@@ -189,6 +223,11 @@ struct DocsFieldEditor: View {
 
     private func submit(_ edit: CollectionEdit) {
         guard !busy else { return }
+        guard item.id == sourceOwner, item.revision == sourceRevision, item.deletedAt == nil else {
+            error = collectionErrorMessage(CollectionPlacementError.stale)
+            return
+        }
+        if case .changeField(let next) = edit, next == original { dismiss(); return }
         busy = true
         Task { @MainActor in
             defer { busy = false }

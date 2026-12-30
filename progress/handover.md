@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E04.7 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+codex/craft-tables after c26c07be114e1ed87ced19f007825671243b725d. Local-only instruction in effect. Windows Python 3.11. All three Collection field routes now fail visibly if a requested ID disappears. Check owner and revision at submission, skip unchanged existing field updates and keep dirty field drafts open until an explicit decision. Preserve fixed field types, existing data beyond 20 fields and honest one-way external relation labels.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-100 CL-102 CL-103 CL-105 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 159 tests. Portable checks cover all routes, missing field, owner check, unchanged edit and dirty dismissal. |
+| Local Apple suite | CL-100 CL-102 CL-103 CL-105 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-100 CL-102 CL-103 CL-105 CL-110 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Test removal while open in the peer pane, field draft cancellation and explicit saves. Verify in-memory fields created inside a record before parent Save. Cross-Collection reciprocal writes remain behind S01. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E04.6 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 codex/craft-tables after 69f7685ac154fa806edd07f01b9134c916346ac4. Local-only instruction in effect. Windows Python 3.11. Configure Collection previously dismissed its name draft when opening an existing or new field. Give the user an explicit save, discard or keep editing decision. Check the original owner and revision and transfer the field only after successful rename. Keep separate view names.

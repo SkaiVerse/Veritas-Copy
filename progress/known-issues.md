@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E04.7 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+Device verification remains open for E04.7. Test removal while open in the peer pane, field draft cancellation and explicit saves. Verify in-memory fields created inside a record before parent Save. Cross-Collection reciprocal writes remain behind S01.
+
 ## Docs E04.6 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 Device verification remains open for E04.6. Check a peer edit, empty or duplicate name, failed write, user cancellation, Add Field and Edit Field from both presentations. Next reject missing field identities.

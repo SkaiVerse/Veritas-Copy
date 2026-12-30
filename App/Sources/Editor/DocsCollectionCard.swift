@@ -767,7 +767,7 @@ struct DocsCollectionCard: View {
                 try await commit(edit, revision: projection.item.revision)
             }
         case .field(let id):
-            DocsFieldEditor(item: projection.item, field: projection.item.fields.first { $0.id == id }) { edit in
+            DocsFieldRouteEditor(item: projection.item, fieldID: id) { edit in
                 try await commit(edit, revision: projection.item.revision)
             }
         case .placementStyle:
@@ -1439,7 +1439,7 @@ struct DocsCollectionExpanded: View {
                 try await commit($0, revision: projection.item.revision)
             }
         case .field(let id):
-            DocsFieldEditor(item: projection.item, field: projection.item.fields.first { $0.id == id }) {
+            DocsFieldRouteEditor(item: projection.item, fieldID: id) {
                 try await commit($0, revision: projection.item.revision)
             }
         case .placementStyle:
@@ -1709,7 +1709,7 @@ struct DocsCollectionTool: View {
         case .rename:
             CollectionDraftView(draft: .rename, item: item, store: store.collections) { try await save($0, in: item) }
         case .field(let id):
-            DocsFieldEditor(item: item, field: item.fields.first { $0.id == id }) {
+            DocsFieldRouteEditor(item: item, fieldID: id) {
                 try await save($0, in: item)
             }.presentationDetents([.medium, .large])
         case .record, .add, .duplicate:

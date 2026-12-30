@@ -23,7 +23,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | E01 | Immediate Collections and matched Gallery | A01 C01 | CL-96 CL-102 CL-104 CL-108 | Separate Gallery press feedback from persistent selection |
 | E02 | Collection table and Kanban gestures | E01 B03 | CL-99 CL-100 CL-103 CL-105 CL-107 | Table cell, header, width and position actions plus Board movement and sparse cards. Session only for order and widths |
 | E03 | Full editing inside records | E02 B05 | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 | Bind microphone permission to the requesting record and invalidate it on exit |
-| E04 | Views, fields and relations | E02 | CL-100 CL-102 CL-103 CL-105 CL-110 | Resolve a pending Collection rename before changing fields |
+| E04 | Views, fields and relations | E02 | CL-100 CL-102 CL-103 CL-105 CL-110 | Distinguish a missing field from an explicit new field |
 | F01 | One task identity across surfaces | A00 | TK-07 TK-10 TK-12 TK-21 IT-01 | Queued |
 | F02 | Tasks workspace | F01 C01 | TK-08 TK-11 TK-19 TK-22 TK-23 | Queued |
 | F03 | Calendar and Daily Notes | F02 | WD-04 WD-07 WD-09 WD-12 WD-14 TK-23 | Queued |

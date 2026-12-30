@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E04.7 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+Codex on codex/craft-tables from c26c07b. Distinguish a missing field from an explicit new field. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E04.6 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 Codex on codex/craft-tables from 69f7685. Resolve a pending Collection rename before changing fields. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

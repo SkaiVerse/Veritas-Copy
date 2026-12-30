@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e04_field_route_distinguishes_missing_ids_from_new_fields(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        fields = (editor / "DocsRecordFields.swift").read_text(encoding="utf-8")
+        card = (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8")
+        self.assertEqual(card.count("DocsFieldRouteEditor("), 3)
+        self.assertIn("fieldID != nil && field == nil", fields)
+        self.assertIn("item.id == sourceOwner, item.revision == sourceRevision", fields)
+        self.assertIn("if case .changeField(let next) = edit, next == original", fields)
+        self.assertIn("interactiveDismissDisabled(busy || field != original)", fields)
+        self.assertIn("External links stay one-way.", fields)
+
     def test_e04_field_handoff_resolves_unsaved_collection_name(self):
         menu = (Path(__file__).parent.parent / "App/Sources/Editor/DocsCollectionMenus.swift").read_text(encoding="utf-8")
         configure = menu.split("struct DocsConfigureCollectionSheet: View")[1].split("struct DocsPlacementStylePopover")[0]
