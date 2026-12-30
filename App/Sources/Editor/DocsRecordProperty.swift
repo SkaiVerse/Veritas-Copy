@@ -8,6 +8,7 @@ struct DocsRecordProperty: View {
     let context: DocsRecordContext
     let labels: [CollectionRelation: CollectionLinkLabel]
     let follow: (TextBlockAddress) -> Void
+    var cellMode = false
 
     @State private var editing = false
     @State private var incoming: CollectionLinkPath?
@@ -29,6 +30,10 @@ struct DocsRecordProperty: View {
     }
 
     var body: some View {
+        if cellMode { popover } else { propertyRow }
+    }
+
+    @ViewBuilder private var propertyRow: some View {
         if let name = field.docsIncomingName {
             inbound(name)
         }
@@ -174,6 +179,10 @@ struct DocsRecordProperty: View {
     private var popover: some View {
         VStack(alignment: .leading, spacing: 10) {
             switch field.kind {
+            case .checkbox:
+                Toggle(field.name, isOn: Binding(get: { value == .checkbox(true) }, set: {
+                    draft.record.values[field.id] = .checkbox($0)
+                }))
             case .singleChoice, .multipleChoice: choices
             case .date: calendar
             case .relation:
@@ -194,7 +203,7 @@ struct DocsRecordProperty: View {
                     Button(field.kind == .date ? "Clear Date" : "Clear Value") { draft.clear(field.id); editing = false }
                 }
                 Spacer()
-                Button("Done") { editing = false }.keyboardShortcut(.defaultAction)
+                if !cellMode { Button("Done") { editing = false }.keyboardShortcut(.defaultAction) }
             }.font(.callout)
         }.padding().frame(width: field.kind == .date ? 345 : 298)
             .buttonStyle(.borderless).presentationCompactAdaptation(.popover)

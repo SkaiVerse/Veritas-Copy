@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e02_table_cells_save_independently_from_record_navigation(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        table = (editor / "DocsCollectionTable.swift").read_text(encoding="utf-8")
+        card = (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8")
+        self.assertIn("if opensPage { open() }", table)
+        self.assertIn("try await commit(edit, draft.page.item.revision)", table)
+        self.assertIn("interactiveDismissDisabled(draft.dirty || saving)", table)
+        self.assertEqual(card.count("commitEdit: { edit, revision in try await commit(edit, revision: revision) }"), 2)
+
     def test_e01_pressed_gallery_card_keeps_selection_control_separate(self):
         gallery = Path(__file__).parent.parent / "App/Sources/Editor/DocsCollectionGallery.swift"
         src = gallery.read_text(encoding="utf-8")

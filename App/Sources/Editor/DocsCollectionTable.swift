@@ -13,6 +13,8 @@ private struct DocsTableHScrollOffsetKey: PreferenceKey {
 /// summaries stay aligned while scrolling, with the `#` / row-number / `+` gutter
 /// counter-offset pinned horizontally (DS-16) and zero vertical drift.
 struct DocsCollectionTable: View {
+    let context: DocsRecordContext
+    let commitEdit: @MainActor (CollectionEdit, UUID) async throws -> Void
     let projection: DocsCollectionInlineProjection
     let palette: VeritasThemePalette
     let searchQuery: String
@@ -340,43 +342,46 @@ struct DocsCollectionTable: View {
                          fields: [CollectionField], extra: CGFloat, groupID: CollectionValue?) -> some View {
         let record = projection.item.records[row.index]
         let isSelected = selectedRecord == record.id
-        return Button {
-            if !readOnly {
-                if let onOpenRecordWithOrigin {
-                    onOpenRecordWithOrigin(record.id, String(describing: groupID), displayNumber - 1)
-                } else {
-                    onOpenRecord(record.id)
-                }
-            }
-        } label: {
-            HStack(spacing: 0) {
-                ForEach(Array(fields.enumerated()), id: \.element.id) { index, field in
-                    cellContent(record, field: field, index: index, width: columnWidth(for: field, index: index) + extra)
-                        .overlay {
-                            if isSelected && index == 0 {
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .strokeBorder(Color.cyan, lineWidth: 1.5).allowsHitTesting(false)
-                            }
-                        }
-                    Divider().frame(height: rowHeight).opacity(0.45)
-                }
-                Color.clear.frame(width: trailingPlusWidth, height: rowHeight)
-            }
-            .background(isSelected ? Color.cyan.opacity(palette.isDark ? 0.16 : 0.12) : Color.clear)
-            .contentShape(Rectangle())
+        let titleID = projection.item.fields.first.flatMap { field in
+            field.kind == .text && field.docsFormat == nil ? field.id : nil
         }
-        .buttonStyle(.plain)
+        func openPage() {
+            if let onOpenRecordWithOrigin {
+                onOpenRecordWithOrigin(record.id, String(describing: groupID), displayNumber - 1)
+            } else { onOpenRecord(record.id) }
+        }
+        return HStack(spacing: 0) {
+            ForEach(Array(fields.enumerated()), id: \.element.id) { index, field in
+                let title = field.id == titleID
+                let width = columnWidth(for: field, index: index) + extra
+                DocsTableCell(item: projection.item, recordID: record.id, field: field, context: context,
+                              opensPage: title, open: openPage, commit: commitEdit) {
+                    cellContent(record, field: field, index: index, width: width)
+                }
+                .disabled(readOnly)
+                .accessibilityLabel("Row \(displayNumber), \(field.name), \(field.display(record.values[field.id]) ?? "Empty")")
+                .accessibilityHint(title ? "Open record page" : "Edit value")
+                .overlay {
+                    if isSelected && index == 0 {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(Color.cyan, lineWidth: 1.5).allowsHitTesting(false)
+                    }
+                }
+                Divider().frame(height: rowHeight).opacity(0.45)
+            }
+            Color.clear.frame(width: trailingPlusWidth, height: rowHeight)
+        }
+        .background(isSelected ? Color.cyan.opacity(palette.isDark ? 0.16 : 0.12) : Color.clear)
+        .contentShape(Rectangle())
         .contextMenu {
             if !readOnly {
-                Button("Edit Properties", systemImage: "slider.horizontal.3") { onOpenRecord(record.id) }
+                Button("Edit Properties", systemImage: "slider.horizontal.3", action: openPage)
                 Button("Duplicate Item", systemImage: "doc.on.doc") { onDuplicateRecord(record.id) }
                 Button(role: .destructive) { onDeleteRecord(record.id) } label: {
                     Label("Delete Item", systemImage: "trash")
                 }
             }
         }
-        .accessibilityLabel("Row \(displayNumber), " + fields.compactMap { $0.display(record.values[$0.id]) }.joined(separator: ", "))
-        .accessibilityHint("Open record page")
         .id("\(String(describing: groupID))-\(record.id.uuidString)")
     }
 
@@ -564,5 +569,81 @@ struct DocsSummaryFooterCell: View {
         guard let rule, let result else { return "Calculate \(field.name)" }
         let scope = rule.scope == .visible ? "Matching" : "All"
         return "\(field.name) \(rule.operation.docsLabel) (\(scope)): \(result.docsDisplay(field: field))"
+    }
+}
+
+private struct DocsTableCell<Label: View>: View {
+    let item: VeritasCollection
+    let recordID: UUID
+    let field: CollectionField
+    let context: DocsRecordContext
+    let opensPage: Bool
+    let open: () -> Void
+    let commit: @MainActor (CollectionEdit, UUID) async throws -> Void
+    @ViewBuilder let label: () -> Label
+    @State private var page: CollectionRecordPage?
+
+    var body: some View {
+        Button {
+            if opensPage { open() }
+            else { page = CollectionRecordPage(item: item, searchID: recordID) }
+        } label: { label().contentShape(Rectangle()) }
+        .buttonStyle(.plain)
+        .popover(item: $page) { source in
+            DocsCellEditor(draft: DocsRecordDraft(source), fieldID: field.id, context: context, commit: commit)
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+}
+
+private struct DocsCellEditor: View {
+    @State var draft: DocsRecordDraft
+    let fieldID: UUID
+    let context: DocsRecordContext
+    let commit: @MainActor (CollectionEdit, UUID) async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var labels = [CollectionRelation: CollectionLinkLabel]()
+    @State private var saving = false
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let field = draft.fields.first(where: { $0.id == fieldID }) {
+                HStack {
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Spacer()
+                    Text(field.name).font(.headline).lineLimit(1)
+                    Spacer()
+                    Button("Save", action: save).keyboardShortcut(.defaultAction).disabled(!draft.dirty)
+                }.padding()
+                Divider()
+                DocsRecordProperty(field: field, draft: $draft, context: context, labels: labels,
+                                   follow: { _ in }, cellMode: true)
+            }
+        }
+        .frame(width: 345)
+        .disabled(saving)
+        .interactiveDismissDisabled(draft.dirty || saving)
+        .overlay { if saving { ProgressView() } }
+        .collectionError($failure)
+        .task(id: draft.record.values[fieldID]) {
+            guard case .relation(let targets) = draft.record.values[fieldID] else { return }
+            if let result = try? await context.store.collections.labels(for: Set(targets)), !Task.isCancelled {
+                labels = result
+            }
+        }
+    }
+
+    private func save() {
+        guard !saving, draft.dirty else { return }
+        saving = true
+        Task { @MainActor in
+            defer { saving = false }
+            do {
+                let edit = try draft.cellEdit(fieldID: fieldID)
+                try await commit(edit, draft.page.item.revision)
+                dismiss()
+            } catch { failure = collectionErrorMessage(error) }
+        }
     }
 }

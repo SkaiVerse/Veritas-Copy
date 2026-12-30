@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E02.1 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
+
+Codex on codex/craft-tables from 3c4a9f0. Separate title navigation and local property editing in both Table presentations. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E01.5 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
 
 Codex on codex/craft-tables from 9b7d210. Separate Gallery press feedback from persistent selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

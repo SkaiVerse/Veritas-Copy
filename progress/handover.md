@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E02.1 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
+
+codex/craft-tables after 3c4a9f0da1b20ef7a01fa19d5f637a75bf0c9ef8. Local-only instruction in effect. Windows Python 3.11. The whole row previously opened a page. Use stable field identity, the existing typed editor, a scoped draft and original revision for value saves. Preserve body, other fields, origin and number selection. Explicit Add Option can append choices.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-100 CL-103 CL-105 CL-107 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 138 tests. Hosted case checks numeric rejection, field isolation, identity, cover, body and legacy URL. |
+| Local Apple suite | CL-99 CL-100 CL-103 CL-105 CL-107 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-100 CL-103 CL-105 CL-107 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check focus, keyboard, relation sheets, stale and failed saves, history and filtered returns. Header, sizing and movement remain. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E01.5 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
 
 codex/craft-tables after 9b7d210a7bb7834dee18c6fa137076dd0463adc9. Local-only instruction in effect. Windows Python 3.11. Use native button press tracking so a scroll or long press can cancel. Pressed cards draw an accent perimeter with a small scale change unless Reduce Motion is on. Apply the title, visible values and selection traits to Open before adding the independent selection button. Disabled reading cards no longer announce an open command.

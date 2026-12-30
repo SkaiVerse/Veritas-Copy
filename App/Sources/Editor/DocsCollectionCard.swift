@@ -621,6 +621,8 @@ struct DocsCollectionCard: View {
         switch projection.view.layout {
         case .table:
             DocsCollectionTable(
+                context: context,
+                commitEdit: { edit, revision in try await commit(edit, revision: revision) },
                 projection: projection,
                 palette: palette,
                 searchQuery: uiState.searchQuery,
@@ -1287,6 +1289,8 @@ struct DocsCollectionExpanded: View {
         switch projection.view.layout {
         case .table:
             DocsCollectionTable(
+                context: context,
+                commitEdit: { edit, revision in try await commit(edit, revision: revision) },
                 projection: projection, palette: palette, searchQuery: uiState.searchQuery,
                 collapsedGroups: $uiState.collapsedGroups, selectedRecord: uiState.activeRecordID,
                 readOnly: false, isExpanded: true,

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E02.1 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
+
+Device verification remains open for E02.1. Check focus, keyboard, relation sheets, stale and failed saves, history and filtered returns. Header, sizing and movement remain.
+
 ## Docs E01.5 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
 
 Device verification remains open for E01.5. Verify touch, pointer, VoiceOver focus, scroll cancellation, first open and paired Gallery endpoints on device. Next compare table property interaction and Kanban.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E02.1 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
+
+The whole row previously opened a page. Use stable field identity, the existing typed editor, a scoped draft and original revision for value saves. Preserve body, other fields, origin and number selection. Explicit Add Option can append choices.
+
 ## Docs E01.5 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
 
 Use native button press tracking so a scroll or long press can cancel. Pressed cards draw an accent perimeter with a small scale change unless Reduce Motion is on. Apply the title, visible values and selection traits to Open before adding the independent selection button. Disabled reading cards no longer announce an open command.

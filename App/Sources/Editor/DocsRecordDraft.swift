@@ -89,6 +89,33 @@ struct DocsRecordDraft {
         return .docsPage(result, isNew: page.isNew, fields: fields)
     }
 
+    // Keep the original body and every unrelated value, even an unnormalised legacy URL.
+    func cellEdit(fieldID: UUID) throws -> CollectionEdit {
+        guard !page.isNew, record.id == page.initial.id,
+              let index = page.item.fields.firstIndex(where: { $0.id == fieldID }),
+              fields.indices.contains(index), fields[index].id == fieldID else {
+            throw CollectionEditError.missing
+        }
+        var scoped = DocsRecordDraft(page)
+        scoped.record.values[fieldID] = record.values[fieldID]
+        scoped.numbers[fieldID] = numbers[fieldID]
+        guard case .docsPage(let normalized, _, _) = try scoped.edit() else { throw CollectionEditError.missing }
+        var row = page.initial
+        row.values[fieldID] = normalized.values[fieldID]
+        var schema = page.item.fields
+        if schema[index] != fields[index] {
+            // The only schema operation available in a cell is explicit Add Option.
+            var updated = schema[index]
+            updated.choices = fields[index].choices
+            guard updated == fields[index], updated.choices.starts(with: schema[index].choices) else {
+                throw CollectionEditError.missing
+            }
+            schema[index] = updated
+            return .docsPage(row, isNew: false, fields: schema)
+        }
+        return .changeRecord(row)
+    }
+
     static func duplicate(_ row: CollectionRecord, in item: VeritasCollection) -> CollectionRecord {
         var copy = CollectionRecord(values: row.values, pageText: row.pageText)
         let copyID = copy.id

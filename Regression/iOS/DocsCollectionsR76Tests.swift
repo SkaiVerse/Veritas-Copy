@@ -4,6 +4,25 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testTableCellSaveScopesValidationAndKeepsTheOriginalRecord() throws {
+        let title = CollectionField(name: "Title", kind: .text)
+        let amount = CollectionField(name: "Amount", kind: .number)
+        let site = CollectionField(name: "Site", kind: .url)
+        var row = CollectionRecord(values: [title.id: .text("Keep"), site.id: .url("example.org")], pageText: "Body")
+        row.docsCoverJPEG = Data([4, 5])
+        let item = VeritasCollection(name: "Work", fields: [title, amount, site], records: [row],
+                                     views: [CollectionSavedView(name: "Table")])
+        var draft = DocsRecordDraft(try XCTUnwrap(CollectionRecordPage(item: item, searchID: row.id)))
+        draft.record.values[title.id] = .text("Unrelated")
+        draft.numbers[amount.id] = "oops"
+        XCTAssertThrowsError(try draft.cellEdit(fieldID: amount.id))
+        draft.numbers[amount.id] = "14"
+        guard case .changeRecord(let saved) = try draft.cellEdit(fieldID: amount.id) else { return XCTFail() }
+        row.values[amount.id] = .number(14)
+        XCTAssertEqual(saved, row)
+        XCTAssertThrowsError(try draft.cellEdit(fieldID: UUID()))
+    }
+
     func testCardFieldLimitSkipsEmptyValuesAndKeepsZeroAndFalse() {
         let title = CollectionField(name: "Title", kind: .text)
         let empty = CollectionField(name: "Blank", kind: .text)
