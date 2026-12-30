@@ -4,6 +4,23 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsTablesR75Tests: XCTestCase {
+    func testNewDocsGridKeepsFortyPointRowsAndSeparateCoordinateSpace() {
+        for count in [1, 3, 8, 24] {
+            let height = DocsGridLayout.insertionHeight(rows: count, classic: false)
+            let table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 780, height: height),
+                                           rows: count, columns: 3)
+            let layout = DocsGridLayout(table, rect: table.rect, available: 780)
+            XCTAssertEqual(layout.viewport, 748)
+            XCTAssertEqual(layout.height, CGFloat(count * 40))
+            XCTAssertEqual(layout.totalHeight, CGFloat(height))
+            XCTAssertEqual(layout.rowHeight(count - 1), 40)
+            XCTAssertEqual(layout.hit(CGPoint(x: 747, y: layout.height - 1)),
+                           VeritasTableCellCoord(row: count - 1, col: 2))
+            XCTAssertEqual(DocsGridLayout.insertionHeight(rows: count, classic: true),
+                           max(72, Double(count) * 44))
+        }
+    }
+
     func testEmptyTitleStillReservesSpaceForTheLinkedPagePreview() {
         var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 320, height: 108), rows: 2, columns: 2)
         var cell = VeritasTableCell(row: 1, col: 0, text: "")

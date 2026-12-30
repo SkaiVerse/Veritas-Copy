@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs D01.1 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DS-18 · 2026-12-31
+
+codex/craft-tables after 23697f9a806c201fce604d5c1426a34b62679be1. Local-only instruction in effect. Windows Python 3.11. Clip 14 at 18 and 72 seconds shows a regular blank grid with distinct cell focus. The supplied three-row sample has 120 points of body height. Previously a 44 point multiplier included the rail, giving different row heights at different counts. Add the 32 point rail once and allocate 40 per new row. Preserve Classic and saved dimensions, 38 point minimum, wrapping, page previews, footer and zoom.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DS-18 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 120 tests. Hosted layout cases cover counts 1, 3, 8 and 24, 748 points of viewport, final cell hit testing and unchanged Classic heights. |
+| Local Apple suite | DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DS-18 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DS-18 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify new and existing tables on device and compare the cell and whole selection states. Inspect paper, grid lines and header tint next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C03.15 · TK-01 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
 
 codex/craft-tables after e84cfb44c3a218b29d241e4105f424414764ddba. Local-only instruction in effect. Windows Python 3.11. V52 at 6 and 31 seconds uses portrait samples in category rows with persistent search. Give each template a visual thumbnail, horizontal alignment and a dynamic outer label. Keep full summaries for accessibility, personal search and the explicit selection workflow. Modern plus and slash routes both open the gallery.

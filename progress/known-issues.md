@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs D01.1 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DS-18 · 2026-12-31
+
+Device verification remains open for D01.1. Verify new and existing tables on device and compare the cell and whole selection states. Inspect paper, grid lines and header tint next.
+
 ## Docs C03.15 · TK-01 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
 
 Device verification remains open for C03.15. Compare touch, keyboard and VoiceOver traversal, accessibility text, closing with Back, and nested pages. Check both entry paths and example insertion in each pane.

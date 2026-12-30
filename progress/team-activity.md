@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs D01.1 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DS-18 · 2026-12-31
+
+Codex on codex/craft-tables from 23697f9. Separate new Docs row height from the coordinate strip. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C03.15 · TK-01 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
 
 Codex on codex/craft-tables from e84cfb4. Browse twelve templates in horizontally scrolling categories. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

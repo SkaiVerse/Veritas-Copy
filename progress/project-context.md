@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs D01.1 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DS-18 · 2026-12-31
+
+Clip 14 at 18 and 72 seconds shows a regular blank grid with distinct cell focus. The supplied three-row sample has 120 points of body height. Previously a 44 point multiplier included the rail, giving different row heights at different counts. Add the 32 point rail once and allocate 40 per new row. Preserve Classic and saved dimensions, 38 point minimum, wrapping, page previews, footer and zoom.
+
 ## Docs C03.15 · TK-01 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 · 2026-12-31
 
 V52 at 6 and 31 seconds uses portrait samples in category rows with persistent search. Give each template a visual thumbnail, horizontal alignment and a dynamic outer label. Keep full summaries for accessibility, personal search and the explicit selection workflow. Modern plus and slash routes both open the gallery.

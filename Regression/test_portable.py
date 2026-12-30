@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_d01_new_table_rows_are_measured_separately_from_rails(self):
+        root = Path(__file__).parent.parent
+        editor = (root / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("DocsGridLayout.insertionHeight(rows: rows, classic: classicToolbars)", editor)
+        self.assertIn(("DocsTablesR75Tests", "testNewDocsGridKeepsFortyPointRowsAndSeparateCoordinateSpace"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b06_opening_waits_for_measured_flow_paper(self):
         editor = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         self.assertIn(".onChange(of: ready, initial: true)", editor)

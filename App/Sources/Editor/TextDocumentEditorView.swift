@@ -10050,7 +10050,8 @@ public struct TextDocumentEditorView: View {
                               cells: [VeritasTableCell]?) -> VeritasTableObject {
         let w = classicToolbars ? min(440.0, Double(effectiveColumnWidth)) : Double(effectiveColumnWidth)
         return VeritasTableObject(
-            rect: RectD(x: 0, y: max(20, targetY), width: w, height: max(72, Double(rows) * 44)),
+            rect: RectD(x: 0, y: max(20, targetY), width: w,
+                        height: DocsGridLayout.insertionHeight(rows: rows, classic: classicToolbars)),
             rows: rows,
             columns: columns,
             cells: cells,

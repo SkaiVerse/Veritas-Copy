@@ -6,6 +6,14 @@ import DocumentModel
 /// View coordinates are unscaled stage points. Rails never enter the saved grid.
 struct DocsGridLayout {
     static let rail: CGFloat = 32
+
+    /// The coordinate strip is separate from the authored rows. Apply this
+    /// only at creation. Existing and resized grids keep their stored bounds.
+    static func insertionHeight(rows: Int, classic: Bool) -> Double {
+        let count = Double(max(1, rows))
+        if classic { return max(72, count * 44) }
+        return Double(rail) + count * 40
+    }
     static let footerHeight: CGFloat = 32
     let viewport: CGFloat
     let width: CGFloat
