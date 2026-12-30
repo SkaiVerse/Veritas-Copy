@@ -307,6 +307,96 @@ extension TextPageStyle.Face {
     }
 }
 
+/// The dock, gallery and TextKit use one set of vector strokes. Small cards
+/// compress the horizontal extent of the ornament without losing its ends.
+enum DocsSeparatorDrawing {
+    static func draw(_ sep: TextPageStyle.SeparatorStyle, size bounds: CGSize,
+                     in cg: CGContext, color: CGColor) {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        cg.saveGState()
+        defer { cg.restoreGState() }
+        let size = CGSize(width: max(72, bounds.width), height: bounds.height)
+        cg.scaleBy(x: bounds.width / size.width, y: 1)
+        cg.setStrokeColor(color)
+        cg.setFillColor(color)
+        let midY = size.height * 0.5
+        switch sep {
+        case .regular:
+            cg.setLineWidth(1.5)
+            cg.move(to: CGPoint(x: 0, y: midY))
+            cg.addLine(to: CGPoint(x: size.width, y: midY))
+            cg.strokePath()
+        case .strong:
+            cg.setLineWidth(4)
+            cg.move(to: CGPoint(x: 0, y: midY))
+            cg.addLine(to: CGPoint(x: size.width, y: midY))
+            cg.strokePath()
+        case .dotted:
+            cg.setLineCap(.round)
+            cg.setLineWidth(3)
+            cg.setLineDash(phase: 0, lengths: [0, 8])
+            cg.move(to: CGPoint(x: 2, y: midY))
+            cg.addLine(to: CGPoint(x: size.width - 2, y: midY))
+            cg.strokePath()
+        case .dashed:
+            cg.setLineWidth(1.6)
+            cg.setLineDash(phase: 0, lengths: [12, 6])
+            cg.move(to: CGPoint(x: 0, y: midY))
+            cg.addLine(to: CGPoint(x: size.width, y: midY))
+            cg.strokePath()
+        case .doubleLine:
+            cg.setLineWidth(1.2)
+            cg.move(to: CGPoint(x: 0, y: midY - 2.5))
+            cg.addLine(to: CGPoint(x: size.width, y: midY - 2.5))
+            cg.move(to: CGPoint(x: 0, y: midY + 2.5))
+            cg.addLine(to: CGPoint(x: size.width, y: midY + 2.5))
+            cg.strokePath()
+        case .wavy:
+            cg.setLineWidth(1.4)
+            cg.setLineCap(.round)
+            let waveLen: CGFloat = 20
+            let amp: CGFloat = 4.2
+            cg.move(to: CGPoint(x: 0, y: midY))
+            var x: CGFloat = 0
+            while x < size.width {
+                let next = min(size.width, x + waveLen)
+                let mid = (x + next) * 0.5
+                cg.addQuadCurve(to: CGPoint(x: mid, y: midY), control: CGPoint(x: (x + mid) * 0.5, y: midY - amp))
+                cg.addQuadCurve(to: CGPoint(x: next, y: midY), control: CGPoint(x: (mid + next) * 0.5, y: midY + amp))
+                x = next
+            }
+            cg.strokePath()
+        case .loop:
+            cg.setLineWidth(1.4)
+            cg.setLineCap(.round)
+            let cx = size.width * 0.5
+            cg.move(to: CGPoint(x: 0, y: midY + 1))
+            cg.addCurve(to: CGPoint(x: cx + 10, y: midY + 1),
+                        control1: CGPoint(x: cx - 34, y: midY + 1),
+                        control2: CGPoint(x: cx + 18, y: midY - 9))
+            cg.addCurve(to: CGPoint(x: size.width, y: midY + 1),
+                        control1: CGPoint(x: cx - 4, y: midY + 11),
+                        control2: CGPoint(x: cx + 32, y: midY + 1))
+            cg.strokePath()
+        case .diamond:
+            let cx = size.width * 0.5
+            cg.setLineWidth(1.2)
+            cg.move(to: CGPoint(x: 0, y: midY))
+            cg.addLine(to: CGPoint(x: max(0, cx - 32), y: midY))
+            cg.move(to: CGPoint(x: min(size.width, cx + 32), y: midY))
+            cg.addLine(to: CGPoint(x: size.width, y: midY))
+            cg.strokePath()
+            for x in [cx - 20, cx, cx + 20] {
+                cg.move(to: CGPoint(x: x, y: midY - 4.5))
+                cg.addLine(to: CGPoint(x: x + 4.5, y: midY))
+                cg.addLine(to: CGPoint(x: x, y: midY + 4.5))
+                cg.addLine(to: CGPoint(x: x - 4.5, y: midY))
+                cg.fillPath()
+            }
+        }
+    }
+}
+
 /// Pure vector separator preview drawn natively without bundled bitmap assets.
 struct DocsSeparatorPreview: View {
     let style: TextPageStyle.SeparatorStyle
@@ -314,63 +404,10 @@ struct DocsSeparatorPreview: View {
     var height: CGFloat = 18
 
     var body: some View {
-        Canvas { ctx, size in
-            let midY = size.height * 0.5
-            let stroke = StrokeStyle(lineWidth: style == .strong ? 3.2 : (style == .dotted ? 2.6 : 1.5),
-                                     lineCap: .round,
-                                     lineJoin: .round,
-                                     dash: style == .dotted ? [0.1, 7] : (style == .dashed ? [10, 6] : []))
-            var path = Path()
-            switch style {
-            case .regular, .strong, .dotted, .dashed:
-                path.move(to: CGPoint(x: 4, y: midY))
-                path.addLine(to: CGPoint(x: size.width - 4, y: midY))
-                ctx.stroke(path, with: .color(color), style: stroke)
-            case .doubleLine:
-                path.move(to: CGPoint(x: 4, y: midY - 2.5))
-                path.addLine(to: CGPoint(x: size.width - 4, y: midY - 2.5))
-                path.move(to: CGPoint(x: 4, y: midY + 2.5))
-                path.addLine(to: CGPoint(x: size.width - 4, y: midY + 2.5))
-                ctx.stroke(path, with: .color(color), lineWidth: 1.2)
-            case .wavy:
-                let amp: CGFloat = min(4.2, size.height * 0.28)
-                let waveLen: CGFloat = 18
-                path.move(to: CGPoint(x: 4, y: midY))
-                var x: CGFloat = 4
-                while x < size.width - 4 {
-                    let next = min(size.width - 4, x + waveLen)
-                    let mid = (x + next) * 0.5
-                    path.addQuadCurve(to: CGPoint(x: mid, y: midY), control: CGPoint(x: (x + mid) * 0.5, y: midY - amp))
-                    path.addQuadCurve(to: CGPoint(x: next, y: midY), control: CGPoint(x: (mid + next) * 0.5, y: midY + amp))
-                    x = next
-                }
-                ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-            case .loop:
-                let cx = size.width * 0.5
-                path.move(to: CGPoint(x: 4, y: midY + 1))
-                path.addCurve(to: CGPoint(x: cx + 10, y: midY + 1),
-                              control1: CGPoint(x: cx - 34, y: midY + 1),
-                              control2: CGPoint(x: cx + 18, y: midY - 9))
-                path.addCurve(to: CGPoint(x: size.width - 4, y: midY + 1),
-                              control1: CGPoint(x: cx - 4, y: midY + 11),
-                              control2: CGPoint(x: cx + 32, y: midY + 1))
-                ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.35, lineCap: .round))
-            case .diamond:
-                let cx = size.width * 0.5
-                path.move(to: CGPoint(x: 4, y: midY))
-                path.addLine(to: CGPoint(x: max(4, cx - 30), y: midY))
-                path.move(to: CGPoint(x: min(size.width - 4, cx + 30), y: midY))
-                path.addLine(to: CGPoint(x: size.width - 4, y: midY))
-                ctx.stroke(path, with: .color(color.opacity(0.65)), lineWidth: 1.2)
-                for dx in [-18.0, 0.0, 18.0] {
-                    var d = Path()
-                    let x = cx + dx
-                    d.move(to: CGPoint(x: x, y: midY - 4))
-                    d.addLine(to: CGPoint(x: x + 4, y: midY))
-                    d.addLine(to: CGPoint(x: x, y: midY + 4))
-                    d.addLine(to: CGPoint(x: x - 4, y: midY))
-                    d.closeSubpath()
-                    ctx.fill(d, with: .color(color))
+        color.mask {
+            Canvas { context, size in
+                context.withCGContext { cg in
+                    DocsSeparatorDrawing.draw(style, size: size, in: cg, color: CGColor(gray: 0, alpha: 1))
                 }
             }
         }

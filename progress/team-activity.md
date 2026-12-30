@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C02.9 · DS-13 DS-04 DI-19 DS-17 · 2026-12-31
+
+Codex on codex/craft-tables from c9a47cf. Use the document divider strokes in every style preview. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C02.8 · DS-25 DS-06 DS-13 DS-24 · 2026-12-31
 
 Codex on codex/craft-tables from 6af339f. Offer three original offline cover illustrations on explicit selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

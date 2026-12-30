@@ -21,6 +21,22 @@ final class DocsPageStyleFocusTests: XCTestCase {
         XCTAssertFalse(draft.accepts(doc, reading: false))
     }
 
+    func testSeparatorSamplesMatchTextKitForAllPageRules() throws {
+        let size = CGSize(width: 320, height: 18)
+        var samples = Set<Data>()
+        for rule in TextPageStyle.SeparatorStyle.allCases {
+            let attachment = VeritasDividerAttachment(isDark: false, width: size.width, separatorOverride: rule)
+            let preview = UIGraphicsImageRenderer(size: size).image { renderer in
+                DocsSeparatorDrawing.draw(rule, size: size, in: renderer.cgContext,
+                                          color: UIColor.black.withAlphaComponent(0.22).cgColor)
+            }
+            let bytes = try XCTUnwrap(preview.pngData())
+            XCTAssertEqual(bytes, attachment.image?.pngData(), rule.rawValue)
+            XCTAssertTrue(samples.insert(bytes).inserted)
+        }
+        XCTAssertEqual(samples.count, 8)
+    }
+
     func testIllustratedCoversAreBoundedIndependentAndCancelRestoresThePhoto() throws {
         var doc = VeritasDocument(title: "Walk", layoutMode: .textDocument)
         var style = TextPageStyle()

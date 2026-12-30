@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C02.9 · DS-13 DS-04 DI-19 DS-17 · 2026-12-31
+
+Previously the independent preview used different weights, wave length and diamond spacing. Reuse all eight editor paths in the dock and gallery. Keep the chosen tint, compressed ornaments in narrow samples, attachment dimensions, token semantics, local overrides and history isolation.
+
 ## Docs C02.8 · DS-25 DS-06 DS-13 DS-24 · 2026-12-31
 
 DS-25. The Cover palette stages Herbarium, Night sky or Last light as a bounded image using the existing crop, undo, deduplicated save and restore path. No remote assets. Selecting a preset alone never replaces a personal cover. Cancel remains inert.

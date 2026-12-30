@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C02.9 · DS-13 DS-04 DI-19 DS-17 · 2026-12-31
+
+codex/craft-tables after c9a47cf04c1208a3b299c5487356f2b75319f508. Local-only instruction in effect. Windows Python 3.11. Previously the independent preview used different weights, wave length and diamond spacing. Reuse all eight editor paths in the dock and gallery. Keep the chosen tint, compressed ornaments in narrow samples, attachment dimensions, token semantics, local overrides and history isolation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-13 DS-04 DI-19 DS-17 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 104 tests. Hosted tests compare each drawing against the rendered TextKit attachment at equal width and require eight distinct images. |
+| Local Apple suite | DS-13 DS-04 DI-19 DS-17 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-13 DS-04 DI-19 DS-17 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify live light and dark designs and the narrower samples, including overrides after Undo. Decorative image tape remains outside the eight current styles. Continue C03 with built-in template insertion and examples. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C02.8 · DS-25 DS-06 DS-13 DS-24 · 2026-12-31
 
 codex/craft-tables after 6af339fca02b3b3d8cafea2a88e1d277374cd896. Local-only instruction in effect. Windows Python 3.11. DS-25. The Cover palette stages Herbarium, Night sky or Last light as a bounded image using the existing crop, undo, deduplicated save and restore path. No remote assets. Selecting a preset alone never replaces a personal cover. Cancel remains inert.

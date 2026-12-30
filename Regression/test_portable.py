@@ -20,6 +20,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c02_separator_previews_and_attachments_share_geometry(self):
+        source = Path(__file__).parent.parent / "App/Sources/Editor"
+        for name in ("DocsStyleGallery.swift", "TextDocumentEditorView.swift"):
+            self.assertIn("DocsSeparatorDrawing.draw(", (source / name).read_text(encoding="utf-8"))
+        self.assertIn(("DocsPageStyleFocusTests", "testSeparatorSamplesMatchTextKitForAllPageRules"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c02_illustrations_use_the_existing_cover_draft(self):
         source = Path(__file__).parent.parent / "App/Sources/Editor"
         gallery = (source / "DocsStyleGallery.swift").read_text(encoding="utf-8")

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C02.9 · DS-13 DS-04 DI-19 DS-17 · 2026-12-31
+
+Device verification remains open for C02.9. Verify live light and dark designs and the narrower samples, including overrides after Undo. Decorative image tape remains outside the eight current styles. Continue C03 with built-in template insertion and examples.
+
 ## Docs C02.8 · DS-25 DS-06 DS-13 DS-24 · 2026-12-31
 
 Device verification remains open for C02.8. Verify the actual three cover designs on iPad and in exported sheets. Exercise Cancel, Undo and all backup paths. Inspect separator previews and remaining controls.
