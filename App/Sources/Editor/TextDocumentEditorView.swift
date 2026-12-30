@@ -12032,7 +12032,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         if let custom = pageStyle?.textColorHex.flatMap({ DocsPageLayout.uiColor(hex: $0) }) {
             return custom
         }
-        return isPaperDark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
+        return DocsWritingPalette.defaultInk(dark: isPaperDark)
     }
 
     func makeCoordinator() -> Coordinator {

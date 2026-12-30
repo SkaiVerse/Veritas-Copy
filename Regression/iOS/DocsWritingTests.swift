@@ -7,6 +7,25 @@ import DocumentModel
 
 final class DocsWritingTests: XCTestCase {
     @MainActor
+    func testB04PaletteTracksAppliedColorWithoutMarkingMixedRuns() {
+        for dark in [false, true] {
+            let colors = DocsWritingPalette.swatches(dark: dark)
+            XCTAssertEqual(colors.count, 11)
+            XCTAssertEqual(colors.first, DocsWritingPalette.defaultInk(dark: dark))
+            XCTAssertEqual(colors.count, DocsWritingPalette.labels.count)
+            for current in colors {
+                XCTAssertEqual(colors.filter { DocsWritingPalette.matches(current, $0, mixed: false) }.count, 1)
+                XCTAssertFalse(DocsWritingPalette.matches(current, current, mixed: true))
+                XCTAssertFalse(DocsWritingPalette.matches(nil, current, mixed: false))
+            }
+        }
+        let original = UIColor(red: 0, green: 211.0 / 255, blue: 243.0 / 255, alpha: 1)
+        let rounded = UIColor(red: 0, green: 212.0 / 255, blue: 243.0 / 255, alpha: 1)
+        XCTAssertTrue(DocsWritingPalette.matches(rounded, original, mixed: false))
+        XCTAssertFalse(DocsWritingPalette.matches(original.withAlphaComponent(0.6), original, mixed: false))
+    }
+
+    @MainActor
     func testStylePaletteMountsWithoutChangingItsTarget() {
         for width in [CGFloat(320), 480] {
             var state = TextDocStyleSnapshot()

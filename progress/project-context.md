@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.17 · DS-11 DS-22 DS-20 · 2026-12-31
+
+Clip 08 at 04:22 shows two rows with a selected outline and a custom color cell. Use eleven paper-aware presets in that order, with Indigo retained under More. Reflect the active style on the color button and selected swatch. Keep custom text and fill, contrast warnings, mixed state and movement. Palette values are approximations pending paired color review.
+
 ## Docs B04.16 · BL-16 DS-11 DI-02 DI-03 · 2026-12-31
 
 Use Up and Down to wrap through the active mention results. Highlight and reveal the exact destination. Return commits only after explicit selection. Escape keeps the literal text. Release the menu on undo. Slash, reading, composition and other pane focus retain priority.

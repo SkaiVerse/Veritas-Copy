@@ -80,6 +80,41 @@ struct DocsToolKey: ButtonStyle {
     }
 }
 
+/// Two rows, with the final cell reserved for the system color chooser.
+/// Use explicit paper variants so selecting a swatch does not depend on
+/// the system appearance in the other pane.
+enum DocsWritingPalette {
+    static let labels = ["Default", "Gray", "Slate", "Purple", "Blue", "Cyan",
+                         "Teal", "Green", "Yellow", "Orange", "Red"]
+    static func defaultInk(dark: Bool) -> UIColor {
+        dark ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
+    }
+
+    static func swatches(dark: Bool) -> [UIColor] {
+        let values = dark
+            ? [0x97979E, 0x45454D, 0xE849F5, 0x549CFF, 0x00D3F3,
+               0x43E9CF, 0x5EF3A9, 0xFFF68C, 0xFFD139, 0xFF4A63]
+            : [0x66666E, 0x373740, 0xAF28CA, 0x1566CA, 0x00768C,
+               0x00796A, 0x147745, 0x937100, 0xB45B00, 0xC32843]
+        return [defaultInk(dark: dark)] + values.map { value in
+            let red = CGFloat((value >> 16) & 255) / 255
+            let green = CGFloat((value >> 8) & 255) / 255
+            let blue = CGFloat(value & 255) / 255
+            return UIColor(red: red, green: green, blue: blue, alpha: 1)
+        }
+    }
+
+    static func matches(_ current: UIColor?, _ swatch: UIColor, mixed: Bool) -> Bool {
+        guard !mixed, let current else { return false }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        var x: CGFloat = 0, y: CGFloat = 0, z: CGFloat = 0, w: CGFloat = 0
+        guard current.getRed(&r, green: &g, blue: &b, alpha: &a),
+              swatch.getRed(&x, green: &y, blue: &z, alpha: &w) else { return false }
+        // Allow one encoded color step after an RTF round trip.
+        return max(abs(r - x), abs(g - y), abs(b - z), abs(a - w)) <= 1.01 / 255
+    }
+}
+
 /// Keep one palette mounted while changing faces. Dragging only changes the overlay.
 struct DocsStylePanel: View {
     let state: TextDocStyleSnapshot
@@ -215,9 +250,18 @@ struct DocsStylePanel: View {
         HStack(spacing: 7) {
             tile("│ Focus", active: state.rule) { command(.focusRule) }
             tile("Block", active: state.shaded) { command(state.shaded ? .customFill(nil) : .callout) }
-            Button { face = .colors } label: {
-                Circle().stroke(AngularGradient(colors: [.pink, .orange, .green, .cyan, .indigo, .pink], center: .center),
-                                lineWidth: 3).frame(width: 31, height: 31).frame(width: 54, height: 46)
+            Button {
+                warning = nil
+                custom = Color(uiColor: currentColor ?? .systemBlue)
+                face = .colors
+            } label: {
+                Circle().fill(state.mixed ? Color.clear : Color(uiColor: currentColor ?? .clear))
+                    .frame(width: 25, height: 25)
+                    .overlay {
+                        Circle().stroke(AngularGradient(colors: [.pink, .orange, .green, .cyan, .indigo, .pink], center: .center),
+                                        lineWidth: 3).frame(width: 31, height: 31)
+                    }
+                    .frame(width: 54, height: 46)
             }.accessibilityLabel("Color")
             tile("More…", action: more)
             tile("Font and alignment", "ellipsis") { face = .type }.frame(width: 54)
@@ -263,6 +307,10 @@ struct DocsStylePanel: View {
         }
     }
 
+    private var currentColor: UIColor? {
+        fill ? state.fill : (state.ink ?? DocsWritingPalette.defaultInk(dark: dark))
+    }
+
     private func apply(_ color: Color) {
         let ui = UIColor(color)
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
@@ -280,18 +328,45 @@ struct DocsStylePanel: View {
             Text("Text").tag(false)
             Text("Background").tag(true)
         }.pickerStyle(.segmented)
-        .onChange(of: fill) { _, _ in warning = nil }
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
-            let swatches: [Color] = [dark ? .white : .black, .gray, .indigo, .purple, .blue, .cyan, .teal, .green, .yellow, .orange, .red]
+        .onChange(of: fill) { _, _ in
+            warning = nil
+            custom = Color(uiColor: currentColor ?? .systemBlue)
+        }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44), spacing: 5), count: 6), spacing: 6) {
+            let swatches = DocsWritingPalette.swatches(dark: dark)
             ForEach(swatches.indices, id: \.self) { i in
-                Button { apply(swatches[i]) } label: {
-                    RoundedRectangle(cornerRadius: 11).fill(swatches[i]).frame(height: 46)
-                }.accessibilityLabel(["Default", "Gray", "Indigo", "Purple", "Blue", "Cyan", "Teal", "Green", "Yellow", "Orange", "Red"][i])
+                let color = Color(uiColor: swatches[i])
+                let selected = DocsWritingPalette.matches(currentColor, swatches[i], mixed: state.mixed)
+                Button {
+                    custom = color
+                    apply(color)
+                } label: {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color)
+                        .padding(3)
+                        .overlay {
+                            if selected {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                            }
+                        }
+                        .frame(height: 54)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(DocsWritingPalette.labels[i])
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-            ColorPicker("Custom color", selection: $custom, supportsOpacity: false).labelsHidden()
+            ColorPicker("Custom color", selection: $custom, supportsOpacity: false)
+                .labelsHidden()
+                .frame(minWidth: 44, minHeight: 54)
+                .accessibilityLabel("Custom color")
         }
         HStack {
-            if fill { Button("Remove") { command(.customFill(nil)) } }
+            if fill { Button("Remove") { command(.customFill(nil)); warning = nil } }
+            Menu("More") {
+                Button("Indigo") { apply(.indigo) }
+                Button("Mint") { apply(.mint) }
+                Button("Pink") { apply(.pink) }
+            }
             if let warning { Text(warning).font(.caption) }
             Spacer()
             Button("Apply Custom") { apply(custom) }.font(.callout.bold())

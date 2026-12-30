@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.17 · DS-11 DS-22 DS-20 · 2026-12-31
+
+Codex on codex/craft-tables from 1c60818. Two-row color grid reflects the current style. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.16 · BL-16 DS-11 DI-02 DI-03 · 2026-12-31
 
 Codex on codex/craft-tables from ba0ad4a. Mention keyboard controls require explicit selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

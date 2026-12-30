@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.17 · DS-11 DS-22 DS-20 · 2026-12-31
+
+Device verification remains open for B04.17. Next B04.18 highlight popover. Confirm colors, target width and VoiceOver in narrow panes and light or dark paper.
+
 ## Docs B04.16 · BL-16 DS-11 DI-02 DI-03 · 2026-12-31
 
 Device verification remains open for B04.16. Next B04.17 writing palette. Verify actual keyboard event arbitration, arrows, Escape and VoiceOver on iPad.
