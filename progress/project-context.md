@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.19 · DS-22 DS-11 BM-09 · 2026-12-31
+
+An interior caret used the next stored character even after a typing-only format change. Read UIKit typing attributes at a modern Docs caret. Continue reading selected characters for ranges and preserve Classic behavior. Leave link probes, list markers, mixed-state checks, storage and undo intact.
+
 ## Docs B04.18 · DS-08 DS-11 DS-20 · 2026-12-31
 
 S29 at 00:24 shows a popover with a circular ink row and checked square highlights. Keep removal, six ink presets, seven fill presets, both custom pickers and the captured range. Use 44 pt cells, a shared scroll fallback for narrow widths, and the applied paper color for each fill. Reset custom picker drafts on opening. Preserve the three adaptive highlight commands.

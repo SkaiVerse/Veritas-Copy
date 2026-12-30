@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.19 · DS-22 DS-11 BM-09 · 2026-12-31
+
+codex/craft-tables after 4e1ea81a2f7e3cb534d90ba7e090bc63afbc0f94. Local-only instruction in effect. Windows Python 3.11. An interior caret used the next stored character even after a typing-only format change. Read UIKit typing attributes at a modern Docs caret. Continue reading selected characters for ranges and preserve Classic behavior. Leave link probes, list markers, mixed-state checks, storage and undo intact.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-22 DS-11 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 75 tests. Hosted test separates pending ink and underline from the adjacent run and a selected emoji, including Classic. |
+| Local Apple suite | DS-22 DS-11 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-22 DS-11 BM-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check typing after style changes, link edges, composition and heading Return on device. Next review list-state indicators. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.18 · DS-08 DS-11 DS-20 · 2026-12-31
 
 codex/craft-tables after c669dff85de69c1078bc85242cb685893b986fde. Local-only instruction in effect. Windows Python 3.11. S29 at 00:24 shows a popover with a circular ink row and checked square highlights. Keep removal, six ink presets, seven fill presets, both custom pickers and the captured range. Use 44 pt cells, a shared scroll fallback for narrow widths, and the applied paper color for each fill. Reset custom picker drafts on opening. Preserve the three adaptive highlight commands.

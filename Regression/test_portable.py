@@ -14,6 +14,12 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b04_style_uses_pending_typing_at_interior_caret(self):
+        self.assertIn(("DocsWritingTests", "testStyleAtInteriorCaretUsesPendingTypingAttributesAndRangeUsesText"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+        host = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("TextDocStyleSnapshot.attributes(in: tv, modern: parent.projectsPages", host)
+
     def test_b04_quick_highlights_have_preview_command_coverage(self):
         self.assertIn(("DocsWritingTests", "testQuickHighlightPreviewMatchesAppliedCommandOnEachPaper"),
                       test_inventory(Path(__file__).parent / "iOS"))

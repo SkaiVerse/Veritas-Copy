@@ -11105,6 +11105,15 @@ public enum TextDocBlockStyle: String, CaseIterable {
 }
 
 public struct TextDocStyleSnapshot: Equatable {
+    /// A caret describes the next input. A range describes the selected characters.
+    @MainActor
+    static func attributes(in view: UITextView, modern: Bool, emptyLine: Bool) -> [NSAttributedString.Key: Any] {
+        let range = view.selectedRange
+        guard range.location >= 0, range.location < view.textStorage.length,
+              range.length > 0 || (!modern && !emptyLine) else { return view.typingAttributes }
+        return view.textStorage.attributes(at: range.location, effectiveRange: nil)
+    }
+
     public var blockStyle: TextDocBlockStyle = .body
     public var mixed = false
     var list: DocsList = .plain
@@ -15725,17 +15734,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         private func syncStyleSnapshot(from tv: UITextView) {
-            let attrs: [NSAttributedString.Key: Any]
             let ns = (tv.text ?? "") as NSString
             let selLoc = max(0, min(tv.selectedRange.location, ns.length))
             let curLine = ns.length > 0 ? ns.substring(with: ns.lineRange(for: NSRange(location: selLoc, length: 0))).trimmingCharacters(in: .newlines) : ""
-            if tv.selectedRange.length > 0, selLoc < tv.textStorage.length {
-                attrs = tv.textStorage.attributes(at: selLoc, effectiveRange: nil)
-            } else if curLine.isEmpty || selLoc >= tv.textStorage.length {
-                attrs = tv.typingAttributes
-            } else {
-                attrs = tv.textStorage.attributes(at: selLoc, effectiveRange: nil)
-            }
+            let attrs = TextDocStyleSnapshot.attributes(in: tv, modern: parent.projectsPages, emptyLine: curLine.isEmpty)
             let font = (attrs[.font] as? UIFont) ?? UIFont.systemFont(ofSize: 15.5)
             let traits = font.fontDescriptor.symbolicTraits
             let para = attrs[.paragraphStyle] as? NSParagraphStyle

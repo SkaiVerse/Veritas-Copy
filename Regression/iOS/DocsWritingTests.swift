@@ -7,6 +7,24 @@ import DocumentModel
 
 final class DocsWritingTests: XCTestCase {
     @MainActor
+    func testStyleAtInteriorCaretUsesPendingTypingAttributesAndRangeUsesText() {
+        let view = UITextView()
+        view.attributedText = NSAttributedString(string: "A🌊BC", attributes: [.foregroundColor: UIColor.red])
+        view.selectedRange = NSRange(location: 3, length: 0)
+        view.typingAttributes = [.foregroundColor: UIColor.blue, .underlineStyle: 1]
+        func attributes(modern: Bool) -> [NSAttributedString.Key: Any] {
+            TextDocStyleSnapshot.attributes(in: view, modern: modern, emptyLine: false)
+        }
+        XCTAssertEqual(attributes(modern: true)[.foregroundColor] as? UIColor, UIColor.blue)
+        XCTAssertEqual(attributes(modern: true)[.underlineStyle] as? Int, 1)
+        XCTAssertEqual(attributes(modern: false)[.foregroundColor] as? UIColor, UIColor.red)
+        view.selectedRange = NSRange(location: 1, length: 2)
+        XCTAssertEqual(attributes(modern: true)[.foregroundColor] as? UIColor, UIColor.red)
+        XCTAssertNil(attributes(modern: true)[.underlineStyle])
+        XCTAssertEqual(view.text, "A🌊BC")
+    }
+
+    @MainActor
     func testQuickHighlightPreviewMatchesAppliedCommandOnEachPaper() {
         XCTAssertEqual(DocsQuickHighlight.allCases.count, 7)
         for dark in [false, true] {

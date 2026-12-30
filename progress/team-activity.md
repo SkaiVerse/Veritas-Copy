@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.19 · DS-22 DS-11 BM-09 · 2026-12-31
+
+Codex on codex/craft-tables from 4e1ea81. Interior caret displays pending typing style. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.18 · DS-08 DS-11 DS-20 · 2026-12-31
 
 Codex on codex/craft-tables from c669dff. Quick highlights preview the applied color and mark the selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

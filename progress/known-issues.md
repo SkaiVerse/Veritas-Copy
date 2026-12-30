@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.19 · DS-22 DS-11 BM-09 · 2026-12-31
+
+Device verification remains open for B04.19. Check typing after style changes, link edges, composition and heading Return on device. Next review list-state indicators.
+
 ## Docs B04.18 · DS-08 DS-11 DS-20 · 2026-12-31
 
 Device verification remains open for B04.18. Verify compact popovers, selection retention, highlights, custom picker dismissal and color adaptation on iPad. Continue B04 command coverage.
