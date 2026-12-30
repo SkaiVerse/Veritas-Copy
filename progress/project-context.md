@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.11 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-26 BK-14 · 2026-12-31
+
+Selection is transient by task ID. Select a group or all visible results. Only expanded matches are eligible. Split mixed selections by completion state and publish all changed owners together. Clear selection after a successful save or explicit Refresh. Keep task cancellation separate and unavailable pending F04.
+
 ## Docs F02.10 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-26 BK-14 · 2026-12-31
 
 Shared marker mutation for normal drafts, direct checks and planned multi-selection. Validate every row, reject duplicates and stale owners before publication. Process ranges backwards and encode once per note. Preserve IDs, title attributes and cumulative image, table and Collection offsets. Roll back as a unit to F02.9 for the former single-row path.

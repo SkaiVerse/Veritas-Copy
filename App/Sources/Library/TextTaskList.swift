@@ -24,6 +24,8 @@ struct TextTaskList: View {
     @State private var order = TextTaskRow.Order.note
     @SceneStorage("veritas.docs.tasks.pinnedSources") private var pinnedSources = ""
     private var pins: DocsTaskPins { DocsTaskPins(pinnedSources) }
+    @State private var selecting = false
+    @State private var selection = Set<String>()
     @State private var collapsed = Set<UUID>()
     @State private var query = ""
     @State private var errorMessage: String?
@@ -32,33 +34,7 @@ struct TextTaskList: View {
     var body: some View {
         NavigationStack {
             TimelineView(.everyMinute) { time in
-                let matches = TextTaskRow.select(rows, filter: filter, order: order, query: query, now: time.date, selectedDate: selectedDate)
-                let completedCount = TextTaskRow.select(rows, filter: .completed, order: order, query: query, now: time.date, selectedDate: selectedDate).count
-                let groups = order == .note ? pins.ordered(DocsTaskGroup.grouped(matches),
-                    includeEmptyFrom: query.isEmpty && (filter == .open || filter == .all) ? destinations : []) : []
-                List {
-                    taskFilters(completedCount: completedCount)
-                    if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
-                    if skipped > 0 { Text("\(skipped) notes could not be read. Try Refresh.") }
-                    if loading { ProgressView("Finding tasks…") }
-                    else if matches.isEmpty && groups.isEmpty && (skipped > 0 || errorMessage != nil) {
-                        ContentUnavailableView("Task results incomplete", systemImage: "exclamationmark.arrow.circlepath",
-                                               description: Text("Refresh to check unavailable documents."))
-                    } else if matches.isEmpty && groups.isEmpty {
-                        ContentUnavailableView("No matching tasks", systemImage: "checklist",
-                            description: Text(destinations.isEmpty ? "Create a document first." : "Use + to add a task to a document."))
-                    } else if order == .note {
-                        ForEach(groups) { group in
-                            taskSection(group, now: time.date)
-                        }
-                    } else {
-                        Section("\(matches.count) tasks") {
-                            ForEach(matches) { row in
-                                taskRow(row, now: time.date)
-                            }
-                        }
-                    }
-                }
+                results(now: time.date)
             }
             .searchable(text: $query, prompt: "Task, page or note")
             .onChange(of: query) { _, _ in collapsed.removeAll() }
@@ -71,12 +47,17 @@ struct TextTaskList: View {
                     Button("Task Alerts", systemImage: "bell") { showingAlerts = true }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
+                    Button(selecting ? "Cancel Selection" : "Select") {
+                        selecting.toggle()
+                        selection.removeAll()
+                    }
+                    .disabled(loading)
                     Button("Add Task", systemImage: "plus") {
                         adding = nil
                         composing = true
                     }
-                    .disabled(loading || destinations.isEmpty)
-                    Button("Refresh", systemImage: "arrow.clockwise") { revision = UUID() }
+                    .disabled(loading || selecting || destinations.isEmpty)
+                    Button("Refresh", systemImage: "arrow.clockwise") { selecting = false; selection.removeAll(); revision = UUID() }
                 }
             }
             .sheet(isPresented: $composing, onDismiss: finishAdding) {
@@ -140,6 +121,81 @@ struct TextTaskList: View {
                 loading = false
                 resumeReminder()
             }
+        }
+    }
+
+    private func results(now: Date) -> some View {
+        let matches = TextTaskRow.select(rows, filter: filter, order: order, query: query, now: now, selectedDate: selectedDate)
+        let completedCount = TextTaskRow.select(rows, filter: .completed, order: order, query: query, now: now, selectedDate: selectedDate).count
+        let groups = order == .note ? pins.ordered(DocsTaskGroup.grouped(matches),
+            includeEmptyFrom: query.isEmpty && (filter == .open || filter == .all) ? destinations : []) : []
+        let visible = matches.filter { order != .note || !collapsed.contains($0.noteID) }
+        return List {
+            taskFilters(completedCount: completedCount)
+            if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+            if skipped > 0 { Text("\(skipped) notes could not be read. Try Refresh.") }
+            if loading { ProgressView("Finding tasks…") }
+            else if matches.isEmpty && groups.isEmpty && (skipped > 0 || errorMessage != nil) {
+                ContentUnavailableView("Task results incomplete", systemImage: "exclamationmark.arrow.circlepath",
+                                       description: Text("Refresh to check unavailable documents."))
+            } else if matches.isEmpty && groups.isEmpty {
+                ContentUnavailableView("No matching tasks", systemImage: "checklist",
+                    description: Text(destinations.isEmpty ? "Create a document first." : "Use + to add a task to a document."))
+            } else if order == .note {
+                ForEach(groups) { group in
+                    taskSection(group, now: now)
+                }
+            } else {
+                Section("\(matches.count) tasks") {
+                    ForEach(matches) { row in
+                        taskRow(row, now: now)
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if selecting { selectionBar(visible) }
+        }
+        .onChange(of: visible.map(\.id)) { _, ids in selection.formIntersection(ids) }
+    }
+
+    private func selectRows(_ items: [TextTaskRow]) {
+        let ids = Set(items.map(\.id))
+        if ids.isSubset(of: selection) { selection.subtract(ids) }
+        else { selection.formUnion(ids) }
+    }
+
+    private func selectionBar(_ visible: [TextTaskRow]) -> some View {
+        let picked = visible.filter { selection.contains($0.id) }
+        let open = picked.filter { !$0.completed }
+        let done = picked.filter(\.completed)
+        return ScrollView(.horizontal) {
+            HStack(spacing: 16) {
+                Button(picked.count == visible.count ? "Deselect All" : "Select All") { selectRows(visible) }
+                    .disabled(visible.isEmpty)
+                Text("\(picked.count) selected").monospacedDigit()
+                Button("Complete (\(open.count))") { setCompletion(true, for: open) }.disabled(open.isEmpty)
+                Button("Reopen (\(done.count))") { setCompletion(false, for: done) }.disabled(done.isEmpty)
+            }
+            .padding(.horizontal)
+            .frame(minHeight: 52)
+        }
+        .background(.bar)
+    }
+
+    @MainActor
+    private func setCompletion(_ completed: Bool, for items: [TextTaskRow]) {
+        let byOwner = Dictionary(grouping: items, by: \.noteID)
+        guard !byOwner.isEmpty else { return }
+        do {
+            try update(Array(byOwner.keys)) { source in
+                guard let selected = byOwner[source.id] else { throw TextBlockError.stale }
+                return try TextTaskDraft.setting(completed, rows: selected, in: source)
+            }
+            selection.removeAll()
+            selecting = false
+        } catch {
+            errorMessage = "Could not save the selected tasks. Refresh and try again. " + error.localizedDescription
         }
     }
 
@@ -300,23 +356,54 @@ struct TextTaskList: View {
                 .textCase(nil)
                 .accessibilityLabel("Origin: \(group.title), \(group.rows.count) tasks")
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-                Button { togglePin(group.id) } label: {
-                    Image(systemName: pins.ids.contains(group.id) ? "pin.fill" : "pin")
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                if selecting {
+                    let allPicked = group.rows.allSatisfy { selection.contains($0.id) }
+                    Button(allPicked ? "Deselect" : "Select All") { selectRows(group.rows) }
+                        .disabled(!expanded || group.rows.isEmpty)
+                        .buttonStyle(.borderless)
+                        .frame(minHeight: 44)
+                } else {
+                    Button { togglePin(group.id) } label: {
+                        Image(systemName: pins.ids.contains(group.id) ? "pin.fill" : "pin")
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(!pins.ids.contains(group.id) && pins.ids.count >= DocsTaskPins.limit)
+                    .accessibilityLabel((pins.ids.contains(group.id) ? "Unpin " : "Pin ") + group.title)
+                    Button { adding = group; composing = true } label: {
+                        Image(systemName: "plus.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Add task to \(group.title)")
                 }
-                .buttonStyle(.borderless)
-                .disabled(!pins.ids.contains(group.id) && pins.ids.count >= DocsTaskPins.limit)
-                .accessibilityLabel((pins.ids.contains(group.id) ? "Unpin " : "Pin ") + group.title)
-                Button { adding = group; composing = true } label: {
-                    Image(systemName: "plus.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Add task to \(group.title)")
             }
         }
     }
 
+    @ViewBuilder
     private func taskRow(_ row: TextTaskRow, now: Date) -> some View {
+        if selecting {
+            let picked = selection.contains(row.id)
+            Button { selectRows([row]) } label: {
+                HStack {
+                    Image(systemName: picked ? "checkmark.circle.fill" : "circle")
+                    VStack(alignment: .leading) {
+                        Text(row.title).strikethrough(row.completed).foregroundStyle(.primary)
+                        Text(row.origin).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityValue(row.completed ? "Completed" : "Open")
+            .accessibilityAddTraits(picked ? .isSelected : [])
+        } else {
+            regularRow(row, now: now)
+        }
+    }
+
+    private func regularRow(_ row: TextTaskRow, now: Date) -> some View {
         HStack(alignment: .top, spacing: 4) {
             Button { toggle(row) } label: {
                 Image(systemName: row.completed ? "checkmark.square.fill" : "square")

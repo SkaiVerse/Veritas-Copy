@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_bulk_selection_cannot_include_hidden_or_wrong_state_tasks(self):
+        view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
+        for token in ("!collapsed.contains($0.noteID)", "selection.formIntersection(ids)",
+                      "let picked = visible.filter", "picked.filter { !$0.completed }", r"picked.filter(\.completed)",
+                      "setCompletion(true, for: open)", "setCompletion(false, for: done)", "selectRows(group.rows)",
+                      "try update(Array(byOwner.keys))", "try TextTaskDraft.setting(completed"):
+            self.assertIn(token, view)
+
     def test_f02_batch_validates_before_marker_edits_and_encodes_once(self):
         code = Path("App/Sources/Editor/TextTaskEditor.swift").read_text(encoding="utf-8")
         batch = code[code.index("static func setting("):code.index("struct TextTaskSheet")]

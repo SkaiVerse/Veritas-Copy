@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F02.11 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-26 BK-14 · 2026-12-31
+
+Device verification remains open for F02.11. Next verify duplicate and move paths and visual details. Test VoiceOver, narrow width, cross-midnight selection and forced write failures on Apple.
+
 ## Docs F02.10 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-26 BK-14 · 2026-12-31
 
 Device verification remains open for F02.10. Next enable scoped multi-selection. Verify link preservation, competing edits, alerts, failure and publication latency on Apple.
