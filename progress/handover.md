@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C02.5 · DS-06 DS-13 IT-10 IT-13 · 2026-12-31
+
+codex/craft-tables after 4920f4fc1277e06e2d553d0661e01faf94336e3b. Local-only instruction in effect. Windows Python 3.11. Use the editor cover aspect and position for PDF, print and image export. Rasterize the strip before drawing into PDF, bounded at 1600 pixels. Retain whole-document and Show Cover gates, missing-file reporting and original assets.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-06 DS-13 IT-10 IT-13 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 100 tests. Hosted two-tone portrait fixture checks distinct top and bottom output, aspect and unchanged source. |
+| Local Apple suite | DS-06 DS-13 IT-10 IT-13 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-06 DS-13 IT-10 IT-13 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Inspect PDF and PNG crop at both limits and midpoint, with a missing photo and in scoped exports. Check dated and ordinary pages. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C02.4 · DS-13 DS-04 IT-10 IT-13 · 2026-12-31
 
 codex/craft-tables after 02c68e692999d2010657fe830dac8027324631c8. Local-only instruction in effect. Windows Python 3.11. Offer Use Page Colors for styled Docs. Select it initially for explicit paper or text colors in the review sheet. Dark Appearance overrides it. Both off keeps white print paper. The option participates in review equality and invalidation, including PNG padding. Warn on low contrast and preserve the authored choice. No new stored property on documents or backups.

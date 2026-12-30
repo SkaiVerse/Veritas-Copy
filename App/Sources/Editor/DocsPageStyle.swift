@@ -137,6 +137,8 @@ enum DocsPageLayout {
         max(240, min(wide ? 1080 : 760, pane - (pane < 560 ? 32 : 64)))
     }
 
+    static let coverAspect: CGFloat = 4.6
+
     static func crop(_ image: CGSize, in bounds: CGRect, position: Double) -> CGRect {
         guard image.width > 0, image.height > 0 else { return bounds }
         let scale = max(bounds.width / image.width, bounds.height / image.height)
@@ -355,7 +357,7 @@ struct DocsCover: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .aspectRatio(4.6, contentMode: .fit)
+        .aspectRatio(DocsPageLayout.coverAspect, contentMode: .fit)
         .background(.quaternary)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .task(id: style.coverFilename) {

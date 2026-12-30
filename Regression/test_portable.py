@@ -20,6 +20,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c02_share_uses_saved_cover_position(self):
+        sheet = (Path(__file__).parent.parent / "App/Sources/Editor/DocsExportSheet.swift").read_text(encoding="utf-8")
+        self.assertIn("coverStrip(cover, position: document.textPageStyle?.coverPosition", sheet)
+        self.assertIn("coverStrip(coverImage, position: document?.textPageStyle?.coverPosition", sheet)
+        self.assertIn(("DocsPageStyleFocusTests", "testExportRendersDifferentCoverPixelsForTopAndBottomWithoutStretching"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c02_export_uses_frozen_paper_color_for_png_and_pdf(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         sheet = (editor / "DocsExportSheet.swift").read_text(encoding="utf-8")

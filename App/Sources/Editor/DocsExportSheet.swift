@@ -55,6 +55,19 @@ enum DocsExportRenderer {
         return (labels, height)
     }
 
+    /// Flatten only the visible crop. Clipping a full photo in the PDF context
+    /// alone would still embed the off-page pixels.
+    static func coverStrip(_ image: UIImage, position: Double) -> UIImage {
+        let width = min(1600, max(1, image.size.width * image.scale))
+        let size = CGSize(width: width, height: max(1, (width / DocsPageLayout.coverAspect).rounded()))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let bounds = CGRect(origin: .zero, size: size)
+            image.draw(in: DocsPageLayout.crop(image.size, in: bounds, position: position))
+        }
+    }
+
     static func printColors(_ document: VeritasDocument?, options: DocsExportOptions) -> (paper: UIColor, ink: UIColor) {
         if options.useDarkAppearance {
             return (UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1),
@@ -396,12 +409,13 @@ enum DocsExportRenderer {
                 if let coverURL = DocsExportPayload.localAsset(coverName, directory: assetDirectory),
                    (try? DocsExportFiles.fingerprint(coverURL)) != nil,
                    let cover = PDFAndExportManager.downsampledImage(at: coverURL, maxPixelEdge: 1600) {
-                    let coverRect = CGRect(x: margin, y: cursorY, width: contentWidth, height: 140)
+                    let coverRect = CGRect(x: margin, y: cursorY, width: contentWidth,
+                                           height: contentWidth / DocsPageLayout.coverAspect)
                     ctx.cgContext.saveGState()
                     UIBezierPath(roundedRect: coverRect, cornerRadius: 10).addClip()
-                    cover.draw(in: coverRect)
+                    coverStrip(cover, position: document.textPageStyle?.coverPosition ?? 0.5).draw(in: coverRect)
                     ctx.cgContext.restoreGState()
-                    cursorY += 154
+                    cursorY += coverRect.height + 14
                     atFreshPage = false
                 } else {
                     onIncompleteRender()
@@ -585,7 +599,7 @@ enum DocsExportRenderer {
             let url = PDFAndExportManager.resolveAssetURL(filename: name, assetDirectory: dir)
             return PDFAndExportManager.cachedDownsampledImage(at: url, maxPixelEdge: 1200)
         }()
-        let coverH: CGFloat = coverImage != nil ? 168 : 0
+        let coverH: CGFloat = coverImage != nil ? innerWidth / DocsPageLayout.coverAspect + 16 : 0
 
         let titleAttr = NSAttributedString(
             string: options.showTitle ? title : "",
@@ -628,7 +642,7 @@ enum DocsExportRenderer {
                 let cRect = CGRect(x: pad, y: y, width: innerWidth, height: coverH - 16)
                 ctx.cgContext.saveGState()
                 UIBezierPath(roundedRect: cRect, cornerRadius: 12).addClip()
-                coverImage.draw(in: cRect)
+                coverStrip(coverImage, position: document?.textPageStyle?.coverPosition ?? 0.5).draw(in: cRect)
                 ctx.cgContext.restoreGState()
                 y += coverH
             }

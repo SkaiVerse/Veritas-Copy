@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C02.5 · DS-06 DS-13 IT-10 IT-13 · 2026-12-31
+
+Device verification remains open for C02.5. Inspect PDF and PNG crop at both limits and midpoint, with a missing photo and in scoped exports. Check dated and ordinary pages.
+
 ## Docs C02.4 · DS-13 DS-04 IT-10 IT-13 · 2026-12-31
 
 Device verification remains open for C02.4. Verify reviewed payload pixels, text contrast and page fill after switching formats. Check cover crop and vertical position next.

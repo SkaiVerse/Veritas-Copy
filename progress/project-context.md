@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C02.5 · DS-06 DS-13 IT-10 IT-13 · 2026-12-31
+
+Use the editor cover aspect and position for PDF, print and image export. Rasterize the strip before drawing into PDF, bounded at 1600 pixels. Retain whole-document and Show Cover gates, missing-file reporting and original assets.
+
 ## Docs C02.4 · DS-13 DS-04 IT-10 IT-13 · 2026-12-31
 
 Offer Use Page Colors for styled Docs. Select it initially for explicit paper or text colors in the review sheet. Dark Appearance overrides it. Both off keeps white print paper. The option participates in review equality and invalidation, including PNG padding. Warn on low contrast and preserve the authored choice. No new stored property on documents or backups.

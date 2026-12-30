@@ -21,6 +21,25 @@ final class DocsPageStyleFocusTests: XCTestCase {
         XCTAssertFalse(draft.accepts(doc, reading: false))
     }
 
+    func testExportRendersDifferentCoverPixelsForTopAndBottomWithoutStretching() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 460, height: 800), format: format).image { renderer in
+            UIColor.red.setFill()
+            renderer.fill(CGRect(x: 0, y: 0, width: 460, height: 400))
+            UIColor.blue.setFill()
+            renderer.fill(CGRect(x: 0, y: 400, width: 460, height: 400))
+        }
+        let top = DocsExportRenderer.coverStrip(image, position: 0)
+        let bottom = DocsExportRenderer.coverStrip(image, position: 1)
+        XCTAssertEqual(top.size, CGSize(width: 460, height: 100))
+        XCTAssertEqual(bottom.size, top.size)
+        let topData = try XCTUnwrap(top.pngData())
+        let bottomData = try XCTUnwrap(bottom.pngData())
+        XCTAssertNotEqual(topData, bottomData)
+        XCTAssertEqual(image.size.height, 800)
+    }
+
     func testPrintColorsHonorTheDraftSnapshotWhitePaperAndDarkOverride() throws {
         var doc = VeritasDocument(title: "Study", layoutMode: .textDocument)
         var options = DocsExportOptions()
