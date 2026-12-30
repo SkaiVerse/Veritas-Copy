@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_d03_structured_copy_keeps_bounds_for_rows_without_pages(self):
+        root = Path(__file__).parent.parent
+        src = (root / "App/Sources/Editor/DocsCellPage.swift").read_text(encoding="utf-8")
+        self.assertIn("saved = Payload(owner: owner, generation: UIPasteboard.general.changeCount", src)
+        self.assertIn(("DocsCellPageTests", "testFormattedRowWithoutPagesDoesNotPastePartiallyAtTheEdge"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_d03_blank_cell_naming_is_shared_and_pane_owned(self):
         root = Path(__file__).parent.parent
         src = (root / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")

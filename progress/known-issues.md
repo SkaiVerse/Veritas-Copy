@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs D03.3 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-02 · 2026-12-31
+
+Device verification remains open for D03.3. Try same and other table paste after refusal, Cut then Paste twice, duplicate pages and explicit links in each pane. Verify copy feedback.
+
 ## Docs D03.2 · DT-20 DT-21 DT-22 DT-24 BL-17 · 2026-12-31
 
 Device verification remains open for D03.2. Test both entry points, dismissal and keyboard on real iPad, narrow and wide columns, mixed text, save failure, Undo and explicit page open. Check copy, cut and paste next.

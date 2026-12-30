@@ -4,6 +4,34 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCellPageTests: XCTestCase {
+    @MainActor
+    func testFormattedRowWithoutPagesDoesNotPastePartiallyAtTheEdge() throws {
+        let owner = UUID()
+        var grid = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 480, height: 112),
+                                      rows: 2, columns: 3)
+        grid.cells[0].text = "10"
+        grid.cells[0].isBold = true
+        grid.cells[0].numberFormat = TableNumberFormat(.currency, places: 2, grouping: true, currencyCode: "INR")
+        let row = VeritasTableCellRange.axis(grid, row: 0)
+        let edge = VeritasTableCellRange(tableID: grid.id, anchorRow: 1, anchorCol: 1)
+        let room = VeritasTableCellRange(tableID: grid.id, anchorRow: 1, anchorCol: 0)
+        for cut in [false, true] {
+            DocsPageClipboard.copy(grid, range: row, owner: owner, cut: cut)
+            let payload = try XCTUnwrap(DocsPageClipboard.current(owner))
+            XCTAssertNil(payload.completeTargets(in: grid, at: edge))
+            XCTAssertEqual(payload.completeTargets(in: grid, at: room)?.count, 0)
+            XCTAssertNil(DocsPageClipboard.current(UUID()))
+            XCTAssertEqual(DocsPageClipboard.current(owner)?.move, cut)
+            var pasted = grid
+            VeritasTableRangeHelper.pasteClipboard(into: &pasted, startingAt: room)
+            let cell = pasted.cell(row: 1, col: 0)
+            XCTAssertTrue(cell.isBold)
+            XCTAssertEqual(cell.numberFormat, grid.cells[0].numberFormat)
+            XCTAssertEqual(cell.id, grid.cell(row: 1, col: 0).id)
+            XCTAssertEqual(cell.text, "10")
+        }
+    }
+
     func testInlineCellTitleValidatesTheOriginalTableAndSelection() throws {
         let table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 320, height: 112),
                                        rows: 2, columns: 2)

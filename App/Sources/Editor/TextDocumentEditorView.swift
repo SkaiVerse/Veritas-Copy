@@ -8444,7 +8444,7 @@ public struct TextDocumentEditorView: View {
         var targets = [TableAddress: UUID]()
         if let payload {
             guard let all = payload.completeTargets(in: table, at: range) else {
-                showToast("These pages need more room. Choose another cell or enlarge the table.")
+                showToast("These cells need more room. Choose another cell or enlarge the table.")
                 return
             }
             targets = all

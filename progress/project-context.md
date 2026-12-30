@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs D03.3 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-02 · 2026-12-31
+
+The Docs clipboard previously dropped bounds when there were no page targets. Retain the source footprint for every local structured copy so an edge paste cannot silently truncate a formatted row or cut. Reject locked and invalid destinations. Preserve page cloning, literal external text and shared canvas behavior.
+
 ## Docs D03.2 · DT-20 DT-21 DT-22 DT-24 BL-17 · 2026-12-31
 
 Clip 14 at 349–363 seconds names a cell page in place. Add Content and slash Page share the existing IME-aware Docs title control. Blank input defaults to Page Title. Cancel preserves the original. Confirm verifies the live owner, revision, table and selection before the existing single creation transaction. Keep occupied text and multiline conversions intact.

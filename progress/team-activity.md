@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs D03.3 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-02 · 2026-12-31
+
+Codex on codex/craft-tables from 0ce1398. Validate complete formatted paste bounds even without page cells. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs D03.2 · DT-20 DT-21 DT-22 DT-24 BL-17 · 2026-12-31
 
 Codex on codex/craft-tables from ce06bab. Name a blank page from its table cell before opening. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

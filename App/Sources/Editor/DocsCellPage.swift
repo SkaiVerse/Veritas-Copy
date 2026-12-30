@@ -147,6 +147,7 @@ enum DocsPageClipboard {
         var footprint: VeritasTableCellRange? = nil
 
         func completeTargets(in grid: VeritasTableObject, at range: VeritasTableCellRange) -> [TableAddress: UUID]? {
+            guard !grid.isLocked, range.fits(grid), range.isRectangle else { return nil }
             if let footprint {
                 let startRow = range.rowRange.lowerBound
                 let startColumn = range.colRange.lowerBound
@@ -186,7 +187,9 @@ enum DocsPageClipboard {
             literals.cells[i].docsPageID = nil
         }
         _ = VeritasTableRangeHelper.copyTSV(from: literals, range: range, formulas: true)
-        saved = cells.isEmpty ? nil : Payload(owner: owner, generation: UIPasteboard.general.changeCount,
+        // The footprint belongs to the entire structured copy, even when
+        // none of its cells point to pages. Never truncate a cut at the edge.
+        saved = Payload(owner: owner, generation: UIPasteboard.general.changeCount,
             origin: TableAddress(range.rowRange.lowerBound, range.colRange.lowerBound), cells: cells, move: cut, footprint: range)
     }
 }
