@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_d02_formula_grip_and_source_share_one_row(self):
+        root = Path(__file__).parent.parent
+        src = (root / "App/Sources/Editor/DocsFormulaBar.swift").read_text(encoding="utf-8")
+        self.assertIn("grip(paneSize: paneSize, origin: origin)\n                DocsFormulaField(", src)
+        self.assertIn("referenceTools.labelStyle(.iconOnly)", src)
+        self.assertIn("ScrollView(.horizontal, showsIndicators: false) { referenceTools }", src)
+        self.assertIn(("DocsFormulaTests", "testCompactReferenceControlsRespectPaneAndTextSize"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_d01_drag_outline_is_pane_local_and_cleared_with_the_draft(self):
         root = Path(__file__).parent.parent
         editor = (root / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")

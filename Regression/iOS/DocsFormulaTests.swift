@@ -1,8 +1,17 @@
 import XCTest
+import SwiftUI
 import DocumentModel
 @testable import Veritas
 
 final class DocsFormulaTests: XCTestCase {
+    func testCompactReferenceControlsRespectPaneAndTextSize() {
+        XCTAssertTrue(DocsFormulaPlacement.compactTools(width: 340, size: .large))
+        XCTAssertTrue(DocsFormulaPlacement.compactTools(width: 800, size: .xLarge))
+        XCTAssertFalse(DocsFormulaPlacement.compactTools(width: 339, size: .large))
+        XCTAssertFalse(DocsFormulaPlacement.compactTools(width: 800, size: .xxLarge))
+        XCTAssertFalse(DocsFormulaPlacement.compactTools(width: 800, size: .accessibility1))
+    }
+
     func testC01FormulaPanelAvoidsVisibleDestinationAndClampsToPane() {
         let panel = CGSize(width: 390, height: 215)
         let pane = CGSize(width: 860, height: 520)

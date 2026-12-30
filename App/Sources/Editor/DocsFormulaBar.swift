@@ -248,6 +248,10 @@ struct DocsFormulaAnchor: PreferenceKey {
 }
 
 enum DocsFormulaPlacement {
+    static func compactTools(width: CGFloat, size: DynamicTypeSize) -> Bool {
+        width >= 340 && size <= .xLarge
+    }
+
     /// Offset relative to the bottom center of the editor overlay.
     static func offset(cell: CGRect?, panel: CGSize, pane: CGSize) -> CGSize {
         guard let cell, !cell.isEmpty, !cell.isInfinite, panel.width > 0, panel.height > 0,
@@ -285,6 +289,7 @@ struct DocsFormulaBar: View {
     @State private var fallback = false
     @State private var discard = false
     @State private var submitted = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var highlighted: String?
     @ScaledMetric(relativeTo: .body) private var fieldHeight: CGFloat = 40
     @State private var panel = CGSize.zero
@@ -383,7 +388,7 @@ struct DocsFormulaBar: View {
             session.buffer.choose(buffer.mode == mode ? .normal : mode)
         } label: {
             Label(label, systemImage: icon).font(.subheadline.weight(.medium))
-                .padding(.horizontal, 8).frame(minHeight: 44)
+                .padding(.horizontal, 8).frame(minWidth: 44, minHeight: 44)
         }
         .buttonStyle(DocsToolKey(selected: buffer.mode == mode))
         .accessibilityAddTraits(buffer.mode == mode ? .isSelected : [])
@@ -462,64 +467,82 @@ struct DocsFormulaBar: View {
         }
     }
 
-    private var commandRows: some View {
+    private var referenceTools: some View {
+        HStack(spacing: 4) {
+            choice(.range, "Select Range", "rectangle.dashed")
+            choice(.cells, "Select Cells", "square.grid.3x3")
+            Button { fallback = true } label: { Image(systemName: "tablecells").frame(width: 44, height: 44) }
+                .buttonStyle(DocsToolKey())
+                .accessibilityLabel("Separate reference grid")
+        }
+        .disabled(session.composing || !current)
+    }
+
+    private var feedback: some View {
+        HStack(spacing: 4) {
+            if draft.cell.spreadsheetFormula != nil {
+                Image(systemName: "exclamationmark.triangle").accessibilityLabel("Imported formula")
+            }
+            status.fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button { UIPasteboard.general.string = buffer.source } label: {
+                Image(systemName: "doc.on.doc").frame(width: 44, height: 44)
+            }.accessibilityLabel("Copy formula source")
+        }
+    }
+
+    private func commandRows(compact: Bool) -> some View {
         VStack(spacing: 4) {
             controls.disabled(session.composing || !current)
                 .animation(reduce ? nil : .easeOut(duration: 0.16), value: suggestions)
-                .onChange(of: buffer.source) { _, _ in highlighted = nil }
-            ScrollView(.horizontal, showsIndicators: false) {
+            if compact {
                 HStack(spacing: 6) {
-                    choice(.range, "Select Range", "rectangle.dashed")
-                    choice(.cells, "Select Cells", "square.grid.3x3")
-                    Button { fallback = true } label: { Image(systemName: "tablecells").frame(width: 44, height: 44) }
-                        .buttonStyle(DocsToolKey())
-                        .accessibilityLabel("Separate reference grid")
+                    referenceTools.labelStyle(.iconOnly).fixedSize()
+                    feedback.font(.caption)
                 }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .scrollBounceBehavior(.basedOnSize)
-            .disabled(session.composing || !current)
-            HStack {
-                if draft.cell.spreadsheetFormula != nil {
-                    Image(systemName: "exclamationmark.triangle").accessibilityLabel("Imported formula")
-                }
-                status.fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Button { UIPasteboard.general.string = buffer.source } label: {
-                    Image(systemName: "doc.on.doc").frame(width: 44, height: 44)
-                }.accessibilityLabel("Copy formula source")
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) { referenceTools }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .scrollBounceBehavior(.basedOnSize)
+                feedback
             }
         }
     }
 
+    private func grip(paneSize: CGSize, origin: CGSize) -> some View {
+        VStack(spacing: 4) {
+            Capsule().fill(.secondary).frame(width: 26, height: 3)
+            Text(draft.address.name).font(.caption.monospacedDigit().weight(.semibold))
+                .lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.secondary)
+        }
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                    .updating($drag) { value, state, _ in state = value.translation }
+                    .onEnded { value in
+                        manualOffset = DocsStyleScope.clamp(
+                            CGSize(width: origin.width + value.translation.width,
+                                   height: origin.height + value.translation.height),
+                            panel: panel, pane: paneSize
+                        )
+                    }
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Move formula panel")
+            .accessibilityValue("Editing " + draft.address.name)
+            .accessibilityAction(named: Text("Reset position")) { manualOffset = nil }
+    }
+
     private func formulaCard(paneSize: CGSize, origin: CGSize, request: Request) -> some View {
-        VStack(spacing: 3) {
-            Capsule()
-                .fill(.secondary.opacity(0.45))
-                .frame(width: 40, height: 5)
-                .frame(width: 96, height: 44)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 3, coordinateSpace: .global)
-                        .updating($drag) { value, state, _ in state = value.translation }
-                        .onEnded { value in
-                            manualOffset = DocsStyleScope.clamp(
-                                CGSize(width: origin.width + value.translation.width,
-                                       height: origin.height + value.translation.height),
-                                panel: panel, pane: paneSize
-                            )
-                        }
-                )
-                .accessibilityLabel("Move formula panel")
-                .accessibilityAction(named: Text("Reset position")) { manualOffset = nil }
-            HStack(spacing: 6) {
+        let compact = DocsFormulaPlacement.compactTools(width: paneSize.width, size: typeSize)
+        return VStack(spacing: 3) {
+            HStack(spacing: 4) {
                 Button {
                     if buffer.source != draft.initialSource { discard = true } else { cancel() }
                 } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
                 .accessibilityLabel("Cancel formula").keyboardShortcut(.cancelAction)
-                Text(draft.address.name).font(.caption.monospacedDigit().weight(.semibold))
-                    .lineLimit(1).foregroundStyle(.secondary)
-                    .accessibilityLabel("Editing " + draft.address.name)
+                grip(paneSize: paneSize, origin: origin)
                 DocsFormulaField(session: session, navigate: suggestions.isEmpty ? nil : move,
                                  complete: acceptSuggestion, submit: submit)
                     .frame(height: max(40, fieldHeight)).padding(.horizontal, 9)
@@ -536,15 +559,16 @@ struct DocsFormulaBar: View {
             // Keep the only source field and its responder outside both
             // alternatives. Scroll just the commands on a short keyboard pane.
             ViewThatFits(in: .vertical) {
-                commandRows.fixedSize(horizontal: false, vertical: true)
+                commandRows(compact: compact).fixedSize(horizontal: false, vertical: true)
                 ScrollView {
-                    commandRows
+                    commandRows(compact: compact)
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
         }
         .font(.subheadline).padding(.horizontal, 12).padding(.vertical, 5)
-        .frame(maxWidth: 400)
+        .frame(maxWidth: compact ? 356 : 400)
+        .onChange(of: buffer.source) { _, _ in highlighted = nil }
         .modifier(DocsToolSurface())
         .padding(5)
         .onChange(of: current, initial: true) { _, valid in if !valid { session.retired = true } }

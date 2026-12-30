@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs D02.1 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
+
+V19 at 12, 28 and 69 seconds shows compact controls at the source. The address doubles as a drag grip. Normal panes share one row for reference choices and feedback. Narrow and large-type panes keep scrolling labeled tools. The same mounted source, operator strip, keyboard, cancellation and validated Apply remain.
+
 ## Docs D01.5 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-09 · 2026-12-31
 
 Comparison 91 calls for an outlined origin. Capture pane-local visible width, resolved anchor and sheet-clamped height once when transforming a Docs table. Use a noninteractive dashed outline during a move or whole-table resize. The existing draft handles lift, cancellation and teardown. Classic retains its original top coordinate and no outline.

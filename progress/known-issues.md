@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs D02.1 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
+
+Device verification remains open for D02.1. Verify range versus separate taps, keyboard dismissal, accessibility names, result wrapping, rotation, grip clamp and source position on an iPad.
+
 ## Docs D01.5 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-09 · 2026-12-31
 
 Device verification remains open for D01.5. Check moving and widening in both orientations, cancellation and final caret after a drop. Compare stroke with the recording on device. Continue with formula references and formatting.

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs D02.1 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
+
+Codex on codex/craft-tables from aa897ca. Condense the floating formula tools around one live field. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs D01.5 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-09 · 2026-12-31
 
 Codex on codex/craft-tables from 4a64f0c. Mark the visible table origin throughout whole-object drags. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
