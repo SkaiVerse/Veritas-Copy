@@ -6,6 +6,8 @@ import DocumentModel
 /// Own-process identity-only payload matching CollectionCards' drag contract.
 private struct DocsBoardDrag: Codable, Transferable {
     let source: CollectionCardSource
+    // Optional for interoperability with existing Library lane transfers.
+    var session: UUID? = nil
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: UTType(exportedAs: "com.veritas.notes.collection-card", conformingTo: .data))
@@ -36,6 +38,7 @@ struct DocsCollectionBoard: View {
     let onOpenGroupSettings: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var boardSession = UUID()
     @State private var targetedLaneKey: String?
     @State private var draggingRecordID: UUID?
     @State private var clearingSource: CollectionCardSource?
@@ -146,19 +149,18 @@ struct DocsCollectionBoard: View {
         let tint = showColors ? DocsPlacementPalette.laneTint(for: choice, fallbackIndex: choiceIdx) : Color.secondary
         let rows = projection.matchingRows(in: group, query: searchQuery)
         let key = laneKey(choiceID)
-        let isTargeted = targetedLaneKey == key
+        let isTargeted = !readOnly && targetedLaneKey == key
 
         return VStack(alignment: .leading, spacing: 8) {
             laneHeader(title: title, choice: choice, choiceID: choiceID, tint: tint, count: rows.count, field: field)
-
-            // Craft V25 30.8s bright cyan horizontal drop target line right below lane header.
-            if isTargeted {
-                Capsule()
-                    .fill(Color.cyan)
-                    .frame(height: 2.5)
-                    .transition(reduce ? .identity : .opacity)
-                    .allowsHitTesting(false)
-            }
+                .overlay(alignment: .bottom) {
+                    // V25 at 31 seconds. The insertion line lives in the existing gap.
+                    if isTargeted {
+                        Capsule().fill(Color.cyan).frame(height: 2.5).offset(y: 5)
+                            .transition(reduce ? .identity : .opacity)
+                            .allowsHitTesting(false)
+                    }
+                }
 
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 7) {
@@ -204,7 +206,7 @@ struct DocsCollectionBoard: View {
             return true
         } isTargeted: { active in
             withAnimation(reduce ? nil : .easeInOut(duration: 0.12)) {
-                if active { targetedLaneKey = key }
+                if active && !readOnly { targetedLaneKey = key }
                 else if targetedLaneKey == key { targetedLaneKey = nil }
             }
         }
@@ -316,8 +318,8 @@ struct DocsCollectionBoard: View {
             .opacity(isDragging ? 0.55 : 1.0)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .draggable(DocsBoardDrag(source: source)) {
+        .buttonStyle(DocsRecordCardStyle())
+        .modifier(DocsBoardLift(enabled: !readOnly, payload: DocsBoardDrag(source: source, session: boardSession)) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(titleText.isEmpty ? "Title" : titleText)
                     .font(.subheadline.weight(.semibold))
@@ -333,7 +335,7 @@ struct DocsCollectionBoard: View {
             .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
             .onAppear { draggingRecordID = record.id }
             .onDisappear { if draggingRecordID == record.id { draggingRecordID = nil } }
-        }
+        })
         .overlay(alignment: .topTrailing) {
             if !readOnly, let onSelectRecord {
                 DocsRecordSelectionButton(selected: isSelected) { onSelectRecord(record.id) }
@@ -417,6 +419,20 @@ struct DocsCollectionBoard: View {
             clearingSource = source
         } else {
             onMoveCard(source, destination, false)
+        }
+    }
+}
+
+private struct DocsBoardLift<Preview: View>: ViewModifier {
+    let enabled: Bool
+    let payload: DocsBoardDrag
+    @ViewBuilder let preview: () -> Preview
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.draggable(payload, preview: preview)
+        } else {
+            content.disabled(true)
         }
     }
 }

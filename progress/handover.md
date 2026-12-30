@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E02.6 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+codex/craft-tables after 1b2130187d9eb17561c8d036dd71b6025025a013. Local-only instruction in effect. Windows Python 3.11. V25 samples at 24, 31, 33 and 39 seconds show a cyan destination edge and lane change. The old conditional stack child moved the target during hover. Overlay the edge in the existing gap. Omit drag for read-only cards. Keep the Library payload readable with an optional session ID.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 143 tests. Portable checks cover the read-only branch, lane feedback and native pressed style. |
+| Local Apple suite | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify V25 timing and line position, cancellation, read-only interaction, Library interoperation, selection, VoiceOver and lane changes on device. Same-lane placement and card fields remain. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E02.5 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 codex/craft-tables after 7a1d2af1b39b577203f3e51a17246f6e123472b3. Local-only instruction in effect. Windows Python 3.11. Row numbers lift an own-process identity payload. A cyan guide marks the insertion edge. Drop revalidates table session, revision, view, occurrence and both visible IDs. Read-only, sorted and single-row groups omit the drag route. No schema or order persistence.

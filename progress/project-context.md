@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E02.6 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
+
+V25 samples at 24, 31, 33 and 39 seconds show a cyan destination edge and lane change. The old conditional stack child moved the target during hover. Overlay the edge in the existing gap. Omit drag for read-only cards. Keep the Library payload readable with an optional session ID.
+
 ## Docs E02.5 · CL-99 CL-100 CL-103 CL-105 CL-107 CL-114 · 2026-12-31
 
 Row numbers lift an own-process identity payload. A cyan guide marks the insertion edge. Drop revalidates table session, revision, view, occurrence and both visible IDs. Read-only, sorted and single-row groups omit the drag route. No schema or order persistence.

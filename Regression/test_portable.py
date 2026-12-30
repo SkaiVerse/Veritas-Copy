@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e02_board_disables_lifts_in_read_only_and_guide_keeps_lane_height(self):
+        src = (Path(__file__).parent.parent / "App/Sources/Editor/DocsCollectionBoard.swift").read_text(encoding="utf-8")
+        self.assertIn("DocsBoardLift(enabled: !readOnly", src)
+        self.assertIn("if active && !readOnly", src)
+        self.assertIn(".overlay(alignment: .bottom)", src)
+        self.assertIn("if enabled {\n            content.draggable(payload", src)
+        self.assertIn("var session: UUID? = nil", src)
+        self.assertIn(".buttonStyle(DocsRecordCardStyle())", src)
+
     def test_e02_table_lift_is_private_and_drop_only(self):
         import plistlib
         app = Path(__file__).parent.parent / "App"
