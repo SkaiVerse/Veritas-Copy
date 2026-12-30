@@ -14,6 +14,10 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b05_structured_pages_have_safe_input_boundary_coverage(self):
+        self.assertIn(("DocsPageTests", "testStructuredPageReservesFirstInputAfterItsSubtreeWithoutRenamingTitle"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b05_parent_capture_precedes_keyboard_dismissal(self):
         host = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         enter = host.split("private func enterPage(_ id: UUID, fromInspector: Bool, fromCell: Bool = false)", 1)[1].split("private var hasInspectorReturn", 1)[0]

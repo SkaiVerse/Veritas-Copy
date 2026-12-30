@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B05.2 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
+
+codex/craft-tables after 6994481b8ccf12c79b27f0be463a7c9b5014a062. Local-only instruction in effect. Windows Python 3.11. A page without an ordinary direct paragraph fell back to the first character of the title. Remove the fallback and prepare a transient end-of-page boundary using the existing first-input edit. Preserve the heading, descendants, following sibling IDs and offsets. This part defines the boundary only. The next part connects focus and input.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-07 BL-13 BL-17 BM-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 78 tests. Hosted test covers nested preview, multiline input, Unicode, changed anchors and ordinary child entry. |
+| Local Apple suite | BL-07 BL-13 BL-17 BM-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-07 BL-13 BL-17 BM-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B05.3 bind this boundary to the live editor and explicit insertion. Verify focus, paste, IME, Undo and no mutation on opening. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B05.1 · BL-07 BL-13 BL-17 DS-09 · 2026-12-31
 
 codex/craft-tables after df840ccf957c56f666737d2ed1ffa16122ed05d0. Local-only instruction in effect. Windows Python 3.11. Clip 01 at 03:16–04:26 keeps the parent continuation separate from explicit entry. Previously page entry resigned before saving the parent and Back never resumed typing. Capture before resignation, resolve visible stable endpoints with whole graphemes, and resume only through the pane and responder guarded body route. Yield to a newer edit or focused body. Keep cell selection, inspector routing, child opening and scroll anchors. No storage changes.

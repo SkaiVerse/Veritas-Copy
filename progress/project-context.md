@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B05.2 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
+
+A page without an ordinary direct paragraph fell back to the first character of the title. Remove the fallback and prepare a transient end-of-page boundary using the existing first-input edit. Preserve the heading, descendants, following sibling IDs and offsets. This part defines the boundary only. The next part connects focus and input.
+
 ## Docs B05.1 · BL-07 BL-13 BL-17 DS-09 · 2026-12-31
 
 Clip 01 at 03:16–04:26 keeps the parent continuation separate from explicit entry. Previously page entry resigned before saving the parent and Back never resumed typing. Capture before resignation, resolve visible stable endpoints with whole graphemes, and resume only through the pane and responder guarded body route. Yield to a newer edit or focused body. Keep cell selection, inspector routing, child opening and scroll anchors. No storage changes.

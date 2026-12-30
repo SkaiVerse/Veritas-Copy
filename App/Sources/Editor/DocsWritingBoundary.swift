@@ -16,6 +16,27 @@ struct DocsWritingBoundary: Equatable {
     let trailing: TextBlock?
     let displaced: Set<UUID>
     let offsets: [UUID: Int]
+    var isPageEnd = false
+
+    /// No ordinary direct child can take the first keystroke. Keep a native
+    /// endpoint on the visible heading, but insert after the whole subtree.
+    static func pageEnd(_ id: UUID, in index: TextBlockIndex, text: NSString,
+                        flow: DocsPageFlow, offsets: [UUID: Int]) -> Self? {
+        guard text.length == index.length, let page = flow.current, index.blocks.indices.contains(page),
+              index.blocks[page].kind == .page, index.blocks[page].id == id,
+              flow.entryOffset(in: index, page: id) == nil else { return nil }
+        let row = index.end(of: page)
+        func endOfText(_ i: Int) -> Int {
+            var end = NSMaxRange(index.range(i))
+            while end > index.starts[i], [10, 13, 0x2029].contains(Int(text.character(at: end - 1))) { end -= 1 }
+            return end
+        }
+        return Self(owner: id, parent: id, left: id, right: nil,
+                    selection: NSRange(location: endOfText(page), length: 0), reuse: nil,
+                    insertion: endOfText(row - 1), row: row,
+                    reserved: TextBlock(depth: index.blocks[page].depth + 1),
+                    trailing: nil, displaced: [], offsets: offsets, isPageEnd: true)
+    }
 
     /// Group a photo strip as a single stop. Only text-indexed objects can
     /// move to the far side of a new paragraph without changing ownership.
@@ -79,7 +100,8 @@ struct DocsWritingBoundary: Equatable {
         let atHeading = parent == owner && index.blocks[source].kind == .page
         let ownerParent = index.parent(of: source).map { index.blocks[$0].id }
         guard reuse == nil, anchors == offsets, index.length == text.length, index.blocks[source].id == owner,
-              (atHeading ? source + 1 : index.end(of: source)) == row,
+              (!isPageEnd || atHeading),
+              (atHeading && !isPageEnd ? source + 1 : index.end(of: source)) == row,
               atHeading || ownerParent == parent,
               DocsTextBoundaries.complete(NSRange(location: insertion, length: 0), in: text)
         else { throw TextBlockError.stale }

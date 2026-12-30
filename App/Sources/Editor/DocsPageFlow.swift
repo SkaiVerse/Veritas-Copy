@@ -102,7 +102,8 @@ struct DocsPageFlow: Equatable {
                 return index.starts[row]
             }
         }
-        return index.starts[current]
+        // A title is never a fallback typing destination.
+        return nil
     }
 
     func allows(_ range: NSRange, in index: TextBlockIndex) -> Bool {

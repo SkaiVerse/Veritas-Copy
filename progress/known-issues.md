@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B05.2 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
+
+Device verification remains open for B05.2. Next B05.3 bind this boundary to the live editor and explicit insertion. Verify focus, paste, IME, Undo and no mutation on opening.
+
 ## Docs B05.1 · BL-07 BL-13 BL-17 DS-09 · 2026-12-31
 
 Device verification remains open for B05.1. Verify keyboard on and off across six levels, rapid Back, pane switches, table and record entry. Compare horizontal travel separately. Next check first-open behavior on pages with only structured children.

@@ -5,6 +5,37 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPageTests: XCTestCase {
+    func testStructuredPageReservesFirstInputAfterItsSubtreeWithoutRenamingTitle() throws {
+        let rows = [TextBlock(kind: .page), TextBlock(kind: .page, depth: 1),
+                    TextBlock(depth: 2), TextBlock()]
+        let text = "Weekly\nInside\nHidden 🌊\nNow" as NSString
+        let index = TextBlockIndex(text as String, saved: rows)
+        var route = DocsPageRoute()
+        route.reveal(rows[0].id, in: index, enter: true)
+        let flow = DocsPageFlow(index, route: route)
+        XCTAssertNil(flow.entryOffset(in: index, page: rows[0].id))
+        let photo = UUID(), table = UUID()
+        let anchors = [photo: index.starts[2], table: index.starts[3]]
+        let gap = try XCTUnwrap(DocsWritingBoundary.pageEnd(rows[0].id, in: index, text: text,
+                                                            flow: flow, offsets: anchors))
+        XCTAssertEqual(gap.selection.location, "Weekly".utf16.count)
+        XCTAssertEqual(index.blocks, rows)
+        let result = try gap.edit("A\nB", in: index, text: text, anchors: anchors)
+        XCTAssertEqual(text.replacingCharacters(in: NSRange(location: gap.insertion, length: 0),
+                                                with: result.replacement), "Weekly\nInside\nHidden 🌊\nA\nB\nNow")
+        XCTAssertEqual(result.index.blocks.map(\.depth), [0, 1, 2, 1, 1, 0])
+        XCTAssertEqual(result.index.blocks[3].id, gap.reserved.id)
+        XCTAssertEqual(result.index.blocks.last?.id, rows[3].id)
+        XCTAssertEqual(result.offsets[photo], anchors[photo])
+        XCTAssertEqual(result.offsets[table], result.index.starts[5])
+        XCTAssertEqual(result.caret, result.index.starts[4] + 1)
+        XCTAssertThrowsError(try gap.edit("X", in: index, text: text, anchors: [:]))
+        route.reveal(rows[1].id, in: index, enter: true)
+        let child = DocsPageFlow(index, route: route)
+        XCTAssertNil(DocsWritingBoundary.pageEnd(rows[1].id, in: index, text: text, flow: child, offsets: anchors))
+        XCTAssertNil(DocsWritingBoundary.pageEnd(rows[0].id, in: index, text: text, flow: child, offsets: anchors))
+    }
+
     func testFirstOpenLandsInVisibleChildWithoutCrossingIntoOtherPages() {
         let blocks = [TextBlock(kind: .page), TextBlock(kind: .page, depth: 1),
                       TextBlock(depth: 2), TextBlock(depth: 1), TextBlock()]

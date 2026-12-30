@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.2 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
+
+Codex on codex/craft-tables from 6994481. Page entry rejects the title as an automatic writing target. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.1 · BL-07 BL-13 BL-17 DS-09 · 2026-12-31
 
 Codex on codex/craft-tables from df840cc. Capture parent selection and keyboard before page entry. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
