@@ -3530,11 +3530,11 @@ public struct TextDocumentEditorView: View {
         // The backdrop extends half a margin span on either side of the text.
         // Reserve the whole sheet in the leading-aligned stack, outside stage coordinates.
         .frame(width: effectiveColumnWidth * stageFootprintRatio * resolvedZoom, alignment: .top)
-        .onChange(of: slashMenuState?.query) { _, _ in
-            insertNavigation.queryChanged()
+        .onChange(of: slashMenuState?.query) { _, query in
+            if insertMenu == nil { insertNavigation.queryChanged(query ?? "") }
         }
         .onChange(of: slashMenuState == nil) { _, isNil in
-            if isNil { insertNavigation = DocsInsertNavigation() }
+            if isNil && insertMenu == nil { insertNavigation = DocsInsertNavigation() }
         }
         .onChange(of: blockScrollToken) { _, _ in
             textFlushBox.viewportEpoch &+= 1
@@ -9149,7 +9149,7 @@ public struct TextDocumentEditorView: View {
                         unavailable: options.isEmpty ? unavailableCommand : nil, slash: insertMenu == nil,
                         availableHeight: frame.height, query: Binding(get: { currentInsertQuery }, set: {
                             insertQuery = $0
-                            insertNavigation.queryChanged()
+                            insertNavigation.queryChanged($0)
                         }), move: moveSlashSelection, accept: confirmSlashSelection, choose: chooseInsert, clear: clearInsertQuery,
                         close: cancelInsert, expanded: Binding(get: { insertExpanded }, set: { expanded in
                             if !expanded || textFlushBox.endBodyEditing?() == true { insertExpanded = expanded }
@@ -9315,8 +9315,11 @@ public struct TextDocumentEditorView: View {
     }
 
     private func clearInsertQuery() {
-        insertNavigation = DocsInsertNavigation()
-        if insertMenu != nil { insertQuery = ""; return }
+        if insertMenu != nil {
+            insertQuery = ""
+            insertNavigation.queryChanged("")
+            return
+        }
         guard let slash = slashMenuState, slash.matchLength > 1 else { return }
         do {
             let insertion = try captureInsertion(slash)

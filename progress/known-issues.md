@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.12 · DI-02 DI-09 DI-01 · 2026-12-31
+
+Device verification remains open for B04.12. Next B04.13 inline notation and mention entry. Check plus and slash query transitions, scroll position, IME, focus and Split on iPad.
+
 ## Docs B04.11 · DI-01 DI-02 DI-05 DI-09 · 2026-12-31
 
 Device verification remains open for B04.11. Next B04.12 category and query recovery. Compare live tap targets, Reduce Motion, scrolling and keyboard focus. Remaining commands require separate evidence.

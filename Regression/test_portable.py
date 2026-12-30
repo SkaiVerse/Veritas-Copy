@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b04_clear_keeps_navigation_context(self):
+        host = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        clear = host.split("private func clearInsertQuery()", 1)[1].split("private func moveSlashSelection", 1)[0]
+        self.assertNotIn("insertNavigation = DocsInsertNavigation()", clear)
+        self.assertIn(("DocsInsertTests", "testB04ClearAndBackRestoreIndependentCategoryAndRootPositions"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b04_slash_suggestions_have_keyboard_and_pane_coverage(self):
         self.assertIn(("DocsInsertTests", "testB04FilteredSuggestionsRespectCaretPaneAndKeyboard"),
                       test_inventory(Path(__file__).parent / "iOS"))

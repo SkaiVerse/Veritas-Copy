@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.12 · DI-02 DI-09 DI-01 · 2026-12-31
+
+codex/craft-tables after 5ea86dde92a089f9091cc2738987737681eed6cc. Local-only instruction in effect. Windows Python 3.11. Clear used to replace the whole navigation model and filtering erased the saved parent. Keep a separate return position for browsing and category navigation. Preserve the search result when leaving a category mid-query. Keep existing matching, Escape, IME and caret checks.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-02 DI-09 DI-01 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 70 tests. Hosted coverage exercises Clear then Back and Back then Clear with independent menu positions. |
+| Local Apple suite | DI-02 DI-09 DI-01 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-02 DI-09 DI-01 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.13 inline notation and mention entry. Check plus and slash query transitions, scroll position, IME, focus and Split on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.11 · DI-01 DI-02 DI-05 DI-09 · 2026-12-31
 
 codex/craft-tables after 5ac3239d71f72c075d3ba783386f2eee1da165c0. Local-only instruction in effect. Windows Python 3.11. Clip 05 at 12.85s and 23.64s shows a short anchored list above the caret, with Gallery and Kanban first respectively. Use one 44 pt minimum row per result, up to seven before scrolling. Keep the original category browser for empty queries, drill-down, accessibility type and Classic. Keep keyboard, VoiceOver and Clear or Close under Insert options. No reranking without evidence.

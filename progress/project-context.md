@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.12 · DI-02 DI-09 DI-01 · 2026-12-31
+
+Clear used to replace the whole navigation model and filtering erased the saved parent. Keep a separate return position for browsing and category navigation. Preserve the search result when leaving a category mid-query. Keep existing matching, Escape, IME and caret checks.
+
 ## Docs B04.11 · DI-01 DI-02 DI-05 DI-09 · 2026-12-31
 
 Clip 05 at 12.85s and 23.64s shows a short anchored list above the caret, with Gallery and Kanban first respectively. Use one 44 pt minimum row per result, up to seven before scrolling. Keep the original category browser for empty queries, drill-down, accessibility type and Classic. Keep keyboard, VoiceOver and Clear or Close under Insert options. No reranking without evidence.

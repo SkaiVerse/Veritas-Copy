@@ -509,25 +509,43 @@ struct DocsInsertNavigation {
     var category: String?
     var highlight = 0
     var scrollID: String?
-    private var previous: (index: Int, scroll: String?)?
+    private typealias Position = (index: Int, scroll: String?)
+    private var previous: Position?
+    private var browsing: Position?
+    private var searching = false
 
     mutating func enter(_ category: String) {
-        previous = (highlight, scrollID)
+        if !searching { previous = (highlight, scrollID) }
         self.category = category
+        browsing = nil
         highlight = 0
         scrollID = nil
     }
 
-    mutating func queryChanged() {
-        highlight = 0
-        scrollID = nil
-        previous = nil
+    mutating func queryChanged(_ query: String = "") {
+        let next = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if next && !searching { browsing = (highlight, scrollID) }
+        if !next && searching {
+            highlight = browsing?.index ?? 0
+            scrollID = browsing?.scroll
+            browsing = nil
+        } else {
+            highlight = 0
+            scrollID = nil
+        }
+        searching = next
     }
 
     mutating func back() {
         category = nil
-        highlight = previous?.index ?? 0
-        scrollID = previous?.scroll
+        if searching {
+            // Search already shows every category. Preserve its active result,
+            // and return to the root's position when the query clears.
+            browsing = previous
+        } else {
+            highlight = previous?.index ?? 0
+            scrollID = previous?.scroll
+        }
         previous = nil
     }
 
@@ -844,7 +862,11 @@ struct DocsInsertPanel: View {
                 if options.indices.contains(i), navigation.scrollID == nil { proxy.scrollTo(options[i].id, anchor: .center) }
             }
             .onChange(of: query) { _, _ in
-                if let first = options.first { proxy.scrollTo(first.id, anchor: .top) }
+                if let saved = navigation.scrollID, options.contains(where: { $0.id == saved }) {
+                    proxy.scrollTo(saved, anchor: .top)
+                } else if let first = options.first {
+                    proxy.scrollTo(first.id, anchor: .top)
+                }
             }
         }
     }

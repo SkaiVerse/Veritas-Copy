@@ -333,6 +333,39 @@ final class DocsInsertTests: XCTestCase {
         XCTAssertTrue(CGRect(origin: .zero, size: narrow).contains(many))
     }
 
+    func testB04ClearAndBackRestoreIndependentCategoryAndRootPositions() {
+        let all = TextDocSlashOption.filtered(query: "")
+        var menu = DocsInsertNavigation()
+        menu.highlight = 2
+        menu.scrollID = all[2].id
+        menu.enter("Structure")
+        let structure = menu.results(in: all)
+        menu.highlight = 1
+        menu.scrollID = structure[1].id
+        menu.queryChanged("g")
+        menu.queryChanged("gall")
+        let matches = menu.results(in: TextDocSlashOption.filtered(query: "gall"), query: "gall")
+        XCTAssertEqual(matches[menu.highlight].kind, .gallery)
+        menu.queryChanged("")
+        XCTAssertEqual(menu.category, "Structure")
+        XCTAssertEqual(menu.results(in: all)[menu.highlight].id, structure[1].id)
+        XCTAssertEqual(menu.scrollID, structure[1].id)
+        menu.back()
+        XCTAssertEqual(menu.highlight, 2)
+        XCTAssertEqual(menu.scrollID, all[2].id)
+        menu.enter("Media")
+        menu.queryChanged("page")
+        menu.highlight = 1
+        menu.scrollID = "pageBreak"
+        menu.back()
+        XCTAssertNil(menu.category)
+        XCTAssertEqual(menu.highlight, 1)
+        XCTAssertEqual(menu.scrollID, "pageBreak")
+        menu.queryChanged("")
+        XCTAssertEqual(menu.highlight, 2)
+        XCTAssertEqual(menu.scrollID, all[2].id)
+    }
+
     func testCategoryReturnAndCaretPlacement() {
         let choices = TextDocSlashOption.filtered(query: "pag")
         var menu = DocsInsertNavigation()
