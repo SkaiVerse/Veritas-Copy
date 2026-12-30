@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B05.10 · BL-14 BM-20 BK-14 · 2026-12-31
+
+Device verification remains open for B05.10. Check actual preview, photo cancellation, references after cleanup and backup, both Split positions, VoiceOver and short heights. Next compare the plain page preview and Back transition.
+
 ## Docs B05.9 · BL-14 DS-08 BK-14 · 2026-12-31
 
 Device verification remains open for B05.9. Verify Files and Photos delays, retry, cancellation, rotation and saved asset identity on iPad. Next improve the local background picker. New saved color variants stay with S01 compatibility work.

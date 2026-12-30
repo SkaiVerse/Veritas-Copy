@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.10 · BL-14 BM-20 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from b1ab02b. Preview and select offline card backgrounds. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.9 · BL-14 DS-08 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from 3479616. Prevent stale background photos and early Apply. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

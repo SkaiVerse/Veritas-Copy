@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B05.10 · BL-14 BM-20 BK-14 · 2026-12-31
+
+codex/craft-tables after b1ab02b20383a3cd2ac60ad3042955984db0afff. Local-only instruction in effect. Windows Python 3.11. Clip 01 at 05:09–05:13 shows a three-column backdrop grid and selection indicator. Use a shared tone gradient for preview and Apply, checked thumbnails, local page assets and Photo Library. Keep the existing six tone indices, support shuffling and expose missing thumbnails. No external image service or new saved fields. Keep free custom colors and gradients for S01 compatibility review.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-14 BM-20 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 86 tests. Hosted tests cover ordered, duplicate, unsafe and excess filenames plus the six established tones. |
+| Local Apple suite | BL-14 BM-20 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-14 BM-20 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check actual preview, photo cancellation, references after cleanup and backup, both Split positions, VoiceOver and short heights. Next compare the plain page preview and Back transition. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B05.9 · BL-14 DS-08 BK-14 · 2026-12-31
 
 codex/craft-tables after 347961617b73a6dd42f7ca6ccbf421611e6e5488. Local-only instruction in effect. Windows Python 3.11. Loading was set inside the asynchronous photo task, leaving an early Apply window. Bind loading to the selected request immediately. Reject cancelled and superseded callbacks, allow a same-item retry and retain the previous preview on failure. Cancel loading, Reset and tone selection invalidate pending work. Keep import on Apply only with existing downsampling and asset handling.

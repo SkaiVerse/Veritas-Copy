@@ -13,7 +13,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | B03 | Sweep, hold, move and pane ownership | B02 | BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 | Hold cancellation preserves existing selection |
 | C01 | Shared Docs appearance and floating tools | A01 | DS-02 DS-08 DS-22 DT-04 | Inspector adapts commands, visual checks open |
 | B04 | Writing and commands | B03 C01 | DI-01 DI-02 DI-05 DI-09 DI-10 BM-09 BM-10 BM-21 DI-17 DI-18 DI-19 DS-19 DS-20 BL-16 DS-11 DS-08 DS-22 DS-02 DS-23 | Caret menu and Style show the active list including toggles |
-| B05 | Pages, cards, toggles and Back | B04 | BL-07 BL-13 BL-14 BL-15 BL-17 | Prevent stale background photos and early Apply |
+| B05 | Pages, cards, toggles and Back | B04 | BL-07 BL-13 BL-14 BL-15 BL-17 | Preview and select offline card backgrounds |
 | B06 | Animated page boundaries | B05 | DS-18 DS-19 AC-10 AC-11 | Queued |
 | C02 | Original themes and style gallery | C01 | DS-04 DS-06 DS-17 DS-24 | Queued |
 | C03 | Useful original templates | C02 B05 | TK-01 TK-03 TK-04 TK-05 TK-06 WD-07 | Queued |

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B05.10 · BL-14 BM-20 BK-14 · 2026-12-31
+
+Clip 01 at 05:09–05:13 shows a three-column backdrop grid and selection indicator. Use a shared tone gradient for preview and Apply, checked thumbnails, local page assets and Photo Library. Keep the existing six tone indices, support shuffling and expose missing thumbnails. No external image service or new saved fields. Keep free custom colors and gradients for S01 compatibility review.
+
 ## Docs B05.9 · BL-14 DS-08 BK-14 · 2026-12-31
 
 Loading was set inside the asynchronous photo task, leaving an early Apply window. Bind loading to the selected request immediately. Reject cancelled and superseded callbacks, allow a same-item retry and retain the previous preview on failure. Cancel loading, Reset and tone selection invalidate pending work. Keep import on Apply only with existing downsampling and asset handling.

@@ -6,6 +6,14 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPageTests: XCTestCase {
+    func testBackdropChoicesUseLocalSafeOrderedAssetsAndAllLegacyTones() {
+        let files = ["z.png", "a.png", "../outside.jpg", "", "a.png", "nested/a.jpg",
+                     "b.png", "c.png", "d.png", "e.png", "f.png"]
+        XCTAssertEqual(DocsCardBackdrop.pagePhotos(files), ["z.png", "a.png", "b.png", "c.png", "d.png", "e.png"])
+        XCTAssertEqual(DocsCardBackdrop.tones.count, 6)
+        XCTAssertEqual(DocsCardBackdrop.labels.count, DocsCardBackdrop.tones.count)
+    }
+
     func testBackdropRequestRejectsLateCancelledReplacedAndResetResults() {
         let request = UUID()
         XCTAssertTrue(DocsCardPhotoRequest.accepts(request, current: request, cancelled: false))

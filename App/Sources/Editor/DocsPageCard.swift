@@ -325,9 +325,7 @@ struct DocsPageTile: View {
                             .overlay(Color.black.opacity(0.42))
                     }
                 } else {
-                    let colors: [Color] = [.secondary, .blue, .purple, .pink, .orange, .green]
-                    let tone = colors[min(colors.count - 1, max(0, card.background))]
-                    LinearGradient(colors: [tone.opacity(0.22), tone.opacity(0.07)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    DocsCardBackdrop.gradient(card.background)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -397,6 +395,23 @@ private struct DocsCardThumbnail: View {
         case .none:
             Image(systemName: "circle.slash").font(.title3).foregroundStyle(.secondary)
         }
+    }
+}
+
+enum DocsCardBackdrop {
+    static let tones: [Color] = [.secondary, .blue, .purple, .pink, .orange, .green]
+    static let labels = ["Default", "Blue", "Purple", "Pink", "Orange", "Green"]
+
+    static func pagePhotos(_ images: [String]) -> [String] {
+        var seen = Set<String>()
+        return images.compactMap { TextPageStyle.sanitizedFilename($0) }
+            .filter { seen.insert($0).inserted }.prefix(6).map { $0 }
+    }
+
+    static func gradient(_ index: Int) -> LinearGradient {
+        let tone = tones[min(tones.count - 1, max(0, index))]
+        return LinearGradient(colors: [tone.opacity(0.22), tone.opacity(0.07)],
+                              startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 
@@ -478,7 +493,19 @@ struct DocsCardEditor: View {
                 }
                 Text("CUSTOM BACKGROUND").font(.caption).foregroundStyle(.secondary)
                 Button { backdrop = true } label: {
-                    HStack { Text("Custom"); Spacer(); Image(systemName: "plus").frame(width: 44, height: 44) }
+                    HStack {
+                        Text("Custom")
+                        Spacer()
+                        if let selected = photo ?? draft.imageName.flatMap({ thumbnail($0) }) {
+                            Image(uiImage: selected).resizable().scaledToFill()
+                                .frame(width: 44, height: 36).clipShape(RoundedRectangle(cornerRadius: 8))
+                        } else if draft.background != 0 {
+                            DocsCardBackdrop.gradient(draft.background).frame(width: 44, height: 36)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        } else {
+                            Image(systemName: "plus").frame(width: 44, height: 44)
+                        }
+                    }.frame(minHeight: 44).contentShape(Rectangle())
                 }.popover(isPresented: $backdrop) { backgrounds }
             }
             Button("Reset") { reset() }.foregroundStyle(.cyan)
@@ -494,28 +521,76 @@ struct DocsCardEditor: View {
         message = nil
     }
 
-    private var backgrounds: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Backdrop").font(.headline)
-                Spacer()
-                Button("Close", systemImage: "xmark.circle.fill") { backdrop = false }.labelStyle(.iconOnly)
-            }
-            HStack {
-                let tones: [Color] = [.secondary, .blue, .purple, .pink, .orange, .green]
-                ForEach(tones.indices, id: \.self) { i in
-                    Button {
-                        request = nil
-                        message = nil
-                        photo = nil
-                        draft.backgroundFilename = nil
-                        draft.background = i
-                        backdrop = false
-                    } label: {
-                        Circle().fill(tones[i]).frame(width: 31, height: 31)
-                    }.accessibilityLabel(["Default", "Blue", "Purple", "Pink", "Orange", "Green"][i])
+    private func thumbnail(_ name: String) -> UIImage? {
+        let url = PDFAndExportManager.resolveAssetURL(filename: name, assetDirectory: directory)
+        return PDFAndExportManager.cachedDownsampledImage(at: url, maxPixelEdge: 256)
+    }
+
+    private func chooseBackdrop(tone: Int, file: String? = nil) {
+        request = nil
+        message = nil
+        photo = nil
+        draft.backgroundFilename = file
+        draft.background = tone
+    }
+
+    private func mark(_ selected: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? Color.cyan : .secondary.opacity(0.2),
+                                                       lineWidth: selected ? 2 : 1)
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette)
+                        .foregroundStyle(.black, Color.cyan).padding(4)
                 }
             }
+    }
+
+    private var backdropChoices: some View {
+        let photos = DocsCardBackdrop.pagePhotos(row.images)
+        let columns = Array(repeating: GridItem(.flexible(minimum: 44), spacing: 5), count: 3)
+        return VStack(alignment: .leading, spacing: 10) {
+            LazyVGrid(columns: columns, spacing: 5) {
+                ForEach(DocsCardBackdrop.tones.indices, id: \.self) { i in
+                    let selected = photo == nil && draft.imageName == nil && draft.background == i
+                    Button { chooseBackdrop(tone: i) } label: {
+                        DocsCardBackdrop.gradient(i).frame(height: 54)
+                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                            .overlay(mark(selected))
+                    }
+                    .accessibilityLabel(DocsCardBackdrop.labels[i])
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            if !photos.isEmpty {
+                Text("From this page").font(.caption).foregroundStyle(.secondary)
+                LazyVGrid(columns: columns, spacing: 5) {
+                    ForEach(photos.indices, id: \.self) { i in
+                        let name = photos[i]
+                        let selected = photo == nil && draft.imageName == name
+                        if let image = thumbnail(name) {
+                            Button { chooseBackdrop(tone: draft.background, file: name) } label: {
+                                GeometryReader { geo in
+                                    Image(uiImage: image).resizable().scaledToFill()
+                                        .frame(width: geo.size.width, height: 58).clipped()
+                                }
+                                .frame(height: 58)
+                                .clipShape(RoundedRectangle(cornerRadius: 9))
+                                .overlay(mark(selected))
+                            }
+                            .accessibilityLabel("Page photo \(i + 1)")
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        } else {
+                            Image(systemName: "photo.badge.exclamationmark").frame(height: 58)
+                                .accessibilityLabel("Page photo unavailable")
+                        }
+                    }
+                }
+            }
+            Button("Shuffle colors", systemImage: "shuffle") {
+                if let tone = DocsCardBackdrop.tones.indices.filter({ $0 != draft.background }).randomElement() {
+                    chooseBackdrop(tone: tone)
+                }
+            }.frame(minHeight: 44)
             PhotosPicker(selection: Binding<PhotosPickerItem?>(get: { request?.item }, set: { item in
                 guard let item else { return }
                 message = nil
@@ -531,7 +606,25 @@ struct DocsCardEditor: View {
                 }
             }
             if let message { Text(message).font(.caption).foregroundStyle(.red) }
-        }.padding().frame(width: 288).presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private var backgrounds: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Backdrop").font(.headline)
+                Spacer()
+                Button { backdrop = false } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                }.accessibilityLabel("Close backdrop")
+            }
+            ViewThatFits(in: .vertical) {
+                backdropChoices.fixedSize(horizontal: false, vertical: true)
+                ScrollView { backdropChoices }
+            }
+        }
+        .padding(14).frame(idealWidth: 324, maxWidth: 324)
+        .presentationCompactAdaptation(.popover)
     }
 
     private func sample(_ shape: TextPageCard.Shape) -> some View {
