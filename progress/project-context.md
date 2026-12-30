@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs D01.3 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-09 · 2026-12-31
+
+Clip 14 at 18 and 72 seconds shows fine rules on the page and a distinct active perimeter. Modern Docs uses the document paper for the table and pinned rail, with one half-point default rule per boundary from the same measured columns as hit testing. The range overlay owns focus. Keep user borders, reading-page header tint, search, rails, Classic and canvas.
+
 ## Docs D01.2 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-13 DT-20 · 2026-12-31
 
 Modern Docs still required two taps to type. Use the D01 single-tap rule for ordinary cells through the existing edit and focus path. Preserve explicit page and formula opening, modified selection, mode switches and finish-to-select.

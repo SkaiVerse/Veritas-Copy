@@ -14,6 +14,28 @@ struct DocsGridLayout {
         if classic { return max(72, count * 44) }
         return Double(rail) + count * 40
     }
+    static let ruleWidth: CGFloat = 0.5
+
+    // Only the first row owns a top edge. The other rows share the previous
+    // bottom rule. Keep outer strokes entirely inside the scrolling viewport.
+    func rules(row: Int, columnCount: Int) -> Path {
+        var path = Path()
+        let inset = Self.ruleWidth / 2
+        let bottom = rowHeight(row) - (row == edges.count - 2 ? inset : 0)
+        if row == 0 {
+            path.move(to: CGPoint(x: 0, y: inset))
+            path.addLine(to: CGPoint(x: width, y: inset))
+        }
+        path.move(to: CGPoint(x: 0, y: bottom))
+        path.addLine(to: CGPoint(x: width, y: bottom))
+        for index in 0...columnCount {
+            let x = min(width - inset, max(inset, columns.edge(index)))
+            path.move(to: CGPoint(x: x, y: 0))
+            path.addLine(to: CGPoint(x: x, y: rowHeight(row)))
+        }
+        return path
+    }
+
     static let footerHeight: CGFloat = 32
     let viewport: CGFloat
     let width: CGFloat
@@ -103,7 +125,7 @@ struct DocsGridLayout {
     }
 
     static func ruleColor(darkPaper: Bool) -> Color {
-        darkPaper ? Color.white.opacity(0.24) : Color.black.opacity(0.23)
+        darkPaper ? Color.white.opacity(0.21) : Color.black.opacity(0.18)
     }
 
     /// Keep the ellipsis on an actual visible member, including sparse selections.
@@ -364,6 +386,7 @@ struct DocsTableGrid: View {
     var formula: DocsFormulaSession? = nil
     var positions: DocsGridPositions? = nil
     var darkPaper: Bool = false
+    var paper: Color = .white
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var scroll = DocsGridScroll()
     @Namespace private var contentSpace
@@ -379,7 +402,7 @@ struct DocsTableGrid: View {
         guard selected || formula != nil else { return .clear }
         return darkPaper ? Color.white.opacity(0.065) : Color.black.opacity(0.035)
     }
-    private var railForeground: Color { darkPaper ? Color.white.opacity(0.76) : Color.secondary }
+    private var railForeground: Color { darkPaper ? Color.white.opacity(0.68) : Color.black.opacity(0.56) }
     private var ruleColor: Color { DocsGridLayout.ruleColor(darkPaper: darkPaper) }
     private var motion: Animation? { reduce ? nil : .spring(response: 0.24, dampingFraction: 0.9) }
     private var enabled: Bool { !reading && !table.isLocked && formula == nil }
@@ -471,13 +494,20 @@ struct DocsTableGrid: View {
                     }
             }
         }
+        .overlay {
+            if !table.hasCustomBorder {
+                layout.rules(row: r, columnCount: table.columns)
+                    .stroke(ruleColor, lineWidth: DocsGridLayout.ruleWidth)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     @ViewBuilder private var outline: some View {
         if let scope = current, !scope.isArbitrarySet {
             let box = layout.box(scope)
             RoundedRectangle(cornerRadius: 3)
-                .fill(tint.opacity(scope.isMultiCell ? 0.14 : 0.10))
+                .fill(tint.opacity(scope.isMultiCell ? 0.14 : (editing == nil ? 0.06 : 0)))
                 .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(tint, lineWidth: 1.6))
                 .frame(width: box.width, height: box.height)
                 .position(x: box.midX, y: box.midY)
@@ -550,7 +580,7 @@ struct DocsTableGrid: View {
             ForEach(0..<table.columns, id: \.self) { c in axis(c, row: false) }
         }
         .background {
-            if offset > 0 { Rectangle().fill(.regularMaterial) }
+            if offset > 0 { paper.overlay(railBackground) }
             else { railBackground }
         }
         .overlay(alignment: .topLeading) {
@@ -618,7 +648,7 @@ struct DocsTableGrid: View {
                 .background(railBackground)
                 .overlay(alignment: .top) {
                     grip().allowsHitTesting(formula == nil).accessibilityHidden(formula != nil).frame(width: rail, height: rail)
-                        .background { if sticky > 0 { Rectangle().fill(.regularMaterial) } }
+                        .background { if sticky > 0 { paper.overlay(railBackground) } }
                         .offset(y: sticky)
                 }
                 ScrollView(.horizontal) {

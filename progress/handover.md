@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs D01.3 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-09 · 2026-12-31
+
+codex/craft-tables after 0385042fecf7981cdf094572efec0a89597c6b3a. Local-only instruction in effect. Windows Python 3.11. Clip 14 at 18 and 72 seconds shows fine rules on the page and a distinct active perimeter. Modern Docs uses the document paper for the table and pinned rail, with one half-point default rule per boundary from the same measured columns as hit testing. The range overlay owns focus. Keep user borders, reading-page header tint, search, rails, Classic and canvas.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 122 tests. Registered hosted path checks count shared edges and compare resized columns and outer insets. Portable checks cover integration. |
+| Local Apple suite | DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare tinted paper, custom borders, single and multiple selections, sticky rail and custom column sizes at several zoom levels. Verify table action visibility. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs D01.2 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-13 DT-20 · 2026-12-31
 
 codex/craft-tables after 3b8c78a8aad60a6e2fa528079314fe0d0003a8ce. Local-only instruction in effect. Windows Python 3.11. Modern Docs still required two taps to type. Use the D01 single-tap rule for ordinary cells through the existing edit and focus path. Preserve explicit page and formula opening, modified selection, mode switches and finish-to-select.

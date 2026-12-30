@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_d01_grid_inherits_paper_and_owns_default_rules(self):
+        root = Path(__file__).parent.parent
+        editor = root / "App/Sources/Editor"
+        self.assertIn("paper: paperBackgroundColor)", (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8"))
+        self.assertIn("layout.rules(row: r, columnCount: table.columns)", (editor / "DocsTableGrid.swift").read_text(encoding="utf-8"))
+        self.assertIn(("DocsTablesR75Tests", "testTableRulesFollowResizedColumnsAndDrawEachSharedEdgeOnce"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_d01_plain_text_tap_uses_direct_edit_policy(self):
         root = Path(__file__).parent.parent
         editor = (root / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")

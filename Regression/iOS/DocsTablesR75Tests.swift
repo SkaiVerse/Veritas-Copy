@@ -4,6 +4,23 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsTablesR75Tests: XCTestCase {
+    func testTableRulesFollowResizedColumnsAndDrawEachSharedEdgeOnce() {
+        var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 780, height: 152),
+                                       rows: 3, columns: 3)
+        table.resizeDivider(1, by: 25)
+        let layout = DocsGridLayout(table, rect: table.rect, available: 780)
+        for row in 0..<3 {
+            var starts: [CGPoint] = []
+            layout.rules(row: row, columnCount: table.columns).cgPath.applyWithBlock { element in
+                if element.pointee.type == .moveToPoint { starts.append(element.pointee.points[0]) }
+            }
+            XCTAssertEqual(starts.count, row == 0 ? 6 : 5)
+            XCTAssertEqual(starts.suffix(4).map { $0.x },
+                           [0.25, layout.columns.edge(1), layout.columns.edge(2), layout.width - 0.25])
+            XCTAssertEqual(starts.first?.y ?? -1, row == 0 ? 0.25 : (row == 1 ? 40 : 39.75))
+        }
+    }
+
     func testSingleOrdinaryTapEditsWithoutStealingSelectionOrOpeningDestinations() {
         let table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 780, height: 152),
                                        rows: 3, columns: 3)

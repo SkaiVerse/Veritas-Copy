@@ -7917,8 +7917,13 @@ public struct TextDocumentEditorView: View {
                     .padding(.horizontal, 6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     .foregroundStyle(cell.textColor.map(tableColor) ?? paperForegroundColor)
-                    .background(table.fillColor(for: cell).map(tableColor) ?? Color.clear)
-                    .overlay(Rectangle().stroke(Color.secondary.opacity(0.36), lineWidth: 0.6))
+                    .background(table.fillColor(for: cell).map(tableColor) ??
+                                (table.isHeader(row: row, col: col) ? paperForegroundColor.opacity(0.055) : Color.clear))
+                    .overlay {
+                        if table.hasCustomBorder {
+                            Rectangle().stroke(tableColor(table.borderColor), lineWidth: CGFloat(table.borderWidth) * 0.7)
+                        }
+                    }
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityHint("Open page"))
         }
@@ -7981,10 +7986,11 @@ public struct TextDocumentEditorView: View {
                   imagePreview == nil, tablePreview == nil, !isTextDocRangeDragActive,
                   document.tables.first(where: { $0.id == original.id }) == original else { return }
             modifyTable(id: original.id) { $0.applyGrid(from: updated) }
-        }, dragging: { gridDragActive = $0 }, formula: formula, positions: gridPositions, darkPaper: isPaperDark)
+        }, dragging: { gridDragActive = $0 }, formula: formula, positions: gridPositions, darkPaper: isPaperDark,
+           paper: paperBackgroundColor)
         .allowsHitTesting(docsFormula == nil || formula != nil)
         .accessibilityHidden(docsFormula != nil && formula == nil)
-        .background(isPaperDark ? Color(white: 0.125) : Color.white, in: RoundedRectangle(cornerRadius: 6))
+        .background(paperBackgroundColor, in: RoundedRectangle(cornerRadius: 6))
         // 8O.2 / G5: Left-align modern Docs tables to the writing column margin; keep horizontal grid scroll.
         .modifier(DocsSheetWindow(height: grid.totalHeight, limit: sheetLimit(CGFloat(Self.tableTextGap), anchored: table.isAnchored)))
         .frame(width: grid.totalWidth)
@@ -8716,7 +8722,9 @@ public struct TextDocumentEditorView: View {
                 .padding(.trailing, classicToolbars ? 0 : 22)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .background(cellFill)
-                .overlay(Rectangle().stroke(palette.accentBlue, lineWidth: 1.5))
+                .overlay {
+                    if classicToolbars { Rectangle().stroke(palette.accentBlue, lineWidth: 1.5) }
+                }
             } else {
                 Group {
                     if !classicToolbars, let page = cell.docsPageID {
@@ -8736,8 +8744,12 @@ public struct TextDocumentEditorView: View {
                     .padding(.vertical, 5)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: cellAlignment)
                     .background(cellFill)
-                    .overlay(Rectangle().stroke(table.hasCustomBorder ? borderColor : borderColor.opacity(0.65),
-                                                lineWidth: table.hasCustomBorder ? CGFloat(table.borderWidth) * 0.7 : 0.6))
+                    .overlay {
+                        if classicToolbars || table.hasCustomBorder {
+                            Rectangle().stroke(table.hasCustomBorder ? borderColor : borderColor.opacity(0.65),
+                                               lineWidth: table.hasCustomBorder ? CGFloat(table.borderWidth) * 0.7 : 0.6)
+                        }
+                    }
                     .contentShape(Rectangle())
                     .overlay {
                         VeritasTableShiftTapOverlay { isShiftClick, isToggleCellClick in
