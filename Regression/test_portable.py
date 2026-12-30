@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_batch_validates_before_marker_edits_and_encodes_once(self):
+        code = Path("App/Sources/Editor/TextTaskEditor.swift").read_text(encoding="utf-8")
+        batch = code[code.index("static func setting("):code.index("struct TextTaskSheet")]
+        self.assertLess(batch.index("rows.allSatisfy"), batch.index("replaceMarker(in: rich"))
+        self.assertIn("$0.ordinal > $1.ordinal", batch)
+        self.assertEqual(batch.count("TextBlockRTF.saving("), 1)
+
     def test_f02_pin_limit_and_owner_only_presentation(self):
         app = Path("App/Sources")
         self.assertIn("static let limit = 20", (app / "Editor/DocsPlanning.swift").read_text(encoding="utf-8"))

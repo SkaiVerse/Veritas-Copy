@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F02.10 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-26 BK-14 · 2026-12-31
+
+codex/craft-tables after be2242b65994edbf6d47bf9419d565e8e532ab59. Local-only instruction in effect. Windows Python 3.11. Shared marker mutation for normal drafts, direct checks and planned multi-selection. Validate every row, reject duplicates and stale owners before publication. Process ranges backwards and encode once per note. Preserve IDs, title attributes and cumulative image, table and Collection offsets. Roll back as a unit to F02.9 for the former single-row path.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-26 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 175 tests. Registered TK-26 with hosted stale second owner, two legacy markers, duplicate selection and cumulative shift assertions. |
+| Local Apple suite | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-26 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-26 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next enable scoped multi-selection. Verify link preservation, competing edits, alerts, failure and publication latency on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F02.9 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-25 · 2026-12-31
 
 codex/craft-tables after 3d82f3277e494a63fd0cd827fcbe54b45634e0dd. Local-only instruction in effect. Windows Python 3.11. SceneStorage keeps up to 20 source IDs per window. No document schema or Favorites changes. Pin empty sources, add tasks, keep an empty pinned group after completion and remove missing owners explicitly. Keep search and flat sorting scoped to matches. S01 still owns durable backup and restore decisions.

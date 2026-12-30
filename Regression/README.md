@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## TK-26 · Multiple task changes
+
+Use two disposable Docs and stale the last owner before committing. Compare note, manifest, alert and backup state and repeat with pending saves, same-title rows, filtered and collapsed groups. Measure one RTF encode per changed Doc, large batches and failed publication recovery.
+
 ## TK-25 · Pinned task sources
 
 Test 20 and 21 in Tasks with separate windows, narrow Split, search, duplicate titles, an empty Doc and a deleted owner. Compare note and manifest bytes before and after pinning alone. Record scene restoration separately. No cross-device or archive pin persistence is claimed.

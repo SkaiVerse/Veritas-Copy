@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.10 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-26 BK-14 · 2026-12-31
+
+Shared marker mutation for normal drafts, direct checks and planned multi-selection. Validate every row, reject duplicates and stale owners before publication. Process ranges backwards and encode once per note. Preserve IDs, title attributes and cumulative image, table and Collection offsets. Roll back as a unit to F02.9 for the former single-row path.
+
 ## Docs F02.9 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-25 · 2026-12-31
 
 SceneStorage keeps up to 20 source IDs per window. No document schema or Favorites changes. Pin empty sources, add tasks, keep an empty pinned group after completion and remove missing owners explicitly. Keep search and flat sorting scoped to matches. S01 still owns durable backup and restore decisions.

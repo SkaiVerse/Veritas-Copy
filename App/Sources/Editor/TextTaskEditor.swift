@@ -93,6 +93,18 @@ struct TextTaskDraft {
         let replaced = NSRange(location: location, length: prefix.utf16.count)
         let appended = title.isEmpty && !remove ? newTitle.trimmingCharacters(in: .whitespacesAndNewlines) : ""
         guard appended.rangeOfCharacter(from: .newlines) == nil else { throw TextBlockError.invalidSelection }
+        Self.replaceMarker(in: rich, note: &updated, replaced: replaced, lineLength: originalLine.utf16.count,
+                           marker: marker, indent: indent, appended: appended,
+                           completed: !remove && completed, wasCompleted: wasCompleted)
+        guard TextBlockIndex(rich.string, saved: blocks).blocks == blocks else { throw TextBlockError.cannotSave }
+        return try TextBlockRTF.saving(rich, into: updated)
+    }
+
+    @MainActor
+    private static func replaceMarker(in rich: NSMutableAttributedString, note updated: inout VeritasDocument,
+                                      replaced: NSRange, lineLength: Int, marker: String, indent: String,
+                                      appended: String, completed: Bool, wasCompleted: Bool) {
+        let location = replaced.location
         var attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15.5)]
         if location < rich.length {
             let source = rich.attributes(at: location, effectiveRange: nil)
@@ -100,15 +112,15 @@ struct TextTaskDraft {
         }
         let insertion = NSAttributedString(string: marker + indent + appended, attributes: attrs)
         rich.replaceCharacters(in: replaced, with: insertion)
-        let count = originalLine.utf16.count - replaced.length + indent.utf16.count + appended.utf16.count
+        let count = lineLength - replaced.length + indent.utf16.count + appended.utf16.count
         let text = NSRange(location: location + marker.utf16.count, length: count)
-        if !remove && completed {
+        if completed {
             rich.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: text)
         } else if wasCompleted {
             rich.removeAttribute(.strikethroughStyle, range: text)
         }
-        guard TextBlockIndex(rich.string, saved: blocks).blocks == blocks else { throw TextBlockError.cannotSave }
         if replaced.length != insertion.length {
+            let note = updated
             func shift(_ n: Int) -> Int {
                 CollectionPlacement.shiftedTextIndex(n, replacing: replaced, withLength: insertion.length)
             }
@@ -121,6 +133,36 @@ struct TextTaskDraft {
             updated.updateCollectionTextOffsets(Dictionary(uniqueKeysWithValues: note.collectionReferences.map {
                 ($0.id, shift($0.position(in: note).textIndex))
             }))
+        }
+    }
+
+    /// Check all displayed identities before allocating legacy IDs or changing a single marker.
+    /// Work from the end so every earlier UTF-16 range remains valid. Encode RTF once per owner.
+    @MainActor
+    static func setting(_ completed: Bool, rows: [TextTaskRow], in source: VeritasDocument) throws -> VeritasDocument {
+        let current = try TextTaskRow.checkedRows(in: source)
+        let byOrdinal = Dictionary(uniqueKeysWithValues: current.map { ($0.ordinal, $0) })
+        guard !rows.isEmpty, Set(rows.map(\.id)).count == rows.count,
+              rows.allSatisfy({ $0.completed != completed && byOrdinal[$0.ordinal] == $0 }) else {
+            throw TextBlockError.stale
+        }
+        let snapshot = try DocsCapture.snapshot(source)
+        let rich = NSMutableAttributedString(attributedString: snapshot.rich)
+        let original = snapshot.rich.string as NSString
+        var updated = source
+        updated.textBlocks = snapshot.index.blocks
+        for row in rows.sorted(by: { $0.ordinal > $1.ordinal }) {
+            guard snapshot.index.blocks.indices.contains(row.ordinal) else { throw TextBlockError.stale }
+            let range = TextBlockSnapshot.headingContent(snapshot.index.range(row.ordinal), in: original)
+            guard let prefix = TextBlockTask.checklist(original.substring(with: range)),
+                  prefix.completed == row.completed else { throw TextBlockError.stale }
+            let replaced = NSRange(location: range.location, length: prefix.prefix.utf16.count)
+            replaceMarker(in: rich, note: &updated, replaced: replaced, lineLength: range.length,
+                          marker: completed ? "☑ " : "○ ", indent: prefix.indent, appended: "",
+                          completed: completed, wasCompleted: row.completed)
+        }
+        guard TextBlockIndex(rich.string, saved: updated.textBlocks).blocks == snapshot.index.blocks else {
+            throw TextBlockError.cannotSave
         }
         return try TextBlockRTF.saving(rich, into: updated)
     }

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F02.10 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-26 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from be2242b. Atomic checklist batch preparation and shared marker updates. Docs Library task writes only. No ink engine, canvas, schema or peer routing edits.
+
 ## Docs F02.9 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-25 · 2026-12-31
 
 Codex on codex/craft-tables from 3d82f32. Window task pins, searchable creation, dates and direct checks. Docs Library task writes only. No ink engine, canvas, schema or peer routing edits.

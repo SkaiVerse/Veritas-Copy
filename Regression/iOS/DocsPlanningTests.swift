@@ -4,6 +4,34 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    @MainActor
+    func testTaskBatchRejectsLastStaleOwnerAndKeepsLegacyAnchors() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        var first = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "- [ ] A\n- [ ] B\nTail")
+        first.images = [.init(assetFilename: "fixture.jpg", rect: RectD(x: 0, y: 0, width: 50, height: 50),
+                              pageIndex: 0, textWrapMode: .breakText, placement: .anchored, anchorCharIndex: 16)]
+        var second = dated(TextNoteDay(Date()))
+        let cards = [first, second].map { NoteCardSummary(from: $0) }
+        try store.saveDocument(first)
+        try store.saveDocument(second)
+        try store.saveManifest(.init(summaries: cards))
+        let a = TextTaskRow.rows(in: try store.loadDocument(id: first.id))
+        let b = TextTaskRow.rows(in: try store.loadDocument(id: second.id))
+        second.richBodyPlainText = "○ Changed"
+        try store.saveDocument(second)
+        XCTAssertThrowsError(try DocsTaskWorkspace.edit(owners: [first.id, second.id], cards: cards, store: store) { doc in
+            try TextTaskDraft.setting(true, rows: doc.id == first.id ? a : b, in: doc)
+        })
+        let original = try store.loadDocument(id: first.id)
+        XCTAssertEqual(original.richBodyPlainText, first.richBodyPlainText)
+        let done = try TextTaskDraft.setting(true, rows: a, in: original)
+        XCTAssertEqual(done.richBodyPlainText, "☑ A\n☑ B\nTail")
+        XCTAssertEqual(done.images.first?.anchorCharIndex, 8)
+        XCTAssertThrowsError(try TextTaskDraft.setting(true, rows: a + a, in: original))
+    }
+
     func testPinnedTaskGroupsStayUniqueAndRespectTwentyWithoutEviction() throws {
         let ids = (0..<21).map { _ in UUID() }
         var pins = DocsTaskPins("invalid")
