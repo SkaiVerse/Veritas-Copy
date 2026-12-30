@@ -14,6 +14,12 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f01_same_nested_task_origin_and_validation(self):
+        app = Path("App/Sources")
+        for rel in ("Editor/DocsCalendarView.swift", "Library/TextTaskList.swift"):
+            self.assertIn("row.origin", (app / rel).read_text(encoding="utf-8"))
+        self.assertIn("try TextTaskRow.checkedRows", (app / "Editor/DocsPlanning.swift").read_text(encoding="utf-8"))
+
     def test_f01_library_task_scan_and_draft_isolation(self):
         app = Path("App/Sources")
         for source in ("Editor/DocsCalendarView.swift", "Library/TextTaskList.swift"):

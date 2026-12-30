@@ -249,7 +249,7 @@ struct DocsTaskScan {
                 guard note.id == card.id, note.deletedAt == nil, note.layoutMode == .textDocument else {
                     throw DocsPlanningError.changed
                 }
-                result.entries[card.id] = Entry(card: card, rows: TextTaskRow.rows(in: note), mounted: live[card.id] != nil)
+                result.entries[card.id] = Entry(card: card, rows: try TextTaskRow.checkedRows(in: note), mounted: live[card.id] != nil)
             } catch is CancellationError { throw CancellationError() }
             catch { result.failed += 1 }
         }

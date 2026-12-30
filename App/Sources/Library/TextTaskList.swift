@@ -122,7 +122,7 @@ struct TextTaskList: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(row.title.isEmpty ? "Untitled task" : row.title)
                             .font(.headline).strikethrough(row.completed).foregroundStyle(.primary)
-                        Text("Origin: " + row.noteTitle + (row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
+                        Text("Origin: " + row.origin + (row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
                             .font(.subheadline).foregroundStyle(.secondary)
                         Text(row.details.priority.rawValue.capitalized + " priority")
                             .font(.caption).foregroundStyle(.secondary)

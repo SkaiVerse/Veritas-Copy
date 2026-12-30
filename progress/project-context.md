@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F01.2 · TK-07 TK-10 TK-12 TK-21 IT-01 · 2026-12-31
+
+Task rows derive the nearest page ID and full page and section breadcrumb in a single traversal. Tasks searches that same path. Calendar labels use it too. Throw on malformed saved hierarchies in planning scans rather than exposing ambiguous task destinations. Legacy notes with no saved identities still resolve on demand.
+
 ## Docs F01.1 · TK-07 TK-10 TK-12 TK-21 IT-01 · 2026-12-31
 
 Tasks and Calendar now share cancellable active owner reads. Calendar retains live snapshots and successful summary caching. Tasks refreshes from disk. Reject record draft stores before scanning or replacing alert membership. Document the approved managed Inbox boundary without storage changes.

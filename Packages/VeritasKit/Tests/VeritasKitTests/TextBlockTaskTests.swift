@@ -2,6 +2,25 @@ import XCTest
 import DocumentModel
 
 final class TextBlockTaskTests: XCTestCase {
+    func testTaskOriginsFollowNestedPageAndExitSection() throws {
+        var note = VeritasDocument(title: "Lab", layoutMode: .textDocument,
+                                   richBodyPlainText: "🔬\r\nWeek 1\n○ Review\nWeek 2\n○ Review\n○ Review")
+        let blocks = [TextBlock(kind: .page), TextBlock(kind: .section, depth: 1), TextBlock(depth: 2),
+                      TextBlock(kind: .page, depth: 1), TextBlock(depth: 2), TextBlock()]
+        note.textBlocks = blocks
+        let rows = TextTaskRow.rows(in: note)
+        XCTAssertEqual(rows.map(\.pageID), [blocks[0].id, blocks[3].id, nil])
+        XCTAssertEqual(rows.map(\.origin), ["Lab › 🔬 › Week 1", "Lab › 🔬 › Week 2", "Lab"])
+        XCTAssertEqual(TextTaskRow.select(rows, filter: .open, order: .note, query: "Week 2").map(\.blockID),
+                       [blocks[4].id])
+        let second = try XCTUnwrap(rows.dropFirst().first)
+        note.richBodyPlainText = note.richBodyPlainText.replacingOccurrences(of: "Week 2", with: "Week 3")
+        XCTAssertEqual(try second.resolve(in: &note).blockID, blocks[4].id)
+        note.textBlocks?[4] = blocks[2]
+        XCTAssertTrue(TextTaskRow.rows(in: note).isEmpty)
+        XCTAssertThrowsError(try second.resolve(in: &note))
+    }
+
     func testLegacyRowsAndStaleNavigation() throws {
         var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "○ Same\r\n☑ Same\nBody")
         let rows = TextTaskRow.rows(in: note)

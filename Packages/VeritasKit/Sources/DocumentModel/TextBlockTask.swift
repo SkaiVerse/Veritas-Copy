@@ -26,6 +26,12 @@ public struct TextBlockTask: Codable, Hashable, Sendable {
 public struct TextTaskRow: Identifiable, Sendable, Equatable {
     public let noteID: UUID
     public let noteTitle: String
+    /// Derived on read. Labels include sections, while pageID always names a page.
+    public let pageID: UUID?
+    public let ancestorTitles: [String]
+    public var origin: String {
+        ([noteTitle.isEmpty ? "Untitled" : noteTitle] + ancestorTitles).joined(separator: " › ")
+    }
     public let dailyDate: TextNoteDay?
     public let blockID: UUID?
     public let ordinal: Int
@@ -36,11 +42,24 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
     public var id: String { noteID.uuidString + "/" + (blockID?.uuidString ?? String(ordinal)) }
 
     public static func rows(in note: VeritasDocument) -> [Self] {
+        (try? checkedRows(in: note)) ?? []
+    }
+
+    public static func checkedRows(in note: VeritasDocument) throws -> [Self] {
         guard note.layoutMode == .textDocument, note.deletedAt == nil, note.isContentTemplate != true else { return [] }
         let text = note.richBodyPlainText as NSString
         let offsets = TextBlockIndex.offsets(note.richBodyPlainText)
         let saved = note.textBlocks?.count == offsets.count ? note.textBlocks : nil
+        if let blocks = note.textBlocks, saved == nil || !TextBlockIndex.valid(blocks) { throw TextBlockError.stale }
+        var parents = [Int]()
+        var labels = [Int: String]()
         return offsets.indices.compactMap { i -> Self? in
+            if let saved {
+                while parents.count > saved[i].depth { parents.removeLast() }
+            }
+            defer {
+                if let saved, saved[i].kind != .paragraph { parents.append(i) }
+            }
             let end = i + 1 < offsets.count ? offsets[i + 1] : text.length
             // Avoid materializing non-task paragraphs during library scans.
             let start = offsets[i]
@@ -49,7 +68,18 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
             guard marker == 0x25CB || marker == 0x2611 else { return nil }
             let line = text.substring(with: NSRange(location: start, length: end - start))
             guard let completed = TextBlockTask.completion(line) else { return nil }
-            return Self(noteID: note.id, noteTitle: note.title, dailyDate: note.dailyDate, blockID: saved?[i].id, ordinal: i,
+            let page = parents.last { saved?[$0].kind == .page }
+            let titles = parents.map { index -> String in
+                if let label = labels[index] { return label }
+                let range = NSRange(location: offsets[index], length: offsets[index + 1] - offsets[index])
+                let name = text.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
+                let fallback = saved?[index].kind == .page ? "Untitled page" : "Untitled section"
+                let label = name.isEmpty ? fallback : name
+                labels[index] = label
+                return label
+            }
+            return Self(noteID: note.id, noteTitle: note.title, pageID: page.flatMap { saved?[$0].id },
+                        ancestorTitles: titles, dailyDate: note.dailyDate, blockID: saved?[i].id, ordinal: i,
                         title: String(line.dropFirst(2)).trimmingCharacters(in: .whitespacesAndNewlines),
                         completed: completed, details: saved?[i].task ?? .init(), modified: note.modifiedAt)
         }
@@ -88,7 +118,7 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
         let startOfTomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now
         let matching = rows.filter { row in
             guard query.isEmpty || row.title.localizedCaseInsensitiveContains(query) ||
-                  row.noteTitle.localizedCaseInsensitiveContains(query) else { return false }
+                  row.origin.localizedCaseInsensitiveContains(query) else { return false }
             if filter == .all { return true }
             if filter == .completed { return row.completed }
             guard !row.completed else { return false }

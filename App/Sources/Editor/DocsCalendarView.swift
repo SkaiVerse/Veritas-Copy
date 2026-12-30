@@ -251,7 +251,7 @@ struct DocsCalendarView: View {
                 Text(item.row.title)
                     .strikethrough(item.row.completed)
                     .foregroundStyle(item.row.completed ? .secondary : .primary)
-                Text("Origin: \(item.row.noteTitle)" + (item.row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
+                Text("Origin: \(item.row.origin)" + (item.row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text(item.badges.joined(separator: " · "))

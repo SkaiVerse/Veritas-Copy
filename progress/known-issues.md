@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F01.2 · TK-07 TK-10 TK-12 TK-21 IT-01 · 2026-12-31
+
+Device verification remains open for F01.2. Next compare inspector and library markers and reminders. Check nested return in both pane roles.
+
 ## Docs F01.1 · TK-07 TK-10 TK-12 TK-21 IT-01 · 2026-12-31
 
 Device verification remains open for F01.1. Next add nested page identity. Verify failed reads, alerts, retry and cancelled scans on Apple.

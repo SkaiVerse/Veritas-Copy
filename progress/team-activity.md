@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F01.2 · TK-07 TK-10 TK-12 TK-21 IT-01 · 2026-12-31
+
+Codex on codex/craft-tables from 1484c3e. Shared read checks and searchable nested task origins. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs F01.1 · TK-07 TK-10 TK-12 TK-21 IT-01 · 2026-12-31
 
 Codex on codex/craft-tables from 0b81516. Shared owner checks and partial load states. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
