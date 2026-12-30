@@ -242,11 +242,12 @@ struct DocsCollectionTable: View {
             }
             .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-            .sheet(item: $filter) { source in
+            .popover(item: $filter) { source in
                 DocsFilterPopover(item: source.item, view: source.view, palette: palette,
                                   initialField: source.field) { edit in
                     try await commitEdit(edit, source.item.revision)
                 }
+                .presentationCompactAdaptation(.popover)
             }
             .collectionError($failure)
         }

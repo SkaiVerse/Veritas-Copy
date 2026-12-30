@@ -16,6 +16,13 @@ enum DocsCollectionPopover: Identifiable {
     case placementStyle
     case field(UUID?)
 
+    var anchored: Bool {
+        switch self {
+        case .layout, .filter, .sort, .group: return true
+        default: return false
+        }
+    }
+
     var id: String {
         switch self {
         case .layout: return "layout"

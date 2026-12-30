@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E04.3 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+Device verification remains open for E04.3. Verify iPad pointer and finger anchors, placement and rotation, keyboard clearance, field handoff and layout changes. Next handle attempted outside dismissal of a changed draft.
+
 ## Docs E04.2 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 Device verification remains open for E04.2. Check V23 Cancel, Save, add field, peer change, disabled busy state and reversible layout switch. Test outside dismissal and preserved fields in both panes.

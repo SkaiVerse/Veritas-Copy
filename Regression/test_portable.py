@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e04_settings_anchor_without_converting_destructive_workflows(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        menus = (editor / "DocsCollectionMenus.swift").read_text(encoding="utf-8")
+        card = (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8")
+        self.assertIn("case .layout, .filter, .sort, .group: return true", menus)
+        self.assertEqual(card.count(".popover(item: $options)"), 3)
+        self.assertEqual(card.count(".sheet(item: $popover"), 2)
+        self.assertEqual(card.count("onOpenGroupSettings: { options = .group }"), 2)
+
     def test_e04_kanban_prompt_keeps_the_layout_draft_and_cancel_path(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         menu = (editor / "DocsCollectionMenus.swift").read_text(encoding="utf-8")

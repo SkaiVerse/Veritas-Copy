@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E04.3 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+codex/craft-tables after c4c9d17e299088690937d6e64bc6995e123514dd. Local-only instruction in effect. Windows Python 3.11. V23 shows small anchored layout and grouping controls. Only Layout, Filter, Sort and Group use the anchored route. Preserve sheets for schema, creation, destructive workflows and export. Keep the field handoff separate after the layout popover closes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-100 CL-102 CL-103 CL-105 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 155 tests. Portable routing checks cover all three entry points and retained sheet routes. |
+| Local Apple suite | CL-100 CL-102 CL-103 CL-105 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-100 CL-102 CL-103 CL-105 CL-110 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify iPad pointer and finger anchors, placement and rotation, keyboard clearance, field handoff and layout changes. Next handle attempted outside dismissal of a changed draft. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E04.2 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 codex/craft-tables after 752ebcafafd4abdce6b3e29cd438abfadf2ab796. Local-only instruction in effect. Windows Python 3.11. V23 at 118, 120 and 149 seconds shows the compact grouping prompt, Board result and layout controls. The old second sheet used the saved projection and lost pending layout changes. Keep a single sheet, cancel back to the intact draft and validate the combined view before a single save. Ask before saving pending changes to enter field creation.

@@ -113,6 +113,7 @@ struct DocsCollectionCard: View {
     @State private var uiState = DocsCollectionUIState()
     @State private var route: DocsCollectionRoute?
     @State private var popover: DocsCollectionPopover?
+    @State private var options: DocsCollectionPopover?
     @State private var pendingPopover: DocsCollectionPopover?
     @State private var expanded = false
     @State private var showsViewTabs = false
@@ -220,6 +221,7 @@ struct DocsCollectionCard: View {
             if value {
                 route = nil
                 popover = nil
+                options = nil
                 expanded = false
                 exporting = false
                 uiState.clearRecordSelection()
@@ -411,6 +413,7 @@ struct DocsCollectionCard: View {
 
             if compact {
                 compactActionsMenu(projection)
+                    .popover(item: $options) { anchoredSettings($0, projection: projection) }
             } else {
                 HStack(spacing: 6) {
                     Button {
@@ -450,7 +453,7 @@ struct DocsCollectionCard: View {
                                 if let onSelectPlacement { onSelectPlacement() }
                                 else { present(.manage(link)) }
                             },
-                            onOpen: { popover = $0 },
+                            onOpen: { if $0.anchored { options = $0 } else { popover = $0 } },
                             onToggleFavorite: { toggleFavorite(projection) },
                             onRequestDeleteView: { requestDeleteView(projection) },
                             onExport: { exporting = true },
@@ -463,6 +466,7 @@ struct DocsCollectionCard: View {
                             onToggleCalculationRow: { toggleCalculationRow() },
                             onToggleViewTabs: { toggleViewTabs() }
                         )
+                        .popover(item: $options) { anchoredSettings($0, projection: projection) }
 
                         Button { expanded = true } label: {
                             Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -546,10 +550,10 @@ struct DocsCollectionCard: View {
                 Button("Add Record", systemImage: "plus.circle.fill") {
                     open(.add(nil), revision: projection.item.revision)
                 }
-                Button("Layout & Visibility", systemImage: "rectangle.grid.1x2") { popover = .layout }
-                Button("Filter", systemImage: "line.3.horizontal.decrease") { popover = .filter }
-                Button("Sort", systemImage: "arrow.up.arrow.down") { popover = .sort }
-                Button("Group", systemImage: "square.stack.3d.down.right") { popover = .group }
+                Button("Layout & Visibility", systemImage: "rectangle.grid.1x2") { options = .layout }
+                Button("Filter", systemImage: "line.3.horizontal.decrease") { options = .filter }
+                Button("Sort", systemImage: "arrow.up.arrow.down") { options = .sort }
+                Button("Group", systemImage: "square.stack.3d.down.right") { options = .group }
                 Button("Configure Collection", systemImage: "circle.grid.2x1") { popover = .configure }
                 Button("Style Container…", systemImage: "paintpalette") { popover = .placementStyle }
                 Button("New View", systemImage: "plus") { popover = .newView }
@@ -688,9 +692,20 @@ struct DocsCollectionCard: View {
                 onMoveCard: { source, dest, confirm in moveCard(source, to: dest, confirmClear: confirm) },
                 onHideLane: { hideLane(projection, choiceID: $0) },
                 onMoveLane: { choiceID, offset in moveLane(projection, choiceID: choiceID, offset: offset) },
-                onOpenGroupSettings: { popover = .group }
+                onOpenGroupSettings: { options = .group }
             )
         }
+    }
+
+    private func anchoredSettings(_ sheet: DocsCollectionPopover, projection: DocsCollectionInlineProjection) -> some View {
+        popoverContent(sheet, projection: projection)
+            .presentationCompactAdaptation(.popover)
+            .onDisappear {
+                if let next = pendingPopover {
+                    pendingPopover = nil
+                    popover = next
+                }
+            }
     }
 
     @ViewBuilder
@@ -1068,6 +1083,7 @@ struct DocsCollectionExpanded: View {
     @Environment(\.dismiss) private var dismiss
     @State private var cache = DocsCollectionInlineCache()
     @State private var popover: DocsCollectionPopover?
+    @State private var options: DocsCollectionPopover?
     @State private var pendingPopover: DocsCollectionPopover?
     @State private var route: DocsCollectionRoute?
     @State private var exporting = false
@@ -1171,7 +1187,7 @@ struct DocsCollectionExpanded: View {
                                 canUndo: history?.item.id == projection.item.id && history?.canUndo == true,
                                 canRedo: history?.item.id == projection.item.id && history?.canRedo == true,
                                 onSelect: onManagePlacement,
-                                onOpen: { popover = $0 },
+                                onOpen: { if $0.anchored { options = $0 } else { popover = $0 } },
                                 onToggleFavorite: { toggleFavorite(projection) },
                                 onRequestDeleteView: { requestDeleteView(projection) },
                                 onExport: { exporting = true },
@@ -1180,6 +1196,7 @@ struct DocsCollectionExpanded: View {
                                 onUndo: { replay(.undo, item: projection.item) },
                                 onRedo: { replay(.redo, item: projection.item) }
                             )
+                            .popover(item: $options) { anchoredSettings($0, projection: projection) }
                         }
                     }
                     .sheet(item: $popover, onDismiss: {
@@ -1344,9 +1361,20 @@ struct DocsCollectionExpanded: View {
                 onMoveCard: { src, dst, confirm in moveCard(src, to: dst, confirmClear: confirm) },
                 onHideLane: { hideLane(projection, choiceID: $0) },
                 onMoveLane: { id, offset in moveLane(projection, choiceID: id, offset: offset) },
-                onOpenGroupSettings: { popover = .group }
+                onOpenGroupSettings: { options = .group }
             )
         }
+    }
+
+    private func anchoredSettings(_ sheet: DocsCollectionPopover, projection: DocsCollectionInlineProjection) -> some View {
+        popoverView(sheet, projection: projection)
+            .presentationCompactAdaptation(.popover)
+            .onDisappear {
+                if let next = pendingPopover {
+                    pendingPopover = nil
+                    popover = next
+                }
+            }
     }
 
     @ViewBuilder
