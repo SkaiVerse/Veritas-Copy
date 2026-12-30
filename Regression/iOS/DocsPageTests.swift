@@ -5,6 +5,21 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPageTests: XCTestCase {
+    func testCardPhotosUseLiveTextOrderThenPickerOrderIncludingDuplicateAssets() {
+        let index = TextBlockIndex("Page\nPhotos\nTail")
+        let ids = (0..<6).map { _ in UUID() }
+        let objects = ids.map { TextDocAnchoredObject(id: $0, charIndex: 0, height: 50, gap: 8) }
+        let files = [ids[0]: "z", ids[1]: "a", ids[2]: "z", ids[3]: "c", ids[4]: "b"]
+        let offsets = [ids[0]: 6, ids[1]: 6, ids[2]: 6, ids[3]: 5, ids[4]: 12, ids[5]: 5]
+        let photos = DocsCardPhotos.ordered(objects, files: files, offsets: offsets, index: index)
+        XCTAssertEqual(photos.map { $0.1 }, ["c", "z", "a", "z", "b"])
+        XCTAssertEqual(photos.map { $0.0 }, [1, 1, 1, 1, 2])
+        var swapped = objects
+        swapped.swapAt(0, 1)
+        XCTAssertEqual(DocsCardPhotos.ordered(swapped, files: files, offsets: offsets, index: index).map { $0.1 },
+                       ["c", "a", "z", "z", "b"])
+    }
+
     func testCardEmojiEditingPreservesGraphemesAndLegacySlots() {
         let four = "🚀👩🏾‍💻🇦🇺🌊"
         XCTAssertEqual(four.count, 4)

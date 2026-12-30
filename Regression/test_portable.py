@@ -14,6 +14,10 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b05_card_photos_cover_anchor_ties_and_repeated_files(self):
+        self.assertIn(("DocsPageTests", "testCardPhotosUseLiveTextOrderThenPickerOrderIncludingDuplicateAssets"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b05_card_emoji_coverage_includes_old_slots(self):
         self.assertIn(("DocsPageTests", "testCardEmojiEditingPreservesGraphemesAndLegacySlots"),
                       test_inventory(Path(__file__).parent / "iOS"))

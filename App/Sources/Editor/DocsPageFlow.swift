@@ -367,6 +367,22 @@ struct DocsPageEntryRoute: Equatable, Sendable {
     }
 }
 
+enum DocsCardPhotos {
+    /// Preserve visual order within a shared anchor. Asset names are content
+    /// hashes, so they cannot tell us which image the user placed first.
+    static func ordered(_ objects: [TextDocAnchoredObject], files: [UUID: String],
+                        offsets: [UUID: Int], index: TextBlockIndex) -> [(Int, String)] {
+        guard !files.isEmpty else { return [] }
+        var items: [(offset: Int, order: Int, file: String)] = []
+        for (order, object) in objects.enumerated() {
+            guard let file = files[object.id], let offset = offsets[object.id] else { continue }
+            items.append((offset, order, file))
+        }
+        items.sort { $0.offset == $1.offset ? $0.order < $1.order : $0.offset < $1.offset }
+        return items.map { (index.index(at: $0.offset), $0.file) }
+    }
+}
+
 struct DocsPageRow: Identifiable, Equatable {
     let block: TextBlock
     let title: String

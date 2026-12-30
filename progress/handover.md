@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B05.5 · BL-14 BM-16 BM-20 · 2026-12-31
+
+codex/craft-tables after 1dbe81a33dd318526adda8c2d5320e4d22ae817d. Local-only instruction in effect. Windows Python 3.11. Preview generation sorted by paragraph then asset filename. Same-line insertions and swaps could therefore disagree with the editor. Use live offsets first and document image order for a shared anchor. Keep repeated assets, the legacy six-item read limit, hidden descendants, and existing layout and storage.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-14 BM-16 BM-20 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 81 tests. Hosted case covers reordered, same-anchor and duplicate-file photos and a non-image object. |
+| Local Apple suite | BL-14 BM-16 BM-20 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-14 BM-16 BM-20 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B05.6 gallery layout. Check real ordered photo insertion, swaps, reopening, nested previews and PDF on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B05.4 · BL-14 BL-17 DS-08 · 2026-12-31
 
 codex/craft-tables after cbe0b7196679b8384c55ad890749e4735cf3f794. Local-only instruction in effect. Windows Python 3.11. S38 at 00:10–00:14 and the [Craft card guide](https://support.craft.do/en/write-and-edit/styling/cards) show four editable emoji with a scattered preview. Use four slots, local Unicode name search and keyboard input. Preserve existing longer cards and edit the local draft only. No network, new model fields or asset changes. The browser is a curated Unicode subset. Keyboard paste supports complex sequences.

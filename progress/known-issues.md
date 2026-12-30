@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B05.5 · BL-14 BM-16 BM-20 · 2026-12-31
+
+Device verification remains open for B05.5. Next B05.6 gallery layout. Check real ordered photo insertion, swaps, reopening, nested previews and PDF on iPad.
+
 ## Docs B05.4 · BL-14 BL-17 DS-08 · 2026-12-31
 
 Device verification remains open for B05.4. Confirm popover focus, VoiceOver, Reduce Motion, draft cancellation and Apply on device. Next B05.5 gallery previews.

@@ -13158,14 +13158,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let offsets = pendingOffsets ?? parent.collectionOffsets
             var hidden = Set<UUID>()
             var anchoredRows = Set<Int>()
-            var photos = [(Int, String)]()
+            let photos = DocsCardPhotos.ordered(parent.anchoredObjects, files: parent.pageImages,
+                                               offsets: offsets, index: index)
             for (id, offset) in offsets {
                 let row = index.index(at: offset)
                 anchoredRows.insert(row)
                 if flow.hidden.contains(row) || flow.previews.contains(row) { hidden.insert(id) }
-                if let name = parent.pageImages[id] { photos.append((row, name)) }
             }
-            photos.sort { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 < $1.0 }
             func title(_ row: Int) -> String {
                 let range = index.range(row)
                 return string.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)

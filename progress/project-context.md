@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B05.5 · BL-14 BM-16 BM-20 · 2026-12-31
+
+Preview generation sorted by paragraph then asset filename. Same-line insertions and swaps could therefore disagree with the editor. Use live offsets first and document image order for a shared anchor. Keep repeated assets, the legacy six-item read limit, hidden descendants, and existing layout and storage.
+
 ## Docs B05.4 · BL-14 BL-17 DS-08 · 2026-12-31
 
 S38 at 00:10–00:14 and the [Craft card guide](https://support.craft.do/en/write-and-edit/styling/cards) show four editable emoji with a scattered preview. Use four slots, local Unicode name search and keyboard input. Preserve existing longer cards and edit the local draft only. No network, new model fields or asset changes. The browser is a curated Unicode subset. Keyboard paste supports complex sequences.

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.5 · BL-14 BM-16 BM-20 · 2026-12-31
+
+Codex on codex/craft-tables from 1dbe81a. Card photos follow text anchors and document order. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.4 · BL-14 BL-17 DS-08 · 2026-12-31
 
 Codex on codex/craft-tables from cbe0b71. Card emoji preview and searchable slot picker. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
