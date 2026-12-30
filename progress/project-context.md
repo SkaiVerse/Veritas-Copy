@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E04.4 · CL-100 CL-102 CL-103 CL-105 CL-110 CL-104 CL-107 · 2026-12-31
+
+Compact placement commands, hidden lane controls and the expanded host could expose edits in Reading Mode. Forward the live read-only value through Table, Gallery, Board and settings. Guard opening editors, switching placement views and committing edits. Preserve Back, expansion, scrolling and local search.
+
 ## Docs E04.3 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 V23 shows small anchored layout and grouping controls. Only Layout, Filter, Sort and Group use the anchored route. Preserve sheets for schema, creation, destructive workflows and export. Keep the field handoff separate after the layout popover closes.

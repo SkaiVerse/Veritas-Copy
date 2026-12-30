@@ -58,7 +58,7 @@ struct DocsCollectionBoard: View {
                 $0 + projection.matchingRows(in: $1, query: searchQuery).count
             }
             VStack(alignment: .leading, spacing: 6) {
-                if projection.hiddenLaneCount > 0 {
+                if projection.hiddenLaneCount > 0 && !readOnly {
                     Button {
                         onOpenGroupSettings()
                     } label: {
@@ -74,7 +74,7 @@ struct DocsCollectionBoard: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("All columns are hidden. Totals and exports still include all matching records.")
                             .font(.caption).foregroundStyle(palette.secondaryText)
-                        Button("Manage Columns", action: onOpenGroupSettings)
+                        Button("Manage Columns", action: onOpenGroupSettings).disabled(readOnly)
                             .buttonStyle(.bordered)
                     }
                     .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
@@ -126,7 +126,7 @@ struct DocsCollectionBoard: View {
             VStack(spacing: 8) {
                 Text("Choose a Single Select or Multi Select field for Kanban columns.")
                     .font(.subheadline).foregroundStyle(palette.secondaryText)
-                Button("Configure Columns", action: onOpenGroupSettings)
+                Button("Configure Columns", action: onOpenGroupSettings).disabled(readOnly)
                     .buttonStyle(.borderedProminent)
             }
             .frame(maxWidth: .infinity, minHeight: 120)

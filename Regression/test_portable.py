@@ -14,6 +14,20 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e04_expanded_collection_preserves_reading_mode(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        card = (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8")
+        expanded = card.split("struct DocsCollectionExpanded: View")[1].split("struct DocsCollectionTool:")[0]
+        self.assertNotIn("readOnly: false", expanded)
+        self.assertEqual(expanded.count("readOnly: readOnly"), 4)
+        self.assertIn("guard !readOnly else { throw CollectionPlacementError.stale }", expanded)
+        self.assertIn("guard !readOnly, !working, id != link.viewID", expanded)
+        self.assertIn('accessibilityLabel("Search Collection")', expanded)
+        self.assertIn('accessibilityLabel("Return to document")', expanded)
+        board = (editor / "DocsCollectionBoard.swift").read_text(encoding="utf-8")
+        self.assertIn("projection.hiddenLaneCount > 0 && !readOnly", board)
+        self.assertEqual(board.count("action: onOpenGroupSettings).disabled(readOnly)"), 2)
+
     def test_e04_settings_anchor_without_converting_destructive_workflows(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         menus = (editor / "DocsCollectionMenus.swift").read_text(encoding="utf-8")

@@ -260,6 +260,7 @@ struct DocsCollectionCard: View {
         }) {
             DocsCollectionExpanded(
                 link: link,
+                readOnly: readOnly,
                 store: store,
                 palette: palette,
                 context: context,
@@ -588,8 +589,10 @@ struct DocsCollectionCard: View {
             }
             Divider()
             Button("Expand Collection", systemImage: "arrow.up.left.and.arrow.down.right") { expanded = true }
-            Button("Manage Placement", systemImage: "ellipsis.circle") { present(.manage(link)) }
-            Button("Write Below", systemImage: "return", action: writeBelow)
+            if !readOnly {
+                Button("Manage Placement", systemImage: "ellipsis.circle") { present(.manage(link)) }
+                Button("Write Below", systemImage: "return", action: writeBelow)
+            }
         } label: {
             Image(systemName: "ellipsis").frame(width: 40, height: 40).contentShape(Rectangle())
         }
@@ -1065,6 +1068,7 @@ struct DocsCollectionCard: View {
 /// Preserves view, search, selected record, collapsed groups, and returns without toggling Focus mode.
 struct DocsCollectionExpanded: View {
     let link: CollectionReference
+    let readOnly: Bool
     let store: VeritasLibraryStore
     let palette: VeritasThemePalette
     let context: DocsRecordContext
@@ -1105,7 +1109,7 @@ struct DocsCollectionExpanded: View {
                         if orderedViews.count > 1 && sizeClass == .regular && !typeSize.isAccessibilitySize {
                             DocsViewTabs(options: orderedViews, selected: link.viewID) { id in
                                 switchView(id, revision: projection.item.revision)
-                            }.disabled(working)
+                            }.disabled(working || readOnly)
                         }
                         if uiState.isSearching {
                             searchBar
@@ -1163,6 +1167,7 @@ struct DocsCollectionExpanded: View {
                                     Image(systemName: "chevron.down").font(.caption2)
                                 }
                             }
+                            .disabled(readOnly || working)
                         }
                         ToolbarItemGroup(placement: .primaryAction) {
                             Button {
@@ -1178,12 +1183,13 @@ struct DocsCollectionExpanded: View {
                             } label: {
                                 Image(systemName: "plus.circle.fill")
                             }
+                            .disabled(readOnly || working)
                             .accessibilityLabel("Add record")
 
                             DocsCollectionSlidersMenu(
                                 item: projection.item,
                                 view: projection.view,
-                                readOnly: false,
+                                readOnly: readOnly,
                                 canUndo: history?.item.id == projection.item.id && history?.canUndo == true,
                                 canRedo: history?.item.id == projection.item.id && history?.canRedo == true,
                                 onSelect: onManagePlacement,
@@ -1312,7 +1318,7 @@ struct DocsCollectionExpanded: View {
                 commitEdit: { edit, revision in try await commit(edit, revision: revision) },
                 projection: projection, palette: palette, searchQuery: uiState.searchQuery,
                 collapsedGroups: $uiState.collapsedGroups, selectedRecord: uiState.activeRecordID,
-                readOnly: false, isExpanded: true,
+                readOnly: readOnly, isExpanded: true,
                 onClearSearch: { uiState.searchQuery = "" },
                 onHorizontalOffsetChange: { uiState.horizontalOffset = $0 },
                 recordReturn: uiState.restored,
@@ -1331,7 +1337,7 @@ struct DocsCollectionExpanded: View {
             DocsCollectionGallery(
                 projection: projection, palette: palette, searchQuery: uiState.searchQuery,
                 collapsedGroups: $uiState.collapsedGroups, selectedRecord: uiState.activeRecordID,
-                readOnly: false,
+                readOnly: readOnly,
                 onClearSearch: { uiState.searchQuery = "" },
                 recordReturn: uiState.restored,
                 onSelectRecord: { uiState.toggleRecord($0) },
@@ -1347,7 +1353,7 @@ struct DocsCollectionExpanded: View {
             DocsCollectionBoard(
                 rowOrder: $uiState.rowOrder,
                 projection: projection, palette: palette, searchQuery: uiState.searchQuery,
-                selectedRecord: uiState.activeRecordID, readOnly: false,
+                selectedRecord: uiState.activeRecordID, readOnly: readOnly,
                 onClearSearch: { uiState.searchQuery = "" },
                 recordReturn: uiState.restored,
                 onSelectRecord: { uiState.toggleRecord($0) },
@@ -1459,6 +1465,7 @@ struct DocsCollectionExpanded: View {
 
     private func open(_ action: DocsCollectionRoute.Action, revision: UUID,
                       groupOccurrence: String? = nil, rowIndex: Int? = nil) {
+        guard !readOnly else { return }
         if case .record(let id) = action {
             uiState.lastRecordOrigin = DocsRecordOrigin(
                 placementID: link.id,
@@ -1481,6 +1488,7 @@ struct DocsCollectionExpanded: View {
 
     @MainActor
     private func commit(_ edit: CollectionEdit, revision: UUID, switchToNewView: Bool = false) async throws {
+        guard !readOnly else { throw CollectionPlacementError.stale }
         let outcome = try await DocsCollectionEditRunner.commit(
             edit, collectionID: link.collectionID, expectedRevision: revision,
             store: store, currentHistory: history, verifyNewRelations: true)
@@ -1549,6 +1557,7 @@ struct DocsCollectionExpanded: View {
     }
 
     private func moveCard(_ source: CollectionCardSource, to destination: UUID?, confirmClear: Bool) {
+        guard !readOnly else { return }
         Task { @MainActor in
             do {
                 let outcome = try await DocsCollectionEditRunner.commit(
@@ -1595,7 +1604,7 @@ struct DocsCollectionExpanded: View {
     }
 
     private func switchView(_ id: UUID, revision: UUID) {
-        guard !working, id != link.viewID else { return }
+        guard !readOnly, !working, id != link.viewID else { return }
         working = true
         Task { @MainActor in
             defer { working = false }

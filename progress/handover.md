@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E04.4 · CL-100 CL-102 CL-103 CL-105 CL-110 CL-104 CL-107 · 2026-12-31
+
+codex/craft-tables after 5b474b68a445d5d2b6e739bec8c76059d657d796. Local-only instruction in effect. Windows Python 3.11. Compact placement commands, hidden lane controls and the expanded host could expose edits in Reading Mode. Forward the live read-only value through Table, Gallery, Board and settings. Guard opening editors, switching placement views and committing edits. Preserve Back, expansion, scrolling and local search.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-100 CL-102 CL-103 CL-105 CL-110 CL-104 CL-107 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 156 tests. Portable checks require propagation and mutation guards across layouts. |
+| Local Apple suite | CL-100 CL-102 CL-103 CL-105 CL-110 CL-104 CL-107 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-100 CL-102 CL-103 CL-105 CL-110 CL-104 CL-107 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise regular, compact and accessibility expansion, rotation and return. Check file revision before and after Reading Mode, then verify editing still works on exit. Outside dismissal remains. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E04.3 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 codex/craft-tables after c4c9d17e299088690937d6e64bc6995e123514dd. Local-only instruction in effect. Windows Python 3.11. V23 shows small anchored layout and grouping controls. Only Layout, Filter, Sort and Group use the anchored route. Preserve sheets for schema, creation, destructive workflows and export. Keep the field handoff separate after the layout popover closes.

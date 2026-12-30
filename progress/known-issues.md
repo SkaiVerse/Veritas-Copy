@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E04.4 · CL-100 CL-102 CL-103 CL-105 CL-110 CL-104 CL-107 · 2026-12-31
+
+Device verification remains open for E04.4. Exercise regular, compact and accessibility expansion, rotation and return. Check file revision before and after Reading Mode, then verify editing still works on exit. Outside dismissal remains.
+
 ## Docs E04.3 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
 
 Device verification remains open for E04.3. Verify iPad pointer and finger anchors, placement and rotation, keyboard clearance, field handoff and layout changes. Next handle attempted outside dismissal of a changed draft.
