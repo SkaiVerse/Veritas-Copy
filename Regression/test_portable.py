@@ -14,6 +14,10 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b04_slash_suggestions_have_keyboard_and_pane_coverage(self):
+        self.assertIn(("DocsInsertTests", "testB04FilteredSuggestionsRespectCaretPaneAndKeyboard"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b04_plus_menu_validates_captured_target_and_preserves_search(self):
         root = Path(__file__).parent.parent / "App/Sources/Editor"
         host = (root / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

@@ -307,6 +307,32 @@ final class DocsInsertTests: XCTestCase {
         XCTAssertTrue(DocsCellSlashState.filtered(query: "zzzz", row: 1, col: 1, rows: 3, columns: 3).isEmpty)
     }
 
+    func testB04FilteredSuggestionsRespectCaretPaneAndKeyboard() {
+        let gallery = TextDocSlashOption.filtered(query: "/gall")
+        XCTAssertEqual(gallery.map(\.kind), [.gallery])
+        XCTAssertEqual(TextDocSlashOption.filtered(query: "/k").first?.kind, .kanban)
+        let pane = CGSize(width: 540, height: 410)
+        let caret = CGRect(x: 52, y: 180, width: 2, height: 20)
+        let height = DocsInsertLayout.suggestionHeight(count: gallery.count)
+        let box = DocsInsertLayout.frame(caret: caret, pane: pane, height: height, compact: false, suggestions: true)
+        XCTAssertEqual(box.minX, caret.minX)
+        XCTAssertLessThan(box.maxY, caret.minY)
+        XCTAssertEqual(box.height, 56)
+        let keyboard = CGRect(x: 0, y: 50, width: 520, height: 100)
+        let shifted = DocsInsertLayout.frame(caret: caret, pane: pane, height: height, compact: false,
+                                              keyboard: keyboard, suggestions: true)
+        XCTAssertFalse(shifted.intersects(keyboard))
+        XCTAssertFalse(shifted.intersects(caret))
+        XCTAssertTrue(CGRect(origin: .zero, size: pane).contains(shifted))
+        let top = CGRect(x: 202, y: 6, width: 2, height: 20)
+        let narrow = CGSize(width: 240, height: 225)
+        let many = DocsInsertLayout.frame(caret: top, pane: narrow,
+                                          height: DocsInsertLayout.suggestionHeight(count: 34),
+                                          compact: false, suggestions: true)
+        XCTAssertGreaterThan(many.minY, top.maxY)
+        XCTAssertTrue(CGRect(origin: .zero, size: narrow).contains(many))
+    }
+
     func testCategoryReturnAndCaretPlacement() {
         let choices = TextDocSlashOption.filtered(query: "pag")
         var menu = DocsInsertNavigation()

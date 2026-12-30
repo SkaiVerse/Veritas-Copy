@@ -552,9 +552,16 @@ struct DocsCaretAnchor: PreferenceKey {
 }
 
 enum DocsInsertLayout {
+    // Clip 05 shows results above the line. Retain a full-size target per
+    // command and let the list scroll when available room is shorter.
+    static func suggestionHeight(count: Int) -> CGFloat {
+        12 + 44 * CGFloat(max(1, min(7, count)))
+    }
+
     // The hosting ScrollView already excludes the docked keyboard and toolbars.
-    static func frame(caret: CGRect, pane: CGSize, height: CGFloat, compact: Bool, keyboard: CGRect? = nil) -> CGRect {
-        let normal = fit(caret: caret, pane: pane, height: height, compact: compact)
+    static func frame(caret: CGRect, pane: CGSize, height: CGFloat, compact: Bool, keyboard: CGRect? = nil,
+                      suggestions: Bool = false) -> CGRect {
+        let normal = fit(caret: caret, pane: pane, height: height, compact: compact, suggestions: suggestions)
         guard let keyboard, normal.intersects(keyboard) else { return normal }
         let bounds = CGRect(origin: .zero, size: pane)
         let blocked = bounds.intersection(keyboard)
@@ -564,9 +571,9 @@ enum DocsInsertLayout {
             CGRect(x: 0, y: 0, width: blocked.minX, height: pane.height),
             CGRect(x: blocked.maxX, y: 0, width: pane.width - blocked.maxX, height: pane.height)
         ]
-        let candidates = regions.filter { $0.width >= 235 && $0.height >= (compact ? 86 : 135) }.map { region in
+        let candidates = regions.filter { $0.width >= 235 && $0.height >= (suggestions ? min(height + 12, 135) : (compact ? 86 : 135)) }.map { region in
             fit(caret: caret.offsetBy(dx: -region.minX, dy: -region.minY), pane: region.size,
-                height: height, compact: compact).offsetBy(dx: region.minX, dy: region.minY)
+                height: height, compact: compact, suggestions: suggestions).offsetBy(dx: region.minX, dy: region.minY)
         }
         return candidates.min { lhs, rhs in
             if lhs.intersects(caret) != rhs.intersects(caret) { return !lhs.intersects(caret) }
@@ -574,13 +581,14 @@ enum DocsInsertLayout {
         } ?? normal
     }
 
-    private static func fit(caret: CGRect, pane: CGSize, height: CGFloat, compact: Bool) -> CGRect {
-        let width = min(max(0, pane.width - 12), compact ? 640 : 370)
-        let x = min(max(6, caret.minX - 18), max(6, pane.width - width - 6))
+    private static func fit(caret: CGRect, pane: CGSize, height: CGFloat, compact: Bool, suggestions: Bool) -> CGRect {
+        let width = min(max(0, pane.width - 12), suggestions ? 288 : (compact ? 640 : 370))
+        let x = min(max(6, caret.minX - (suggestions ? 0 : 18)), max(6, pane.width - width - 6))
         let above = max(0, caret.minY - 12)
         let below = max(0, pane.height - caret.maxY - 12)
-        let down = below >= height || below >= above
-        let h = min(height, max(0, pane.height - 12), max(min(144, height), down ? below : above))
+        let down = suggestions ? above < height && below > above : below >= height || below >= above
+        let minimum: CGFloat = suggestions ? 56 : 144
+        let h = min(height, max(0, pane.height - 12), max(min(minimum, height), down ? below : above))
         let y = down ? caret.maxY + 6 : caret.minY - h - 6
         return CGRect(x: x, y: min(max(6, y), max(6, pane.height - h - 6)), width: width, height: h)
     }
@@ -691,6 +699,7 @@ struct DocsInsertPanel: View {
     let clear: () -> Void
     let close: () -> Void
     @Binding var expanded: Bool
+    var suggestions = false
     private var common: [TextDocSlashOption] {
         let kinds: [TextDocSlashOption.Kind] = [.table, .image, .todoList, .page, .link, .task, .code, .collection, .audio]
         return kinds.compactMap { kind in options.first { $0.kind == kind } }
@@ -698,7 +707,22 @@ struct DocsInsertPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if slash || expanded {
+            if suggestions {
+                HStack(spacing: 0) {
+                    results
+                    Menu {
+                        Button("Clear", action: clear)
+                        Button("Close Insert", action: close)
+                        if navigation.category != nil {
+                            Button("Back to all commands") { navigation.back() }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis").frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Insert options")
+                }
+            } else if slash || expanded {
                 HStack(spacing: 8) {
                     if navigation.category != nil {
                         Button { navigation.back() } label: {
@@ -797,7 +821,7 @@ struct DocsInsertPanel: View {
     private var results: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: suggestions ? 0 : 2) {
                     if options.isEmpty {
                         Text(unavailable ?? "No matches. Try table, /3x4 or page.")
                             .foregroundStyle(.secondary).font(.subheadline).padding(12)
@@ -807,12 +831,15 @@ struct DocsInsertPanel: View {
                             Text(option.section).font(.caption.bold()).foregroundStyle(.secondary)
                                 .padding(.horizontal, 12).padding(.top, 8)
                         }
-                        row(option, selected: highlighted == i).id(option.id)
+                        Group {
+                            if suggestions { suggestion(option, selected: highlighted == i) }
+                            else { row(option, selected: highlighted == i) }
+                        }.id(option.id)
                     }
                 }.scrollTargetLayout()
             }
             .scrollPosition(id: $navigation.scrollID, anchor: .top)
-            .frame(height: max(0, availableHeight - (availableHeight >= 180 ? 102 : 58)))
+            .frame(height: max(0, availableHeight - (suggestions ? 12 : (availableHeight >= 180 ? 102 : 58))))
             .onChange(of: highlighted) { _, i in
                 if options.indices.contains(i), navigation.scrollID == nil { proxy.scrollTo(options[i].id, anchor: .center) }
             }
@@ -820,6 +847,31 @@ struct DocsInsertPanel: View {
                 if let first = options.first { proxy.scrollTo(first.id, anchor: .top) }
             }
         }
+    }
+
+    private func suggestion(_ option: TextDocSlashOption, selected: Bool) -> some View {
+        let collection = [TextDocSlashOption.Kind.collection, .gallery, .kanban].contains(option.kind)
+        let layout = option.layout ?? .table
+        let title = collection ? "Insert \(layout.rawValue.capitalized) Collection" : option.title
+        let symbol = collection ? layout.symbol : option.badge
+        return Button { choose(option) } label: {
+            HStack(spacing: 10) {
+                Group {
+                    if ["T", "H1", "H2", "H3", "H4"].contains(symbol) { Text(symbol).bold() }
+                    else { Image(systemName: UIImage(systemName: symbol) == nil ? "rectangle.stack" : symbol) }
+                }
+                .frame(width: 22).foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(title).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .font(.subheadline).padding(.horizontal, 9).padding(.vertical, 3)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(selected ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(option.subtitle)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder private func row(_ option: TextDocSlashOption, selected: Bool) -> some View {

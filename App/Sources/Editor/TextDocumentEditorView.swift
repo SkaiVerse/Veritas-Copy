@@ -9136,8 +9136,12 @@ public struct TextDocumentEditorView: View {
         let all = availableCommands
         let options = insertNavigation.results(in: all, query: currentInsertQuery)
         let compact = insertMenu != nil && !insertExpanded
-        let height = compact ? 74 : min(390, 124 + CGFloat(max(1, options.count)) * 68)
-        let frame = DocsInsertLayout.frame(caret: caret, pane: pane, height: height, compact: compact, keyboard: keyboard)
+        let suggestions = !classicToolbars && insertMenu == nil && !currentInsertQuery.isEmpty &&
+            !options.isEmpty && !dynamicTypeSize.isAccessibilitySize && insertNavigation.category == nil
+        let height: CGFloat = suggestions ? DocsInsertLayout.suggestionHeight(count: options.count) :
+            (compact ? 74 : min(390, 124 + CGFloat(max(1, options.count)) * 68))
+        let frame = DocsInsertLayout.frame(caret: caret, pane: pane, height: height, compact: compact,
+                                           keyboard: keyboard, suggestions: suggestions)
         let categories = all.map(\.category).reduce(into: [String]()) { result, category in
             if !result.contains(category) { result.append(category) }
         }
@@ -9149,7 +9153,7 @@ public struct TextDocumentEditorView: View {
                         }), move: moveSlashSelection, accept: confirmSlashSelection, choose: chooseInsert, clear: clearInsertQuery,
                         close: cancelInsert, expanded: Binding(get: { insertExpanded }, set: { expanded in
                             if !expanded || textFlushBox.endBodyEditing?() == true { insertExpanded = expanded }
-                        }))
+                        }), suggestions: suggestions)
             .tint(palette.accentBlue)
             .environment(\.colorScheme, palette.isDark ? .dark : .light)
             .frame(width: frame.width, height: frame.height)

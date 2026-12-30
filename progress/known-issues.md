@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.11 · DI-01 DI-02 DI-05 DI-09 · 2026-12-31
+
+Device verification remains open for B04.11. Next B04.12 category and query recovery. Compare live tap targets, Reduce Motion, scrolling and keyboard focus. Remaining commands require separate evidence.
+
 ## Docs B04.10 · DI-01 DI-02 DI-05 DI-09 KA-06 · 2026-12-31
 
 Device verification remains open for B04.10. Next B04 slash and contextual ranking. G02 owns camera and Live Text. Check native menu size, ordering, scrolling, hardware keys, Pencil and pane isolation on device. Restore the previous button to roll back this entry point.

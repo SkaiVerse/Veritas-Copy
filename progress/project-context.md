@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.11 · DI-01 DI-02 DI-05 DI-09 · 2026-12-31
+
+Clip 05 at 12.85s and 23.64s shows a short anchored list above the caret, with Gallery and Kanban first respectively. Use one 44 pt minimum row per result, up to seven before scrolling. Keep the original category browser for empty queries, drill-down, accessibility type and Classic. Keep keyboard, VoiceOver and Clear or Close under Insert options. No reranking without evidence.
+
 ## Docs B04.10 · DI-01 DI-02 DI-05 DI-09 KA-06 · 2026-12-31
 
 Clip 05 at 00:46 and 00:51 shows More then Collection then three layout choices. Replace only the modern lower plus entry with a native menu. Keep Quick Insert and full search under More, existing separate Classic and selection entry points, permission filtering and exact insertion ownership. Compare the captured target again on activation. Media Gallery and Gallery Collection use separate commands.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.11 · DI-01 DI-02 DI-05 DI-09 · 2026-12-31
+
+codex/craft-tables after 5ac3239d71f72c075d3ba783386f2eee1da165c0. Local-only instruction in effect. Windows Python 3.11. Clip 05 at 12.85s and 23.64s shows a short anchored list above the caret, with Gallery and Kanban first respectively. Use one 44 pt minimum row per result, up to seven before scrolling. Keep the original category browser for empty queries, drill-down, accessibility type and Classic. Keep keyboard, VoiceOver and Clear or Close under Insert options. No reranking without evidence.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-01 DI-02 DI-05 DI-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 69 tests. Hosted tests cover the two recorded first choices and estimated placement at a keyboard, upper edge and narrow pane. |
+| Local Apple suite | DI-01 DI-02 DI-05 DI-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-01 DI-02 DI-05 DI-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.12 category and query recovery. Compare live tap targets, Reduce Motion, scrolling and keyboard focus. Remaining commands require separate evidence. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.10 · DI-01 DI-02 DI-05 DI-09 KA-06 · 2026-12-31
 
 codex/craft-tables after dda81a4ee9d62a9299571a52423a34aa9f02cb3b. Local-only instruction in effect. Windows Python 3.11. Clip 05 at 00:46 and 00:51 shows More then Collection then three layout choices. Replace only the modern lower plus entry with a native menu. Keep Quick Insert and full search under More, existing separate Classic and selection entry points, permission filtering and exact insertion ownership. Compare the captured target again on activation. Media Gallery and Gallery Collection use separate commands.

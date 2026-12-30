@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.11 · DI-01 DI-02 DI-05 DI-09 · 2026-12-31
+
+Codex on codex/craft-tables from 5ac3239. Filtered slash suggestions use a compact list. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.10 · DI-01 DI-02 DI-05 DI-09 KA-06 · 2026-12-31
 
 Codex on codex/craft-tables from dda81a4. Modern plus opens native nested commands. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
