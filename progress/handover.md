@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E04.5 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+codex/craft-tables after f75fa9953637c1e9aad96f9463ea00d5f430dd13. Local-only instruction in effect. Windows Python 3.11. Reuse the existing native dismissal observer on changed Layout, Group, Filter and Sort popovers. An attempted outside dismissal invokes the same checked save. Busy or failed drafts remain in place. Explicit Cancel bypasses commit. Kanban confirmation and schema edits remain explicit.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-100 CL-102 CL-103 CL-105 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 157 tests. Portable coverage checks the four observers, busy and error guards, explicit Cancel and the checked commit paths. |
+| Local Apple suite | CL-100 CL-102 CL-103 CL-105 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-100 CL-102 CL-103 CL-105 CL-110 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Confirm UIKit popover outside taps, swipe dismissal, keyboard Cancel, nested filter sheets, peer changes, no-op and failed commits on iPad. Do not infer native callback delivery from the portable checks. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E04.4 · CL-100 CL-102 CL-103 CL-105 CL-110 CL-104 CL-107 · 2026-12-31
 
 codex/craft-tables after 5b474b68a445d5d2b6e739bec8c76059d657d796. Local-only instruction in effect. Windows Python 3.11. Compact placement commands, hidden lane controls and the expanded host could expose edits in Reading Mode. Forward the live read-only value through Table, Gallery, Board and settings. Guard opening editors, switching placement views and committing edits. Preserve Back, expansion, scrolling and local search.

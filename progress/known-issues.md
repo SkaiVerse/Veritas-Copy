@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E04.5 · CL-100 CL-102 CL-103 CL-105 CL-110 · 2026-12-31
+
+Device verification remains open for E04.5. Confirm UIKit popover outside taps, swipe dismissal, keyboard Cancel, nested filter sheets, peer changes, no-op and failed commits on iPad. Do not infer native callback delivery from the portable checks.
+
 ## Docs E04.4 · CL-100 CL-102 CL-103 CL-105 CL-110 CL-104 CL-107 · 2026-12-31
 
 Device verification remains open for E04.4. Exercise regular, compact and accessibility expansion, rotation and return. Check file revision before and after Reading Mode, then verify editing still works on exit. Outside dismissal remains.

@@ -249,6 +249,12 @@ struct DocsLayoutVisibilityPopover: View {
             .collectionError($failure)
         }
         .frame(idealWidth: 340, idealHeight: 520)
+        .background {
+            DocsDraftDismissal(dirty: busy || draft.view != initialView) {
+                guard !busy, failure == nil else { return }
+                save()
+            }
+        }
         .tint(palette.accentBlue)
         .preferredColorScheme(palette.isDark ? .dark : .light)
     }
@@ -716,6 +722,12 @@ struct DocsGroupByPopover: View {
             .collectionError($failure)
         }
         .frame(idealWidth: 340, idealHeight: 400)
+        .background {
+            DocsDraftDismissal(dirty: busy || draft.view != view) {
+                guard !busy, failure == nil else { return }
+                save()
+            }
+        }
         .tint(palette.accentBlue)
         .preferredColorScheme(palette.isDark ? .dark : .light)
     }
@@ -903,6 +915,12 @@ struct DocsFilterPopover: View {
             .collectionError($failure)
         }
         .frame(idealWidth: 360, idealHeight: 420)
+        .background {
+            DocsDraftDismissal(dirty: busy || draft.view != view) {
+                guard !busy, failure == nil else { return }
+                save()
+            }
+        }
         .tint(palette.accentBlue)
         .preferredColorScheme(palette.isDark ? .dark : .light)
     }
@@ -1004,6 +1022,12 @@ struct DocsSortPopover: View {
             .collectionError($failure)
         }
         .frame(idealWidth: 360, idealHeight: 380)
+        .background {
+            DocsDraftDismissal(dirty: busy || draft.view != view) {
+                guard !busy, failure == nil else { return }
+                save()
+            }
+        }
         .tint(palette.accentBlue)
         .preferredColorScheme(palette.isDark ? .dark : .light)
     }

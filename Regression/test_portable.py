@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e04_outside_view_settings_dismissal_uses_checked_save(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        menu = (editor / "DocsCollectionMenus.swift").read_text(encoding="utf-8")
+        self.assertEqual(menu.count("DocsDraftDismissal(dirty: busy || draft.view !="), 4)
+        self.assertEqual(menu.count("guard !busy, failure == nil else { return }"), 4)
+        self.assertIn('Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)', menu)
+        self.assertEqual(menu.count("try draft.preparedOptions(in: item, source:"), 4)
+        self.assertIn("ask?()", (editor / "DocsDraftDismissal.swift").read_text(encoding="utf-8"))
+
     def test_e04_expanded_collection_preserves_reading_mode(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         card = (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8")
