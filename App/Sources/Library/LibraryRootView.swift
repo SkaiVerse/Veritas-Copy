@@ -356,7 +356,7 @@ public struct LibraryRootView: View {
         }
         .sheet(isPresented: $showCalendar) { calendarSheetContent }
         .sheet(isPresented: $showTasks) {
-            TextTaskList(store: store, summaries: manifest.summaries) { note, jump in
+            TextTaskList(store: store, summaries: manifest.summaries, edit: editTaskSources) { note, jump in
                 showTasks = false
                 pendingSearchJump = nil
                 pendingTaskJump = jump
@@ -2364,6 +2364,26 @@ public struct LibraryRootView: View {
         manifest.subjects.append(welcome)
         persistManifest()
         return welcome.id
+    }
+
+    @MainActor
+    private func editTaskSources(_ owners: [UUID],
+                                 apply: (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument] {
+        guard showTasks, activeDocument == nil else { throw TextBlockError.stale }
+        let notes = try DocsTaskWorkspace.edit(owners: owners, cards: manifest.summaries, store: store, apply: apply)
+        var cards = manifest.summaries
+        for note in notes {
+            if let index = cards.firstIndex(where: { $0.id == note.id }) {
+                cards[index].modifiedAt = note.modifiedAt
+            }
+        }
+        manifest.summaries = cards
+        for note in notes {
+            ocrIndexer.indexEntireDocument(note)
+            TextTaskAlerts.shared.changed(note)
+        }
+        backupManager.scheduleAutoSync(store: store)
+        return notes
     }
 
     private func openDailyNote(_ selected: VeritasDocument, creating: Bool) throws {

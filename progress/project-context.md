@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.4 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 BK-14 TK-15 · 2026-12-31
+
+V50 at 30 seconds shows completion in place. Dedicated Library checkbox revalidates the exact row, toggles on the complete rich snapshot and publishes the owner and card atomically. Refresh visible rows, search, reminders and connected backup after successful publication only. Open from Completed to reverse. Source and details actions remain independent.
+
 ## Docs F02.3 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 BK-14 IT-03 · 2026-12-31
 
 Added a read-only library snapshot for existing Docs. Reject unavailable, pending, duplicate, hidden board and stale task destinations. Stage all affected source changes before one revision-checked note and catalog publication. No schema change. No task controls write yet.

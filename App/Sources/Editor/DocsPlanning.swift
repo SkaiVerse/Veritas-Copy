@@ -248,6 +248,17 @@ enum DocsTaskWorkspace {
         return owners.compactMap { edits[$0] }
     }
 
+    static func toggle(_ row: TextTaskRow, in source: VeritasDocument) throws -> VeritasDocument {
+        var note = source
+        let address = try locate(row, in: &note)
+        let updated = try DocsTaskMutation.toggleTaskCompletion(blockID: address.blockID, in: note,
+                                                               snapshot: DocsCapture.snapshot(note))
+        guard try TextTaskRow.checkedRows(in: updated).contains(where: {
+            $0.blockID == address.blockID && $0.completed != row.completed && $0.details == row.details
+        }) else { throw TextBlockError.cannotSave }
+        return updated
+    }
+
     static func locate(_ row: TextTaskRow, in note: inout VeritasDocument) throws -> TextBlockAddress {
         guard try TextTaskRow.checkedRows(in: note).contains(row) else { throw TextBlockError.stale }
         return try row.resolve(in: &note)

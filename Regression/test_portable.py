@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_checkbox_stays_in_list_and_updates_indexes_after_commit(self):
+        app = Path("App/Sources/Library")
+        view = (app / "TextTaskList.swift").read_text(encoding="utf-8")
+        for token in ("Button { toggle(row) }", "DocsTaskWorkspace.toggle", "follow(row, edit: false)", "follow(row, edit: true)"):
+            self.assertIn(token, view)
+        library = (app / "LibraryRootView.swift").read_text(encoding="utf-8")
+        block = library[library.index("private func editTaskSources"):library.index("private func openDailyNote")]
+        for token in ("activeDocument == nil", "ocrIndexer.indexEntireDocument(note)", "TextTaskAlerts.shared.changed(note)", "backupManager.scheduleAutoSync"):
+            self.assertIn(token, block)
+
     def test_f02_task_snapshot_does_not_bootstrap_or_flush_other_notes(self):
         store = Path("Packages/VeritasKit/Sources/DocumentModel/VeritasLibraryStore.swift").read_text(encoding="utf-8")
         body = store[store.index("public func taskEditSnapshot"):store.index("public func observeRestoreTarget")]

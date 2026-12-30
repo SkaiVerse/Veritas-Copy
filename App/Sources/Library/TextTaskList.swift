@@ -4,6 +4,7 @@ import DocumentModel
 struct TextTaskList: View {
     let store: VeritasLibraryStore
     let summaries: [NoteCardSummary]
+    let edit: @MainActor ([UUID], (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument]
     let open: (VeritasDocument, TextBlockJump) -> Void
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var alerts = TextTaskAlerts.shared
@@ -222,11 +223,18 @@ struct TextTaskList: View {
     }
 
     private func taskRow(_ row: TextTaskRow, now: Date) -> some View {
-        HStack {
+        HStack(alignment: .top, spacing: 4) {
+            Button { toggle(row) } label: {
+                Image(systemName: row.completed ? "checkmark.square.fill" : "square")
+                    .font(.title3)
+                    .foregroundStyle(row.completed ? Color.accentColor : Color.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel((row.completed ? "Reopen " : "Complete ") + row.title)
+            .accessibilityHint(row.origin)
             Button { follow(row, edit: true) } label: {
                 HStack(alignment: .top) {
-                    Image(systemName: row.completed ? "checkmark.circle.fill" : "circle")
-                        .accessibilityLabel(row.completed ? "Completed" : "Open")
                     VStack(alignment: .leading, spacing: 5) {
                         Text(row.title.isEmpty ? "Untitled task" : row.title)
                             .font(.headline).strikethrough(row.completed).foregroundStyle(.primary)
@@ -249,7 +257,8 @@ struct TextTaskList: View {
                     }
                     .font(.footnote)
                     .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
             }
             .accessibilityHint("Open task details in the note")
@@ -260,6 +269,25 @@ struct TextTaskList: View {
             .accessibilityHint("Navigate to the original task block without opening Task Details")
         }
         .buttonStyle(.borderless)
+    }
+
+    @MainActor
+    private func update(_ owners: [UUID], apply: (VeritasDocument) throws -> VeritasDocument) throws {
+        guard !loading else { throw TextBlockError.stale }
+        let notes = try edit(owners, apply)
+        let changed = Set(notes.map(\.id))
+        let next = rows.filter { !changed.contains($0.noteID) } + notes.flatMap { TextTaskRow.rows(in: $0) }
+        withAnimation(reduceMotion ? nil : .snappy) { rows = next }
+        errorMessage = nil
+    }
+
+    @MainActor
+    private func toggle(_ row: TextTaskRow) {
+        do {
+            try update([row.noteID]) { try DocsTaskWorkspace.toggle(row, in: $0) }
+        } catch {
+            errorMessage = "Could not update this task. Refresh and try again. " + error.localizedDescription
+        }
     }
 
     private func followReminder(_ id: String) {

@@ -5,6 +5,36 @@ import DocumentModel
 
 final class DocsPlanningTests: XCTestCase {
     @MainActor
+    func testLibraryCheckboxPublishesAndReopensOnlyTheSelectedTask() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Page\n○ Same\n○ Same")
+        let block = TextBlock(depth: 1)
+        note.textBlocks = [TextBlock(kind: .page), TextBlock(depth: 1), block]
+        note.textBlocks?[2].task = .init(priority: .high, scheduled: Date(), reminder: Date())
+        try store.saveDocument(note)
+        let cards = [NoteCardSummary(from: note)]
+        try store.saveManifest(.init(summaries: cards))
+        let before = try XCTUnwrap(TextTaskRow.rows(in: store.loadDocument(id: note.id)).last)
+        _ = try DocsTaskWorkspace.edit(owners: [note.id], cards: cards, store: store) {
+            try DocsTaskWorkspace.toggle(before, in: $0)
+        }
+        let checked = try store.loadDocument(id: note.id)
+        XCTAssertEqual(checked.richBodyPlainText, "Page\n○ Same\n☑ Same")
+        XCTAssertThrowsError(try DocsTaskWorkspace.toggle(before, in: checked))
+        let done = try XCTUnwrap(TextTaskRow.rows(in: checked).last)
+        XCTAssertEqual(done.details, before.details)
+        let next = try store.taskEditSnapshot(for: [note.id]).manifest
+        _ = try DocsTaskWorkspace.edit(owners: [note.id], cards: next.summaries, store: store) {
+            try DocsTaskWorkspace.toggle(done, in: $0)
+        }
+        let reopened = try store.loadDocument(id: note.id)
+        XCTAssertEqual(reopened.richBodyPlainText, note.richBodyPlainText)
+        XCTAssertEqual(reopened.textBlocks?.last?.id, block.id)
+    }
+
+    @MainActor
     func testWorkspaceRejectsMissingCatalogAndCompetingOwnerBeforePublishing() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
