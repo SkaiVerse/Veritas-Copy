@@ -5,6 +5,23 @@ import DocumentModel
 
 final class DocsCollectionsR76Tests: XCTestCase {
     @MainActor
+    func testRecordExitRequiresBothDraftResolutionAndSuccessfulTextFlush() throws {
+        let session = try DocsRecordSession(CollectionRecord())
+        XCTAssertFalse(session.prepareToLeave())
+        var attempts = 0
+        session.flush = { attempts += 1; return true }
+        session.hasEditorDraft = true
+        XCTAssertFalse(session.prepareToLeave())
+        XCTAssertEqual(attempts, 0)
+        session.hasEditorDraft = false
+        XCTAssertTrue(session.prepareToLeave())
+        XCTAssertEqual(attempts, 1)
+        session.flush = { false }
+        XCTAssertFalse(session.prepareToLeave())
+        XCTAssertFalse(session.dirty)
+    }
+
+    @MainActor
     func testRecordWorkspaceCannotActAsTheLibrarySyncSource() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

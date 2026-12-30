@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E03.5 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+Device verification remains open for E03.5. Test formula, cell, slash, picker, child page and marked-text transitions with Save, Delete, Cancel, previous and next. Ensure the warning clears on resolution and first type remains usable.
+
 ## Docs E03.4 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 BK-05 BK-14 · 2026-12-31
 
 Device verification remains open for E03.4. Use a disposable connected folder for pending and in-flight sync. Edit nested Collections, board and audio, cancel and save, restore and compare complete manifests. Verify both handwriting notes and unrelated library edits survive. Roll back only with nested draft sync disabled.

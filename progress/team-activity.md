@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E03.5 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
+
+Codex on codex/craft-tables from 355a1a1. Resolve pending inner edits before leaving a record. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E03.4 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 BK-05 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from 0e95935. Keep record workspaces out of connected library sync. Record workspace marker plus Files sync source guards. No encoded model, ink engine, canvas, backup format or peer routing edits.

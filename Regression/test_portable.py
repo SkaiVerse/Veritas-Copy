@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e03_record_navigation_respects_inner_drafts(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        body = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        page = (editor / "DocsRecordPage.swift").read_text(encoding="utf-8")
+        self.assertIn("session.hasEditorDraft = railHasDraft", body)
+        self.assertIn("recordSession?.hasEditorDraft = pending", body)
+        self.assertIn("!session.hasEditorDraft, delete || session.prepareToLeave()", page)
+        self.assertIn("if let session, !session.prepareToLeave()", page)
+
     def test_e03_nested_draft_cannot_replace_pending_or_inflight_library_sync(self):
         sources = Path(__file__).parent.parent / "App/Sources"
         page = (sources / "Editor/DocsRecordPage.swift").read_text(encoding="utf-8")

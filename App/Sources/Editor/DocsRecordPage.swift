@@ -64,6 +64,13 @@ final class DocsRecordSession: ObservableObject {
     let store: VeritasLibraryStore
     let audio = AudioSyncManager()
     var flush: (() -> Bool)?
+    var hasEditorDraft = false
+
+    /// A successful text flush alone cannot commit a formula, picker or child editor.
+    func prepareToLeave() -> Bool {
+        guard !hasEditorDraft else { return false }
+        return flush?() == true
+    }
     var finishCover: (() throws -> Void)?
     private var captureDirectory: URL?
     @Published private(set) var pendingRecording: VeritasAudioTrack?
@@ -530,8 +537,9 @@ struct DocsRecordPage: View {
     }
 
     private func request(_ action: Exit) {
-        if let session, session.flush?() != true {
-            failure = "Finish editing the current block before leaving."
+        guard !working else { return }
+        if let session, !session.prepareToLeave() {
+            failure = "Finish or cancel the current edit before leaving this record."
             return
         }
         if draft.dirty || session?.hasCapture == true || session?.dirty == true { exiting = action } else { leave(action) }
@@ -554,8 +562,8 @@ struct DocsRecordPage: View {
     private func finish(delete: Bool = false, address: TextBlockAddress? = nil) {
         guard !working else { return }
         guard let session, session.initial.id == draft.record.id,
-              delete || session.flush?() == true else {
-            failure = "Finish editing the current block before saving."
+              !session.hasEditorDraft, delete || session.prepareToLeave() else {
+            failure = "Finish or cancel the current edit before saving this record."
             return
         }
         do {

@@ -2113,6 +2113,7 @@ public struct TextDocumentEditorView: View {
             updateTabs { $0.remember(owner, path: path) }
         }
         .onChange(of: railHasDraft) { _, pending in
+            recordSession?.hasEditorDraft = pending
             if let bridge = railBridge, bridge.session.editors[bridge.role]?.lease === bridge.lease {
                 bridge.session.editors[bridge.role]?.hasDraft = pending
             }
@@ -2235,6 +2236,7 @@ public struct TextDocumentEditorView: View {
 
     private func editorDidAppear() {
         if let session = recordSession {
+            session.hasEditorDraft = railHasDraft
             session.flush = { [weak box = textFlushBox] in
                 guard let box, box.endBodyEditing?() == true else { return false }
                 return box.flushForNavigation?() == true
