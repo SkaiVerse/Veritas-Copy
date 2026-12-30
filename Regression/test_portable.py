@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e01_direct_collection_rechecks_ownership_after_async_storage(self):
+        root = Path(__file__).parent.parent
+        editor = root / "App/Sources/Editor"
+        start = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8").split("private func startDirectCollection", 1)[1].split("private func persistInsertion", 1)[0]
+        self.assertIn("guard ownsActivePane, insertRequest?.id == request.id", start.split("check: {", 1)[1])
+        self.assertIn("guard ownsActivePane, owner == document.id", start)
+        self.assertIn(("DocsCollectionsR76Tests", "testDirectCollectionRevalidatesAfterStagingAndRetainsOneRecoverableReceipt"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_d03_copy_feedback_after_validation_for_both_command_sources(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         host = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

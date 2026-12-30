@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E01.1 · CL-96 CL-102 CL-104 CL-108 CL-98 ST-07 · 2026-12-31
+
+Clip 05 separates direct insertion from Add View. The original pane check preceded two asynchronous storage calls. Recheck it inside the validated publish closure. Losing ownership skips the link and prevents an inactive recovery sheet. Retain the receipt and shared payload, including after an inspection failure. Existing stores, setup and Add View are unchanged.
+
 ## Docs D03.4 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-03 · 2026-12-31
 
 Clip 14 shows feedback for copying a formatted row and a child page. Modern Docs now offers Copy Cells from the toolbar even without formulas. The inspector and toolbar share validated value and structured commands. Use the existing pane toast at the top with repeat-safe dismissal and an accessibility announcement identifying the range after copying. Keep literal Copy Values and Classic.

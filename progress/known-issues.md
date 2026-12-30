@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E01.1 · CL-96 CL-102 CL-104 CL-108 CL-98 ST-07 · 2026-12-31
+
+Device verification remains open for E01.1. Exercise real delayed storage, keyboard exit, pane switches, retry and first tap for all layouts. Verify crash and handwriting sentinels. Compare Gallery sizing next.
+
 ## Docs D03.4 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-03 · 2026-12-31
 
 Device verification remains open for D03.4. Check timing, clipboard, formula remapping, nested page identity and confirmation on device. Check repeated top confirmations and ordinary bottom messages with the keyboard open. Check Collection insertion and gallery next.

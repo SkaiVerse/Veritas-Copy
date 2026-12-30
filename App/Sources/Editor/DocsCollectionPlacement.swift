@@ -221,7 +221,12 @@ struct DocsCollectionPlacement: Codable, Identifiable, Equatable {
         guard let view = draft.views.first else { throw SetupError.changed }
         let ticket = Self(note: note, item: draft, view: view)
         let saved = try await ticket.stage(draft, in: store, check: check)
-        try await ticket.publish(in: store, revision: saved.revision, note: note, commit: commit)
+        try await ticket.publish(in: store, revision: saved.revision, note: note) { receipt in
+            // Both create and load can suspend. Revalidate the pane at the
+            // actual commit boundary, while recovery still owns the receipt.
+            try check()
+            try commit(receipt)
+        }
         return ticket
     }
 

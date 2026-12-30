@@ -9678,7 +9678,7 @@ public struct TextDocumentEditorView: View {
                     layout: layout,
                     in: storeRef,
                     check: {
-                        guard insertRequest?.id == request.id, request.routePath == route.path,
+                        guard ownsActivePane, insertRequest?.id == request.id, request.routePath == route.path,
                               presentedInsertionID == nil, !showingInsertPicker else {
                             throw TextBlockError.stale
                         }
@@ -9691,11 +9691,16 @@ public struct TextDocumentEditorView: View {
                 )
             } catch {
                 guard insertRequest?.id == request.id else { return }
+                guard ownsActivePane, owner == document.id, request.routePath == route.path else {
+                    // Let Manage Collections offer recovery when the owner returns.
+                    insertRequest = nil
+                    return
+                }
                 let after = DocsCollectionPlacement.inspectPending(
                     in: storeRef, note: owner,
                     placed: Set(document.collectionReferences.map(\.id))
                 )
-                if !after.pending.isEmpty || after.damagedCount > 0 {
+                if !after.pending.isEmpty || after.damagedCount > 0 || after.loadFailed {
                     // Collection may already exist on disk; route to recovery so Retry never duplicates it.
                     presentedInsertionID = request.id
                     showingInsertPicker = true

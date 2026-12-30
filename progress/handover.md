@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E01.1 · CL-96 CL-102 CL-104 CL-108 CL-98 ST-07 · 2026-12-31
+
+codex/craft-tables after ccc79bf228a625cfac8bd0190ee7c3f6c9dcd6ae. Local-only instruction in effect. Windows Python 3.11. Clip 05 separates direct insertion from Add View. The original pane check preceded two asynchronous storage calls. Recheck it inside the validated publish closure. Losing ownership skips the link and prevents an inactive recovery sheet. Retain the receipt and shared payload, including after an inspection failure. Existing stores, setup and Add View are unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-96 CL-102 CL-104 CL-108 CL-98 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 133 tests. Hosted simulated ownership loss after staging, one receipt and one recovered shared Collection. Portable checks cover pane and failure routing. |
+| Local Apple suite | CL-96 CL-102 CL-104 CL-108 CL-98 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-96 CL-102 CL-104 CL-108 CL-98 ST-07 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise real delayed storage, keyboard exit, pane switches, retry and first tap for all layouts. Verify crash and handwriting sentinels. Compare Gallery sizing next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs D03.4 · DT-20 DT-21 DT-22 DT-24 BL-17 DT-03 · 2026-12-31
 
 codex/craft-tables after e2c8cdf737649e80d3e7319fd73df60542ac1b46. Local-only instruction in effect. Windows Python 3.11. Clip 14 shows feedback for copying a formatted row and a child page. Modern Docs now offers Copy Cells from the toolbar even without formulas. The inspector and toolbar share validated value and structured commands. Use the existing pane toast at the top with repeat-safe dismissal and an accessibility announcement identifying the range after copying. Keep literal Copy Values and Classic.

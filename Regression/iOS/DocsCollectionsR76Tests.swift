@@ -4,6 +4,34 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    @MainActor
+    func testDirectCollectionRevalidatesAfterStagingAndRetainsOneRecoverableReceipt() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let owner = UUID()
+        var checks = 0
+        do {
+            _ = try await DocsCollectionPlacement.createDirect(note: owner, layout: .gallery, in: store, check: {
+                checks += 1
+                if checks > 1 { throw CollectionPlacementError.stale }
+            }, commit: { _ in XCTFail("Retired pane linked a staged collection") })
+            XCTFail("Expected a stale pane")
+        } catch CollectionPlacementError.stale {}
+        XCTAssertEqual(checks, 2)
+        let pending = DocsCollectionPlacement.inspectPending(in: store, note: owner, placed: [])
+        XCTAssertEqual(pending.pending.count, 1)
+        let receipt = try XCTUnwrap(pending.pending.first)
+        let item = try await store.collections.load(id: receipt.collectionID)
+        XCTAssertEqual(item.records.count, 3)
+        var links = [UUID]()
+        try await receipt.publish(in: store, revision: item.revision, note: owner) { links.append($0.id) }
+        XCTAssertEqual(links, [receipt.id])
+        XCTAssertTrue(try DocsCollectionPlacement.pending(in: store, note: owner).isEmpty)
+        let listing = try await store.collections.list()
+        XCTAssertEqual(listing.count, 1)
+    }
+
     func testViewPreferencesDoNotAddAnUnrequestedOuterCard() {
         XCTAssertFalse(DocsPlacementPalette.hasContainer(nil))
         XCTAssertFalse(DocsPlacementPalette.hasContainer(.init(viewOrder: [UUID()], showViewTabs: true)))
