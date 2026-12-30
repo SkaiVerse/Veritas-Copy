@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B01.2 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
+
+Codex on codex/craft-tables from b320037. Wrapped text shares geometry, physical checks open. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B01.1 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
 
 Codex on codex/craft-tables from 56581d6. Page frames shared, wrapped preview next. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

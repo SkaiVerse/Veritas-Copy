@@ -237,6 +237,33 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testB01WrappedPullAndFinalBandShareContentFrame() throws {
+        let view = UITextView(frame: CGRect(x: 0, y: 0, width: 215, height: 120))
+        view.textContainerInset = UIEdgeInsets(top: 13, left: 0, bottom: 0, right: 32)
+        view.font = UIFont.systemFont(ofSize: 19)
+        view.text = "First\n" + String(repeating: "Wrapped 🌱 text ", count: 8) + "\n\nEnd\n"
+        view.layoutIfNeeded()
+        let index = TextBlockIndex(view.text)
+        let flow = DocsPageFlow(index, route: DocsPageRoute())
+        view.layoutManager.ensureLayout(for: view.textContainer)
+        view.contentOffset.y = 9
+        let rects = try DocsDirectLayout.measure(view, index: index, width: 215, flow: flow)
+        XCTAssertEqual(rects.count, 5)
+        let row = try DocsDirectLayout.contentFrame(view, index: index, row: 1, width: 215, flow: flow)
+        XCTAssertGreaterThan(row.height, 2 * rects[0].height)
+        XCTAssertEqual(row.maxX, 215)
+        XCTAssertEqual(row.offsetBy(dx: 0, dy: -view.contentOffset.y), rects[1])
+        XCTAssertLessThanOrEqual(rects[1].maxY, rects[2].minY + 1)
+        for x in [CGFloat(-16), 16] {
+            let pull = DocsBlockPull.band(row, x: x, zoom: 1)
+            XCTAssertEqual(pull.minY, row.minY)
+            XCTAssertEqual(pull.maxY, row.maxY)
+        }
+        XCTAssertGreaterThan(rects[2].height, 0)
+        XCTAssertGreaterThan(rects[4].minY, rects[3].minY)
+    }
+
+    @MainActor
     func testDirectMeasuresLiveTextKitIncludingFinalBlank() throws {
         let view = UITextView(frame: CGRect(x: 0, y: 0, width: 220, height: 400))
         view.isScrollEnabled = false

@@ -13091,7 +13091,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         weak var blockSwipe: UIPanGestureRecognizer?
         private let pullFeedback = DocsPullFeedback()
-        private var swipeStart: (offset: Int, note: UUID, revision: Int, id: UUID)?
+        private var swipeStart: (offset: Int, note: UUID, revision: Int, id: UUID, frame: CGRect)?
         private var swipeDirect: (layout: DocsDirectLayout, startIndex: Int, current: Set<UUID>)?
 
         private func traceInput(_ outcome: DocsInputOutcome, at point: @autoclosure () -> CGPoint,
@@ -13199,8 +13199,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     }
                 }
             }
+            guard let frame = try? DocsDirectLayout.contentFrame(tv, index: blockIndex, row: touchedRow,
+                                                                  width: parent.columnWidth, flow: flow),
+                  !frame.isNull else {
+                traceInput(.outsideLine, at: start, offset: offset, band: false)
+                return false
+            }
             swipeStart = (offset, parent.noteID, parent.externalDocumentUndoNonce,
-                          blockIndex.blocks[touchedRow].id)
+                          blockIndex.blocks[touchedRow].id, frame)
             traceInput(.accepted, at: start, offset: offset, band: true)
             return true
         }
@@ -13238,13 +13244,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
                 let delta = pan.translation(in: tv)
                 if swipeDirect == nil {
-                    if let pos = tv.position(from: tv.beginningOfDocument, offset: start.offset) {
-                        let caret = tv.caretRect(for: pos)
-                        let inset = tv.textContainerInset
-                        let row = CGRect(x: inset.left, y: caret.minY - 4,
-                                         width: tv.bounds.width - inset.left - inset.right, height: caret.height + 8)
-                        pullFeedback.show(in: tv, row: row, x: delta.x, zoom: parent.swipeZoom, removing: false)
-                    }
+                    pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false)
                     guard DocsBlockPull.engages(delta, zoom: parent.swipeZoom) else { return }
                     pullFeedback.end(committed: true)
                     let touchedRow = blockIndex.index(at: start.offset)

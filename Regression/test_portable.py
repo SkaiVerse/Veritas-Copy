@@ -26,6 +26,15 @@ class EvidenceTests(unittest.TestCase):
                        "testB01PageSelectionUsesRenderedBoundsAcrossWidthsAndTerminalBlank"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_b01_wrapped_pull_uses_one_measurement(self):
+        editor = Path(__file__).resolve().parents[1] / "App/Sources/Editor"
+        source = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        begin, drag = source.split("@objc func swipeBlock(", 1)
+        self.assertTrue("DocsDirectLayout.contentFrame(tv" in begin)
+        self.assertTrue("pullFeedback.show(in: tv, row: start.frame" in drag)
+        self.assertIn(("DocsBlockOrganizerTests", "testB01WrappedPullAndFinalBandShareContentFrame"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_pages_backdrop_returns_its_view(self):
         # DS-19, build 343. A multi-statement opaque View helper needs
         # an explicit return unless a result builder supplies it.

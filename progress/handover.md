@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B01.2 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
+
+codex/craft-tables after b320037b7d6f0b2e4b76c24d81d18f5126c9b3fa. Parent push verified. Windows Python 3.11. The previous drag preview used one caret plus eight points and subtracted the trailing reserve. A single TextKit content frame now covers all used line fragments of the paragraph, excluding spacing. Recognition caches that frame. Final paint converts to stage points once.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-03 BM-04 BM-18 DS-21 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 60 tests. New hosted case checks wrapping, emoji, blank rows, both signs and scroll offset. Portable check verifies shared routing. |
+| Local Apple suite | BM-03 BM-04 BM-18 DS-21 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Require CircleCI package, simulator Debug and Release and build results on the pushed SHA. |
+| Physical | BM-03 BM-04 BM-18 DS-21 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Next B02 input arbitration. Verify P1 at several text sizes and across reflow on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B01.1 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
 
 codex/craft-tables after 56581d6d99d282c09a7c915dc6bd4a16c2e6d03a. Parent push verified. Windows Python 3.11. Pages used the entire column after applying the indent. Render, pickup and direct selection now use DocsPageFlow.previewFrame, including the compact cap, centered vertical gap and trailing blank layout. A 42 pt inset in a 600 pt column leaves 558 pt. Section disclosure and reserved line heights stay unchanged.

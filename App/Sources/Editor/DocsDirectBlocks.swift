@@ -160,38 +160,57 @@ struct DocsDirectLayout: Identifiable {
 
     @MainActor static func measure(_ body: UITextView, index: TextBlockIndex, width: CGFloat,
                                    flow: DocsPageFlow = DocsPageFlow()) throws -> [CGRect] {
+        body.layoutManager.ensureLayout(for: body.textContainer)
+        return try index.blocks.indices.map { i in
+            let frame = try contentFrame(body, index: index, row: i, width: width, flow: flow)
+            return frame.isNull ? frame : frame.offsetBy(dx: 0, dy: -body.contentOffset.y)
+        }
+    }
+
+    // TextKit content coordinates for the touched paragraph. Measure once at
+    // recognition, not on every drag tick. The stage converts the offset once.
+    @MainActor static func contentFrame(_ body: UITextView, index: TextBlockIndex, row i: Int,
+                                        width: CGFloat, flow: DocsPageFlow) throws -> CGRect {
+        guard index.blocks.indices.contains(i), width > 0 else { throw TextBlockError.stale }
+        if flow.hidden.contains(i) { return .null }
+        let range = index.range(i)
+        guard NSMaxRange(range) <= body.textStorage.length else { throw TextBlockError.stale }
         let manager = body.layoutManager
         let container = body.textContainer
-        manager.ensureLayout(for: container)
-        return try index.blocks.indices.map { i in
-            if flow.hidden.contains(i) { return CGRect.null }
-            let range = index.range(i)
-            if flow.previews.contains(i) {
-                let count = manager.numberOfGlyphs
-                let glyph = range.location < body.textStorage.length && count > 0
-                    ? manager.glyphIndexForCharacter(at: range.location) : count
-                let line = glyph < count
-                    ? manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-                    : manager.extraLineFragmentRect
-                return flow.previewFrame(at: i, card: index.blocks[i].card,
-                                         top: line.minY + body.textContainerInset.top, columnWidth: width)
-            }
-            guard NSMaxRange(range) <= body.textStorage.length,
-                  let pos = body.position(from: body.beginningOfDocument, offset: range.location)
-            else { throw TextBlockError.stale }
-            var rect = body.caretRect(for: pos)
-            if rect.isEmpty { rect = .null }
-            if range.length > 0 {
-                let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-                let bounds = manager.boundingRect(forGlyphRange: glyphs, in: container)
-                if !bounds.isEmpty { rect = rect.union(bounds.offsetBy(dx: 0, dy: body.textContainerInset.top)) }
-            }
-            if rect.isNull, range.length == 0, manager.extraLineFragmentTextContainer === container {
-                rect = manager.extraLineFragmentRect.offsetBy(dx: 0, dy: body.textContainerInset.top)
-            }
-            guard !rect.isNull else { throw TextBlockError.stale }
-            return CGRect(x: 0, y: rect.minY - body.contentOffset.y, width: width, height: max(1, rect.height))
+        let top = body.textContainerInset.top
+        if flow.previews.contains(i) {
+            let count = manager.numberOfGlyphs
+            let glyph = range.location < body.textStorage.length && count > 0
+                ? manager.glyphIndexForCharacter(at: range.location) : count
+            let line = glyph < count
+                ? manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                : manager.extraLineFragmentRect
+            return flow.previewFrame(at: i, card: index.blocks[i].card,
+                                     top: line.minY + top, columnWidth: width)
         }
+
+        var bounds = CGRect.null
+        if range.length > 0 {
+            let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            if glyphs.length > 0 {
+                // Used rects exclude the inter-paragraph padding added by the
+                // layout delegate. Include every wrapped line and tall inline run.
+                manager.enumerateLineFragments(forGlyphRange: glyphs) { _, used, _, _, _ in
+                    if used.height > 0 { bounds = bounds.union(used) }
+                }
+            }
+        } else if range.location == body.textStorage.length,
+                  manager.extraLineFragmentTextContainer === container {
+            bounds = manager.extraLineFragmentRect
+        }
+        if bounds.isNull || bounds.height <= 0 {
+            guard let pos = body.position(from: body.beginningOfDocument, offset: range.location)
+            else { throw TextBlockError.stale }
+            bounds = body.caretRect(for: pos).offsetBy(dx: 0, dy: -top)
+        }
+        guard !bounds.isNull, bounds.minY.isFinite, bounds.maxY.isFinite else { throw TextBlockError.stale }
+        let left = min(flow.insets[i] ?? 0, max(0, bounds.minX), max(0, width - 44))
+        return CGRect(x: left, y: bounds.minY + top, width: width - left, height: max(1, bounds.height))
     }
 
     func accepts(_ note: VeritasDocument, revision: Int) -> Bool {

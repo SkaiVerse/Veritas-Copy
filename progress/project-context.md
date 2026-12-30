@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B01.2 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
+
+The previous drag preview used one caret plus eight points and subtracted the trailing reserve. A single TextKit content frame now covers all used line fragments of the paragraph, excluding spacing. Recognition caches that frame. Final paint converts to stage points once.
+
 ## Docs B01.1 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
 
 Pages used the entire column after applying the indent. Render, pickup and direct selection now use DocsPageFlow.previewFrame, including the compact cap, centered vertical gap and trailing blank layout. A 42 pt inset in a 600 pt column leaves 558 pt. Section disclosure and reserved line heights stay unchanged.

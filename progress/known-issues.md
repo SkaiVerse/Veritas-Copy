@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B01.2 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
+
+Device verification remains open for B01.2. Next B02 input arbitration. Verify P1 at several text sizes and across reflow on iPad.
+
 ## Docs B01.1 · BM-03 BM-04 BM-18 DS-21 · 2026-12-30
 
 Device verification remains open for B01.1. Continue B01 with wrapped text pull preview. Preserve sparse sweep and cancellation. Confirm real touch alignment including cards and terminal empty rows.
