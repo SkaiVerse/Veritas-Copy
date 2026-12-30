@@ -169,6 +169,15 @@ public struct DocsTemplateCardDescriptor: Identifiable, Hashable, Sendable {
             previewLines: ["One outcome", "Time blocks", "Close the day"],
             accentHex: "#337D92",
             includesTable: true
+        ),
+        DocsTemplateCardDescriptor(
+            id: "project-tracker",
+            title: "Project Tracker",
+            category: .planning,
+            summary: "Track milestones, owners and blockers through a project handoff.",
+            previewLines: ["Outcome", "Milestones", "Sign-off"],
+            accentHex: "#4A68B1",
+            includesTable: true
         )
     ]
 

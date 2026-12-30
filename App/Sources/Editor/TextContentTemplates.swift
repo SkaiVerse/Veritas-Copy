@@ -184,6 +184,18 @@ extension DocsTemplateBuilder {
             plan.section("Close the day", [filled ? "Proof sent. Check for delivery confirmation tomorrow." :
                 "What is done, and what needs a new time?"])
             return plan.build()
+        case "project-tracker":
+            var plan = Self("Project Tracker")
+            plan.section("Outcome", [filled ? "Open a neighborhood tool library with thirty cataloged items." :
+                "What will be delivered, to whom and by when?"])
+            plan.section("Milestones", ["Update the state and next dependency after every review."])
+            plan.grid([["Milestone", "Owner", "State", "Blocked by"],
+                       filled ? ["Inventory", "Ash", "Done", ""] : ["", "", "", ""],
+                       filled ? ["Labels", "Fern", "Active", "Printer"] : ["", "", "", ""],
+                       filled ? ["Opening", "Dev", "Waiting", "Labels"] : ["", "", "", ""]])
+            plan.section("Sign-off", filled ? ["○ Test a checkout with one volunteer", "○ Confirm the returns desk is staffed"] :
+                ["○ Test the finished work with its recipient", "○ Record acceptance and the next owner"])
+            return plan.build()
         default: return nil
         }
     }

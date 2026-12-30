@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C03.10 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+codex/craft-tables after 613d2dbfd275768c8bac350233040c621ef78974. Local-only instruction in effect. Windows Python 3.11. Track milestones, owners and blockers through a project handoff. Use the same native section, table and cursor insertion paths. Keep original content out of the blank start and create no alerts.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-01 TK-04 TK-05 TK-20 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 114 tests. Hosted checks cover independent IDs, sample text, 2 task rows and block structure. |
+| Local Apple suite | TK-01 TK-04 TK-05 TK-20 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-01 TK-04 TK-05 TK-20 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check both versions from slash and plus in all panes, then two independent inserts and Undo. Next work is Trip Planner. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C03.9 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 codex/craft-tables after 046a141846824edd75a64b3970dd68e27c6560cb. Local-only instruction in effect. Windows Python 3.11. Plan a day around a single outcome and two concrete actions. Use the same native section, table and cursor insertion paths. Keep original content out of the blank start and create no alerts.

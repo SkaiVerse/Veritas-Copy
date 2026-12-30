@@ -56,6 +56,23 @@ final class TextTemplateEditorTests: XCTestCase {
     }
 
     @MainActor
+    func testProjectTrackerCopiesKeepExamplesSeparate() throws {
+        let blank = try XCTUnwrap(DocsTemplateBuilder.workflow("project-tracker", filled: false))
+        let example = try XCTUnwrap(DocsTemplateBuilder.workflow("project-tracker", filled: true))
+        let sample = DocsTemplateSample(document: blank, example: example, accent: "#4A68B1")
+        XCTAssertTrue(example.richBodyPlainText.contains("tool library"))
+        XCTAssertFalse(blank.richBodyPlainText.contains("tool library"))
+        XCTAssertTrue(Set(sample.rows(filled: false).map(\.id)).isDisjoint(with: sample.rows(filled: true).map(\.id)))
+        for note in [blank, example] {
+            let rows = TextTaskRow.rows(in: note)
+            XCTAssertEqual(rows.count, 2)
+            XCTAssertTrue(rows.allSatisfy { $0.details.reminder == nil })
+            XCTAssertEqual(note.tables.count, 1)
+            XCTAssertEqual(TextBlockIndex(note.richBodyPlainText, saved: note.textBlocks).blocks, note.textBlocks)
+        }
+    }
+
+    @MainActor
     func testMeetingDecisionsHaveOwnersAndIndependentActions() throws {
         let empty = try XCTUnwrap(DocsTemplateBuilder.workflow("meeting-notes", filled: false))
         let example = try XCTUnwrap(DocsTemplateBuilder.workflow("meeting-notes", filled: true))

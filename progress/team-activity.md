@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C03.10 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+Codex on codex/craft-tables from 613d2db. Add blank and example versions of Project Tracker. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C03.9 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 Codex on codex/craft-tables from 046a141. Add blank and example versions of Daily Plan. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

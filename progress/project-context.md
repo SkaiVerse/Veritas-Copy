@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C03.10 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+Track milestones, owners and blockers through a project handoff. Use the same native section, table and cursor insertion paths. Keep original content out of the blank start and create no alerts.
+
 ## Docs C03.9 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 Plan a day around a single outcome and two concrete actions. Use the same native section, table and cursor insertion paths. Keep original content out of the blank start and create no alerts.
