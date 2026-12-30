@@ -21,7 +21,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | D02 | Formulas and formatting | D01 | DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 | Preview table formatting on the receiving document paper |
 | D03 | Page cells and structured copy | D02 B05 | DT-20 DT-21 DT-22 DT-24 BL-17 | Offer formatted Copy Cells on the strip and confirm the copied range |
 | E01 | Immediate Collections and matched Gallery | A01 C01 | CL-96 CL-102 CL-104 CL-108 | Separate Gallery press feedback from persistent selection |
-| E02 | Collection table and Kanban gestures | E01 B03 | CL-99 CL-100 CL-103 CL-105 CL-107 | Cell editing and a field-specific Table header menu |
+| E02 | Collection table and Kanban gestures | E01 B03 | CL-99 CL-100 CL-103 CL-105 CL-107 | Table border resizing in the active placement, alongside cell and header actions |
 | E03 | Full editing inside records | E02 B05 | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 | Queued |
 | E04 | Views, fields and relations | E02 | CL-100 CL-102 CL-103 CL-105 CL-110 | Queued |
 | F01 | One task identity across surfaces | A00 | TK-07 TK-10 TK-12 TK-21 IT-01 | Queued |

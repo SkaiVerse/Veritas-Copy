@@ -14,6 +14,7 @@ private struct DocsTableHScrollOffsetKey: PreferenceKey {
 /// counter-offset pinned horizontally (DS-16) and zero vertical drift.
 struct DocsCollectionTable: View {
     let context: DocsRecordContext
+    @Binding var tableWidths: DocsTableWidths
     let commitEdit: @MainActor (CollectionEdit, UUID) async throws -> Void
     let projection: DocsCollectionInlineProjection
     let palette: VeritasThemePalette
@@ -40,6 +41,8 @@ struct DocsCollectionTable: View {
     @State private var pinnedGutterOffset: CGFloat = 0
     @State private var filter: DocsTableFilter?
     @State private var savingView = false
+    @GestureState private var resizing: DocsTableWidths.Preview?
+    @Environment(\.layoutDirection) private var direction
     @State private var failure: String?
 
     private var gutterWidth: CGFloat { 36 }
@@ -63,6 +66,38 @@ struct DocsCollectionTable: View {
         }
     }
 
+    private func displayWidth(_ field: CollectionField, _ index: Int, _ extra: CGFloat) -> CGFloat {
+        tableWidths.width(view: projection.view.id, field: field.id,
+                          automatic: columnWidth(for: field, index: index) + extra, preview: resizing)
+    }
+
+    private func resizeHandle(_ field: CollectionField, _ index: Int, _ extra: CGFloat) -> some View {
+        let view = projection.view.id
+        let automatic = columnWidth(for: field, index: index) + extra
+        let base = tableWidths.width(view: view, field: field.id, automatic: automatic)
+        let sign: CGFloat = direction == .rightToLeft ? -1 : 1
+        return Rectangle()
+            .fill(resizing?.field == field.id ? palette.accentBlue : palette.cardBorder)
+            .frame(width: resizing?.field == field.id ? 2 : 1, height: headerHeight)
+            .frame(width: 22, alignment: .trailing)
+            .contentShape(Rectangle())
+            .highPriorityGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .updating($resizing) { input, state, _ in
+                    state = .init(view: view, field: field.id, width: base + sign * input.translation.width)
+                }
+                .onEnded { input in
+                    guard !readOnly, input.translation.width != 0 else { return }
+                    tableWidths.set(base + sign * input.translation.width, view: view, field: field.id)
+                })
+            .accessibilityElement()
+            .accessibilityLabel("Resize \(field.name)")
+            .accessibilityValue("\(Int(base.rounded())) points")
+            .accessibilityAdjustableAction { action in
+                tableWidths.set(base + (action == .increment ? 16 : -16), view: view, field: field.id)
+            }
+            .accessibilityAction(named: "Automatic Width") { tableWidths.reset(view: view, field: field.id) }
+    }
+
     private func summaryRule(for fieldID: UUID) -> CollectionSummary? {
         projection.view.configuration.summaries.first { $0.fieldID == fieldID }
     }
@@ -82,8 +117,10 @@ struct DocsCollectionTable: View {
             GeometryReader { proxy in
                 let dataWidth = fields.enumerated().reduce(CGFloat.zero) { $0 + columnWidth(for: $1.element, index: $1.offset) }
                 let minFill = max(0, proxy.size.width - gutterWidth - trailingPlusWidth)
-                let totalDataWidth = max(dataWidth, minFill)
                 let extraPerCol = dataWidth < minFill && !fields.isEmpty ? (minFill - dataWidth) / CGFloat(fields.count) : 0
+                let totalDataWidth = fields.enumerated().reduce(CGFloat.zero) {
+                    $0 + displayWidth($1.element, $1.offset, extraPerCol)
+                }
                 let groupsWithRows = projection.result.groups.map { group in
                     (group: group, rows: projection.matchingRows(in: group, query: searchQuery))
                 }
@@ -258,6 +295,9 @@ struct DocsCollectionTable: View {
             ForEach(Array(fields.enumerated()), id: \.element.id) { index, field in
                 Menu {
                     Button("Edit Field", systemImage: "slider.horizontal.3") { onEditField(field) }
+                    Button("Automatic Width", systemImage: "arrow.left.and.right") {
+                        tableWidths.reset(view: projection.view.id, field: field.id)
+                    }
                     Divider()
                     if field.kind != .relation {
                         Button("Sort Ascending", systemImage: "arrow.up") { apply(.sort(true), field) }
@@ -283,14 +323,17 @@ struct DocsCollectionTable: View {
                         Spacer(minLength: 2)
                     }
                     .padding(.horizontal, 8)
-                    .frame(width: columnWidth(for: field, index: index) + extra, height: headerHeight, alignment: .leading)
+                    .frame(width: displayWidth(field, index, extra), height: headerHeight, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(palette.secondaryText)
                 .disabled(readOnly || savingView)
                 .accessibilityLabel("Field options for \(field.name), \(field.docsLabel)")
-                Divider().frame(height: headerHeight)
+                .overlay(alignment: .trailing) {
+                    if !readOnly { resizeHandle(field, index, extra) }
+                }
+                Divider().frame(height: headerHeight).allowsHitTesting(false)
             }
             Button {
                 if !readOnly { onEditField(nil) }
@@ -396,7 +439,7 @@ struct DocsCollectionTable: View {
         return HStack(spacing: 0) {
             ForEach(Array(fields.enumerated()), id: \.element.id) { index, field in
                 let title = field.id == titleID
-                let width = columnWidth(for: field, index: index) + extra
+                let width = displayWidth(field, index, extra)
                 DocsTableCell(item: projection.item, recordID: record.id, field: field, context: context,
                               opensPage: title, open: openPage, commit: commitEdit) {
                     cellContent(record, field: field, index: index, width: width)
@@ -488,7 +531,7 @@ struct DocsCollectionTable: View {
                     palette: palette,
                     readOnly: readOnly,
                     isSearchActive: !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                    width: columnWidth(for: field, index: index) + extra,
+                    width: displayWidth(field, index, extra),
                     height: footerHeight,
                     onSelect: { op, scope in onSetSummary(field.id, op, scope) }
                 )
@@ -725,5 +768,34 @@ enum DocsTableHeaderAction {
         }
         try draft.view.configuration.validate(fields: item.fields)
         return draft.view
+    }
+}
+
+// Widths belong to this placement and saved view only. Gesture previews never enter history.
+struct DocsTableWidths: Equatable {
+    struct Preview: Equatable {
+        let view: UUID
+        let field: UUID
+        let width: CGFloat
+    }
+    private var values: [UUID: [UUID: CGFloat]] = [:]
+
+    private func bounded(_ value: CGFloat) -> CGFloat { max(80, min(720, value)) }
+
+    func width(view: UUID, field: UUID, automatic: CGFloat, preview: Preview? = nil) -> CGFloat {
+        if let preview, preview.view == view, preview.field == field, preview.width.isFinite {
+            return bounded(preview.width)
+        }
+        return values[view]?[field] ?? automatic
+    }
+
+    mutating func set(_ width: CGFloat, view: UUID, field: UUID) {
+        guard width.isFinite else { return }
+        values[view, default: [:]][field] = bounded(width)
+    }
+
+    mutating func reset(view: UUID, field: UUID) {
+        values[view]?[field] = nil
+        if values[view]?.isEmpty == true { values[view] = nil }
     }
 }

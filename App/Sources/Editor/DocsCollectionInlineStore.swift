@@ -27,6 +27,7 @@ struct DocsCollectionUIState: Equatable {
     var scrollRowID: String?
     var scrollColumnID: UUID?
     var horizontalOffset: CGFloat = 0
+    var tableWidths = DocsTableWidths()
     var restored: DocsRecordReturn?
 
     mutating func toggleRecord(_ id: UUID) {

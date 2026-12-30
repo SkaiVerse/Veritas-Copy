@@ -622,6 +622,7 @@ struct DocsCollectionCard: View {
         case .table:
             DocsCollectionTable(
                 context: context,
+                tableWidths: $uiState.tableWidths,
                 commitEdit: { edit, revision in try await commit(edit, revision: revision) },
                 projection: projection,
                 palette: palette,
@@ -1290,6 +1291,7 @@ struct DocsCollectionExpanded: View {
         case .table:
             DocsCollectionTable(
                 context: context,
+                tableWidths: $uiState.tableWidths,
                 commitEdit: { edit, revision in try await commit(edit, revision: revision) },
                 projection: projection, palette: palette, searchQuery: uiState.searchQuery,
                 collapsedGroups: $uiState.collapsedGroups, selectedRecord: uiState.activeRecordID,

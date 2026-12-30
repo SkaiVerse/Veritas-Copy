@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e02_transient_widths_cover_both_presentations_and_all_three_bands(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        table = (editor / "DocsCollectionTable.swift").read_text(encoding="utf-8")
+        self.assertEqual(table.count("displayWidth(field, index, extra)"), 3)
+        self.assertIn(".updating($resizing)", table)
+        self.assertIn(".accessibilityAdjustableAction", table)
+        card = (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8")
+        self.assertEqual(card.count("tableWidths: $uiState.tableWidths"), 2)
+
     def test_e02_field_menu_retains_revision_and_filter_identity(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         table = (editor / "DocsCollectionTable.swift").read_text(encoding="utf-8")

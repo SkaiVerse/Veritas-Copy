@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E02.3 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
+
+Rechecked V21 at 12 and 15 seconds. Drag the header edge to preview the same width in header, rows and summary. Release updates the placement UI by view and field. Reset from the menu or accessibility actions. Cancellation drops the preview. No durable width metadata ahead of S01.
+
 ## Docs E02.2 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
 
 Added Edit Field, ascending and descending primary sort with retained secondary sorts, remove sort, field-specific filter draft, group toggle and visible column movement. Bound revisions and view-only writes keep live search distinct.

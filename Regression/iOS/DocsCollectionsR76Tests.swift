@@ -4,6 +4,23 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testColumnWidthsFollowTheFieldAndPreviewNeverCommits() {
+        var widths = DocsTableWidths()
+        let view = UUID(), field = UUID()
+        let preview = DocsTableWidths.Preview(view: view, field: field, width: 230)
+        XCTAssertEqual(widths.width(view: view, field: field, automatic: 144, preview: preview), 230)
+        XCTAssertEqual(widths.width(view: view, field: field, automatic: 144), 144)
+        widths.set(12, view: view, field: field)
+        widths.set(.nan, view: view, field: field)
+        XCTAssertEqual(widths.width(view: view, field: field, automatic: 144), 80)
+        XCTAssertEqual(widths.width(view: UUID(), field: field, automatic: 144, preview: preview), 144)
+        XCTAssertEqual(widths.width(view: view, field: UUID(), automatic: 144, preview: preview), 144)
+        widths.set(900, view: view, field: field)
+        XCTAssertEqual(widths.width(view: view, field: field, automatic: 144), 720)
+        widths.reset(view: view, field: field)
+        XCTAssertEqual(widths, DocsTableWidths())
+    }
+
     func testTableHeadersPreserveHiddenSlotsAndOtherSorts() throws {
         let a = CollectionField(name: "Name", kind: .text)
         let b = CollectionField(name: "Hidden", kind: .text)

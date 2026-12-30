@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E02.3 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
+
+codex/craft-tables after 49ebb702c44f8b40ddc4506ef44ec80e2e62e3e2. Local-only instruction in effect. Windows Python 3.11. Rechecked V21 at 12 and 15 seconds. Drag the header edge to preview the same width in header, rows and summary. Release updates the placement UI by view and field. Reset from the menu or accessibility actions. Cancellation drops the preview. No durable width metadata ahead of S01.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-100 CL-103 CL-105 CL-107 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 140 tests. Hosted tests cover nonfinite width, min/max bounds, reset and field/view isolation. |
+| Local Apple suite | CL-99 CL-100 CL-103 CL-105 CL-107 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-100 CL-103 CL-105 CL-107 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check horizontal scrolling and divider arbitration, rotation, RTL, VoiceOver, cancellation, expansion and adjacent panes. Row and Board positioning remain. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E02.2 · CL-99 CL-100 CL-103 CL-105 CL-107 · 2026-12-31
 
 codex/craft-tables after f2ff92d416209a8f29225c20d84d20e795ef48c0. Local-only instruction in effect. Windows Python 3.11. Added Edit Field, ascending and descending primary sort with retained secondary sorts, remove sort, field-specific filter draft, group toggle and visible column movement. Bound revisions and view-only writes keep live search distinct.
