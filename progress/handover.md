@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F02.2 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
+
+codex/craft-tables after 1caa32d626d45a780516c07bfce73e50b1d5b0c3. Local-only instruction in effect. Windows Python 3.11. V50 at 15 and 19 seconds shows active-label expansion. Use named Open, scheduled Today, Upcoming, All Tasks and Completed. Keep the broader legacy Today predicate under Any date today and the remaining scopes and sorts in a menu. Task Alerts has a separate sheet. Leave Inbox absent until protected ownership exists.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 167 tests. Portable coverage checks scope inventory, motion accommodation and completed access. |
+| Local Apple suite | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next verify and implement direct list completion against a fresh library owner. Check labels, dynamic type, dark contrast, VoiceOver and narrow pane scrolling. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F02.1 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
 
 codex/craft-tables after 7a6043bc03976eb78464e377fe898e0d3c440d9f. Local-only instruction in effect. Windows Python 3.11. V50 at 19 seconds shows source groups with nested page labels. Tasks defaults to Note order, retaining flat date, priority and reminder sorts. Collapse is local per owner UUID. A new search or filter reveals matches. Restored same-day Docs stay separate.

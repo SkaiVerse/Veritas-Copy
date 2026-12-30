@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_filter_strip_preserves_alternate_scopes(self):
+        view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
+        for token in ('scope(.scheduledToday, "Today"', "scope(.upcoming", "scope(.all,", "scope(.completed",
+                      "Any date today", "TextTaskRow.Filter.allCases", "TextTaskRow.Order.allCases",
+                      "accessibilityReduceMotion", "TaskAlertControls(store:", "View Completed Tasks"):
+            self.assertIn(token, view)
+
     def test_f02_source_groups_are_optional_and_id_based(self):
         app = Path("App/Sources")
         self.assertIn(r"Dictionary(grouping: matches, by: \.noteID)", (app / "Editor/DocsPlanning.swift").read_text(encoding="utf-8"))

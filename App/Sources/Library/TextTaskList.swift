@@ -10,6 +10,8 @@ struct TextTaskList: View {
     @State private var rows: [TextTaskRow] = []
     @State private var loading = true
     @State private var skipped = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showingAlerts = false
     @State private var selectedDate = Date()
     @State private var filter = TextTaskRow.Filter.open
     @State private var order = TextTaskRow.Order.note
@@ -24,44 +26,7 @@ struct TextTaskList: View {
                 let matches = TextTaskRow.select(rows, filter: filter, order: order, query: query, now: time.date, selectedDate: selectedDate)
                 let completedCount = TextTaskRow.select(rows, filter: .completed, order: order, query: query, now: time.date, selectedDate: selectedDate).count
                 List {
-                    Section {
-                        Picker("Show", selection: $filter) {
-                            ForEach(TextTaskRow.Filter.allCases, id: \.rawValue) { option in
-                                Text(option.rawValue).tag(option)
-                            }
-                        }
-                        if filter == .onDate {
-                            DatePicker("Task date", selection: $selectedDate, displayedComponents: .date)
-                            Text("Open tasks in this Daily Note or scheduled, due or set to remind you on this day.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        Picker("Sort by", selection: $order) {
-                            ForEach(TextTaskRow.Order.allCases, id: \.rawValue) { option in
-                                Text(option.rawValue).tag(option)
-                            }
-                        }
-                        if filter == .completed {
-                            Button {
-                                filter = .open
-                            } label: {
-                                Label("Back to Open Tasks", systemImage: "checklist")
-                            }
-                        } else {
-                            Button {
-                                filter = .completed
-                            } label: {
-                                HStack {
-                                    Label("View Completed Tasks", systemImage: "checkmark.circle")
-                                    Spacer()
-                                    Text("\(completedCount)")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                        .monospacedDigit()
-                                }
-                            }
-                        }
-                    } footer: { Text("Open a task in its Text Note to edit or complete it. Template sources are excluded.") }
-                    TaskAlertControls(store: store, summaries: summaries)
+                    taskFilters(completedCount: completedCount)
                     if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
                     if skipped > 0 { Text("\(skipped) notes could not be read. Try Refresh.") }
                     if loading { ProgressView("Finding tasks…") }
@@ -90,9 +55,25 @@ struct TextTaskList: View {
             .navigationTitle("Tasks")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .secondaryAction) {
+                    Button("Task Alerts", systemImage: "bell") { showingAlerts = true }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Refresh", systemImage: "arrow.clockwise") { revision = UUID() }
                 }
+            }
+            .sheet(isPresented: $showingAlerts) {
+                NavigationStack {
+                    Form { TaskAlertControls(store: store, summaries: summaries) }
+                        .navigationTitle("Task Alerts")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showingAlerts = false }
+                            }
+                        }
+                }
+                .presentationDetents([.medium, .large])
             }
             .onChange(of: alerts.tapped) { _, id in
                 if !loading, let id { followReminder(id) }
@@ -119,6 +100,96 @@ struct TextTaskList: View {
                 if let id = TextTaskAlerts.shared.tapped { followReminder(id) }
             }
         }
+    }
+
+    private func taskFilters(completedCount: Int) -> some View {
+        Section {
+            ScrollViewReader { reader in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        scope(.open, "Open", "circle")
+                        scope(.scheduledToday, "Today", "sunrise")
+                        scope(.upcoming, "Upcoming", "calendar")
+                        scope(.all, "All Tasks", "checklist")
+                        scope(.completed, "Completed", "checkmark.square", count: completedCount)
+                        if ![TextTaskRow.Filter.open, .scheduledToday, .upcoming, .all, .completed].contains(filter) {
+                            scope(filter, filter.rawValue, "line.3.horizontal.decrease.circle")
+                        }
+                    }
+                    .animation(reduceMotion ? nil : .snappy, value: filter)
+                }
+                .scrollIndicators(.hidden)
+                .onChange(of: filter) { _, target in reader.scrollTo(target.rawValue, anchor: .center) }
+            }
+            .listRowSeparator(.hidden)
+            if filter == .onDate {
+                DatePicker("Task date", selection: $selectedDate, displayedComponents: .date)
+                Text("Open tasks from this Daily Note or scheduled, due or set to remind you on this day.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack { options; Spacer(); completedLink(completedCount) }
+                VStack(alignment: .leading, spacing: 8) { options; completedLink(completedCount) }
+            }
+            .font(.subheadline)
+            .buttonStyle(.borderless)
+        }
+    }
+
+    private var options: some View {
+        Menu {
+            Picker("Show", selection: $filter) {
+                ForEach(TextTaskRow.Filter.allCases, id: \.rawValue) { option in
+                    Text(option == .today ? "Any date today" : option.rawValue).tag(option)
+                }
+            }
+            Picker("Sort by", selection: $order) {
+                ForEach(TextTaskRow.Order.allCases, id: \.rawValue) { option in
+                    Text(option == .note ? "Group by document" : option.rawValue).tag(option)
+                }
+            }
+        } label: {
+            Label(order == .note ? "By document" : order.rawValue, systemImage: "slider.horizontal.3")
+                .frame(minHeight: 44)
+        }
+        .accessibilityLabel("Filter and sort tasks")
+    }
+
+    private func completedLink(_ count: Int) -> some View {
+        Button { filter = filter == .completed ? .open : .completed } label: {
+            if filter == .completed {
+                Label("Back to Open Tasks", systemImage: "checklist")
+            } else {
+                HStack {
+                    Text("View Completed Tasks")
+                    Text("\(count)").monospacedDigit()
+                }
+            }
+        }
+        .frame(minHeight: 44)
+    }
+
+    private func scope(_ value: TextTaskRow.Filter, _ title: String, _ icon: String, count: Int? = nil) -> some View {
+        let active = filter == value
+        return Button { filter = value } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                if active { Text(title).transition(.opacity) }
+                if let count { Text("\(count)").monospacedDigit() }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(active ? Color.accentColor : Color.secondary)
+            .padding(.horizontal, 10)
+            .frame(minWidth: 44, minHeight: 34)
+            .background((active ? Color.accentColor : Color.secondary).opacity(0.12), in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .id(value.rawValue)
+        .buttonStyle(.plain)
+        .accessibilityLabel(value == .scheduledToday ? "Scheduled Today" : title)
+        .accessibilityValue(count.map { String($0) } ?? "")
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func taskSection(_ group: DocsTaskGroup, now: Date) -> some View {

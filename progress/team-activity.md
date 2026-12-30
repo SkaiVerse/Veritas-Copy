@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F02.2 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
+
+Codex on codex/craft-tables from 1caa32d. Source groups, compact scope strip, filters and alerts. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs F02.1 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
 
 Codex on codex/craft-tables from 7a6043b. Collapsible source groups and nested labels. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

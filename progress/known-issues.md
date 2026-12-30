@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F02.2 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
+
+Device verification remains open for F02.2. Next verify and implement direct list completion against a fresh library owner. Check labels, dynamic type, dark contrast, VoiceOver and narrow pane scrolling.
+
 ## Docs F02.1 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
 
 Device verification remains open for F02.1. Next build the filter strip with all existing filters and completed recovery. Check VoiceOver and large-type headings and duplicate names.

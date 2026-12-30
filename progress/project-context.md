@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.2 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
+
+V50 at 15 and 19 seconds shows active-label expansion. Use named Open, scheduled Today, Upcoming, All Tasks and Completed. Keep the broader legacy Today predicate under Any date today and the remaining scopes and sorts in a menu. Task Alerts has a separate sheet. Leave Inbox absent until protected ownership exists.
+
 ## Docs F02.1 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 · 2026-12-31
 
 V50 at 19 seconds shows source groups with nested page labels. Tasks defaults to Note order, retaining flat date, priority and reminder sorts. Collapse is local per owner UUID. A new search or filter reveals matches. Restored same-day Docs stay separate.
