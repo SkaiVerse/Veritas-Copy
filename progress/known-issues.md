@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.1 · BM-03 BM-09 BM-21 DI-10 · 2026-12-31
+
+Device verification remains open for B04.1. Next B04.2 delimiter shortcuts. Verify the actual recognizer, both directions, protected inputs and undo on iPad.
+
 ## Docs C01.6 · DS-02 DS-08 DT-01 DT-04 · 2026-12-30
 
 Device verification remains open for C01.6. Next B04 writing and command routing. Compare dark, light, narrow and accessible inspector states on device.

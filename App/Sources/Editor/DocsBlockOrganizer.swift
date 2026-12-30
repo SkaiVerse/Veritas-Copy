@@ -89,6 +89,13 @@ struct DocsBlockSession: Identifiable {
             abs(velocity.x) > abs(velocity.y) * 1.6
     }
 
+    /// An editing swipe changes the paragraph only on lift. A return to
+    /// the origin or a depth limit must not add a history entry.
+    static func indentationStep(direction: Int, depth: Int) -> Int? {
+        guard (direction == 1 || direction == -1), (0...8).contains(depth + direction) else { return nil }
+        return direction
+    }
+
     /// 8P.3 / P01 / R04: Classify swipe eligibility against the *touched* block rather than
     /// the whole document's first-responder state. Swiping inactive paragraph B while A has
     /// the caret is allowed; swiping the actively edited block A stays reserved for editing.

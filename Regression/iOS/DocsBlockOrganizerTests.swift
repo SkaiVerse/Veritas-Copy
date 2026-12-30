@@ -556,6 +556,28 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testB04CaretSwipeChangesOnlyTheActiveParagraphWithinBounds() throws {
+        let text = "Before\nA😀 line\nAfter"
+        let storage = NSTextStorage(string: text)
+        let index = TextBlockIndex(text)
+        let caret = NSRange(location: 10, length: 0)
+        var typing = [NSAttributedString.Key: Any]()
+        XCTAssertNil(DocsBlockSession.indentationStep(direction: -1, depth: 0))
+        XCTAssertNil(DocsBlockSession.indentationStep(direction: 1, depth: 8))
+        XCTAssertNil(DocsBlockSession.indentationStep(direction: 0, depth: 4))
+        for sign in [1, -1] {
+            let depth = sign == 1 ? 0 : 1
+            let step = try XCTUnwrap(DocsBlockSession.indentationStep(direction: sign, depth: depth))
+            XCTAssertEqual(DocsLists.apply(storage, index: index, selection: caret, indent: step, typing: &typing), caret)
+            XCTAssertEqual(storage.string, text)
+            for row in 0...2 {
+                let style = storage.attribute(.paragraphStyle, at: index.starts[row], effectiveRange: nil)
+                XCTAssertEqual(DocsLists.depth(style as? NSParagraphStyle), row == 1 ? depth + sign : 0)
+            }
+        }
+    }
+
+    @MainActor
     func testR3SwipeEligibilityProtectsActiveRowEdgesSelectionAndIME() {
         // Both swipe directions allowed on inactive row while another row is focused.
         for vx in [CGFloat(-160), CGFloat(160)] {

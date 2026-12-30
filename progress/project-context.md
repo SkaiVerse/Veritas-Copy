@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.1 · BM-03 BM-09 BM-21 DI-10 · 2026-12-31
+
+An active paragraph could neither select nor indent on swipe. Route that pull to the existing indentation command once on release. Guard route, owner, revision, caret, text range, paragraph kind and depth. Retain inactive selection and native caret handling.
+
 ## Docs C01.6 · DS-02 DS-08 DT-01 DT-04 · 2026-12-30
 
 The table inspector previously compressed four command tiles into one fixed row in every pane. Use the shared Docs material and selected keys, two columns on narrow widths or large type, one accessible column at accessibility sizes. Keep protected edits, Back, Close, Delete Table and Clear Cell Contents distinct.

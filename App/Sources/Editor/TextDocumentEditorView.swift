@@ -13135,7 +13135,20 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
             return true
         }
-        private var swipeStart: (offset: Int, note: UUID, revision: Int, id: UUID, frame: CGRect)?
+        private var swipeStart: (offset: Int, note: UUID, revision: Int, id: UUID, frame: CGRect,
+                                 editing: (caret: NSRange, route: DocsPageRoute)?)?
+
+        private func canIndent(_ tv: UITextView, row: Int, route: DocsPageRoute) -> Bool {
+            guard tv.isFirstResponder, tv.selectedRange.length == 0, tv.markedTextRange == nil,
+                  !parent.isReadOnly, !parent.isSlashMenuOpen, parent.allowBlockSwipe, parent.mayRevealTyping(),
+                  writing == nil, ownsLayout(tv, parent.noteID, parent.externalDocumentUndoNonce, route),
+                  !flow.hidden.contains(row), blockIndex.blocks[row].kind == .paragraph,
+                  blockIndex.blocks[row].content == nil else { return false }
+            let start = blockIndex.starts[row]
+            return start == tv.textStorage.length || (start < tv.textStorage.length &&
+                tv.textStorage.attribute(.attachment, at: start, effectiveRange: nil) == nil)
+        }
+
         private var swipeDirect: (layout: DocsDirectLayout, startIndex: Int, current: Set<UUID>)?
 
         private func traceInput(_ outcome: DocsInputOutcome, at point: @autoclosure () -> CGPoint,
@@ -13218,10 +13231,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 edgeStartX = start.x
                 edgeWidth = tv.bounds.width
             }
-            guard DocsBlockSession.maySwipeBlock(start: edgeStartX, width: edgeWidth, velocity: motion,
+            let editing = tv.isFirstResponder && touchedRow == caretRow
+            if editing {
+                guard canIndent(tv, row: touchedRow, route: parent.route),
+                      let selection = tv.selectedTextRange,
+                      !tv.caretRect(for: selection.start).insetBy(dx: -10, dy: -4).contains(start),
+                      DocsBlockSession.maySwipe(start: edgeStartX, width: edgeWidth, velocity: motion,
+                                                selected: tv.selectedRange, marked: tv.markedTextRange != nil,
+                                                editing: false, enabled: parent.allowBlockSwipe) else { return false }
+            } else if !DocsBlockSession.maySwipeBlock(start: edgeStartX, width: edgeWidth, velocity: motion,
                                                  selected: tv.selectedRange, marked: tv.markedTextRange != nil,
                                                  bodyFocused: tv.isFirstResponder, touchedRow: touchedRow, caretRow: caretRow,
-                                                 enabled: parent.allowBlockSwipe) else {
+                                                 enabled: parent.allowBlockSwipe) {
                 traceInput(.ineligible, at: start, offset: offset, band: true)
                 return false
             }
@@ -13250,7 +13271,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 return false
             }
             swipeStart = (offset, parent.noteID, parent.externalDocumentUndoNonce,
-                          blockIndex.blocks[touchedRow].id, frame)
+                          blockIndex.blocks[touchedRow].id, frame, editing ? (tv.selectedRange, parent.route) : nil)
             traceInput(.accepted, at: start, offset: offset, band: true)
             return true
         }
@@ -13265,6 +13286,34 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 if pan.state != .began && pan.state != .changed {
                     swipeStart = nil
                     swipeDirect = nil
+                }
+                return
+            }
+            if let start = swipeStart, let edit = start.editing {
+                let row = blockIndex.index(at: min(start.offset, blockIndex.length))
+                guard pan.state == .began || pan.state == .changed || pan.state == .ended,
+                      start.note == parent.noteID, start.revision == parent.externalDocumentUndoNonce,
+                      canIndent(tv, row: row, route: edit.route), tv.selectedRange == edit.caret,
+                      blockIndex.index(at: edit.caret.location) == row, blockIndex.blocks[row].id == start.id else {
+                    swipeStart = nil
+                    return
+                }
+                let delta = pullOrigin.delta(pan.translation(in: tv))
+                let engaged = pullTracking.update(delta, zoom: parent.swipeZoom)
+                let loc = blockIndex.starts[row]
+                let attrs = loc < tv.textStorage.length
+                    ? tv.textStorage.attributes(at: loc, effectiveRange: nil) : tv.typingAttributes
+                let depth = DocsLists.depth(attrs[.paragraphStyle] as? NSParagraphStyle)
+                let step = DocsBlockSession.indentationStep(direction: delta.x < 0 ? -1 : 1, depth: depth)
+                if pan.state == .ended {
+                    swipeStart = nil
+                    guard engaged, let step else { return }
+                    pullFeedback.end(committed: true)
+                    execute(.indent(step), on: tv)
+                } else if step != nil {
+                    pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false)
+                } else {
+                    pullFeedback.end()
                 }
                 return
             }

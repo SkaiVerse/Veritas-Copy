@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.1 · BM-03 BM-09 BM-21 DI-10 · 2026-12-31
+
+Codex on codex/craft-tables from fd20a3b. Caret swipe implemented, writing shortcuts next. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C01.6 · DS-02 DS-08 DT-01 DT-04 · 2026-12-30
 
 Codex on codex/craft-tables from ff1d97d. Inspector adapts commands, visual checks open. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

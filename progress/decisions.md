@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs B04.1 · BM-21 · 2026-12-31
+
+Craft’s [iOS gesture guide](https://support.craft.do/en/introduction/mobile-features/gestures) differentiates caret indentation from selection. Use right to indent and left to outdent pending paired iPad evidence. Protect direct caret positioning and composition.
+
 ## Docs B02.1 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
 
 Further changes are local only. Preserve the actual starting touch when resolving swipe intent. The existing 36 pt threshold and system edges remain unchanged pending paired native evidence.

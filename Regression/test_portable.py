@@ -297,6 +297,7 @@ class EvidenceTests(unittest.TestCase):
                 "testB02PullTracksInitialTouchBeforeRecognitionOnBothSides",
                 "testB03ReflowKeepsSparseIDsAndRetiresOldGesture",
                 "testB03DisappearingPaneReleasesOnlyItsOwnDocsDrag",
+                "testB04CaretSwipeChangesOnlyTheActiveParagraphWithinBounds",
                 "testB02TrackingSurvivesDriftAndResetsOnFinalReversal",
                 "testB02PullFeedbackTracksReversalAndCleansUp",
                 "testR3ActiveRowGeometryTrailingReserveAndBandClamping",
