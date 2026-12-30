@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E01.2 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
+
+Device verification remains open for E01.2. Paired native Small and Large captures with the same viewport, records and fields remain required. Compare cover crop, long fields, width changes, measured heights and accessibility stacking on device.
+
 ## Docs E01.1 · CL-96 CL-102 CL-104 CL-108 CL-98 ST-07 · 2026-12-31
 
 Device verification remains open for E01.1. Exercise real delayed storage, keyboard exit, pane switches, retry and first tap for all layouts. Verify crash and handwriting sentinels. Compare Gallery sizing next.

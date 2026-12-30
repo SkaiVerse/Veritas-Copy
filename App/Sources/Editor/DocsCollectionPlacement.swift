@@ -15,6 +15,13 @@ enum DocsCollectionSizing {
     static let tableGroupHeaderHeight: CGFloat = 28
     static let tableFooterHeight: CGFloat = 34
     static let minimumCardHeight: CGFloat = 165
+    static let galleryGap: CGFloat = 10
+
+    static func galleryColumns(width: CGFloat, size: CollectionViewConfiguration.DocsCardSize) -> Int {
+        guard width.isFinite, width > 0 else { return 1 }
+        let step = CGFloat(size.minCardWidth) + galleryGap
+        return max(1, Int(floor((width + galleryGap) / step)))
+    }
 
     static func maxHeight(for size: CollectionPlacement.Size, classic: Bool) -> CGFloat {
         guard !classic else { return CGFloat(size.height) }
@@ -63,8 +70,7 @@ enum DocsCollectionSizing {
                 if accessibilitySize {
                     columns = 1
                 } else if let columnWidth, columnWidth.isFinite, columnWidth > 0 {
-                    let minCard = CGFloat(cardSize.minCardWidth)
-                    columns = max(1, Int(floor((columnWidth + 10) / (minCard + 10))))
+                    columns = galleryColumns(width: columnWidth, size: cardSize)
                 } else {
                     columns = 2
                 }
@@ -72,22 +78,14 @@ enum DocsCollectionSizing {
                 switch previewMode {
                 case .none:
                     cardHeight = 76
-                case .document:
-                    switch cardSize {
-                    case .small: cardHeight = 108
-                    case .medium: cardHeight = 128
-                    case .large: cardHeight = 152
-                    }
-                case .immersive:
-                    switch cardSize {
-                    case .small: cardHeight = 120
-                    case .medium: cardHeight = 148
-                    case .large: cardHeight = 184
-                    }
+                case .document, .immersive:
+                    // Both surfaces reserve the same preview and title area.
+                    // Replace the estimate with the measured body after layout.
+                    cardHeight = CGFloat(cardSize.previewHeight) + 52
                 }
                 let tileCount = rowCount + (includeAddTile && !isGrouped ? 1 : 0)
                 let rows = max(1, Int(ceil(Double(max(1, tileCount)) / Double(columns))))
-                contentHeight = CGFloat(rows) * cardHeight + CGFloat(max(0, rows - 1)) * 10 + 16
+                contentHeight = CGFloat(rows) * cardHeight + CGFloat(max(0, rows - 1)) * galleryGap + 16
             }
         case .kanban:
             let maxCards = max(1, rowCount)

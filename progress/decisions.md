@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs E01.2 · CL-104 CL-110 · 2026-12-31
+
+Use the owner midpoint rule for Medium. The available Clip 05, V26 and V42 reference frames do not identify both endpoints under matched conditions. Keep 156 and 272 point minimum widths and 68 and 132 point preview heights provisionally. Medium becomes 214 and 100. Do not report these as measured Craft endpoints. Confirm both sizes and breakpoints before sign-off.
+
 ## Docs D01.4 · DT-13 DT-17 · 2026-12-31
 
 Match the requested Craft control order in Clip 14 at 122–142 seconds. This supersedes C01.6’s four-column regular-size expectation. Preserve adaptive two-column and accessibility layouts. Select Range remains in the strip and moves one level into Select Cells in the inspector. Keep direct confirmed Delete Table separate from Clear Cell Contents.

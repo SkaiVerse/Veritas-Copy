@@ -583,13 +583,20 @@ extension CollectionViewConfiguration.DocsCardSize {
         }
     }
 
-    var minCardWidth: Double {
+    // Native endpoint labels still need a paired capture. Keep Veritas's
+    // Small and Large geometry as the provisional calibration.
+    func dimension(small: Double, large: Double, scale: Double = 2) -> Double {
         switch self {
-        case .small: return 156
-        case .medium: return 212
-        case .large: return 272
+        case .small: return small
+        case .large: return large
+        case .medium:
+            let pixels = scale.isFinite && scale > 0 ? scale : 1
+            return (((small + large) / 2) * pixels).rounded() / pixels
         }
     }
+
+    var minCardWidth: Double { dimension(small: 156, large: 272) }
+    var previewHeight: Double { dimension(small: 68, large: 132) }
 }
 
 extension CollectionViewConfiguration.DocsPreviewMode {

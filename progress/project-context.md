@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E01.2 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
+
+Cards and placement estimates now share preview heights and gaps. Medium interpolates 214 point minimum width and 100 point cover from current Veritas endpoints. Measure inside styled container padding and react across one-pixel breakpoints. No setting, schema or record changes.
+
 ## Docs E01.1 · CL-96 CL-102 CL-104 CL-108 CL-98 ST-07 · 2026-12-31
 
 Clip 05 separates direct insertion from Add View. The original pane check preceded two asynchronous storage calls. Recheck it inside the validated publish closure. Losing ownership skips the link and prevents an inactive recovery sheet. Retain the receipt and shared payload, including after an inspection failure. Existing stores, setup and Add View are unchanged.

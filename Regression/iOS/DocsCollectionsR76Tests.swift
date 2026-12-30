@@ -4,6 +4,19 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    func testGalleryMidpointAndExactAdaptiveBoundaries() {
+        typealias Size = CollectionViewConfiguration.DocsCardSize
+        XCTAssertEqual(Size.medium.minCardWidth, (Size.small.minCardWidth + Size.large.minCardWidth) / 2)
+        XCTAssertEqual(Size.medium.previewHeight, (Size.small.previewHeight + Size.large.previewHeight) / 2)
+        XCTAssertEqual(Size.medium.dimension(small: 65.5, large: 100, scale: 2), 83)
+        for size in Size.allCases {
+            let width = CGFloat(size.minCardWidth) * 3 + 2 * DocsCollectionSizing.galleryGap
+            XCTAssertEqual(DocsCollectionSizing.galleryColumns(width: width - 0.5, size: size), 2)
+            XCTAssertEqual(DocsCollectionSizing.galleryColumns(width: width, size: size), 3)
+            XCTAssertEqual(DocsCollectionSizing.galleryColumns(width: width + 0.5, size: size), 3)
+        }
+    }
+
     @MainActor
     func testDirectCollectionRevalidatesAfterStagingAndRetainsOneRecoverableReceipt() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

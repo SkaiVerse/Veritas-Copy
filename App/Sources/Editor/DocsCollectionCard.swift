@@ -335,14 +335,15 @@ struct DocsCollectionCard: View {
         let framed = DocsPlacementPalette.hasContainer(style)
         return GeometryReader { proxy in
             let compact = proxy.size.width < 360 || typeSize.isAccessibilitySize
+            let bodyWidth = max(1, proxy.size.width - (framed ? 24 : 0))
             let tabs = DocsCollectionViewNaming.showsViewTabs(style) &&
                 DocsViewTabs.fits(count: projection.allViews.count, width: proxy.size.width,
                                   accessibility: typeSize.isAccessibilitySize)
             VStack(alignment: .leading, spacing: 8) {
                 LazyTypeErasedNode { header(projection, compact: compact, tabs: tabs) }
                     .onChange(of: tabs, initial: true) { _, visible in showsViewTabs = visible }
-                    .onChange(of: proxy.size.width, initial: true) { _, width in
-                        if width.isFinite, width > 0, abs((measuredCardWidth ?? -1) - width) > 2 {
+                    .onChange(of: bodyWidth, initial: true) { _, width in
+                        if width.isFinite, width > 0, measuredCardWidth != width {
                             measuredCardWidth = width
                         }
                     }

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E01.2 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
+
+codex/craft-tables after ce3ea10b0f6197aac62ce9d5c69d01575a977ad0. Local-only instruction in effect. Windows Python 3.11. Cards and placement estimates now share preview heights and gaps. Medium interpolates 214 point minimum width and 100 point cover from current Veritas endpoints. Measure inside styled container padding and react across one-pixel breakpoints. No setting, schema or record changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-96 CL-102 CL-104 CL-108 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 134 tests. Hosted tests cover midpoint rounding and three-column breakpoints at each size. Portable checks cover preview geometry and container width. |
+| Local Apple suite | CL-96 CL-102 CL-104 CL-108 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-96 CL-102 CL-104 CL-108 CL-110 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Paired native Small and Large captures with the same viewport, records and fields remain required. Compare cover crop, long fields, width changes, measured heights and accessibility stacking on device. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E01.1 · CL-96 CL-102 CL-104 CL-108 CL-98 ST-07 · 2026-12-31
 
 codex/craft-tables after ccc79bf228a625cfac8bd0190ee7c3f6c9dcd6ae. Local-only instruction in effect. Windows Python 3.11. Clip 05 separates direct insertion from Add View. The original pane check preceded two asynchronous storage calls. Recheck it inside the validated publish closure. Losing ownership skips the link and prevents an inactive recovery sheet. Retain the receipt and shared payload, including after an inspection failure. Existing stores, setup and Add View are unchanged.

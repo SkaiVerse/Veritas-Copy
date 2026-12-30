@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e01_gallery_uses_matched_cover_height_and_inset_width(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        gallery = (editor / "DocsCollectionGallery.swift").read_text(encoding="utf-8")
+        estimate = (editor / "DocsCollectionPlacement.swift").read_text(encoding="utf-8")
+        for src in (gallery, estimate):
+            self.assertIn("CGFloat(cardSize.previewHeight)", src)
+        self.assertIn("proxy.size.width - (framed ? 24 : 0)", (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8"))
+        self.assertIn(("DocsCollectionsR76Tests", "testGalleryMidpointAndExactAdaptiveBoundaries"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_e01_direct_collection_rechecks_ownership_after_async_storage(self):
         root = Path(__file__).parent.parent
         editor = root / "App/Sources/Editor"

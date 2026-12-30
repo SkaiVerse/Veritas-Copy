@@ -36,19 +36,13 @@ struct DocsCollectionGallery: View {
     private var groupedField: CollectionField? { projection.groupedField }
     private var isGrouped: Bool { projection.view.configuration.grouping != nil && groupedField != nil }
 
-    private var coverHeight: CGFloat {
-        switch cardSize {
-        case .small: return 68
-        case .medium: return 96
-        case .large: return 132
-        }
-    }
+    private var coverHeight: CGFloat { CGFloat(cardSize.previewHeight) }
 
     private var columns: [GridItem] {
         if typeSize.isAccessibilitySize {
-            return [GridItem(.flexible(), spacing: 10, alignment: .top)]
+            return [GridItem(.flexible(), spacing: DocsCollectionSizing.galleryGap, alignment: .top)]
         }
-        return [GridItem(.adaptive(minimum: CGFloat(cardSize.minCardWidth), maximum: 380), spacing: 10, alignment: .top)]
+        return [GridItem(.adaptive(minimum: CGFloat(cardSize.minCardWidth), maximum: 380), spacing: DocsCollectionSizing.galleryGap, alignment: .top)]
     }
 
     var body: some View {
@@ -65,7 +59,7 @@ struct DocsCollectionGallery: View {
                                 groupHeader(group, field: gf, count: rows.count)
                             }
                             if !isGrouped || !collapsedGroups.contains(group.id) {
-                                LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                                LazyVGrid(columns: columns, alignment: .leading, spacing: DocsCollectionSizing.galleryGap) {
                                     ForEach(Array(rows.enumerated()), id: \.element.id) { localIndex, row in
                                         let record = projection.item.records[row.index]
                                         card(record, groupKey: String(describing: group.id), rowIndex: localIndex)
