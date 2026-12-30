@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.15 · BL-16 DS-11 DI-03 BM-09 · 2026-12-31
+
+Device verification remains open for B04.15. Next B04.16 hardware navigation for mentions. Verify dismissal, selection, typing latency and undo in deeply nested and split Docs.
+
 ## Docs B04.14 · BL-16 DS-11 DI-03 · 2026-12-31
 
 Device verification remains open for B04.14. Next B04.15 connect the lookup model to the body and verify selection, cancellation and typing on device.

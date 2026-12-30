@@ -547,6 +547,7 @@ public struct TextDocumentEditorView: View {
     @State private var folderSheet: DocsFolderSheet?
     @State private var quickReturn: (selection: NSRange, keyboard: Bool)?
     @State private var quickView: DocsQuickView?
+    @State private var mentionEdit: DocsMentionQuery?
     @State private var tagEdit: DocsTagEdit?
     @State private var swapTag: DocsTagEdit?
     @State private var swapName = ""
@@ -1205,6 +1206,21 @@ public struct TextDocumentEditorView: View {
                         }
                         .transition(reduceSelectionMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
                         .zIndex(62)
+                    } else if let mention = mentionEdit, mention.owner == document.id,
+                              mention.revision == externalDocumentUndoNonce, mention.route == route,
+                              ownsActivePane, canInsert, !classicToolbars, !insertVisible,
+                              selectedTableID == nil, selectedImageID == nil, bodyFocused {
+                        LazyTypeErasedNode {
+                            DocsMentionStrip(menu: mention, choose: { destination in
+                                guard ownsActivePane, mentionEdit?.id == mention.id,
+                                      let body = textFlushBox.activeView as? WordUndoTextView else { return }
+                                _ = body.finishMention?(mention.id, destination)
+                            }, close: {
+                                guard mentionEdit?.id == mention.id else { return }
+                                _ = (textFlushBox.activeView as? WordUndoTextView)?.finishMention?(mention.id, nil)
+                                mentionEdit = nil
+                            })
+                        }
                     } else if let edit = tagEdit, !classicToolbars, !insertVisible, directLayout == nil,
                               blockSession == nil, selectedTableID == nil, editingTableCell == nil,
                               selectedImageID == nil, edit.owner == document.id {
@@ -2003,6 +2019,7 @@ public struct TextDocumentEditorView: View {
         .onChange(of: classicToolbars) { _, _ in
             showCalculator = false
             calculatorInsertion = nil
+            mentionEdit = nil
             tagEdit = nil
             registerRailEditor()
             closeFormula()
@@ -2030,6 +2047,7 @@ public struct TextDocumentEditorView: View {
         .onChange(of: railBridge?.focus()) { _, focus in
             if let origin = folderOrigin, origin.focus != focus { folderOrigin = nil }
             if focus != railBridge?.role {
+                mentionEdit = nil
                 tagEdit = nil
                 textFlushBox.keyboardReturn = nil
                 textFlushBox.literalSlash = nil
@@ -2052,6 +2070,7 @@ public struct TextDocumentEditorView: View {
             textFlushBox.literalSlash = nil
             if let reveal = insertionReveal, reveal.origin.route.path != path { cancelReveal(reveal) }
             if let origin = folderOrigin, origin.path != path { folderOrigin = nil }
+            mentionEdit = nil
             tagEdit = nil
             guard !classicToolbars, let owner = textDocSessionID, owner == document.id else { return }
             updateTabs { $0.remember(owner, path: path) }
@@ -2086,6 +2105,7 @@ public struct TextDocumentEditorView: View {
             if let id = enteringBreak, document.textBlocks?.contains(where: { $0.id == id }) != true {
                 stopBreakMotion()
             }
+            mentionEdit = nil
             tagEdit = nil
             swapTag = nil
             setGridMode(.normal)
@@ -2241,6 +2261,7 @@ public struct TextDocumentEditorView: View {
         audioSnapshotBeforeQuickLook = nil
         sketchTicket = nil
         exportSource = nil
+        mentionEdit = nil
         tagEdit = nil
         swapTag = nil
         tagNames.removeAll()
@@ -2713,6 +2734,7 @@ public struct TextDocumentEditorView: View {
             if let body = textFlushBox.activeView {
                 quickReturn = (body.selectedRange, body.isFirstResponder)
             }
+            mentionEdit = nil
             tagEdit = nil
             refreshRailNotes(preparingQuick: true)
         case .calendar:
@@ -3326,6 +3348,9 @@ public struct TextDocumentEditorView: View {
                 activeQuickPane: { railBridge?.focus() == railBridge?.role },
                 onQuickOpen: { presentFolder(.quick) },
                 onQuickEntry: { presentFolder(.entry) },
+                onMention: { edit in
+                    if edit == nil || (ownsActivePane && !classicToolbars && !insertVisible) { mentionEdit = edit }
+                },
                 onTag: { edit in
                     guard !classicToolbars, railBridge?.lease.retired != true else { return }
                     tagEdit = edit
@@ -11480,6 +11505,7 @@ final class WordUndoTextView: UITextView {
     var onShortcut: ((TextNoteShortcut) -> Void)?
     var onQuickOpen: (() -> Void)?
     var onQuickEntry: (() -> Void)?
+    var finishMention: ((UUID, UUID?) -> Bool)?
     var replaceTag: ((DocsTagEdit, String) -> Bool)?
     var writingFocus = false
     var closeFloatingRail: (() -> Void)?
@@ -11967,6 +11993,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let activeQuickPane: () -> Bool
     let onQuickOpen: () -> Void
     let onQuickEntry: () -> Void
+    let onMention: (DocsMentionQuery?) -> Void
     let onTag: (DocsTagEdit?) -> Void
     let hasOppositeSplitPane: Bool
     let finishCellHistory: () -> Void
@@ -12129,6 +12156,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
         context.coordinator.quickTap = quick
         undo2.require(toFail: quick)
         redo3.require(toFail: quick)
+        tv.finishMention = { [weak coordinator = context.coordinator, weak tv] id, destination in
+            guard let coordinator, let tv else { return false }
+            return coordinator.finishMention(id, destination: destination, in: tv)
+        }
         tv.replaceTag = { [weak coordinator = context.coordinator, weak tv] edit, name in
             guard let coordinator, let tv else { return false }
             return coordinator.replaceTag(edit, name: name, in: tv)
@@ -13509,6 +13540,72 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         weak var quickTap: DocsQuickTap?
         private let tagDecoration = DocsTagDecoration()
+        private var mention: DocsMentionQuery?
+        private var mentionStart: Int?
+
+        private func endMention() {
+            mentionStart = nil
+            guard mention != nil else { return }
+            mention = nil
+            parent.onMention(nil)
+        }
+
+        private func updateMention(_ tv: UITextView) {
+            guard mentionStart != nil || mention != nil else { return }
+            defer { mentionStart = nil }
+            guard parent.projectsPages, tv.isFirstResponder, tv.markedTextRange == nil,
+                  !parent.isReadOnly, !parent.isSlashMenuOpen, !isApplyingUndoRedo, !loadingText,
+                  parent.mayRevealTyping(), tv.selectedRange.length == 0 else { endMention(); return }
+            let text = tv.textStorage.string as NSString
+            if let start = mentionStart {
+                endMention()
+                mention = DocsMentionQuery(owner: parent.noteID, revision: parent.externalDocumentUndoNonce,
+                                           route: parent.route, index: blockIndex, text: text, start: start,
+                                           caret: tv.selectedRange.location,
+                                           recent: DocsRecentMentionCache.shared.recentIDs(for: parent.noteID))
+            }
+            guard var menu = mention, ownsLayout(tv, menu.owner, menu.revision, menu.route),
+                  menu.update(text: text, index: blockIndex, selection: tv.selectedRange, edit: bodyEdit),
+                  canEditVisibleSelection(menu.range), !rangeContainsLink(in: tv.textStorage, range: menu.range)
+            else { endMention(); return }
+            mention = menu
+            parent.onMention(menu)
+        }
+
+        func finishMention(_ id: UUID, destination: UUID?, in tv: UITextView) -> Bool {
+            guard let menu = mention, menu.id == id else { return false }
+            endMention()
+            guard let destination else { return true }
+            guard parent.projectsPages, !parent.isReadOnly, !parent.isSlashMenuOpen,
+                  tv.isEditable, tv.isFirstResponder, tv.markedTextRange == nil, parent.mayRevealTyping(),
+                  ownsLayout(tv, menu.owner, menu.revision, menu.route), bodyEdit == menu.edit,
+                  tv.selectedRange == NSRange(location: NSMaxRange(menu.range), length: 0),
+                  let choice = menu.matches.first(where: { $0.id == destination }),
+                  blockIndex.location(of: destination) != nil,
+                  canEditVisibleSelection(menu.range), NSMaxRange(menu.range) <= tv.textStorage.length,
+                  (tv.textStorage.string as NSString).substring(with: menu.range) == menu.prefix + menu.query,
+                  !rangeContainsLink(in: tv.textStorage, range: menu.range),
+                  !(pendingOffsets ?? parent.collectionOffsets).values.contains(where: { NSLocationInRange($0, menu.range) })
+            else { return false }
+            let address = TextBlockAddress(noteID: menu.owner, blockID: destination)
+            var plain = tv.typingAttributes
+            plain[.attachment] = nil
+            if plain[.link] != nil { stripLinkFormatting(from: &plain) }
+            var attrs = plain
+            attrs[.link] = address.url
+            let value = NSAttributedString(string: choice.title, attributes: attrs)
+            let caret = NSRange(location: menu.start + value.length, length: 0)
+            editOccurrences(in: tv, edits: [(menu.range, value)], selection: caret)
+            tv.typingAttributes = plain
+            guard menu.start < tv.textStorage.length,
+                  tv.textStorage.attribute(.link, at: menu.start, effectiveRange: nil) as? URL == address.url
+            else { return false }
+            DocsRecentMentionCache.shared.record(noteID: menu.owner, blockID: destination)
+            syncStyleSnapshot(from: tv)
+            updateCursorAndSlashMenu(in: tv)
+            return true
+        }
+
         private var tagSelection: NSRange?
 
         var canOpenQuick: Bool {
@@ -13584,6 +13681,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 observe(.rejectedSave, textView)
                 return
             }
+            endMention()
             isLocallyEditing = false
             parent.bodyFocused = false
             parent.slashState = nil
@@ -13600,6 +13698,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
         func textViewDidChangeSelection(_ textView: UITextView) {
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return }
             if writing != nil && currentBoundary() == nil { clearBoundary() }
+            if let current = mention {
+                DispatchQueue.main.async { [weak self, weak textView] in
+                    guard let self, let textView, self.mention?.id == current.id,
+                          self.ownsLayout(textView, current.owner, current.revision, current.route) else { return }
+                    if textView.selectedRange != NSRange(location: NSMaxRange(current.range), length: 0) ||
+                        self.bodyEdit != current.edit || textView.markedTextRange != nil { self.endMention() }
+                }
+            }
             if let selection = tagSelection, selection != textView.selectedRange {
                 tagSelection = nil
                 DispatchQueue.main.async { [weak self] in
@@ -13744,6 +13850,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
             (textView.layoutManager as? DocsFlowManager)?.endFold()
             observe(.changed, textView)
+            updateMention(textView)
             if let before = installedBody, !loadingText, !isApplyingUndoRedo, !parent.isReadOnly,
                before.string != textView.textStorage.string {
                 // The model still contains the installed IDs and anchors. The
@@ -13884,6 +13991,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         private func allowChange(_ textView: UITextView, range: NSRange, text: String, typing: Bool) -> Bool {
+            mentionStart = nil
+            if mention != nil && (!typing || textView.markedTextRange != nil || text.utf16.count > 2 ||
+                text.contains(where: { $0.isNewline })) { endMention() }
             pendingTypedBlock = nil
             guard !isApplyingUndoRedo else { return true }
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return false }
@@ -14160,6 +14270,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
             }
 
+            if typing, parent.projectsPages, !parent.isReadOnly, !parent.isSlashMenuOpen,
+               textView.markedTextRange == nil, range.length == 0, range == textView.selectedRange,
+               text == "@" || text == "[",
+               !TextDocSlashState.literal(blockIndex.blocks[blockIndex.index(at: range.location)],
+                                          font: textView.typingAttributes[.font] as? UIFont),
+               !isCaretStrictlyInsideLink(in: textView, at: range.location) {
+                mentionStart = DocsMentionQuery.trigger(text: ns, caret: range.location, typed: text)
+            }
             if allowShortcut,
                let shortcut = DocsTypedBlock(index: blockIndex, text: ns, caret: range.location, typed: text) {
                 pendingTypedBlock = (shortcut, parent.noteID, parent.externalDocumentUndoNonce, parent.route)

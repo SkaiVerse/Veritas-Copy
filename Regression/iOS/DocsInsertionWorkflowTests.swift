@@ -912,6 +912,23 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testB04TypedMentionDoesNotConsumeLiteralInputOrMail() async throws {
+        for token in ["@", "[[", "user@"] {
+            let initial = VeritasDocument(title: "Mentions", layoutMode: .textDocument, richBodyPlainText: "First\n")
+            try await mounted(initial, secondary: token == "[[") { run, body in
+                XCTAssertTrue(body.becomeFirstResponder())
+                body.selectedRange = NSRange(location: 6, length: 0)
+                let start = run.events.count
+                for character in token { body.insertText(String(character)) }
+                XCTAssertFalse(body.finishMention?(UUID(), UUID()) ?? true)
+                XCTAssertEqual(body.textStorage.string, "First\n" + token)
+                try await run.waitFor(["saved"], since: start)
+                XCTAssertEqual(try decoded(run.reopen()), "First\n" + token)
+            }
+        }
+    }
+
+    @MainActor
     func testB04TypedLinkKeepsLabelRunsAndExcludesUnsupportedSyntax() throws {
         let label = "Café 😀"
         let destination = "https://example.org/path_(part)"

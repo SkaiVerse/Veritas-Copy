@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.15 · BL-16 DS-11 DI-03 BM-09 · 2026-12-31
+
+codex/craft-tables after fb6ab1de1883d81d5066cad673ce8ec34c4c1a4f. Local-only instruction in effect. Windows Python 3.11. Offer filtered @ and double-bracket suggestions in the active modern editor. Use stable block IDs and a single attributed replacement with the existing undo path. Preserve the prefix on dismissal or stale results. Guard marked text, read-only, link, route, revision, pane and anchors. Keep selected-text Mention available.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-16 DS-11 DI-03 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 71 tests. Hosted fixtures cover literal input, email, stale IDs and same-title filtering. |
+| Local Apple suite | BL-16 DS-11 DI-03 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-16 DS-11 DI-03 BM-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.16 hardware navigation for mentions. Verify dismissal, selection, typing latency and undo in deeply nested and split Docs. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.14 · BL-16 DS-11 DI-03 · 2026-12-31
 
 codex/craft-tables after 3ed6361cda1422a91e86198bc1c5c29870e392e3. Local-only instruction in effect. Windows Python 3.11. Add a local block lookup model for typed @ and double-bracket prefixes. Keep duplicate titles separate by ID and parent path. Exclude the current row, blanks, page breaks, attachments, escaped triggers and email. Build candidates once per trigger. No UI activation in this part.

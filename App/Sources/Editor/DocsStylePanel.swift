@@ -393,6 +393,58 @@ struct DocsMentionQuery {
     }
 }
 
+struct DocsMentionStrip: View {
+    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 54
+    let menu: DocsMentionQuery
+    let choose: (UUID) -> Void
+    let close: () -> Void
+
+    var body: some View {
+        let choices = menu.matches
+        HStack(spacing: 6) {
+            Image(systemName: "at").foregroundStyle(.secondary).accessibilityHidden(true)
+            if choices.isEmpty {
+                Text("No matching blocks").font(.subheadline).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 6) {
+                        ForEach(choices) { item in
+                            Button { choose(item.id) } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: item.page ? "doc.text" : "text.alignleft")
+                                        .foregroundStyle(.secondary)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                                        if !item.path.isEmpty {
+                                            Text(item.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal, 12).padding(.vertical, 5)
+                                .frame(minWidth: 44, maxWidth: 245, minHeight: 44)
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(height: rowHeight)
+                .id(menu.id)
+            }
+            Button(action: close) {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 44, height: 44)
+            }.accessibilityLabel("Close suggestions")
+        }
+        .padding(.leading, 12).padding(.vertical, 6)
+        .frame(maxWidth: 760)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .accessibilityAction(.escape) { close() }
+    }
+}
+
 struct DocsInlineRequest: Identifiable {
     enum Mode { case formula, mention }
     let target: DocsInsertion

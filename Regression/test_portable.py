@@ -17,6 +17,7 @@ class EvidenceTests(unittest.TestCase):
     def test_b04_mentions_record_only_after_acceptance(self):
         inventory = test_inventory(Path(__file__).parent / "iOS")
         self.assertIn(("DocsInspectorTests", "testB04RejectedMentionDoesNotPolluteRecents"), inventory)
+        self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedMentionDoesNotConsumeLiteralInputOrMail"), inventory)
         self.assertIn(("DocsInspectorTests", "testB04MentionQueryRequiresTypedBoundaryAndKeepsDuplicateTitlesDistinct"), inventory)
         self.assertIn(("DocsInspectorTests", "testRecentMentionCacheDeduplicatesAndCapsAtSix"), inventory)
 
