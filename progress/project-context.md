@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs D02.4 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 DT-06 · 2026-12-31
+
+V16 at 9, 17 and 43 seconds separates format, style and header commands. Keep preview and Apply, with separate Cell Format and Cell Style sections. Supply document paper per pane to both formatting paths. Sample uses the authored text, grid and header fallbacks. Keep overrides, dark-paper inversion and draft boundaries.
+
 ## Docs D02.3 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
 
 V19 at 61 seconds displays function help while completing a name. Give all 27 supported options concise explanations, scroll to keyboard highlights and reset them on caret movement. Suppress automatic suggestions inside strings, selections or an unfinished token suffix. Preserve explicit operator and menu choices.

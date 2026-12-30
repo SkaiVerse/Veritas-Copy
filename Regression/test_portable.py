@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_d02_table_preview_uses_the_pane_paper_and_grid_rules(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        host = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn(r".environment(\.docsTablePaper, DocsTablePaper(background: paperBackgroundColor, foreground: paperForegroundColor))", host)
+        src = (editor / "DocsTableFormat.swift").read_text(encoding="utf-8")
+        for detail in ("paper.background", "paper.foreground", "paper.header", "DocsGridLayout.ruleWidth"):
+            self.assertIn(detail, src)
+
     def test_d02_formula_completion_help_uses_the_live_caret(self):
         root = Path(__file__).parent.parent
         src = (root / "App/Sources/Editor/DocsFormulaBar.swift").read_text(encoding="utf-8")

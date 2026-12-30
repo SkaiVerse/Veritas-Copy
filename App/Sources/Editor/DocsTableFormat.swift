@@ -2,6 +2,23 @@ import SwiftUI
 import UIKit
 import DocumentModel
 
+struct DocsTablePaper {
+    let background: Color
+    let foreground: Color
+    var header: Color { foreground.opacity(0.055) }
+}
+
+private struct DocsTablePaperKey: EnvironmentKey {
+    static let defaultValue: DocsTablePaper? = nil
+}
+
+extension EnvironmentValues {
+    var docsTablePaper: DocsTablePaper? {
+        get { self[DocsTablePaperKey.self] }
+        set { self[DocsTablePaperKey.self] = newValue }
+    }
+}
+
 extension DocsStyleRequest {
     var range: VeritasTableCellRange { selection ?? .axis(table) }
 
@@ -50,6 +67,11 @@ struct DocsTableFormat: View {
     @State private var calculation: TableCalculation?
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.locale) private var locale
+    @Environment(\.docsTablePaper) private var suppliedPaper
+    private var paper: DocsTablePaper {
+        suppliedPaper ?? DocsTablePaper(background: darkPaper ? Color(white: 0.125) : .white,
+                                         foreground: darkPaper ? .white : .black)
+    }
     let embedded: Bool
     let darkPaper: Bool
     let invert: Bool
@@ -123,7 +145,7 @@ struct DocsTableFormat: View {
             }.frame(minHeight: 42)
         }
         .padding(.horizontal, 14).padding(.vertical, 7).font(.subheadline)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .modifier(DocsToolSurface())
         .background { DocsDraftDismissal(dirty: dirty && current) { discard = true } }
         .animation(reduce ? nil : .easeInOut(duration: 0.17), value: page)
         .onChange(of: current) { _, valid in if !valid { stale = true } }
@@ -174,7 +196,7 @@ struct DocsTableFormat: View {
                     sample(draft.cell(row: point.row, col: point.col))
                 }
             }
-            .background(darkPaper ? Color(white: 0.125) : Color.white)
+            .background(paper.background)
         }
         .frame(height: 60)
         .accessibilityLabel("Selected cell preview")
@@ -194,9 +216,12 @@ struct DocsTableFormat: View {
                 .lineLimit(1).frame(maxWidth: .infinity, alignment: alignment)
         }
         .padding(.horizontal, 6).frame(width: 122, height: 56)
-        .foregroundStyle(cell.textColor.map(display) ?? (darkPaper ? Color.white : Color.black))
-        .background(draft.fillColor(for: cell).map(display) ?? (header ? Color.accentColor.opacity(0.14) : .clear))
-        .overlay(Rectangle().strokeBorder(display(draft.borderColor), lineWidth: CGFloat(draft.borderWidth)))
+        .foregroundStyle(cell.textColor.map(display) ?? paper.foreground)
+        .background(draft.fillColor(for: cell).map(display) ?? (header ? paper.header : .clear))
+        .overlay {
+            Rectangle().strokeBorder(draft.hasCustomBorder ? display(draft.borderColor) : DocsGridLayout.ruleColor(darkPaper: darkPaper),
+                                     lineWidth: draft.hasCustomBorder ? CGFloat(draft.borderWidth) * 0.7 : DocsGridLayout.ruleWidth)
+        }
     }
 
     private func link(_ name: String, _ target: Page, value: String = "") -> some View {
@@ -248,7 +273,11 @@ struct DocsTableFormat: View {
                 }
             }
             link("Aa  " + (names.count > 1 ? "Mixed" : ((names.first ?? nil) ?? "Default Font")), .font)
-            link("Cell Format", .number, value: format)
+            Text("Cell Format").font(.caption.smallCaps()).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            link(format, .number)
+            Text("Cell Style").font(.caption.smallCaps()).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
             colorRow(.band)
             colorRow(.fill)
             colorRow(.ink)

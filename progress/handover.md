@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs D02.4 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 DT-06 · 2026-12-31
+
+codex/craft-tables after a758263fcdc33e495c35fe6b3829b308ba2e4ddc. Local-only instruction in effect. Windows Python 3.11. V16 at 9, 17 and 43 seconds separates format, style and header commands. Keep preview and Apply, with separate Cell Format and Cell Style sections. Supply document paper per pane to both formatting paths. Sample uses the authored text, grid and header fallbacks. Keep overrides, dark-paper inversion and draft boundaries.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 DT-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 128 tests. Portable routing checks and hosted custom paper mount coverage. |
+| Local Apple suite | DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 DT-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 DT-06 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare preview and committed color, typography, number format, currency and header switches on real custom paper, including both panes, large type, Cancel and Undo. Check cell page copy next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs D02.3 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
 
 codex/craft-tables after 81ab53984a506a6d984b7ac6d228fcf7e6b5d2d5. Local-only instruction in effect. Windows Python 3.11. V19 at 61 seconds displays function help while completing a name. Give all 27 supported options concise explanations, scroll to keyboard highlights and reset them on caret movement. Suppress automatic suggestions inside strings, selections or an unfinished token suffix. Preserve explicit operator and menu choices.

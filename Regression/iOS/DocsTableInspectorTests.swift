@@ -154,11 +154,15 @@ final class DocsTableInspectorTests: XCTestCase {
                                         valid: { $0 == grid && $1 == range }, cancel: {}) { _ in
                 XCTFail("Preview wrote a table")
             }
-            let host = UIHostingController(rootView: panel.frame(width: 300, height: 460))
-            window.rootViewController = host
-            window.isHidden = false
-            host.view.layoutIfNeeded()
-            XCTAssertNotNil(host.view.window)
+            let paper = DocsTablePaper(background: Color(white: 0.18), foreground: .mint)
+            for surface in [nil, Optional(paper)] {
+                let host = UIHostingController(rootView: panel.environment(\.docsTablePaper, surface)
+                    .frame(width: 300, height: 460))
+                window.rootViewController = host
+                window.isHidden = false
+                host.view.layoutIfNeeded()
+                XCTAssertNotNil(host.view.window)
+            }
         }
     }
 }

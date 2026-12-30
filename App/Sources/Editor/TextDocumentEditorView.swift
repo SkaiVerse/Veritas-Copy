@@ -8579,6 +8579,7 @@ public struct TextDocumentEditorView: View {
             }
         }
         .id(table.id)
+        .environment(\.docsTablePaper, DocsTablePaper(background: paperBackgroundColor, foreground: paperForegroundColor))
         .tint(palette.accentBlue)
     }
 

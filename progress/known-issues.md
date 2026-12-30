@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs D02.4 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 DT-06 · 2026-12-31
+
+Device verification remains open for D02.4. Compare preview and committed color, typography, number format, currency and header switches on real custom paper, including both panes, large type, Cancel and Undo. Check cell page copy next.
+
 ## Docs D02.3 · DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 · 2026-12-31
 
 Device verification remains open for D02.3. Verify typed prefixes, hardware arrows and Tab with IME composition, short keyboard bounds, context help and status. Compare formatting previews next.
