@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.6 · BL-14 BM-20 DS-08 · 2026-12-31
+
+Codex on codex/craft-tables from 8618534. Gallery cards use one to three overlapping previews. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.5 · BL-14 BM-16 BM-20 · 2026-12-31
 
 Codex on codex/craft-tables from 1dbe81a. Card photos follow text anchors and document order. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B05.6 · BL-14 BM-20 DS-08 · 2026-12-31
+
+Device verification remains open for B05.6. Check image cropping, long titles, empty and missing assets, old stacks, VoiceOver and Apply on iPad. Next compare Book and Sticky Note treatments.
+
 ## Docs B05.5 · BL-14 BM-16 BM-20 · 2026-12-31
 
 Device verification remains open for B05.5. Next B05.6 gallery layout. Check real ordered photo insertion, swaps, reopening, nested previews and PDF on iPad.

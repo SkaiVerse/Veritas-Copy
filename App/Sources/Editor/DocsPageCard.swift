@@ -129,6 +129,23 @@ private struct DocsCardEmojiPreview: View {
     }
 }
 
+enum DocsCardGallery {
+    static func limit(_ value: Int) -> Int { min(6, max(1, value)) }
+
+    static func frames(count: Int, size: CGSize) -> [CGRect] {
+        let total = min(3, max(1, count))
+        let width = min(size.width * 0.52, size.height * 1.3)
+        let height = max(width * 0.95, size.height * 0.85)
+        let step = width * 0.43
+        return (0..<total).map { i in
+            let distance = CGFloat(total - 1 - i)
+            let x = size.width - width * 0.82 - distance * step
+            let top: CGFloat = i == 1 && total == 3 ? 0.31 : (distance == 0 ? 0.06 : 0.12)
+            return CGRect(x: x, y: size.height * top, width: width, height: height)
+        }
+    }
+}
+
 struct DocsPageTile: View {
     let row: DocsPageRow
     let card: TextPageCard?
@@ -152,17 +169,44 @@ struct DocsPageTile: View {
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
     }
 
+    private func gallery(_ count: Int) -> some View {
+        GeometryReader { proxy in
+            let frames = DocsCardGallery.frames(count: count, size: proxy.size)
+            ForEach(frames.indices, id: \.self) { i in
+                let rect = frames[i]
+                let border = RoundedRectangle(cornerRadius: 5, style: .continuous)
+                ZStack {
+                    Color(white: 0.94)
+                    if row.images.indices.contains(i), let photo = image(row.images[i], edge: 384) {
+                        Image(uiImage: photo).resizable().scaledToFill()
+                            .frame(width: rect.width, height: rect.height).clipped()
+                    }
+                }
+                .frame(width: rect.width, height: rect.height)
+                .clipShape(border)
+                .overlay(border.strokeBorder(.black.opacity(0.52), lineWidth: 1))
+                .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
+                .rotationEffect(.degrees(i == 0 ? 3 : -3))
+                .position(x: rect.midX, y: rect.midY)
+            }
+        }
+        .padding(.trailing, -16).padding(.bottom, -16)
+        .accessibilityHidden(true)
+    }
+
     @ViewBuilder private func preview(_ style: TextPageCard) -> some View {
         if style.preview == .emoji {
             DocsCardEmojiPreview(value: style.emoji)
         } else if style.preview == .none {
             EmptyView()
+        } else if style.preview == .stack && style.imageCount <= 3 {
+            gallery(style.imageCount)
         } else if style.preview == .text || row.images.isEmpty {
             HStack(spacing: 7) { marker; caption }
         } else {
             HStack(spacing: 10) {
                 ZStack {
-                    ForEach(0..<min(row.images.count, style.preview == .stack ? max(1, min(6, style.imageCount)) : 1),
+                    ForEach(0..<min(row.images.count, style.preview == .stack ? DocsCardGallery.limit(style.imageCount) : 1),
                             id: \.self) { i in
                         if let photo = image(row.images[i], edge: 320) {
                             Image(uiImage: photo).resizable().scaledToFill()
@@ -182,13 +226,14 @@ struct DocsPageTile: View {
         let title = row.title.isEmpty ? "Page Title" : row.title
         if let card {
             let photo = draftPhoto ?? card.imageName.flatMap { image($0, edge: 640) }
+            let fillsPreview = card.preview == .emoji || (card.preview == .stack && card.imageCount <= 3)
             VStack(alignment: .leading, spacing: 8) {
-                if card.shape == .small && card.preview != .emoji {
+                if card.shape == .small && !fillsPreview {
                     Image(systemName: "doc.fill").font(.caption).foregroundStyle(.background)
                         .frame(width: 28, height: 28).background(.primary, in: Circle())
                 }
                 Text(title).font(.headline).lineLimit(1)
-                if card.preview != .emoji { Spacer(minLength: 0) }
+                if !fillsPreview { Spacer(minLength: 0) }
                 preview(card)
             }
             .padding(16)
@@ -261,7 +306,7 @@ struct DocsCardEditor: View {
                                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
                                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(draft.preview == item ? Color.cyan : .clear, lineWidth: 2))
                         }
-                        .accessibilityLabel(["Text", "Emoji", "Image and text", "Photo", "Image stack", "None"][item.rawValue])
+                        .accessibilityLabel(["Text", "Emoji", "Image and text", "Photo", "Gallery", "None"][item.rawValue])
                         .accessibilityAddTraits(draft.preview == item ? .isSelected : [])
                     }
                 }
@@ -278,7 +323,14 @@ struct DocsCardEditor: View {
                         DocsCardEmojiPicker(value: $draft.emoji).presentationCompactAdaptation(.popover)
                     }
                 }
-                if draft.preview == .stack { Stepper("\(draft.imageCount) images", value: $draft.imageCount, in: 1...6) }
+                if draft.preview == .stack {
+                    Picker("Number of Images", selection: $draft.imageCount) {
+                        ForEach(1...3, id: \.self) { count in Text("\(count)").tag(count) }
+                        if let previous = row.block.card?.imageCount, (4...6).contains(previous) {
+                            Text("Original stack (\(previous))").tag(previous)
+                        }
+                    }.pickerStyle(.menu)
+                }
                 Text("CUSTOM BACKGROUND").font(.caption).foregroundStyle(.secondary)
                 Button { backdrop = true } label: {
                     HStack { Text("Custom"); Spacer(); Image(systemName: "plus").frame(width: 44, height: 44) }

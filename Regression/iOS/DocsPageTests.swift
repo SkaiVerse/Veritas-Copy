@@ -5,6 +5,25 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPageTests: XCTestCase {
+    func testGalleryUsesOneToThreeOverlappingFramesAndKeepsLegacyCounts() {
+        for size in [CGSize(width: 150, height: 65), CGSize(width: 445, height: 122)] {
+            for count in 1...3 {
+                let frames = DocsCardGallery.frames(count: count, size: size)
+                XCTAssertEqual(frames.count, count)
+                for frame in frames {
+                    XCTAssertTrue(frame.intersects(CGRect(origin: .zero, size: size)))
+                }
+                for (left, right) in zip(frames, frames.dropFirst()) {
+                    XCTAssertLessThan(left.minX, right.minX)
+                    XCTAssertTrue(left.intersects(right))
+                }
+            }
+        }
+        for legacy in 4...6 { XCTAssertEqual(DocsCardGallery.limit(legacy), legacy) }
+        XCTAssertEqual(DocsCardGallery.limit(Int.max), 6)
+        XCTAssertEqual(DocsCardGallery.limit(Int.min), 1)
+    }
+
     func testCardPhotosUseLiveTextOrderThenPickerOrderIncludingDuplicateAssets() {
         let index = TextBlockIndex("Page\nPhotos\nTail")
         let ids = (0..<6).map { _ in UUID() }

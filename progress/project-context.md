@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B05.6 · BL-14 BM-20 DS-08 · 2026-12-31
+
+Clip 01 at 05:05 and 05:09 shows framed placeholders and a count picker. Fit a trailing collage into the existing clipped card and use one to three photos in page order. Preserve older four-to-six image stacks for display and restoration in the picker. This limit affects the preview only. Keep stored blocks, image count and assets intact.
+
 ## Docs B05.5 · BL-14 BM-16 BM-20 · 2026-12-31
 
 Preview generation sorted by paragraph then asset filename. Same-line insertions and swaps could therefore disagree with the editor. Use live offsets first and document image order for a shared anchor. Keep repeated assets, the legacy six-item read limit, hidden descendants, and existing layout and storage.
