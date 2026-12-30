@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B05.3 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
+
+codex/craft-tables after 2482dced8c3f2f404710466c73ecc0d1977271e3. Local-only instruction in effect. Windows Python 3.11. Connect page-end placement to the existing writing boundary, first input, paste, composition, Insert Below, picker and undo paths. Use visible text and object bottoms, check pane and responder ownership, and yield to a newly focused body before a queued page jump. No placeholder is persisted on entry. Existing plain paragraphs keep their ordinary entry offset.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-07 BL-13 BL-17 BM-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 79 tests. Portable checks validate the entry route uses the shared boundary and no eager persistence. Hosted model and object input tests await Apple. |
+| Local Apple suite | BL-07 BL-13 BL-17 BM-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-07 BL-13 BL-17 BM-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify first typing and multiline paste, active keyboard, title editing, cancelled entry, record/cell destinations, page fit, and IME on iPad. Next compare horizontal navigation and card options. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B05.2 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
 
 codex/craft-tables after 6994481b8ccf12c79b27f0be463a7c9b5014a062. Local-only instruction in effect. Windows Python 3.11. A page without an ordinary direct paragraph fell back to the first character of the title. Remove the fallback and prepare a transient end-of-page boundary using the existing first-input edit. Preserve the heading, descendants, following sibling IDs and offsets. This part defines the boundary only. The next part connects focus and input.

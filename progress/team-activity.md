@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B05.3 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
+
+Codex on codex/craft-tables from 2482dce. Open structured pages at a transient body caret. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.2 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
 
 Codex on codex/craft-tables from 6994481. Page entry rejects the title as an automatic writing target. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

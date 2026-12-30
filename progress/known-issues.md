@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B05.3 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
+
+Device verification remains open for B05.3. Verify first typing and multiline paste, active keyboard, title editing, cancelled entry, record/cell destinations, page fit, and IME on iPad. Next compare horizontal navigation and card options.
+
 ## Docs B05.2 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
 
 Device verification remains open for B05.2. Next B05.3 bind this boundary to the live editor and explicit insertion. Verify focus, paste, IME, Undo and no mutation on opening.

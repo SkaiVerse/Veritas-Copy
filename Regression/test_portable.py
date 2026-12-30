@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b05_page_end_uses_existing_first_input_and_insertion_paths(self):
+        host = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("canResumeBody(body) && textFlushBox.focusPageEnd?(target) == true", host)
+        focus = host.split("func focusPageEnd(_ page: UUID)", 1)[1].split("private func installBoundary", 1)[0]
+        self.assertIn("DocsWritingBoundary.pageEnd", focus)
+        self.assertIn("installBoundary(gap, top: top, in: tv)", focus)
+        self.assertNotIn("persistInsertion", focus)
+        self.assertIn("guard boundary.owner == route.current, boundary.offsets == collectionOffsets", host)
+
     def test_b05_structured_pages_have_safe_input_boundary_coverage(self):
         self.assertIn(("DocsPageTests", "testStructuredPageReservesFirstInputAfterItsSubtreeWithoutRenamingTitle"),
                       test_inventory(Path(__file__).parent / "iOS"))

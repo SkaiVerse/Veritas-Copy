@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B05.3 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
+
+Connect page-end placement to the existing writing boundary, first input, paste, composition, Insert Below, picker and undo paths. Use visible text and object bottoms, check pane and responder ownership, and yield to a newly focused body before a queued page jump. No placeholder is persisted on entry. Existing plain paragraphs keep their ordinary entry offset.
+
 ## Docs B05.2 · BL-07 BL-13 BL-17 BM-10 · 2026-12-31
 
 A page without an ordinary direct paragraph fell back to the first character of the title. Remove the fallback and prepare a transient end-of-page boundary using the existing first-input edit. Preserve the heading, descendants, following sibling IDs and offsets. This part defines the boundary only. The next part connects focus and input.
