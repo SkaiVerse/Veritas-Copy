@@ -625,7 +625,7 @@ public struct TextDocumentEditorView: View {
     private var isTextDocRangeDragActive: Bool { classicRangeDrag || gridDragActive }
     @GestureState private var tableTransformActive = false
     @DocsPresentationState private var tablePreview: TableTransformDraft?
-    @State private var tableStartY: Double?
+    @State private var tableStartFrame: CGRect?
     @State private var showMultiCellFillPopover = false
     @State private var selectedImageID: UUID?
     @State private var toastMessage: String?
@@ -7789,7 +7789,7 @@ public struct TextDocumentEditorView: View {
     private func clearTablePreview() {
         guard tablePreview != nil else { return }
         tablePreview = nil
-        tableStartY = nil
+        tableStartFrame = nil
         textFlushBox.tableDrag.end()
     }
 
@@ -7807,7 +7807,13 @@ public struct TextDocumentEditorView: View {
                 if tablePreview == nil {
                     selectedTableID = table.id
                     selectedImageID = nil
-                    tableStartY = Double(displayTopY(id: table.id, modelY: table.rect.y, isAnchored: table.isAnchored))
+                    let top = displayTopY(id: table.id, modelY: table.rect.y, isAnchored: table.isAnchored)
+                    if classicToolbars {
+                        tableStartFrame = CGRect(x: 0, y: top, width: 0, height: 0)
+                    } else {
+                        let limit = sheetLimit(CGFloat(Self.tableTextGap), anchored: table.isAnchored)
+                        tableStartFrame = gridLayout(table).startingFrame(top: top, heightLimit: limit)
+                    }
                 }
                 textFlushBox.tableDrag.begin()
                 let base = draft.original.rect
@@ -7821,7 +7827,7 @@ public struct TextDocumentEditorView: View {
                 } else {
                     // 8O.2 / G5: Modern Docs tables stay aligned to the writing column (no free X offset).
                     draft.rect.x = classicToolbars ? max(0, min(Double(effectiveColumnWidth) - base.width, base.x + dx)) : 0
-                    draft.rect.y = max(4, (tableStartY ?? base.y) + dy)
+                    draft.rect.y = max(4, (tableStartFrame.map { Double($0.minY) } ?? base.y) + dy)
                 }
                 tablePreview = draft
             }
@@ -7994,6 +8000,18 @@ public struct TextDocumentEditorView: View {
         // 8O.2 / G5: Left-align modern Docs tables to the writing column margin; keep horizontal grid scroll.
         .modifier(DocsSheetWindow(height: grid.totalHeight, limit: sheetLimit(CGFloat(Self.tableTextGap), anchored: table.isAnchored)))
         .frame(width: grid.totalWidth)
+        .overlay(alignment: .topLeading) {
+            if let preview = tablePreview, preview.id == table.id,
+               let origin = tableStartFrame, !origin.isEmpty, preview.rect != preview.original.rect {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(DocsGridLayout.selectionTint(darkPaper: isPaperDark),
+                                  style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    .frame(width: origin.width, height: origin.height)
+                    .offset(y: origin.minY - top)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .position(x: grid.totalWidth / 2, y: top + gridHeight(table) / 2)
         .transition(.scale(scale: 0.975).combined(with: .opacity))
         .zIndex(selected ? 31 : 14)

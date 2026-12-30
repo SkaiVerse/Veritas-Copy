@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs D01.5 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-09 · 2026-12-31
+
+Device verification remains open for D01.5. Check moving and widening in both orientations, cancellation and final caret after a drop. Compare stroke with the recording on device. Continue with formula references and formatting.
+
 ## Docs D01.4 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-13 · 2026-12-31
 
 Device verification remains open for D01.4. Exercise the inspector in narrow and regular panes, compare focus and disabled actions, test range membership, removal and Undo with keyboard visible.

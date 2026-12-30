@@ -17,7 +17,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | B06 | Animated page boundaries | B05 | DS-18 DS-19 AC-10 AC-11 | Fit anchored PDF photos to their saved editor frames |
 | C02 | [Original themes and style gallery](docs-style-catalog.md) | C01 | DS-04 DS-06 DS-13 DS-17 DS-24 DS-25 | Use the document divider strokes in every style preview |
 | C03 | Useful original templates | C02 B05 | TK-01 TK-03 TK-04 TK-05 TK-06 TK-20 WD-07 | Browse twelve templates in horizontally scrolling categories |
-| D01 | Quiet grid and ordinary table actions | C01 B01 | DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 | Match three main table commands and retain Select Range |
+| D01 | Quiet grid and ordinary table actions | C01 B01 | DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 | Mark the visible table origin throughout whole-object drags |
 | D02 | Formulas and formatting | D01 | DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 | Queued |
 | D03 | Page cells and structured copy | D02 B05 | DT-20 DT-21 DT-22 DT-24 BL-17 | Queued |
 | E01 | Immediate Collections and matched Gallery | A01 C01 | CL-96 CL-102 CL-104 CL-108 | Queued |

@@ -4,6 +4,17 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsTablesR75Tests: XCTestCase {
+    func testTableOriginKeepsTheVisibleWidthAndAnchoredTopDuringPreview() {
+        let table = VeritasTableObject(rect: RectD(x: 0, y: 50, width: 780, height: 432),
+                                       rows: 10, columns: 22)
+        let layout = DocsGridLayout(table, rect: table.rect, available: 480)
+        XCTAssertGreaterThan(layout.width, 480)
+        let origin = layout.startingFrame(top: 229, heightLimit: 300)
+        XCTAssertEqual(origin, CGRect(x: 0, y: 229, width: 480, height: 300))
+        XCTAssertEqual(layout.startingFrame(top: 229, heightLimit: .greatestFiniteMagnitude).height, 432)
+        XCTAssertEqual(table.rect.y, 50)
+    }
+
     func testTableRulesFollowResizedColumnsAndDrawEachSharedEdgeOnce() {
         var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 780, height: 152),
                                        rows: 3, columns: 3)

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs D01.5 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-09 · 2026-12-31
+
+Comparison 91 calls for an outlined origin. Capture pane-local visible width, resolved anchor and sheet-clamped height once when transforming a Docs table. Use a noninteractive dashed outline during a move or whole-table resize. The existing draft handles lift, cancellation and teardown. Classic retains its original top coordinate and no outline.
+
 ## Docs D01.4 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-13 · 2026-12-31
 
 Clip 14 shows Edit Table, Select Cells and Format, then Cell, Column and Row. Both inspector grids now use three columns at normal sizes and adapt for width and type. Keep range selection on the strip and under Select Cells. Place confirmed Delete Table after the cell commands and divider.

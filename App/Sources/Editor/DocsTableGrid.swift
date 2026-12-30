@@ -14,6 +14,10 @@ struct DocsGridLayout {
         if classic { return max(72, count * 44) }
         return Double(rail) + count * 40
     }
+    func startingFrame(top: CGFloat, heightLimit: CGFloat) -> CGRect {
+        CGRect(x: 0, y: top, width: totalWidth, height: min(totalHeight, heightLimit))
+    }
+
     static let ruleWidth: CGFloat = 0.5
 
     // Only the first row owns a top edge. The other rows share the previous

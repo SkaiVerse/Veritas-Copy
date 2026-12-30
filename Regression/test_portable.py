@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_d01_drag_outline_is_pane_local_and_cleared_with_the_draft(self):
+        root = Path(__file__).parent.parent
+        editor = (root / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("tableStartFrame = gridLayout(table).startingFrame(top: top, heightLimit: limit)", editor)
+        self.assertIn(".offset(y: origin.minY - top)", editor)
+        self.assertIn("tableStartFrame = nil", editor.split("private func clearTablePreview()", 1)[1].split("private func tableGesture", 1)[0])
+        self.assertIn(("DocsTablesR75Tests", "testTableOriginKeepsTheVisibleWidthAndAnchoredTopDuringPreview"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_d01_inspector_matches_three_actions_and_retains_range_and_delete(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         inspector = (editor / "DocsTableInspector.swift").read_text(encoding="utf-8")
