@@ -228,31 +228,70 @@ struct DocsSeparatorPreview: View {
     }
 }
 
-/// Craft V07 (2:39) & V51 (0:09–0:35) searchable 3-column visual Style Gallery.
+/// V07 and V51 show three 4:5 tiles with a portrait paper sample inside.
+/// Leave room for larger type or a narrow pane instead of compressing the labels.
+enum DocsStyleGrid {
+    static let spacing: CGFloat = 12
+    static let inset: CGFloat = 16
+    static let maxWidth: CGFloat = 540
+
+    static func columns(width: CGFloat, accessibility: Bool) -> Int {
+        let minimum: CGFloat = accessibility ? 196 : 112
+        let usable = max(0, min(width, maxWidth) - 2 * inset)
+        return max(1, min(3, Int((usable + spacing) / (minimum + spacing))))
+    }
+
+    static func sample(in tile: CGSize) -> CGSize {
+        CGSize(width: tile.width * 0.46, height: tile.height * 0.56)
+    }
+}
+
 struct DocsStyleGallerySheet: View {
     @Binding var draft: DocsPageDraft
     let onDismiss: () -> Void
     @State private var query = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let columns = [GridItem(.adaptive(minimum: 112), spacing: 12)]
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var saved = false
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                DocsSavedStylesPanel(draft: $draft, query: query, close: onDismiss)
-                LazyVGrid(columns: columns, spacing: 16) {
-                    ForEach(DocsPagePreset.matching(query)) { preset in
-                        presetTile(preset)
+            GeometryReader { proxy in
+                let count = DocsStyleGrid.columns(width: proxy.size.width, accessibility: typeSize.isAccessibilitySize)
+                let grid = Array(repeating: GridItem(.flexible(), spacing: DocsStyleGrid.spacing), count: count)
+                let matches = DocsPagePreset.matching(query)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        if saved || !query.isEmpty {
+                            DocsSavedStylesPanel(draft: $draft, query: query, close: onDismiss)
+                        }
+                        if !saved {
+                            if matches.isEmpty {
+                                Text("No built-in styles match this search.")
+                                    .foregroundStyle(.secondary).padding()
+                            }
+                            LazyVGrid(columns: grid, spacing: 14) {
+                                ForEach(matches) { preset in presetTile(preset) }
+                            }
+                            .padding(.horizontal, DocsStyleGrid.inset)
+                            .padding(.vertical, 12)
+                        }
                     }
+                    .frame(maxWidth: DocsStyleGrid.maxWidth)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding()
+                .scrollDismissesKeyboard(.interactively)
+                .id(saved)
             }
-            .searchable(text: $query, prompt: "Search")
-            .navigationTitle("Style Gallery")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
+            .navigationTitle(saved ? "Saved Styles" : "Style Gallery")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(saved ? "Gallery" : "Saved") { saved.toggle() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         onDismiss()
                     } label: {
@@ -270,7 +309,7 @@ struct DocsStyleGallerySheet: View {
         let paperColor = preset.documentColorHex.flatMap { DocsPageLayout.color(hex: $0) }
             ?? Color(rgba: preset.paper.lightColor)
         let inkColor = preset.textColorHex.flatMap { DocsPageLayout.color(hex: $0) }
-            ?? (preset.paper.isDarkPaper ? Color.white : Color.black)
+            ?? (preset.paper.isDarkPaper ? Color(white: 0.94) : Color(red: 0.10, green: 0.11, blue: 0.14))
 
         return Button {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
@@ -279,36 +318,52 @@ struct DocsStyleGallerySheet: View {
             onDismiss()
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                ZStack {
-                    backdropFill(preset)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(preset.name)
-                            .font(Font(DocsPageLayout.font(preset.face, size: 11, bold: true)))
-                            .foregroundStyle(inkColor)
-                            .lineLimit(2)
-                        Spacer(minLength: 0)
-                        DocsSeparatorPreview(style: preset.separator, color: inkColor.opacity(0.6), height: 14)
+                Color.clear
+                    .aspectRatio(4.0 / 5.0, contentMode: .fit)
+                    .overlay {
+                        GeometryReader { geometry in
+                            let sample = DocsStyleGrid.sample(in: geometry.size)
+                            ZStack {
+                                backdropFill(preset)
+                                if preset.backdropEffect == .faded {
+                                    LinearGradient(colors: [paperColor.opacity(0), paperColor.opacity(0.88), paperColor],
+                                                   startPoint: .top, endPoint: .bottom)
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(preset.name)
+                                        .font(Font(DocsPageLayout.font(preset.face, size: sample.width * 0.15, bold: true)))
+                                        .foregroundStyle(inkColor)
+                                        .lineLimit(3)
+                                        .minimumScaleFactor(0.8)
+                                    Spacer(minLength: 0)
+                                    DocsSeparatorPreview(style: preset.separator, color: inkColor.opacity(0.78), height: 14)
+                                }
+                                .padding(sample.width * 0.09)
+                                .frame(width: sample.width, height: sample.height, alignment: .topLeading)
+                                .background(paperColor, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .shadow(color: .black.opacity(0.2), radius: 7, y: 3)
+                            }
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                        }
                     }
-                    .padding(8)
-                    .frame(width: 62, height: 84, alignment: .topLeading)
-                    .background(paperColor, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
-                }
-                .frame(height: 112)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(isSelected ? Color.cyan : Color.primary.opacity(0.08), lineWidth: isSelected ? 2.5 : 1)
-                )
-
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(isSelected ? Color.cyan : Color.primary.opacity(0.08),
+                                          lineWidth: isSelected ? 2 : 1)
+                    }
                 Text(preset.name)
-                    .font(.caption.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Color.cyan : Color.primary)
-                    .lineLimit(1)
+                    .font(.footnote.weight(isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    .padding(.horizontal, 3)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(preset.name)
+        .accessibilityValue(Text(preset.face.displayName + ", " + preset.separator.displayName))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

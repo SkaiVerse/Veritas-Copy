@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C02.2 · DS-04 DS-13 DS-17 DS-24 · 2026-12-31
+
+V51 at 12s shows a roughly 128 by 160 tile and 59 by 90 paper in a 968 pixel sample. V07 at 158s confirms the light appearance. Use relative proportions, bounded columns, the faded backdrop treatment and persistent search. Saved opens personal controls and search includes both lists. Preserve selection, close, Apply and cancellation.
+
 ## Docs C02.1 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
 
 Preset selection and Reset set a removal flag even with no backdrop file. Resolve actual filename cleanup before comparison and skip unchanged drafts ahead of text flush, undo and save. Classic photo arguments still count. No style schema changes.

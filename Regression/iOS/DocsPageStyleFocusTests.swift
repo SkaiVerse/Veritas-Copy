@@ -21,6 +21,17 @@ final class DocsPageStyleFocusTests: XCTestCase {
         XCTAssertFalse(draft.accepts(doc, reading: false))
     }
 
+    func testStyleGalleryUsesPortraitSamplesAndAccessibleColumns() {
+        XCTAssertEqual(DocsStyleGrid.columns(width: 540, accessibility: false), 3)
+        XCTAssertEqual(DocsStyleGrid.columns(width: 1024, accessibility: false), 3)
+        XCTAssertEqual(DocsStyleGrid.columns(width: 320, accessibility: false), 2)
+        XCTAssertEqual(DocsStyleGrid.columns(width: 540, accessibility: true), 2)
+        XCTAssertEqual(DocsStyleGrid.columns(width: 320, accessibility: true), 1)
+        let sample = DocsStyleGrid.sample(in: CGSize(width: 160, height: 200))
+        XCTAssertEqual(sample.width, 73.6, accuracy: 0.01)
+        XCTAssertEqual(sample.height, 112, accuracy: 0.01)
+    }
+
     func testRepeatPresetAndResetWithoutChangesAreInert() throws {
         var doc = VeritasDocument(title: "Study", layoutMode: .textDocument, richBodyPlainText: "Body")
         var draft = DocsPageDraft(doc)

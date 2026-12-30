@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C02.2 · DS-04 DS-13 DS-17 DS-24 · 2026-12-31
+
+codex/craft-tables after d41171016f17e87a68647de904e3cabab92428d8. Local-only instruction in effect. Windows Python 3.11. V51 at 12s shows a roughly 128 by 160 tile and 59 by 90 paper in a 968 pixel sample. V07 at 158s confirms the light appearance. Use relative proportions, bounded columns, the faded backdrop treatment and persistent search. Saved opens personal controls and search includes both lists. Preserve selection, close, Apply and cancellation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-04 DS-13 DS-17 DS-24 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 97 tests. Hosted layout cases cover three, two and one column plus sample proportions. |
+| Local Apple suite | DS-04 DS-13 DS-17 DS-24 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-04 DS-13 DS-17 DS-24 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare light and dark tiles and accessibility text against live applied styles. Review the three exemplars before expanding. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C02.1 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
 
 codex/craft-tables after 55d24c7c7ebe6086e0f01ab3a5e34a12a91a20cb. Local-only instruction in effect. Windows Python 3.11. Preset selection and Reset set a removal flag even with no backdrop file. Resolve actual filename cleanup before comparison and skip unchanged drafts ahead of text flush, undo and save. Classic photo arguments still count. No style schema changes.

@@ -20,6 +20,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c02_gallery_samples_and_saved_search(self):
+        gallery = (Path(__file__).parent.parent / "App/Sources/Editor/DocsStyleGallery.swift").read_text(encoding="utf-8")
+        self.assertIn("DocsStyleGrid.sample(in: geometry.size)", gallery)
+        self.assertIn("DocsSavedStylesPanel(draft: $draft, query: query", gallery)
+        self.assertIn(("DocsPageStyleFocusTests", "testStyleGalleryUsesPortraitSamplesAndAccessibleColumns"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c02_repeat_style_skips_document_write(self):
         editor = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         apply = editor.split("private func applyPageStyle(", 1)[1].split("private var topChromeBar", 1)[0]

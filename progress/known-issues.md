@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C02.2 · DS-04 DS-13 DS-17 DS-24 · 2026-12-31
+
+Device verification remains open for C02.2. Compare light and dark tiles and accessibility text against live applied styles. Review the three exemplars before expanding.
+
 ## Docs C02.1 · DS-04 DS-06 DS-13 DS-17 DS-24 · 2026-12-31
 
 Device verification remains open for C02.1. Check identical preset Apply with keyboard history, custom photos and dated Docs. Compare V07 and V51 gallery measurements next.
