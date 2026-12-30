@@ -20,6 +20,15 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c02_cover_and_backdrop_load_ownership(self):
+        source = Path(__file__).parent.parent / "App/Sources/Editor"
+        panel = (source / "DocsPageStyleDock.swift").read_text(encoding="utf-8")
+        self.assertIn("DocsCardPhotoRequest.accepts(pending.id", panel)
+        self.assertIn("updated.belongs(to: pageDraft, document: document.id)",
+                      (source / "TextDocumentEditorView.swift").read_text(encoding="utf-8"))
+        self.assertIn(("DocsPageStyleFocusTests", "testPageStyleDraftRejectsDismissedReopenedAndPeerPhotoResults"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c02_share_uses_saved_cover_position(self):
         sheet = (Path(__file__).parent.parent / "App/Sources/Editor/DocsExportSheet.swift").read_text(encoding="utf-8")
         self.assertIn("coverStrip(cover, position: document.textPageStyle?.coverPosition", sheet)

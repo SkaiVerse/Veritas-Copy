@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C02.6 · DS-24 DS-06 DS-13 DS-04 · 2026-12-31
+
+Codex on codex/craft-tables from cbe0392. Reject stale cover and backdrop results across resets and reopened drafts. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C02.5 · DS-06 DS-13 IT-10 IT-13 · 2026-12-31
 
 Codex on codex/craft-tables from 4920f4f. Print the chosen cover crop without stretching the source. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

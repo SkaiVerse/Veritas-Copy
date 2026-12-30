@@ -22,10 +22,16 @@ struct DocsPageStyleDock: View {
     @State private var position = CGSize.zero
     @GestureState private var drag = CGSize.zero
     @State private var showGallery = false
-    @State private var coverPicker: PhotosPickerItem?
-    @State private var backdropPicker: PhotosPickerItem?
-    @State private var loadingCover = false
-    @State private var loadingBackdrop = false
+    @State private var coverPicker: DocsCardPhotoRequest?
+    @State private var backdropPicker: DocsCardPhotoRequest?
+    private var loadingCover: Bool { coverPicker != nil }
+    private var loadingBackdrop: Bool { backdropPicker != nil }
+
+    private func selection(_ request: Binding<DocsCardPhotoRequest?>) -> Binding<PhotosPickerItem?> {
+        Binding(get: { request.wrappedValue?.item }, set: { item in
+            if let item { request.wrappedValue = DocsCardPhotoRequest(item: item) }
+        })
+    }
     @State private var failure: String?
 
     private let accent = Color(red: 0.18, green: 0.78, blue: 0.98)
@@ -116,8 +122,8 @@ struct DocsPageStyleDock: View {
             DocsStyleGallerySheet(draft: $draft) { showGallery = false }
                 .presentationDetents([.medium, .large])
         }
-        .task(id: coverPicker) { await loadCover() }
-        .task(id: backdropPicker) { await loadBackdrop() }
+        .task(id: coverPicker?.id) { await loadPhoto($coverPicker, cover: true) }
+        .task(id: backdropPicker?.id) { await loadPhoto($backdropPicker, cover: false) }
     }
 
     private func switchMode(_ next: Mode) {
@@ -270,6 +276,7 @@ struct DocsPageStyleDock: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .accessibilityLabel("Style Gallery")
+                .disabled(loadingCover || loadingBackdrop)
 
                 // Paper / Document Color tile
                 Button { switchMode(.documentColor) } label: {
@@ -445,7 +452,8 @@ struct DocsPageStyleDock: View {
 
         return VStack(alignment: .leading, spacing: 10) {
             subHeader("Backdrop") {
-                draft.style.backdropKind = .none
+                backdropPicker = nil
+                draft.style.backdropKind = TextPageStyle.BackdropKind.none
                 draft.style.backdropPrimaryHex = nil
                 draft.style.backdropSecondaryHex = nil
                 draft.style.backdropFilename = nil
@@ -511,7 +519,7 @@ struct DocsPageStyleDock: View {
                 .padding(.horizontal, 14)
             } else if kind == .image {
                 HStack(spacing: 10) {
-                    PhotosPicker(selection: $backdropPicker, matching: .images) {
+                    PhotosPicker(selection: selection($backdropPicker), matching: .images) {
                         Label(loadingBackdrop ? "Loading…" : "Photo Library", systemImage: "photo.on.rectangle")
                             .font(.subheadline.weight(.medium))
                             .frame(maxWidth: .infinity, minHeight: 40)
@@ -523,7 +531,8 @@ struct DocsPageStyleDock: View {
                             draft.backdropPhoto = nil
                             draft.style.backdropFilename = nil
                             draft.removeBackdrop = true
-                            draft.style.backdropKind = .none
+                            backdropPicker = nil
+                            draft.style.backdropKind = TextPageStyle.BackdropKind.none
                             draft.style.presetID = nil
                         } label: {
                             Image(systemName: "trash")
@@ -563,6 +572,7 @@ struct DocsPageStyleDock: View {
                 draft.style.backdropSecondaryHex = "#7BAAF7"
             }
             if kind != .image {
+                backdropPicker = nil
                 draft.backdropPhoto = nil
             }
             draft.style.presetID = nil
@@ -606,7 +616,7 @@ struct DocsPageStyleDock: View {
                 draft.style.coverDescription = ""
                 draft.style.coverPosition = 0.5
             }
-            PhotosPicker(selection: $coverPicker, matching: .images) {
+            PhotosPicker(selection: selection($coverPicker), matching: .images) {
                 Label(loadingCover ? "Preparing photo…" : (hasCover ? "Change Cover" : "Choose from Photos"),
                       systemImage: "photo.on.rectangle")
                     .font(.subheadline.weight(.medium))
@@ -827,6 +837,9 @@ struct DocsPageStyleDock: View {
             .accessibilityLabel("Layout options")
 
             Button("Reset") {
+                coverPicker = nil
+                backdropPicker = nil
+                failure = nil
                 draft.resetToOriginal()
             }
             .font(.caption.weight(.medium))
@@ -865,48 +878,38 @@ struct DocsPageStyleDock: View {
 
     // MARK: - Bounded Image Loaders
 
-    private func loadCover() async {
-        guard let item = coverPicker else { loadingCover = false; return }
-        loadingCover = true
-        failure = nil
-        defer { if !Task.isCancelled { loadingCover = false } }
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            let img = await Task.detached(priority: .userInitiated) {
-                PDFAndExportManager.downsampledImage(data: data, maxPixelEdge: 2048)
-            }.value
-            try Task.checkCancellation()
-            guard let img else { throw CocoaError(.fileReadCorruptFile) }
-            draft.coverPhoto = img
-            draft.style.coverPosition = 0.5
-            draft.style.coverDescription = ""
-        } catch {
-            if !Task.isCancelled { failure = "Could not load cover photo." }
+    @MainActor
+    private func loadPhoto(_ request: Binding<DocsCardPhotoRequest?>, cover: Bool) async {
+        guard let pending = request.wrappedValue else { return }
+        let session = draft.presentationID
+        @MainActor func current() -> Bool {
+            session == draft.presentationID &&
+                DocsCardPhotoRequest.accepts(pending.id, current: request.wrappedValue?.id, cancelled: Task.isCancelled)
         }
-    }
-
-    private func loadBackdrop() async {
-        guard let item = backdropPicker else { loadingBackdrop = false; return }
-        loadingBackdrop = true
         failure = nil
-        defer { if !Task.isCancelled { loadingBackdrop = false } }
+        defer { if current() { request.wrappedValue = nil } }
         do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
+            guard let data = try await pending.item.loadTransferable(type: Data.self) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            let img = await Task.detached(priority: .userInitiated) {
+            guard current() else { return }
+            let image = await Task.detached(priority: .userInitiated) {
                 PDFAndExportManager.downsampledImage(data: data, maxPixelEdge: 2048)
             }.value
-            try Task.checkCancellation()
-            guard let img else { throw CocoaError(.fileReadCorruptFile) }
-            draft.backdropPhoto = img
-            draft.removeBackdrop = false
-            draft.style.backdropKind = .image
-            draft.style.presetID = nil
+            guard current() else { return }
+            guard let image else { throw CocoaError(.fileReadCorruptFile) }
+            if cover {
+                draft.coverPhoto = image
+                draft.style.coverPosition = 0.5
+                draft.style.coverDescription = ""
+            } else {
+                draft.backdropPhoto = image
+                draft.removeBackdrop = false
+                draft.style.backdropKind = .image
+                draft.style.presetID = nil
+            }
         } catch {
-            if !Task.isCancelled { failure = "Could not load backdrop photo." }
+            if current() { failure = cover ? "Could not load cover photo." : "Could not load backdrop photo." }
         }
     }
 }

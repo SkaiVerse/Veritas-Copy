@@ -1202,22 +1202,30 @@ public struct TextDocumentEditorView: View {
                     } else if !insertVisible, blockSession == nil, !docViewMode.isReadOnly,
                               let id = selectedImageID, let image = document.images.first(where: { $0.id == id }) {
                         LazyTypeErasedNode { photoControls(image) }
-                    } else if !classicToolbars, pageDraft != nil, !docViewMode.isReadOnly, blockSession == nil, !insertVisible {
+                    } else if !classicToolbars, let presentation = pageDraft?.presentationID, !docViewMode.isReadOnly, blockSession == nil, !insertVisible {
                         LazyTypeErasedNode {
                             DocsPageStyleDock(
                                 draft: Binding(
                                     get: { pageDraft ?? DocsPageDraft(document) },
-                                    set: { pageDraft = $0 }
+                                    set: { updated in
+                                        guard updated.presentationID == presentation,
+                                              updated.belongs(to: pageDraft, document: document.id) else { return }
+                                        pageDraft = updated
+                                    }
                                 ),
                                 directory: assetDirectory,
                                 apply: { draft, coverPhoto, backdropPhoto in
+                                    guard draft.presentationID == presentation,
+                                          draft.belongs(to: pageDraft, document: document.id) else { throw TextBlockError.stale }
                                     try applyPageStyle(draft, photo: coverPhoto, backdropPhoto: backdropPhoto)
                                 },
                                 cancel: {
+                                    guard pageDraft?.presentationID == presentation else { return }
                                     withAnimation(selectionMotion) { pageDraft = nil }
                                 }
                             )
                         }
+                        .id(presentation)
                         .transition(reduceSelectionMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
                         .zIndex(62)
                     } else if let mention = mentionEdit, mention.owner == document.id,

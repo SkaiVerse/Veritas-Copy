@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C02.6 · DS-24 DS-06 DS-13 DS-04 · 2026-12-31
+
+codex/craft-tables after cbe0392c14c90bf265aad03b101b443b3a584683. Local-only instruction in effect. Windows Python 3.11. The dock used unscoped picker results and could assign through a binding after dismissal. Tie the dock to a draft presentation and reuse card request identities for both image loads. Reset, Remove and a new backdrop type invalidate pending work. Retain drag placement while editing, a bounded decode and Classic inspection.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-24 DS-06 DS-13 DS-04 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 101 tests. Hosted identity cases exercise the same open Doc, a peer, a dismissed draft and reopening. |
+| Local Apple suite | DS-24 DS-06 DS-13 DS-04 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-24 DS-06 DS-13 DS-04 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise slow loads, both panes, Reset during decoding, removal, cancellation and reuse of the same photo. Confirm loading controls recover and no stale save occurs. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C02.5 · DS-06 DS-13 IT-10 IT-13 · 2026-12-31
 
 codex/craft-tables after 4920f4fc1277e06e2d553d0661e01faf94336e3b. Local-only instruction in effect. Windows Python 3.11. Use the editor cover aspect and position for PDF, print and image export. Rasterize the strip before drawing into PDF, bounded at 1600 pixels. Retain whole-document and Show Cover gates, missing-file reporting and original assets.

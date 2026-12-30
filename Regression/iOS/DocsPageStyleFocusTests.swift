@@ -21,6 +21,20 @@ final class DocsPageStyleFocusTests: XCTestCase {
         XCTAssertFalse(draft.accepts(doc, reading: false))
     }
 
+    func testPageStyleDraftRejectsDismissedReopenedAndPeerPhotoResults() {
+        let doc = VeritasDocument(title: "Journal", layoutMode: .textDocument)
+        var draft = DocsPageDraft(doc)
+        let pending = draft
+        draft.style.showTitle.toggle()
+        XCTAssertTrue(pending.belongs(to: draft, document: doc.id))
+        XCTAssertFalse(pending.belongs(to: nil, document: doc.id))
+        XCTAssertFalse(pending.belongs(to: DocsPageDraft(doc), document: doc.id))
+        XCTAssertFalse(pending.belongs(to: draft, document: UUID()))
+        let request = UUID()
+        XCTAssertFalse(DocsCardPhotoRequest.accepts(request, current: nil, cancelled: false))
+        XCTAssertFalse(DocsCardPhotoRequest.accepts(request, current: UUID(), cancelled: false))
+    }
+
     func testExportRendersDifferentCoverPixelsForTopAndBottomWithoutStretching() throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

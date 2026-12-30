@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C02.6 · DS-24 DS-06 DS-13 DS-04 · 2026-12-31
+
+The dock used unscoped picker results and could assign through a binding after dismissal. Tie the dock to a draft presentation and reuse card request identities for both image loads. Reset, Remove and a new backdrop type invalidate pending work. Retain drag placement while editing, a bounded decode and Classic inspection.
+
 ## Docs C02.5 · DS-06 DS-13 IT-10 IT-13 · 2026-12-31
 
 Use the editor cover aspect and position for PDF, print and image export. Rasterize the strip before drawing into PDF, bounded at 1600 pixels. Retain whole-document and Show Cover gates, missing-file reporting and original assets.

@@ -273,6 +273,11 @@ struct DocsBackdropView: View {
 
 struct DocsPageDraft: Identifiable {
     let id: UUID
+    let presentationID = UUID()
+
+    func belongs(to active: DocsPageDraft?, document: UUID) -> Bool {
+        id == document && presentationID == active?.presentationID
+    }
     let original: TextPageStyle?
     let originalPaper: PaperThemeColor
     let initialStyle: TextPageStyle
