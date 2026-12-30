@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs A01 · BM-18 CL-104 DS-19 · 2026-12-30
+
+A01 matched the 59 private recording indices to source notes. Geometry work starts at B01. Verification still needs matched native captures.
+
 ## Docs A00 · PF-30 KA-06 ST-07 · 2026-12-30
 
 Codex owns the serial Docs queue on codex/craft-tables at 9d71ffe. Working tree clean on intake. No competing local changes. Reference index available privately. No iPad or Apple toolchain attached to this host.

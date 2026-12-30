@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs A01 · BM-18 CL-104 DS-19 · 2026-12-30
+
+[Paired fixtures](docs-paired-checks.md) define P1 selection, P2 page flow and P4 Gallery. Keep source footage outside the repository.
+
 ## Docs A00 · PF-30 KA-06 ST-07 · 2026-12-30
 
 The [Docs implementation register](docs-implementation.md) maps nine phases to 37 orders and dependencies. The baseline at 9d71ffe is shared by the Docs hosts, two handwriting modes and both pane roles. Preserve the shared document and restore boundaries.

@@ -7,7 +7,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | ID | Goal | Requires | Seed cases | State |
 |---|---|---|---|---|
 | A00 | Baseline and safety | Start | PF-30 KA-06 ST-07 | Baseline recorded |
-| A01 | Reference workbook and fixtures | A00 | BM-18 CL-104 DS-19 | Queued |
+| A01 | Reference workbook and fixtures | A00 | BM-18 CL-104 DS-19 | Fixtures ready, measurements open |
 | B01 | Row frames and selection bounds | A00 A01 | BM-03 BM-04 BM-18 DS-21 | Queued |
 | B02 | Two-way selection and pull | B01 | BM-03 BM-12 BM-18 KA-08 | Queued |
 | B03 | Sweep, hold, move and pane ownership | B02 | BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 | Queued |

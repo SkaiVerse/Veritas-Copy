@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs A01 · BM-18 CL-104 DS-19 · 2026-12-30
+
+A01 evidence distinguishes 32 Craft recordings, 26 Veritas and one mixed sequence. No confirmed pair of Gallery endpoints or successful measured horizontal pull distance. Preserve measured versus provisional values separately.
+
 ## Docs A00 · PF-30 KA-06 ST-07 · 2026-12-30
 
 The parent of 9d71ffe failed build 343. The CircleCI build status for 9d71ffe is successful. No physical verification follows from that result. BM-03 BM-12 BM-18 remain open for swipes in either direction, missing pull and inaccurate selection paint. Preserve the working sweep. No release clearance.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs A01 · BM-18 CL-104 DS-19 · 2026-12-30
+
+codex/craft-tables after 590a1fa020479af35783de4ceadb52f52bef4822. A00 pushed and SHA verified. [Paired checks](docs-paired-checks.md) describe the priority fixtures and open measurements. The private register records source identity and approximate review windows. Unobserved directions and versions remain unverified.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Reference index | BM-18 CL-104 DS-19 | Match recording filenames to individual review notes and check unique source IDs | Passed | 59 distinct identities. Review of the entire duration of each clip remains open. |
+| Windows | ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 58 portable tests and local link check. |
+| Physical | BM-18 CL-104 DS-19 | P1 P2 P4 on the same iPad viewport and candidate | Unverified | No attached hardware. Capture native pull, page timing and Gallery endpoints separately. |
+
+Next B01, first fix the indented page bounds. Rollback removes only this guide and its register entry. No data changes.
+
 ### Docs A00 · PF-30 KA-06 ST-07 · 2026-12-30
 
 codex/craft-tables at 9d71ffeec5e871fbb64e4bb713c58ddc7b59140d. Windows with Python 3.11. No production edits. Ordered work in [Docs implementation](docs-implementation.md). The approved planning snapshot contains 176 comparison rows. The private evidence library is accessible here. Use disposable data and record the candidate build and device with each comparison.
