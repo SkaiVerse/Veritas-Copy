@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C03.13 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+codex/craft-tables after 06f3af2fd28a6ebf99b4399ab4a112cd4d96ca47. Local-only instruction in effect. Windows Python 3.11. Organize household supplies, quantities and shared responsibilities. Use the same native section, table and cursor insertion paths. Keep original content out of the blank start and create no alerts.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-01 TK-04 TK-05 TK-20 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 117 tests. Hosted checks cover independent IDs, sample text, 2 task rows and block structure. |
+| Local Apple suite | TK-01 TK-04 TK-05 TK-20 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-01 TK-04 TK-05 TK-20 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check both versions from slash and plus in all panes, then two independent inserts and Undo. Next work is Personal Journal. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C03.12 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 codex/craft-tables after e5dea58bfb5bba1058c64e24cad467a9d5c2e8f4. Local-only instruction in effect. Windows Python 3.11. Build a portfolio case study from a brief, evidence and a result. Use the same native section, table and cursor insertion paths. Keep original content out of the blank start and create no alerts.

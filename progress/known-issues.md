@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C03.13 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+Device verification remains open for C03.13. Check both versions from slash and plus in all panes, then two independent inserts and Undo. Next work is Personal Journal.
+
 ## Docs C03.12 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 Device verification remains open for C03.12. Check both versions from slash and plus in all panes, then two independent inserts and Undo. Next work is Household List.

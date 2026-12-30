@@ -220,6 +220,18 @@ extension DocsTemplateBuilder {
                 "○ Add a before and after photo with permission"] :
                 ["Describe the result and the next improvement.", "○ Verify credits and image permissions"])
             return plan.build()
+        case "household-list":
+            var plan = Self("Household List")
+            plan.section("Supplies", ["Check what is on hand before buying more."])
+            plan.grid([["Item", "On hand", "Buy", "Who"],
+                       filled ? ["Oats", "1 jar", "1 bag", "Sam"] : ["", "", "", ""],
+                       filled ? ["Soap", "2 bars", "None", "Sam"] : ["", "", "", ""],
+                       filled ? ["Tea", "4 bags", "1 box", "Jo"] : ["", "", "", ""]])
+            plan.section("Errands", filled ? ["○ Bring the refill jars", "○ Collect the repaired kettle"] :
+                ["○ Check reusable containers", "○ Confirm who will make each stop"])
+            plan.section("Restock", [filled ? "Move the tea tin to the front of the shelf." :
+                "Which item should be checked first next time?"])
+            return plan.build()
         default: return nil
         }
     }

@@ -196,6 +196,15 @@ public struct DocsTemplateCardDescriptor: Identifiable, Hashable, Sendable {
             previewLines: ["Brief", "Work samples", "Outcome"],
             accentHex: "#995649",
             includesTable: true
+        ),
+        DocsTemplateCardDescriptor(
+            id: "household-list",
+            title: "Household List",
+            category: .planning,
+            summary: "Organize household supplies, quantities and shared responsibilities.",
+            previewLines: ["Supplies", "Errands", "Restock"],
+            accentHex: "#946424",
+            includesTable: true
         )
     ]
 
