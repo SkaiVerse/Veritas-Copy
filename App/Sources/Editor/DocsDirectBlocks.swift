@@ -47,35 +47,79 @@ enum DocsBlockPull {
 /// Transient feedback only. Never translate TextKit, its caret or the hit geometry.
 @MainActor
 final class DocsPullFeedback {
-    private var band: UIView?
+    private final class PullView: UIView {
+        let edge = UIView()
+        var row = CGRect.zero
+        var fromRight = false
+        var marker = CGPoint.zero
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            accessibilityElementsHidden = true
+            addSubview(edge)
+        }
+
+        required init?(coder: NSCoder) { fatalError("Programmatic only") }
+    }
+
+    private var band: PullView?
+    private weak var settling: PullView?
 
     func show(in host: UIView, row: CGRect, x: CGFloat, zoom: CGFloat, removing: Bool) {
-        guard !row.isEmpty, !row.isInfinite, zoom > 0 else { return }
-        let view = band ?? UIView()
+        guard !row.isEmpty, !row.isInfinite, x.isFinite, zoom.isFinite, zoom > 0 else {
+            end()
+            return
+        }
+        settling?.removeFromSuperview()
+        settling = nil
+        let view = band ?? PullView(frame: .zero)
         if view.superview !== host {
-            view.isUserInteractionEnabled = false
-            view.accessibilityElementsHidden = true
             host.addSubview(view)
             band = view
         }
         let cyan = UIColor(red: 0.16, green: 0.75, blue: 1, alpha: 1)
-        view.layer.cornerRadius = 6 / zoom
-        view.layer.borderWidth = 1 / zoom
-        view.layer.borderColor = cyan.cgColor
-        view.backgroundColor = removing ? .clear : cyan.withAlphaComponent(0.15)
-        view.frame = UIAccessibility.isReduceMotionEnabled ? row : DocsBlockPull.band(row, x: x, zoom: zoom)
+        let reduced = UIAccessibility.isReduceMotionEnabled
+        let box = reduced && x != 0 ? row : DocsBlockPull.band(row, x: x, zoom: zoom)
+        let thickness = min(3 / zoom, box.width)
+        let height = min(20 / zoom, row.height * 0.65)
+        view.row = row
+        view.marker = DocsActiveRowGeometry.circleCenter(in: row, zoom: zoom)
+        view.fromRight = x < 0
+        UIView.performWithoutAnimation {
+            view.frame = box
+            view.layer.cornerRadius = min(6 / zoom, box.height / 2, box.width / 2)
+            view.layer.borderWidth = min(1 / zoom, box.width / 2)
+            view.layer.borderColor = cyan.cgColor
+            view.backgroundColor = removing ? .clear : cyan.withAlphaComponent(0.15)
+            view.edge.isHidden = reduced || box.isEmpty
+            view.edge.backgroundColor = cyan
+            view.edge.layer.cornerRadius = thickness / 2
+            view.edge.frame = CGRect(x: x < 0 ? 0 : box.width - thickness, y: (box.height - height) / 2,
+                                     width: thickness, height: height)
+        }
     }
 
     func end(committed: Bool = false) {
         guard let view = band else { return }
         band = nil
-        guard !UIAccessibility.isReduceMotionEnabled, view.window != nil else {
+        guard !UIAccessibility.isReduceMotionEnabled, view.window != nil, !view.frame.isEmpty else {
             view.removeFromSuperview()
             return
         }
+        settling = view
+        let row = view.row
+        let edgeX = view.fromRight ? row.maxX : row.minX
+        let destination = committed ? row : CGRect(x: edgeX, y: row.minY, width: 0, height: row.height)
+        // Keep the feedback inside this row. A fast flick can reach the commit
+        // distance on its first sample, so animate its leading edge as well.
+        let marker = view.marker
         UIView.animate(withDuration: committed ? 0.16 : 0.12, delay: 0,
-                       usingSpringWithDamping: 0.84, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
-            view.transform = CGAffineTransform(scaleX: committed ? 1 : 0.01, y: committed ? 1.08 : 0.9)
+                       usingSpringWithDamping: 1, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
+            view.frame = destination
+            view.edge.frame = CGRect(x: committed ? marker.x - row.minX : 0,
+                                     y: row.height / 2, width: 0, height: 0)
+            view.layer.borderWidth = 0
         } completion: { _ in view.removeFromSuperview() }
     }
 }

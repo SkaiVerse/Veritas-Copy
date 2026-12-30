@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B02.2 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
+
+The body used to ignore began and remove the preview on a fast end. Feedback now starts with the first accepted sample. The moving edge tracks both directions and settles toward the marker on commit or returns to the original edge on cancel. No vertical scaling or changes to saved text. Reduce Motion keeps static feedback.
+
 ## Docs B02.1 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
 
 The inactive recognizer gated on instantaneous velocity and the active surface inferred the start from pan translation. Those two paths could disagree or lose the travel before recognition. Both now capture initial touch and correct translation once. No device trace yet identifies which rejection occurred on the reported build.

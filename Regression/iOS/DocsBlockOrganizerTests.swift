@@ -621,6 +621,27 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testB02PullFeedbackTracksReversalAndCleansUp() throws {
+        let host = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        let row = CGRect(x: 42, y: 42, width: 315, height: 72)
+        let feedback = DocsPullFeedback()
+        for removing in [false, true] {
+            for x: CGFloat in [10, 18, 0, -18, -36] {
+                feedback.show(in: host, row: row, x: x, zoom: 1, removing: removing)
+                XCTAssertEqual(host.subviews.count, 1)
+                let band = try XCTUnwrap(host.subviews.first)
+                XCTAssertFalse(band.isUserInteractionEnabled)
+                let expected = UIAccessibility.isReduceMotionEnabled && x != 0
+                    ? row : DocsBlockPull.band(row, x: x, zoom: 1)
+                XCTAssertEqual(band.frame, expected)
+                XCTAssertEqual(band.frame.maxY, row.maxY)
+            }
+            feedback.end(committed: removing)
+            XCTAssertTrue(host.subviews.isEmpty)
+        }
+    }
+
+    @MainActor
     func testPullMirrorsInBothDirectionsAndUsesScreenDistance() {
         let box = CGRect(x: 30, y: 40, width: 300, height: 48)
         for sign: CGFloat in [-1, 1] {

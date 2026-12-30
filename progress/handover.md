@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B02.2 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
+
+codex/craft-tables after 0ee005924e887f451ae6331d974fb179806168d7. Local-only instruction in effect. Windows Python 3.11. The body used to ignore began and remove the preview on a fast end. Feedback now starts with the first accepted sample. The moving edge tracks both directions and settles toward the marker on commit or returns to the original edge on cancel. No vertical scaling or changes to saved text. Reduce Motion keeps static feedback.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-03 BM-12 BM-18 KA-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 60 tests. Hosted test exercises reversal, interrupted removal, cleanup and noninteractive feedback. |
+| Local Apple suite | BM-03 BM-12 BM-18 KA-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-03 BM-12 BM-18 KA-08 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Next B02 release and cancellation checks. Compare the initial body pull with an active selection on iPad. No recorded timing claimed. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B02.1 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
 
 codex/craft-tables after 076abdc17dc7ed62fef722939a9d8678959e884b. Local-only instruction in effect. Windows Python 3.11. The inactive recognizer gated on instantaneous velocity and the active surface inferred the start from pan translation. Those two paths could disagree or lose the travel before recognition. Both now capture initial touch and correct translation once. No device trace yet identifies which rejection occurred on the reported build.

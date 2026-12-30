@@ -13235,9 +13235,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 return
             }
             switch pan.state {
-            case .began:
-                swipeDirect = nil
-            case .changed:
+            case .began, .changed:
+                if pan.state == .began { swipeDirect = nil }
                 // Once the overlay opens, new swipes are disabled. The original
                 // recognizer may continue only for the layout it actually created.
                 guard let start = swipeStart, !parent.isReadOnly,
@@ -13256,7 +13255,6 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 if swipeDirect == nil {
                     pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false)
                     guard DocsBlockPull.engages(delta, zoom: parent.swipeZoom) else { return }
-                    pullFeedback.end(committed: true)
                     let touchedRow = blockIndex.index(at: start.offset)
                     let caretRow = blockIndex.index(at: min(max(0, tv.selectedRange.location), blockIndex.length))
                     guard blockIndex.blocks[touchedRow].id == start.id,
@@ -13272,6 +13270,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                         swipeStart = nil
                         return
                     }
+                    pullFeedback.end(committed: true)
                     swipeDirect = (layout, startIndex, [layout.initial])
                 }
                 guard var active = swipeDirect else { return }
@@ -13322,7 +13321,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
                 traceInput(.selected, at: pan.location(in: tv), offset: start.offset)
                 if tv.isFirstResponder { tv.resignFirstResponder() }
-                parent.selectBlock(start.offset)
+                pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false)
+                let accepted = parent.beginDirectSwipe(start.offset) != nil
+                pullFeedback.end(committed: accepted)
             case .cancelled, .failed:
                 if let active = swipeDirect, parent.directSelectionID() == active.layout.id {
                     parent.finishDirectSwipe([], false)
