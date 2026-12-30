@@ -256,9 +256,23 @@ struct DocsSheetGeometry: Equatable {
         content = max(1, stride - DocsPageBreakLayout.sheetGap - 2 * margin)
     }
 
+    /// Print coordinates keep the chosen paper size. Editor coordinates
+    /// include a gutter, but both fit content against the same usable height.
+    init(printHeight: CGFloat, margin: CGFloat) {
+        self.margin = margin
+        stride = max(1, printHeight)
+        content = max(1, stride - 2 * margin)
+    }
+
+    func requiresNextPage(offset: CGFloat, height: CGFloat) -> Bool {
+        // An oversized item starts on a fresh page and is split or scrolled
+        // by its renderer. Never advance an already fresh page again.
+        offset + min(content, max(0, height)) > content
+    }
+
     func start(_ y: CGFloat, height: CGFloat) -> CGFloat {
         let origin = floor(max(0, y) / stride) * stride
-        return y + min(content, max(0, height)) > origin + content ? origin + stride : y
+        return requiresNextPage(offset: y - origin, height: height) ? origin + stride : y
     }
 
     func accepts(_ y: CGFloat) -> Bool {

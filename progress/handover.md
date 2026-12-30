@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B06.1 · DS-18 DS-19 AC-10 AC-11 IT-05 · 2026-12-31
+
+codex/craft-tables after 8722047a9a001752a1951e6a84004d21cbd1d2ea. Local-only instruction in effect. Windows Python 3.11. Clips 06 and 07 distinguish the continuous cut from print overflow. Use a shared usable-height test in the editor and PDF renderer for lines and fitted objects. Keep the 18 pt editor gutter out of PDF coordinates. Retain portrait Letter margins, selected print size, oversized table slicing, coalesced manual breaks, Pageless and Reading. Different type metrics, headers and content wrapping can still change page starts.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-18 DS-19 AC-10 AC-11 IT-05 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 92 tests. Hosted cases compare exact fit, one point over, fresh oversize and landscape across multiple sheets. |
+| Local Apple suite | DS-18 DS-19 AC-10 AC-11 IT-05 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-18 DS-19 AC-10 AC-11 IT-05 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next align PDF caption measurement with its actual rendering and verify long caption pagination. Require paired preview, PDF and print, exact boundaries, fit and device comparisons. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B05.15 · BL-15 DS-23 DS-08 · 2026-12-31
 
 codex/craft-tables after b850db376dc3ed51ff2bb5d0ad479fccc51d8ba0. Local-only instruction in effect. Windows Python 3.11. Clip 03 at 00:18 and 01:55 shows the prompt beneath the title, even for named empty toggles. The old overlay depended on a blank title and used a fixed title offset. Show a noninteractive hint only on an expanded, empty, measured first child. Use subdued filled triangles for empty branches and move guides with the same fold timing. Keep model depths and eight-step typing limits unchanged per comparison 79.

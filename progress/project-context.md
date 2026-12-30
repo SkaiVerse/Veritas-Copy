@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B06.1 · DS-18 DS-19 AC-10 AC-11 IT-05 · 2026-12-31
+
+Clips 06 and 07 distinguish the continuous cut from print overflow. Use a shared usable-height test in the editor and PDF renderer for lines and fitted objects. Keep the 18 pt editor gutter out of PDF coordinates. Retain portrait Letter margins, selected print size, oversized table slicing, coalesced manual breaks, Pageless and Reading. Different type metrics, headers and content wrapping can still change page starts.
+
 ## Docs B05.15 · BL-15 DS-23 DS-08 · 2026-12-31
 
 Clip 03 at 00:18 and 01:55 shows the prompt beneath the title, even for named empty toggles. The old overlay depended on a blank title and used a fixed title offset. Show a noninteractive hint only on an expanded, empty, measured first child. Use subdued filled triangles for empty branches and move guides with the same fold timing. Keep model depths and eight-step typing limits unchanged per comparison 79.

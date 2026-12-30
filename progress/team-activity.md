@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B06.1 · DS-18 DS-19 AC-10 AC-11 IT-05 · 2026-12-31
+
+Codex on codex/craft-tables from 8722047. Use one fit test for editor sheets and PDF pages. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B05.15 · BL-15 DS-23 DS-08 · 2026-12-31
 
 Codex on codex/craft-tables from b850db3. Empty toggle prompt follows the measured blank child. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

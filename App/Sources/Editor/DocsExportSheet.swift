@@ -42,6 +42,7 @@ enum DocsExportRenderer {
         // Portrait Letter matches the editor column and paper, independent of zoom.
         let margin = TextDocPageMetrics.sideMargin
         let verticalMargin = DocsSheetGeometry(width: TextDocPageMetrics.textWidth).margin
+        let page = DocsSheetGeometry(printHeight: pageBounds.height, margin: verticalMargin)
         let contentWidth = pageBounds.width - margin * 2
         let bgColor: UIColor = options.useDarkAppearance ? UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1) : .white
         let fgColor: UIColor = options.useDarkAppearance ? UIColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1) : UIColor(white: 0.08, alpha: 1)
@@ -98,7 +99,7 @@ enum DocsExportRenderer {
             }
 
             func ensureSpace(_ height: CGFloat) {
-                if cursorY + height > pageBounds.height - verticalMargin && !atFreshPage {
+                if !atFreshPage && page.requiresNextPage(offset: cursorY - verticalMargin, height: height) {
                     drawFooter()
                     beginNewPage()
                 }
@@ -132,9 +133,7 @@ enum DocsExportRenderer {
                     var lineRange = NSRange(location: 0, length: 0)
                     let frag = layout.lineFragmentUsedRect(forGlyphAt: glyphIndex, effectiveRange: &lineRange)
                     let lineH = max(font.lineHeight + 2, ceil(frag.height))
-                    if cursorY + lineH > pageBounds.height - verticalMargin {
-                        drawFooter(); beginNewPage()
-                    }
+                    ensureSpace(lineH)
                     let charRange = layout.characterRange(forGlyphRange: lineRange, actualGlyphRange: nil)
                     let lineText = attrString.attributedSubstring(from: charRange)
                     // Draw each pre-laid-out line at a point (never `draw(in:)`) so tall descenders
@@ -151,7 +150,7 @@ enum DocsExportRenderer {
             @MainActor
             func drawTableGrid(_ table: VeritasTableObject) {
                 let padding: CGFloat = 5
-                let pageBottom = pageBounds.height - verticalMargin
+                let pageBottom = verticalMargin + page.content
                 let band = max(1, Int(contentWidth / 72))
                 for start in stride(from: 0, to: table.columns, by: band) {
                     let columns = start..<min(start + band, table.columns)
@@ -212,7 +211,7 @@ enum DocsExportRenderer {
                         let cells = columns.map { wrap(table.cell(row: row, col: $0).text, font: header ? bold : font) }
                         let count = max(1, cells.map(\.count).max() ?? 0)
                         let height = CGFloat(count) * pitch + 2 * padding
-                        if header && height + pitch + 2 * padding <= pageBottom - verticalMargin {
+                        if header && height + pitch + 2 * padding <= page.content {
                             heading = cells
                             repeatLines = count
                         }
@@ -220,7 +219,7 @@ enum DocsExportRenderer {
                         while line < count {
                             let free = pageBottom - cursorY
                             let reserved = header || repeatLines == 0 ? 0 : CGFloat(repeatLines) * pitch + 2 * padding
-                            let fitsFresh = height + reserved <= pageBottom - verticalMargin
+                            let fitsFresh = height + reserved <= page.content
                             if free < pitch + 2 * padding || (line == 0 && fitsFresh && height > free) {
                                 drawFooter()
                                 beginNewPage()

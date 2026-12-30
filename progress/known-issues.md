@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B06.1 · DS-18 DS-19 AC-10 AC-11 IT-05 · 2026-12-31
+
+Device verification remains open for B06.1. Next align PDF caption measurement with its actual rendering and verify long caption pagination. Require paired preview, PDF and print, exact boundaries, fit and device comparisons.
+
 ## Docs B05.15 · BL-15 DS-23 DS-08 · 2026-12-31
 
 Device verification remains open for B05.15. Check nested disclosure, rotation, Reduce Motion, first input and folds on hardware. Continue B06 preview and print page boundaries.

@@ -5,6 +5,24 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsBreakR6Tests: XCTestCase {
+    func testEditorAndPrintableAreasAgreeAtExactFitAndOverflow() {
+        let editor = DocsSheetGeometry(width: TextDocPageMetrics.textWidth)
+        let letter = DocsSheetGeometry(printHeight: TextDocPageMetrics.pageHeight, margin: editor.margin)
+        XCTAssertEqual(editor.content, letter.content)
+        XCTAssertEqual(editor.stride - letter.stride, DocsPageBreakLayout.sheetGap)
+        for offset: CGFloat in [0, 1, 32, 548, 549, 648, 650] {
+            for height: CGFloat in [20, 100, 648, 900] {
+                let moved = editor.start(editor.stride + offset, height: height) == 2 * editor.stride
+                XCTAssertEqual(moved, letter.requiresNextPage(offset: offset, height: height))
+            }
+        }
+        let landscape = DocsSheetGeometry(printHeight: 612, margin: 72)
+        XCTAssertFalse(landscape.requiresNextPage(offset: 368, height: 100))
+        XCTAssertTrue(landscape.requiresNextPage(offset: 369, height: 100))
+        XCTAssertFalse(landscape.requiresNextPage(offset: 0, height: 600))
+        XCTAssertTrue(landscape.requiresNextPage(offset: 1, height: 600))
+    }
+
     func testPhase2SheetFitAndPairUseOneExclusion() {
         let page = DocsSheetGeometry(width: 504)
         XCTAssertEqual(page.content, 648)
