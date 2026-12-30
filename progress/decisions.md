@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs E03.4 · CL-111 BK-14 · 2026-12-31
+
+Nested record workspaces are explicitly marked in memory. The Files library scheduler and sync entry reject them before touching any existing scheduled or queued sync. Only saving into the actual parent library publishes a record tree to its library backup. Keep the original library constructor, schema, archive content and opt-in readable mirror policy.
+
 ## Docs E01.2 · CL-104 CL-110 · 2026-12-31
 
 Use the owner midpoint rule for Medium. The available Clip 05, V26 and V42 reference frames do not identify both endpoints under matched conditions. Keep 156 and 272 point minimum widths and 68 and 132 point preview heights provisionally. Medium becomes 214 and 100. Do not report these as measured Craft endpoints. Confirm both sizes and breakpoints before sign-off.

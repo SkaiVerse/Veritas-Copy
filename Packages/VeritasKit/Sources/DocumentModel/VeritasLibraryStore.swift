@@ -47,6 +47,9 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     }
 
     public let rootDirectory: URL
+    /// Record workspaces stage nested Collections and assets until the outermost Save.
+    /// They must never become the source of a connected library sync.
+    public let isRecordDraft: Bool
     public let notesDirectory: URL
     /// Copies share a write marker. The directory is still created only on first write.
     public let collections: CollectionStore
@@ -163,7 +166,16 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         }
     }
 
-    public init(rootDirectory: URL? = nil) {
+    public convenience init(rootDirectory: URL? = nil) {
+        self.init(rootDirectory: rootDirectory, isRecordDraft: false)
+    }
+
+    public convenience init(recordDraftDirectory: URL) {
+        self.init(rootDirectory: recordDraftDirectory, isRecordDraft: true)
+    }
+
+    private init(rootDirectory: URL?, isRecordDraft: Bool) {
+        self.isRecordDraft = isRecordDraft
         let base: URL
         if let rootDirectory {
             base = rootDirectory

@@ -618,6 +618,8 @@ public final class FilesFolderBackupManager: ObservableObject {
 
     /// Automatically syncs the library to the connected Drive/Files folder after edits (no-op if disconnected).
     public func scheduleAutoSync(store: VeritasLibraryStore, delay: TimeInterval = 2.0) {
+        // A nested draft must not cancel or replace an already scheduled library sync.
+        guard !store.isRecordDraft else { return }
         guard destinationName != nil, !needsFolderReconnect else { return }
         pendingAutoSyncWorkItem?.cancel()
         let item = DispatchWorkItem { [weak self] in
@@ -808,6 +810,7 @@ public final class FilesFolderBackupManager: ObservableObject {
     // MARK: - Incremental Sync Engine (Cloud-Agnostic, Zero Duplicates)
 
     public func backupLibrary(store: VeritasLibraryStore) {
+        guard !store.isRecordDraft else { return }
         guard let url = resolveBookmarkedURL() else {
             if !needsFolderReconnect {
                 statusMessage = "Choose a folder in Files first."

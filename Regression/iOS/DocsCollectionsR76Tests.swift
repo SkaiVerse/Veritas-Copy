@@ -4,6 +4,18 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsCollectionsR76Tests: XCTestCase {
+    @MainActor
+    func testRecordWorkspaceCannotActAsTheLibrarySyncSource() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = VeritasLibraryStore(rootDirectory: root)
+        XCTAssertFalse(library.isRecordDraft)
+        let child = try DocsRecordSession(CollectionRecord())
+        XCTAssertTrue(child.store.isRecordDraft)
+        XCTAssertNotEqual(child.store.rootDirectory, library.rootDirectory)
+        XCTAssertFalse(child.dirty)
+    }
+
     func testSavedDestinationUsesVisibleIdentityAndCurrentGroup() async throws {
         let title = CollectionField(name: "Title", kind: .text)
         let lane = CollectionField(name: "Lane", kind: .text)

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E03.4 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 BK-05 BK-14 · 2026-12-31
+
+codex/craft-tables after 0e95935a99a4cc78896c7df04b3c7d37aac04866. Local-only instruction in effect. Windows Python 3.11. Nested card and tool commits can call the shared scheduler with a temporary store. This could replace a pending library request. No observed backup loss. Mark record stores in memory and reject those sources before cancellation, folder resolution and resync queueing. Ordinary parent Save still schedules library backup. No persisted data or archive change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 BK-05 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 149 tests. Hosted test checks real session and library identity. Portable regression checks both guards precede queue side effects. |
+| Local Apple suite | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 BK-05 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 BK-05 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Use a disposable connected folder for pending and in-flight sync. Edit nested Collections, board and audio, cancel and save, restore and compare complete manifests. Verify both handwriting notes and unrelated library edits survive. Roll back only with nested draft sync disabled. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E03.3 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 codex/craft-tables after 761a30a88b1dbd0819926b0ddf82e9e1a84c954a. Local-only instruction in effect. Windows Python 3.11. Previous or Next followed by Save could lose selection. Regrouping could send the scroll request to a vanished occurrence. Resolve the saved identity from the committed projection, prefer its original membership, preserve pane, search and offset, and report hidden results. Deletion clears return selection. A failed refresh after save never requests a second write.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E03.4 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 BK-05 BK-14 · 2026-12-31
+
+Nested card and tool commits can call the shared scheduler with a temporary store. This could replace a pending library request. No observed backup loss. Mark record stores in memory and reject those sources before cancellation, folder resolution and resync queueing. Ordinary parent Save still schedules library backup. No persisted data or archive change.
+
 ## Docs E03.3 · CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 · 2026-12-31
 
 Previous or Next followed by Save could lose selection. Regrouping could send the scroll request to a vanished occurrence. Resolve the saved identity from the committed projection, prefer its original membership, preserve pane, search and offset, and report hidden results. Deletion clears return selection. A failed refresh after save never requests a second write.

@@ -14,6 +14,20 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e03_nested_draft_cannot_replace_pending_or_inflight_library_sync(self):
+        sources = Path(__file__).parent.parent / "App/Sources"
+        page = (sources / "Editor/DocsRecordPage.swift").read_text(encoding="utf-8")
+        self.assertIn("VeritasLibraryStore(recordDraftDirectory: root)", page)
+        backup = (sources / "BackupManager/FilesFolderBackupManager.swift").read_text(encoding="utf-8")
+        scheduled = backup.split("public func scheduleAutoSync(", 1)[1]
+        sync = backup.split("public func backupLibrary(", 1)[1]
+        guard = "guard !store.isRecordDraft else { return }"
+        self.assertLess(scheduled.index(guard), scheduled.index("pendingAutoSyncWorkItem?.cancel()"))
+        self.assertLess(sync.index(guard), sync.index("resolveBookmarkedURL()"))
+        self.assertLess(sync.index(guard), sync.index("pendingResyncStore = store"))
+        card = (sources / "Editor/DocsCollectionCard.swift").read_text(encoding="utf-8")
+        self.assertIn("backup.scheduleAutoSync(store: store)", card.split("struct DocsCollectionTool: View")[1])
+
     def test_e03_return_resolves_saved_occurrence_or_reports_hidden_record(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         card = (editor / "DocsCollectionCard.swift").read_text(encoding="utf-8")

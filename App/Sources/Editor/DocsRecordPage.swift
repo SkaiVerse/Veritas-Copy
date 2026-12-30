@@ -71,7 +71,7 @@ final class DocsRecordSession: ObservableObject {
 
     init(_ record: CollectionRecord, dark: Bool = false) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("Record-" + UUID().uuidString)
-        let local = VeritasLibraryStore(rootDirectory: root)
+        let local = VeritasLibraryStore(recordDraftDirectory: root)
         do {
             var note = record.docsBody?.document ?? VeritasDocument(
                 id: record.id, title: "Record", layoutMode: .textDocument, paperColor: dark ? .dark : .white, richBodyPlainText: record.pageText ?? "")
