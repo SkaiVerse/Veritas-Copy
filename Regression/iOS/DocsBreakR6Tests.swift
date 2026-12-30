@@ -5,6 +5,34 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsBreakR6Tests: XCTestCase {
+    @MainActor
+    func testPhotoRowReservesPrintedLabelsAndEveryWrappedLine() {
+        let font = UIFont.italicSystemFont(ofSize: 10.5)
+        let caption = String(repeating: "River trail 👣 ", count: 12)
+        let width: CGFloat = 124
+        let row = DocsExportRenderer.photoCaptions([nil, caption, "East"], width: width, font: font)
+        XCTAssertEqual(row.labels, ["Center: " + caption, "Right: East"])
+        let pair = DocsExportRenderer.photoCaptions(["", "East"], width: width, font: font)
+        XCTAssertEqual(pair.labels, ["Right: East"])
+        XCTAssertEqual(DocsExportRenderer.photoCaptions([nil], width: width, font: font).height, 0)
+        var drawn: CGFloat = 0
+        var lines = 0
+        for label in row.labels {
+            let value = NSAttributedString(string: label, attributes: [.font: font])
+            DocsExportRenderer.visitLines(value, width: width, font: font) { _, pitch in
+                lines += 1
+                drawn += pitch
+            }
+            drawn += 4
+        }
+        XCTAssertGreaterThan(lines, 2)
+        XCTAssertEqual(row.height, drawn)
+        let page = DocsSheetGeometry(printHeight: 792, margin: 72)
+        let total = 100 + 16 + drawn
+        XCTAssertFalse(page.requiresNextPage(offset: page.content - total, height: total))
+        XCTAssertTrue(page.requiresNextPage(offset: page.content - total + 1, height: total))
+    }
+
     func testEditorAndPrintableAreasAgreeAtExactFitAndOverflow() {
         let editor = DocsSheetGeometry(width: TextDocPageMetrics.textWidth)
         let letter = DocsSheetGeometry(printHeight: TextDocPageMetrics.pageHeight, margin: editor.margin)

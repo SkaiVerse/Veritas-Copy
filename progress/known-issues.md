@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B06.2 · DS-18 AC-11 IT-05 · 2026-12-31
+
+Device verification remains open for B06.2. Compare the printed pair and triplet at the last fitting line and one point later. Check opening motion next.
+
 ## Docs B06.1 · DS-18 DS-19 AC-10 AC-11 IT-05 · 2026-12-31
 
 Device verification remains open for B06.1. Next align PDF caption measurement with its actual rendering and verify long caption pagination. Require paired preview, PDF and print, exact boundaries, fit and device comparisons.

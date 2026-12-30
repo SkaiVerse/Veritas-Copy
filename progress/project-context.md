@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B06.2 · DS-18 AC-11 IT-05 · 2026-12-31
+
+Use the printed lane labels and the same TextKit line heights for PDF reservation and drawing. Keep the actual 16 points of row padding and four per caption. Oversized captions continue line by line. No change to source images or stored captions.
+
 ## Docs B06.1 · DS-18 DS-19 AC-10 AC-11 IT-05 · 2026-12-31
 
 Clips 06 and 07 distinguish the continuous cut from print overflow. Use a shared usable-height test in the editor and PDF renderer for lines and fitted objects. Keep the 18 pt editor gutter out of PDF coordinates. Retain portrait Letter margins, selected print size, oversized table slicing, coalesced manual breaks, Pageless and Reading. Different type metrics, headers and content wrapping can still change page starts.

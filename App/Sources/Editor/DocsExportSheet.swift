@@ -13,6 +13,48 @@ enum DocsExportRenderer {
         let wasTruncated: Bool
     }
 
+    /// Measure and draw the same TextKit fragments, even for long, mixed-script captions.
+    static func visitLines(_ attrString: NSAttributedString, width: CGFloat, font: UIFont,
+                           visit: (NSAttributedString, CGFloat) -> Void) {
+        let storage = NSTextStorage(attributedString: attrString)
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        layout.ensureLayout(for: container)
+
+        var glyphIndex = 0
+        let totalGlyphs = layout.numberOfGlyphs
+        if totalGlyphs == 0 {
+            visit(attrString, font.lineHeight * 0.7)
+            return
+        }
+        while glyphIndex < totalGlyphs {
+            var lineRange = NSRange()
+            let frag = layout.lineFragmentUsedRect(forGlyphAt: glyphIndex, effectiveRange: &lineRange)
+            let chars = layout.characterRange(forGlyphRange: lineRange, actualGlyphRange: nil)
+            visit(attrString.attributedSubstring(from: chars), max(font.lineHeight + 2, ceil(frag.height)))
+            glyphIndex = NSMaxRange(lineRange)
+        }
+    }
+
+    static func photoCaptions(_ captions: [String?], width: CGFloat, font: UIFont) -> (labels: [String], height: CGFloat) {
+        let labels = captions.indices.compactMap { i -> String? in
+            guard let caption = captions[i], !caption.isEmpty else { return nil }
+            let prefix = captions.count == 3 ? ["Left: ", "Center: ", "Right: "][i] :
+                (captions.count == 2 ? (i == 0 ? "Left: " : "Right: ") : "")
+            return prefix + caption
+        }
+        var height: CGFloat = 0
+        for label in labels {
+            let value = NSAttributedString(string: label, attributes: [.font: font])
+            visitLines(value, width: width, font: font) { _, pitch in height += pitch }
+            height += 4
+        }
+        return (labels, height)
+    }
+
     static func renderPDF(
         title: String,
         body: String,
@@ -113,35 +155,12 @@ enum DocsExportRenderer {
                 if strikethrough { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
                 let attrString = NSMutableAttributedString(string: text.isEmpty ? " " : text, attributes: attrs)
                 payload?.source.emphasis(for: blockID, text: text, onto: attrString, base: font, selectionOnly: options.scope == .selection)
-                let storage = NSTextStorage(attributedString: attrString)
-                let layout = NSLayoutManager()
-                storage.addLayoutManager(layout)
-                let container = NSTextContainer(size: CGSize(width: drawW, height: .greatestFiniteMagnitude))
-                container.lineFragmentPadding = 0
-                layout.addTextContainer(container)
-                layout.ensureLayout(for: container)
-
-                var glyphIndex = 0
-                let totalGlyphs = layout.numberOfGlyphs
-                if totalGlyphs == 0 {
-                    ensureSpace(font.lineHeight)
-                    cursorY += font.lineHeight * 0.7
-                    atFreshPage = false
-                    return
-                }
-                while glyphIndex < totalGlyphs {
-                    var lineRange = NSRange(location: 0, length: 0)
-                    let frag = layout.lineFragmentUsedRect(forGlyphAt: glyphIndex, effectiveRange: &lineRange)
-                    let lineH = max(font.lineHeight + 2, ceil(frag.height))
+                visitLines(attrString, width: drawW, font: font) { lineText, lineH in
                     ensureSpace(lineH)
-                    let charRange = layout.characterRange(forGlyphRange: lineRange, actualGlyphRange: nil)
-                    let lineText = attrString.attributedSubstring(from: charRange)
-                    // Draw each pre-laid-out line at a point (never `draw(in:)`) so tall descenders
-                    // such as `_` are never clipped or re-wrapped into a dropped fragment.
+                    // Draw pre-laid-out lines at a point so descenders are never clipped.
                     lineText.draw(at: CGPoint(x: margin + indent, y: cursorY))
                     cursorY += lineH
                     atFreshPage = false
-                    glyphIndex = NSMaxRange(lineRange)
                 }
             }
 
@@ -245,15 +264,9 @@ enum DocsExportRenderer {
                     return CGSize(width: image.size.width * scale, height: image.size.height * scale)
                 }
                 let height = sizes.map(\.height).max() ?? 44
-                let captions = photos.compactMap(\.caption).filter { !$0.isEmpty }
-                let captionHeight = captions.reduce(CGFloat.zero) { total, value in
-                    let bounds = (value as NSString).boundingRect(
-                        with: CGSize(width: contentWidth, height: .greatestFiniteMagnitude),
-                        options: [.usesLineFragmentOrigin, .usesFontLeading],
-                        attributes: [.font: UIFont.italicSystemFont(ofSize: 10.5)], context: nil)
-                    return total + ceil(bounds.height) + 8
-                }
-                ensureSpace(height + 24 + captionHeight)
+                let captionFont = UIFont.italicSystemFont(ofSize: 10.5)
+                let captions = photoCaptions(photos.map(\.caption), width: contentWidth, font: captionFont)
+                ensureSpace(height + 16 + captions.height)
                 for i in photos.indices {
                     let x = margin + CGFloat(i) * (lane + 12)
                     let rect = CGRect(x: x + (lane - sizes[i].width) / 2, y: cursorY + 8,
@@ -268,11 +281,8 @@ enum DocsExportRenderer {
                 }
                 cursorY += height + 16
                 atFreshPage = false
-                for i in photos.indices {
-                    guard let caption = photos[i].caption, !caption.isEmpty else { continue }
-                    let prefix = photos.count == 3 ? ["Left: ", "Center: ", "Right: "][i] :
-                        (photos.count == 2 ? (i == 0 ? "Left: " : "Right: ") : "")
-                    drawPaginatedText(prefix + caption, font: UIFont.italicSystemFont(ofSize: 10.5), color: mutedColor)
+                for label in captions.labels {
+                    drawPaginatedText(label, font: captionFont, color: mutedColor)
                     cursorY += 4
                 }
             }

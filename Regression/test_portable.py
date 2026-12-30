@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b06_printed_caption_layout(self):
+        pdf = (Path(__file__).parent.parent / "App/Sources/Editor/DocsExportSheet.swift").read_text(encoding="utf-8")
+        self.assertIn("ensureSpace(height + 16 + captions.height)", pdf)
+        self.assertIn("for label in captions.labels", pdf)
+        self.assertIn(("DocsBreakR6Tests", "testPhotoRowReservesPrintedLabelsAndEveryWrappedLine"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_b06_page_fit_is_shared_with_export(self):
         pdf = (Path(__file__).parent.parent / "App/Sources/Editor/DocsExportSheet.swift").read_text(encoding="utf-8")
         self.assertIn("page.requiresNextPage(offset: cursorY - verticalMargin, height: height)", pdf)
