@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C01.1 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+Codex on codex/craft-tables from f746c79. Style panel and adaptive command widths. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B03.3 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
 
 Codex on codex/craft-tables from b46a8f3. Hold cancellation preserves existing selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

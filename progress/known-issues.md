@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C01.1 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+Device verification remains open for C01.1. Next C01.2 apply the same surface to the formula field using S42. Verify contrast, typing and reset after keyboard and pane changes.
+
 ## Docs B03.3 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
 
 Device verification remains open for B03.3. Check edge scrolling, cancellation and nested drops on iPad. Next C01 shared Docs appearance before B04.

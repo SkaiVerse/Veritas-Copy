@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C01.1 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+The fixed 420 pt style strip clipped controls in narrow panes. DocsToolSurface now provides a continuous outline, adaptive surface and separate shadow behind the tools. DocsToolKey distinguishes pressed and selected states. Keep the original history position, drag and reset actions. Reference S29 distinguishes inline selection from full block commands.
+
 ## Docs B03.3 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
 
 Holding an unselected row used to publish membership before release, bypassing cancellation. Stage the added row until release and check the live selection and surface token before publishing a hold, sweep or drop. Native word selection and direct tap remain available.

@@ -12,10 +12,71 @@ enum DocsStyleScope {
         return range.location == start && NSMaxRange(range) >= contentEnd
     }
 
+    /// At the narrow limit keep full touch targets and scroll the tools
+    /// inside the panel. Never enlarge or move the writing column.
+    static func toolsWidth(pane: CGFloat, symbols: Int, accessibility: Bool) -> CGFloat {
+        let minimum = CGFloat(symbols) * 44 + CGFloat(max(0, symbols - 1)) * 5
+        return max(minimum, min(420, pane - 40), accessibility ? 484 : 0)
+    }
+
     static func clamp(_ offset: CGSize, panel: CGSize, pane: CGSize) -> CGSize {
         let limit = max(0, (pane.width - panel.width) / 2)
         return CGSize(width: min(limit, max(-limit, offset.width)),
                       height: min(0, max(min(0, panel.height - pane.height), offset.height)))
+    }
+}
+
+/// Docs-only chrome shared by movable tools. Keep the surrounding
+/// GeometryReader responsible for placement and keyboard clearance.
+struct DocsToolSurface: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.displayScale) private var scale
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let outline = contrast == .increased ? 0.40 : (scheme == .dark ? 0.13 : 0.09)
+        return content
+            .background {
+                Group {
+                    if opaque {
+                        shape.fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    } else {
+                        shape.fill(.regularMaterial)
+                    }
+                }
+                .shadow(color: .black.opacity(scheme == .dark ? 0.30 : 0.13), radius: 14, y: 5)
+            }
+            .overlay {
+                shape.strokeBorder(Color.primary.opacity(outline), lineWidth: 1 / max(1, scale))
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+struct DocsToolKey: ButtonStyle {
+    var selected = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
+
+    func makeBody(configuration: Configuration) -> some View {
+        let accent = scheme == .dark ? Color(red: 0.17, green: 0.77, blue: 1)
+                                     : Color(red: 0, green: 0.36, blue: 0.61)
+        let pressed = enabled && configuration.isPressed
+        let fill = selected ? accent.opacity(pressed ? 0.24 : 0.14)
+                            : Color.primary.opacity(pressed ? 0.14 : 0.055)
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        return configuration.label
+            .foregroundStyle(enabled ? (selected ? accent : Color.primary) : Color.secondary)
+            .background(fill, in: shape)
+            .overlay {
+                if selected && distinguish {
+                    shape.strokeBorder(accent, lineWidth: 1.5).allowsHitTesting(false)
+                }
+            }
+            .contentShape(Rectangle())
     }
 }
 
@@ -39,7 +100,7 @@ struct DocsStylePanel: View {
     @State private var fill = false
     @State private var custom = Color.blue
     @State private var warning: String?
-    private let tint = Color(red: 0.12, green: 0.72, blue: 0.94)
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var panel = CGSize.zero
     @State private var offset = CGSize.zero
@@ -64,7 +125,9 @@ struct DocsStylePanel: View {
     }
 
     private func palette(_ size: CGSize) -> some View {
-        VStack(spacing: 4) {
+        let width = DocsStyleScope.toolsWidth(pane: size.width, symbols: face == .type ? 8 : 6,
+                                             accessibility: typeSize.isAccessibilitySize)
+        return VStack(spacing: 4) {
             HStack(spacing: 6) {
                 if face != .main {
                     Button("Back", systemImage: "chevron.left", action: back).font(.caption)
@@ -86,21 +149,19 @@ struct DocsStylePanel: View {
                     .accessibilityLabel("Close Style")
             }
             ViewThatFits(in: .vertical) {
-                tools.fixedSize(horizontal: false, vertical: true)
-                ScrollView { tools }
+                tools(width: width).fixedSize(horizontal: false, vertical: true)
+                ScrollView { tools(width: width) }
             }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 12).padding(.bottom, 12).padding(.top, 2)
         .frame(maxWidth: 464)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(.primary.opacity(0.1)))
-        .shadow(color: .black.opacity(0.13), radius: 14, y: 3)
+        .modifier(DocsToolSurface())
         .padding(.horizontal, 8).padding(.vertical, 6)
         .accessibilityAction(.escape) { back() }
     }
 
-    private var tools: some View {
+    private func tools(width: CGFloat) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             VStack(spacing: 6) {
                 switch face {
@@ -109,7 +170,7 @@ struct DocsStylePanel: View {
                 case .colors: colors
                 }
             }
-            .frame(width: 420)
+            .frame(width: width)
         }
         .scrollBounceBehavior(.basedOnSize)
     }
@@ -122,18 +183,9 @@ struct DocsStylePanel: View {
                 else { Image(systemName: icon).font(.body) }
             }
             .frame(maxWidth: .infinity, minHeight: 46)
-            .background(active && !state.mixed ? tint.opacity(0.14) : Color.primary.opacity(0.065),
-                        in: RoundedRectangle(cornerRadius: 10))
-            .overlay {
-                if active && !state.mixed {
-                    RoundedRectangle(cornerRadius: 10).stroke(tint, lineWidth: 1.5)
-                        .overlay(alignment: .topTrailing) {
-                            Image(systemName: "checkmark").font(.caption2.bold()).foregroundStyle(tint).padding(3)
-                        }
-                }
-            }
             .contentShape(Rectangle())
         }
+        .buttonStyle(DocsToolKey(selected: active && !state.mixed))
         .accessibilityLabel(name)
         .accessibilityAddTraits(active && !state.mixed ? .isSelected : [])
         .help(name)

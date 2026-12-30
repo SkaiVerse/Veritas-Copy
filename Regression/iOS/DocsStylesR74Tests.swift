@@ -4,6 +4,16 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsStylesR74Tests: XCTestCase {
+    func testC01ToolWidthsAndDragLimitsStayLocalToPane() {
+        XCTAssertEqual(DocsStyleScope.toolsWidth(pane: 800, symbols: 6, accessibility: false), 420)
+        XCTAssertEqual(DocsStyleScope.toolsWidth(pane: 370, symbols: 6, accessibility: false), 330)
+        XCTAssertGreaterThanOrEqual(DocsStyleScope.toolsWidth(pane: 238, symbols: 8, accessibility: false), 8 * 44)
+        XCTAssertGreaterThan(DocsStyleScope.toolsWidth(pane: 370, symbols: 6, accessibility: true), 420)
+        let offset = DocsStyleScope.clamp(CGSize(width: -700, height: -850),
+                                          panel: CGSize(width: 400, height: 220), pane: CGSize(width: 650, height: 480))
+        XCTAssertEqual(offset, CGSize(width: -125, height: -260))
+    }
+
     func testR74TitleTiersUseGraphemeClustersIncludingEmoji() {
         let emoji50 = String(repeating: "🌟", count: 50)
         let emoji51 = emoji50 + "x"

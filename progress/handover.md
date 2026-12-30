@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C01.1 · DS-02 DS-08 DS-22 DT-04 · 2026-12-30
+
+codex/craft-tables after f746c79e6ea85770cb61dca64faaa7cd1c2dbe29. Local-only instruction in effect. Windows Python 3.11. The fixed 420 pt style strip clipped controls in narrow panes. DocsToolSurface now provides a continuous outline, adaptive surface and separate shadow behind the tools. DocsToolKey distinguishes pressed and selected states. Keep the original history position, drag and reset actions. Reference S29 distinguishes inline selection from full block commands.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-02 DS-08 DS-22 DT-04 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 60 tests. Added hosted minimum target, width and clamp checks. Numeric spacing and color choices are provisional pending paired device comparison. |
+| Local Apple suite | DS-02 DS-08 DS-22 DT-04 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-02 DS-08 DS-22 DT-04 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Next C01.2 apply the same surface to the formula field using S42. Verify contrast, typing and reset after keyboard and pane changes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B03.3 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
 
 codex/craft-tables after b46a8f33cccb29889ad6ef27fab16cadbecc428a. Local-only instruction in effect. Windows Python 3.11. Holding an unselected row used to publish membership before release, bypassing cancellation. Stage the added row until release and check the live selection and surface token before publishing a hold, sweep or drop. Native word selection and direct tap remain available.
