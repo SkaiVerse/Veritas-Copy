@@ -147,9 +147,10 @@ public struct DocsTemplateCardDescriptor: Identifiable, Hashable, Sendable {
             id: "weekly-review",
             title: "Weekly Review",
             category: .planning,
-            summary: "Reflect on wins, open loops, and next week's priorities.",
-            previewLines: ["Wins", "Lessons Learned", "○ Top priority 1", "○ Top priority 2"],
-            accentHex: "#E05263"
+            summary: "Connect wins and lessons to a concrete plan for next week.",
+            previewLines: ["Wins", "Open loops", "Next week"],
+            accentHex: "#E05263",
+            includesTable: true
         ),
         DocsTemplateCardDescriptor(
             id: "reading-log",

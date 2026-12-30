@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C03.7 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+Connect wins and lessons to a concrete plan for next week. Use the same native section, table and cursor insertion paths. Keep original content out of the blank start and create no alerts.
+
 ## Docs C03.6 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 Preserve the agenda, discussion, decisions and two real action items. Link each decision to an owner and review prompt in a native table. Offer separate blank and worked versions with no scheduled alerts.

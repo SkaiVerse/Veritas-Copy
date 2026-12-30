@@ -138,6 +138,23 @@ extension DocsTemplateBuilder {
                 "○ Alex · Send the visit count before Friday’s review"
             ] : ["○ Share the decision with everyone affected", "○ Confirm the next review with the owner"])
             return plan.build()
+        case "weekly-review":
+            var plan = Self("Weekly Review")
+            plan.section("Wins", filled ? [
+                "The reading group finished its first anthology. Eleven people attended the final discussion."
+            ] : ["What did you finish?", "What evidence shows that it mattered?"])
+            plan.section("Lessons learned", filled ? [
+                "A question shared in advance led to a livelier discussion than a long introduction."
+            ] : ["What worked?", "What would you stop or change?"])
+            plan.section("Open loops", [filled ? "○ Return the borrowed copies on Monday" :
+                "○ Close, delegate or carry forward one unfinished commitment"])
+            plan.section("Next week", ["Choose a day and the smallest sign of progress."])
+            plan.grid([["Priority", "Day", "Evidence"],
+                       filled ? ["Next title", "Tue", "Shortlist of three"] : ["", "", ""],
+                       filled ? ["Venue", "Thu", "Confirmed room"] : ["", "", ""]])
+            plan.section("First steps", filled ? ["○ Ask for one book suggestion per person", "○ Check room availability"] :
+                ["○ Start the first priority", "○ Remove one obstacle to the second priority"])
+            return plan.build()
         default: return nil
         }
     }

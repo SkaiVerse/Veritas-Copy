@@ -1607,16 +1607,6 @@ struct DocsTemplateGallerySheet: View {
         case "lab-report": return TextTemplatePreset.lab.document
         case "revision-schedule": return TextTemplatePreset.revision.document
         case "expense-tracker": return TextTemplatePreset.expenseReview(filled: false)
-        case "weekly-review":
-            return Self.structuredTemplate(
-                title: "Weekly Review",
-                sections: [
-                    ("Wins", ["Highlight from this week"], false),
-                    ("Lessons Learned", ["What to keep or adjust"], false),
-                    ("Open Loops", ["○ Review pending items"], true),
-                    ("Next Week's Priorities", ["○ Top priority 1", "○ Top priority 2"], true)
-                ]
-            )
         case "reading-log":
             return Self.structuredTemplate(
                 title: "Reading Log",

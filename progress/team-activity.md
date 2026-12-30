@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs C03.7 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+Codex on codex/craft-tables from a185419. Add blank and example versions of Weekly Review. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs C03.6 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 Codex on codex/craft-tables from 00533a9. Turn Meeting Notes into an editable decision log. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

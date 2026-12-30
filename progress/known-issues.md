@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C03.7 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
+
+Device verification remains open for C03.7. Check both versions from slash and plus in all panes, then two independent inserts and Undo. Next work is Reading Log.
+
 ## Docs C03.6 · TK-01 TK-04 TK-05 TK-20 · 2026-12-31
 
 Device verification remains open for C03.6. Check slash and plus previews, insertion, competing edits and Undo. Weekly Review is next.
