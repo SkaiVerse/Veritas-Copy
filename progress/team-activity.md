@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.2 · DI-17 BM-09 DI-02 DS-20 · 2026-12-31
+
+Codex on codex/craft-tables from b6f9695. Inline Markdown implemented, block markers next. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.1 · BM-03 BM-09 BM-21 DI-10 · 2026-12-31
 
 Codex on codex/craft-tables from fd20a3b. Caret swipe implemented, writing shortcuts next. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

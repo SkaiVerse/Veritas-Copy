@@ -12499,7 +12499,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 return tv.textRange(from: start, to: end) ?? target
             }
             // Retain the normal structural checks, warning path and one Undo entry.
-            guard textView(tv, shouldChangeTextIn: range, replacementText: string.string) else {
+            guard allowChange(tv, range: range, text: string.string, typing: false) else {
                 return tv.selectedTextRange ?? target
             }
             tv.textStorage.replaceCharacters(in: range, with: replacement)
@@ -13741,6 +13741,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            allowChange(textView, range: range, text: text, typing: true)
+        }
+
+        private func allowChange(_ textView: UITextView, range: NSRange, text: String, typing: Bool) -> Bool {
             guard !isApplyingUndoRedo else { return true }
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return false }
             if let token = parent.flushBox.literalSlash, range.location <= token.location {
@@ -13896,6 +13900,30 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     replaceWithUndo(in: textView, range: NSRange(location: dest, length: 0), replacement: typed)
                     textView.selectedRange = NSRange(location: dest + text.utf16.count, length: 0)
                     textView.typingAttributes = cleanAttrs
+                    return false
+                }
+            }
+
+            if typing, parent.projectsPages, !parent.isReadOnly, !parent.isSlashMenuOpen,
+               textView.markedTextRange == nil, range.length == 0, range == textView.selectedRange,
+               ns.length == blockIndex.length, text.utf16.count == 1, "*_~:=`".contains(text),
+               ownsLayout(textView, parent.noteID, parent.externalDocumentUndoNonce, parent.route) {
+                let row = blockIndex.index(at: range.location)
+                let block = blockIndex.blocks[row]
+                if block.kind == .paragraph, block.content == nil,
+                   let match = DocsInlineShortcut(text: ns, from: blockIndex.starts[row], caret: range.location, typed: text),
+                   flow.allows(match.source, in: blockIndex),
+                   !(pendingOffsets ?? parent.collectionOffsets).values.contains(where: { NSLocationInRange($0, match.source) }),
+                   let rich = match.formatted(textView.textStorage, dark: parent.isPaperDark,
+                                              fallback: textView.font ?? UIFont.preferredFont(forTextStyle: .body)) {
+                    var attributes = textView.typingAttributes
+                    attributes[.attachment] = nil
+                    if attributes[.link] != nil { stripLinkFormatting(from: &attributes) }
+                    let caret = NSRange(location: match.source.location + rich.length, length: 0)
+                    editOccurrences(in: textView, edits: [(match.source, rich)], selection: caret)
+                    textView.typingAttributes = attributes
+                    syncStyleSnapshot(from: textView)
+                    updateCursorAndSlashMenu(in: textView)
                     return false
                 }
             }

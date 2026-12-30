@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.2 · DI-17 BM-09 DI-02 DS-20 · 2026-12-31
+
+codex/craft-tables after b6f9695e249d92e5f9937d3bdf5e79ab149abd98. Local-only instruction in effect. Windows Python 3.11. Selected brackets already used protected edits. Add live inline emphasis, combined bold italic, highlight, strike and code for modern Docs. Single typed closers reuse rich replacement and chronological undo. Exclude marked text, paste, links and embedded content. Reference [Craft Markdown](https://support.craft.do/en/write-and-edit/formatting/markdown-shortcuts).
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-17 BM-09 DI-02 DS-20 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 62 tests. Hosted tests cover fences, escapes, Unicode, protected links, both pane roles, reopen and undo. |
+| Local Apple suite | DI-17 BM-09 DI-02 DS-20 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-17 BM-09 DI-02 DS-20 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.3 line prefixes. Verify composition, paste, nested ranges, dark contrast, hardware and software keyboard. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.1 · BM-03 BM-09 BM-21 DI-10 · 2026-12-31
 
 codex/craft-tables after fd20a3bdd1190405010d86c4a290291713b3288f. Local-only instruction in effect. Windows Python 3.11. An active paragraph could neither select nor indent on swipe. Route that pull to the existing indentation command once on release. Guard route, owner, revision, caret, text range, paragraph kind and depth. Retain inactive selection and native caret handling.

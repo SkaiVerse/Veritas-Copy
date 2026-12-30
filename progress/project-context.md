@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.2 · DI-17 BM-09 DI-02 DS-20 · 2026-12-31
+
+Selected brackets already used protected edits. Add live inline emphasis, combined bold italic, highlight, strike and code for modern Docs. Single typed closers reuse rich replacement and chronological undo. Exclude marked text, paste, links and embedded content. Reference [Craft Markdown](https://support.craft.do/en/write-and-edit/formatting/markdown-shortcuts).
+
 ## Docs B04.1 · BM-03 BM-09 BM-21 DI-10 · 2026-12-31
 
 An active paragraph could neither select nor indent on swipe. Route that pull to the existing indentation command once on release. Guard route, owner, revision, caret, text range, paragraph kind and depth. Retain inactive selection and native caret handling.

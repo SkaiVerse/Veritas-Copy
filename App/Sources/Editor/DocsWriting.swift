@@ -68,6 +68,79 @@ struct DocsMarker {
     }
 }
 
+/// Match only the run completed by this keystroke. Never search another
+/// line or consume the first closing star of a bold or bold-italic span.
+struct DocsInlineShortcut {
+    enum Style { case italic, bold, both, strike, highlight, code }
+    let style: Style
+    let source: NSRange
+    let body: NSRange
+
+    init?(text: NSString, from start: Int, caret: Int, typed: String) {
+        guard let mark = typed.first, typed.count == 1, "*_~:=`".contains(mark),
+              start >= 0, caret > start, caret <= text.length else { return nil }
+        let prefix = text.substring(with: NSRange(location: start, length: caret - start))
+        let count = 1 + prefix.reversed().prefix(while: { $0 == mark }).count
+        switch (mark, count) {
+        case ("*", 1), ("_", 1): style = .italic
+        case ("*", 2), ("_", 2): style = .bold
+        case ("*", 3), ("_", 3): style = .both
+        case ("~", 2): style = .strike
+        case ("=", 2), (":", 2): style = .highlight
+        case ("`", 1): style = .code
+        default: return nil
+        }
+        let beforeClose = prefix.dropLast(count - 1)
+        guard let last = beforeClose.lastIndex(of: mark) else { return nil }
+        let inner = beforeClose[beforeClose.index(after: last)...]
+        let head = beforeClose[...last]
+        guard !inner.isEmpty, inner.first?.isWhitespace == false, inner.last?.isWhitespace == false,
+              !inner.contains(where: { $0.isNewline || $0 == "\u{FFFC}" }),
+              head.reversed().prefix(while: { $0 == mark }).count == count else { return nil }
+        let preceding = head.dropLast(count)
+        guard preceding.reversed().prefix(while: { $0 == "\\" }).count.isMultiple(of: 2),
+              preceding.last?.isLetter != true, preceding.last?.isNumber != true,
+              inner.reversed().prefix(while: { $0 == "\\" }).count.isMultiple(of: 2) else { return nil }
+        let opening = start + preceding.utf16.count
+        source = NSRange(location: opening, length: caret - opening)
+        body = NSRange(location: opening + count, length: inner.utf16.count)
+    }
+
+    @MainActor
+    func formatted(_ storage: NSAttributedString, dark: Bool, fallback: UIFont) -> NSAttributedString? {
+        guard NSMaxRange(source) <= storage.length else { return nil }
+        var protected = false
+        storage.enumerateAttributes(in: source) { attrs, _, stop in
+            if attrs[.link] != nil || attrs[.attachment] != nil { protected = true; stop.pointee = true }
+        }
+        guard !protected else { return nil }
+        let result = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: body))
+        storage.enumerateAttributes(in: body) { attrs, run, _ in
+            let range = NSRange(location: run.location - body.location, length: run.length)
+            let font = attrs[.font] as? UIFont ?? fallback
+            switch style {
+            case .strike:
+                result.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+            case .highlight:
+                result.addAttribute(.backgroundColor, value: DocsHighlight.yellow.color(dark: dark), range: range)
+            case .code:
+                let mono = UIFont.monospacedSystemFont(ofSize: font.pointSize, weight: .regular)
+                result.addAttribute(.font, value: mono, range: range)
+            case .italic, .bold, .both:
+                var traits = font.fontDescriptor.symbolicTraits
+                if style != .italic { traits.insert(.traitBold) }
+                if style != .bold { traits.insert(.traitItalic) }
+                guard let descriptor = font.fontDescriptor.withSymbolicTraits(traits) else {
+                    protected = true
+                    return
+                }
+                result.addAttribute(.font, value: UIFont(descriptor: descriptor, size: font.pointSize), range: range)
+            }
+        }
+        return protected ? nil : result
+    }
+}
+
 /// Apply prefixes separately so TextKit reports each offset change to the
 /// existing block and object trackers. Number only the adjoining list run.
 enum DocsLists {

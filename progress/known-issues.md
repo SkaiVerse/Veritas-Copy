@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.2 · DI-17 BM-09 DI-02 DS-20 · 2026-12-31
+
+Device verification remains open for B04.2. Next B04.3 line prefixes. Verify composition, paste, nested ranges, dark contrast, hardware and software keyboard.
+
 ## Docs B04.1 · BM-03 BM-09 BM-21 DI-10 · 2026-12-31
 
 Device verification remains open for B04.1. Next B04.2 delimiter shortcuts. Verify the actual recognizer, both directions, protected inputs and undo on iPad.

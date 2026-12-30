@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_b04_inline_shortcuts_are_typing_only_and_require_hosted_results(self):
+        source = (Path(__file__).parent.parent / "App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("allowChange(tv, range: range, text: string.string, typing: false)", source)
+        self.assertIn("if typing, parent.projectsPages, !parent.isReadOnly", source)
+        inventory = test_inventory(Path(__file__).parent / "iOS")
+        for method in ("testB04InlineShortcutFencesAndProtectedRuns", "testB04TypedBoldClosesOnceAndUndoRestoresOriginal"):
+            self.assertIn(("DocsInsertionWorkflowTests", method), inventory)
+
     def test_b01_page_geometry_is_shared_by_tile_pickup_and_selection(self):
         editor = Path(__file__).resolve().parents[1] / "App/Sources/Editor"
         host = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

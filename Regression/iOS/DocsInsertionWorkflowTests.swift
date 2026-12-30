@@ -912,6 +912,48 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testB04InlineShortcutFencesAndProtectedRuns() throws {
+        for mark in ["*", "_", "**", "__", "***", "___", "~~", "==", "::", "`"] {
+            let prefix = "😀 " + mark + "e\u{301}🧑‍🎨" + String(mark.dropLast())
+            let source = NSMutableAttributedString(string: prefix)
+            let parsed = try XCTUnwrap(DocsInlineShortcut(text: prefix as NSString, from: 0,
+                                                          caret: source.length, typed: String(mark.suffix(1))))
+            let font = UIFont.systemFont(ofSize: 16)
+            let rich = try XCTUnwrap(parsed.formatted(source, dark: true, fallback: font))
+            XCTAssertEqual(rich.string, "e\u{301}🧑‍🎨")
+            XCTAssertFalse(rich.attributes(at: 0, effectiveRange: nil).isEmpty)
+            source.addAttribute(.link, value: "https://example.org", range: parsed.body)
+            XCTAssertNil(parsed.formatted(source, dark: false, fallback: font))
+        }
+        for prefix in ["**partial", "***bold*", "\\*literal", "a *x\\", "* bad", "*x ", "a*x", "*a\nb", "*a\u{FFFC}"] {
+            XCTAssertNil(DocsInlineShortcut(text: prefix as NSString, from: 0, caret: prefix.utf16.count, typed: "*"))
+        }
+    }
+
+    @MainActor
+    func testB04TypedBoldClosesOnceAndUndoRestoresOriginal() async throws {
+        let original = "Intro **bold😀*"
+        for secondary in [false, true] {
+            let note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: original)
+            try await mounted(note, secondary: secondary) { run, body in
+                body.selectedRange = NSRange(location: original.utf16.count, length: 0)
+                let start = run.events.count
+                XCTAssertEqual(body.delegate?.textView?(body, shouldChangeTextIn: body.selectedRange, replacementText: "*"), false)
+                XCTAssertEqual(body.textStorage.string, "Intro bold😀")
+                let font = try XCTUnwrap(body.textStorage.attribute(.font, at: 6, effectiveRange: nil) as? UIFont)
+                XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+                XCTAssertEqual(body.selectedRange.location, body.textStorage.length)
+                try await run.waitFor(["saved"], since: start)
+                XCTAssertEqual(try decoded(run.reopen()), "Intro bold😀")
+                let undo = run.events.count
+                try key("z", in: body, modifiers: .command)
+                try await run.waitFor(["saved"], since: undo)
+                XCTAssertEqual(try decoded(run.reopen()), original)
+            }
+        }
+    }
+
+    @MainActor
     func testQ6BracketWrapAcrossParagraphsPreservesLinkIdentityAndSingleUndo() async throws {
         let text = "First\nMiddle\nThird"
         let rich = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 16)])
