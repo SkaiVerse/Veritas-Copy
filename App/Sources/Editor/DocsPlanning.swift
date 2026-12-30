@@ -362,6 +362,17 @@ struct DocsTaskScan {
     var reads = 0
     var elapsed: TimeInterval = 0
 
+    var destinations: [DocsTaskGroup] {
+        entries.values.map { entry in
+            let card = entry.card
+            return DocsTaskGroup(id: card.id, title: card.title.isEmpty ? "Untitled" : card.title,
+                                 day: card.dailyDate, rows: [])
+        }.sorted {
+            let order = $0.title.localizedStandardCompare($1.title)
+            return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
+        }
+    }
+
     var rows: [TextTaskRow] { entries.values.flatMap(\.rows) }
     var remindersByOwner: [UUID: [TextBlockReminder]] {
         entries.mapValues { $0.rows.compactMap(TextBlockReminder.init) }.filter { !$0.value.isEmpty }
@@ -398,6 +409,7 @@ struct DocsTaskScan {
                 guard note.id == card.id, note.deletedAt == nil, note.layoutMode == .textDocument else {
                     throw DocsPlanningError.changed
                 }
+                if note.isContentTemplate == true || note.isPrivateDocBoard == true { continue }
                 if remindersOnly && note.textBlocks?.contains(where: { $0.task?.reminder != nil }) != true {
                     continue
                 }

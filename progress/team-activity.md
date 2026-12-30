@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F02.8 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
+
+Codex on codex/craft-tables from 6d30c18. Searchable task destinations including empty Docs. Docs Library task writes only. No ink engine, canvas, schema or peer routing edits.
+
 ## Docs F02.7 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 IT-01 TK-13 · 2026-12-31
 
 Codex on codex/craft-tables from 2bf67dd. Inline task dates, group creation, details and direct checks. Docs Library task writes only. No ink engine, canvas, schema or peer routing edits.

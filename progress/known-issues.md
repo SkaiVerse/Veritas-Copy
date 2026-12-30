@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F02.8 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
+
+Device verification remains open for F02.8. Next add pinning and multi-selection. Verify destination switching and compact keyboard recovery. Inbox remains behind S01.
+
 ## Docs F02.7 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 IT-01 TK-13 · 2026-12-31
 
 Device verification remains open for F02.7. Next add searchable destinations. Check date picker size, selected date, compact adaptation, rollover and denied notification rights.

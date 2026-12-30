@@ -16,6 +16,8 @@ struct TextTaskList: View {
     @State private var timingID: String?
     @State private var editing: DocsTaskSession?
     @State private var adding: DocsTaskGroup?
+    @State private var composing = false
+    @State private var destinations = [DocsTaskGroup]()
     @State private var createdDestination: TextTaskRow?
     @State private var selectedDate = Date()
     @State private var filter = TextTaskRow.Filter.open
@@ -40,7 +42,7 @@ struct TextTaskList: View {
                                                description: Text("Refresh to check unavailable documents."))
                     } else if matches.isEmpty {
                         ContentUnavailableView("No matching tasks", systemImage: "checklist",
-                            description: Text("Use Insert → Create or Edit Task in a Text Note."))
+                            description: Text(destinations.isEmpty ? "Create a document first." : "Use + to add a task to a document."))
                     } else if order == .note {
                         ForEach(DocsTaskGroup.grouped(matches)) { group in
                             taskSection(group, now: time.date)
@@ -63,15 +65,21 @@ struct TextTaskList: View {
                 ToolbarItem(placement: .secondaryAction) {
                     Button("Task Alerts", systemImage: "bell") { showingAlerts = true }
                 }
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("Add Task", systemImage: "plus") {
+                        adding = nil
+                        composing = true
+                    }
+                    .disabled(loading || destinations.isEmpty)
                     Button("Refresh", systemImage: "arrow.clockwise") { revision = UUID() }
                 }
             }
-            .sheet(item: $adding, onDismiss: finishAdding) { group in
-                DocsQuickTaskComposer(destinationLabel: group.title + (group.day.map { " · \($0.key)" } ?? ""),
-                                      createAndOpen: { title, details in
+            .sheet(isPresented: $composing, onDismiss: finishAdding) {
+                DocsQuickTaskComposer(destinations: destinations, owner: $adding, createAndOpen: { title, details in
+                    guard let group = adding else { throw DocsPlanningError.changed }
                     try create(in: group, title: title, details: details, reveal: true)
                 }) { title, details in
+                    guard let group = adding else { throw DocsPlanningError.changed }
                     try create(in: group, title: title, details: details, reveal: false)
                 }
                 .interactiveDismissDisabled()
@@ -112,10 +120,12 @@ struct TextTaskList: View {
                     let result = try await DocsTaskScan.read(summaries, store: store)
                     guard !Task.isCancelled else { return }
                     alerts.accept(result, ticket: ticket, summaries: summaries)
+                    destinations = result.destinations
                     rows = result.rows
                     skipped = result.failed
                 } catch {
                     guard !Task.isCancelled else { return }
+                    destinations = []
                     rows = []
                     skipped = 0
                     errorMessage = error.localizedDescription
@@ -245,7 +255,7 @@ struct TextTaskList: View {
                 .textCase(nil)
                 .accessibilityLabel("Origin: \(group.title), \(group.rows.count) tasks")
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-                Button { adding = group } label: {
+                Button { adding = group; composing = true } label: {
                     Image(systemName: "plus.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -348,6 +358,7 @@ struct TextTaskList: View {
     }
 
     private func finishAdding() {
+        adding = nil
         if let row = createdDestination {
             createdDestination = nil
             follow(row, edit: false)
@@ -387,7 +398,7 @@ struct TextTaskList: View {
     }
 
     private func resumeReminder() {
-        guard !loading, editing == nil, !showingAlerts, adding == nil, timingID == nil, let id = alerts.tapped else { return }
+        guard !loading, editing == nil, !showingAlerts, adding == nil, !composing, timingID == nil, let id = alerts.tapped else { return }
         followReminder(id)
     }
 

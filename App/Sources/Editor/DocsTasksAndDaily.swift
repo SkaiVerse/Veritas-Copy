@@ -820,6 +820,40 @@ struct DocsTaskDetailsSheet: View {
 
 // MARK: - Craft V49 Quick Task Composer (Modern Docs)
 
+private struct DocsTaskDestinationSearch: View {
+    let destinations: [DocsTaskGroup]
+    @Binding var owner: DocsTaskGroup?
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let matches = destinations.filter {
+            query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || $0.day?.key.contains(query) == true
+        }
+        let duplicates = Dictionary(grouping: destinations, by: \.title)
+        List(matches) { group in
+            Button {
+                owner = group
+                dismiss()
+            } label: {
+                HStack {
+                    Label(group.title, systemImage: group.day == nil ? "doc.text" : "calendar")
+                    Spacer()
+                    if let day = group.day { Text(day.key).foregroundStyle(.secondary) }
+                    if (duplicates[group.title]?.count ?? 0) > 1 {
+                        Text(String(group.id.uuidString.prefix(6))).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    }
+                    if owner?.id == group.id { Image(systemName: "checkmark") }
+                }
+            }
+        }
+        .overlay { if matches.isEmpty { ContentUnavailableView.search(text: query) } }
+        .searchable(text: $query, prompt: "Document or daily date")
+        .navigationTitle("Save in")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct DocsQuickTaskComposer: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var titleFocused: Bool
@@ -830,6 +864,8 @@ struct DocsQuickTaskComposer: View {
     var destinationLabel: String? = nil
     var alternateDestinationLabel: String? = nil
     var commitWithTarget: ((String, TextBlockTask, Bool) throws -> Void)? = nil
+    let destinations: [DocsTaskGroup]
+    @Binding var owner: DocsTaskGroup?
     let createAndOpen: ((String, TextBlockTask) throws -> Void)?
     let commit: (String, TextBlockTask) throws -> Void
 
@@ -837,12 +873,16 @@ struct DocsQuickTaskComposer: View {
         destinationLabel: String? = nil,
         alternateDestinationLabel: String? = nil,
         commitWithTarget: ((String, TextBlockTask, Bool) throws -> Void)? = nil,
+        destinations: [DocsTaskGroup] = [],
+        owner: Binding<DocsTaskGroup?> = .constant(nil),
         createAndOpen: ((String, TextBlockTask) throws -> Void)? = nil,
         commit: @escaping (String, TextBlockTask) throws -> Void
     ) {
         self.destinationLabel = destinationLabel
         self.alternateDestinationLabel = alternateDestinationLabel
         self.commitWithTarget = commitWithTarget
+        self.destinations = destinations
+        self._owner = owner
         self.createAndOpen = createAndOpen
         self.commit = commit
     }
@@ -850,7 +890,20 @@ struct DocsQuickTaskComposer: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let destinationLabel {
+                if createAndOpen != nil {
+                    Section("Destination") {
+                        NavigationLink {
+                            DocsTaskDestinationSearch(destinations: destinations, owner: $owner)
+                        } label: {
+                            if let owner {
+                                Label(owner.title, systemImage: owner.day == nil ? "doc.text" : "calendar")
+                                if let day = owner.day { Text(day.key).foregroundStyle(.secondary) }
+                            } else {
+                                Label("Choose a document", systemImage: "folder")
+                            }
+                        }
+                    }
+                } else if let destinationLabel {
                     Section("Destination") {
                         if let alternateDestinationLabel {
                             Picker("Save In", selection: $useAlternate) {
@@ -904,7 +957,7 @@ struct DocsQuickTaskComposer: View {
                                 failure = error.localizedDescription
                             }
                         }
-                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(owner == nil || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                     Button(createAndOpen == nil ? "Add" : "Create") {
                         do {
@@ -918,7 +971,7 @@ struct DocsQuickTaskComposer: View {
                             failure = error.localizedDescription
                         }
                     }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled((createAndOpen != nil && owner == nil) || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .onAppear { titleFocused = true }

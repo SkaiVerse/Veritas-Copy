@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F02.8 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
+
+codex/craft-tables after 6d30c18b7d3defa3207c3ac68054862b6e430f5a. Local-only instruction in effect. Windows Python 3.11. Toolbar plus can now create the first task in an existing Doc or Daily Note. Search the successful scan by title or date and disambiguate duplicate titles without opening another document. Group plus preselects the owner. No silent default destination. Exclude templates, record stores and failed readers.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 173 tests. Added hosted empty owner and template exclusion checks. |
+| Local Apple suite | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next add pinning and multi-selection. Verify destination switching and compact keyboard recovery. Inbox remains behind S01. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F02.7 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 IT-01 TK-13 · 2026-12-31
 
 codex/craft-tables after 2bf67dd781619181b4cc54d7cc77f262cd052308. Local-only instruction in effect. Windows Python 3.11. V49 at 70, 77 and 92 seconds shows separate adjacent date surfaces. Add calendar shortcuts and graphical date selection to a task row with independent schedule, deadline and precise or relative reminder. Clearing touches one value. Failure stays visible. Use calendar weeks, local day ends for new date-only deadlines and noon schedules.

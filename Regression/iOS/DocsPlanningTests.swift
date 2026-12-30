@@ -4,6 +4,19 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    func testTaskDestinationIndexKeepsEmptyDocsButNeverTemplates() throws {
+        let empty = VeritasDocument(title: "List", layoutMode: .textDocument, richBodyPlainText: "No tasks")
+        let daily = dated(TextNoteDay(Date()))
+        var template = dated(TextNoteDay(Date()))
+        template.isContentTemplate = true
+        let all = [empty, daily, template]
+        let scan = try DocsTaskScan.scan(all.map { NoteCardSummary(from: $0) }, previous: .init(), live: [:]) { id in
+            try XCTUnwrap(all.first { $0.id == id })
+        }
+        XCTAssertEqual(Set(scan.destinations.map(\.id)), [daily.id, empty.id])
+        XCTAssertEqual(scan.rows.map(\.noteID), [daily.id])
+    }
+
     func testTaskPopoverUsesCalendarWeekAndIndependentDayBoundaries() throws {
         var cal = Calendar(identifier: .gregorian)
         cal.firstWeekday = 2

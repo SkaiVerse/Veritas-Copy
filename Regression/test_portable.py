@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_composer_requires_explicit_source_and_keeps_selection(self):
+        view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
+        self.assertIn("destinations = result.destinations", view)
+        self.assertIn("destinations: destinations, owner: $adding", view)
+        form = Path("App/Sources/Editor/DocsTasksAndDaily.swift").read_text(encoding="utf-8")
+        self.assertIn('prompt: "Document or daily date"', form)
+        self.assertIn("createAndOpen != nil && owner == nil", form)
+
     def test_f02_independent_task_date_popover(self):
         source = Path("App/Sources/Editor/DocsTasksAndDaily.swift").read_text(encoding="utf-8")
         for token in ('"Tomorrow"', '"Next Week"', '"In 10 min"', "DocsTaskTiming.assigning", "save(nil)", ".datePickerStyle(.graphical)"):

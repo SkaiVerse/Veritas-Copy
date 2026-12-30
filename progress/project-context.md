@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.8 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
+
+Toolbar plus can now create the first task in an existing Doc or Daily Note. Search the successful scan by title or date and disambiguate duplicate titles without opening another document. Group plus preselects the owner. No silent default destination. Exclude templates, record stores and failed readers.
+
 ## Docs F02.7 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 IT-01 TK-13 · 2026-12-31
 
 V49 at 70, 77 and 92 seconds shows separate adjacent date surfaces. Add calendar shortcuts and graphical date selection to a task row with independent schedule, deadline and precise or relative reminder. Clearing touches one value. Failure stays visible. Use calendar weeks, local day ends for new date-only deadlines and noon schedules.
