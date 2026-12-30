@@ -4,6 +4,22 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    func testTaskPopoverUsesCalendarWeekAndIndependentDayBoundaries() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.firstWeekday = 2
+        cal.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let day = try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: 3, day: 8)))
+        let start = try XCTUnwrap(DocsTaskTiming.date(day, for: .schedule, calendar: cal))
+        let end = try XCTUnwrap(DocsTaskTiming.date(day, for: .deadline, calendar: cal))
+        let next = try XCTUnwrap(DocsTaskTiming.nextWeek(from: day, calendar: cal))
+        XCTAssertEqual(cal.component(.hour, from: start), 12)
+        XCTAssertEqual(end.addingTimeInterval(1), next)
+        XCTAssertEqual(next.timeIntervalSince(day), 23 * 3600)
+        let original = TextBlockTask(priority: .low, scheduled: start, due: end, reminder: next)
+        let cleared = DocsTaskTiming.assigning(nil, to: .deadline, in: original)
+        XCTAssertEqual(cleared, TextBlockTask(priority: .low, scheduled: start, reminder: next))
+    }
+
     @MainActor
     func testCreateInExistingTaskGroupReturnsOnlyNewRootAddress() async throws {
         var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Page\n○ Same")

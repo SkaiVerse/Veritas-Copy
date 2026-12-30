@@ -13,6 +13,7 @@ struct TextTaskList: View {
     @State private var skipped = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingAlerts = false
+    @State private var timingID: String?
     @State private var editing: DocsTaskSession?
     @State private var adding: DocsTaskGroup?
     @State private var createdDestination: TextTaskRow?
@@ -99,6 +100,7 @@ struct TextTaskList: View {
                 }
                 .presentationDetents([.medium, .large])
             }
+            .onChange(of: timingID) { _, id in if id == nil { resumeReminder() } }
             .onChange(of: alerts.tapped) { _, id in
                 if id != nil { resumeReminder() }
             }
@@ -296,6 +298,25 @@ struct TextTaskList: View {
                 Button("Edit in Document", systemImage: "doc.text") { follow(row, edit: true) }
                 Button("Show in Document", systemImage: "arrow.up.right.square") { follow(row, edit: false) }
             }
+            Button { timingID = row.id } label: {
+                Image(systemName: "calendar").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Dates and reminders for " + row.title)
+            .popover(isPresented: Binding(
+                get: { timingID == row.id },
+                set: { if !$0 && timingID == row.id { timingID = nil } }
+            )) {
+                DocsTaskTimingPicker(details: row.details) { details in
+                    try update([row.noteID]) { source in
+                        let session = try DocsTaskSession(row: row, source: source)
+                        var draft = TextTaskDraft(session.snapshot, recognizeLegacy: true)
+                        draft.details = details
+                        return try session.applying(draft, remove: false, to: source)
+                    }
+                    timingID = nil
+                }
+                .presentationCompactAdaptation(.sheet)
+            }
             Button { follow(row, edit: false) } label: {
                 Image(systemName: "arrow.up.right.square").frame(width: 44, height: 44)
             }
@@ -366,7 +387,7 @@ struct TextTaskList: View {
     }
 
     private func resumeReminder() {
-        guard !loading, editing == nil, !showingAlerts, adding == nil, let id = alerts.tapped else { return }
+        guard !loading, editing == nil, !showingAlerts, adding == nil, timingID == nil, let id = alerts.tapped else { return }
         followReminder(id)
     }
 

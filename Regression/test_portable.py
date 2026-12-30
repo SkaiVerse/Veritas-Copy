@@ -14,6 +14,12 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_independent_task_date_popover(self):
+        source = Path("App/Sources/Editor/DocsTasksAndDaily.swift").read_text(encoding="utf-8")
+        for token in ('"Tomorrow"', '"Next Week"', '"In 10 min"', "DocsTaskTiming.assigning", "save(nil)", ".datePickerStyle(.graphical)"):
+            self.assertIn(token, source)
+        self.assertIn("DocsTaskTimingPicker(details: row.details)", Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8"))
+
     def test_f02_group_plus_and_commit_before_open(self):
         view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
         for token in ("adding = group", "source.dailyDate == group.day", "update([group.id])",

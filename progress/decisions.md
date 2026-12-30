@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## F02.7 task date shortcuts · 2026-12-31
+
+For the Tasks popover use the device calendar week boundary for Next Week, local noon for schedules and the last second of the local day for a date-only deadline. Relative reminders are measured from selection. These are Veritas defaults pending exact comparison. Existing stored instants stay unchanged until edited.
+
 ## F02 task editing safety · 2026-12-31
 
 Library Tasks edits use a read-only snapshot of existing unambiguous Docs. Reject pending saves and changed file revisions. Use the existing recoverable note and manifest publication path. No new schema, implicit bootstrap, write through a Collection draft or write to a live pane. The existing publication path invalidates derived link caches, so measure large libraries on target before release.

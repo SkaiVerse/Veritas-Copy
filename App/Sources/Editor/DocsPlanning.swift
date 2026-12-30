@@ -205,6 +205,32 @@ struct DocsPlannedTask: Identifiable, Equatable {
     }
 }
 
+enum DocsTaskTiming {
+    enum Field: String, CaseIterable { case schedule = "Schedule", deadline = "Deadline", reminder = "Remind Me" }
+
+    static func date(_ day: Date, for field: Field, calendar: Calendar = .current) -> Date? {
+        if field == .reminder { return day }
+        if field == .deadline {
+            return calendar.dateInterval(of: .day, for: day)?.end.addingTimeInterval(-1)
+        }
+        return TextNoteDay(day, zone: calendar.timeZone).date(in: calendar.timeZone)
+    }
+
+    static func nextWeek(from now: Date, calendar: Calendar = .current) -> Date? {
+        calendar.dateInterval(of: .weekOfYear, for: now)?.end
+    }
+
+    static func assigning(_ value: Date?, to field: Field, in original: TextBlockTask) -> TextBlockTask {
+        var details = original
+        switch field {
+        case .schedule: details.scheduled = value
+        case .deadline: details.due = value
+        case .reminder: details.reminder = value
+        }
+        return details.atStoragePrecision
+    }
+}
+
 struct DocsTaskSession: Identifiable {
     let id = UUID()
     let row: TextTaskRow

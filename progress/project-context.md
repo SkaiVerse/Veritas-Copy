@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.7 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 IT-01 TK-13 · 2026-12-31
+
+V49 at 70, 77 and 92 seconds shows separate adjacent date surfaces. Add calendar shortcuts and graphical date selection to a task row with independent schedule, deadline and precise or relative reminder. Clearing touches one value. Failure stays visible. Use calendar weeks, local day ends for new date-only deadlines and noon schedules.
+
 ## Docs F02.6 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
 
 V50 at 19 seconds includes a group plus. V49 at 77 seconds shows Create & Open. Add to the chosen existing document root with the same checked save boundary. Create stays in Tasks and clears a filter only if it hides the new row. Create & Open follows the exact returned block after dismissal. Keep current editor composer behavior.

@@ -514,6 +514,106 @@ struct DocsDailyTasksCard: View {
     }
 }
 
+/// Date changes stay local until a shortcut or the explicit Set action is chosen.
+struct DocsTaskTimingPicker: View {
+    typealias Field = DocsTaskTiming.Field
+    let details: TextBlockTask
+    let commit: (TextBlockTask) throws -> Void
+    @State private var field = Field.schedule
+    @State private var initialDate = Date()
+    @State private var selected: Date?
+    @State private var failure: String?
+    @Environment(\.dismiss) private var dismiss
+
+    private var current: Date? {
+        switch field {
+        case .schedule: return details.scheduled
+        case .deadline: return details.due
+        case .reminder: return details.reminder
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Picker("Change date", selection: $field) {
+                    ForEach(Field.allCases, id: \.rawValue) { item in Text(item.rawValue).tag(item) }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: field) { _, _ in selected = nil; failure = nil }
+                if let failure { Text(failure).foregroundStyle(.red).font(.footnote) }
+                if let current {
+                    Text(current.formatted(date: .abbreviated, time: field == .schedule ? .omitted : .shortened))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                if field == .reminder {
+                    shortcuts([("In 10 min", 10), ("In 1 hour", 60), ("In 3 hours", 180)])
+                } else {
+                    shortcuts([("Today", 0), ("Tomorrow", 1), ("Next Week", 7)])
+                }
+                DatePicker(field.rawValue, selection: Binding(
+                    get: { selected ?? current ?? (field == .reminder ? initialDate.addingTimeInterval(3600) : initialDate) },
+                    set: { selected = $0 }
+                ), displayedComponents: field == .reminder ? [.date, .hourAndMinute] : [.date])
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+                HStack {
+                    Button("Clear", role: .destructive) { save(nil) }.disabled(current == nil)
+                    Spacer()
+                    Button("Cancel") { dismiss() }
+                    Button("Set") {
+                        if selected == nil, current != nil { dismiss(); return }
+                        choose(selected ?? current ?? (field == .reminder ? initialDate.addingTimeInterval(3600) : initialDate))
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            .padding()
+        }
+        .frame(idealWidth: 380, idealHeight: field == .reminder ? 580 : 520)
+        .buttonStyle(.borderless)
+    }
+
+    private func shortcuts(_ items: [(String, Int)]) -> some View {
+        ScrollView(.horizontal) {
+            HStack {
+                ForEach(items.indices, id: \.self) { index in
+                    Button(items[index].0) {
+                        let now = Date()
+                        let offset = items[index].1
+                        if field == .reminder {
+                            choose(Calendar.current.date(byAdding: .minute, value: offset, to: now))
+                        } else if offset == 7 {
+                            choose(DocsTaskTiming.nextWeek(from: now))
+                        } else {
+                            choose(Calendar.current.date(byAdding: .day, value: offset, to: now))
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func choose(_ date: Date?) {
+        guard let date, let value = DocsTaskTiming.date(date, for: field) else {
+            failure = "This date is unavailable."
+            return
+        }
+        save(value)
+    }
+
+    private func save(_ date: Date?) {
+        do {
+            let next = DocsTaskTiming.assigning(date, to: field, in: details)
+            if next != details { try commit(next) }
+            dismiss()
+        } catch { failure = error.localizedDescription }
+    }
+}
+
 // MARK: - Craft V49 Task Details Sheet (Modern Docs)
 
 struct DocsTaskDetailsSheet: View {

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F02.7 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 IT-01 TK-13 · 2026-12-31
+
+codex/craft-tables after 2bf67dd781619181b4cc54d7cc77f262cd052308. Local-only instruction in effect. Windows Python 3.11. V49 at 70, 77 and 92 seconds shows separate adjacent date surfaces. Add calendar shortcuts and graphical date selection to a task row with independent schedule, deadline and precise or relative reminder. Clearing touches one value. Failure stays visible. Use calendar weeks, local day ends for new date-only deadlines and noon schedules.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 IT-01 TK-13 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 172 tests. Added hosted spring-forward, Monday week boundary and independent clear checks. |
+| Local Apple suite | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 IT-01 TK-13 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 IT-01 TK-13 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next add searchable destinations. Check date picker size, selected date, compact adaptation, rollover and denied notification rights. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F02.6 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
 
 codex/craft-tables after 57b3fe1d9dfaf70e4561487a808220ce99389327. Local-only instruction in effect. Windows Python 3.11. V50 at 19 seconds includes a group plus. V49 at 77 seconds shows Create & Open. Add to the chosen existing document root with the same checked save boundary. Create stays in Tasks and clears a filter only if it hides the new row. Create & Open follows the exact returned block after dismissal. Keep current editor composer behavior.
