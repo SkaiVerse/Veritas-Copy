@@ -120,9 +120,10 @@ public struct DocsTemplateCardDescriptor: Identifiable, Hashable, Sendable {
             id: "revision-schedule",
             title: "Revision Schedule",
             category: .study,
-            summary: "Checklist template for exam prep and active recall sessions.",
-            previewLines: ["○ Review notes", "○ Practice questions", "○ Check answers"],
-            accentHex: "#1F8A70"
+            summary: "Plan a study week, test recall and revisit missed questions.",
+            previewLines: ["Seven-day plan", "Recall without notes", "Review"],
+            accentHex: "#1F8A70",
+            includesTable: true
         ),
         DocsTemplateCardDescriptor(
             id: "expense-tracker",

@@ -151,11 +151,46 @@ enum TextTemplatePreset: String, CaseIterable {
         return draft.build()
     }
 
+    static func revisionWeek(filled: Bool, start: TextNoteDay = TextNoteDay(Date())) -> VeritasDocument {
+        var draft = DocsTemplateBuilder(Self.revision.rawValue)
+        draft.section("Target", filled ? [
+            "Explain how a graph changes when a coefficient changes. Solve eight of ten questions without notes."
+        ] : ["What can you demonstrate by the end of the week?", "Topic · assessment date · target score"])
+        draft.section("Seven-day plan", [filled ? "Illustrative week beginning \(start.key)" :
+            "Enter a date for each study session. These dates are editable text."])
+        let sessions = [
+            ("Linear graphs", "Sketch two slopes", "2 graphs"),
+            ("Intercepts", "Explain the sign", "3 examples"),
+            ("Quadratics", "Find the roots", "5 questions"),
+            ("Mixed review", "Draw from memory", "6 minutes"),
+            ("Corrections", "Redo missed items", "2 retries"),
+            ("Practice test", "Work without notes", "8 of 10"),
+            ("Reflection", "Explain one error", "1 new prompt")
+        ]
+        var grid = [["Date", "Topic", "Recall", "Checkpoint"]]
+        for (offset, session) in sessions.enumerated() {
+            let day = start.adding(days: offset)?.key ?? ""
+            grid.append(filled ? [day, session.0, session.1, session.2] : ["", "", "", ""])
+        }
+        draft.grid(grid)
+        draft.section("Recall without notes", [
+            filled ? "How does replacing x with x − 3 move the graph?" : "What question will you answer from memory?",
+            "○ Write a first answer before opening the source",
+            "○ Mark the first gap and explain the correction",
+            "○ Repeat the missed question the next day"
+        ])
+        draft.section("Review", filled ? [
+            "Practice score 8/10. I mixed up two horizontal shifts.",
+            "Next session · Sketch both signs before checking the answer."
+        ] : ["Score and evidence", "What changed after the second attempt?", "Next session · date and focus"])
+        return draft.build()
+    }
+
     var document: VeritasDocument {
         let lines: [String]
         switch self {
         case .lab: return Self.labReport(filled: false)
-        case .revision: lines = ["Revision Schedule", "○ Review notes", "○ Practice questions", "○ Check answers"]
+        case .revision: return Self.revisionWeek(filled: false)
         case .expenses: lines = ["Expense Tracker", "Expenses"]
         }
         var source = VeritasDocument(title: rawValue, layoutMode: .textDocument,

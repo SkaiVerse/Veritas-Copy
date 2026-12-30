@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs C03.4 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
+
+Device verification remains open for C03.4. Verify the live task projection, wrapping on narrow widths, two insertions, one Undo each and the Daily default. Continue with planned and actual expenses.
+
 ## Docs C03.3 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
 
 Device verification remains open for C03.3. Verify insertion at an emoji boundary, editing period inputs, accessibility, independent copies and one Undo. Revision Schedule is next.

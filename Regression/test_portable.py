@@ -20,6 +20,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsBreakR6Tests", "testOpeningStartsWithContinuousPaperAndKeepsOtherGuttersOpen"),
                       test_inventory(Path(__file__).parent / "iOS"))
 
+    def test_c03_study_dates_are_examples_only(self):
+        code = (Path(__file__).parent.parent / "App/Sources/Editor/TextContentTemplates.swift").read_text(encoding="utf-8")
+        self.assertIn("case .revision: return Self.revisionWeek(filled: false)", code)
+        self.assertIn("start.adding(days: offset)", code)
+        self.assertIn(("TextTemplateEditorTests", "testRevisionWeekUsesCivilDatesAndNeverSchedulesAnAlert"),
+                      test_inventory(Path(__file__).parent / "iOS"))
+
     def test_c03_lab_sample_and_blank_measurements(self):
         code = (Path(__file__).parent.parent / "App/Sources/Editor/TextContentTemplates.swift").read_text(encoding="utf-8")
         self.assertIn("case .lab: return Self.labReport(filled: false)", code)

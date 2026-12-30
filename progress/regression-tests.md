@@ -509,7 +509,7 @@ Use synthetic data in disposable libraries. Run model tests in Debug and Release
 | WD-04 | Create a blank day from the Library and open it again from View. | One ordinary Text Note per chosen day. No automatic creation while browsing. |
 | WD-05 | Navigate Today, previous and next existing dates across DST, time zones and leap day. | Local civil date survives renames and travel. Skip gaps without creating notes. |
 | WD-06 | Duplicate, trash, recover and restore conflicting dates. | Copies are undated. Hide trash, show all active matches and keep unrelated notes intact. |
-| WD-07 | Create a day using built-in and custom content templates. | Independent blocks, formulas, source and shared links survive. Do not schedule source alerts. |
+| WD-07 | Create a day using built-in and custom content templates. Compare blank Revision Schedule with its explicit dated example over leap day. Check all seven sessions and three independent checklist entries. | Independent blocks, formulas, source and shared links survive. Do not schedule source alerts. |
 | WD-08 | Cancel loading or use a missing template or stale target. | Do not navigate to another date, overwrite or create an empty replacement. |
 | WD-09 | Switch dates in both panes including a day already open. | Flush edits, avoid duplicate writers, preserve each history and restore focus. |
 | WD-10 | Reopen a dated note from disk and backup and read older manifests. | Calendar identity survives. Legacy documents stay undated. Verify export and task visibility. |

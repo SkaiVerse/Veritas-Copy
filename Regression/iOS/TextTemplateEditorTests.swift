@@ -5,6 +5,28 @@ import DocumentModel
 
 final class TextTemplateEditorTests: XCTestCase {
     @MainActor
+    func testRevisionWeekUsesCivilDatesAndNeverSchedulesAnAlert() throws {
+        let start = try JSONDecoder().decode(TextNoteDay.self, from: Data(#""2028-02-27""#.utf8))
+        let example = TextTemplatePreset.revisionWeek(filled: true, start: start)
+        let blank = TextTemplatePreset.revision.document
+        let table = try XCTUnwrap(example.tables.first)
+        XCTAssertEqual(table.rows, 8)
+        XCTAssertEqual(table.cell(row: 3, col: 0).text, "2028-02-29")
+        XCTAssertEqual(table.cell(row: 7, col: 0).text, "2028-03-04")
+        XCTAssertEqual(blank.tables.first?.cell(row: 3, col: 0).text, "")
+        for source in [example, blank] {
+            let daily = try DailyNoteWorkflow.make(day: start, subject: nil, paper: .white,
+                                                   narrow: false, template: source)
+            let checks = TextTaskRow.rows(in: daily)
+            XCTAssertEqual(checks.count, 3)
+            XCTAssertTrue(checks.allSatisfy { $0.details == TextBlockTask() && !$0.completed })
+            XCTAssertNotEqual(daily.tables.first?.id, source.tables.first?.id)
+            XCTAssertNil(source.dailyDate)
+            XCTAssertEqual(daily.dailyDate, start)
+        }
+    }
+
+    @MainActor
     func testLabReportHasAnIndependentBlankGridAndIllustrativeResults() throws {
         let blank = TextTemplatePreset.lab.document
         let example = TextTemplatePreset.labReport(filled: true)

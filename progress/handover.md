@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs C03.4 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
+
+codex/craft-tables after 632ae22fcbc08c7edc727a65789dff2649b45cf3. Local-only instruction in effect. Windows Python 3.11. Offer a seven-day grid and three checklist checkpoints with an independent filled example. Only the example shows dates, computed by civil day. No automatic dates, reminders or Daily creation. Keep the existing raw template key and ordinary blank default.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-01 TK-04 TK-05 TK-20 WD-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 108 tests. Hosted checks cover leap-day and month boundaries, fresh Daily table identity and unscheduled tasks in blank and example sources. |
+| Local Apple suite | TK-01 TK-04 TK-05 TK-20 WD-07 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-01 TK-04 TK-05 TK-20 WD-07 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify the live task projection, wrapping on narrow widths, two insertions, one Undo each and the Daily default. Continue with planned and actual expenses. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs C03.3 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
 
 codex/craft-tables after 763a46ceab728b6e7bf01e9de8ff7cbc5aa93681. Local-only instruction in effect. Windows Python 3.11. The reference inventory includes 84 template files. A local inspection found nested text and native tables among the recurring structures. Replace the old heading list with original prompts, five sections, a measurement grid and a separate illustrative physics example. Blank is the default including deliberate Daily use. Classic keeps its direct workflow.

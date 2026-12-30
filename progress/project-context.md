@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs C03.4 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
+
+Offer a seven-day grid and three checklist checkpoints with an independent filled example. Only the example shows dates, computed by civil day. No automatic dates, reminders or Daily creation. Keep the existing raw template key and ordinary blank default.
+
 ## Docs C03.3 · TK-01 TK-04 TK-05 TK-20 WD-07 · 2026-12-31
 
 The reference inventory includes 84 template files. A local inspection found nested text and native tables among the recurring structures. Replace the old heading list with original prompts, five sections, a measurement grid and a separate illustrative physics example. Blank is the default including deliberate Daily use. Classic keeps its direct workflow.

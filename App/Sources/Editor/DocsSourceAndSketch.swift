@@ -1543,7 +1543,12 @@ struct DocsTemplateGallerySheet: View {
     private func templateCard(_ item: DocsTemplateCardDescriptor) -> some View {
         let accent = DocsPageLayout.color(hex: item.accentHex) ?? .accentColor
         return Button {
-            let example = item.id == "lab-report" ? TextTemplatePreset.labReport(filled: true) : nil
+            let example: VeritasDocument?
+            switch item.id {
+            case "lab-report": example = TextTemplatePreset.labReport(filled: true)
+            case "revision-schedule": example = TextTemplatePreset.revisionWeek(filled: true)
+            default: example = nil
+            }
             sample = DocsTemplateSample(document: document(for: item), example: example, accent: item.accentHex)
         } label: {
             VStack(alignment: .leading, spacing: 8) {
