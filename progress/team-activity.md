@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs E01.5 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
+
+Codex on codex/craft-tables from 9b7d210. Separate Gallery press feedback from persistent selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs E01.4 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
 
 Codex on codex/craft-tables from a8a87f4. Count populated Gallery fields and reveal extra choices. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

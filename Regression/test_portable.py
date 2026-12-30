@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_e01_pressed_gallery_card_keeps_selection_control_separate(self):
+        gallery = Path(__file__).parent.parent / "App/Sources/Editor/DocsCollectionGallery.swift"
+        src = gallery.read_text(encoding="utf-8")
+        self.assertIn("enabled && configuration.isPressed", src)
+        self.assertIn("pressed && !reduceMotion", src)
+        card = src.split("private func card(", 1)[1].split("private func previewArea", 1)[0]
+        self.assertIn(".buttonStyle(DocsRecordCardStyle())", card)
+        self.assertLess(card.index(".accessibilityHint("), card.index("DocsRecordSelectionButton("))
+        self.assertIn(".accessibilityAddTraits(isSelected ? .isSelected : [])", card)
+        self.assertIn(".disabled(readOnly)", card)
+
     def test_e01_gallery_counts_populated_visible_properties_and_extra_choices(self):
         root = Path(__file__).parent.parent
         src = (root / "App/Sources/Editor/DocsCollectionGallery.swift").read_text(encoding="utf-8")

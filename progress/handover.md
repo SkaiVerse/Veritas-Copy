@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs E01.5 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
+
+codex/craft-tables after 9b7d210a7bb7834dee18c6fa137076dd0463adc9. Local-only instruction in effect. Windows Python 3.11. Use native button press tracking so a scroll or long press can cancel. Pressed cards draw an accent perimeter with a small scale change unless Reduce Motion is on. Apply the title, visible values and selection traits to Open before adding the independent selection button. Disabled reading cards no longer announce an open command.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-96 CL-102 CL-104 CL-108 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 137 tests. Portable checks cover native presses, motion and control order. No device claim for the provisional interaction timing. |
+| Local Apple suite | CL-96 CL-102 CL-104 CL-108 CL-110 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-96 CL-102 CL-104 CL-108 CL-110 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify touch, pointer, VoiceOver focus, scroll cancellation, first open and paired Gallery endpoints on device. Next compare table property interaction and Kanban. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs E01.4 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
 
 codex/craft-tables after a8a87f4e85d047eaf055018fe0be8893975caa1a. Local-only instruction in effect. Windows Python 3.11. Gallery applies the field limit after removing absent or empty properties from the visible projection. Keep zero and unchecked. Show additional choices separately from extra fields. Stack the choice labels and allow full titles at accessibility sizes. No hidden properties or writes.

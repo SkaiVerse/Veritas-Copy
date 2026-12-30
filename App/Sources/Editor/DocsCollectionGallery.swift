@@ -31,6 +31,26 @@ struct DocsCardFields {
     }
 }
 
+/// Native button tracking owns cancellation when a scroll or menu takes over.
+struct DocsRecordCardStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = enabled && configuration.isPressed
+        return configuration.label
+            .overlay {
+                if pressed {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
+            .scaleEffect(pressed && !reduceMotion ? 0.98 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: pressed)
+    }
+}
+
 /// Adaptive lazy Gallery view for modern Docs Collections (8L.3c, V23 149s, V26, V42).
 /// Note: `Move Out` remains intentionally gated until property/relation conversion rules are agreed.
 struct DocsCollectionGallery: View {
@@ -206,7 +226,14 @@ struct DocsCollectionGallery: View {
                 .strokeBorder(isSelected ? Color.cyan : palette.cardBorder, lineWidth: isSelected ? 2 : 0.75))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DocsRecordCardStyle())
+        .disabled(readOnly)
+        .accessibilityLabel(titleText.isEmpty ? "Untitled" : titleText)
+        .accessibilityHint(readOnly ? "" : "Open record page")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(shownFields.compactMap { field in
+            field.display(record.values[field.id]).map { field.name + ", " + $0 }
+        }.joined(separator: ". "))
         .overlay(alignment: .topTrailing) {
             if !readOnly, let onSelectRecord {
                 DocsRecordSelectionButton(selected: isSelected) { onSelectRecord(record.id) }
@@ -222,7 +249,6 @@ struct DocsCollectionGallery: View {
                 }
             }
         }
-        .accessibilityLabel((titleText.isEmpty ? "Untitled" : titleText) + ", open record page")
     }
 
     @ViewBuilder

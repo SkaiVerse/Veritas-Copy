@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs E01.5 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
+
+Device verification remains open for E01.5. Verify touch, pointer, VoiceOver focus, scroll cancellation, first open and paired Gallery endpoints on device. Next compare table property interaction and Kanban.
+
 ## Docs E01.4 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
 
 Device verification remains open for E01.4. Verify narrow cards, many choices, long titles, accessibility and field visibility under search. Check pressed and selected states next.

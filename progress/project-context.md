@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs E01.5 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
+
+Use native button press tracking so a scroll or long press can cancel. Pressed cards draw an accent perimeter with a small scale change unless Reduce Motion is on. Apply the title, visible values and selection traits to Open before adding the independent selection button. Disabled reading cards no longer announce an open command.
+
 ## Docs E01.4 · CL-96 CL-102 CL-104 CL-108 CL-110 · 2026-12-31
 
 Gallery applies the field limit after removing absent or empty properties from the visible projection. Keep zero and unchecked. Show additional choices separately from extra fields. Stack the choice labels and allow full titles at accessibility sizes. No hidden properties or writes.
