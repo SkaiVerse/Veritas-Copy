@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B03.3 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
+
+Codex on codex/craft-tables from b46a8f3. Hold cancellation preserves existing selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B03.2 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
 
 Codex on codex/craft-tables from ba1428f. Docs drags release their own tokens. Docs scope only. No ink engine, canvas or persistence edits.

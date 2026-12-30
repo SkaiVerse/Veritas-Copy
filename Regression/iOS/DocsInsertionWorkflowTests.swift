@@ -2729,6 +2729,17 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 let rows = surface.model.rows
                 guard rows.count == 3 else { return XCTFail("Expected three selectable rows") }
                 XCTAssertEqual(surface.input.selection, [rows[0].id])
+                surface.beginRowHold(at: 1)
+                XCTAssertTrue(surface.active)
+                XCTAssertEqual(surface.input.selection, [rows[0].id])
+                surface.stop()
+                surface.finishRowHold()
+                XCTAssertEqual(surface.input.selection, [rows[0].id])
+                surface.beginRowHold(at: 1)
+                surface.finishRowHold()
+                XCTAssertEqual(surface.input.selection, [rows[0].id, rows[1].id])
+                surface.toggleSelection(at: DocsActiveRowGeometry.circleCenter(in: rows[1].rect, zoom: surface.model.zoom))
+                XCTAssertEqual(surface.input.selection, [rows[0].id])
                 for index in [2, 0, 2] {
                     let point = DocsActiveRowGeometry.circleCenter(in: rows[index].rect, zoom: surface.model.zoom)
                     XCTAssertTrue(surface.hitTest(point, with: nil) === surface)

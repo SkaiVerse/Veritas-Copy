@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B03.3 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
+
+codex/craft-tables after b46a8f33cccb29889ad6ef27fab16cadbecc428a. Local-only instruction in effect. Windows Python 3.11. Holding an unselected row used to publish membership before release, bypassing cancellation. Stage the added row until release and check the live selection and surface token before publishing a hold, sweep or drop. Native word selection and direct tap remain available.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 60 tests. Extended mounted selection checks in both pane roles to interrupt and then commit a hold before exercising taps. |
+| Local Apple suite | BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Check edge scrolling, cancellation and nested drops on iPad. Next C01 shared Docs appearance before B04. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B03.2 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
 
 codex/craft-tables after ba1428fc84602ebc21967df964932c3d50ef6ad5. Local-only instruction in effect. Windows Python 3.11. The direct surface already tracked concurrent owners. Editor teardown and image, table and formula drags bypassed it by clearing the shared flag. Those Docs paths now acquire once and release per gesture, including cancellation and teardown. Neither handwriting path was edited.

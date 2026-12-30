@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B03.3 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
+
+Holding an unselected row used to publish membership before release, bypassing cancellation. Stage the added row until release and check the live selection and surface token before publishing a hold, sweep or drop. Native word selection and direct tap remain available.
+
 ## Docs B03.2 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
 
 The direct surface already tracked concurrent owners. Editor teardown and image, table and formula drags bypassed it by clearing the shared flag. Those Docs paths now acquire once and release per gesture, including cancellation and teardown. Neither handwriting path was edited.

@@ -669,7 +669,29 @@ struct DocsDirectSurface: UIViewRepresentable {
         private let feedback = DocsPullFeedback()
         private var pullStart: Int?
         private var tracking = DocsBlockPull.Tracking()
-        var active: Bool { pick != nil || sweepStart != nil || pullStart != nil }
+        private var holdingNewRow = false
+        var active: Bool { pick != nil || sweepStart != nil || pullStart != nil || holdingNewRow }
+
+        /// Preview membership during a stationary hold. No binding write
+        /// until release, so cancellation restores the exact sparse set.
+        func beginRowHold(at index: Int) {
+            guard !active, model.rows.indices.contains(index) else { return }
+            let row = model.rows[index]
+            guard !model.pick(input.selection).contains(row) else { return }
+            base = input.selection
+            current = base.union([row.id])
+            holdingNewRow = true
+            paint(current)
+            animateSelectionFade(exiting: false)
+        }
+
+        func finishRowHold() {
+            guard holdingNewRow else { return }
+            let valid = input.layout?.id == model.id && input.selection == base
+            stop(restoreBase: false)
+            if valid { input.selection = current }
+            paint(input.selection)
+        }
 
         private var contact = DocsPullOrigin()
         private var startsHorizontal = false
@@ -854,10 +876,7 @@ struct DocsDirectSurface: UIViewRepresentable {
                 // R3.5 / R3.7: Holding an unselected row selects it first; moving requires
                 // an already selected origin.
                 if gesture === hold && !model.pick(input.selection).contains(row) {
-                    let next = input.selection.union([row.id])
-                    paint(next)
-                    input.selection = next
-                    animateSelectionFade(exiting: false)
+                    beginRowHold(at: i)
                     return
                 }
                 var ancestor = superview
@@ -882,11 +901,16 @@ struct DocsDirectSurface: UIViewRepresentable {
                 clock?.add(to: .main, forMode: .common)
                 track()
             case .changed:
+                if holdingNewRow { return }
                 if let pullStart { updatePull(pullStart); return }
                 guard active else { return }
                 finger = gesture.location(in: window)
                 track()
             case .ended:
+                if holdingNewRow {
+                    if gesture === hold { finishRowHold() }
+                    return
+                }
                 if let pullStart {
                     updatePull(pullStart)
                     let commit = base == input.selection && current != base
@@ -899,6 +923,12 @@ struct DocsDirectSurface: UIViewRepresentable {
                     return
                 }
                 guard active else { return }
+                guard input.selection == base, input.layout?.id == model.id else {
+                    stop(restoreBase: false)
+                    paint(input.selection)
+                    input.lifting = false
+                    return
+                }
                 finger = gesture.location(in: window)
                 track()
                 let drop = target
@@ -1071,6 +1101,7 @@ struct DocsDirectSurface: UIViewRepresentable {
             }
             guard active else { return }
             feedback.end()
+            holdingNewRow = false
             pullStart = nil
             sweepStart = nil
             pick = nil
@@ -1084,7 +1115,7 @@ struct DocsDirectSurface: UIViewRepresentable {
             rings.isHidden = false
             highlights.fillColor = tint.withAlphaComponent(0.18).cgColor
             highlights.strokeColor = tint.withAlphaComponent(0.38).cgColor
-            if restoreBase { paint(base) }
+            if restoreBase { paint(input.selection) }
         }
 
         override func didMoveToWindow() {

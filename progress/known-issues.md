@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B03.3 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
+
+Device verification remains open for B03.3. Check edge scrolling, cancellation and nested drops on iPad. Next C01 shared Docs appearance before B04.
+
 ## Docs B03.2 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
 
 Device verification remains open for B03.2. Test simultaneous Docs and canvas use and recovery after backgrounding on iPad. Next review sweep interruption and long-press handling.
