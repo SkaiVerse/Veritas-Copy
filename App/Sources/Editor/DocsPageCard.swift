@@ -345,12 +345,68 @@ struct DocsPageTile: View {
     }
 }
 
+enum DocsCardLayout {
+    static func sideBySide(size: CGSize, accessibility: Bool) -> Bool {
+        !accessibility && size.width >= 570 && size.height >= 386
+    }
+}
+
+private struct DocsCardThumbnail: View {
+    let item: TextPageCard.Preview
+
+    private func landscape(_ tone: Color) -> some View {
+        Image(systemName: "mountain.2.fill")
+            .font(.system(size: 9)).foregroundStyle(.white)
+            .frame(width: 19, height: 15)
+            .background(tone.gradient, in: RoundedRectangle(cornerRadius: 2))
+    }
+
+    private func paper(_ color: Color, picture: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if picture { landscape(.teal) }
+            ForEach(0..<(picture ? 2 : 6), id: \.self) { i in
+                Capsule().fill(Color.black.opacity(0.26)).frame(width: i == 1 ? 12 : 18, height: 2)
+            }
+        }.padding(3).background(color, in: RoundedRectangle(cornerRadius: 3))
+    }
+
+    @ViewBuilder var body: some View {
+        switch item {
+        case .text:
+            paper(.white, picture: true)
+        case .emoji:
+            ZStack {
+                Text("🚀").offset(x: -8, y: 3)
+                Text("🔥").font(.caption).offset(x: 8, y: -8)
+                Text("😊").font(.caption2).offset(x: 10, y: 8)
+            }
+        case .split:
+            HStack(spacing: 1) {
+                paper(.white, picture: true)
+                paper(.white, picture: false)
+            }.scaleEffect(0.8)
+        case .photo:
+            paper(Color(red: 1, green: 0.94, blue: 0.65), picture: true)
+                .rotationEffect(.degrees(-6))
+        case .stack:
+            ZStack {
+                landscape(.indigo).rotationEffect(.degrees(-7)).offset(x: -8, y: -6)
+                landscape(.teal).rotationEffect(.degrees(6)).offset(x: 8, y: -3)
+                landscape(.orange).offset(y: 7)
+            }
+        case .none:
+            Image(systemName: "circle.slash").font(.title3).foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct DocsCardEditor: View {
     let row: DocsPageRow
     let directory: URL
     let apply: (TextPageCard?, UIImage?) throws -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var draft: TextPageCard
     @State private var asRow: Bool
     @State private var backdrop = false
@@ -379,10 +435,12 @@ struct DocsCardEditor: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3)) {
                     ForEach(TextPageCard.Preview.allCases, id: \.self) { item in
                         Button { draft.preview = item } label: {
-                            Image(systemName: ["doc.text", "face.smiling", "book", "note", "photo.stack", "nosign"][item.rawValue])
-                                .font(.title3).frame(maxWidth: .infinity, minHeight: 46)
+                            DocsCardThumbnail(item: item)
+                                .dynamicTypeSize(.medium)
+                                .frame(maxWidth: .infinity, minHeight: 50)
                                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
-                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(draft.preview == item ? Color.cyan : .clear, lineWidth: 2))
+                                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(draft.preview == item ? Color.cyan : .clear, lineWidth: 2))
+                                .contentShape(Rectangle())
                         }
                         .accessibilityLabel(item.displayName)
                         .accessibilityAddTraits(draft.preview == item ? .isSelected : [])
@@ -466,26 +524,27 @@ struct DocsCardEditor: View {
     }
 
     private var carousel: some View {
-        VStack {
-            TabView(selection: $draft.shape) {
-                ForEach(TextPageCard.Shape.allCases, id: \.self) { shape in
-                    sample(shape).tag(shape)
-                }
+        TabView(selection: $draft.shape) {
+            ForEach(TextPageCard.Shape.allCases, id: \.self) { shape in
+                sample(shape).tag(shape)
             }
-            .tabViewStyle(.page(indexDisplayMode: asRow ? .never : .always))
-            .indexViewStyle(.page(backgroundDisplayMode: .interactive))
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: draft.preview)
-            Button {
-                do {
-                    try apply(asRow ? nil : draft, asRow ? nil : photo)
-                    dismiss()
-                } catch { message = error.localizedDescription }
-            } label: {
-                Label(loading ? "Preparing photo" : "Apply Style", systemImage: "checkmark.circle.fill")
-                    .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Color.cyan, in: Capsule()).foregroundStyle(.black)
-            }.disabled(loading).padding(.horizontal, 24).padding(.bottom, 20)
         }
+        .tabViewStyle(.page(indexDisplayMode: asRow ? .never : .always))
+        .indexViewStyle(.page(backgroundDisplayMode: .interactive))
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: draft.preview)
+    }
+
+    private var applyButton: some View {
+        Button {
+            do {
+                try apply(asRow ? nil : draft, asRow ? nil : photo)
+                dismiss()
+            } catch { message = error.localizedDescription }
+        } label: {
+            Label(loading ? "Preparing photo" : "Apply Style", systemImage: "checkmark.circle.fill")
+                .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                .background(Color.cyan, in: Capsule()).foregroundStyle(.black)
+        }.disabled(loading).padding(.horizontal, 24).padding(.bottom, 20)
     }
 
     var body: some View {
@@ -500,16 +559,19 @@ struct DocsCardEditor: View {
             }.padding(.horizontal, 10)
             Divider()
             GeometryReader { geo in
-                if geo.size.width >= 570 {
+                if DocsCardLayout.sideBySide(size: geo.size, accessibility: typeSize.isAccessibilitySize) {
                     HStack(spacing: 0) {
-                        carousel
+                        VStack { carousel; applyButton }
                         Divider()
                         ScrollView { choices }.frame(width: 232)
                     }
                 } else {
-                    VStack {
-                        carousel.frame(height: max(260, geo.size.height * 0.5))
-                        ScrollView { choices }
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            carousel.frame(height: asRow ? 112 : 318)
+                            choices
+                            applyButton
+                        }
                     }
                 }
             }

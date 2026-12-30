@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B05.8 · BL-14 DS-08 DS-09 · 2026-12-31
+
+S38 at 00:08 shows a two-row illustrated choice grid alongside the preview. Replace generic glyphs with original miniature treatments and retain named VoiceOver choices. Previously a 260 pt minimum carousel could take the full height in a short pane. Keep preview, settings and Apply in one vertical scroll there and at accessibility text sizes. Keep Cancel outside it, the page-style carousel and the draft transaction intact.
+
 ## Docs B05.7 · BL-14 BL-17 DS-08 · 2026-12-31
 
 Clip 01 at 04:54–05:05 and S38 at 00:23.7–00:31 show miniature pages, taped yellow paper and an empty preview option. Use the existing text, split and photo values, keeping the first photo and excerpt in the same tile and configurator. No model migration. Retain the legacy stack and five sizes.

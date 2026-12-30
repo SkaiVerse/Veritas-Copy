@@ -6,6 +6,14 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPageTests: XCTestCase {
+    func testCardControlsShareScrollWhenShortNarrowOrAccessible() {
+        let large = CGSize(width: 900, height: 600)
+        XCTAssertTrue(DocsCardLayout.sideBySide(size: large, accessibility: false))
+        XCTAssertFalse(DocsCardLayout.sideBySide(size: large, accessibility: true))
+        XCTAssertFalse(DocsCardLayout.sideBySide(size: CGSize(width: 400, height: 650), accessibility: false))
+        XCTAssertFalse(DocsCardLayout.sideBySide(size: CGSize(width: 900, height: 240), accessibility: false))
+    }
+
     @MainActor
     func testEveryCardTreatmentFitsExistingFormatWithoutChangingPageIdentity() throws {
         XCTAssertEqual(TextPageCard.Preview.allCases.map(\.displayName),

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B05.8 · BL-14 DS-08 DS-09 · 2026-12-31
+
+codex/craft-tables after 1b0560664de5ab5d77f45a8263a6f794904efc88. Local-only instruction in effect. Windows Python 3.11. S38 at 00:08 shows a two-row illustrated choice grid alongside the preview. Replace generic glyphs with original miniature treatments and retain named VoiceOver choices. Previously a 260 pt minimum carousel could take the full height in a short pane. Keep preview, settings and Apply in one vertical scroll there and at accessibility text sizes. Keep Cancel outside it, the page-style carousel and the draft transaction intact.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BL-14 DS-08 DS-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 84 tests. Hosted checks cover wide, short, narrow and accessibility layout choices. |
+| Local Apple suite | BL-14 DS-08 DS-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BL-14 DS-08 DS-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify real touch arbitration, Apply, VoiceOver, keyboard and all five sizes. Next compare and protect background selection. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B05.7 · BL-14 BL-17 DS-08 · 2026-12-31
 
 codex/craft-tables after 6e6baf4b397c076dbbcbc2886677e45c8371bb9f. Local-only instruction in effect. Windows Python 3.11. Clip 01 at 04:54–05:05 and S38 at 00:23.7–00:31 show miniature pages, taped yellow paper and an empty preview option. Use the existing text, split and photo values, keeping the first photo and excerpt in the same tile and configurator. No model migration. Retain the legacy stack and five sizes.

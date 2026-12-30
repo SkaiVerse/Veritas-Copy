@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B05.8 · BL-14 DS-08 DS-09 · 2026-12-31
+
+Device verification remains open for B05.8. Verify real touch arbitration, Apply, VoiceOver, keyboard and all five sizes. Next compare and protect background selection.
+
 ## Docs B05.7 · BL-14 BL-17 DS-08 · 2026-12-31
 
 Device verification remains open for B05.7. Next compare and implement configuration choices and backgrounds. Check actual thumbnails, page content, motion preferences and archive round trips.
