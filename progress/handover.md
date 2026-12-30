@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B03.1 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
+
+codex/craft-tables after 12bae67c64b7eb115b6a1e84d9d1b6551efe4e1b. Local-only instruction in effect. Windows Python 3.11. The old layout survived a content width change with stale boxes or closed when object tops changed. Rebuild after the measured layout generation settles. Match document, revision, route, body, selected IDs and row ownership. Keep the sparse set but retire prior gesture callbacks. A move cannot reuse a stale drop.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 60 tests. Hosted case checks changed width, missing identities, sparse membership and obsolete gesture token. |
+| Local Apple suite | BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 KA-06 PF-30 | P1 in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare the actual rendered band and input sequence. |
+
+Next B03 interruption and pane drag protection. Check actual Split resizing during sweep and lift on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B02.3 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
 
 codex/craft-tables after 4056452983b2ac2b30c4569fb883393cb90b67dc. Local-only instruction in effect. Windows Python 3.11. Active selection re-tested the 36 pt threshold on each tick while body selection retained it until 18 pt. Both paths now capture direction and preserve engagement through minor drift. A final reversal on lift can cancel the initial row without clearing an extended sweep.

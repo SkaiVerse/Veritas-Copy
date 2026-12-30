@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B03.1 · BM-04 BM-05 BM-08 BM-13 BM-19 KA-06 · 2026-12-30
+
+The old layout survived a content width change with stale boxes or closed when object tops changed. Rebuild after the measured layout generation settles. Match document, revision, route, body, selected IDs and row ownership. Keep the sparse set but retire prior gesture callbacks. A move cannot reuse a stale drop.
+
 ## Docs B02.3 · BM-03 BM-12 BM-18 KA-08 · 2026-12-30
 
 Active selection re-tested the 36 pt threshold on each tick while body selection retained it until 18 pt. Both paths now capture direction and preserve engagement through minor drift. A final reversal on lift can cancel the initial row without clearing an extended sweep.

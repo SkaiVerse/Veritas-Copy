@@ -178,13 +178,17 @@ struct DocsDirectLayout: Identifiable {
     let zoom: CGFloat
     let route: DocsPageRoute
     let initial: UUID
-    var id: UUID { session.id }
+    // A reflow keeps the same semantic selection but must retire callbacks
+    // from the prior surface, including any in-flight drop.
+    let id = UUID()
+    let columnWidth: CGFloat?
     var index: TextBlockIndex { session.snapshot.index }
 
     init(session: DocsBlockSession, note: VeritasDocument, text: [CGRect],
          placements: [TextDocAnchoredObject], tops: [UUID: CGFloat], zoom: CGFloat,
          requested: UUID? = nil, flow: DocsPageFlow = DocsPageFlow(),
-         route: DocsPageRoute = DocsPageRoute()) throws {
+         route: DocsPageRoute = DocsPageRoute(), columnWidth: CGFloat? = nil) throws {
+        self.columnWidth = columnWidth
         self.flow = flow
         self.session = session
         self.zoom = zoom
@@ -294,6 +298,14 @@ struct DocsDirectLayout: Identifiable {
         guard !bounds.isNull, bounds.minY.isFinite, bounds.maxY.isFinite else { throw TextBlockError.stale }
         let left = min(flow.insets[i] ?? 0, max(0, bounds.minX), max(0, width - 44))
         return CGRect(x: left, y: bounds.minY + top, width: width - left, height: max(1, bounds.height))
+    }
+
+    func preserves(_ selection: Set<UUID>, from old: DocsDirectLayout) -> Bool {
+        guard session.id == old.session.id, route == old.route, zoom == old.zoom,
+              !selection.isEmpty, rows.count == old.rows.count else { return false }
+        return zip(rows, old.rows).allSatisfy { pair in
+            pair.0.id == pair.1.id && pair.0.owner == pair.1.owner && pair.0.object == pair.1.object
+        } && selection.isSubset(of: Set(rows.map(\.id)))
     }
 
     func accepts(_ note: VeritasDocument, revision: Int) -> Bool {

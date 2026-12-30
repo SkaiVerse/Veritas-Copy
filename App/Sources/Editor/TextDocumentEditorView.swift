@@ -3300,6 +3300,7 @@ public struct TextDocumentEditorView: View {
                     !DocsRailLayout(paneWidth: documentAreaWidth).docked ? closeRail : nil,
                 allowBlockSwipe: canSelectBlock && !classicToolbars && !docViewMode.isReadOnly,
                 directSelectionID: { directLayout?.id },
+                reflowSelection: reflowDirectSelection,
                 bodyFocused: $bodyFocused,
                 selectBlock: { offset in selectInline(at: offset) },
                 beginDirectSwipe: { offset in selectInlineReturning(at: offset) },
@@ -3591,7 +3592,6 @@ public struct TextDocumentEditorView: View {
         .onChange(of: anchoredYById) { _, map in
             observeInsertionLayout(map)
             revealInsertionIfReady()
-            if directLayout != nil { closeDirect() }
             guard recordSession == nil, sheets == nil, textFlushBox.pendingBody == nil, openedPage == nil, route.folded.isEmpty,
                   document.textBlocks?.contains(where: { $0.kind == .page }) != true,
                   document.id == textDocSessionID, classicToolbars || imagePreview == nil,
@@ -4470,6 +4470,29 @@ public struct TextDocumentEditorView: View {
         reduceSelectionMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86)
     }
 
+    private func reflowDirectSelection(_ body: UITextView, _ token: UUID, _ width: CGFloat,
+                                       _ tops: [UUID: CGFloat], _ anchorsChanged: Bool) {
+        guard let old = directLayout, old.id == token, textFlushBox.activeView === body,
+              effectiveColumnWidth == width, anchorsChanged || old.columnWidth != width else { return }
+        guard !directLift, old.zoom == resolvedZoom, old.route == route,
+              old.accepts(document, revision: externalDocumentUndoNonce),
+              body.textStorage.string == old.session.snapshot.rich.string else {
+            closeDirect()
+            return
+        }
+        do {
+            let frames = try DocsDirectLayout.measure(body, index: old.index, width: width, flow: old.flow)
+            let updated = try DocsDirectLayout(session: old.session, note: document, text: frames,
+                                               placements: anchoredObjectSpecs, tops: tops, zoom: old.zoom,
+                                               requested: old.initial, flow: old.flow, route: old.route,
+                                               columnWidth: width)
+            guard updated.preserves(directSelection, from: old) else { closeDirect(); return }
+            directLayout = updated
+        } catch {
+            closeDirect()
+        }
+    }
+
     private func closeDirect() {
         directLayout = nil
         directSelection = []
@@ -4542,7 +4565,8 @@ public struct TextDocumentEditorView: View {
             let frames = try DocsDirectLayout.measure(body, index: snapshot.index, width: effectiveColumnWidth, flow: flow)
             let layout = try DocsDirectLayout(session: session, note: document, text: frames,
                                               placements: anchoredObjectSpecs, tops: anchoredYById,
-                                              zoom: resolvedZoom, requested: object, flow: flow, route: route)
+                                              zoom: resolvedZoom, requested: object, flow: flow, route: route,
+                                              columnWidth: effectiveColumnWidth)
             if object != nil && layout.blocked(layout.pick([layout.initial])) {
                 throw TextBlockError.lockedAttachment
             }
@@ -11868,6 +11892,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let closeFloatingRail: (() -> Void)?
     let allowBlockSwipe: Bool
     let directSelectionID: () -> UUID?
+    let reflowSelection: (UITextView, UUID, CGFloat, [UUID: CGFloat], Bool) -> Void
     @Binding var bodyFocused: Bool
     let selectBlock: (Int) -> Void
     let beginDirectSwipe: (Int) -> DocsDirectLayout?
@@ -14106,11 +14131,15 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let owner = parent.noteID
             let version = parent.externalDocumentUndoNonce
             let route = parent.route
+            let width = parent.columnWidth
+            let selection = parent.directSelectionID()
             DispatchQueue.main.async { [weak self, weak tv] in
                 guard let self, let tv, self.layoutGeneration == generation,
                       self.ownsLayout(tv, owner, version, route) else { return }
-                if self.parent.anchoredYById != resolved {
-                    self.parent.anchoredYById = resolved
+                let changed = self.parent.anchoredYById != resolved
+                if changed { self.parent.anchoredYById = resolved }
+                if let selection, self.parent.directSelectionID() == selection {
+                    self.parent.reflowSelection(tv, selection, width, resolved, changed)
                 }
             }
         }

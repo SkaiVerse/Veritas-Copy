@@ -689,6 +689,30 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testB03ReflowKeepsSparseIDsAndRetiresOldGesture() throws {
+        let body = "ONE\nSKIP\nTHREE"
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: body)
+        let blocks = [TextBlock(), TextBlock(), TextBlock()]
+        note.textBlocks = blocks
+        let index = TextBlockIndex(body, saved: blocks)
+        let snapshot = TextBlockSnapshot(noteID: note.id, index: index, rich: NSAttributedString(string: body), caret: 0)
+        let session = DocsBlockSession(snapshot, note: note, revision: 1, offset: 0)
+        func layout(_ width: CGFloat) throws -> DocsDirectLayout {
+            let frames = blocks.indices.map { CGRect(x: 0, y: CGFloat($0) * 44, width: width, height: 32) }
+            return try DocsDirectLayout(session: session, note: note, text: frames, placements: [], tops: [:],
+                                        zoom: 1, columnWidth: width)
+        }
+        let start = try layout(600)
+        let narrow = try layout(310)
+        let selected: Set<UUID> = [blocks[0].id, blocks[2].id]
+        XCTAssertTrue(narrow.preserves(selected, from: start))
+        XCTAssertFalse(narrow.preserves(selected.union([UUID()]), from: start))
+        XCTAssertFalse(DocsBlockSession.acceptsSwipe(enter: false, active: start.id, current: narrow.id))
+        XCTAssertNil(narrow.hit(CGPoint(x: 400, y: 10)))
+        XCTAssertEqual(narrow.pick(selected).count, 2)
+    }
+
+    @MainActor
     func testPhase3SweepBridgesGapsAndOmitsMiddleRow() throws {
         let blocks = [TextBlock(), TextBlock(), TextBlock(), TextBlock()]
         let body = "RED1\nOMIT2\nBLUE3\nEnd"
