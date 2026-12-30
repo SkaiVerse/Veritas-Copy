@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import DocumentModel
 
 enum DocsDayLink {
@@ -312,6 +313,26 @@ enum DocsTaskWorkspace {
             return note
         }
         return owners.compactMap { edits[$0] }
+    }
+
+    static func duplicate(_ row: TextTaskRow, in source: VeritasDocument) throws -> VeritasDocument {
+        var note = source
+        let address = try locate(row, in: &note)
+        let body = try DocsCapture.snapshot(note)
+        let block = body.index.blocks[row.ordinal]
+        guard block.kind == .paragraph, block.content == nil,
+              note.docsFiles?.contains(where: { $0.blockID == address.blockID }) != true,
+              note.docsSketches?.contains(where: { $0.blockID == address.blockID }) != true,
+              note.docsLinkCards?.contains(where: { $0.blockID == address.blockID }) != true else {
+            throw TextBlockError.invalidSelection
+        }
+        let plan = try TextBlockPlan(body.index, selected: [address.blockID], action: .duplicate)
+        let color = note.paperColor.isDarkPaper ? UIColor(white: 0.93, alpha: 1) : UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 1)
+        let result = try TextBlockRTF.applying(plan, rich: body.rich, to: note, foreground: color)
+        guard let copy = try TextTaskRow.checkedRows(in: result).first(where: { $0.blockID == plan.destinationID }),
+              copy.blockID != address.blockID, copy.pageID == row.pageID, copy.details == TextBlockTask(),
+              copy.title == row.title, copy.completed == row.completed else { throw TextBlockError.cannotSave }
+        return result
     }
 
     static func toggle(_ row: TextTaskRow, in source: VeritasDocument) throws -> VeritasDocument {

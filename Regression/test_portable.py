@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_duplicate_uses_existing_block_plan(self):
+        app = Path("App/Sources")
+        model = (app / "Editor/DocsPlanning.swift").read_text(encoding="utf-8")
+        for item in ("selected: [address.blockID], action: .duplicate", "copy.pageID == row.pageID", "copy.details == TextBlockTask()"):
+            self.assertIn(item, model)
+        self.assertIn("try DocsTaskWorkspace.duplicate", (app / "Library/TextTaskList.swift").read_text(encoding="utf-8"))
+
     def test_f02_bulk_selection_cannot_include_hidden_or_wrong_state_tasks(self):
         view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
         for token in ("!collapsed.contains($0.noteID)", "selection.formIntersection(ids)",

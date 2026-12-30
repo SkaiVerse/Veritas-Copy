@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.12 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 · 2026-12-31
+
+Duplicate Task uses the direct block plan including lock checks and anchor remapping. Retain title, check state and ancestor page, without copying dates, priority or alerts per TK-09. Refuse non-paragraph and file, sketch or card owners whose attachment identity cannot be duplicated through this route.
+
 ## Docs F02.11 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-26 BK-14 · 2026-12-31
 
 Selection is transient by task ID. Select a group or all visible results. Only expanded matches are eligible. Split mixed selections by completion state and publish all changed owners together. Clear selection after a successful save or explicit Refresh. Keep task cancellation separate and unavailable pending F04.

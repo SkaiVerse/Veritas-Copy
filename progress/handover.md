@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F02.12 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 · 2026-12-31
+
+codex/craft-tables after df5a6c013d82781078d656f9a04325fef0b13eca. Local-only instruction in effect. Windows Python 3.11. Duplicate Task uses the direct block plan including lock checks and anchor remapping. Retain title, check state and ancestor page, without copying dates, priority or alerts per TK-09. Refuse non-paragraph and file, sketch or card owners whose attachment identity cannot be duplicated through this route.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 177 tests. Added hosted nested duplicate and original-only reminder checks. |
+| Local Apple suite | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 TK-26 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next connect moves between owners. Verify links, locked placements, paste, date filtering and offline restore. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F02.11 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-26 BK-14 · 2026-12-31
 
 codex/craft-tables after b2a0dd0cf7284aecf87610d6156abada5ace3af4. Local-only instruction in effect. Windows Python 3.11. Selection is transient by task ID. Select a group or all visible results. Only expanded matches are eligible. Split mixed selections by completion state and publish all changed owners together. Clear selection after a successful save or explicit Refresh. Keep task cancellation separate and unavailable pending F04.

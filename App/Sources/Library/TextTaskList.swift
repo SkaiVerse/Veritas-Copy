@@ -444,6 +444,7 @@ struct TextTaskList: View {
             }
             .accessibilityHint("Edit without leaving Tasks")
             .contextMenu {
+                Button("Duplicate Task", systemImage: "plus.square.on.square") { duplicate(row) }
                 Button("Edit in Document", systemImage: "doc.text") { follow(row, edit: true) }
                 Button("Show in Document", systemImage: "arrow.up.right.square") { follow(row, edit: false) }
             }
@@ -514,6 +515,17 @@ struct TextTaskList: View {
         let next = rows.filter { !changed.contains($0.noteID) } + notes.flatMap { TextTaskRow.rows(in: $0) }
         withAnimation(reduceMotion ? nil : .snappy) { rows = next }
         errorMessage = nil
+    }
+
+    @MainActor
+    private func duplicate(_ row: TextTaskRow) {
+        do {
+            try update([row.noteID]) { try DocsTaskWorkspace.duplicate(row, in: $0) }
+            // Copies have no schedule or alert, so a date filter can hide the new row.
+            if filter != .open && filter != .completed && filter != .all { filter = .all }
+        } catch {
+            errorMessage = "Could not duplicate this task. " + error.localizedDescription
+        }
     }
 
     @MainActor

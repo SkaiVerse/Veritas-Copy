@@ -5,6 +5,23 @@ import DocumentModel
 
 final class DocsPlanningTests: XCTestCase {
     @MainActor
+    func testLibraryDuplicateKeepsNestedOwnerAndLeavesOnlyOriginalAlert() async throws {
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Page\n○ Review\nOther")
+        let page = TextBlock(kind: .page)
+        var task = TextBlock(depth: 1)
+        task.task = .init(priority: .high, scheduled: Date(), reminder: Date())
+        note.textBlocks = [page, task, TextBlock()]
+        let row = try XCTUnwrap(TextTaskRow.rows(in: note).first)
+        let result = try DocsTaskWorkspace.duplicate(row, in: note)
+        XCTAssertEqual(result.richBodyPlainText, "Page\n○ Review\n○ Review\nOther")
+        let projected = try TextTaskRow.checkedRows(in: result)
+        XCTAssertEqual(projected.map(\.pageID), [page.id, page.id])
+        XCTAssertNotEqual(projected.first?.blockID, projected.last?.blockID)
+        XCTAssertEqual(projected.compactMap(TextBlockReminder.init).map(\.address.blockID), [task.id])
+        XCTAssertEqual(projected.last?.details, TextBlockTask())
+    }
+
+    @MainActor
     func testTaskBatchRejectsLastStaleOwnerAndKeepsLegacyAnchors() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
