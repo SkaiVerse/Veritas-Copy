@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs B04.7 · DI-06 DI-03 DI-10 BM-09 · 2026-12-31
+
+Plus and Space on a fresh line now invoke the existing inline toggle transaction. Keep the complete prefix through cancellation or failure. Consume it only with a successful title and child insertion. Restore keyboard ownership through the existing pane checks.
+
 ## Docs B04.6 · DS-19 DI-19 DI-06 BM-09 · 2026-12-31
 
 Recognize a typed third equals on a standalone Docs paragraph. Validate the post-edit text, pane, route, block ID and caret. Strip only the captured range from the candidate. Reuse Insert for persistence, animated landing and history so a rejected save leaves the literal command editable. Preserve paste, slash and Classic behavior.

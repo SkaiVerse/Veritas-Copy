@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs B04.7 · DI-06 DI-03 DI-10 BM-09 · 2026-12-31
+
+Codex on codex/craft-tables from 4aa9188. Typed toggle uses inline title and child focus. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs B04.6 · DS-19 DI-19 DI-06 BM-09 · 2026-12-31
 
 Codex on codex/craft-tables from ae079c3. Typed page breaks use the shared insertion transaction. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

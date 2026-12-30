@@ -9424,7 +9424,7 @@ public struct TextDocumentEditorView: View {
             }
         } catch {
             resetInsert()
-            if let retry, retry.slash != nil { restoreCancelledSlash(retry) }
+            if let retry, retry.slash != nil || retry.typedBlock != nil { restoreCancelledSlash(retry) }
             showToast(error.localizedDescription)
         }
     }

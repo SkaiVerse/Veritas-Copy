@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs B04.7 · DI-06 DI-03 DI-10 BM-09 · 2026-12-31
+
+Device verification remains open for B04.7. Next B04.8 typed code fences. Verify fast typing into the nested child and cancellation during a pane switch.
+
 ## Docs B04.6 · DS-19 DI-19 DI-06 BM-09 · 2026-12-31
 
 Device verification remains open for B04.6. Next B04.7 typed toggle and code. Test rapid NEXT, interruption, rejection and physical page separation, including nested routes.

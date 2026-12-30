@@ -365,19 +365,25 @@ struct DocsTypedBlock {
     let id: UUID
     let range: NSRange
     let token: String
-    var kind: TextDocSlashOption.Kind { .pageBreak }
+    let kind: TextDocSlashOption.Kind
 
     init?(index: TextBlockIndex, text: NSString, caret: Int, typed: String) {
-        guard typed == "=", caret >= 2, caret <= text.length, text.length == index.length else { return nil }
+        guard typed == "=" || typed == " ", caret > 0, caret <= text.length, text.length == index.length else { return nil }
         let row = index.index(at: caret)
         let start = index.starts[row]
         let block = index.blocks[row]
-        guard caret == start + 2, block.kind == .paragraph, block.content == nil, block.task == nil,
-              text.substring(with: NSRange(location: start, length: 2)) == "==",
+        guard (1...3).contains(caret - start),
+              block.kind == .paragraph, block.content == nil, block.task == nil,
               caret == text.length || [10, 13, 0x2029].contains(Int(text.character(at: caret))) else { return nil }
+        let command = text.substring(with: NSRange(location: start, length: caret - start)) + typed
+        switch command {
+        case "===": kind = .pageBreak
+        case "+ ": kind = .toggle
+        default: return nil
+        }
         id = block.id
-        token = "==="
-        range = NSRange(location: start, length: token.utf16.count)
+        token = command
+        range = NSRange(location: start, length: command.utf16.count)
     }
 
     func matches(_ index: TextBlockIndex, text: NSString, selection: NSRange) -> Bool {

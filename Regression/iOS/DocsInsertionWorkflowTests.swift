@@ -912,6 +912,40 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testB04TypedToggleUsesInlineTitleAndRestoresOnCancel() async throws {
+        for cancel in [false, true] {
+            let note = VeritasDocument(title: "Toggle", layoutMode: .textDocument, richBodyPlainText: "+")
+            try await mounted(note, secondary: cancel) { run, body in
+                XCTAssertTrue(body.becomeFirstResponder())
+                body.selectedRange = NSRange(location: 1, length: 0)
+                let input = run.events.count
+                body.insertText(" ")
+                try await run.waitFor(["picker"], since: input)
+                _ = try await sheet(in: body, run: run)
+                let picker = try XCTUnwrap(run.picker)
+                XCTAssertEqual(picker.request.option.kind, .toggle)
+                XCTAssertTrue(picker.request.inlineTitle)
+                XCTAssertEqual(body.textStorage.string, "+ ")
+                let start = run.events.count
+                if cancel {
+                    picker.cancel()
+                    try await run.waitFor(["dismiss"], since: start)
+                    XCTAssertEqual(body.textStorage.string, "+ ")
+                    XCTAssertEqual(body.selectedRange.location, 2)
+                    XCTAssertFalse(body.isSlashMenuOpen)
+                    XCTAssertThrowsError(try picker.insertGroup(named: "Late"))
+                    XCTAssertFalse(run.events.contains("published"))
+                } else {
+                    try picker.insertGroup(named: "Topic")
+                    let saved = try await verify(run, body, since: start, expected: "Topic\n\n")
+                    XCTAssertEqual(saved.textBlocks?.first?.kind, .section)
+                    XCTAssertEqual(saved.textBlocks?.dropFirst().first?.depth, 1)
+                }
+            }
+        }
+    }
+
+    @MainActor
     func testB04TypedBreakRejectsSuffixAndStaleRow() throws {
         let original = TextBlockIndex("==")
         let shortcut = try XCTUnwrap(DocsTypedBlock(index: original, text: "==", caret: 2, typed: "="))

@@ -19,6 +19,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedBreakRejectsSuffixAndStaleRow"), inventory)
         self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedBreakUsesDurableInsertionAndUndo"), inventory)
         self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedBreakFailedWritePreservesLiteral"), inventory)
+        self.assertIn(("DocsInsertionWorkflowTests", "testB04TypedToggleUsesInlineTitleAndRestoresOnCancel"), inventory)
 
     def test_b04_divider_refresh_keeps_peer_attributes_independent(self):
         inventory = test_inventory(Path(__file__).parent / "iOS")

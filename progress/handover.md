@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs B04.7 · DI-06 DI-03 DI-10 BM-09 · 2026-12-31
+
+codex/craft-tables after 4aa9188706e90fd4bf3de1273a7a320e48455797. Local-only instruction in effect. Windows Python 3.11. Plus and Space on a fresh line now invoke the existing inline toggle transaction. Keep the complete prefix through cancellation or failure. Consume it only with a successful title and child insertion. Restore keyboard ownership through the existing pane checks.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-06 DI-03 DI-10 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 65 tests. Hosted coverage includes commit, first-child focus, cancellation and stale title rejection. |
+| Local Apple suite | DI-06 DI-03 DI-10 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-06 DI-03 DI-10 BM-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next B04.8 typed code fences. Verify fast typing into the nested child and cancellation during a pane switch. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs B04.6 · DS-19 DI-19 DI-06 BM-09 · 2026-12-31
 
 codex/craft-tables after ae079c39894d0f08f590f1807e8fa6c0f0a55b4b. Local-only instruction in effect. Windows Python 3.11. Recognize a typed third equals on a standalone Docs paragraph. Validate the post-edit text, pane, route, block ID and caret. Strip only the captured range from the candidate. Reuse Insert for persistence, animated landing and history so a rejected save leaves the literal command editable. Preserve paste, slash and Classic behavior.
