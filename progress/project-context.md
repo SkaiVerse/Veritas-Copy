@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs D01.4 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-13 · 2026-12-31
+
+Clip 14 shows Edit Table, Select Cells and Format, then Cell, Column and Row. Both inspector grids now use three columns at normal sizes and adapt for width and type. Keep range selection on the strip and under Select Cells. Place confirmed Delete Table after the cell commands and divider.
+
 ## Docs D01.3 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-09 · 2026-12-31
 
 Clip 14 at 18 and 72 seconds shows fine rules on the page and a distinct active perimeter. Modern Docs uses the document paper for the table and pinned rail, with one half-point default rule per boundary from the same measured columns as hit testing. The range overlay owns focus. Keep user borders, reading-page header tint, search, rails, Classic and canvas.

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs D01.4 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-13 · 2026-12-31
+
+Codex on codex/craft-tables from 956aad5. Match three main table commands and retain Select Range. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs D01.3 · DT-01 DT-06 DT-07 DT-12 DT-17 DT-18 DT-25 DT-09 · 2026-12-31
 
 Codex on codex/craft-tables from 0385042. Use paper-aware grid rules and a single editing perimeter. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -103,7 +103,7 @@ struct DocsTableInspector: View {
     static func sideBySide(width: CGFloat, accessible: Bool) -> Bool { width >= 708 && !accessible }
     static func commandColumns(width: CGFloat, size: DynamicTypeSize) -> Int {
         if size.isAccessibilitySize { return 1 }
-        return size >= .xxLarge || width < 290 ? 2 : 4
+        return size >= .xxLarge || width < 290 ? 2 : 3
     }
 
     private var wide: Bool { Self.sideBySide(width: paneWidth, accessible: typeSize.isAccessibilitySize) }
@@ -223,10 +223,7 @@ struct DocsTableInspector: View {
             let count = Self.commandColumns(width: min(308, detailWidth), size: typeSize)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: count), spacing: 4) {
                 tile("Edit Table", "tablecells", active: panel == .edit) { panel = .edit }
-                tile("Select Range", "rectangle.dashed", active: mode == .range) {
-                    send(.mode(mode == .range ? .normal : .range))
-                }
-                tile("Select Cells", "square.on.square", active: panel == .select || mode == .cells) { panel = .select }
+                tile("Select Cells", "rectangle.dashed", active: panel == .select || mode != .normal) { panel = .select }
                 tile("Format", "textformat", active: panel == .format) { panel = .format }
             }
             row("Add Content", "plus.circle", centered: true) { panel = .content }.disabled(range.cellCount != 1)
@@ -249,21 +246,25 @@ struct DocsTableInspector: View {
                     update { $0.clearFormatting { range.contains(row: $0, col: $1) } }
                 }
             }
-            row("Delete Table", "trash", destructive: true) {
-                confirm("Delete table?", table.docsRemovalMessage) { send(.remove) }
-            }
             row("Clear Cell Contents", "delete.left", destructive: true) {
                 clear(cut: false)
+            }
+            Divider()
+            row("Delete Table", "trash", destructive: true) {
+                confirm("Delete table?", table.docsRemovalMessage) { send(.remove) }
             }
         }
     }
 
-    private var select: some View {
-        let columns = typeSize.isAccessibilitySize ? 1 : 3
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
+    @ViewBuilder private var select: some View {
+        let columns = Self.commandColumns(width: detailWidth, size: typeSize)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
             tile("Cell", "rectangle", active: mode == .cells) { send(.mode(mode == .cells ? .normal : .cells)) }
             tile("Column", "rectangle.split.2x1") { send(.select(.axis(table, column: range.colRange.lowerBound))) }
             tile("Row", "rectangle.split.1x2") { send(.select(.axis(table, row: range.rowRange.lowerBound))) }
+        }
+        row(mode == .range ? "Finish Selecting Range" : "Select Range", "rectangle.dashed") {
+            send(.mode(mode == .range ? .normal : .range))
         }
     }
 

@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs D01.4 · DT-13 DT-17 · 2026-12-31
+
+Match the requested Craft control order in Clip 14 at 122–142 seconds. This supersedes C01.6’s four-column regular-size expectation. Preserve adaptive two-column and accessibility layouts. Select Range remains in the strip and moves one level into Select Cells in the inspector. Keep direct confirmed Delete Table separate from Clear Cell Contents.
+
 ## Docs D01.2 · DT-01 DT-13 DT-20 · 2026-12-31
 
 The approved D01 one-tap editing step supersedes the 8K.1 two-tap rule for modern ordinary Docs cells. A plain tap both selects and starts writing. Finish editing to retain a selected cell and its range handle. The first tap on a formula or page still selects so its actions remain available without opening a separate destination. Keep modifier and range selection, locked tables, Classic and canvas as before.

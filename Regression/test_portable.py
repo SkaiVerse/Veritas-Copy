@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_d01_inspector_matches_three_actions_and_retains_range_and_delete(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        inspector = (editor / "DocsTableInspector.swift").read_text(encoding="utf-8")
+        main, selection = inspector.split("private var main: some View", 1)[1].split("private var select: some View", 1)
+        self.assertEqual([line.strip().split('"')[1] for line in main.splitlines() if line.strip().startswith("tile(")],
+                         ["Edit Table", "Select Cells", "Format"])
+        self.assertLess(main.index('row("Clear Cell Contents"'), main.index('row("Delete Table"'))
+        self.assertIn("table.docsRemovalMessage", main)
+        self.assertIn("send(.mode(mode == .range ? .normal : .range))", selection.split("private var first:", 1)[0])
+        self.assertIn('Button("Select Range"', (editor / "DocsTableBar.swift").read_text(encoding="utf-8"))
+
     def test_d01_grid_inherits_paper_and_owns_default_rules(self):
         root = Path(__file__).parent.parent
         editor = root / "App/Sources/Editor"
