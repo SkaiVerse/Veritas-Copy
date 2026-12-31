@@ -2828,10 +2828,19 @@ public struct TextDocumentEditorView: View {
                   let start = snapshot.index.location(of: block) else { throw DocsNavigationError.changed }
             let highlight = NSRange(location: start + relative.location, length: relative.length)
             guard NSMaxRange(highlight) <= snapshot.rich.length else { throw DocsNavigationError.changed }
+            let occurrence = try DocsContentSearch.Occurrence(hit: hit, note: current)
+            guard occurrence.resolve(hit.id, index: snapshot.index, text: snapshot.rich.string as NSString) == highlight
+            else { throw DocsNavigationError.changed }
             revealBlock(block, fromInspector: true, highlightRange: highlight)
+            if blockJump?.address == address { blockJump?.contentOccurrence = occurrence }
             closeRail()
             bridge.session.visited(.page(address))
         } else {
+            guard bridge.session.contentOccurrence == nil else { throw DocsNavigationError.pending }
+            if hit.relative != nil {
+                bridge.session.contentOccurrence = try DocsContentSearch.Occurrence(hit: hit, note: current)
+            }
+            defer { bridge.session.contentOccurrence = nil }
             try chooseQuickTarget(.page(address))
         }
     }
@@ -13080,7 +13089,19 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     coordinator.parent.supersededBreak(jump.id)
                     return
                 }
-                let y = coordinator.jump(to: jump.address.blockID, range: jump.highlightRange, in: tv)
+                var highlight = jump.highlightRange
+                if let occurrence = jump.contentOccurrence {
+                    guard occurrence.address == jump.address, submittedEdit == coordinator.bodyEdit,
+                          tv.markedTextRange == nil,
+                          let resolved = occurrence.resolve(noteID, index: coordinator.blockIndex,
+                                                            text: tv.textStorage.string as NSString) else {
+                        coordinator.observe(.missingTarget, tv)
+                        coordinator.parent.didJump(jump.id, nil)
+                        return
+                    }
+                    highlight = resolved
+                }
+                let y = coordinator.jump(to: jump.address.blockID, range: highlight, in: tv)
                 if let location = self.flushBox.restoreTag {
                     self.flushBox.restoreTag = nil
                     if y != nil, let tag = location.resolve(DocsInlineTags.scan(tv.textStorage.string,

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.13 · IX-25 IX-26 IX-30 · 2026-12-31
+
+Device verification remains open for S02.13. Next disambiguate equal-title results and address secondary sources. Verify current, peer and closed destinations, focus, return and both handwriting modes on iPad.
+
 ## Docs S02.12 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
 
 Device verification remains open for S02.12. Next improve peer and closed-Doc occurrence highlighting, distinguish duplicate owner names and check addressable non-text results. Verify live focus, actual UI and both handwriting modes on iPad.

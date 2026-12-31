@@ -22,6 +22,7 @@ final class DocsRailSession {
     var modes: [SplitPaneRole: DocsRailMode] = [:]
     var cache = DocsNavigationCache()
     var pendingTag: DocsTagLocation?
+    var contentOccurrence: DocsContentSearch.Occurrence?
     var pendingTask: TextTaskRow?
     private(set) var recentTargets = [DocsQuickTarget]()
     func visited(_ target: DocsQuickTarget) {

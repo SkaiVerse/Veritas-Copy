@@ -7,6 +7,7 @@ public struct TextBlockJump: Identifiable {
     let address: TextBlockAddress
     var editTask = false
     var highlightRange: NSRange? = nil
+    var contentOccurrence: DocsContentSearch.Occurrence? = nil
 }
 
 /// One immutable presentation of the live TextKit content, scoped to the owning note.

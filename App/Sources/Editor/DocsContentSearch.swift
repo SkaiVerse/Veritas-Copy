@@ -15,6 +15,39 @@ enum DocsContentSearch {
         let titleMatch: Bool
     }
 
+    /// Held only during a checked block jump. Recompute absolute coordinates
+    /// from the receiving TextKit storage, including any restored dividers.
+    struct Occurrence {
+        let address: TextBlockAddress
+        let relative: NSRange
+        let paragraph: String
+
+        init(hit: Hit, note: VeritasDocument) throws {
+            let text = note.richBodyPlainText as NSString
+            let index = TextBlockIndex(note.richBodyPlainText, saved: note.textBlocks)
+            guard hit.id == note.id, let block = hit.block, let range = hit.relative,
+                  let row = index.blocks.firstIndex(where: { $0.id == block }) else {
+                throw DocsNavigationError.missingBlock
+            }
+            let line = TextBlockSnapshot.headingContent(index.range(row), in: text)
+            let value = text.substring(with: line)
+            guard range.length > 0, DocsTextBoundaries.complete(range, in: value as NSString) else {
+                throw DocsNavigationError.changed
+            }
+            address = TextBlockAddress(noteID: note.id, blockID: block)
+            relative = range
+            paragraph = value
+        }
+
+        func resolve(_ owner: UUID, index: TextBlockIndex, text: NSString) -> NSRange? {
+            guard owner == address.noteID, index.length == text.length,
+                  let row = index.blocks.firstIndex(where: { $0.id == address.blockID }) else { return nil }
+            let line = TextBlockSnapshot.headingContent(index.range(row), in: text)
+            guard text.substring(with: line).utf16.elementsEqual(paragraph.utf16) else { return nil }
+            return NSRange(location: line.location + relative.location, length: relative.length)
+        }
+    }
+
     struct Results: Sendable {
         var hits = [Hit]()
         var skipped = 0

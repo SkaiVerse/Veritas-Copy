@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_occurrences_are_scoped_to_one_block_jump_and_resolved_in_live_storage(self):
+        editor = Path("App/Sources/Editor")
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("defer { bridge.session.contentOccurrence = nil }", text)
+        self.assertIn("occurrence.address == jump.address, submittedEdit == coordinator.bodyEdit", text)
+        self.assertIn("let resolved = occurrence.resolve(noteID, index: coordinator.blockIndex", text)
+        self.assertIn("occurrence?.address == address ? occurrence : nil", (editor / "NoteEditorView.swift").read_text(encoding="utf-8"))
+        src = (editor / "DocsContentSearch.swift").read_text(encoding="utf-8")
+        self.assertIn("utf16.elementsEqual(paragraph.utf16)", src)
+        self.assertIn("line.location + relative.location", src)
+
     def test_s02_content_browser_rechecks_the_request_and_destination(self):
         editor = Path("App/Sources/Editor")
         quick = (editor / "DocsQuickOpen.swift").read_text(encoding="utf-8")

@@ -998,7 +998,9 @@ public struct NoteEditorView: View {
                      .block(let side, _), .tag(let side, _):
                     if case .tag(_, let location) = action { docsRailSession.pendingTag = location }
                     if case .block(_, let address) = action {
-                        blockJump = TextBlockJump(address: address)
+                        let occurrence = docsRailSession.contentOccurrence
+                        blockJump = TextBlockJump(address: address,
+                            contentOccurrence: occurrence?.address == address ? occurrence : nil)
                         if loaded == nil {
                             focusedPane = address.noteID == primary ? .primary : .secondary
                             return

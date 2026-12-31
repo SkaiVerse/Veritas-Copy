@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.13 · IX-25 IX-26 IX-30 · 2026-12-31
+
+Comparison 48 and Clip 12. Carry the expected body paragraph and relative match only during the synchronous checked navigation call. Bind it to the exact jump address, rebase in receiving TextKit storage after divider restoration and reject changed text, a different owner or a newer composition. Existing ordinary and tag jumps retain their original behavior.
+
 ## Docs S02.12 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
 
 Comparison 48. Make destination search and owner-wide content search separate tabs. Keep four-finger entry, keyboard navigation, tag mode and the typed query. Read active unsaved owners and eligible closed Docs. Suppress cancelled or stale results. Revalidate owner, match and selected block before closing. Highlight an exact local paragraph range, route other stable blocks through the existing pane transaction and open owner-level matches at the Doc. Linked Collection record search remains in Find.
