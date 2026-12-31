@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_transfer_preflights_both_rich_bodies_and_keeps_assets(self):
+        src = Path("App/Sources/Editor/DocsBlockTransfer.swift").read_text(encoding="utf-8")
+        for token in ("source.id != destination.id", "throw Failure.duplicate", "movedToDocumentRoot()",
+                      "TextBlockAddress(noteID: destination.id", "saved.rich.string.utf16.elementsEqual",
+                      "DocsMerge.links(body.rich) == DocsMerge.links(remaining)", "base.images.map",
+                      "base.tables.map", "base.collectionReferences.map"):
+            self.assertIn(token, src)
+        self.assertLess(src.index("let saved = try DocsInsertionBody(next"), src.index("let removal = try TextBlockPlan"))
+
     def test_s02_transfer_classifies_sources_destinations_and_references(self):
         code = Path("App/Sources/Editor/DocsBlockTransfer.swift").read_text(encoding="utf-8")
         for token in ("selection.range.count == selection.count", "session.attachments[i] == nil",

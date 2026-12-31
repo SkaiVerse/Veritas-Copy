@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.29 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
+
+Comparison 66. Render a prospective destination first. Keep block identities, inline runs, order and relative links. Guard ID conflicts and incoming local links. Apply the source removal with TextBlockPlan and verify ownership lists, rich text, identity and link readback on both candidates. No disk write.
+
 ## Docs S02.28 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
 
 Comparison 66. Existing Move To handles a local outline. Define the cross-Doc selection separately for plain and styled siblings. Exclude structured content, attached rows, tasks, trash, the source and mounted destinations. Keep internal references distinguishable from incoming references that would become stale. No publication yet.

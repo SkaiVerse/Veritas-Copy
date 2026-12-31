@@ -77,3 +77,71 @@ struct DocsBlockTransfer {
         }
     }
 }
+
+extension DocsBlockTransfer {
+    struct Candidate {
+        let source: VeritasDocument
+        let destination: VeritasDocument
+        let body: DocsInsertionBody
+        let focus: UUID
+    }
+
+    @MainActor
+    func prepare(source: VeritasDocument, destination: VeritasDocument,
+                 revision: Int, dark: Bool, width: CGFloat) throws -> Candidate {
+        let snap = session.snapshot
+        let blocks = snap.index.blocks
+        guard session.accepts(source, revision: revision), source.id != destination.id,
+              source.textBlocks == nil || source.textBlocks == blocks,
+              source.deletedAt == nil, destination.deletedAt == nil,
+              source.isPrivateDocBoard != true, destination.isPrivateDocBoard != true,
+              source.isContentTemplate != true, destination.isContentTemplate != true,
+              destination.layoutMode == .textDocument else { throw Failure.changed }
+        let other = try DocsCapture.snapshot(destination)
+        guard !other.index.blocks.contains(where: { ids.contains($0.id) }) else { throw Failure.duplicate }
+        let moved = blocks[selection.range].map { $0.movedToDocumentRoot() }
+        let fragment = NSMutableAttributedString(attributedString: snap.rich.attributedSubstring(from: span))
+        // References within the moved run follow their targets. A link from
+        // outside this run must never be left pointing at a retired address.
+        for link in DocsMerge.links(snap.rich) {
+            guard let url = URL(string: link.url), let address = TextBlockAddress(url: url),
+                  address.noteID == source.id, ids.contains(address.blockID) else { continue }
+            guard link.range.location >= span.location, NSMaxRange(link.range) <= NSMaxRange(span) else {
+                throw Failure.referenced
+            }
+            let local = NSRange(location: link.range.location - span.location, length: link.range.length)
+            fragment.addAttribute(.link, value: TextBlockAddress(noteID: destination.id, blockID: address.blockID).url,
+                                  range: local)
+        }
+        let target = NSMutableAttributedString(attributedString: other.rich)
+        let empty = target.length == 0 && destination.textBlocks == nil &&
+            !destination.images.contains(where: { $0.isAnchored }) &&
+            !destination.tables.contains(where: { $0.isAnchored }) && destination.collectionReferences.isEmpty
+        if !empty {
+            target.append(NSAttributedString(string: "\n", attributes: [.font: UIFont.systemFont(ofSize: 15.5)]))
+        }
+        target.append(fragment)
+        var next = destination
+        next.textBlocks = empty ? moved : other.index.blocks + moved
+        next = try TextBlockRTF.saving(target, into: next)
+        let saved = try DocsInsertionBody(next, focus: blocks[selection.first].id, caret: 0,
+                                          dark: destination.paperColor.isDarkPaper, width: width)
+        guard saved.rich.string.utf16.elementsEqual(target.string.utf16),
+              DocsMerge.links(saved.rich) == DocsMerge.links(target) else { throw Failure.changed }
+
+        let removal = try TextBlockPlan(snap.index, first: blocks[selection.first].id,
+                                        through: blocks[selection.last].id, action: .delete)
+        let remaining = try removal.render(snap.rich) { text, _ in NSAttributedString(string: text) }
+        let base = try removal.applying(to: source, rendered: remaining.string)
+        guard base.images.map(\.id) == source.images.map(\.id),
+              base.tables.map(\.id) == source.tables.map(\.id),
+              base.collectionReferences.map(\.id) == source.collectionReferences.map(\.id) else {
+            throw Failure.unsupported
+        }
+        let before = try TextBlockRTF.saving(remaining, into: base)
+        let body = try DocsInsertionBody(before, focus: removal.destinationID, caret: 0, dark: dark, width: width)
+        guard body.rich.string.utf16.elementsEqual(remaining.string.utf16),
+              DocsMerge.links(body.rich) == DocsMerge.links(remaining) else { throw Failure.changed }
+        return Candidate(source: before, destination: next, body: body, focus: removal.destinationID)
+    }
+}

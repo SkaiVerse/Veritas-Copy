@@ -153,12 +153,12 @@ extension DocsMerge {
         if failures != 0 { throw Failure.incomplete }
     }
 
-    private struct Link: Equatable {
+    struct Link: Equatable {
         let range: NSRange
         let url: String
     }
 
-    private static func links(_ rich: NSAttributedString) -> [Link] {
+    static func links(_ rich: NSAttributedString) -> [Link] {
         var result = [Link]()
         rich.enumerateAttribute(.link, in: NSRange(location: 0, length: rich.length)) { value, range, _ in
             guard let value else { return }

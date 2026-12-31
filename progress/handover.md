@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.29 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
+
+codex/craft-tables after 5eb0a75c3bcb79839f1dae24c8ca7ec6836693b4. Local-only instruction in effect. Windows Python 3.11. Comparison 66. Render a prospective destination first. Keep block identities, inline runs, order and relative links. Guard ID conflicts and incoming local links. Apply the source removal with TextBlockPlan and verify ownership lists, rich text, identity and link readback on both candidates. No disk write.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-24 BM-01 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 323 tests. Hosted fixture checks both bodies, internal link rebasing, selection, stale revision and retry collision. |
+| Local Apple suite | BM-24 BM-01 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-24 BM-01 BM-08 BL-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next bind both candidates to a revision-checked destination-first publication. Confirm RTF, formatting, undo scope and interruption recovery on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.28 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
 
 codex/craft-tables after 4694a702658ba36af9fa94df791ea7f6edfe7d9e. Local-only instruction in effect. Windows Python 3.11. Comparison 66. Existing Move To handles a local outline. Define the cross-Doc selection separately for plain and styled siblings. Exclude structured content, attached rows, tasks, trash, the source and mounted destinations. Keep internal references distinguishable from incoming references that would become stale. No publication yet.

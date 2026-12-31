@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.29 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
+
+Device verification remains open for S02.29. Next bind both candidates to a revision-checked destination-first publication. Confirm RTF, formatting, undo scope and interruption recovery on Apple.
+
 ## Docs S02.28 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
 
 Device verification remains open for S02.28. Next prepare both rich bodies and verify content, identities, links and anchor ownership. Retain the existing publication marker and never introduce an unrecognized storage feature.

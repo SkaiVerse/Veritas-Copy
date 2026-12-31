@@ -302,6 +302,32 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testTransferPreparesBothOwnersAndRejectsDuplicateIdentity() throws {
+        var source = VeritasDocument(layoutMode: .textDocument)
+        let destination = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Start")
+        let text = "Keep\nThis\nThat\nTail"
+        let index = TextBlockIndex(text)
+        let rich = NSMutableAttributedString(string: text, attributes: [.font: UIFont.boldSystemFont(ofSize: 15)])
+        rich.addAttribute(.link, value: TextBlockAddress(noteID: source.id, blockID: index.blocks[2].id).url,
+                          range: NSRange(location: index.starts[1], length: 4))
+        source.textBlocks = index.blocks
+        source = try TextBlockRTF.saving(rich, into: source)
+        let snap = TextBlockSnapshot(noteID: source.id, index: index, rich: rich, caret: 0)
+        let session = DocsBlockSession(snap, note: source, revision: 7, offset: nil)
+        let move = try XCTUnwrap(DocsBlockTransfer(session, selection: try TextBlockSelection(index, from: 1, to: 2)))
+        let pair = try move.prepare(source: source, destination: destination, revision: 7, dark: false, width: 400)
+        XCTAssertEqual(pair.source.richBodyPlainText, "Keep\nTail")
+        XCTAssertEqual(pair.destination.richBodyPlainText, "Start\nThis\nThat")
+        XCTAssertEqual(pair.destination.textBlocks?.last?.id, index.blocks[2].id)
+        let links = DocsMerge.links(try DocsCapture.snapshot(pair.destination).rich)
+        XCTAssertEqual(links.first?.url, TextBlockAddress(noteID: destination.id, blockID: index.blocks[2].id).url.absoluteString)
+        XCTAssertThrowsError(try move.prepare(source: source, destination: pair.destination, revision: 7, dark: false, width: 400))
+        XCTAssertThrowsError(try move.prepare(source: source, destination: destination, revision: 8, dark: false, width: 400))
+        XCTAssertEqual(source.richBodyPlainText, text)
+        XCTAssertEqual(destination.richBodyPlainText, "Start")
+    }
+
+    @MainActor
     func testTransferScopesSelectionLinksAndDestinations() throws {
         let note = VeritasDocument(layoutMode: .textDocument)
         let text = "أ\nB\n☐ later"
