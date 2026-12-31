@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_slash_merge_requires_direct_selection_and_explicit_choice(self):
+        folder = Path("App/Sources/Editor")
+        code = (folder / "DocsDirectBlocks.swift").read_text(encoding="utf-8")
+        commands = code[code.index("private var selectionCommands:"):code.index("private var tools:", code.index("private var selectionCommands:"))]
+        for token in ("if let merge, !locked, !commandSelection.isEmpty", "kind == nil, !deleting, !pageStyle",
+                      'keyboardShortcut("/", modifiers: [])', "keyboardShortcut(.defaultAction)", "keyboardShortcut(.cancelAction)",
+                      ".onChange(of: commandSelection)", "Button { showCommands = true }"):
+            self.assertIn(token, commands)
+        self.assertLess(commands.index(".popover("), commands.index("merge()"))
+        text = (folder / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("guard ownsActivePane, let selection, let merge = DocsMerge(layout.session", text)
+
     def test_s02_native_merge_rejects_partial_and_changed_selections(self):
         editor = Path("App/Sources/Editor")
         code = (editor / "DocsMerge.swift").read_text(encoding="utf-8")

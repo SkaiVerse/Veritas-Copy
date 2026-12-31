@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.26 · BM-23 BM-15 BM-08 BL-10 · 2026-12-31
+
+codex/craft-tables after 4f190b13caf65382e33f105030132c158bad45fb. Local-only instruction in effect. Windows Python 3.11. Comparison 65. A keyboard slash opens an explicit selection command on the active direct bar for mergeable rows. Return accepts, Escape cancels. Remove the shortcut while editing a group title or showing page and delete prompts. Selection changes dismiss it. Ordinary text input and existing slash insertion stay independent.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-23 BM-15 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 320 tests. Portable checks cover shortcut scope, prompt exclusion, selection change and explicit execution. |
+| Local Apple suite | BM-23 BM-15 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-23 BM-15 BM-08 BL-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next connect trackpad secondary click on the selected surface. Check shortcut routing, popover dismissal and both panes with a physical keyboard. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.25 · BM-23 BM-09 BM-08 BL-10 · 2026-12-31
 
 codex/craft-tables after 4251b933dceb86680f231ed0aaa8b26914eeae3e. Local-only instruction in effect. Windows Python 3.11. Comparison 65. The native Blocks edit menu supports a whole range of visible sibling paragraphs, including selections through a final terminator. Partial text, hidden or preview rows and single blocks keep existing text actions. Recheck input, owner, generation and selection when the action fires and after the reference scan.

@@ -1151,6 +1151,8 @@ struct DocsDirectBar: View {
     var copyAs: ((DocsCopy) -> Void)? = nil
     var exportSelection: (() -> Void)? = nil
     var merge: (() -> Void)? = nil
+    var commandSelection = Set<UUID>()
+    @State private var showCommands = false
     @State private var pageStyle = false
     @State private var deleting = false
     @State private var kind: TextBlock.Kind?
@@ -1166,8 +1168,38 @@ struct DocsDirectBar: View {
         .contentShape(Rectangle())
     }
 
+    @ViewBuilder private var selectionCommands: some View {
+        if let merge, !locked, !commandSelection.isEmpty, kind == nil, !deleting, !pageStyle {
+            Button { showCommands = true } label: { item("Commands", "command", .accentColor) }
+                .accessibilityLabel("Block Commands")
+                .keyboardShortcut("/", modifiers: [])
+                .popover(isPresented: $showCommands) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Block Commands").font(.caption).foregroundStyle(.secondary).padding(.bottom, 8)
+                        Button {
+                            showCommands = false
+                            merge()
+                        } label: {
+                            Label("Merge Into One Block", systemImage: "text.alignleft")
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .keyboardShortcut(.defaultAction)
+                        Button("Cancel", role: .cancel) { showCommands = false }
+                            .keyboardShortcut(.cancelAction)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain).padding(14).frame(idealWidth: 288)
+                    .presentationCompactAdaptation(.popover)
+                }
+                .onChange(of: commandSelection) { _, _ in showCommands = false }
+                .onDisappear { showCommands = false }
+        }
+    }
+
     private var tools: some View {
         HStack(spacing: 6) {
+            selectionCommands
             if let pageCard {
                 Button { pageStyle = true } label: { item("Style", "textformat", .purple) }
                     .popover(isPresented: $pageStyle) {

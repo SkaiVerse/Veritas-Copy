@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.26 · BM-23 BM-15 BM-08 BL-10 · 2026-12-31
+
+Device verification remains open for S02.26. Next connect trackpad secondary click on the selected surface. Check shortcut routing, popover dismissal and both panes with a physical keyboard.
+
 ## Docs S02.25 · BM-23 BM-09 BM-08 BL-10 · 2026-12-31
 
 Device verification remains open for S02.25. Verify pointer and keyboard placement, rich formatting, Back, Undo, failure and reopening on Apple. Slash with selected blocks remains to compare. Next check the existing transfer transaction for comparison 66.

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.26 · BM-23 BM-15 BM-08 BL-10 · 2026-12-31
+
+Codex on codex/craft-tables from 4f190b1. Open the block merge command with slash on a direct selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.25 · BM-23 BM-09 BM-08 BL-10 · 2026-12-31
 
 Codex on codex/craft-tables from 4251b93. Merge whole visible blocks from the native text menu. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

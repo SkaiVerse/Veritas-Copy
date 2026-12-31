@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.26 · BM-23 BM-15 BM-08 BL-10 · 2026-12-31
+
+Comparison 65. A keyboard slash opens an explicit selection command on the active direct bar for mergeable rows. Return accepts, Escape cancels. Remove the shortcut while editing a group title or showing page and delete prompts. Selection changes dismiss it. Ordinary text input and existing slash insertion stay independent.
+
 ## Docs S02.25 · BM-23 BM-09 BM-08 BL-10 · 2026-12-31
 
 Comparison 65. The native Blocks edit menu supports a whole range of visible sibling paragraphs, including selections through a final terminator. Partial text, hidden or preview rows and single blocks keep existing text actions. Recheck input, owner, generation and selection when the action fires and after the reference scan.

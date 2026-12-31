@@ -5176,7 +5176,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func directMerge(_ layout: DocsDirectLayout, ids: Set<UUID>, selection: TextBlockSelection?) -> (() -> Void)? {
-        guard let selection, let merge = DocsMerge(layout.session, selection: selection) else { return nil }
+        guard ownsActivePane, let selection, let merge = DocsMerge(layout.session, selection: selection) else { return nil }
         return {
             Task { @MainActor in
                 do {
@@ -5237,7 +5237,7 @@ public struct TextDocumentEditorView: View {
                 return
             }
             reviewDocsExport()
-        }, merge: directMerge(layout, ids: ids, selection: selection))
+        }, merge: directMerge(layout, ids: ids, selection: selection), commandSelection: ids)
     }
 
     private func selectedDirectBlockLines(layout: DocsDirectLayout, pick: DocsDirectLayout.Pick) -> [String] {
