@@ -75,11 +75,35 @@ enum TextContentRenderer {
                 (string as NSString).draw(at: CGPoint(x: point.x, y: point.y - font.ascender), withAttributes: attrs)
             }
         case .row(let nodes):
-            let boxes = nodes.map { typeset($0, size: size, color: color) }
+            var boxes = [Box]()
+            var index = 0
+            while index < nodes.count {
+                let node = nodes[index]
+                if index + 1 < nodes.count, case .script(let a, let upper) = node,
+                   case .script(let b, let secondUpper) = nodes[index + 1], upper != secondUpper {
+                    // The scripts share one column, regardless of input order.
+                    // Grow the gap for tall fractions instead of drawing over a sibling.
+                    let top = typeset(upper ? a : b, size: smaller, color: color)
+                    let bottom = typeset(upper ? b : a, size: smaller, color: color)
+                    let extra = max(0, top.below + bottom.above + size * 0.1 - size * 0.76) / 2
+                    let rise = size * 0.48 + extra
+                    let drop = size * 0.28 + extra
+                    boxes.append(Box(width: max(top.width, bottom.width),
+                                     above: rise + top.above, below: drop + bottom.below) { point in
+                        top.draw(CGPoint(x: point.x, y: point.y - rise))
+                        bottom.draw(CGPoint(x: point.x, y: point.y + drop))
+                    })
+                    index += 2
+                } else {
+                    boxes.append(typeset(node, size: size, color: color))
+                    index += 1
+                }
+            }
+            let row = boxes
             return Box(width: boxes.reduce(0) { $0 + $1.width },
                        above: boxes.map(\.above).max() ?? 0, below: boxes.map(\.below).max() ?? 0) { point in
                 var p = point
-                for box in boxes { box.draw(p); p.x += box.width }
+                for box in row { box.draw(p); p.x += box.width }
             }
         case .script(let body, let upper):
             let box = typeset(body, size: smaller, color: color)

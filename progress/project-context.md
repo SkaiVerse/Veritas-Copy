@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S03.1 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+Comparison 132. Existing row layout advanced horizontally for each script. Opposite adjacent scripts now share one column in either order. Use measured heights for clearance around nested fractions. Retain the single-script path, bounds, source, PDF and fallback. No dependency or persistence change.
+
 ## Docs S02.33 · BM-24 BM-05 BM-08 BL-10 BK-14 · 2026-12-31
 
 Comparison 66. Add Move to Document to Actions for eligible direct text ranges. Reuse the existing picker, peer checks and publication, validating exact range, IDs, route, zoom, locks, revision and lift state after scanning. Suppress the selection slash shortcut while the picker is in front. Preserve local Move To.

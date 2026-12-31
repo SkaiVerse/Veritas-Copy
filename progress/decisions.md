@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## S03 · Offline formula boundaries · 2026-12-31
+
+Use the existing bounded Swift parser and UIKit renderer for comparison 132, preserving original source and fallback. No third-party dependency, network, stored preview or executable macros. Keep new inline representations and baseline persistence gated by the storage register. Verify [Craft formula behaviors](https://support.craft.do/en/write-and-edit/math-formulas) on iPad.
+
 ## S02.1 · Docs query scope · 2026-12-31
 
 Use the [Craft iOS search syntax](https://support.craft.do/en/organize-and-find/search) as the reference for comparison 48. Quick Open searches destinations, paths and aliases. Keep document Find literal by default. Preserve the separate Library and handwriting index. A title hit is insufficient proof of document body search.

@@ -14,6 +14,12 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s03_opposite_equation_scripts_share_a_column_with_clearance(self):
+        src = Path("App/Sources/Editor/TextContentRenderer.swift").read_text(encoding="utf-8")
+        for token in ("upper != secondUpper", "max(top.width, bottom.width)", "top.below + bottom.above",
+                      "point.y - rise", "point.y + drop", "index += 2", "box.width < 2000", "box.height < 400"):
+            self.assertIn(token, src)
+
     def test_s02_direct_transfer_rechecks_exact_range_and_does_not_lift(self):
         folder = Path("App/Sources/Editor")
         code = (folder / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S03.1 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+Device verification remains open for S03.1. Check baseline position and clipping in previews, blocks and PDF on iPad. Next extend bounded indexed radical support.
+
 ## Docs S02.33 · BM-24 BM-05 BM-08 BL-10 BK-14 · 2026-12-31
 
 Device verification remains open for S02.33. Verify both entry points, pointer and touch cancellation, source-only Undo and interrupted publication on Apple. Unsupported content stays on existing paths. Next S03 offline renderer review.

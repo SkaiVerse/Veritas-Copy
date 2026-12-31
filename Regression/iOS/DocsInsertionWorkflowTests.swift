@@ -302,6 +302,18 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testEquationScriptsUseOneColumnInEitherOrder() throws {
+        let first = try TextContentRenderer.equation("x_i^2", dark: false)
+        let second = try TextContentRenderer.equation("x^2_i", dark: true)
+        let single = try TextContentRenderer.equation("x^2", dark: false)
+        XCTAssertEqual(first.size, second.size)
+        XCTAssertEqual(first.size.width, single.size.width)
+        XCTAssertGreaterThan(first.size.height, single.size.height)
+        let tall = try TextContentRenderer.equation(#"x_{\frac{a}{b}}^{\frac{c}{d}}"#, dark: false)
+        XCTAssertGreaterThan(tall.size.height, first.size.height)
+    }
+
+    @MainActor
     func testTransferRejectsAChangedOwnerAndPublishesBothRevisionsOnce() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = VeritasLibraryStore(rootDirectory: root)

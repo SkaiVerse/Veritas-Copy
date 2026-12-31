@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## AC-18 · Offline formula coverage
+
+Use [Craft formula examples](https://support.craft.do/en/write-and-edit/math-formulas) in light and dark, large text, narrow panes, keyboard and Pencil. Compare both script orders, tall fractions, roots, matrices, malformed rows, excess columns, oversized source and invalid commands. Check baseline, gap, clipping and reading order. Compare the block, preview and PDF. Verify exact original source through Markdown, backup and older readers. Keep unsupported notation editable. Never treat a parser test as visual proof.
+
 ## AC-17 · Recording actions
 
 Use two disposable recordings with different spoken tokens. Reorder or remove the first during transcription of the second. Test duplicate IDs and labels, interrupted recognition, denied permission, stale results after closing and switching panes, existing transcripts, shared filenames and a content-addressed file. Reopen the Doc, record and board after each change. Check the target and peer separately in both handwriting modes.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S03.1 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+codex/craft-tables after b8802c71975d781daeb8713a5d8e07c710b4d7a7. Local-only instruction in effect. Windows Python 3.11. Comparison 132. Existing row layout advanced horizontally for each script. Opposite adjacent scripts now share one column in either order. Use measured heights for clearance around nested fractions. Retain the single-script path, bounds, source, PDF and fallback. No dependency or persistence change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-03 AC-05 AC-06 AC-18 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 328 tests. Hosted tests compare script orders, single-script widths and tall fraction heights. Portable checks cover placement and limits. |
+| Local Apple suite | AC-03 AC-05 AC-06 AC-18 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-03 AC-05 AC-06 AC-18 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check baseline position and clipping in previews, blocks and PDF on iPad. Next extend bounded indexed radical support. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.33 · BM-24 BM-05 BM-08 BL-10 BK-14 · 2026-12-31
 
 codex/craft-tables after 73d84f48d228c05e64f1efca72f8afd3296386fa. Local-only instruction in effect. Windows Python 3.11. Comparison 66. Add Move to Document to Actions for eligible direct text ranges. Reuse the existing picker, peer checks and publication, validating exact range, IDs, route, zoom, locks, revision and lift state after scanning. Suppress the selection slash shortcut while the picker is in front. Preserve local Move To.

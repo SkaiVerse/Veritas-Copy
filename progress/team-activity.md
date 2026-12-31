@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S03.1 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+Codex on codex/craft-tables from b8802c7. Stack paired scripts in one offline equation column. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.33 · BM-24 BM-05 BM-08 BL-10 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from 73d84f4. Recheck direct block selections before cross-document moves. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
