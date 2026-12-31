@@ -4237,9 +4237,7 @@ public struct TextDocumentEditorView: View {
                     contentMatchesTheme: settings.contentMatchesTheme,
                     readOnly: docViewMode.isReadOnly,
                     open: {
-                        textFlushBox.flush?()
-                        textFlushBox.endEditGroup?()
-                        openBoard?(target, TextBlockAddress(noteID: document.id, blockID: id))
+                        openBoardPlacement(target, block: id)
                     },
                     manage: { presentAdvancedContent(content, existing: id) }
                 )
@@ -4247,9 +4245,7 @@ public struct TextDocumentEditorView: View {
                 let card = textSummaries.first { $0.id == target && $0.isWhiteboard && $0.deletedAt == nil }
                 TextBoardCard(summary: card, store: store, matchTheme: settings.contentMatchesTheme, readOnly: docViewMode.isReadOnly,
                               open: {
-                    textFlushBox.flush?()
-                    textFlushBox.endEditGroup?()
-                    openBoard?(target, TextBlockAddress(noteID: document.id, blockID: id))
+                    openBoardPlacement(target, block: id)
                 }, manage: { presentAdvancedContent(content, existing: id) })
             }
         case .pageBreak:
@@ -4270,6 +4266,18 @@ public struct TextDocumentEditorView: View {
                 presentAdvancedContent(content, existing: id, codeLanguageID: codeLanguageID, codeThemeID: codeThemeID)
             }
         }
+    }
+
+    private func openBoardPlacement(_ target: UUID, block: UUID) {
+        let source = TextBlockAddress(noteID: document.id, blockID: block)
+        guard document.id == textDocSessionID, !textFlushBox.submitting, let openBoard,
+              textFlushBox.flushForNavigation?() == true,
+              DocsPrivateBoardStore.hasPlacement(target, at: source, in: document) else {
+            showToast("Finish editing or reopen the whiteboard from its current block.")
+            return
+        }
+        textFlushBox.endEditGroup?()
+        openBoard(target, source)
     }
 
     private func embedBoard(_ id: UUID?, title: String?, request: AdvancedTextRequest) throws {

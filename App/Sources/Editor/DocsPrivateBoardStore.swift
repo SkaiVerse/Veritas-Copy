@@ -85,6 +85,14 @@ enum DocsPrivateBoardStore {
         return isolated
     }
 
+    /// Several blocks can refer to the same board. Only one can own this return address.
+    static func hasPlacement(_ id: UUID, at source: TextBlockAddress, in parent: VeritasDocument) -> Bool {
+        guard parent.id == source.noteID, parent.layoutMode == .textDocument, parent.deletedAt == nil,
+              let blocks = parent.textBlocks?.filter({ $0.id == source.blockID }), blocks.count == 1,
+              blocks[0].content == .whiteboard(id) else { return false }
+        return (parent.docsPrivateBoards?.filter { $0.id == id }.count ?? 0) <= 1
+    }
+
     /// A duplicated Doc has a fresh manifest ID but reuses immutable bytes until the first edit.
     /// Bind only the live draft to the new owner. Record bodies still use strict payload IDs.
     static func editorDraft(for entry: DocsPrivateBoard, parent: VeritasDocument,

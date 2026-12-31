@@ -4,6 +4,25 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPrivateBoardHostedTests: XCTestCase {
+    func testBoardPlacementTracksOneExactSourceEvenWithMultipleReferences() {
+        let id = UUID()
+        var parent = VeritasDocument(title: "Doc", layoutMode: .textDocument)
+        let first = TextBlock(content: .whiteboard(id))
+        let second = TextBlock(content: .whiteboard(id))
+        let source = TextBlockAddress(noteID: parent.id, blockID: first.id)
+        parent.textBlocks = [first, second]
+        XCTAssertTrue(DocsPrivateBoardStore.hasPlacement(id, at: source, in: parent))
+        XCTAssertFalse(DocsPrivateBoardStore.hasPlacement(UUID(), at: source, in: parent))
+        parent.textBlocks = [second]
+        XCTAssertFalse(DocsPrivateBoardStore.hasPlacement(id, at: source, in: parent))
+        parent.textBlocks = [first, first]
+        XCTAssertFalse(DocsPrivateBoardStore.hasPlacement(id, at: source, in: parent))
+        parent.textBlocks = [first]
+        let entry = DocsPrivateBoard(id: id, title: "Board", payloadFilename: "test.json")
+        parent.docsPrivateBoards = [entry, entry]
+        XCTAssertFalse(DocsPrivateBoardStore.hasPlacement(id, at: source, in: parent))
+    }
+
     @MainActor func testBoardStartPromptRequiresConfirmedEmptiness() {
         XCTAssertEqual(DocsPrivateBoardCard.startPrompt(for: .empty, readOnly: false), "Tap to start whiteboard")
         XCTAssertEqual(DocsPrivateBoardCard.startPrompt(for: .empty, readOnly: true), "Open empty whiteboard")

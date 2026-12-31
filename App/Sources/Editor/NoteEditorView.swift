@@ -2529,6 +2529,10 @@ public struct NoteEditorView: View {
             return
         }
         if session.dirty {
+            guard DocsPrivateBoardStore.hasPlacement(session.entry.id, at: session.source, in: parent) else {
+                showToast("The source block changed. Your whiteboard draft is still open.")
+                return
+            }
             do {
                 if recordBoardReturn != nil { try DocsRecordSession.prepareBoardAudio(&session.draft, store: store) }
                 let rendered = DocsPrivateBoardStore.renderPreviewPNG(
@@ -2547,9 +2551,6 @@ public struct NoteEditorView: View {
                     clearPreviewWhenEmpty: rendered.isEmpty
                 )
                 if let recordBoardReturn {
-                    guard parent.textBlocks?.contains(where: {
-                        $0.id == session.source.blockID && $0.content == .whiteboard(session.entry.id)
-                    }) == true else { throw DocsPrivateBoardError.wrongOwner }
                     document = committed.updatedParent
                     recordBoardReturn(session.source)
                     return
@@ -2574,8 +2575,8 @@ public struct NoteEditorView: View {
 
     private func openEmbeddedBoard(_ id: UUID, source: TextBlockAddress, role: SplitPaneRole) {
         let origin = role == .primary ? document : secondaryDocument
-        guard let origin, source.noteID == origin.id,
-              origin.textBlocks?.contains(where: { $0.id == source.blockID && $0.content == .whiteboard(id) }) == true
+        guard let origin, privateBoards[role] == nil,
+              DocsPrivateBoardStore.hasPlacement(id, at: source, in: origin)
         else { showToast("Whiteboard unavailable"); return }
 
         // R4: Explicit Doc-owned private board resolution. NEVER falls through to Library.

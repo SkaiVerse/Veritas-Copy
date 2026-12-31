@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.5 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+Comparisons 115 and 127. Check synchronous body serialization before entry. Repeated references are valid, duplicate source IDs are ambiguous. Check the invoking block, owner and board before opening a Doc or record and before committing a changed draft. Guard against replacing an active session. Preserve the draft on failure.
+
 ## Docs G03.4 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
 
 Comparisons 115 and 125. CollectionModel rejects external board IDs in records. The picker nevertheless described a Library link and displayed an empty section. Show private creation and reference removal there. Reject injected external IDs in the picker and both commits. Preserve the Library choice for ordinary Docs.

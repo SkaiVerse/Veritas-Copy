@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_board_navigation_flushes_text_and_checks_the_invoking_placement_before_writes(self):
+        editor = Path("App/Sources/Editor")
+        source = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertEqual(source.count("openBoardPlacement(target, block: id)"), 2)
+        action = source[source.index("private func openBoardPlacement"):source.index("private func embedBoard")]
+        self.assertLess(action.index("flushForNavigation?() == true"), action.index("openBoard(target, source)"))
+        host = (editor / "NoteEditorView.swift").read_text(encoding="utf-8")
+        back = host[host.index("private func returnFromPrivateBoard"):host.index("private func openEmbeddedBoard")]
+        self.assertLess(back.index("DocsPrivateBoardStore.hasPlacement"), back.index("DocsPrivateBoardStore.commit"))
+        self.assertIn("DocsPrivateBoardStore.hasPlacement", (editor / "DocsRecordPage.swift").read_text(encoding="utf-8"))
+
     def test_g03_record_board_picker_matches_the_private_only_record_schema(self):
         editor = Path("App/Sources/Editor")
         text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

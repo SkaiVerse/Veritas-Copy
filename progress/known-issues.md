@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G03.5 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+Device verification remains open for G03.5. Verify first tap, stale owners, IME, Back while dirty, both panes and both handwriting modes. Next check board recording and modal ownership.
+
 ## Docs G03.4 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
 
 Device verification remains open for G03.4. Check private record creation, replacement, removal and Save versus Discard. Keep ordinary Doc external links. Next check board return identity and capture ownership.

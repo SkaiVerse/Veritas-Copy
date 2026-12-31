@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.5 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+codex/craft-tables after feb04c58a17ab01417d007d6c4a41484f62c334b. Local-only instruction in effect. Windows Python 3.11. Comparisons 115 and 127. Check synchronous body serialization before entry. Repeated references are valid, duplicate source IDs are ambiguous. Check the invoking block, owner and board before opening a Doc or record and before committing a changed draft. Guard against replacing an active session. Preserve the draft on failure.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 254 tests. Hosted multi-reference and duplicate identity tests plus portable entry and return ordering. |
+| Local Apple suite | AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify first tap, stale owners, IME, Back while dirty, both panes and both handwriting modes. Next check board recording and modal ownership. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.4 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
 
 codex/craft-tables after b0a54dbfffe7a5bbf16c2c203c59fbac7f9e0a19. Local-only instruction in effect. Windows Python 3.11. Comparisons 115 and 125. CollectionModel rejects external board IDs in records. The picker nevertheless described a Library link and displayed an empty section. Show private creation and reference removal there. Reject injected external IDs in the picker and both commits. Preserve the Library choice for ordinary Docs.

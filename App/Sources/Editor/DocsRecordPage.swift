@@ -41,8 +41,7 @@ final class DocsRecordBoardRoute {
     @MainActor
     init(session: DocsRecordSession, id: UUID, source: TextBlockAddress) throws {
         let parent = session.document
-        guard source.noteID == parent.id,
-              parent.textBlocks?.contains(where: { $0.id == source.blockID && $0.content == .whiteboard(id) }) == true,
+        guard DocsPrivateBoardStore.hasPlacement(id, at: source, in: parent),
               let entry = DocsPrivateBoardRules.entry(for: id, in: parent) else {
             throw DocsPrivateBoardError.missingManifestEntry
         }
