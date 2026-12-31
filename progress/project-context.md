@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.6 · AC-08 AC-15 CL-112 CL-113 WD-03 BK-14 · 2026-12-31
+
+Comparisons 123 and 126. Audio and paper sheets were bound to the hidden parent outside Collection pages. Resolve by target pane and keep changes on that board until Back. Check the captured owner before saving a modal callback. Use the board draft for direct tool mutations in ordinary Docs too. Preserve ordinary pane saves and native drawing.
+
 ## Docs G03.5 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
 
 Comparisons 115 and 127. Check synchronous body serialization before entry. Repeated references are valid, duplicate source IDs are ambiguous. Check the invoking block, owner and board before opening a Doc or record and before committing a changed draft. Guard against replacing an active session. Preserve the draft on failure.

@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_board_sheets_and_tools_edit_the_visible_draft_in_either_pane(self):
+        source = Path("App/Sources/Editor/NoteEditorView.swift").read_text(encoding="utf-8")
+        sheets = source[source.index("private func attachSecondarySheets"):source.index(".sheet(isPresented: $showPDFImportPicker)", source.index("private func attachSecondarySheets"))]
+        self.assertIn("privateBoards[targetRole]?.entry.id", sheets)
+        self.assertIn("privateBoardBinding(role: targetRole, fallback: ordinary)", sheets)
+        self.assertIn("session.entry.id == boardID", sheets)
+        self.assertEqual(sheets.count("saveTarget()"), 2)
+        self.assertIn("document: targetDocBinding", sheets)
+        mutations = source[source.index("private func mutateDocument"):source.index("private func insertPickedImage")]
+        self.assertLess(mutations.index("if var session = privateBoards[role]"), mutations.index("mutate(&session.draft)"))
+        self.assertLess(mutations.index("guard recordBoardReturn == nil"), mutations.index("mutate(&document)"))
+
     def test_g03_board_navigation_flushes_text_and_checks_the_invoking_placement_before_writes(self):
         editor = Path("App/Sources/Editor")
         source = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

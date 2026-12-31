@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.6 · AC-08 AC-15 CL-112 CL-113 WD-03 BK-14 · 2026-12-31
+
+codex/craft-tables after 623ccfab1533d88e1a9e0d7ad8d04ea51f5eeba8. Local-only instruction in effect. Windows Python 3.11. Comparisons 123 and 126. Audio and paper sheets were bound to the hidden parent outside Collection pages. Resolve by target pane and keep changes on that board until Back. Check the captured owner before saving a modal callback. Use the board draft for direct tool mutations in ordinary Docs too. Preserve ordinary pane saves and native drawing.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-08 AC-15 CL-112 CL-113 WD-03 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 255 tests. Portable modal and mutation routing checks. |
+| Local Apple suite | AC-08 AC-15 CL-112 CL-113 WD-03 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-08 AC-15 CL-112 CL-113 WD-03 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Test paper, highlighter, recordings and peer focus on the device, including record Save and Discard. Next guard delayed transcript and removal actions. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.5 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
 
 codex/craft-tables after feb04c58a17ab01417d007d6c4a41484f62c334b. Local-only instruction in effect. Windows Python 3.11. Comparisons 115 and 127. Check synchronous body serialization before entry. Repeated references are valid, duplicate source IDs are ambiguous. Check the invoking block, owner and board before opening a Doc or record and before committing a changed draft. Guard against replacing an active session. Preserve the draft on failure.

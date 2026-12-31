@@ -1814,23 +1814,34 @@ public struct NoteEditorView: View {
     private func attachSecondarySheets<V: View>(to content: V) -> some View {
         let targetRole = targetRoleForModal
         let useSecondary = (targetRole == .secondary && secondaryDocument != nil)
-        let targetDocBinding = recordBoardReturn != nil
-            ? privateBoardBinding(role: .primary, fallback: $document)
-            : (useSecondary ? (secondaryDocumentBinding ?? $document) : $document)
+        let ordinary = useSecondary ? (secondaryDocumentBinding ?? $document) : $document
+        let boardID = privateBoards[targetRole]?.entry.id
+        let targetDocBinding = boardID == nil ? ordinary : privateBoardBinding(role: targetRole, fallback: ordinary)
         let targetAssetDir = store.assetDirectory(for: targetDocBinding.wrappedValue.id)
+
+        let owner = targetDocBinding.wrappedValue.id
+        let saveTarget: () -> Void = {
+            if let boardID {
+                guard var session = privateBoards[targetRole], session.entry.id == boardID,
+                      session.draft.id == owner, session.dirty else { return }
+                session.draft.modifiedAt = Date()
+                privateBoards[targetRole] = session
+            } else if useSecondary {
+                guard var sec = secondaryDocument, sec.id == owner else { return }
+                sec.modifiedAt = Date()
+                secondaryDocument = sec
+                store.scheduleSaveDocument(sec, debounce: 0.15)
+            } else if document.id == owner {
+                document.modifiedAt = Date()
+                onSaveDocument(document)
+            }
+        }
 
         return content
             .sheet(isPresented: $showPaperTemplateSheet) {
                 PaperTemplateConfigSheet(document: targetDocBinding, palette: palette)
                     .onDisappear {
-                        if useSecondary, var sec = secondaryDocument {
-                            sec.modifiedAt = Date()
-                            secondaryDocument = sec
-                            store.scheduleSaveDocument(sec, debounce: 0.15)
-                        } else {
-                            document.modifiedAt = Date()
-                            onSaveDocument(document)
-                        }
+                        saveTarget()
                     }
             }
             .sheet(isPresented: $showAudioSheet) {
@@ -1840,14 +1851,7 @@ public struct NoteEditorView: View {
                     audioManager: audioManager,
                     palette: palette,
                     onSave: {
-                        if useSecondary, var sec = secondaryDocument {
-                            sec.modifiedAt = Date()
-                            secondaryDocument = sec
-                            store.scheduleSaveDocument(sec, debounce: 0.15)
-                        } else {
-                            document.modifiedAt = Date()
-                            onSaveDocument(document)
-                        }
+                        saveTarget()
                     }
                 )
             }
@@ -2016,8 +2020,7 @@ public struct NoteEditorView: View {
     }
 
     private func mutateDocument(for role: SplitPaneRole, _ mutate: (inout VeritasDocument) -> Void) {
-        if recordBoardReturn != nil {
-            guard var session = privateBoards[role] else { return }
+        if var session = privateBoards[role] {
             mutate(&session.draft)
             session.draft.layoutMode = .whiteboard
             session.draft.modifiedAt = Date()
@@ -2025,6 +2028,7 @@ public struct NoteEditorView: View {
             privateBoards[role] = session
             return
         }
+        guard recordBoardReturn == nil else { return }
         if role == .secondary {
             guard !isClosingSecondaryPane, var sec = secondaryDocument else { return }
             mutate(&sec)
