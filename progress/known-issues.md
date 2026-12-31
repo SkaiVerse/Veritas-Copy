@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G04.7 · AC-03 AC-06 AC-16 · 2026-12-31
+
+Device verification remains open for G04.7. Exercise keyboard, undo, VoiceOver, composition, stale input and reopen in both panes. Next check preview changes and command layout.
+
 ## Docs G04.6 · AC-01 AC-03 AC-06 AC-16 · 2026-12-31
 
 Device verification remains open for G04.6. Exercise write failure, retry, removal, stale pane, record Cancel and undo after closing a full-screen editor. Next address equation input.

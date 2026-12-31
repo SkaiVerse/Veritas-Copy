@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G04.7 · AC-03 AC-06 AC-16 · 2026-12-31
+
+codex/craft-tables after 663bae37cca0381870d5d56f337f1f4927633ffa. Local-only instruction in effect. Windows Python 3.11. Clip 10 at 370–414 seconds keeps editable TeX below the preview. The Veritas shortcuts always appended. Route shortcuts to the live native input with selection, ownership and marked text guards. Preserve surrounding Unicode, distinguish control words and use the end caret for the initial insertion.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-03 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 272 tests. Hosted symbol and Unicode boundary cases plus a portable native input wiring check. |
+| Local Apple suite | AC-03 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-03 AC-06 AC-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise keyboard, undo, VoiceOver, composition, stale input and reopen in both panes. Next check preview changes and command layout. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G04.6 · AC-01 AC-03 AC-06 AC-16 · 2026-12-31
 
 codex/craft-tables after 303bd963a772ff1e67806aa1962a5abcca7b3b0c. Local-only instruction in effect. Windows Python 3.11. Check active pane and source, detect canonically equivalent byte changes and prepare the same validated body as insertion. For legacy notes without RTF, encode the captured rich body first. A root Doc write must succeed before history, installation or dismissal. Keep enclosing record session durability and Classic routes unchanged.

@@ -5,6 +5,15 @@ import DocumentModel
 
 @MainActor
 final class DocsSourceAndSketchHostedTests: XCTestCase {
+    func testEquationSnippetSeparatesControlWordsAtSelectionEdges() {
+        let raw: NSString = "😀=x+y"
+        let range = raw.range(of: "x+")
+        XCTAssertEqual(DocsEquationInput.token("\\pi", in: raw, selection: range), "\\pi ")
+        XCTAssertEqual(DocsEquationInput.token("\\sqrt{x}", in: raw, selection: range), "\\sqrt{x}")
+        XCTAssertEqual(DocsEquationInput.token("x^{2}", in: "\\pi", selection: NSRange(location: 3, length: 0)), " x^{2}")
+        XCTAssertNil(DocsEquationInput.token("x", in: raw, selection: NSRange(location: 0, length: 99)))
+    }
+
     func testSourceSaveDistinguishesEquivalentUnicodeRepresentations() {
         let composed = TextBlockContent.code(.swift, "é/")
         let decomposed = TextBlockContent.code(.swift, "e\u{301}/")

@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g04_equation_snippets_use_the_live_selection(self):
+        source = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        view = source[source.index("struct DocsEquationEditorSheet"):source.index("private struct DocsCodePreviewTextView")]
+        self.assertNotIn("source +=", view)
+        self.assertIn("snippetInput.insert(token, expected: source)", view)
+        bridge = source[source.index("final class DocsEquationInput"):source.index("enum DocsSketchPage")]
+        for key in ["weak var editor: UITextView?", "editor.window != nil", "editor.markedTextRange == nil",
+                    "editor.textStorage.string.utf8.elementsEqual(expected.utf8)", "selection: editor.selectedRange",
+                    "editor.insertText(token)", "input.editor = view"]:
+            self.assertIn(key, bridge)
+
     def test_g04_existing_source_write_precedes_history_and_dismissal(self):
         view = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         block = view[view.index("let checkedSource = DocsSourcePresentation"):view.index("private func handleShortcut")]

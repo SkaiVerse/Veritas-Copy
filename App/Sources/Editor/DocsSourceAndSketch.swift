@@ -347,6 +347,8 @@ struct DocsEquationEditorSheet: View {
     @State private var failure: String?
     @State private var confirmRemoval = false
 
+    @State private var snippetInput = DocsEquationInput()
+
     private let snippets = [
         ("\\frac{a}{b}", "a/b"),
         ("\\sqrt{x}", "√x"),
@@ -442,7 +444,12 @@ struct DocsEquationEditorSheet: View {
                         HStack(spacing: 8) {
                             ForEach(snippets, id: \.0) { token, label in
                                 Button(label) {
-                                    source += (source.isEmpty ? "" : " ") + token
+                                    guard let next = snippetInput.insert(token, expected: source) else {
+                                        failure = "Finish typing in the equation before inserting a symbol."
+                                        return
+                                    }
+                                    failure = nil
+                                    source = next
                                 }
                                 .font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 10)
@@ -481,7 +488,7 @@ struct DocsEquationEditorSheet: View {
                                 .padding(.horizontal, 14)
                         }
                     } else {
-                        DocsCodeInputRepresentable(source: $source, adaptiveTextColor: true)
+                        DocsCodeInputRepresentable(source: $source, input: snippetInput, adaptiveTextColor: true)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .padding(.horizontal, 4)
                     }
@@ -1088,8 +1095,35 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
     }
 }
 
+final class DocsEquationInput {
+    weak var editor: UITextView?
+
+    static func token(_ snippet: String, in source: NSString, selection: NSRange) -> String? {
+        guard selection.location >= 0, selection.location <= source.length, selection.length >= 0,
+              selection.length <= source.length - selection.location else { return nil }
+        let end = NSMaxRange(selection)
+        let before = selection.location > 0 ? source.character(at: selection.location - 1) : 0
+        let after = end < source.length ? source.character(at: end) : 0
+        func letter(_ unit: unichar) -> Bool { (65...90).contains(unit) || (97...122).contains(unit) }
+        // Separate control words from adjacent letters without rewriting the surrounding TeX.
+        let prefix = letter(before) && snippet.first?.isLetter == true ? " " : ""
+        let suffix = letter(after) && snippet.last?.isLetter == true ? " " : ""
+        return prefix + snippet + suffix
+    }
+
+    @MainActor func insert(_ snippet: String, expected: String) -> String? {
+        guard let editor, editor.isEditable, editor.window != nil, editor.markedTextRange == nil,
+              editor.textStorage.string.utf8.elementsEqual(expected.utf8),
+              let token = Self.token(snippet, in: expected as NSString, selection: editor.selectedRange),
+              editor.isFirstResponder || editor.becomeFirstResponder() else { return nil }
+        editor.insertText(token)
+        return editor.textStorage.string
+    }
+}
+
 private struct DocsCodeInputRepresentable: UIViewRepresentable {
     @Binding var source: String
+    let input: DocsEquationInput
     var adaptiveTextColor: Bool = false
 
     final class Coordinator: NSObject, UITextViewDelegate {
@@ -1113,6 +1147,9 @@ private struct DocsCodeInputRepresentable: UIViewRepresentable {
         view.spellCheckingType = .no
         view.autocapitalizationType = .none
         view.textContainerInset = UIEdgeInsets(top: 12, left: 10, bottom: 20, right: 12)
+        view.text = source
+        view.selectedRange = NSRange(location: view.textStorage.length, length: 0)
+        input.editor = view
         view.delegate = context.coordinator
         return view
     }

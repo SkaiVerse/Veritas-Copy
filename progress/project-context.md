@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G04.7 · AC-03 AC-06 AC-16 · 2026-12-31
+
+Clip 10 at 370–414 seconds keeps editable TeX below the preview. The Veritas shortcuts always appended. Route shortcuts to the live native input with selection, ownership and marked text guards. Preserve surrounding Unicode, distinguish control words and use the end caret for the initial insertion.
+
 ## Docs G04.6 · AC-01 AC-03 AC-06 AC-16 · 2026-12-31
 
 Check active pane and source, detect canonically equivalent byte changes and prepare the same validated body as insertion. For legacy notes without RTF, encode the captured rich body first. A root Doc write must succeed before history, installation or dismissal. Keep enclosing record session durability and Classic routes unchanged.
