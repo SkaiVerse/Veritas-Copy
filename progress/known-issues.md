@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.25 · CL-116 CL-115 AC-10 IT-14 · 2026-12-31
+
+S04.25 remains unverified on Apple. Next gate the archive behind an explicit Complete Collection control. Check visual fidelity and recovery on a paired iPad.
+
 ## Docs S04.24 · CL-116 CL-115 IT-16 · 2026-12-31
 
 S04.24 remains unverified on Apple. Next flatten photos and sketches. Require explicit ZIP selection, revision checks, independent extraction and cleanup before acceptance.

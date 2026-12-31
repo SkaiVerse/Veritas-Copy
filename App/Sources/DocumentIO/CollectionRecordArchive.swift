@@ -1,4 +1,6 @@
 import Foundation
+import UIKit
+import PencilKit
 import DocumentModel
 
 /// Complete Collection only. No lookup in the Library asset directory and
@@ -25,7 +27,26 @@ struct CollectionRecordArchive {
         return bytes
     }
 
-    mutating func append(_ record: CollectionRecord, markdown: CollectionExport.MarkdownRecord) throws {
+    @MainActor private static func photo(_ image: VeritasImageObject, body: CollectionRecordBody) throws -> Data {
+        let bytes = try checked(image.assetFilename, in: body)
+        guard let base = PDFAndExportManager.downsampledImage(data: bytes, maxPixelEdge: 2048) else {
+            throw DocsExportAssetError.unavailable
+        }
+        if let name = image.markupFilename {
+            let drawing = try PKDrawing(data: checked(name, in: body))
+            guard let png = DocsExportPayload.flattenedPhoto(image, base: base, drawing: drawing)?.pngData() else {
+                throw DocsExportAssetError.unavailable
+            }
+            return png
+        }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: base.size, format: format).pngData { _ in
+            base.draw(in: CGRect(origin: .zero, size: base.size))
+        }
+    }
+
+    @MainActor mutating func append(_ record: CollectionRecord, markdown: CollectionExport.MarkdownRecord) throws {
         let prefix = "Record-" + record.id.uuidString + "/"
         var page = markdown.data
         guard let body = record.docsBody else {
@@ -48,6 +69,25 @@ struct CollectionRecordArchive {
             let path = "assets/audio-\(index + 1).m4a"
             try add(prefix + path, bytes: Self.checked(track.filename, in: body))
             links.append("- [Recording \(index + 1)](" + path + ")")
+        }
+        for (index, image) in body.document.images.enumerated() {
+            let path = "assets/photo-\(index + 1).png"
+            let png = try autoreleasepool { try Self.photo(image, body: body) }
+            try add(prefix + path, bytes: png)
+            links.append("![" + CollectionExport.escapeMarkdown(image.caption ?? "Photo") + "](" + path + ")")
+        }
+        for (index, sketch) in (body.document.docsSketches ?? []).enumerated() {
+            let path = "assets/sketch-\(index + 1).png"
+            let png: Data = try autoreleasepool {
+                let bytes = try Self.checked(sketch.drawingFilename, in: body)
+                let drawing = try PKDrawing(data: bytes)
+                guard let png = DocsSketchPage.exportImage(sketch, drawing: drawing)?.pngData() else {
+                    throw DocsExportAssetError.unavailable
+                }
+                return png
+            }
+            try add(prefix + path, bytes: png)
+            links.append("![" + CollectionExport.escapeMarkdown(sketch.title) + "](" + path + ")")
         }
         if !links.isEmpty {
             page.append(contentsOf: ("\n## Attachments\n\n" + links.joined(separator: "\n") + "\n").utf8)

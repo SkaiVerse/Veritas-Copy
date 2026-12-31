@@ -189,6 +189,10 @@ extension DocsExportPayload {
         else { expected = try? DocsExportFiles.fingerprint(ink) }
         guard let expected, let data = try? DocsExportFiles.checkedBytes(ink, expected: expected),
               let drawing = try? PKDrawing(data: data) else { return nil }
+        return flattenedPhoto(item, base: base, drawing: drawing)
+    }
+
+    static func flattenedPhoto(_ item: VeritasImageObject, base: UIImage, drawing: PKDrawing) -> UIImage? {
         let canvas: CGRect
         if let width = item.markupCanvasWidth, let height = item.markupCanvasHeight,
            width.isFinite, height.isFinite, width > 1, height > 1 {

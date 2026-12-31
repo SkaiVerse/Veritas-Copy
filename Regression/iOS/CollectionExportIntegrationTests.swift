@@ -1,9 +1,38 @@
 import XCTest
 import PDFKit
+import PencilKit
+import UIKit
 import DocumentModel
 @testable import Veritas
 
 final class CollectionExportIntegrationTests: XCTestCase {
+    @MainActor
+    func testRecordArchiveRejectsUnreadableMarkupInsteadOfExportingTheOriginal() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 8)).pngData { _ in }
+        let name = VeritasLibraryStore.deduplicatedAssetFilename(for: image, fileExtension: "png")
+        func stage(_ ink: Data) throws -> CollectionRecordArchive {
+            let markup = VeritasLibraryStore.deduplicatedAssetFilename(for: ink, fileExtension: "pkdrawing")
+            var row = CollectionRecord(pageText: "Photo")
+            var doc = VeritasDocument(id: row.id, layoutMode: .textDocument, richBodyPlainText: "Photo")
+            doc.textBlocks = [TextBlock()]
+            var photo = VeritasImageObject(assetFilename: name, rect: RectD(x: 0, y: 0, width: 10, height: 8))
+            photo.markupFilename = markup
+            doc.images = [photo]
+            row.docsBody = try CollectionRecordBody(document: doc, assets: [name: image, markup: ink])
+            let item = VeritasCollection(name: "Photos", records: [row])
+            let pages = try CollectionExport(item, scope: .complete).markdownRecords(includeProperties: false)
+            var archive = CollectionRecordArchive()
+            try archive.append(row, markdown: pages[0])
+            return archive
+        }
+        let archive = try stage(PKDrawing().dataRepresentation())
+        XCTAssertEqual(archive.parts.count, 2)
+        XCTAssertTrue(archive.parts[0].path.hasSuffix("assets/photo-1.png"))
+        XCTAssertNotNil(UIImage(data: archive.parts[0].data))
+        XCTAssertThrowsError(try stage(Data([0, 1, 2])))
+    }
+
+    @MainActor
     func testRecordArchiveUsesOnlyMatchingRecordAssetsAndStablePaths() throws {
         let bytes = Data([11, 12, 13])
         let name = VeritasLibraryStore.deduplicatedAssetFilename(for: bytes, fileExtension: "m4a")

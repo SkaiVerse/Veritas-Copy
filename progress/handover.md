@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.25 · CL-116 CL-115 AC-10 IT-14 · 2026-12-31
+
+codex/craft-tables after 581864c0c96bde914c25b18a52922ed3ac82759c. Local only. Windows Python 3.11. Comparison 140. Reuse the Docs photo compositor and bounded sketch export with verified in-memory record assets. Fail the entire archive for unreadable markup. Include generated PNGs only. No changes to live PencilKit or canvas data.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-116 CL-115 AC-10 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 363 tests. Hosted test covers accepted PNGs and rejected malformed markup. Portable guards check the shared rendering routes. |
+| Local Apple suite | CL-116 CL-115 AC-10 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-116 CL-115 AC-10 IT-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next gate the archive behind an explicit Complete Collection control. Check visual fidelity and recovery on a paired iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs S04.24 · CL-116 CL-115 IT-16 · 2026-12-31
 
 codex/craft-tables after 187b3840d4a8f18f07e991ebd00501d7f96332ec. Local only. Windows Python 3.11. Comparison 140. Build an isolated archive member list for direct files and recordings from an explicitly complete Collection. Use generated relative paths and record folders, validate exact hashes and file sizes and bound member count and total bytes. No asset access from ordinary files, saved views or Library roots. No UI yet.

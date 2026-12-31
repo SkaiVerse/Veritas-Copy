@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_record_media_never_falls_back_to_unmarked_photos(self):
+        src = Path("App/Sources/DocumentIO/CollectionRecordArchive.swift").read_text(encoding="utf-8")
+        for token in ("maxPixelEdge: 2048", "if let name = image.markupFilename",
+                      "try PKDrawing(data: checked(name, in: body))", "DocsExportPayload.flattenedPhoto",
+                      "DocsSketchPage.exportImage", "body.document.images.enumerated()"):
+            self.assertIn(token, src)
+        self.assertNotIn("try?", src)
+        self.assertNotIn("?? base", src)
+
     def test_s04_complete_attachment_archive_uses_only_direct_record_data(self):
         src = Path("App/Sources/DocumentIO/CollectionRecordArchive.swift").read_text(encoding="utf-8")
         for token in ("body.document.id == record.id", "body.assets[filename]", "VeritasLibraryStore.deduplicatedAssetFilename",

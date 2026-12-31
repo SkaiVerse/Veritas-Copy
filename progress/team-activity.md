@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.25 · CL-116 CL-115 AC-10 IT-14 · 2026-12-31
+
+Codex on codex/craft-tables from 581864c. Flatten record photos and sketches without exposing unmarked originals. No changes to either handwriting mode.
+
 ## Docs S04.24 · CL-116 CL-115 IT-16 · 2026-12-31
 
 Codex on codex/craft-tables from 187b384. Scope complete-record attachments to verified owner directories. No changes to either handwriting mode.
