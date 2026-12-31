@@ -4,6 +4,22 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    func testQuickLookDoesNotRestartStoppedMovedOrReplacedAudio() {
+        let owner = UUID(), track = URL(fileURLWithPath: "/fixture/track.m4a")
+        let origin = DocsInsertionOrigin(mount: UUID(), route: DocsPageRoute(), edit: 1, secondary: false)
+        let pause = DocsPreviewAudio(owner: owner, origin: origin, url: track, time: 7)
+        func accepts(_ active: URL?, time: Double = 7, playing: Bool = false, recording: Bool = false) -> Bool {
+            pause.accepts(owner: owner, origin: origin, active: active, time: time, playing: playing, recording: recording)
+        }
+        XCTAssertTrue(accepts(track))
+        XCTAssertFalse(accepts(nil))
+        XCTAssertFalse(accepts(track.appendingPathExtension("other")))
+        XCTAssertFalse(accepts(track, time: 12))
+        XCTAssertFalse(accepts(track, playing: true))
+        XCTAssertFalse(accepts(track, recording: true))
+        XCTAssertFalse(pause.accepts(owner: UUID(), origin: origin, active: track, time: 7, playing: false, recording: false))
+    }
+
     func testFileProbeReturnsOnlyVerifiedOrdinaryAssetsAndRetriesAtTheCurrentLocation() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let legacy = root.appendingPathComponent("Doc", isDirectory: true)

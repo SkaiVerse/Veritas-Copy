@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.13 · DI-12 DI-14 DI-16 AC-15 IX-19 · 2026-12-31
+
+The old dismissal path could reopen a stopped track or replace a different paused player. Capture the actual paused URL and clock with the pane origin. Recheck owner, focus, origin, playback, recording, file and time before resuming without a forced seek. Require the current file and refuse duplicate opens. Keep the existing keyboard return.
+
 ## Docs G02.12 · DI-12 DI-14 DI-16 BM-14 IT-12 · 2026-12-31
 
 V12 and V44. File probes retained an earlier availability while their source changed and Quick Look allowed Share for missing assets. Key checks by filename, owner directory, extension, media mode and retry. Reuse Docs export location validation, re-resolve legacy paths and expose a URL only for a readable regular asset. Preserve explicit sharing for unsupported playback.

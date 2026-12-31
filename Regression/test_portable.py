@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_quick_look_cannot_reopen_a_previous_player(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        section = source[source.index("private func openFileQuickLook"):source.index("private func renameAttachedFile")]
+        self.assertIn("quickLookTarget == nil", section)
+        self.assertIn("document.docsFiles?.contains(file) == true", section)
+        self.assertIn("active: audioManager.activeTrackURL", section)
+        self.assertIn("time: audioManager.clock.currentTimeSeconds", section)
+        self.assertNotIn("seekTo:", section)
+        self.assertIn("returnFromPanel(.preview)", section)
+
     def test_g02_file_availability_and_share_actions_are_bound_to_the_current_source(self):
         editor = Path("App/Sources/Editor")
         media = (editor / "DocsMediaAndLinks.swift").read_text(encoding="utf-8")

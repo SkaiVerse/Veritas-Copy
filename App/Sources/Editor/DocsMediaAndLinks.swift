@@ -700,6 +700,20 @@ struct DocsFileAttachmentCard: View {
     }
 }
 
+/// Return only to the exact player position this preview paused.
+struct DocsPreviewAudio {
+    let owner: UUID
+    let origin: DocsInsertionOrigin
+    let url: URL
+    let time: Double
+
+    func accepts(owner: UUID, origin: DocsInsertionOrigin, active: URL?, time: Double,
+                 playing: Bool, recording: Bool) -> Bool {
+        self.owner == owner && self.origin == origin && active == url &&
+            self.time.isFinite && self.time == time && !playing && !recording
+    }
+}
+
 struct DocsQuickLookSheet: View {
     let url: URL?
     let title: String

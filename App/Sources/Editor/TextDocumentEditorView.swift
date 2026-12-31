@@ -589,7 +589,7 @@ public struct TextDocumentEditorView: View {
     @DocsPresentationState private var renameFileTarget: DocsFileAttachment?
     @State private var renameFileDraft = ""
     @State private var fileAvailabilityRetryNonce = 0
-    @State private var audioSnapshotBeforeQuickLook: (noteID: UUID, url: URL, time: Double, wasPlaying: Bool)?
+    @State private var audioSnapshotBeforeQuickLook: DocsPreviewAudio?
     @State private var reloadingLinkCardIDs = Set<UUID>()
     @DocsPresentationState private var exportSource: DocsExportSource?
     @State private var sketchTicket: DocsMediaTicket?
@@ -2298,6 +2298,7 @@ public struct TextDocumentEditorView: View {
         captionImageTarget = nil
         renameFileTarget = nil
         renameFileDraft = ""
+        quickLookTarget = nil
         audioSnapshotBeforeQuickLook = nil
         sketchTicket = nil
         exportSource = nil
@@ -11044,17 +11045,16 @@ public struct TextDocumentEditorView: View {
     }
 
     private func openFileQuickLook(_ file: DocsFileAttachment) {
+        guard ownsActivePane, document.id == textDocSessionID, quickLookTarget == nil,
+              document.docsFiles?.contains(file) == true else { return }
         rememberKeyboard(.preview)
-        if audioManager.isPlaying, let url = audioManager.activeTrackURL {
-            audioSnapshotBeforeQuickLook = (
-                noteID: document.id,
-                url: url,
-                time: audioManager.clock.currentTimeSeconds,
-                wasPlaying: true
-            )
+        audioSnapshotBeforeQuickLook = nil
+        if audioManager.isPlaying, !audioManager.isRecording, let url = audioManager.activeTrackURL {
             audioManager.playOrPause(url: url)
-        } else {
-            audioSnapshotBeforeQuickLook = nil
+            if !audioManager.isPlaying {
+                audioSnapshotBeforeQuickLook = DocsPreviewAudio(owner: document.id, origin: insertionOrigin,
+                    url: url, time: audioManager.clock.currentTimeSeconds)
+            }
         }
         quickLookTarget = file
     }
@@ -11062,13 +11062,13 @@ public struct TextDocumentEditorView: View {
     private func finishQuickLookDismissal() {
         let audioSnapshot = audioSnapshotBeforeQuickLook
         audioSnapshotBeforeQuickLook = nil
-        if let audioSnapshot,
-           audioSnapshot.wasPlaying,
-           audioSnapshot.noteID == document.id,
-           !audioManager.isRecording,
-           !audioManager.isPlaying,
+        if let audioSnapshot, ownsActivePane, document.id == textDocSessionID,
+           audioSnapshot.accepts(owner: document.id, origin: insertionOrigin, active: audioManager.activeTrackURL,
+                                 time: audioManager.clock.currentTimeSeconds, playing: audioManager.isPlaying,
+                                 recording: audioManager.isRecording),
            FileManager.default.fileExists(atPath: audioSnapshot.url.path) {
-            audioManager.playOrPause(url: audioSnapshot.url, seekTo: audioSnapshot.time)
+            // The player is still paused. Resume it without seeking back to a timer sample.
+            audioManager.playOrPause(url: audioSnapshot.url)
         }
         returnFromPanel(.preview)
     }

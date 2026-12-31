@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.13 · DI-12 DI-14 DI-16 AC-15 IX-19 · 2026-12-31
+
+Device verification remains open for G02.13. Test Quick Look with audio/video, stop and seek in the peer, permission interruption and same-owner keyboard return on iPad.
+
 ## Docs G02.12 · DI-12 DI-14 DI-16 BM-14 IT-12 · 2026-12-31
 
 Device verification remains open for G02.12. Exercise Files provider transitions, offline retry, media availability and actual Quick Look and Share behavior on device.
