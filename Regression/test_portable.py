@@ -74,6 +74,37 @@ class EvidenceTests(unittest.TestCase):
             self.assertIn(key, catalog["strings"])
             self.assertIn('DocsStrings.label("' + key + '")', library)
 
+    def test_q03_reviewed_controls_use_the_docs_catalog_for_fixed_copy(self):
+        root = Path("App/Sources")
+        import re
+        # These actions share the Docs table. Dynamic titles and identifiers stay verbatim.
+        for name, keys in {
+            "DocsCalendarView": ["Today", "Refresh", "Schedule", "Add Task", "Daily Notes"],
+            "DocsCollectionBoard": ["Clear Search"],
+            "DocsCollectionGallery": ["Clear Search"],
+            "DocsCollectionMenus": ["Select", "Cancel"],
+            "DocsCollectionCard": ["Back", "Retry"],
+            "DocsQuickOpen": ["Back", "Cancel"],
+            "DocsMediaAndLinks": ["Preview", "Retry"],
+            "DocsPageCard": ["Cancel"],
+            "DocsStylePanel": ["Preview", "Back"],
+            "DocsSourceAndSketch": ["Undo", "Redo"],
+            "DocsDirectBlocks": ["Organize Blocks"],
+            "TextDocumentEditorView": ["Undo", "Redo", "Daily Notes", "Organize Blocks", "Tasks"],
+        }.items():
+            source = (root / "Editor" / (name + ".swift")).read_text(encoding="utf-8")
+            for key in keys:
+                self.assertIn('DocsStrings.label("' + key + '")', source, (name, key))
+                for control in ("Button", "Text", "Section", "accessibilityLabel"):
+                    # docsButton already translates its title internally.
+                    literal = re.escape(control + '("' + key + '"')
+                    self.assertIsNone(re.search(r"\b" + literal, source), (name, key))
+        editor = (root / "Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        helper = editor.split("private func docsButton(", 1)[1].split("private var findVisible", 1)[0]
+        self.assertIn("let localized = DocsStrings.label(title)", helper)
+        self.assertIn(".accessibilityLabel(localized)", helper)
+        self.assertIn(".help(localized)", helper)
+
     def test_q04_highlight_cancellation_has_no_escaped_tick(self):
         source = Path("App/Sources/Editor/CanvasEditorSharedHelpers.swift").read_text(encoding="utf-8")
         dismantle = source.split("static func dismantleUIView(_ uiView: InkCanvasView", 1)[1].split("private func applyConfig", 1)[0]
@@ -1155,7 +1186,7 @@ class EvidenceTests(unittest.TestCase):
     def test_g04_toolbar_retains_extra_commands_outside_reference_action_group(self):
         source = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
         menu = source[source.index("private var codeOptions:"):source.index("var body: some View", source.index("private var codeOptions:"))]
-        for item in ['Toggle("Wrap Lines"', "Preview Highlighted Code", 'Button("Cancel"', "Remove Code Block",
+        for item in ['Toggle("Wrap Lines"', "Preview Highlighted Code", 'Button(DocsStrings.label("Cancel")', "Remove Code Block",
                      "Custom ID preserved", "Custom theme uses Auto colors"]:
             self.assertIn(item, menu)
         actions = source[source.index("ToolbarItemGroup(placement: .topBarTrailing)"):source.index("struct DocsEquationPreview")]
@@ -1471,7 +1502,7 @@ class EvidenceTests(unittest.TestCase):
         media = Path("App/Sources/Editor/DocsMediaAndLinks.swift").read_text(encoding="utf-8")
         card = media[media.index("private struct DocsFileThumbnail"):media.index("struct DocsPreviewAudio")]
         for token in ("QLThumbnailGenerator.Request", "guard !Task.isCancelled", ".id(previewURL)",
-                      "Button(action: openPreview)", "if let fileURL = previewURL", "Button(\"Retry\""):
+                      "Button(action: openPreview)", "if let fileURL = previewURL", 'Button(DocsStrings.label("Retry"), action: onRetry)'):
             self.assertIn(token, card)
         self.assertNotIn(".onTapGesture", card)
         self.assertNotIn("Data(contentsOf:", card)
@@ -2340,7 +2371,7 @@ class EvidenceTests(unittest.TestCase):
         menu = (editor / "DocsCollectionMenus.swift").read_text(encoding="utf-8")
         self.assertEqual(menu.count("DocsDraftDismissal(dirty: busy || draft.view !="), 4)
         self.assertEqual(menu.count("guard !busy, failure == nil else { return }"), 4)
-        self.assertIn('Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)', menu)
+        self.assertEqual(menu.count('Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)'), 6)
         self.assertEqual(menu.count("try draft.preparedOptions(in: item, source:"), 4)
         self.assertIn("ask?()", (editor / "DocsDraftDismissal.swift").read_text(encoding="utf-8"))
 

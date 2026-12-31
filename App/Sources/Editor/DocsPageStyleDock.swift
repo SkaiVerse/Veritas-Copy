@@ -884,7 +884,7 @@ struct DocsPageStyleDock: View {
 
             Spacer()
 
-            Button("Cancel", action: cancel)
+            Button(DocsStrings.label("Cancel"), action: cancel)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .frame(minWidth: 44, minHeight: 44)

@@ -86,7 +86,7 @@ struct DocsCollectionBoard: View {
                             Text("No matching cards for “\(trimmedSearch)”.")
                                 .font(.caption).foregroundStyle(palette.secondaryText)
                             if let onClearSearch {
-                                Button("Clear Search", action: onClearSearch)
+                                Button(DocsStrings.label("Clear Search"), action: onClearSearch)
                                     .font(.caption.weight(.medium))
                                     .buttonStyle(.borderless)
                             }
@@ -120,7 +120,7 @@ struct DocsCollectionBoard: View {
                 Button("Move to Unassigned", role: .destructive) {
                     onMoveCard(source, nil, true)
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(DocsStrings.label("Cancel"), role: .cancel) {}
             } message: { _ in
                 Text("This record will leave every assigned column for this field.")
             }

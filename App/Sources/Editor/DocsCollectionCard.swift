@@ -285,7 +285,7 @@ struct DocsCollectionCard: View {
             get: { removal != nil }, set: { if !$0 { removal = nil } }
         ), titleVisibility: .visible, presenting: removal) { target in
             Button("Delete Item", role: .destructive) { deleteRecord(target.id, revision: target.revision) }
-            Button("Cancel", role: .cancel) {}
+            Button(DocsStrings.label("Cancel"), role: .cancel) {}
         } message: { _ in
             Text("This removes the page, cover and values. Links to it become unavailable.")
         }
@@ -298,7 +298,7 @@ struct DocsCollectionCard: View {
             Button("Delete View", role: .destructive) {
                 deleteView(target.id, revision: target.revision)
             }
-            Button("Cancel", role: .cancel) {}
+            Button(DocsStrings.label("Cancel"), role: .cancel) {}
         } message: { target in
             let refNote = target.placements > 0
                 ? "This view is linked \(target.placements) time(s) across \(target.notes) note(s). Those links will show a missing-view recovery state until restored or relinked. "
@@ -623,7 +623,7 @@ struct DocsCollectionCard: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
             }
-            Button("Done") {
+            Button(DocsStrings.label("Done")) {
                 uiState.isSearching = false
                 uiState.searchQuery = ""
             }
@@ -1152,7 +1152,7 @@ struct DocsCollectionExpanded: View {
                             } label: {
                                 HStack(spacing: 4) {
                                     Image(systemName: "chevron.left")
-                                    Text("Back")
+                                    Text(DocsStrings.label("Back"))
                                 }
                             }
                             .keyboardShortcut(.cancelAction)
@@ -1233,7 +1233,7 @@ struct DocsCollectionExpanded: View {
                         Text(stateDescription(state))
                     } actions: {
                         Button("Return to document") { onRefresh(); dismiss() }
-                        Button("Retry") { cache.invalidate(link.collectionID) }
+                        Button(DocsStrings.label("Retry")) { cache.invalidate(link.collectionID) }
                     }
                 } else {
                     ProgressView("Opening Collection…")
@@ -1267,13 +1267,13 @@ struct DocsCollectionExpanded: View {
             get: { removal != nil }, set: { if !$0 { removal = nil } }
         ), titleVisibility: .visible, presenting: removal) { target in
             Button("Delete Item", role: .destructive) { deleteRecord(target.id, revision: target.revision) }
-            Button("Cancel", role: .cancel) {}
+            Button(DocsStrings.label("Cancel"), role: .cancel) {}
         }
         .confirmationDialog("Delete “\(pendingDeleteView?.name ?? "View")”?",
                             isPresented: Binding(get: { pendingDeleteView != nil }, set: { if !$0 { pendingDeleteView = nil } }),
                             titleVisibility: .visible, presenting: pendingDeleteView) { target in
             Button("Delete View", role: .destructive) { deleteView(target.id, revision: target.revision) }
-            Button("Cancel", role: .cancel) {}
+            Button(DocsStrings.label("Cancel"), role: .cancel) {}
         } message: { target in
             let refNote = target.placements > 0
                 ? "This view is linked \(target.placements) time(s) across \(target.notes) note(s). Those links will show a missing-view recovery state until restored or relinked. "

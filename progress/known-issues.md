@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs KA-10 DS-04 TK-23 IX-21 CL-104 AC-16 · 2027-01-01
+
+Fixed labels previously used the default SwiftUI table despite matching Docs translations. Human translation, clipping and VoiceOver verification remain open.
+
 ## Docs IX-25 IX-29 IT-08 IT-13 IT-14 DI-12 DI-14 DS-07 · 2027-01-01
 
 Review prevented disclosure of a hidden scope name and credential-bearing URLs. Hosted and package examples cover both title settings and legacy card retention. No changes to handwriting or persistence.

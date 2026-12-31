@@ -67,7 +67,7 @@ struct DocsCollectionSlidersMenu: View {
 
     var body: some View {
         Menu {
-            Button("Select", systemImage: "checkmark.circle", action: onSelect)
+            Button(DocsStrings.label("Select"), systemImage: "checkmark.circle", action: onSelect)
             Button("Layout & Visibility", systemImage: "rectangle.grid.1x2") { onOpen(.layout) }
             Divider()
             Button(filterTitle, systemImage: "line.3.horizontal.decrease") { onOpen(.filter) }
@@ -237,7 +237,7 @@ struct DocsLayoutVisibilityPopover: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
@@ -492,7 +492,7 @@ struct DocsSwitchToKanbanPopover: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                Button("Cancel", action: onCancel)
+                Button(DocsStrings.label("Cancel"), action: onCancel)
                     .frame(maxWidth: .infinity)
                     .buttonStyle(.bordered)
             } else {
@@ -538,7 +538,7 @@ struct DocsSwitchToKanbanPopover: View {
                 }
 
                 HStack(spacing: 10) {
-                    Button("Cancel", action: onCancel)
+                    Button(DocsStrings.label("Cancel"), action: onCancel)
                         .keyboardShortcut(.cancelAction)
                         .frame(maxWidth: .infinity)
                         .buttonStyle(.bordered)
@@ -710,7 +710,7 @@ struct DocsGroupByPopover: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
@@ -896,7 +896,7 @@ struct DocsFilterPopover: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") { save() }.keyboardShortcut(.defaultAction).disabled(busy)
@@ -1012,7 +1012,7 @@ struct DocsSortPopover: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") { save() }.keyboardShortcut(.defaultAction).disabled(busy)
@@ -1126,7 +1126,7 @@ struct DocsConfigureCollectionSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { saveName() }
@@ -1286,7 +1286,7 @@ struct DocsPlacementStylePopover: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") {

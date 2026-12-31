@@ -166,7 +166,7 @@ struct DocsFieldEditor: View {
             }
             if !isNew { Button("Delete Field", role: .destructive) { deleting = true } }
             HStack {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                     .frame(maxWidth: .infinity).buttonStyle(.bordered)
                 Button(isNew ? "Add" : "Save") {
                     var value = field
@@ -270,7 +270,7 @@ private struct DocsChoiceEditor: View {
             HStack {
                 if existing { Button("Remove", role: .destructive) { update(nil); dismiss() } }
                 Spacer()
-                Button("Cancel") { dismiss() }
+                Button(DocsStrings.label("Cancel")) { dismiss() }
                 Button(existing ? "Save" : "Add") {
                     choice.name = name
                     update(choice)

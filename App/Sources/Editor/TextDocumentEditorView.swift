@@ -885,11 +885,11 @@ public struct TextDocumentEditorView: View {
         HStack {
             Button("Exit Focus", systemImage: "arrow.down.right.and.arrow.up.left") { focusRequested = false }
             Spacer()
-            Button("Undo", systemImage: "arrow.uturn.backward", action: performUndo)
+            Button(DocsStrings.label("Undo"), systemImage: "arrow.uturn.backward", action: performUndo)
                 .labelStyle(.iconOnly)
                 .disabled(!undoAvailable)
                 .frame(width: 44, height: 44)
-            Button("Redo", systemImage: "arrow.uturn.forward", action: performRedo)
+            Button(DocsStrings.label("Redo"), systemImage: "arrow.uturn.forward", action: performRedo)
                 .labelStyle(.iconOnly)
                 .disabled(!redoAvailable)
                 .frame(width: 44, height: 44)
@@ -918,11 +918,11 @@ public struct TextDocumentEditorView: View {
             Spacer()
 
             HStack(spacing: 2) {
-                Button("Undo", systemImage: "arrow.uturn.backward", action: performUndo)
+                Button(DocsStrings.label("Undo"), systemImage: "arrow.uturn.backward", action: performUndo)
                     .labelStyle(.iconOnly)
                     .disabled(!undoAvailable)
                     .frame(width: 36, height: 36)
-                Button("Redo", systemImage: "arrow.uturn.forward", action: performRedo)
+                Button(DocsStrings.label("Redo"), systemImage: "arrow.uturn.forward", action: performRedo)
                     .labelStyle(.iconOnly)
                     .disabled(!redoAvailable)
                     .frame(width: 36, height: 36)
@@ -1364,7 +1364,7 @@ public struct TextDocumentEditorView: View {
                             .controlSize(.small)
                         Text(exportProgressMessage)
                             .font(.caption.weight(.semibold))
-                        Button("Cancel") {
+                        Button(DocsStrings.label("Cancel")) {
                             activeExportTask?.cancel()
                             activeExportTask = nil
                             self.exportProgressMessage = nil
@@ -1403,7 +1403,7 @@ public struct TextDocumentEditorView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(palette.accentBlue)
                         .buttonStyle(.plain)
-                        Button("Undo") {
+                        Button(DocsStrings.label("Undo")) {
                             guard document.id == notice.noteID,
                                   docUndoTimeline.count == notice.timelineDepth,
                                   document.richBodyPlainText == notice.plainText,
@@ -1782,7 +1782,7 @@ public struct TextDocumentEditorView: View {
                 TextField("Tag name", text: $swapName).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Swap") { applyTag(edit, name: cleanSwapName) }
                     .disabled(!DocsInlineTags.valid(cleanSwapName))
-                Button("Cancel", role: .cancel) {}
+                Button(DocsStrings.label("Cancel"), role: .cancel) {}
             } message: { _ in
                 Text("Change this occurrence only.")
             }
@@ -1825,7 +1825,7 @@ public struct TextDocumentEditorView: View {
                         ContentUnavailableView("Photo or Markup Unavailable", systemImage: "photo.badge.exclamationmark",
                             description: Text("The photo may be locked or an asset could not be read. Nothing was changed."))
                             .toolbar { ToolbarItem(placement: .cancellationAction) {
-                                Button("Done") { markupImageTarget = nil }
+                                Button(DocsStrings.label("Done")) { markupImageTarget = nil }
                             } }
                     }
                 }
@@ -1873,7 +1873,7 @@ public struct TextDocumentEditorView: View {
                         ContentUnavailableView("Image Unavailable", systemImage: "photo.badge.exclamationmark")
                             .toolbar {
                                 ToolbarItem(placement: .cancellationAction) {
-                                    Button("Done") { viewerImageTarget = nil }
+                                    Button(DocsStrings.label("Done")) { viewerImageTarget = nil }
                                 }
                             }
                     }
@@ -1888,7 +1888,7 @@ public struct TextDocumentEditorView: View {
                     renameAttachedFile(target, proposedName: renameFileDraft)
                     renameFileTarget = nil
                 }
-                Button("Cancel", role: .cancel) { renameFileTarget = nil }
+                Button(DocsStrings.label("Cancel"), role: .cancel) { renameFileTarget = nil }
             } message: { _ in
                 Text("Updates the display label in this Doc while preserving the original file extension and stored asset.")
             }
@@ -1970,7 +1970,7 @@ public struct TextDocumentEditorView: View {
             }) { request in
                 VStack(spacing: 16) {
                     ProgressView("Reading Markdown…")
-                    Button("Cancel", role: .cancel) {
+                    Button(DocsStrings.label("Cancel"), role: .cancel) {
                         if readingMarkdown?.id == request.id { readingMarkdown = nil }
                     }
                 }
@@ -2002,7 +2002,7 @@ public struct TextDocumentEditorView: View {
                     updateImageCaption(target, caption: captionDraft)
                     captionImageTarget = nil
                 }
-                Button("Cancel", role: .cancel) { captionImageTarget = nil }
+                Button(DocsStrings.label("Cancel"), role: .cancel) { captionImageTarget = nil }
             } message: { _ in
                 Text("Shown below the photo in Docs.")
             }
@@ -2067,7 +2067,7 @@ public struct TextDocumentEditorView: View {
                         .foregroundStyle(.orange)
                     Text("Saved to document — Retry showing the insertion")
                         .font(.caption.weight(.semibold))
-                    Button("Retry") {
+                    Button(DocsStrings.label("Retry")) {
                         guard textFlushBox.pendingBody?.operation == failedInstallation else { return }
                         self.failedInstallation = nil
                         retryInstallation &+= 1
@@ -6246,7 +6246,7 @@ public struct TextDocumentEditorView: View {
             Button("Focus Mode", systemImage: "arrow.up.left.and.arrow.down.right") { handleShortcut(.focus) }
         }
         if openDaily != nil {
-            Button("Daily Notes", systemImage: "calendar") { handleShortcut(.dates) }
+            Button(DocsStrings.label("Daily Notes"), systemImage: "calendar") { handleShortcut(.dates) }
         }
         Picker("View Mode", selection: Binding(
             get: { docViewMode },
@@ -6308,7 +6308,7 @@ public struct TextDocumentEditorView: View {
                systemImage: "checkmark.circle") { selectInline() }
             .disabled(!canSelectBlock)
         if !classicToolbars && !docViewMode.isReadOnly {
-            Button("Organize Blocks", systemImage: "list.bullet.indent") { organizeBlocks() }
+            Button(DocsStrings.label("Organize Blocks"), systemImage: "list.bullet.indent") { organizeBlocks() }
                 .disabled(!canSelectBlock)
         }
         if !docViewMode.isReadOnly {
@@ -6500,9 +6500,9 @@ public struct TextDocumentEditorView: View {
             }
             if documentAreaWidth < 620 {
                 ControlGroup {
-                    Button("Undo", systemImage: "arrow.uturn.backward", action: performUndo)
+                    Button(DocsStrings.label("Undo"), systemImage: "arrow.uturn.backward", action: performUndo)
                         .disabled(!undoAvailable)
-                    Button("Redo", systemImage: "arrow.uturn.forward", action: performRedo)
+                    Button(DocsStrings.label("Redo"), systemImage: "arrow.uturn.forward", action: performRedo)
                         .disabled(!redoAvailable)
                 }
                 Menu("Export", systemImage: "square.and.arrow.up") { exportItems }
@@ -6548,7 +6548,7 @@ public struct TextDocumentEditorView: View {
             }
             Menu("View", systemImage: "rectangle.grid.1x2") {
                 Button("Page Info & Stats", systemImage: "info.circle") { showPageInfo = true }
-                Button("Tasks", systemImage: "checkmark.circle") {
+                Button(DocsStrings.label("Tasks"), systemImage: "checkmark.circle") {
                     inspectorTab = .tasks
                     selectRail(.documents)
                 }
@@ -7021,7 +7021,7 @@ public struct TextDocumentEditorView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Undo")
+                .accessibilityLabel(DocsStrings.label("Undo"))
                 .disabled(!undoAvailable)
                 .opacity(undoAvailable ? 1 : 0.35)
 
@@ -7031,7 +7031,7 @@ public struct TextDocumentEditorView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Redo")
+                .accessibilityLabel(DocsStrings.label("Redo"))
                 .disabled(!redoAvailable)
                 .opacity(redoAvailable ? 1 : 0.35)
 
@@ -7475,7 +7475,7 @@ public struct TextDocumentEditorView: View {
             if recordSession?.pendingRecording != nil {
                 Label("Recording not saved", systemImage: "exclamationmark.triangle")
                 Spacer()
-                Button("Retry", action: toggleAudioRecording)
+                Button(DocsStrings.label("Retry"), action: toggleAudioRecording)
             } else if ownsRecording {
                 Circle().fill(Color.red).frame(width: 9, height: 9)
                 TextDocRecordingClockLabel(clock: audioManager.clock, formatClock: formatClock)
@@ -7503,7 +7503,7 @@ public struct TextDocumentEditorView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Button("Open") {
+                Button(DocsStrings.label("Open")) {
                     onOpenAudioSheet()
                 }
                 .font(.caption.weight(.semibold))
@@ -7684,7 +7684,7 @@ public struct TextDocumentEditorView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Button("Done") { editingQuickSwatchIndex = nil }
+                        Button(DocsStrings.label("Done")) { editingQuickSwatchIndex = nil }
                             .font(.caption.weight(.semibold))
                     }
                     ColorPicker("Color", selection: $swatchDraftColor, supportsOpacity: false)
@@ -7768,7 +7768,7 @@ public struct TextDocumentEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { showDocsFormatting = false }
+                    Button(DocsStrings.label("Done")) { showDocsFormatting = false }
                 }
             }
         }
@@ -9679,7 +9679,7 @@ public struct TextDocumentEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { showAddLinkSheet = false }
+                    Button(DocsStrings.label("Cancel")) { showAddLinkSheet = false }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(linkEditingExisting ? "Save" : "Add") {

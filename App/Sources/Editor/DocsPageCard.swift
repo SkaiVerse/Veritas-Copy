@@ -688,7 +688,7 @@ struct DocsCardEditor: View {
                 HStack {
                     Spacer()
                     Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44) }
-                        .accessibilityLabel("Cancel")
+                        .accessibilityLabel(DocsStrings.label("Cancel"))
                 }
             }.padding(.horizontal, 10)
             Divider()

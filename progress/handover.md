@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs KA-10 DS-04 TK-23 IX-21 CL-104 AC-16 · 2027-01-01
+
+Local candidate codex/integration-74. Candidate04 9cedd53 was published on codex/integration-73 for CircleCI 351. Local Candidate05 connects 81 fixed display sites to existing Docs strings in 13 locales. No catalog, command, identifier, action, document, or ink format changes. Updated portable assertions for localized buttons and added checks for matching control labels.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | KA-10 DS-04 TK-23 IX-21 CL-104 AC-16 | python -B Regression/check.py and git diff --check | Passed | 419 portable tests. Full repeated 419 then stopped at missing Swift. |
+| Apple and hardware | KA-10 DS-04 TK-23 IX-21 CL-104 AC-16 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Launch in each locale and compare keyboard commands, Undo and Redo, search, Calendar, Collections and accessibility output in narrow and wide panes. Verify user-authored names remain literal. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs IX-25 IX-29 IT-08 IT-13 IT-14 DI-12 DI-14 DS-07 · 2027-01-01
 
 Local candidate codex/integration-73. Reviewed DeepSeek f5fce6d and a92e66e. Exact UTF-16 paragraphs win before mapping saved dividers to live attachments. Both navigation paths use the resolved range. Decode metadata entities once. Reject credential-bearing and oversized link targets in previews, actions and both export paths without rewriting saved cards. Retain the neutral Parent backlink when Show Title is off. This supersedes the worker claims below about revealing hidden titles and raw URL fallback.

@@ -802,7 +802,7 @@ private struct DocsTaskMoveSheet: View {
             .navigationTitle(DocsStrings.label("Move Task"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Move") {
                         do {

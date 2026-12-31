@@ -90,7 +90,7 @@ struct DocsQuickOpen: View {
                     .font(.callout).padding().frame(idealWidth: 320)
                 }
                 if loading { ProgressView().controlSize(.small) }
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding()
             Divider()
@@ -137,7 +137,7 @@ struct DocsQuickOpen: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     if !tagPath.isEmpty {
-                        Button("Back", systemImage: "chevron.left") { tagPath.removeLast() }
+                        Button(DocsStrings.label("Back"), systemImage: "chevron.left") { tagPath.removeLast() }
                             .frame(minHeight: 44)
                     }
                     if !branches.isEmpty {
@@ -319,7 +319,7 @@ private struct DocsContentBrowser: View {
                     .onKeyPress(.upArrow) { move(-1); return .handled }
                     .onKeyPress(.downArrow) { move(1); return .handled }
                     .onKeyPress(.escape) { dismiss(); return .handled }
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding()
             Divider()

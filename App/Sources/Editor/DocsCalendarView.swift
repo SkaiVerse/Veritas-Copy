@@ -142,7 +142,7 @@ struct DocsCalendarView: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel("Previous civil day")
                 Spacer()
-                Button("Today") {
+                Button(DocsStrings.label("Today")) {
                     selectedDay = today
                 }
                 .fontWeight(selectedDay == today ? .semibold : .regular)
@@ -217,7 +217,7 @@ struct DocsCalendarView: View {
             .navigationTitle(DocsStrings.label("Calendar"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Done")) { dismiss() } }
                 ToolbarItem(placement: .topBarTrailing) { displayMenu }
             }
             .task(id: revision) { await reload() }
@@ -231,8 +231,8 @@ struct DocsCalendarView: View {
             .alert("Task Unavailable", isPresented: Binding(
                 get: { taskFailure != nil }, set: { if !$0 { taskFailure = nil } }
             )) {
-                Button("Refresh") { scan = DocsTaskScan(); refresh += 1 }
-                Button("Dismiss", role: .cancel) {}
+                Button(DocsStrings.label("Refresh")) { scan = DocsTaskScan(); refresh += 1 }
+                Button(DocsStrings.label("Dismiss"), role: .cancel) {}
             } message: {
                 Text(taskFailure ?? "")
             }
@@ -260,8 +260,8 @@ struct DocsCalendarView: View {
             .alert("Reschedule Task?", isPresented: Binding(
                 get: { dropped != nil }, set: { if !$0 { dropped = nil } }
             ), presenting: dropped) { proposal in
-                Button("Schedule") { confirmDrop(proposal) }
-                Button("Cancel", role: .cancel) {}
+                Button(DocsStrings.label("Schedule")) { confirmDrop(proposal) }
+                Button(DocsStrings.label("Cancel"), role: .cancel) {}
             } message: { proposal in
                 Text("Schedule “\(proposal.row.title)” for \(proposal.target.key)? The original note, deadline and reminder stay in place.")
             }
@@ -495,7 +495,7 @@ struct DocsCalendarView: View {
                 }
             }
             if writable {
-                Button("Add Task", systemImage: "checklist") { startTask(for: day) }
+                Button(DocsStrings.label("Add Task"), systemImage: "checklist") { startTask(for: day) }
             }
             if notes.isEmpty {
                 if writable {
@@ -511,7 +511,7 @@ struct DocsCalendarView: View {
                     }
                 }
             } else {
-                Section("Daily Notes") {
+                Section(DocsStrings.label("Daily Notes")) {
                     ForEach(notes) { card in
                         Button {
                             selectedDay = day
@@ -970,7 +970,7 @@ private struct CalendarReviewSheet: View {
             .navigationTitle("Tasks · \(day.key)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(rescheduling ? "Schedule (\(selection.count))" : "Complete (\(selection.count))") {
                         do {
@@ -1105,7 +1105,7 @@ private struct DocsCalendarTaskSheet: View {
             .navigationTitle("Add Task")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Cancel")) { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(failure == nil ? "Add" : "Retry") { saving = true }
                         .disabled(saving || selectedDestination == nil ||

@@ -1401,7 +1401,7 @@ struct DocsDirectBar: View {
                                 .contentShape(Rectangle())
                         }
                         .keyboardShortcut(.defaultAction)
-                        Button("Cancel", role: .cancel) { showCommands = false }
+                        Button(DocsStrings.label("Cancel"), role: .cancel) { showCommands = false }
                             .keyboardShortcut(.cancelAction)
                             .frame(minHeight: 44)
                     }
@@ -1463,7 +1463,7 @@ struct DocsDirectBar: View {
                         moving = move
                     }
                 }
-                Button("Organize Blocks", systemImage: "list.bullet.indent", action: organize)
+                Button(DocsStrings.label("Organize Blocks"), systemImage: "list.bullet.indent", action: organize)
             } label: { item("Actions", "square.and.arrow.up") }
             Button { apply(.emptySibling) } label: { item("New Cell Block", "plus.square", .cyan) }
         }
@@ -1488,12 +1488,12 @@ struct DocsDirectBar: View {
             if let moveRoute { DocsTransferPicker(move: move, route: moveRoute) }
         }
         .alert("Are you sure?", isPresented: $deleting) {
-            Button("Cancel", role: .cancel) {}
+            Button(DocsStrings.label("Cancel"), role: .cancel) {}
             Button("Delete", role: .destructive) { apply(.delete) }
         } message: { Text(count == 1 ? "Delete 1 item?" : "Delete \(count) items?") }
         .alert("Group", isPresented: Binding(get: { kind != nil }, set: { if !$0 { kind = nil } })) {
             TextField("Title", text: $title)
-            Button("Cancel", role: .cancel) {}
+            Button(DocsStrings.label("Cancel"), role: .cancel) {}
             Button("Group") {
                 if let kind { apply(.wrap(kind, title)) }
             }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

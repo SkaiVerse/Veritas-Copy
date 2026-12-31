@@ -610,7 +610,7 @@ struct DocsImageViewerSheet: View {
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    Button(DocsStrings.label("Done")) { dismiss() }
                         .foregroundStyle(.white)
                 }
             }
@@ -770,14 +770,14 @@ struct DocsFileAttachmentCard: View {
             .accessibilityHint("Preview attachment")
 
             if effectiveAvailability.canRetry, let onRetry {
-                Button("Retry", action: onRetry)
+                Button(DocsStrings.label("Retry"), action: onRetry)
                     .font(.caption.weight(.semibold))
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
             }
 
             Menu {
-                Button("Preview", systemImage: "eye", action: openPreview)
+                Button(DocsStrings.label("Preview"), systemImage: "eye", action: openPreview)
                     .disabled(previewURL == nil)
                 Picker("Layout in This Pane", selection: $layout) {
                     ForEach(DocsFileLayout.allCases, id: \.self) { style in
@@ -882,10 +882,10 @@ struct DocsQuickLookSheet: View {
                         Text(unavailableDetail)
                     } actions: {
                         if availability.canRetry, let onRetry {
-                            Button("Retry", action: onRetry)
+                            Button(DocsStrings.label("Retry"), action: onRetry)
                                 .buttonStyle(.borderedProminent)
                         }
-                        Button("Done") { dismiss() }
+                        Button(DocsStrings.label("Done")) { dismiss() }
                     }
                 }
             }
@@ -893,7 +893,7 @@ struct DocsQuickLookSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    Button(DocsStrings.label("Done")) { dismiss() }
                 }
                 if let url, availability == .loaded || availability == .unsupportedPlayback {
                     ToolbarItem(placement: .topBarTrailing) {

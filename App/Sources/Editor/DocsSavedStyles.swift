@@ -178,7 +178,7 @@ struct DocsSavedStylesPanel: View {
         .alert(rename == nil ? "Save Style" : "Rename Style", isPresented: $naming) {
             TextField("Style name", text: $name)
             Button("Save") { update { $0.name(name, draft: draft, rename: rename) } }
-            Button("Cancel", role: .cancel) {}
+            Button(DocsStrings.label("Cancel"), role: .cancel) {}
         }
         .confirmationDialog("Delete style and clear its local page overrides?",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),

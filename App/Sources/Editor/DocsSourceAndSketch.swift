@@ -207,7 +207,7 @@ struct DocsCodeEditorSheet: View {
             if resolvedTheme.isUnknown { Text("Custom theme uses Auto colors") }
             if !readOnly {
                 Section {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button(DocsStrings.label("Cancel"), systemImage: "xmark") { dismiss() }
                         .keyboardShortcut(.cancelAction)
                     if request.existing != nil {
                         Button("Remove Code Block", role: .destructive) { confirmRemoval = true }
@@ -298,7 +298,7 @@ struct DocsCodeEditorSheet: View {
                     .accessibilityLabel(copied ? "Source copied" : "Copy source")
 
                     if readOnly {
-                        Button("Done") { dismiss() }
+                        Button(DocsStrings.label("Done")) { dismiss() }
                     } else {
                         Button {
                             save(.code(saveOptions.legacy, source))
@@ -1408,7 +1408,7 @@ struct DocsSketchSheet: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(DocsStrings.label("Cancel")) { dismiss() }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Menu {
@@ -1427,12 +1427,12 @@ struct DocsSketchSheet: View {
                     Button { undoTrigger += 1 } label: {
                         Image(systemName: "arrow.uturn.backward")
                     }
-                    .accessibilityLabel("Undo")
+                    .accessibilityLabel(DocsStrings.label("Undo"))
 
                     Button { redoTrigger += 1 } label: {
                         Image(systemName: "arrow.uturn.forward")
                     }
-                    .accessibilityLabel("Redo")
+                    .accessibilityLabel(DocsStrings.label("Redo"))
 
                     if !drawing.strokes.isEmpty {
                         Button(role: .destructive) { clearTrigger += 1 } label: {

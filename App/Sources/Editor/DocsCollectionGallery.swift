@@ -170,7 +170,7 @@ struct DocsCollectionGallery: View {
                 .font(.subheadline).foregroundStyle(palette.secondaryText)
             HStack(spacing: 8) {
                 if !trimmed.isEmpty, let onClearSearch {
-                    Button("Clear Search", action: onClearSearch)
+                    Button(DocsStrings.label("Clear Search"), action: onClearSearch)
                         .buttonStyle(.bordered)
                 } else if !readOnly {
                     Button("Add Record", systemImage: "plus") { onAddRecord(nil) }

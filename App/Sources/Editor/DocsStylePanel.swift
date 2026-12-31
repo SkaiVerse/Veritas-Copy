@@ -220,7 +220,7 @@ struct DocsStylePanel: View {
         return VStack(spacing: 4) {
             HStack(spacing: 6) {
                 if face != .main {
-                    Button("Back", systemImage: "chevron.left", action: back)
+                    Button(DocsStrings.label("Back"), systemImage: "chevron.left", action: back)
                         .font(.caption)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
@@ -717,7 +717,7 @@ struct DocsInlineSheet: View {
                 if request.mode == .formula {
                     Form {
                         Section("Formula") { TextField("TeX", text: $input).font(.body.monospaced()).autocorrectionDisabled() }
-                        Section("Preview") {
+                        Section(DocsStrings.label("Preview")) {
                             if let preview = try? TextContentRenderer.equation(input, dark: dark), !input.isEmpty {
                                 ScrollView(.horizontal) {
                                     Image(uiImage: preview)
@@ -757,7 +757,7 @@ struct DocsInlineSheet: View {
             .navigationTitle(request.mode == .formula ? "Formula" : "Mention a block")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Cancel")) { dismiss() } }
                 if request.mode == .formula {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Insert") {
