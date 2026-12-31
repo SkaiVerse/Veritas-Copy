@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.31 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
+
+Comparison 66. Show only eligible destinations and search by folder or title. Use identity for dispatch even when titles match. Require explicit destination confirmation, describe source-only undo, lock re-entry during checks and surface errors. No editor entry until live selection and peer validation are connected.
+
 ## Docs S02.30 · BM-24 BM-08 BL-10 BK-14 · 2026-12-31
 
 Comparison 66. Use the existing task snapshot and restore publication API for ordinary Docs only. Check catalog, both disk revisions, pending saves, mounted destinations and complete normalized source. Stage destination, source and summaries under the existing before-image marker and verify each replacement before removing the marker. No new storage format or standalone writes.

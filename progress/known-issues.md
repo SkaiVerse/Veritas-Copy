@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.31 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
+
+Device verification remains open for S02.31. Next wire Move To from Organize Blocks. Verify matching titles, confirmation routing, keyboard, focus and live owner cancellation on Apple.
+
 ## Docs S02.30 · BM-24 BM-08 BL-10 BK-14 · 2026-12-31
 
 Device verification remains open for S02.30. Next connect the closed destination picker and live link checks. Actual process interruption, recovery, backups and Apple integration are unverified.

@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_transfer_picker_requires_a_closed_destination_and_confirmation(self):
+        src = Path("App/Sources/Editor/DocsBlockTransfer.swift").read_text(encoding="utf-8")
+        picker = src[src.index("struct DocsTransferPicker:"):]
+        for token in ("move.destinations(route.folders.docs, mounted: route.mounted)",
+                      "route.folders.path($0).localizedCaseInsensitiveContains(term)", "ForEach(matches)",
+                      "interactiveDismissDisabled(checking)", "guard !checking", "Undo here restores the source",
+                      "try await route.publish(move, card)", "failure = error.localizedDescription"):
+            self.assertIn(token, picker)
+        self.assertLess(picker.index(".confirmationDialog("), picker.index("route.publish("))
+
     def test_s02_transfer_publishes_destination_first_against_both_disk_revisions(self):
         code = Path("App/Sources/Editor/DocsBlockTransfer.swift").read_text(encoding="utf-8")
         for token in ("!store.isRecordDraft", "!mounted.contains(destination.id)", "current == source",

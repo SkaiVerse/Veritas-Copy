@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.31 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
+
+codex/craft-tables after 85f8debcdbb1c218a42af5dba50e5a1ee4f81145. Local-only instruction in effect. Windows Python 3.11. Comparison 66. Show only eligible destinations and search by folder or title. Use identity for dispatch even when titles match. Require explicit destination confirmation, describe source-only undo, lock re-entry during checks and surface errors. No editor entry until live selection and peer validation are connected.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-24 BM-01 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 325 tests. Portable checks cover search scope, confirmation, source-only undo disclosure and cancellation during commit. |
+| Local Apple suite | BM-24 BM-01 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-24 BM-01 BM-08 BL-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next wire Move To from Organize Blocks. Verify matching titles, confirmation routing, keyboard, focus and live owner cancellation on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.30 · BM-24 BM-08 BL-10 BK-14 · 2026-12-31
 
 codex/craft-tables after 9140c4cd5fa7e2ee80677858497d73e5d700d9e2. Local-only instruction in effect. Windows Python 3.11. Comparison 66. Use the existing task snapshot and restore publication API for ordinary Docs only. Check catalog, both disk revisions, pending saves, mounted destinations and complete normalized source. Stage destination, source and summaries under the existing before-image marker and verify each replacement before removing the marker. No new storage format or standalone writes.

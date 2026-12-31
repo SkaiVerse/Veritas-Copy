@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUI
 import DocumentModel
 
 /// A transfer is a selection of existing paragraphs, never an implicit
@@ -199,5 +200,94 @@ extension DocsBlockTransfer {
         catalog.summaries[origin] = NoteCardSummary(from: candidate.source)
         return Publication(baseline: baseline, source: source, destination: other,
                            candidate: candidate, catalog: catalog)
+    }
+}
+
+struct DocsTransferRoute {
+    let folders: DocsFolders
+    let mounted: Set<UUID>
+    let publish: @MainActor (DocsBlockTransfer, NoteCardSummary) async throws -> Void
+}
+
+struct DocsTransferPicker: View {
+    let move: DocsBlockTransfer
+    let route: DocsTransferRoute
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var destination: NoteCardSummary?
+    @State private var checking = false
+    @State private var failure: String?
+
+    private var matches: [NoteCardSummary] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return move.destinations(route.folders.docs, mounted: route.mounted).filter {
+            term.isEmpty || $0.title.localizedCaseInsensitiveContains(term) ||
+            route.folders.path($0).localizedCaseInsensitiveContains(term)
+        }
+    }
+
+    private func title(_ item: NoteCardSummary) -> String {
+        item.title.isEmpty ? "Untitled" : item.title
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(matches) { card in
+                        Button { destination = card } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: card.dailyDate == nil ? "doc.text" : "calendar")
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(title(card)).foregroundStyle(.primary)
+                                    Text(route.folders.path(card)).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(card.modifiedAt, style: .date).font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                    }
+                } footer: {
+                    Text("Choose a closed document. The selected blocks will move to its end.")
+                }
+            }
+            .overlay {
+                if checking { ProgressView("Checking both documents…") }
+                else if matches.isEmpty { ContentUnavailableView("No matching documents", systemImage: "doc.text.magnifyingglass") }
+            }
+            .navigationTitle("Move to Document")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, prompt: "Document or folder")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .disabled(checking)
+            .interactiveDismissDisabled(checking)
+            .confirmationDialog("Move selected blocks?", isPresented: Binding(
+                get: { destination != nil }, set: { if !$0 { destination = nil } }),
+                titleVisibility: .visible, presenting: destination) { card in
+                Button("Move to \(title(card))") {
+                    guard !checking else { return }
+                    checking = true
+                    Task { @MainActor in
+                        defer { checking = false }
+                        do {
+                            try await route.publish(move, card)
+                            dismiss()
+                        } catch { failure = error.localizedDescription }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { card in
+                Text("\(route.folders.path(card)) · \(title(card))\nUndo here restores the source. It will not remove the destination copy.")
+            }
+            .alert("Unable to Move", isPresented: Binding(
+                get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(failure ?? "") }
+        }
     }
 }
