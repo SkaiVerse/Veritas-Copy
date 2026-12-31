@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S01.4 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 BK-15 · 2026-12-31
+
+Codex on codex/craft-tables from 0ca0f33. Storage decisions recorded. Old build and actual restore proof pending. Compatibility evidence and disposable tests only. No library, app writer, ink engine or canvas change.
+
 ## Docs S01.3 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-13 TK-16 TK-17 WD-10 · 2026-12-31
 
 Codex on codex/craft-tables from b653679. Task lifecycle and alert compatibility decisions recorded. Compatibility evidence and disposable tests only. No library, app writer, ink engine or canvas change.

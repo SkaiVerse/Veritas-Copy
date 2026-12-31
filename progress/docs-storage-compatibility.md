@@ -55,3 +55,36 @@ Run the S01 Collection methods with CollectionDocsRecordTests, CollectionStoreTe
 Current task support uses TextTaskRow.checkedRows, TextTaskDraft and DocsTaskWorkspace for existing checklist metadata. TextBlockReminder derives addresses from stable block IDs and whole-second dates. TextTaskAlerts reconciles after publication. Verify the 48-slot queue without requesting authorization in a fixture. Pending, missing, duplicated and trashed sources must fail before publishing. Re-run RestorePublicationTests for interruption at each marker boundary.
 
 A separate planning store would need its own library identity, version ceiling, selection of authoritative copies, conflict log, inventory of referenced assets and joint publication with dependent Doc edits. A separate file alone cannot guarantee backup coverage or prevent an old client from deleting assets. No such store or migration is enabled here.
+
+## S01.4 · Remaining conditional capabilities
+
+These are storage dispositions for the 32 conditional comparisons. They do not substitute for implementation, approval of new features, licenses, entitlements or test results. “Existing” means the current on-disk types can be used for the named operation once verified. “Blocked” identifies a missing boundary. Keep providers off until separately authorized.
+
+| Comparison | Storage decision | Boundary and acceptance evidence |
+|---|---|---|
+| 24 · Apple Reminders import | Blocked | No import identity ledger. Require opt-in reads, list and item identity, revocation, cancellation and idempotent second import. |
+| 32 · External calendar events | Blocked | No provider or permission integration. Require per-source scope, revoked access, all-day time zone handling and zero implicit notes. |
+| 33 · Event Notes | Blocked | No occurrence identity survives moves or deletion. Prove detached occurrence recovery and no silent duplicate note. |
+| 37 · Date-range export | Existing read only | Filter civil days, preserve distinct restored owners and missing days, test leap day and DST without generating files for empty dates. |
+| 48 · Advanced search syntax | Existing read only | No new FTS fields or saved queries. Validate bounded work, cancellation, literal fallback, exact occurrence and private-board destinations. |
+| 54 · Maps | Blocked | No external provider or cached coordinates by default. Preserve ordinary links and inspect offline export and privacy. |
+| 65 · Merge paragraphs | Existing for supported rich paragraphs | Gate unsupported children, anchors, structural and task boundaries before edits. Verify full attributed runs, links, selection, undo and reopen. |
+| 66 · Cross-Doc movement | Blocked for new structures | Existing checked task movement is narrower. Require revision checks on both roots, destination durability, duplicate prevention after interruption and retained assets. |
+| 69 · Prose scripts | Blocked pending RTF proof | Test mixed baselines through TextBlockRTF, copy, reopening, PDF and unsupported export. No permanent custom keys without old-reader proof. |
+| 71 · Emoji shorthand | Existing plain text | Require explicit choice. Exclude marked text, URLs, code and formula contents. Check grapheme boundaries and chronological undo. |
+| 110 · Reciprocal external relations | Blocked | See S01.2. Validate both identities, stale edits, trash, move and restore together. |
+| 130 · Live diagrams | Existing source only | No new renderer dependency or stored preview. Bound offline rendering, reject external references, retain invalid source and test export. |
+| 131 · Inline mathematics | Blocked for new inline representation | Require stable source ranges alongside emoji and links, copy and editing, accessible fallback and source-preserving RTF. |
+| 132 · Block equations | Existing source only | Preserve exact equation text and style. Bound invalid or oversized matrices and verify readable fallback on older builds. |
+| 134 · TextBundle | Blocked pending importer approval | Stage validated paths, collision handling, supported attachments and content-addressed files before publishing. Abort on missing required bytes. |
+| 136 · Guided migration | Blocked | Require independent readback, item counts, explicit destination, cancellation before publication and rollback without touching originals. |
+| 137 · Word export | Existing read only | No document schema change. Require independent package validation and external viewer evidence for page breaks, tables, links and image IDs. |
+| 140 · Collection files and frontmatter | Existing read only | Derive from revision-pinned public records. Preserve stable filenames, escaping, multiline values and verified attachments. Exclude private drafts. |
+| 144 · Folder export | Existing read only | Keep Subjects mirrors opt-in. Test duplicate filenames, selected hierarchy, privacy exclusions and cancelled staging. |
+| 146 · Share extension | Blocked | No new app groups or incoming queue without deployment approval and cold-start, repeated delivery and cancellation proof. |
+| 147 · Safari clipping | Blocked | No extension or external fetch. Require independent target approval, resource validation, offline fallback and source review. |
+| 150 · Public commands | Blocked | Internal day links remain local. Do not register new public routes or silent mutations. Require explicit allowlist, validation and owner confirmation. |
+| 154 · Durable history | Blocked | Session undo is separate. Require versioned retention, asset reachability, space limits, recovery to a disposable copy and backup coverage. |
+| 156 · Storage reporting | Existing read only | Count physical content-addressed assets once and show logical references separately. No migration, cleanup or automatic deletion. |
+
+Additional preference boundaries. Keep Tasks pins in scene state until cross-window persistence is approved and covered. Day return and display filters are presentation only. Preserve defaults for existing Documents, Photos, Code, Formula, Collection and handwriting data. A proposed new export cannot modify the source as a side effect.

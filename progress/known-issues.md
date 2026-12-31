@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S01.4 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 BK-15 · 2026-12-31
+
+Device verification remains open for S01.4. Run package and Apple suites and verify the actual old builds, folder, ZIP and single-file restore. F04 can exercise owner resolution on disposable data, with no writer enabled.
+
 ## Docs S01.3 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-13 TK-16 TK-17 WD-10 · 2026-12-31
 
 Device verification remains open for S01.3. Check archived task IDs, attachments, reminder scheduling and notification denial in real builds. Next record the remaining document storage boundaries.

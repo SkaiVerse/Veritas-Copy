@@ -58,6 +58,8 @@ F01 records the approved Inbox boundary. S01 compatibility and restore evidence 
 - Include the owner, role, task IDs, Logbook and attachments in full Veritas archives and Files backups. Exercise populated restore, deduplicated assets, legacy readers and writers and incompatible downgrades before enabling writes. Refuse ambiguous or missing registered owners and offer recovery. Never silently replace, merge, trash or recreate them.
 - This decision covers Inbox only. Collection record drafts are temporary editing stores and never own library planning data. Preserve existing explicit destinations and separate review of other persistence changes.
 
+The [S01 compatibility review](docs-storage-compatibility.md) keeps role, Logbook and series writes disabled. Optional fields alone fail the older writer requirement. Future proposals below are not authorization to write.
+
 ## 4. Proposed Optional Schema for Recurrence, Descriptions & Completion Log (`D03.4` — Not Enabled)
 
 If approved in a future phase, extend `TextBlockTask` strictly with **optional** `decodeIfPresent` properties under an explicit `schemaVersion: Int?` (`nil` = current v1 4-field tasks) and add round-trip + unknown-field preservation tests **before** enabling any UI write:

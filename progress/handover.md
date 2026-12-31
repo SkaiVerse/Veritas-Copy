@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S01.4 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 BK-15 · 2026-12-31
+
+codex/craft-tables after 0ca0f33af50a20a122f3b4c55c782f63178100bf. Local-only instruction in effect. Windows Python 3.11. Recorded each conditional storage disposition and the additional pin and view preferences in [S01](docs-storage-compatibility.md). Retain existing source formats. No migrations or service enablement. Separate read-only eligibility from feature authorization.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 BK-15 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 204 tests. Portable inventory verifies exactly one disposition per conditional comparison. Links inspected. |
+| Local Apple suite | IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 BK-15 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 BK-15 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Run package and Apple suites and verify the actual old builds, folder, ZIP and single-file restore. F04 can exercise owner resolution on disposable data, with no writer enabled. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S01.3 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-13 TK-16 TK-17 WD-10 · 2026-12-31
 
 codex/craft-tables after b65367909ef9157d8c65505fbe9adc240d233d28. Local-only instruction in effect. Windows Python 3.11. Classified the eight conditional F04 features individually in [S01](docs-storage-compatibility.md). Preserve ordinary task ownership. Added temporary-store tests for reminder identity, one publication, failed owner checks, unchanged predecessor bytes and pending save retry. No Inbox or new task schema writes.

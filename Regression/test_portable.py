@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s01_all_conditional_storage_dispositions_are_explicit(self):
+        register = Path("progress/docs-storage-compatibility.md").read_text(encoding="utf-8")
+        expected = {1, 9, 10, 15, 16, 17, 20, 21, 24, 32, 33, 37, 48, 54, 65, 66, 69, 71, 110, 130, 131,
+                    132, 134, 136, 137, 140, 144, 146, 147, 150, 154, 156}
+        ids = []
+        for line in register.splitlines():
+            cells = [s.strip() for s in line.split("|")]
+            if len(cells) == 5 and cells[1].split(" · ")[0].isdigit():
+                ids.append(int(cells[1].split(" · ")[0]))
+                self.assertTrue(cells[2] and cells[3])
+        self.assertEqual(set(ids), expected)
+        self.assertEqual(len(ids), len(expected))
+
     def test_s01_task_compatibility_preserves_existing_owner_and_alert_checks(self):
         tests = Path("Packages/VeritasKit/Tests/VeritasKitTests/DocsStorageCompatibilityTests.swift").read_text(encoding="utf-8")
         for token in ("TextBlockReminder.pending(actual + actual", "store.taskEditSnapshot(for: [doc.id, doc.id])",

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S01.4 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 BK-15 · 2026-12-31
+
+Recorded each conditional storage disposition and the additional pin and view preferences in [S01](docs-storage-compatibility.md). Retain existing source formats. No migrations or service enablement. Separate read-only eligibility from feature authorization.
+
 ## Docs S01.3 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-13 TK-16 TK-17 WD-10 · 2026-12-31
 
 Classified the eight conditional F04 features individually in [S01](docs-storage-compatibility.md). Preserve ordinary task ownership. Added temporary-store tests for reminder identity, one publication, failed owner checks, unchanged predecessor bytes and pending save retry. No Inbox or new task schema writes.
