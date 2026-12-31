@@ -4,6 +4,20 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    func testOneSketchPageKeepsItsAuthoredDimensionsAtEveryPaneWidth() {
+        let sketch = DocsSketchObject(drawingFilename: "fixture.pkdrawing")
+        XCTAssertEqual(DocsSketchPage.standard, CGSize(width: sketch.canvasWidth, height: sketch.canvasHeight))
+        for page in [DocsSketchPage.standard, CGSize(width: 250, height: 1024)] {
+            for bounds in [CGSize(width: 186, height: 500), CGSize(width: 1024, height: 320)] {
+                let factor = DocsSketchPage.scale(for: page, in: bounds)
+                XCTAssertGreaterThan(factor, 0)
+                XCTAssertLessThanOrEqual(page.width * factor, bounds.width - 28 + 0.001)
+                XCTAssertLessThanOrEqual(page.height * factor, bounds.height - 28 + 0.001)
+            }
+        }
+        XCTAssertEqual(DocsSketchPage.scale(for: .zero, in: .zero), 0)
+    }
+
     @MainActor func testMarkupRetainsAuthoredSizeWhenTheSheetResizes() {
         let first = CGSize(width: 360, height: 240)
         let second = CGSize(width: 750, height: 500)

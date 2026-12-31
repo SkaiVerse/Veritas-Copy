@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G03.13 · AC-13 DI-14 DI-16 CL-112 KA-06 · 2026-12-31
+
+Device verification remains open for G03.13. Compare physical Pencil and finger input, erasers, corner marks, clipping, toolbar and keyboard return. Next match paper and preview availability.
+
 ## Docs G03.12 · AC-17 DI-16 CL-113 WD-03 KA-06 · 2026-12-31
 
 Device verification remains open for G03.12. Exercise interruption, seeking, rapid A to B, playback during capture, audio focus and record retries on iPad. Next inspect the bounded sketch.

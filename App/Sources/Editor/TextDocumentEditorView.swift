@@ -1803,7 +1803,7 @@ public struct TextDocumentEditorView: View {
             .sheet(item: $exportSource) { source in
                 exportReview(source)
             }
-            .sheet(item: $sketchTicket, onDismiss: {
+            .fullScreenCover(item: $sketchTicket, onDismiss: {
                 if sketchTicket == nil, let pending = pendingMediaRequest, pending.option.kind == .sketch {
                     pendingMediaRequest = nil
                     restoreCancelledSlash(pending.insertion)
@@ -1815,12 +1815,13 @@ public struct TextDocumentEditorView: View {
                     return saveSketch(existingID: nil, title: title, background: background, data: data)
                 }
             }
-            .sheet(item: $editingSketch) { sketch in
+            .fullScreenCover(item: $editingSketch) { sketch in
                 let url = PDFAndExportManager.resolveAssetURL(filename: sketch.drawingFilename, assetDirectory: assetDirectory)
                 if let existing = try? Data(contentsOf: url),
                (try? PDFAndExportManager.validateAsset(sketch.drawingFilename, bytes: existing)) != nil,
                let original = try? PKDrawing(data: existing) {
-                    DocsSketchSheet(title: sketch.title, background: sketch.background, drawing: original) { title, background, data in
+                    DocsSketchSheet(title: sketch.title, background: sketch.background, drawing: original,
+                        canvasSize: CGSize(width: sketch.canvasWidth, height: sketch.canvasHeight)) { title, background, data in
                         guard ownsActivePane, editingSketch == sketch, document.id == textDocSessionID,
                               !docViewMode.isReadOnly, document.docsSketches?.filter({ $0.id == sketch.id }) == [sketch],
                               (try? Data(contentsOf: url)) == existing else { return false }

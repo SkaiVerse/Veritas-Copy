@@ -949,6 +949,16 @@ private struct DocsCodeInputRepresentable: UIViewRepresentable {
 
 // MARK: - M6b: Craft V41 Bounded Single-Page Sketch (Distinct from Unbounded Whiteboard)
 
+enum DocsSketchPage {
+    static let standard = CGSize(width: 768, height: 512)
+
+    static func scale(for page: CGSize, in bounds: CGSize, inset: CGFloat = 14) -> CGFloat {
+        guard bounds.width.isFinite, bounds.height.isFinite, page.width.isFinite, page.height.isFinite,
+              page.width > 0, page.height > 0, bounds.width > inset * 2, bounds.height > inset * 2 else { return 0 }
+        return min((bounds.width - inset * 2) / page.width, (bounds.height - inset * 2) / page.height)
+    }
+}
+
 struct DocsSketchCardView: View {
     let sketch: DocsSketchObject
     let assetDirectory: URL
@@ -1031,17 +1041,20 @@ struct DocsSketchSheet: View {
     @State private var redoTrigger = 0
     @State private var clearTrigger = 0
 
+    let canvasSize: CGSize
     let onSave: (String, DocsSketchBackground, Data) -> Bool
 
     init(
         title: String = "Sketch",
         background: DocsSketchBackground = .blank,
         drawing: PKDrawing = PKDrawing(),
+        canvasSize: CGSize = DocsSketchPage.standard,
         onSave: @escaping (String, DocsSketchBackground, Data) -> Bool
     ) {
         _title = State(initialValue: title)
         _background = State(initialValue: background)
         _drawing = State(initialValue: drawing)
+        self.canvasSize = canvasSize
         self.onSave = onSave
     }
 
@@ -1049,8 +1062,7 @@ struct DocsSketchSheet: View {
         NavigationStack {
             VStack(spacing: 0) {
                 GeometryReader { geo in
-                    let pageW = min(geo.size.width - 28, 768)
-                    let pageH = min(geo.size.height - 28, pageW * (2.0 / 3.0))
+                    let scale = DocsSketchPage.scale(for: canvasSize, in: geo.size)
                     ZStack {
                         Color(uiColor: .secondarySystemBackground).ignoresSafeArea()
                         ZStack {
@@ -1062,12 +1074,13 @@ struct DocsSketchSheet: View {
                                 clearTrigger: clearTrigger
                             )
                         }
-                        .frame(width: max(220, pageW), height: max(180, pageH))
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(Color.primary.opacity(0.18), lineWidth: 1)
-                        )
+                        // PencilKit always receives the saved page, even when the pane is narrow.
+                        .frame(width: canvasSize.width, height: canvasSize.height)
+                        .clipped()
+                        .scaleEffect(scale)
+                        .frame(width: canvasSize.width * scale, height: canvasSize.height * scale)
+                        .allowsHitTesting(scale > 0)
+                        .overlay(Rectangle().stroke(Color.primary.opacity(0.14), lineWidth: 1).allowsHitTesting(false))
                         .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
                     }
                 }
@@ -1181,6 +1194,8 @@ private struct DocsSketchCanvasRepresentable: UIViewRepresentable {
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.drawingPolicy = .anyInput
+        canvas.isScrollEnabled = false
+        canvas.bounces = false
         canvas.drawing = drawing
         canvas.delegate = context.coordinator
         let picker = PKToolPicker()

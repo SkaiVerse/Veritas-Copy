@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.13 · AC-13 DI-14 DI-16 CL-112 KA-06 · 2026-12-31
+
+codex/craft-tables after 42e26919c81b6e62f5932297e68d06b0dcafd921. Local-only instruction in effect. Windows Python 3.11. Comparison 128. V41 at 7, 35 and 55 seconds shows the drawing surface and native tool picker. Use full-screen presentation with canonical saved dimensions, fixed page origin and proportional fit. Existing custom sizes remain intact and rotation does not transform drawing data. Keep Cancel, save retry and undo controls.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-13 DI-14 DI-16 CL-112 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 262 tests. Added hosted narrow and portrait fit cases and portable one-canvas checks. |
+| Local Apple suite | AC-13 DI-14 DI-16 CL-112 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-13 DI-14 DI-16 CL-112 KA-06 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare physical Pencil and finger input, erasers, corner marks, clipping, toolbar and keyboard return. Next match paper and preview availability. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.12 · AC-17 DI-16 CL-113 WD-03 KA-06 · 2026-12-31
 
 codex/craft-tables after 07ce2a081f9fbd9b6b98c0c5534c397964450e06. Local-only instruction in effect. Windows Python 3.11. Comparison 123. Do not switch AVAudioSession to playback during capture. Check play success before updating the visible player. Detach the retired delegate. Revalidate the finishing player and active clock on the main actor to protect a newer track or capture.

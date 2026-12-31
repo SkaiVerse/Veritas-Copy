@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G03.13 · AC-13 DI-14 DI-16 CL-112 KA-06 · 2026-12-31
+
+Codex on codex/craft-tables from 42e2691. Fit one fixed Sketch page to the full screen. Docs scope only. Bounded Docs Sketch only. Standalone canvases, markup and native ink engines untouched.
+
 ## Docs G03.12 · AC-17 DI-16 CL-113 WD-03 KA-06 · 2026-12-31
 
 Codex on codex/craft-tables from 07ce2a0. Ignore stale playback completions and failed starts. Shared playback manager. No drawing or storage changes.

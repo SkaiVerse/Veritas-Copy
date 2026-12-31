@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.13 · AC-13 DI-14 DI-16 CL-112 KA-06 · 2026-12-31
+
+Comparison 128. V41 at 7, 35 and 55 seconds shows the drawing surface and native tool picker. Use full-screen presentation with canonical saved dimensions, fixed page origin and proportional fit. Existing custom sizes remain intact and rotation does not transform drawing data. Keep Cancel, save retry and undo controls.
+
 ## Docs G03.12 · AC-17 DI-16 CL-113 WD-03 KA-06 · 2026-12-31
 
 Comparison 123. Do not switch AVAudioSession to playback during capture. Check play success before updating the visible player. Detach the retired delegate. Revalidate the finishing player and active clock on the main actor to protect a newer track or capture.

@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_sketch_uses_one_stable_page_in_full_screen(self):
+        editor = Path("App/Sources/Editor")
+        source = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        for marker in [".fullScreenCover(item: $editingSketch)", ".fullScreenCover(item: $sketchTicket,",
+                       "canvasSize: CGSize(width: sketch.canvasWidth, height: sketch.canvasHeight)"]:
+            self.assertIn(marker, source)
+        sketch = (editor / "DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        stage = sketch[sketch.index("struct DocsSketchSheet"):sketch.index("// MARK: - M6c")]
+        self.assertIn("canvas.isScrollEnabled = false", stage)
+        self.assertIn(".frame(width: canvasSize.width, height: canvasSize.height)", stage)
+        self.assertEqual(stage.count("PKCanvasView()"), 1)
+        self.assertNotIn("drawing.transform", stage)
+
     def test_g03_player_completion_and_failed_starts_preserve_the_active_clock(self):
         source = Path("App/Sources/AudioSync/AudioSyncManager.swift").read_text(encoding="utf-8")
         play = source[source.index("public func playOrPause"):source.index("public func seek")]
