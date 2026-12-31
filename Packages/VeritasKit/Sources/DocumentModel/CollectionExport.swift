@@ -147,7 +147,7 @@ public struct CollectionExport: Sendable {
     public func markdownRecords(includeProperties: Bool) throws -> [MarkdownRecord] {
         guard !rows.isEmpty, rows.count <= 1000 else { throw CollectionExportError.rendering }
         let count = headings.count - (includesRecordBody ? 1 : 0)
-        guard count > 0 else { throw CollectionExportError.noFields }
+        guard count > 0 || includesRecordBody else { throw CollectionExportError.noFields }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         var total = 0
@@ -171,7 +171,7 @@ public struct CollectionExport: Sendable {
                 }
                 text += "---\n\n"
             }
-            let heading = row[0].isEmpty ? "Record \(offset + 1)" : row[0]
+            let heading = count == 0 || row[0].isEmpty ? "Record \(offset + 1)" : row[0]
             text += "# " + Self.escapeMarkdown(heading) + "\n"
             if !includeProperties {
                 for (name, value) in values {

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.23 · CL-115 CL-82 IT-14 · 2026-12-31
+
+S04.23 remains unverified on Apple. Next implement a separate complete-scope attachment package. Physical sharing and Markdown viewer checks are open.
+
 ## Docs S04.22 · CL-115 CL-82 CL-83 IT-14 · 2026-12-31
 
 S04.22 remains unverified on Apple. Next add optional record-relative files for a complete export only. Verify independent parsing, share and provider cancellation on iPad.

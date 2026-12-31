@@ -14,6 +14,12 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_complete_markdown_supports_a_body_without_columns(self):
+        src = Path("Packages/VeritasKit/Sources/DocumentModel/CollectionExport.swift").read_text(encoding="utf-8")
+        self.assertIn("guard count > 0 || includesRecordBody else", src)
+        self.assertIn("let heading = count == 0 || row[0].isEmpty", src)
+        self.assertIn("guard !result.fields.isEmpty else", src)
+
     def test_s04_property_types_follow_projection_and_ids_are_complete_only(self):
         src = Path("Packages/VeritasKit/Sources/DocumentModel/CollectionExport.swift").read_text(encoding="utf-8")
         for token in ("fieldTypes = fields.map { $0.kind.rawValue }",

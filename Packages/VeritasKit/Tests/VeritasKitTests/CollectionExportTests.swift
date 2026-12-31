@@ -2,6 +2,16 @@ import XCTest
 import DocumentModel
 
 final class CollectionExportTests: XCTestCase {
+    func testMarkdownCompleteRecordWithOnlyAPageDoesNotUseBodyAsHeading() throws {
+        let item = VeritasCollection(name: "Pages", records: [CollectionRecord(pageText: "Page only")])
+        let files = try CollectionExport(item, scope: .complete).markdownRecords(includeProperties: true)
+        let text = String(decoding: try XCTUnwrap(files.first).data, as: UTF8.self)
+        XCTAssertTrue(text.contains("properties: []\nfieldTypes: []"))
+        XCTAssertTrue(text.contains("# Record 1\n\nPage only"))
+        XCTAssertEqual(text.components(separatedBy: "Page only").count, 2)
+        XCTAssertThrowsError(try CollectionExport(item, scope: .view(item.views[0].id)))
+    }
+
     func testFrontmatterIdentifiesCompleteRecordsAndOnlyVisibleFieldTypes() throws {
         let title = CollectionField(name: "Name", kind: .text)
         let date = CollectionField(name: "Due", kind: .date)

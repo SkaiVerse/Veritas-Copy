@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.23 · CL-115 CL-82 IT-14 · 2026-12-31
+
+codex/craft-tables after 1e07c5347863846f1415ebe268c56e902b139604. Local only. Windows Python 3.11. Comparison 140. Collection records may contain a page without a single property. Allow an empty property vector for explicit complete output, synthesize a numbered heading and include the body once. Retain the saved-view refusal for no visible fields.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-115 CL-82 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 361 tests. Package fixture checks the empty vector and page-only record plus view refusal. |
+| Local Apple suite | CL-115 CL-82 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-115 CL-82 IT-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next implement a separate complete-scope attachment package. Physical sharing and Markdown viewer checks are open. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs S04.22 · CL-115 CL-82 CL-83 IT-14 · 2026-12-31
 
 codex/craft-tables after 69c7ee26d571132bfa058ad8badaac3a1e87dd3b. Local only. Windows Python 3.11. Comparison 140. Keep ordered property pairs and add aligned field types only for the projected columns. Include stable record IDs only for Complete Collection with properties enabled and disclose scope in the sheet. Preserve view privacy, numbered filenames and plain output.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.23 · CL-115 CL-82 IT-14 · 2026-12-31
+
+Comparison 140. Collection records may contain a page without a single property. Allow an empty property vector for explicit complete output, synthesize a numbered heading and include the body once. Retain the saved-view refusal for no visible fields.
+
 ## Docs S04.22 · CL-115 CL-82 CL-83 IT-14 · 2026-12-31
 
 Comparison 140. Keep ordered property pairs and add aligned field types only for the projected columns. Include stable record IDs only for Complete Collection with properties enabled and disclose scope in the sheet. Preserve view privacy, numbered filenames and plain output.
