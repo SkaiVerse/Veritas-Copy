@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_camera_is_explicit_and_uses_the_checked_image_insertion_path(self):
+        editor = Path("App/Sources/Editor")
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("camera: !classicToolbars && !audioManager.isRecording", text)
+        picker = (editor / "DocsInsertPicker.swift").read_text(encoding="utf-8")
+        self.assertIn("DocsCameraStep(commit: { try commit(.images([$0])) }", picker)
+        self.assertIn("AVCaptureDevice.requestAccess(for: .video)", picker)
+        self.assertIn("controller.delegate = nil", picker)
+        self.assertNotIn("UIImageWriteToSavedPhotosAlbum", picker)
+        self.assertIn("NSCameraUsageDescription", Path("App/Info.plist").read_text(encoding="utf-8"))
+
     def test_g02_link_reload_owns_one_cancellable_request_per_card_and_editor(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         reload = source[source.index("private func cancelLinkReloads"):source.index("private func turnLinkCardIntoText")]

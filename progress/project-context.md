@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.16 · DI-01 DI-07 DI-14 DI-20 BM-20 IX-19 · 2026-12-31
+
+Comparison 59. Offer Camera separately from Gallery and Scan on supported hardware outside recording. Ask only after explicit selection. Route the single result through the checked image insertion and existing downsampling, history and asset ownership. Invalidate delegates on teardown and keep permission denial and failed insertion cancellable. Update the usage description.
+
 ## Docs G02.15 · DI-12 DI-14 IX-19 UN-01 · 2026-12-31
 
 The previous ID-only request could outlive page navigation and clear a newer request. Track each explicit reload with the existing media ticket, cancel changed cards and retired scopes, revalidate owner, pane, route, edit, revision and exact card before edits and errors. Only the current token can clear its loading state.

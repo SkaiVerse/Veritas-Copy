@@ -9539,7 +9539,8 @@ public struct TextDocumentEditorView: View {
         var options = TextDocSlashOption.filtered(query: currentInsertQuery, scan: onScanDocument != nil && DocsInsertPicker.canScan,
                                     excerpt: VeritasEditorClipboard.shared.linkedExcerptPayload != nil,
                                     manage: insertMenu != nil && !document.collectionReferences.isEmpty,
-                                    recording: audioManager.isRecording, timedDates: !classicToolbars)
+                                    recording: audioManager.isRecording, timedDates: !classicToolbars,
+            camera: !classicToolbars && !audioManager.isRecording && UIImagePickerController.isSourceTypeAvailable(.camera))
         if recordSession != nil {
             options.removeAll { $0.kind == .excerpt }
             let query = currentInsertQuery.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))

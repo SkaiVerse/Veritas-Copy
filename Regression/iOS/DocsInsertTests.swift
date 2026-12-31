@@ -5,6 +5,25 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsInsertTests: XCTestCase {
+    @MainActor func testCameraAvailabilityKeepsGalleryAndScanDistinct() throws {
+        let options = TextDocSlashOption.filtered(query: "", camera: true)
+        var selected = [String]()
+        let menu = DocsPlusButton.items(options) { choice in
+            if case .command(let item) = choice { selected.append(item.id) }
+        }
+        XCTAssertEqual(menu.map(\.title), ["More", "Camera", "File", "Scan", "Gallery"])
+        let button = UIButton(type: .system)
+        for item in [menu[1], menu[4]] {
+            let action = try XCTUnwrap(item as? UIAction)
+            button.addAction(action, for: .touchUpInside)
+            button.sendActions(for: .touchUpInside)
+            button.removeAction(action, for: .touchUpInside)
+        }
+        XCTAssertEqual(selected, ["camera-photo", "image"])
+        XCTAssertFalse(TextDocSlashOption.filtered(query: "camera").contains { $0.id == "camera-photo" })
+        XCTAssertTrue(TextDocSlashOption.filtered(query: "/camera", camera: true).contains { $0.id == "camera-photo" })
+    }
+
     @MainActor
     func testB04PlusTreeSeparatesCollectionFromMediaAndOrdinaryTable() throws {
         var selected = [TextDocSlashOption.Kind]()

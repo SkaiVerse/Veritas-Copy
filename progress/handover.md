@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.16 · DI-01 DI-07 DI-14 DI-20 BM-20 IX-19 · 2026-12-31
+
+codex/craft-tables after 693d5f186615785e7d9621dca80e22bf1f7deeef. Local-only instruction in effect. Windows Python 3.11. Comparison 59. Offer Camera separately from Gallery and Scan on supported hardware outside recording. Ask only after explicit selection. Route the single result through the checked image insertion and existing downsampling, history and asset ownership. Invalidate delegates on teardown and keep permission denial and failed insertion cancellable. Update the usage description.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-01 DI-07 DI-14 DI-20 BM-20 IX-19 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 242 tests. Added DI-20, portable permission and insertion guards and hosted enabled and unavailable menu routing. |
+| Local Apple suite | DI-01 DI-07 DI-14 DI-20 BM-20 IX-19 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-01 DI-07 DI-14 DI-20 BM-20 IX-19 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify iPad camera permission, orientation, capture limits, cancellation, storage failure and undo in both panes and nested record pages. Live Text follows. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.15 · DI-12 DI-14 IX-19 UN-01 · 2026-12-31
 
 codex/craft-tables after 202ecbc793ff0082824eda0590780e4bdfa1f223. Local-only instruction in effect. Windows Python 3.11. The previous ID-only request could outlive page navigation and clear a newer request. Track each explicit reload with the existing media ticket, cancel changed cards and retired scopes, revalidate owner, pane, route, edit, revision and exact card before edits and errors. Only the current token can clear its loading state.

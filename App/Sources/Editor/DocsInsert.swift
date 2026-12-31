@@ -26,6 +26,9 @@ public struct TextDocSlashOption: Identifiable {
     public let keywords: String
     var dimensions: TableDimensions? = nil
 
+    static let cameraPhoto = Self(id: "camera-photo", kind: .image, title: "Camera",
+        subtitle: "Take a photo for this Doc", badge: "camera", section: "Insert & Tools", keywords: "camera photo capture")
+
     static let allOptions: [TextDocSlashOption] = [
         TextDocSlashOption(id: "text", kind: .text, title: "Text", subtitle: "Plain paragraph writing", badge: "T", section: "Basic blocks", keywords: "text body paragraph plain"),
         TextDocSlashOption(id: "h1", kind: .heading1, title: "Heading 1", subtitle: "Big section heading", badge: "H1", section: "Basic blocks", keywords: "heading 1 h1 title header"),
@@ -116,7 +119,7 @@ public struct TextDocSlashOption: Identifiable {
     }
 
     static func filtered(query: String, scan: Bool = true, excerpt: Bool = true,
-                         manage: Bool = true, recording: Bool = false, timedDates: Bool = false) -> [Self] {
+                         manage: Bool = true, recording: Bool = false, timedDates: Bool = false, camera: Bool = false) -> [Self] {
         var q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if q.hasPrefix("/") { q.removeFirst() }
         if let size = TableDimensions(query: q) {
@@ -126,7 +129,7 @@ public struct TextDocSlashOption: Identifiable {
                          section: "Insert & Tools", keywords: q, dimensions: size)]
         }
         var tiers = Array(repeating: [Self](), count: Match.allCases.count)
-        for var item in allOptions {
+        for var item in camera ? allOptions + [cameraPhoto] : allOptions {
             if (item.kind == .scan && !scan) || (item.kind == .excerpt && !excerpt) ||
                 (item.kind == .manage && !manage) { continue }
             if timedDates && item.kind == .date {
@@ -668,7 +671,7 @@ struct DocsPlusButton: UIViewRepresentable {
         typealias Kind = TextDocSlashOption.Kind
         func actions(_ choices: [(Kind, String, String)]) -> [UIMenuElement] {
             choices.compactMap { kind, title, symbol in
-                guard let option = options.first(where: { $0.kind == kind && $0.id != "record-cover" }) else { return nil }
+                guard let option = options.first(where: { $0.kind == kind && $0.id != "record-cover" && $0.id != TextDocSlashOption.cameraPhoto.id }) else { return nil }
                 return UIAction(title: title, image: UIImage(systemName: symbol)) { _ in perform(.command(option)) }
             }
         }
@@ -702,7 +705,13 @@ struct DocsPlusButton: UIViewRepresentable {
         })
         let media = actions([(.file, "File", "folder"), (.scan, "Scan", "doc.viewfinder"),
                              (.image, "Gallery", "photo.on.rectangle")])
-        return [branch("More", "ellipsis", more)] + media
+        var top: [UIMenuElement] = [branch("More", "ellipsis", more)]
+        if let capture = options.first(where: { $0.id == TextDocSlashOption.cameraPhoto.id }) {
+            top.append(UIAction(title: capture.title, image: UIImage(systemName: capture.badge)) { _ in
+                perform(.command(capture))
+            })
+        }
+        return top + media
     }
 }
 

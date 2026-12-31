@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import AVFoundation
 import DocumentModel
 import os
 #if canImport(VisionKit) && !targetEnvironment(macCatalyst)
@@ -191,10 +192,14 @@ struct DocsInsertPicker: View {
                 }
             }
         case .image:
-            DocsOrderedPhotoPickerStep(
-                commitImages: { submit(.preparedPhotos($0)) },
-                cancel: cancel
-            )
+            if request.option.id == TextDocSlashOption.cameraPhoto.id {
+                DocsCameraStep(commit: { try commit(.images([$0])) }, cancel: cancel)
+            } else {
+                DocsOrderedPhotoPickerStep(
+                    commitImages: { submit(.preparedPhotos($0)) },
+                    cancel: cancel
+                )
+            }
         case .imageFile:
             ImageFileDocumentPicker { url in
                 let accessed = url.startAccessingSecurityScopedResource()
@@ -384,6 +389,96 @@ private struct DocsOrderedPhotoPickerStep: View {
                 onCancel: cancel
             )
             .id(pickerAttempt)
+        }
+    }
+}
+
+/// Only an explicit Camera choice may request access. Nothing is written to Photos.
+private struct DocsCameraStep: View {
+    let commit: (UIImage) throws -> Void
+    let cancel: () -> Void
+    @State private var allowed = false
+    @State private var issue: String?
+    @State private var captured: UIImage?
+
+    var body: some View {
+        Group {
+            if let issue {
+                ContentUnavailableView {
+                    Label("Camera", systemImage: "camera")
+                } description: {
+                    Text(issue)
+                } actions: {
+                    if let captured { Button("Retry Insert") { insert(captured) } }
+                    Button("Cancel", role: .cancel, action: cancel)
+                }
+            } else if allowed && UIImagePickerController.isSourceTypeAvailable(.camera) {
+                DocsCameraCapture(picked: insert, cancel: cancel)
+            } else {
+                ProgressView("Checking camera access")
+            }
+        }
+        .task {
+            guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+                issue = "Camera unavailable. You can still insert a photo from Gallery."
+                return
+            }
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            guard !Task.isCancelled else { return }
+            if granted && UIImagePickerController.isSourceTypeAvailable(.camera) {
+                allowed = true
+            } else {
+                issue = "Allow Camera access in Settings to take a photo, or use Gallery."
+            }
+        }
+    }
+
+    private func insert(_ image: UIImage) {
+        do { try commit(image) }
+        catch {
+            captured = image
+            issue = error.localizedDescription
+        }
+    }
+}
+
+private struct DocsCameraCapture: UIViewControllerRepresentable {
+    let picked: (UIImage) -> Void
+    let cancel: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.delegate = context.coordinator
+        picker.sourceType = .camera
+        picker.cameraCaptureMode = .photo
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
+
+    static func dismantleUIViewController(_ controller: UIImagePickerController, coordinator: Coordinator) {
+        controller.delegate = nil
+        coordinator.owner = nil
+    }
+
+    @MainActor final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        var owner: DocsCameraCapture?
+        init(_ owner: DocsCameraCapture) { self.owner = owner }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            let action = owner?.cancel
+            owner = nil
+            action?()
+        }
+
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            guard let target = owner else { return }
+            owner = nil
+            guard let image = info[.originalImage] as? UIImage else { target.cancel(); return }
+            target.picked(image)
         }
     }
 }
