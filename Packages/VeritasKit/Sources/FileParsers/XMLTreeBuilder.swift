@@ -187,13 +187,29 @@ enum OOXMLSupport {
     /// Reads the content-types part and returns the primary part path for the
     /// given OOXML content type (e.g. the document main part).
     static func primaryPart(in archive: ZipArchiveReader,
-                            contentTypeSuffixes: [String]) -> String? {
+                            contentTypeSuffixes: [String]) throws -> String? {
         guard let contentTypes = archive.dataIfPresent("[Content_Types].xml"),
               let root = try? XMLTreeBuilder().parse(contentTypes) else { return nil }
         for override in root.children(named: "Override") {
             let type = override.attribute("ContentType") ?? ""
             guard contentTypeSuffixes.contains(where: { type.hasSuffix($0) }) else { continue }
-            if let part = override.attribute("PartName") { return part }
+            // OPC names start at the package root. ZIP members do not have
+            // that leading slash. Never let a nested suffix stand in for a
+            // missing declared member, even if a decoy comes first.
+            guard let part = override.attribute("PartName") else {
+                throw FileParseError.corruptFile("OOXML main part name")
+            }
+            let path = part.hasPrefix("/") ? String(part.dropFirst()) : part
+            guard !path.isEmpty, !path.contains("\\"), !path.contains(":"),
+                  path.split(separator: "/", omittingEmptySubsequences: false)
+                    .allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+                throw FileParseError.corruptFile("OOXML main part name")
+            }
+            let folded = path.lowercased()
+            let matches = archive.entryNames.filter { $0.lowercased() == folded }
+            guard let member = matches.first else { throw FileParseError.missingContent(path) }
+            guard matches.count == 1 else { throw FileParseError.corruptFile("Ambiguous OOXML main part") }
+            return member
         }
         return nil
     }

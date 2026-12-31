@@ -340,6 +340,40 @@ final class FileParsersTests: XCTestCase {
 
     // MARK: DOCX
 
+    func testWordDeclaredMainPartUsesPackageRootAndItsOwnRelationships() throws {
+        let type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
+        let image = pngBytes(3)
+        func package(_ path: String, entries: [String]) -> Data {
+            var builder = ZipFixtureBuilder()
+            builder.add("[Content_Types].xml", string:
+                "<Types><Override PartName=\"\(path)\" ContentType=\"\(type)\"/></Types>")
+            builder.add("nested/word/document.xml", string: "<document><body><p><r><t>Wrong</t></r></p></body></document>")
+            for name in entries {
+                builder.add(name, string: """
+                <document><body><p><r><t>Right</t><drawing><blip embed="figure1"/></drawing></r></p></body></document>
+                """)
+                builder.add("word/_rels/\((name as NSString).lastPathComponent).rels", string:
+                    #"<Relationships><Relationship Id="figure1" Target="media/photo.png"/></Relationships>"#)
+            }
+            builder.add("word/media/photo.png", data: image)
+            return builder.build()
+        }
+
+        for name in ["word/document.xml", "word/custom.xml"] {
+            for path in [name, "/" + name] {
+                let result = try DOCXParser.parse(package(path, entries: [name]))
+                XCTAssertEqual(result.plainText, "Right")
+                XCTAssertEqual(result.images.map(\.data), [image])
+            }
+        }
+        XCTAssertThrowsError(try DOCXParser.parse(package("/word/document.xml", entries: [])))
+        XCTAssertThrowsError(try DOCXParser.parse(package("/word/document.xml",
+                                                          entries: ["word/document.xml", "word/DOCUMENT.XML"])))
+        for invalid in ["//word/document.xml", "../word/document.xml", "/word/../word/document.xml"] {
+            XCTAssertThrowsError(try DOCXParser.parse(package(invalid, entries: ["word/document.xml"])))
+        }
+    }
+
     func testDOCXParsingExtractsHeadingsRunsListsTablesAndImages() throws {
         let documentXML = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>

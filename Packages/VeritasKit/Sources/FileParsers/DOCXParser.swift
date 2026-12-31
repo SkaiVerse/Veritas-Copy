@@ -16,7 +16,7 @@ public enum DOCXParser {
     }
 
     public static func parse(archive: ZipArchiveReader) throws -> ParsedTextDocument {
-        let documentPart = OOXMLSupport.primaryPart(
+        let documentPart = try OOXMLSupport.primaryPart(
             in: archive,
             contentTypeSuffixes: ["wordprocessingml.document.main+xml"]
         ) ?? "word/document.xml"
@@ -38,10 +38,9 @@ public enum DOCXParser {
         }
 
         let baseDirectory = (documentPart as NSString).deletingLastPathComponent // "word"
-        let relationships = loadRelationships(
-            archive: archive,
-            part: baseDirectory.isEmpty ? "_rels/document.xml.rels" : "\(baseDirectory)/_rels/document.xml.rels"
-        )
+        let filename = (documentPart as NSString).lastPathComponent
+        let prefix = baseDirectory.isEmpty ? "" : baseDirectory + "/"
+        let relationships = loadRelationships(archive: archive, part: "\(prefix)_rels/\(filename).rels")
         let headingStyles = loadHeadingStyles(archive: archive, baseDirectory: baseDirectory)
 
         var blocks: [ParsedBlock] = []

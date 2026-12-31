@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs IT-18 IT-14 · 2026-12-31
+
+codex/craft-tables after 42b3733. CircleCI 349 on dbaf62e, Xcode 26.6 Debug simulator. Six Word readback methods reported missing word/document.xml. A rooted OPC PartName bypassed the exact ZIP lookup. Resolve one unique declared member relative to the package root and derive its own relationship filename. Leave the generic ZIP lookup and legacy content-type fallback intact. Add stored ZIP fixtures for images, custom names, nested decoys, invalid paths and case ambiguity.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | IT-18 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 379 portable tests. The full command repeated these and stopped at missing swift. |
+| Apple and iPad | IT-18 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Check the corrected cases in Debug and Release, then single and both Split panes, Classic, Pages and Infinite handwriting on iPad. |
+
+Verify all six scoped export methods including byte identity, picture placements and page breaks. No exporter or document schema changes. Local only. Roll back by reverting this change independently, retaining newer handover entries.
+
 ### Docs DI-17 DI-18 BM-22 BL-16 AC-01 AC-10 AC-07 DI-03 · 2026-12-31
 
 codex/craft-tables after dbaf62e. CircleCI 349 on dbaf62e, Xcode 26.6 Debug simulator. Seven typed input tests missed commands. Whiteboard published while the test waited for a picker. The installed-body fallback recovered Undo but did not run typing preflight. Route direct single-unit Docs typing through the existing delegate once, suppress its synchronous echo and retain native mutation and storage-only recovery. Test grouped typing, bulk insertion, immediate /white and explicit /board-options cancel and retry.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs IT-18 DI-17 · 2026-12-31
+
+For automatic Word preview and explicit export, DocsWordDocument writes an OPC part name with a leading slash and DOCXParser resolves the corresponding relative ZIP member before looking up image relationships. WordUndoTextView routes direct modern body keys through the existing preflight with a synchronous echo check.
+
 ## Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2026-12-31
 
 `DocsCollectionTable.positionedRow` now passes the authoritative `visibleFields` projection (`projection.result.fields`) to `dataRow`, matching header, widths and footer. This corrects the simulator scope error at line 477 without changing hidden-field filtering, presentation order, grouping, sorting, widths or persisted row order. Apple build verification remains open.
