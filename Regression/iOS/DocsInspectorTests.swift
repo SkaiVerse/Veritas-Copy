@@ -5,6 +5,18 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testOutlineFollowsSurvivingIdentityAndRejectsOldOffsets() throws {
+        let section = TextBlock(kind: .section)
+        let other = TextBlock(kind: .section)
+        let snapshot = makeSnapshot(text: "Same\nRenamed", blocks: [other, section])
+        XCTAssertEqual(DocsInspectorProjection.outlineTarget(section.id, in: snapshot)?.id, section.id)
+        let removed = makeSnapshot(text: "Same", blocks: [other])
+        XCTAssertNil(DocsInspectorProjection.outlineTarget(section.id, in: removed))
+        let paragraph = TextBlock()
+        let plain = makeSnapshot(text: "Same", blocks: [paragraph])
+        XCTAssertNil(DocsInspectorProjection.outlineTarget(paragraph.id, in: plain))
+    }
+
     func testFindRebasesTheSecondOccurrenceAndRejectsStaleOrOutOfPageHits() throws {
         let note = UUID(), page = TextBlock(kind: .page)
         let target = TextBlock(depth: 1), extra = TextBlock(depth: 1)

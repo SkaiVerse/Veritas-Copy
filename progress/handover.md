@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.2 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+codex/craft-tables after 5d68fd804ec5b7a625bfe42a98ea0d0e31da3da4. Local-only instruction in effect. Windows Python 3.11. V09 51–59 seconds and IX-26. Outline previously scrolled to the old character offset when a heading no longer existed. Current heading producers supply the committed block UUID. Resolve its current kind and refuse deleted or demoted rows. Only close an overlay after the intended jump is accepted. Classic toolbar unaffected.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 208 tests. Added stale-offset and dispatch-order checks plus hosted identity, reorder, deletion and plain paragraph tests. |
+| Local Apple suite | IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check soft lines, stale heading tap during composition, renamed page, cell pages, fold state, Back and two rail closes on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.1 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 codex/craft-tables after d3f3bfb19b7d79a34c6f3f4711d393fbd710765d. Local-only instruction in effect. Windows Python 3.11. V14 21–42 seconds and comparison 55. The rail previously forwarded an old absolute range after failing to match the current text. Rebase the exact UTF-16 occurrence from an unchanged paragraph by ID and recheck query, owner, page scope and intervening blocks. Refuse a stale tap before closing. Preserve separate attachment and source routes.

@@ -133,6 +133,14 @@ struct DocsDocumentStats: Equatable, Sendable {
 
 /// Pure, side-effect-free projection over the active Docs note and optional live `TextBlockSnapshot`.
 enum DocsInspectorProjection {
+    /// A cached position cannot identify a heading after deletion or reordering.
+    static func outlineTarget(_ id: UUID, in snapshot: TextBlockSnapshot) -> TextBlock? {
+        guard let row = snapshot.index.blocks.firstIndex(where: { $0.id == id }) else { return nil }
+        let block = snapshot.index.blocks[row]
+        guard block.kind == .page || block.kind == .section || snapshot.levels[row] != nil else { return nil }
+        return block
+    }
+
     static func outline(
         snapshot: TextBlockSnapshot?,
         headings: [TextDocHeadingItem],

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.2 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+Codex on codex/craft-tables from 5d68fd8. Outline follows a surviving heading identity only. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G01.1 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 Codex on codex/craft-tables from d3f3bfb. Resolve the selected Find occurrence before closing the rail. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

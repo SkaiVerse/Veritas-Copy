@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.2 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+V09 51–59 seconds and IX-26. Outline previously scrolled to the old character offset when a heading no longer existed. Current heading producers supply the committed block UUID. Resolve its current kind and refuse deleted or demoted rows. Only close an overlay after the intended jump is accepted. Classic toolbar unaffected.
+
 ## Docs G01.1 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 V14 21–42 seconds and comparison 55. The rail previously forwarded an old absolute range after failing to match the current text. Rebase the exact UTF-16 occurrence from an unchanged paragraph by ID and recheck query, owner, page scope and intervening blocks. Refuse a stale tap before closing. Preserve separate attachment and source routes.

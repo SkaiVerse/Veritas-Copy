@@ -3025,16 +3025,20 @@ public struct TextDocumentEditorView: View {
             replaceCurrent: searchReplaceCurrent,
             replaceAll: searchReplaceAll,
             jumpToHeading: { item in
-                if !docked {
-                    textFlushBox.capturePin?()
-                    withAnimation(selectionMotion) { showOutlinePanel = false }
+                guard blockJump == nil, let snapshot = textFlushBox.snapshot?(),
+                      snapshot.noteID == document.id,
+                      let target = DocsInspectorProjection.outlineTarget(item.id, in: snapshot) else {
+                    showToast("This heading changed. Choose a current result.")
+                    return
                 }
-                if item.isPage {
-                    enterPage(item.id, fromInspector: true)
-                } else if textFlushBox.snapshot?()?.index.location(of: item.id) != nil {
-                    revealBlock(item.id, fromInspector: true)
+                if !docked { textFlushBox.capturePin?() }
+                if target.kind == .page {
+                    enterPage(target.id, fromInspector: true)
                 } else {
-                    dispatchCommand(.scrollToCharLocation(item.charLocation))
+                    revealBlock(target.id, fromInspector: true)
+                }
+                if !docked, blockJump?.address.blockID == target.id {
+                    withAnimation(selectionMotion) { showOutlinePanel = false }
                 }
             },
             jumpToBlock: { id, editTask in

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.2 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+Device verification remains open for G01.2. Check soft lines, stale heading tap during composition, renamed page, cell pages, fold state, Back and two rail closes on iPad.
+
 ## Docs G01.1 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 Device verification remains open for G01.1. Exercise End123 and repeated tags across rotation, loaded media and both panes. Check actual pin placement and large-query latency. Next check attachment and source targets.

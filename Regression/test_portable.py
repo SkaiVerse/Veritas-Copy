@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_outline_rejects_stale_offset_and_closes_only_on_success(self):
+        code = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        route = code[code.index("jumpToHeading: { item in"):code.index("jumpToBlock: { id, editTask in")]
+        self.assertNotIn("scrollToCharLocation", route)
+        self.assertLess(route.index("outlineTarget(item.id"), route.index("enterPage(target.id"))
+        self.assertLess(route.index("blockJump?.address.blockID == target.id"), route.index("showOutlinePanel = false"))
+
     def test_g01_relocate_find_before_dismissing_sidebar(self):
         app = Path("App/Sources/Editor")
         editor = (app / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
