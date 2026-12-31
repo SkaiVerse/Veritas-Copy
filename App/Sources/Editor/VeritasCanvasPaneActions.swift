@@ -2394,20 +2394,22 @@ extension VeritasCanvasPaneView {
                 .tint(.red)
                 .controlSize(.mini)
             } else if let firstTrack = document.audioTracks.first {
+                let ownsPlayer = audioManager.ownsPlayback(document.id)
+                let playing = ownsPlayer && audioManager.isPlaying
                 Circle()
                     .fill(palette.accentBlue)
                     .frame(width: 8, height: 8)
                 VeritasPlaybackLiveLabel(
                     clock: audioManager.clock,
-                    isPlaying: audioManager.isPlaying,
+                    isPlaying: playing, ownsPlayer: ownsPlayer,
                     fallbackDuration: firstTrack.durationSeconds,
                     trackCount: document.audioTracks.count,
                     primaryText: palette.primaryText,
                     formatSeconds: formatSeconds
                 )
 
-                if audioManager.isPlaying {
-                    Button { audioManager.skip(by: -15) } label: {
+                if playing {
+                    Button { if audioManager.ownsPlayback(document.id) { audioManager.skip(by: -15) } } label: {
                         Image(systemName: "gobackward.15").font(.caption)
                     }
                     .buttonStyle(.bordered)
@@ -2417,14 +2419,14 @@ extension VeritasCanvasPaneView {
                 Button {
                     playFirstAudioTrack(seekTo: nil)
                 } label: {
-                    Image(systemName: audioManager.isPlaying ? "pause.fill" : "play.fill")
+                    Image(systemName: playing ? "pause.fill" : "play.fill")
                         .font(.caption)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
 
-                if audioManager.isPlaying {
-                    Button { audioManager.skip(by: 15) } label: {
+                if playing {
+                    Button { if audioManager.ownsPlayback(document.id) { audioManager.skip(by: 15) } } label: {
                         Image(systemName: "goforward.15").font(.caption)
                     }
                     .buttonStyle(.bordered)
@@ -2432,6 +2434,7 @@ extension VeritasCanvasPaneView {
                 }
 
                 Button {
+                    guard audioManager.activeTrackURL == nil || audioManager.ownsPlayback(document.id) else { return }
                     audioManager.cyclePlaybackRate()
                 } label: {
                     Text(String(format: "%.2gx", audioManager.playbackRate))
@@ -2440,6 +2443,7 @@ extension VeritasCanvasPaneView {
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
 
+                .disabled(audioManager.activeTrackURL != nil && !ownsPlayer)
                 Button("Tracks & Transcript") { onOpenAudioSheet() }
                     .font(.caption2.weight(.medium))
                     .buttonStyle(.bordered)
@@ -7542,8 +7546,11 @@ extension VeritasCanvasPaneView {
         }
         guard let track = document.audioTracks.first else { return }
         let url = PDFAndExportManager.resolveAssetURL(filename: track.filename, assetDirectory: assetDirectory)
-        audioManager.playOrPause(url: url, seekTo: seekTo)
-        if let seekTo {
+        // Resume the selected track when the inspector started a later take.
+        let selected = seekTo == nil && audioManager.ownsPlayback(document.id)
+            ? (audioManager.activeTrackURL ?? url) : url
+        audioManager.playOrPause(url: selected, owner: document.id, seekTo: seekTo)
+        if let seekTo, audioManager.ownsPlayback(document.id), audioManager.activeTrackURL == selected, audioManager.isPlaying {
             onShowToast("Audio synced -> \(formatSeconds(seekTo))")
         }
     }
@@ -9799,13 +9806,14 @@ private struct VeritasRecordingLiveBadge: View {
 private struct VeritasPlaybackLiveLabel: View {
     @ObservedObject var clock: AudioSyncClock
     let isPlaying: Bool
+    let ownsPlayer: Bool
     let fallbackDuration: Double
     let trackCount: Int
     let primaryText: Color
     let formatSeconds: (Double) -> String
 
     var body: some View {
-        Text(isPlaying || clock.currentTimeSeconds > 0
+        Text(ownsPlayer && (isPlaying || clock.currentTimeSeconds > 0)
              ? "\(formatSeconds(clock.currentTimeSeconds)) / \(formatSeconds(max(clock.durationSeconds, fallbackDuration)))"
              : "\(trackCount) Audio")
             .font(.caption.monospacedDigit().weight(.semibold))

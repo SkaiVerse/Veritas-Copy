@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Q04.2 · WD-03 AC-15 AC-17 DI-16 KA-06 IN-11 · 2026-12-31
+
+Codex on codex/craft-tables from 3dd7a1d. Bind playback controls and ink highlights to the initiating document. No changes to either handwriting mode.
+
 ## Docs Q04.1 · WD-03 AC-15 AC-17 IN-11 UN-01 KA-06 · 2026-12-31
 
 Codex on codex/craft-tables from cbfb3b8. Keep recording offsets on strokes and text in the owning note. No changes to either handwriting mode.

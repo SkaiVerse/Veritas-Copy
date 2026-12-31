@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Q04.2 · WD-03 AC-15 AC-17 DI-16 KA-06 IN-11 · 2026-12-31
+
+codex/craft-tables after 3dd7a1d4450d617028edfdeb87bd6ec8cdd7e941. Local only. Windows Python 3.11. WD-03. Two documents may share a deduplicated audio URL. Key the shared player by document UUID and URL, changing ownership only after successful start. Scope the inspector, banners, Focus, preview pause and return, private board exit and canvas clock to that document. An explicit play in the peer can still switch tracks. Preserve native capture, seeking, rates and offline file lookup.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-03 AC-15 AC-17 DI-16 KA-06 IN-11 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 373 tests. Checked every playback entry and successful-start ordering. Added hosted shared-asset identity coverage. |
+| Local Apple suite | WD-03 AC-15 AC-17 DI-16 KA-06 IN-11 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-03 AC-15 AC-17 DI-16 KA-06 IN-11 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Run shared-file switching and failed starts, seek and close a private board. Verify clock cancellation during swaps. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs Q04.1 · WD-03 AC-15 AC-17 IN-11 UN-01 KA-06 · 2026-12-31
 
 codex/craft-tables after cbfb3b80fc7fe70ff76225c4c44c266b2dc46730. Local only. Windows Python 3.11. Q04.1. WD-03 reopened by source inspection. The G03 Stop guard did not cover new stroke metadata or flow boxes. The shared provider captures the receiving directory and rechecks recorder ownership at sampling. Flow text keeps its existing meter time only for the owner. Both native writing paths still consume the same callback. No redraw, drawing mutation, writer, clock or history changes.

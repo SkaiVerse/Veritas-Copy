@@ -980,7 +980,7 @@ public struct TextDocumentEditorView: View {
                     LazyTypeErasedNode { inNoteSearchStrip }
                 }
 
-                if ownsRecording || (!document.audioTracks.isEmpty && (!writingFocus || audioManager.isPlaying)) {
+                if ownsRecording || (!document.audioTracks.isEmpty && (!writingFocus || (audioManager.ownsPlayback(document.id) && audioManager.isPlaying))) {
                     LazyTypeErasedNode { audioSyncBanner }
                 }
 
@@ -7461,9 +7461,10 @@ public struct TextDocumentEditorView: View {
                 if let last = document.audioTracks.last {
                     let trackURL = PDFAndExportManager.resolveAssetURL(filename: last.filename, assetDirectory: assetDirectory)
                     Button {
-                        audioManager.playOrPause(url: trackURL)
+                        audioManager.playOrPause(url: trackURL, owner: document.id)
                     } label: {
-                        Image(systemName: audioManager.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        Image(systemName: audioManager.ownsPlayback(document.id) && audioManager.activeTrackURL == trackURL && audioManager.isPlaying
+                            ? "pause.circle.fill" : "play.circle.fill")
                             .font(.system(size: 20))
                             .foregroundStyle(palette.accentBlue)
                     }
@@ -11545,8 +11546,8 @@ public struct TextDocumentEditorView: View {
               document.docsFiles?.contains(file) == true else { return }
         rememberKeyboard(.preview)
         audioSnapshotBeforeQuickLook = nil
-        if audioManager.isPlaying, !audioManager.isRecording, let url = audioManager.activeTrackURL {
-            audioManager.playOrPause(url: url)
+        if audioManager.ownsPlayback(document.id), audioManager.isPlaying, !audioManager.isRecording, let url = audioManager.activeTrackURL {
+            audioManager.playOrPause(url: url, owner: document.id)
             if !audioManager.isPlaying {
                 audioSnapshotBeforeQuickLook = DocsPreviewAudio(owner: document.id, origin: insertionOrigin,
                     url: url, time: audioManager.clock.currentTimeSeconds)
@@ -11558,13 +11559,13 @@ public struct TextDocumentEditorView: View {
     private func finishQuickLookDismissal() {
         let audioSnapshot = audioSnapshotBeforeQuickLook
         audioSnapshotBeforeQuickLook = nil
-        if let audioSnapshot, ownsActivePane, document.id == textDocSessionID,
+        if let audioSnapshot, ownsActivePane, document.id == textDocSessionID, audioManager.ownsPlayback(document.id),
            audioSnapshot.accepts(owner: document.id, origin: insertionOrigin, active: audioManager.activeTrackURL,
                                  time: audioManager.clock.currentTimeSeconds, playing: audioManager.isPlaying,
                                  recording: audioManager.isRecording),
            FileManager.default.fileExists(atPath: audioSnapshot.url.path) {
             // The player is still paused. Resume it without seeking back to a timer sample.
-            audioManager.playOrPause(url: audioSnapshot.url)
+            audioManager.playOrPause(url: audioSnapshot.url, owner: document.id)
         }
         returnFromPanel(.preview)
     }

@@ -14,6 +14,22 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_q04_playback_is_owned_even_with_deduplicated_assets(self):
+        editor = Path("App/Sources/Editor")
+        source = (editor.parent / "AudioSync/AudioSyncManager.swift").read_text(encoding="utf-8")
+        self.assertIn("if let player, playbackTarget == target", source)
+        self.assertLess(source.index("guard newPlayer.play()"), source.index("self.playbackTarget = target"))
+        self.assertIn("playbackTarget = nil", source)
+        for file in ["NoteEditorView", "TextDocumentEditorView", "VeritasCanvasPaneActions"]:
+            view = (editor / (file + ".swift")).read_text(encoding="utf-8")
+            calls = [line for line in view.splitlines() if "audioManager.playOrPause(" in line]
+            self.assertTrue(calls)
+            for call in calls:
+                self.assertIn("owner: document.id", call)
+            self.assertIn("audioManager.ownsPlayback(document.id)", view)
+        canvas = (editor / "VeritasCanvasPaneView.swift").read_text(encoding="utf-8")
+        self.assertIn("isAudioPlaying: audioManager.ownsPlayback(document.id) && audioManager.isPlaying", canvas)
+
     def test_q04_peer_capture_cannot_stamp_ink_or_flow_text(self):
         editor = Path("App/Sources/Editor")
         view = (editor / "VeritasCanvasPaneView.swift").read_text(encoding="utf-8")

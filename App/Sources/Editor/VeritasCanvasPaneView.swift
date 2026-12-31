@@ -2212,7 +2212,7 @@ struct VeritasCanvasPaneView: View {
             settings: settings,
             palette: palette,
             audioClock: audioManager.clock,
-            isAudioPlaying: audioManager.isPlaying,
+            isAudioPlaying: audioManager.ownsPlayback(document.id) && audioManager.isPlaying,
             activeAudioTimeProvider: { [audioManager, directory = assetDirectory] in
                 audioManager.records(in: directory) ? audioManager.activeSyncTimestamp : nil
             },

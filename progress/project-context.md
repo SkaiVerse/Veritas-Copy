@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Q04.2 · WD-03 AC-15 AC-17 DI-16 KA-06 IN-11 · 2026-12-31
+
+WD-03. Two documents may share a deduplicated audio URL. Key the shared player by document UUID and URL, changing ownership only after successful start. Scope the inspector, banners, Focus, preview pause and return, private board exit and canvas clock to that document. An explicit play in the peer can still switch tracks. Preserve native capture, seeking, rates and offline file lookup.
+
 ## Docs Q04.1 · WD-03 AC-15 AC-17 IN-11 UN-01 KA-06 · 2026-12-31
 
 Q04.1. WD-03 reopened by source inspection. The G03 Stop guard did not cover new stroke metadata or flow boxes. The shared provider captures the receiving directory and rechecks recorder ownership at sampling. Flow text keeps its existing meter time only for the owner. Both native writing paths still consume the same callback. No redraw, drawing mutation, writer, clock or history changes.

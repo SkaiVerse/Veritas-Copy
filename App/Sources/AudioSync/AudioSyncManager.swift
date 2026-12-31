@@ -21,7 +21,14 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
     @Published public private(set) var isRecording = false
     @Published public private(set) var isPlaying = false
     public let clock = AudioSyncClock()
-    @Published public private(set) var activeTrackURL: URL?
+    // Separate ownership even when two notes resolve to the same deduplicated file.
+    struct PlaybackTarget: Equatable {
+        let owner: UUID
+        let url: URL
+    }
+    @Published private var playbackTarget: PlaybackTarget?
+    public var activeTrackURL: URL? { playbackTarget?.url }
+    func ownsPlayback(_ id: UUID) -> Bool { playbackTarget?.owner == id }
     @Published public var playbackRate: Float = 1.0
     @Published public private(set) var isTranscribing = false
     @Published public private(set) var lastError: String?
@@ -144,12 +151,13 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
         )
     }
 
-    public func playOrPause(url: URL, seekTo: Double? = nil) {
+    public func playOrPause(url: URL, owner: UUID, seekTo: Double? = nil) {
         if Self.recordingOwner != nil {
             lastError = "Stop recording before playing audio."
             return
         }
-        if let player, player.url == url {
+        let target = PlaybackTarget(owner: owner, url: url)
+        if let player, playbackTarget == target {
             player.enableRate = true
             player.rate = playbackRate
             func resume() {
@@ -200,7 +208,7 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
             player?.stop()
             lastError = nil
             self.player = newPlayer
-            self.activeTrackURL = url
+            self.playbackTarget = target
             self.clock.durationSeconds = newPlayer.duration
             self.clock.currentTimeSeconds = newPlayer.currentTime
             self.isPlaying = true
@@ -245,7 +253,7 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
         player?.delegate = nil
         player?.stop()
         player = nil
-        activeTrackURL = nil
+        playbackTarget = nil
         isPlaying = false
         clock.currentTimeSeconds = 0
         stopTimer()

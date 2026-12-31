@@ -44,6 +44,18 @@ final class DocsPrivateBoardHostedTests: XCTestCase {
         XCTAssertEqual(board.audioTracks.map(\.filename), [legacy.filename, name, name])
     }
 
+    @MainActor func testSharedFileDoesNotIdentifyPlaybackOwner() {
+        let first = UUID(), second = UUID()
+        let shared = URL(fileURLWithPath: "/tmp/shared.m4a")
+        let target = AudioSyncManager.PlaybackTarget(owner: first, url: shared)
+        XCTAssertEqual(target, AudioSyncManager.PlaybackTarget(owner: first, url: shared))
+        XCTAssertNotEqual(target, AudioSyncManager.PlaybackTarget(owner: second, url: shared))
+        XCTAssertNotEqual(target, AudioSyncManager.PlaybackTarget(owner: first, url: shared.appendingPathExtension("copy")))
+        let manager = AudioSyncManager()
+        XCTAssertFalse(manager.ownsPlayback(first))
+        XCTAssertFalse(manager.ownsPlayback(second))
+    }
+
     func testTakeBelongsToTheExactRecordingDirectory() {
         let folder = URL(fileURLWithPath: "/tmp/note", isDirectory: true)
         let file = folder.appendingPathComponent("Recording_one.m4a")

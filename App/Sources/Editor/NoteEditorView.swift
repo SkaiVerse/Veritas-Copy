@@ -2555,10 +2555,7 @@ public struct NoteEditorView: View {
             session.dirty = true
             privateBoards[role] = session
         }
-        if let active = audioManager.activeTrackURL, recordBoardReturn != nil ||
-            session.draft.audioTracks.contains(where: {
-                PDFAndExportManager.resolveAssetURL(filename: $0.filename, assetDirectory: directory) == active
-            }) {
+        if audioManager.ownsPlayback(session.draft.id) {
             audioManager.stopPlayback()
         }
         let parent = role == .primary ? document : secondaryDocument
@@ -3180,11 +3177,11 @@ struct AudioRecordingsSheet: View {
                     ForEach(document.audioTracks) { track in
                         let target = DocsAudioTarget(owner: document.id, track: track)
                         let fileURL = PDFAndExportManager.resolveAssetURL(filename: track.filename, assetDirectory: assetDirectory)
-                        let isActiveTrack = audioManager.activeTrackURL == fileURL
+                        let isActiveTrack = audioManager.ownsPlayback(document.id) && audioManager.activeTrackURL == fileURL
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Button {
-                                    audioManager.playOrPause(url: fileURL)
+                                    audioManager.playOrPause(url: fileURL, owner: document.id)
                                 } label: {
                                     Image(systemName: (isActiveTrack && audioManager.isPlaying) ? "pause.circle.fill" : "play.circle.fill")
                                         .font(.title2)
@@ -3236,7 +3233,7 @@ struct AudioRecordingsSheet: View {
                                         && audioManager.currentTimeSeconds >= seg.startSeconds
                                         && audioManager.currentTimeSeconds <= max(seg.endSeconds, seg.startSeconds + 0.5)
                                     Button {
-                                        audioManager.playOrPause(url: fileURL, seekTo: seg.startSeconds)
+                                        audioManager.playOrPause(url: fileURL, owner: document.id, seekTo: seg.startSeconds)
                                     } label: {
                                         HStack(alignment: .top, spacing: 6) {
                                             Text(formatTime(seg.startSeconds))
@@ -3259,7 +3256,7 @@ struct AudioRecordingsSheet: View {
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
                                 guard let live = target.index(in: document) else { return }
-                                if audioManager.activeTrackURL == fileURL { audioManager.stopPlayback() }
+                                if audioManager.ownsPlayback(document.id) && audioManager.activeTrackURL == fileURL { audioManager.stopPlayback() }
                                 let removeLocal = target.removableLocalFile(fileURL, in: document, directory: assetDirectory)
                                 document.audioTracks.remove(at: live)
                                 onSave()
@@ -3556,13 +3553,13 @@ private struct AudioInspectorPlaybackSection: View {
     let formatTime: (Double) -> String
 
     var body: some View {
-        if clock.durationSeconds > 0 {
+        if audioManager.ownsPlayback(document.id), clock.durationSeconds > 0 {
             Section("Playback & Scrubbing") {
                 VStack(spacing: 8) {
                     Slider(
                         value: Binding(
                             get: { clock.currentTimeSeconds },
-                            set: { audioManager.seek(to: $0) }
+                            set: { if audioManager.ownsPlayback(document.id) { audioManager.seek(to: $0) } }
                         ),
                         in: 0...max(clock.durationSeconds, 0.1)
                     )
@@ -3571,15 +3568,15 @@ private struct AudioInspectorPlaybackSection: View {
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(palette.secondaryText)
                         Spacer()
-                        Button { audioManager.skip(by: -15) } label: {
+                        Button { if audioManager.ownsPlayback(document.id) { audioManager.skip(by: -15) } } label: {
                             Image(systemName: "gobackward.15")
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
 
                         Button {
-                            if let url = audioManager.activeTrackURL ?? document.audioTracks.first.map({ PDFAndExportManager.resolveAssetURL(filename: $0.filename, assetDirectory: assetDirectory) }) {
-                                audioManager.playOrPause(url: url)
+                            if audioManager.ownsPlayback(document.id), let url = audioManager.activeTrackURL {
+                                audioManager.playOrPause(url: url, owner: document.id)
                             }
                         } label: {
                             Image(systemName: audioManager.isPlaying ? "pause.fill" : "play.fill")
@@ -3587,7 +3584,7 @@ private struct AudioInspectorPlaybackSection: View {
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
 
-                        Button { audioManager.skip(by: 15) } label: {
+                        Button { if audioManager.ownsPlayback(document.id) { audioManager.skip(by: 15) } } label: {
                             Image(systemName: "goforward.15")
                         }
                         .buttonStyle(.bordered)
@@ -3604,7 +3601,7 @@ private struct AudioInspectorPlaybackSection: View {
                             .foregroundStyle(palette.secondaryText)
                         ForEach([Float(0.5), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
                             Button(String(format: "%.2gx", rate)) {
-                                audioManager.setPlaybackRate(rate)
+                                if audioManager.ownsPlayback(document.id) { audioManager.setPlaybackRate(rate) }
                             }
                             .font(.caption2.weight(.semibold))
                             .buttonStyle(.bordered)

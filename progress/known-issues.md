@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Q04.2 · WD-03 AC-15 AC-17 DI-16 KA-06 IN-11 · 2026-12-31
+
+Q04.2 remains unverified on Apple. Run shared-file switching and failed starts, seek and close a private board. Verify clock cancellation during swaps.
+
 ## Docs Q04.1 · WD-03 AC-15 AC-17 IN-11 UN-01 KA-06 · 2026-12-31
 
 Q04.1 remains unverified on Apple. Exercise capture and focus changes with both writing modes and a board, reopen and compare metadata. Check playback ownership separately.
