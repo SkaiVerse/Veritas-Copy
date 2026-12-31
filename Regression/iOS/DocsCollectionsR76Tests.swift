@@ -542,9 +542,15 @@ final class DocsCollectionsR76Tests: XCTestCase {
             XCTAssertEqual(error as? CollectionValidationError, .invalidMetadata)
         }
         futureObj["schemaVersion"] = 7
+        let missingLayout = try JSONSerialization.data(withJSONObject: futureObj)
+        XCTAssertThrowsError(try JSONDecoder().decode(VeritasCollection.self, from: missingLayout)) { error in
+            XCTAssertEqual(error as? CollectionValidationError, .invalidMetadata)
+        }
+        let futureVersion = VeritasCollection.currentSchemaVersion + 1
+        futureObj["schemaVersion"] = futureVersion
         let futureData = try JSONSerialization.data(withJSONObject: futureObj)
         XCTAssertThrowsError(try JSONDecoder().decode(VeritasCollection.self, from: futureData)) { error in
-            XCTAssertEqual(error as? CollectionValidationError, .unsupportedSchema(7))
+            XCTAssertEqual(error as? CollectionValidationError, .unsupportedSchema(futureVersion))
         }
 
         // Mismatched schema version (claiming schema 2 while carrying pageText) must fail closed.

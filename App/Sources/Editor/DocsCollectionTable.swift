@@ -53,7 +53,7 @@ struct DocsCollectionTable: View {
     private var rowHint: String {
         let tap = onSelectRecord == nil ? "Open record page" : "Toggle selection"
         return tap + (projection.view.configuration.sorts.isEmpty
-            ? ". Move rows for this session using actions." : ". Remove sorting to move rows.")
+            ? ". Move rows in this saved view using actions." : ". Remove sorting to move rows.")
     }
 
     private var gutterWidth: CGFloat { 36 }
@@ -77,14 +77,39 @@ struct DocsCollectionTable: View {
         }
     }
 
+    private func preferredWidth(_ field: CollectionField, _ index: Int, _ extra: CGFloat) -> CGFloat {
+        if let saved = projection.view.configuration.docsFieldWidths?[field.id] { return CGFloat(saved) }
+        return columnWidth(for: field, index: index) + extra
+    }
+
+    private func saveWidth(_ width: CGFloat?, for field: UUID) {
+        guard !readOnly, !savingView, width?.isFinite != false else { return }
+        var next = projection.view
+        do {
+            try next.configuration.setDocsWidth(width.map { Double(max(80, min(720, $0))) }, field: field)
+        } catch { failure = collectionErrorMessage(error); return }
+        saveLayout(next)
+    }
+
+    private func saveLayout(_ next: CollectionSavedView) {
+        guard !readOnly, !savingView, next.id == projection.view.id, next != projection.view else { return }
+        let revision = projection.item.revision
+        savingView = true
+        Task { @MainActor in
+            defer { savingView = false }
+            do { try await commitEdit(.changeView(next), revision) }
+            catch { failure = collectionErrorMessage(error) }
+        }
+    }
+
     private func displayWidth(_ field: CollectionField, _ index: Int, _ extra: CGFloat) -> CGFloat {
         tableWidths.width(view: projection.view.id, field: field.id,
-                          automatic: columnWidth(for: field, index: index) + extra, preview: resizing)
+                          automatic: preferredWidth(field, index, extra), preview: resizing)
     }
 
     private func resizeHandle(_ field: CollectionField, _ index: Int, _ extra: CGFloat) -> some View {
         let view = projection.view.id
-        let automatic = columnWidth(for: field, index: index) + extra
+        let automatic = preferredWidth(field, index, extra)
         let base = tableWidths.width(view: view, field: field.id, automatic: automatic)
         let sign: CGFloat = direction == .rightToLeft ? -1 : 1
         return Rectangle()
@@ -98,15 +123,15 @@ struct DocsCollectionTable: View {
                 }
                 .onEnded { input in
                     guard !readOnly, input.translation.width != 0 else { return }
-                    tableWidths.set(base + sign * input.translation.width, view: view, field: field.id)
+                    saveWidth(base + sign * input.translation.width, for: field.id)
                 })
             .accessibilityElement()
             .accessibilityLabel("Resize \(field.name)")
             .accessibilityValue("\(Int(base.rounded())) points")
             .accessibilityAdjustableAction { action in
-                tableWidths.set(base + (action == .increment ? 16 : -16), view: view, field: field.id)
+                saveWidth(base + (action == .increment ? 16 : -16), for: field.id)
             }
-            .accessibilityAction(named: "Automatic Width") { tableWidths.reset(view: view, field: field.id) }
+            .accessibilityAction(named: "Automatic Width") { saveWidth(nil, for: field.id) }
     }
 
     private func summaryRule(for fieldID: UUID) -> CollectionSummary? {
@@ -273,7 +298,7 @@ struct DocsCollectionTable: View {
                 Menu {
                     Button("Edit Field", systemImage: "slider.horizontal.3") { onEditField(field) }
                     Button("Automatic Width", systemImage: "arrow.left.and.right") {
-                        tableWidths.reset(view: projection.view.id, field: field.id)
+                        saveWidth(nil, for: field.id)
                     }
                     Divider()
                     if field.kind != .relation {
@@ -452,7 +477,7 @@ struct DocsCollectionTable: View {
             dataRow(row, displayNumber: localIndex + 1, fields: fields, extra: extra, groupID: group.id)
         }
         .modifier(DocsRowLanding(enabled: enabled, identity: identity, rows: rows, lifted: $lifted) { source in
-            rowOrder.move(source, onto: row.id, in: group, projection: projection, query: searchQuery)
+            rowOrder.move(source, onto: row.id, in: group, projection: projection, query: searchQuery, save: saveLayout)
         })
     }
 
@@ -463,16 +488,16 @@ struct DocsCollectionTable: View {
             if projection.view.configuration.sorts.isEmpty {
                 if index > 0 {
                     Button("Move Row Up", systemImage: "arrow.up") {
-                        rowOrder.move(row.id, onto: rows[index - 1].id, in: group, projection: projection, query: searchQuery)
+                        rowOrder.move(row.id, onto: rows[index - 1].id, in: group, projection: projection, query: searchQuery, save: saveLayout)
                     }
                 }
                 if index + 1 < rows.count {
                     Button("Move Row Down", systemImage: "arrow.down") {
-                        rowOrder.move(row.id, onto: rows[index + 1].id, in: group, projection: projection, query: searchQuery)
+                        rowOrder.move(row.id, onto: rows[index + 1].id, in: group, projection: projection, query: searchQuery, save: saveLayout)
                     }
                 }
-                Button("Reset Session Order", systemImage: "arrow.counterclockwise") {
-                    rowOrder.reset(projection, group: group.id)
+                Button(projection.view.configuration.grouping == nil ? "Reset Row Order" : "Reset Group Order", systemImage: "arrow.counterclockwise") {
+                    rowOrder.reset(projection, group: group.id, save: saveLayout)
                 }
             } else {
                 Text("Remove sorting to move rows")

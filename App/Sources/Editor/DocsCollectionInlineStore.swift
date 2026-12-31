@@ -393,7 +393,8 @@ struct DocsCollectionOffsetRestore: UIViewRepresentable {
     }
 }
 
-/// Session-only order for one placement. Repeated memberships can move independently.
+/// Repeated memberships move independently. The mounted view persists the proposed
+/// order through its revision-checked edit runner. Detached previews can use local state.
 /// Keep record indices tied to the current projection. Never cache row indices.
 struct DocsRowOrder: Equatable, Sendable {
     struct Scope: Hashable, Sendable {
@@ -424,23 +425,36 @@ struct DocsRowOrder: Equatable, Sendable {
 
     @discardableResult
     mutating func move(_ id: UUID, onto target: UUID, in group: CollectionViewResult.Group,
-                       projection: DocsCollectionInlineProjection, query: String) -> Bool {
+                       projection: DocsCollectionInlineProjection, query: String,
+                       save: ((CollectionSavedView) -> Void)? = nil) -> Bool {
         guard projection.view.configuration.sorts.isEmpty, id != target else { return false }
         var visible = rows(in: group, projection: projection, query: query).map(\.id)
         guard let from = visible.firstIndex(of: id), let to = visible.firstIndex(of: target) else { return false }
+        visible.remove(at: from)
+        visible.insert(id, at: to)
+        if let save {
+            var next = projection.view
+            guard next.configuration.positionRows(visible, in: projection.item, group: group.id) else { return false }
+            save(next)
+            return true
+        }
         let scope = Scope(projection, group: group.id)
         let original = orders[scope] ?? []
         let known = Set(original)
         let slots = original + group.rows.map(\.id).filter { !known.contains($0) }
-        visible.remove(at: from)
-        visible.insert(id, at: to)
         let matched = Set(visible)
         var replacements = visible.makeIterator()
         orders[scope] = slots.map { matched.contains($0) ? (replacements.next() ?? $0) : $0 }
         return true
     }
 
-    mutating func reset(_ projection: DocsCollectionInlineProjection, group: CollectionValue?) {
+    mutating func reset(_ projection: DocsCollectionInlineProjection, group: CollectionValue?,
+                        save: ((CollectionSavedView) -> Void)? = nil) {
+        if let save {
+            var next = projection.view
+            if next.configuration.positionRows(nil, in: projection.item, group: group) { save(next) }
+            return
+        }
         orders[Scope(projection, group: group)] = nil
     }
 }

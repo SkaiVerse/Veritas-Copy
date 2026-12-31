@@ -150,6 +150,109 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
     public var docsHiddenLanes: Set<UUID>?
     public var docsHideUnassignedLane: Bool?
 
+    // Schema 7. Omit empty settings so an untouched or fully reset view stays readable.
+    public private(set) var docsFieldWidths: [UUID: Double]?
+
+    public mutating func setDocsWidth(_ width: Double?, field: UUID) throws {
+        if let width {
+            guard width.isFinite, (80...720).contains(width) else { throw CollectionViewError.invalidFields }
+            var next = docsFieldWidths ?? [:]
+            next[field] = width
+            docsFieldWidths = next
+        } else {
+            docsFieldWidths?[field] = nil
+            if docsFieldWidths?.isEmpty == true { docsFieldWidths = nil }
+        }
+    }
+
+    // Keep content out of the position metadata. Values such as text and dates can
+    // change. Their groups occupy disjoint slots in one order for the grouping field.
+    // A multiple-choice record can occur in several lanes, each with its own order.
+    private struct RowScope: Hashable, Codable, Sendable {
+        let field: UUID?
+        let lane: UUID?
+    }
+    private var manualPositions: [RowScope: [UUID]]?
+    var hasSavedLayout: Bool { docsFieldWidths != nil || manualPositions != nil }
+    var hasRowPositions: Bool { manualPositions != nil }
+
+    private func scope(_ group: CollectionValue?) -> RowScope {
+        if case .singleChoice(let id) = group {
+            return RowScope(field: grouping?.fieldID, lane: id)
+        }
+        return RowScope(field: grouping?.fieldID, lane: nil)
+    }
+
+    func rowOrder(for group: CollectionValue?) -> [UUID]? {
+        guard sorts.isEmpty else { return nil }
+        return manualPositions?[scope(group)]
+    }
+
+    /// Reorder only the visible occurrence IDs. Hidden records keep their slots
+    /// even when a saved filter and a temporary search are applied together.
+    /// Passing nil restores the source order for this group.
+    @discardableResult
+    public mutating func positionRows(_ proposed: [UUID]?, in item: VeritasCollection,
+                                      group: CollectionValue?) -> Bool {
+        guard sorts.isEmpty else { return false }
+        let key = scope(group)
+        let field = item.fields.first { $0.id == key.field }
+        if key.field != nil && field == nil { return false }
+        if key.field == nil && group != nil { return false }
+        let isLane = field?.kind == .singleChoice || field?.kind == .multipleChoice
+        var natural = [UUID]()
+        var members = [UUID]()
+        for record in item.records {
+            let value = key.field.flatMap { record.values[$0] }
+            let belongs: Bool
+            if case .multipleChoice(let ids) = value {
+                belongs = key.lane.map { ids.contains($0) } ?? (group == nil && ids.isEmpty)
+            } else {
+                belongs = value == group
+            }
+            if belongs { members.append(record.id) }
+            if belongs || !isLane { natural.append(record.id) }
+        }
+        let desired = proposed ?? members
+        let changed = Set(desired)
+        guard !desired.isEmpty, desired.count == changed.count, Set(members).isSuperset(of: changed) else { return false }
+        let existing = manualPositions?[key] ?? []
+        let known = Set(existing)
+        let current = Set(natural)
+        let slots = existing.filter(current.contains) + natural.filter { !known.contains($0) }
+        var replacements = desired.makeIterator()
+        let positioned = slots.map { changed.contains($0) ? replacements.next() ?? $0 : $0 }
+        guard positioned != slots else { return false }
+        var positions = manualPositions ?? [:]
+        positions[key] = positioned == natural ? nil : positioned
+        manualPositions = positions.isEmpty ? nil : positions
+        return true
+    }
+
+    func validateRows(_ ids: Set<UUID>) throws {
+        guard let positions = manualPositions else { return }
+        for order in positions.values where !ids.isSuperset(of: order) {
+            throw CollectionViewError.invalidFields
+        }
+    }
+
+    mutating func removePositionedRecord(_ id: UUID) {
+        guard let positions = manualPositions else { return }
+        let kept = positions.compactMapValues { order -> [UUID]? in
+            let next = order.filter { $0 != id }
+            return next.count > 1 ? next : nil
+        }
+        manualPositions = kept.isEmpty ? nil : kept
+    }
+
+    mutating func prunePositions(field: UUID, removing choices: Set<UUID>) {
+        guard let positions = manualPositions else { return }
+        let kept = positions.filter { key, _ in
+            key.field != field || !(key.lane.map { choices.contains($0) } ?? false)
+        }
+        manualPositions = kept.isEmpty ? nil : kept
+    }
+
     public var hasDocsMetadata: Bool {
         docsCardSize != nil || docsPreviewMode != nil || docsLimitFieldSpace != nil ||
         docsColumnWidth != nil || docsShowColumnColors != nil || docsGroupOrder != nil ||
@@ -182,6 +285,28 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
             guard byID.updateValue(field, forKey: field.id) == nil else { throw CollectionViewError.invalidFields }
         }
         let ids = Set(byID.keys)
+        if let positions = manualPositions {
+            guard !positions.isEmpty else { throw CollectionViewError.invalidFields }
+            var choices = [UUID: Set<UUID>]()
+            for (key, order) in positions {
+                guard order.count > 1, Set(order).count == order.count else { throw CollectionViewError.invalidFields }
+                if let field = key.field {
+                    guard let definition = byID[field], definition.kind != .relation else {
+                        throw CollectionViewError.invalidFields
+                    }
+                    if let lane = key.lane {
+                        if choices[field] == nil { choices[field] = Set(definition.choices.map(\.id)) }
+                        guard choices[field]?.contains(lane) == true else { throw CollectionViewError.invalidFields }
+                    }
+                } else if key.lane != nil { throw CollectionViewError.invalidFields }
+            }
+        }
+        if let widths = docsFieldWidths {
+            guard !widths.isEmpty, ids.isSuperset(of: widths.keys),
+                  widths.values.allSatisfy({ $0.isFinite && (80...720).contains($0) }) else {
+                throw CollectionViewError.invalidFields
+            }
+        }
         guard Set(presentation.order).count == presentation.order.count,
               ids.isSuperset(of: presentation.order), ids.isSuperset(of: presentation.hidden),
               ids.isEmpty || ids != presentation.hidden,
@@ -224,6 +349,12 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
     }
 
     mutating func removeField(_ id: UUID, remaining: [CollectionField]) {
+        if let positions = manualPositions {
+            let kept = positions.filter { $0.key.field != id }
+            manualPositions = kept.isEmpty ? nil : kept
+        }
+        docsFieldWidths?[id] = nil
+        if docsFieldWidths?.isEmpty == true { docsFieldWidths = nil }
         summaries.removeAll { $0.fieldID == id }
         filters.removeAll { $0.fieldID == id }
         sorts.removeAll { $0.fieldID == id }
@@ -256,6 +387,16 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
         result.summaries = summaries.map { CollectionSummary(fresh($0.fieldID), $0.operation, scope: $0.scope) }
         result.sorts = sorts.map(criterion)
         result.grouping = grouping.map(criterion)
+        if let widths = docsFieldWidths {
+            result.docsFieldWidths = Dictionary(uniqueKeysWithValues: widths.map { (fresh($0.key), $0.value) })
+        }
+        if let positions = manualPositions {
+            var mapped = [RowScope: [UUID]]()
+            for (key, order) in positions {
+                mapped[RowScope(field: key.field.map(fresh), lane: key.lane.map(fresh))] = order.map(fresh)
+            }
+            result.manualPositions = mapped
+        }
         result.presentation.order = presentation.order.map(fresh)
         result.presentation.hidden = Set(presentation.hidden.map(fresh))
         result.docsManualLaneOrder = docsManualLaneOrder?.map(fresh)

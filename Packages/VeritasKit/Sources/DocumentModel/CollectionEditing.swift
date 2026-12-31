@@ -158,8 +158,11 @@ public struct CollectionEditingSession: Sendable {
             item.fields[index] = field
             if !removed.isEmpty {
                 let valid = Set(field.choices.map(\.id))
-                for i in item.views.indices where item.views[i].configuration.grouping?.fieldID == field.id {
-                    item.views[i].configuration.pruneDocsChoices(keeping: valid)
+                for i in item.views.indices {
+                    item.views[i].configuration.prunePositions(field: field.id, removing: removed)
+                    if item.views[i].configuration.grouping?.fieldID == field.id {
+                        item.views[i].configuration.pruneDocsChoices(keeping: valid)
+                    }
                 }
             }
         case .deleteField(let id):
@@ -202,6 +205,9 @@ public struct CollectionEditingSession: Sendable {
         case .deleteRecord(let id):
             guard let index = item.records.firstIndex(where: { $0.id == id }) else { throw CollectionEditError.missing }
             item.records.remove(at: index)
+            for i in item.views.indices {
+                item.views[i].configuration.removePositionedRecord(id)
+            }
         case .addView(var view):
             view.name = try checkedViewName(view.name)
             item.views.append(view)

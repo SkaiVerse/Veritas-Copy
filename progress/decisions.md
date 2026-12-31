@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs CL-117 CL-105 CL-114 CL-109 BK-14 · 2026-12-31
+
+Schema 7 stores optional per-view widths and stable row positions by grouping and lane. Save only on release through revision-checked view edits. Keep sorted results authoritative and retain hidden slots. Earlier schemas remain for views without layout metadata.
+
 ## Docs integration · DA-01 ST-07 PF-30 · 2026-12-31
 
 Publish on codex/craft-tables after local checks. Use the public repository standard GitHub macOS runner and retain the complete package, table and simulator gates. Reserve CircleCI for explicit run_craft_macos triggers here. The owner accepts dropping development downgrade support when necessary. Preserve existing data and protect current production saves, backup and restore. R8 is authorized after engineering prerequisites pass.

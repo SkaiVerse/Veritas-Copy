@@ -33,6 +33,7 @@ struct DocsCollectionBoard: View {
     let onDuplicateRecord: (UUID) -> Void
     let onDeleteRecord: (UUID) -> Void
     let onAddRecord: (UUID?) -> Void
+    let saveLayout: (CollectionSavedView) -> Void
     let onMoveCard: (CollectionCardSource, UUID?, Bool) -> Void
     let onHideLane: (UUID?) -> Void
     let onMoveLane: (UUID, Int) -> Void
@@ -351,7 +352,7 @@ struct DocsCollectionBoard: View {
             switch action {
             case .position:
                 return rowOrder.move(drag.recordID, onto: record.id, in: group,
-                                     projection: projection, query: searchQuery)
+                                     projection: projection, query: searchQuery, save: saveLayout)
             case .lane:
                 requestMove(drag, to: columnID, field: field)
                 return true
@@ -395,7 +396,7 @@ struct DocsCollectionBoard: View {
             property.display(record.values[property.id]).map { property.name + ", " + $0 }
         }.joined(separator: ". "))
         .accessibilityHint(readOnly ? "" : (projection.view.configuration.sorts.isEmpty
-            ? "Move cards within this lane for this session. Moving to another lane changes the record."
+            ? "Move cards within this lane in the saved view. Moving to another lane changes the record."
             : "Remove sorting to position cards. Moving to another lane changes the record."))
         .accessibilityActions {
             if !readOnly {
@@ -424,16 +425,16 @@ struct DocsCollectionBoard: View {
         if projection.view.configuration.sorts.isEmpty {
             if index > 0 {
                 Button("Move Card Up", systemImage: "arrow.up") {
-                    rowOrder.move(rows[index].id, onto: rows[index - 1].id, in: group, projection: projection, query: searchQuery)
+                    rowOrder.move(rows[index].id, onto: rows[index - 1].id, in: group, projection: projection, query: searchQuery, save: saveLayout)
                 }
             }
             if index + 1 < rows.count {
                 Button("Move Card Down", systemImage: "arrow.down") {
-                    rowOrder.move(rows[index].id, onto: rows[index + 1].id, in: group, projection: projection, query: searchQuery)
+                    rowOrder.move(rows[index].id, onto: rows[index + 1].id, in: group, projection: projection, query: searchQuery, save: saveLayout)
                 }
             }
-            Button("Reset Session Order", systemImage: "arrow.counterclockwise") {
-                rowOrder.reset(projection, group: group.id)
+            Button("Reset Group Order", systemImage: "arrow.counterclockwise") {
+                rowOrder.reset(projection, group: group.id, save: saveLayout)
             }
         } else {
             Text("Remove sorting to position cards")

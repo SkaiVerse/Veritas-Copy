@@ -110,6 +110,14 @@ public enum CollectionViewEvaluator {
             rows = order.map { rows[$0] }
         }
 
+        // A saved sort takes priority. Apply the default order once before
+        // bucketing to avoid rescanning a 50k-row order for every distinct value.
+        let laneGrouping = configuration.grouping.flatMap { grouping in
+            item.fields.first { $0.id == grouping.fieldID }
+        }?.supportsBoard == true
+        if !laneGrouping, let order = configuration.rowOrder(for: nil) {
+            rows = try positioned(rows, order: order)
+        }
         guard let grouping = configuration.grouping else {
             return CollectionViewResult(fields: fields, groups: [Group(id: nil, rows: rows)], count: rows.count, summaries: summaries)
         }
@@ -134,8 +142,32 @@ public enum CollectionViewEvaluator {
             try Task.checkCancellation()
             return before(keys[a], keys[b], ascending: grouping.ascending) ?? (a < b)
         }
-        let sections = ordered.map { Group(id: groups[$0], rows: buckets[groups[$0]] ?? []) }
+        let sections = try ordered.map { index -> Group in
+            let group = groups[index]
+            var members = buckets[group] ?? []
+            if laneGrouping, let order = configuration.rowOrder(for: group) {
+                members = try positioned(members, order: order)
+            }
+            return Group(id: group, rows: members)
+        }
         return CollectionViewResult(fields: fields, groups: sections, count: rows.count, summaries: summaries)
+    }
+
+    private static func positioned(_ rows: [Row], order: [UUID]) throws -> [Row] {
+        var remaining = [UUID: Row]()
+        for row in rows {
+            guard remaining.updateValue(row, forKey: row.id) == nil else {
+                throw CollectionValidationError.duplicateID(row.id)
+            }
+        }
+        var result = [Row]()
+        result.reserveCapacity(rows.count)
+        for (index, id) in order.enumerated() {
+            if index.isMultiple(of: 256) { try Task.checkCancellation() }
+            if let row = remaining.removeValue(forKey: id) { result.append(row) }
+        }
+        result.append(contentsOf: rows.filter { remaining[$0.id] != nil })
+        return result
     }
 
     private static func predicate(_ rule: CollectionFilter) -> (CollectionRecord) -> Bool {

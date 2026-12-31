@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs CL-117 CL-105 CL-114 CL-109 BK-14 · 2026-12-31
+
+Test layout persistence, alternate views, sorted and filtered drops, stale writes, Undo and backup restore on iPad.
+
 ## Docs integration · DA-01 ST-07 PF-30 · 2026-12-31
 
 DA-01 ST-07. The previous four reported CircleCI errors lack step diagnostics. No current Apple success follows from a local portable run. Check the GitHub push workflow at the exact new SHA, including results per configuration. PF-30 and handwriting require physical hardware.

@@ -23,6 +23,10 @@ Reference writer 9d71ffe. Source inspection and test fixtures do not prove an ol
 
 **Verdict**  Block new managed-owner writes in ordinary Notes, summaries, settings and task details. Do not create an empty owner. A separate store requires an explicit compatibility and backup design. Retain existing task writes and offline access.
 
+### CL-117 implementation update
+
+The fresh-format decision supersedes the earlier session-only restriction below. Saved layouts now derive schema 7 only when needed. Reset removes unused metadata. Keep the existing revision guard and preserve outgoing relations. Test duplicate, restore and old-reader refusal on disposable copies.
+
 ### Reproduction
 
 1. Run the VeritasKit DocsStorageCompatibilityTests on macOS. The frozen DTOs model only the named fields of 9d71ffe. The manifest-recovery case uses the real disposable store and an ordinary Doc named Inbox.

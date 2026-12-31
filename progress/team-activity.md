@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs CL-117 CL-105 CL-114 CL-109 BK-14 · 2026-12-31
+
+Persist Collection widths and manual order per saved view. Integrated after 5399ace. No handwriting engine changes.
+
 ## Docs integration · DA-01 ST-07 PF-30 · 2026-12-31
 
 Integration lead owns CI, Inbox coordination, records, tests and publication. Parallel work covers Collection layout persistence, dated task completion and selection geometry in separate scopes. No agent publishes independently.

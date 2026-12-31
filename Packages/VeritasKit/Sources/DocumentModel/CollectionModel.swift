@@ -408,10 +408,11 @@ public enum CollectionValidationError: Error, Equatable, Sendable {
 }
 
 public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
-    public static let currentSchemaVersion = 6
+    public static let currentSchemaVersion = 7
     // Derive at serialization boundaries. A per-record observer would turn field
     // deletion into repeated scans of a potentially large collection.
     public var schemaVersion: Int {
+        if views.contains(where: { $0.configuration.hasSavedLayout }) { return 7 }
         if records.contains(where: { $0.docsBody != nil }) { return 6 }
         if fields.contains(where: { $0.docsIcon != nil || $0.docsFormat != nil || $0.docsIncomingName != nil || $0.choices.contains { $0.docsColor != nil } })
             || records.contains(where: { $0.docsCoverJPEG != nil })
@@ -512,8 +513,10 @@ public struct VeritasCollection: Identifiable, Codable, Equatable, Sendable {
             }
             schema[field.id] = (field.kind, Set(field.choices.map(\.id)))
         }
+        let orderedIDs: Set<UUID>? = views.contains(where: { $0.configuration.hasRowPositions }) ? Set(records.map(\.id)) : nil
         for view in views {
             try view.configuration.validate(fields: fields)
+            if let orderedIDs { try view.configuration.validateRows(orderedIDs) }
             if view.layout == .kanban { _ = try view.boardField(in: fields) }
         }
         for record in records {

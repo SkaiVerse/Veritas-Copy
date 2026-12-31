@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs CL-117 CL-105 CL-114 CL-109 BK-14 · 2026-12-31
+
+codex/craft-tables after 5399ace6d45fecdee515a209c32c5d8c38419edb. Schema 7 stores optional per-view widths and stable row positions by grouping and lane. Save only on release through revision-checked view edits. Keep sorted results authoritative and retain hidden slots. Earlier schemas remain for views without layout metadata.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows isolated candidate | CL-117 CL-105 CL-114 CL-109 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 378 portable tests. Three new package tests and hosted version refusal coverage await Apple execution. |
+| Apple | CL-117 CL-105 CL-114 CL-109 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable locally. Check the exact GitHub push run for package and simulator evidence. |
+| Device | CL-117 CL-105 CL-114 CL-109 BK-14 IN-11 KA-06 PF-30 | Check both panes, both handwriting modes and standalone layouts, portrait and landscape | Unverified | No attached physical iPad. Test layout persistence, alternate views, sorted and filtered drops, stale writes, Undo and backup restore on iPad. |
+
+Rollback only this change, retaining compatible readers and user data. Check dependencies before rollback. R8 awaits engineering gates.
+
 ### Docs integration · DA-01 ST-07 PF-30 · 2026-12-31
 
 codex/craft-tables after 9c49c67. Owner superseded local-only publication and authorized conditional R8. Adopt the existing GitHub workflow for this branch, add the three extra CircleCI test commands and capture nested simulator results. Keep CircleCI available by explicit boolean parameter. Restore only this workflow change to roll back after arranging equivalent branch coverage.

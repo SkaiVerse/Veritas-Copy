@@ -10,6 +10,108 @@ final class CollectionEditingTests: XCTestCase {
         try super.tearDownWithError()
     }
 
+    // CL-117. Resizing saves one view, not the underlying rows or a placement.
+    func testSavedWidthRoundTripResetDeleteUndoAndDuplicate() async throws {
+        let field = CollectionField(name: "Title", kind: .text)
+        let first = CollectionSavedView(name: "First")
+        let second = CollectionSavedView(name: "Second")
+        let item = try await store.create(VeritasCollection(name: "Table", fields: [field], views: [first, second]))
+        XCTAssertEqual(item.schemaVersion, 1)
+        var edited = first
+        for invalid in [Double.nan, .infinity, 79, 721] {
+            XCTAssertThrowsError(try edited.configuration.setDocsWidth(invalid, field: field.id))
+        }
+        try edited.configuration.setDocsWidth(234.5, field: field.id)
+        var session = try await CollectionEditingSession(item).committing(.changeView(edited), to: store)
+        let reopened = try await store.load(id: item.id)
+        XCTAssertEqual(reopened.schemaVersion, 7)
+        XCTAssertEqual(reopened.views[0].configuration.docsFieldWidths?[field.id], 234.5)
+        XCTAssertEqual(reopened.views[1], second)
+        let copy = try reopened.duplicate(named: "Copy")
+        XCTAssertEqual(copy.views[0].configuration.docsFieldWidths, [copy.fields[0].id: 234.5])
+        var invalid = first
+        try invalid.configuration.setDocsWidth(224, field: UUID())
+        XCTAssertThrowsError(try invalid.configuration.validate(fields: [field]))
+        session = try await session.committing(.deleteField(field.id), to: store)
+        XCTAssertNil(session.item.views[0].configuration.docsFieldWidths)
+        session = try await session.committing(.undo, to: store)
+        XCTAssertEqual(session.item.views, reopened.views)
+        try edited.configuration.setDocsWidth(nil, field: field.id)
+        session = try await session.committing(.changeView(edited), to: store)
+        XCTAssertEqual(session.item.schemaVersion, 1)
+        XCTAssertEqual(session.item.views, item.views)
+    }
+
+    func testSavedPositionsRespectHiddenSlotsSortAndBackup() async throws {
+        let field = CollectionField(name: "Rank", kind: .number)
+        let rows = (1...4).map { CollectionRecord(values: [field.id: .number(Double($0))]) }
+        let item = try await store.create(VeritasCollection(name: "Rows", fields: [field], records: rows))
+        var view = item.views[0]
+        let ids = rows.map(\.id)
+        view.configuration.filters = [CollectionFilter(field.id, .differs, .number(2))]
+        XCTAssertFalse(view.configuration.positionRows([ids[1], ids[1]], in: item, group: nil))
+        XCTAssertFalse(view.configuration.positionRows([UUID(), ids[0]], in: item, group: nil))
+        XCTAssertTrue(view.configuration.positionRows([ids[3], ids[0]], in: item, group: nil))
+        func order(_ view: CollectionSavedView, _ source: VeritasCollection) throws -> [UUID] {
+            let result = try CollectionViewEvaluator.evaluate(source, view: view)
+            return result.groups.flatMap(\.rows).map(\.id)
+        }
+        XCTAssertEqual(try order(view, item), [ids[3], ids[2], ids[0]])
+        view.configuration.filters = []
+        let expected = [ids[3], ids[1], ids[2], ids[0]]
+        XCTAssertEqual(try order(view, item), expected)
+        view.configuration.sorts = [CollectionSort(field.id)]
+        XCTAssertEqual(try order(view, item), ids)
+        XCTAssertFalse(view.configuration.positionRows(nil, in: item, group: nil))
+        view.configuration.sorts = []
+        try view.configuration.setDocsWidth(176, field: field.id)
+        let original = CollectionEditingSession(item)
+        var session = try await original.committing(.changeView(view), to: store)
+        do {
+            _ = try await original.committing(.changeView(view), to: store)
+            XCTFail("An obsolete layout was accepted")
+        } catch CollectionStoreError.staleRevision {}
+        let destination = CollectionStore(libraryRoot: root.appendingPathComponent("Restored"))
+        let files = try store.legacyBackupFiles()
+        XCTAssertEqual(destination.restoreLegacyBackupFiles(files, policy: .keepLocal).restored, 1)
+        let restored = try await destination.load(id: item.id)
+        XCTAssertEqual(restored.views[0], view)
+        XCTAssertEqual(try order(restored.views[0], restored), expected)
+        session = try await session.committing(.deleteRecord(ids[1]), to: store)
+        XCTAssertEqual(try order(session.item.views[0], session.item), [ids[3], ids[2], ids[0]])
+        session = try await session.committing(.undo, to: store)
+        XCTAssertEqual(try order(session.item.views[0], session.item), expected)
+        session = try await session.committing(.redo, to: store)
+        XCTAssertEqual(try order(session.item.views[0], session.item), [ids[3], ids[2], ids[0]])
+        XCTAssertTrue(view.configuration.positionRows(nil, in: item, group: nil))
+        XCTAssertEqual(try order(view, item), ids)
+        var malformed = restored
+        malformed.records.removeFirst()
+        XCTAssertThrowsError(try malformed.validate())
+    }
+
+    func testSavedPositionsKeepRepeatedChoiceMembershipsIndependent() throws {
+        let a = CollectionChoice(name: "A"), b = CollectionChoice(name: "B")
+        let field = CollectionField(name: "Status", kind: .multipleChoice, choices: [a, b])
+        let rows = (0..<3).map { _ in CollectionRecord(values: [field.id: .multipleChoice([a.id, b.id])]) }
+        var view = CollectionSavedView(name: "Status", layout: .kanban)
+        view.configuration.grouping = CollectionSort(field.id)
+        var item = VeritasCollection(name: "Cards", fields: [field], records: rows, views: [view])
+        let ids = rows.map(\.id)
+        XCTAssertTrue(view.configuration.positionRows([ids[2], ids[0]], in: item, group: .singleChoice(a.id)))
+        item.views = [view]
+        XCTAssertEqual(item.schemaVersion, 7)
+        let copy = try item.duplicate(named: "Copy")
+        for source in [item, copy] {
+            let groups = try CollectionViewEvaluator.evaluate(source, view: source.views[0]).groups
+            XCTAssertEqual(groups[0].rows.map(\.id), source.records.reversed().map(\.id))
+            XCTAssertEqual(groups[1].rows.map(\.id), source.records.map(\.id))
+        }
+        XCTAssertTrue(view.configuration.positionRows(nil, in: item, group: .singleChoice(a.id)))
+        let reset = try CollectionViewEvaluator.evaluate(item, view: view)
+        XCTAssertEqual(reset.groups[0].rows.map(\.id), ids)
+    }
+
     // CL-16, CL-17, CL-19
     func testFieldRemovalUndoAndChoiceIdentity() async throws {
         let first = try await store.create(VeritasCollection(name: "First"))

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs CL-117 CL-105 CL-114 CL-109 BK-14 · 2026-12-31
+
+Schema 7 stores optional per-view widths and stable row positions by grouping and lane. Save only on release through revision-checked view edits. Keep sorted results authoritative and retain hidden slots. Earlier schemas remain for views without layout metadata.
+
 ## Docs integration · DA-01 ST-07 PF-30 · 2026-12-31
 
 Ordinary pushes on codex/craft-tables use GitHub macOS 26 for portable, package Debug and Release, isolated table Debug and Release, XcodeGen, iPad simulator Debug and Release, and unsigned Release build before packaging. CircleCI is opt-in on this branch only. Preserve result directories under build/artifacts.
