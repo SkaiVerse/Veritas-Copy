@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.5 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
+
+Comparison 34. Derive unfinished work from the Tasks rollover predicate in Calendar. Keep original scheduled dates. Exclude checked tasks and anything already visible for Today by deadline, reminder or Daily Note. Keep the regular counts separate.
+
 ## Docs F03.4 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
 
 Comparison 31. Calendar Display controls tasks, completed work and notes independently. Keep each day menu available with filters off. Apply one weekday preference to both the week and date picker without changing the system time zone. No provider access.

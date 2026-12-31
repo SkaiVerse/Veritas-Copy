@@ -271,11 +271,17 @@ struct DocsCalendarView: View {
                     if scan.failed > 0 {
                         Button("Partial results · \(scan.failed) unreadable Docs · Retry") { refresh += 1 }
                     }
-                    if tasks.isEmpty && scan.failed == 0 {
+                    let carried = DocsPlannedTask.carried(to: selectedDay, rows: scan.rows, calendar: weekCalendar)
+                    if tasks.isEmpty && carried.isEmpty && scan.failed == 0 {
                         Text("No open tasks found for this day.").font(.footnote).foregroundStyle(.secondary)
                     }
                     ForEach(DocsPlannedTask.ordered(on: selectedDay, rows: tasks)) { item in
                         plannedTaskButton(item)
+                    }
+                    if !carried.isEmpty {
+                        DisclosureGroup("Earlier unfinished tasks (\(carried.count))") {
+                            ForEach(carried) { item in plannedTaskButton(item) }
+                        }
                     }
                 }
                 if writable {

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F03.5 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
+
+Codex on codex/craft-tables from d94948c. Today shows unfinished earlier work separately. Docs Calendar presentation only. No ink engine, canvas or document format changes.
+
 ## Docs F03.4 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
 
 Codex on codex/craft-tables from 365f235. Per-window day filters and first weekday. Docs Calendar presentation only. No ink engine, canvas or document format changes.

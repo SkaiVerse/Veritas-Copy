@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F03.5 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
+
+Device verification remains open for F03.5. Check rollover after midnight, a zone change and reopening. Inline Daily Note cross-owner projection remains separate.
+
 ## Docs F03.4 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
 
 Device verification remains open for F03.4. Check all eight visibility combinations, two windows, system locale changes and date picker week starts on iPad.

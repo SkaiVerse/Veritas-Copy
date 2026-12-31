@@ -185,6 +185,19 @@ struct DocsPlannedTask: Identifiable, Equatable {
         sorted(on(day, rows: rows, zone: zone))
     }
 
+    /// Rollover is a view of earlier schedules, never an edit to a source Doc.
+    static func carried(to day: TextNoteDay, rows: [TextTaskRow], now: Date = Date(),
+                        calendar: Calendar = .current) -> [Self] {
+        let zone = calendar.timeZone
+        guard day == TextNoteDay(now, zone: zone) else { return [] }
+        let earlier = TextTaskRow.select(rows, filter: .rollover, order: .scheduled, now: now, calendar: calendar)
+        var seen = Set(on(day, rows: earlier, zone: zone).map(\.id))
+        return earlier.compactMap { row in
+            guard seen.insert(row.id).inserted, let original = row.details.scheduled else { return nil }
+            return Self(row: row, badges: ["Scheduled \(TextNoteDay(original, zone: zone).key)"])
+        }
+    }
+
     /// Owner Test 25 uses scheduled civil day. No completion timestamp is inferred.
     static func completed(on day: TextNoteDay, rows: [TextTaskRow], zone: TimeZone = .current) -> [Self] {
         sorted(matching(day, rows: rows, completed: true, zone: zone))

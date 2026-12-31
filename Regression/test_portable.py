@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_earlier_tasks_are_read_only_and_unique_to_today(self):
+        code = Path("App/Sources/Editor/DocsPlanning.swift").read_text(encoding="utf-8")
+        method = code[code.index("static func carried("):code.index("/// Owner Test 25")]
+        for token in ("guard day == TextNoteDay(now", "filter: .rollover", "Set(on(day", "seen.insert(row.id)"):
+            self.assertIn(token, method)
+        self.assertNotIn("scheduled =", method)
+        self.assertIn("DocsPlannedTask.carried(to: selectedDay", Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8"))
+
     def test_f03_calendar_visibility_is_presentation_only(self):
         code = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
         menu = code[code.index("private var displayMenu"):code.index("var body: some View")]

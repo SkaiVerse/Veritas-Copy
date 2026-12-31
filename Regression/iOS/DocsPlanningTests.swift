@@ -4,6 +4,26 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    func testTodayCarriesUnfinishedOnceWithoutReplacingScheduledDates() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let today = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 9, hour: 12)))
+        let previous = try XCTUnwrap(calendar.date(byAdding: .day, value: -1, to: today))
+        let day = TextNoteDay(today, zone: calendar.timeZone)
+        var doc = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "○ Old\n○ Due now\n☑ Done")
+        doc.textBlocks = [TextBlock(), TextBlock(), TextBlock()]
+        for i in 0...2 { doc.textBlocks?[i].task = .init(scheduled: previous) }
+        doc.textBlocks?[1].task?.due = today
+        let rows = TextTaskRow.rows(in: doc)
+        let carried = DocsPlannedTask.carried(to: day, rows: rows + rows, now: today, calendar: calendar)
+        XCTAssertEqual(carried.map(\.row.title), ["Old"])
+        XCTAssertEqual(carried.first?.row.details.scheduled, previous)
+        XCTAssertEqual(carried.first?.badges, ["Scheduled 2026-03-08"])
+        XCTAssertEqual(DocsPlannedTask.on(day, rows: rows, zone: calendar.timeZone).map(\.row.title), ["Due now"])
+        let tomorrow = try XCTUnwrap(day.adding(days: 1, zone: calendar.timeZone))
+        XCTAssertTrue(DocsPlannedTask.carried(to: tomorrow, rows: rows, now: today, calendar: calendar).isEmpty)
+    }
+
     func testCalendarStartPreferenceKeepsSystemZoneAndRestoresDefault() throws {
         var system = Calendar(identifier: .gregorian)
         system.timeZone = try XCTUnwrap(TimeZone(identifier: "Pacific/Kiritimati"))
