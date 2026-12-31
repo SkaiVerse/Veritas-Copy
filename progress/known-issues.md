@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.15 · IT-17 IT-15 BK-14 PF-30 · 2026-12-31
+
+Device verification remains open for S04.15. Next expose read-only statistics alongside existing Settings. Validate partial scans, simultaneous updates and large libraries on device.
+
 ## Docs S04.14 · IT-16 IT-08 WD-17 BK-14 · 2026-12-31
 
 Device verification remains open for S04.14. Check share lifecycle, Files providers, memory, large type, nested folders and both panes on iPad. This text archive excludes assets and empty folders. Next inspect storage usage.

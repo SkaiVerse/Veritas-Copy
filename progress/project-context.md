@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.15 · IT-17 IT-15 BK-14 PF-30 · 2026-12-31
+
+Comparison 156. Keep the existing backup dashboard. Measure saved local note and Collection JSON, shared hash-named files, other assets and stickers once. Count repeated active Doc references separately. Skip symlinks, recovery and private record stores. Flag unreadable and over-32 MiB Doc bodies without treating them as unused. No provider, cleanup or write calls.
+
 ## Docs S04.14 · IT-16 IT-08 WD-17 BK-14 · 2026-12-31
 
 Comparison 144. Long-press a populated folder or All Docs to review exact ZIP members. Include subpages only by choice. Disclose text-only limits. Require active pane and operation before and after staging. Reuse the Calendar owner checks, hide from private draft contexts and discard on changed selection or cancellation.

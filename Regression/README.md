@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## IT-17 · Local Library usage
+
+Compare saved content byte lengths on a disposable copy with a known set of shared files. Include repeated references, two extensions, Collection-embedded media, a missing target, draft workspace, unreadable, oversized and linked files, trash and both handwriting modes. Cancel then refresh. Inspect read-only operation offline without a backup provider. Confirm large text and VoiceOver labels. Compare note and attachment bytes before and after.
+
 ## IT-16 · Hierarchical Docs export
 
 Use a disposable Library. Give sibling folders identical names and one child the same label as its parent. Include path separators and combining marks, repeated titles, empty groups, unfiled Docs, both handwriting modes, trash, a stale revision and a malformed parent. Compare reviewed relative paths with independent ZIP extraction on another platform. Inspect Markdown with and without subpages. Test a mounted peer with newer edits, a private record, a changed selection, oversized output and cancellation. Inspect temporary cleanup. Compare both originals and backup mirror settings before and after.

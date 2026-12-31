@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_usage_separates_saved_bytes_from_logical_references(self):
+        src = Path("App/Sources/Library/DocsLibraryUsage.swift").read_text(encoding="utf-8")
+        for token in ("!store.isRecordDraft", "!store.requiresRestoreRecovery", "flags.isSymbolicLink != true",
+                      "names[link, default: 0] += 1", "usage.shared.add(size)", "usage.referenced.add(size)",
+                      "usage.unscannedDocs = active.count", "try Task.checkCancellation()", "usage.collections.add(size)"):
+            self.assertIn(token, src)
+        for token in ("saveDocument(", "loadDocument(", "removeItem(", "cleanUpUnusedAssets", "backupRootDirectory"):
+            self.assertNotIn(token, src)
+
     def test_s04_folder_export_uses_reviewed_selection_in_current_pane(self):
         editor = Path("App/Sources/Editor")
         rail = (editor / "DocsFolderBrowser.swift").read_text(encoding="utf-8")

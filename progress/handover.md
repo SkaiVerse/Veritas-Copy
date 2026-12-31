@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.15 · IT-17 IT-15 BK-14 PF-30 · 2026-12-31
+
+codex/craft-tables after f3c45de8d0a5a88c2fcf3856bd1c9665c5e14573. Local-only instruction in effect. Windows Python 3.11. Comparison 156. Keep the existing backup dashboard. Measure saved local note and Collection JSON, shared hash-named files, other assets and stickers once. Count repeated active Doc references separately. Skip symlinks, recovery and private record stores. Flag unreadable and over-32 MiB Doc bodies without treating them as unused. No provider, cleanup or write calls.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-17 IT-15 BK-14 PF-30 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 353 tests. Added IT-17. Hosted fixture distinguishes three references to a single file, missing active Doc, trash, handwriting count and unchanged bytes. |
+| Local Apple suite | IT-17 IT-15 BK-14 PF-30 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-17 IT-15 BK-14 PF-30 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next expose read-only statistics alongside existing Settings. Validate partial scans, simultaneous updates and large libraries on device. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.14 · IT-16 IT-08 WD-17 BK-14 · 2026-12-31
 
 codex/craft-tables after 6a39b79d397945598a9de589f78a6e2ada85e934. Local-only instruction in effect. Windows Python 3.11. Comparison 144. Long-press a populated folder or All Docs to review exact ZIP members. Include subpages only by choice. Disclose text-only limits. Require active pane and operation before and after staging. Reuse the Calendar owner checks, hide from private draft contexts and discard on changed selection or cancellation.

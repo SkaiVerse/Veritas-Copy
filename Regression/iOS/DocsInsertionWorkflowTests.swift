@@ -302,6 +302,36 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testUsageSeparatesSharedFilesFromRepeatedDocReferencesWithoutSaving() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let name = try store.importDeduplicatedAssetDataOrThrow(Data([1, 2, 3]), fileExtension: "m4a")
+        var a = VeritasDocument(layoutMode: .textDocument)
+        a.audioTracks = [.init(filename: name), .init(filename: name)]
+        var b = VeritasDocument(layoutMode: .textDocument)
+        b.audioTracks = [.init(filename: name)]
+        try store.saveDocument(a)
+        try store.saveDocument(b)
+        let missing = VeritasDocument(layoutMode: .textDocument)
+        var trash = VeritasDocument(layoutMode: .textDocument)
+        trash.deletedAt = Date()
+        let file = store.noteURL(for: a.id)
+        let before = try Data(contentsOf: file)
+        let cards = [a, b, missing, trash, VeritasDocument()].map { NoteCardSummary(from: $0) }
+        let result = try await DocsLibraryUsage.measure(store: store, cards: cards)
+        XCTAssertEqual(result.shared.count, 1)
+        XCTAssertEqual(result.shared.bytes, 3)
+        XCTAssertEqual(result.referenced.bytes, 3)
+        XCTAssertEqual(result.docReferences, 3)
+        XCTAssertEqual(result.unscannedDocs, 1)
+        XCTAssertEqual(result.trash, 1)
+        XCTAssertEqual(result.otherNotes, 1)
+        XCTAssertEqual(result.total, result.notes.bytes + 3)
+        XCTAssertEqual(try Data(contentsOf: file), before)
+    }
+
+    @MainActor
     func testFolderStageChecksBothMountedAndSavedSourcesBeforeDelivery() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
