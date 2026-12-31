@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.1 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+Comparison 37. Derive an inclusive list from DailyNoteIndex. Skip missing days and deleted revisions. Preserve distinct restored owners under a stable ordinal suffix without putting titles or raw IDs in filenames. Reject reversed dates. No file or document writes.
+
 ## Docs S03.11 · AC-20 AC-05 AC-16 IT-12 · 2026-12-31
 
 Comparisons 58 and 130. Measured test-only label frames and directed edges in left-to-right or top-down layout. Bound the vector PDF page to 1024 points per axis. Keep exact code source as the app fallback. No third-party library or shipping renderer.

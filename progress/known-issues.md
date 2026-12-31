@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.1 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+Device verification remains open for S04.1. Next freeze Markdown output for each selected Doc with live and closed owner checks. Verify calendar ranges and exported files independently on iPad.
+
 ## Docs S03.11 · AC-20 AC-05 AC-16 IT-12 · 2026-12-31
 
 Device verification remains open for S03.11. S03 has a first pass. Full diagrams and slash insertion remain gated under D04.3. Verify PDF and the inline math editor on Apple. Next S04 date-range export.

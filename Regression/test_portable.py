@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_daily_export_indexes_inclusive_days_without_generating_missing_notes(self):
+        src = Path("App/Sources/Editor/DocsDailyExport.swift").read_text(encoding="utf-8")
+        for token in ("guard start <= end", "DailyNoteIndex(cards)", "day >= start && day <= end",
+                      "$0.id.uuidString < $1.id.uuidString", "day.key + suffix", "owners.enumerated()"):
+            self.assertIn(token, src)
+        for token in ("86400", "86_400", "DailyNoteWorkflow.make", "saveDocument("):
+            self.assertNotIn(token, src)
+
     def test_s03_test_only_vector_diagram_is_measured_bounded_and_read_back(self):
         test = Path("Regression/iOS/DocsSourceAndSketchTests.swift").read_text(encoding="utf-8")
         for token in ("private extension DiagramEvaluation.Chain", "last.maxX + 8 <= 1024", "last.maxY + 8 <= 1024",

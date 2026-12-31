@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## WD-17 · Daily Notes date range
+
+Prepare two different Docs on leap day, another after a spring DST transition, an empty day and a trashed revision. Exercise same-day, reversed and empty ranges. Check sorted filenames, Unicode, restored duplicate identities and which subpages are included. Compare raw Markdown independently. Check a pending save, missing file, stale mounted editor, changed destination, cancellation, share cleanup and both split roles. Confirm the Calendar created no notes. Verify Files, backup mirrors, handwriting and other panes are unchanged.
+
 ## AC-20 · Diagram evaluation
 
 Run DocsSourceAndSketchHostedTests in the isolated test target. Compare the node, connector, direction and last-valid transitions. Use a plain code block as a negative control. Reopen and export its literal text unchanged on iPad. No app integration or network provider is part of this test. See the [diagram contract](../progress/docs-mermaid-and-code-contract.md) before any activation.

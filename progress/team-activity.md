@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.1 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+Codex on codex/craft-tables from b3a9cc5. Plan Daily Notes exports by civil day and stable owner. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S03.11 · AC-20 AC-05 AC-16 IT-12 · 2026-12-31
 
 Codex on codex/craft-tables from eed6431. Exercise a bounded vector diagram and PDF readback outside the app. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

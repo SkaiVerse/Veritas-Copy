@@ -302,6 +302,32 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testDailyExportUsesCivilDaysAndRetainsRestoredSiblings() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let leap = TextNoteDay(try XCTUnwrap(calendar.date(from: DateComponents(year: 2024, month: 2, day: 29))), zone: zone)
+        let last = try XCTUnwrap(leap.adding(days: 11, zone: zone))
+        XCTAssertEqual(last.key, "2024-03-11")
+        func note(_ day: TextNoteDay) -> NoteCardSummary {
+            var item = VeritasDocument(title: "Same / title", layoutMode: .textDocument)
+            item.dailyDate = day
+            return NoteCardSummary(from: item)
+        }
+        let a = note(leap), b = note(leap), c = note(last), deleted = note(last)
+        var tombstone = deleted
+        tombstone.deletedAt = deleted.modifiedAt.addingTimeInterval(1)
+        let cards = [c, a, b, deleted, tombstone]
+        let plan = try XCTUnwrap(DocsDailyExport(cards: cards, start: leap, end: last))
+        XCTAssertEqual(plan.entries.map(\.filename), ["2024-02-29-1.md", "2024-02-29-2.md", "2024-03-11.md"])
+        XCTAssertEqual(Set(plan.entries.map(\.id)), Set([a.id, b.id, c.id]))
+        XCTAssertEqual(DocsDailyExport(cards: Array(cards.reversed()), start: leap, end: last), plan)
+        XCTAssertNil(DocsDailyExport(cards: cards, start: last, end: leap))
+        XCTAssertEqual(DocsDailyExport(cards: cards, start: last, end: last)?.entries.count, 1)
+        XCTAssertEqual(DocsDailyExport(cards: [], start: leap, end: last)?.entries.count, 0)
+    }
+
+    @MainActor
     func testInlineFormulaDrawRequiresReadableSpaceAndValidSource() throws {
         let font = UIFont.systemFont(ofSize: 16)
         let bounds = CGRect(x: 0, y: 0, width: 84, height: 26)
