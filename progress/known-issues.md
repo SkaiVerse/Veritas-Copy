@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.21 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
+
+Device verification remains open for G02.21. Check locking during caption edit, storage failure, Viewer return and Classic controls. Address markup dimensions next.
+
 ## Docs G02.20 · DI-12 DI-14 DI-16 IX-19 UN-01 · 2026-12-31
 
 Device verification remains open for G02.20. Verify alert dismissal, nested record save and cancel, storage failure, Find refresh, typing and undo in both panes. Check photo edits next.

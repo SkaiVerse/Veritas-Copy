@@ -1900,16 +1900,14 @@ public struct TextDocumentEditorView: View {
             .alert("Image Caption", isPresented: Binding(
                 get: { captionImageTarget != nil },
                 set: { if !$0 { captionImageTarget = nil } }
-            )) {
+            ), presenting: captionImageTarget) { target in
                 TextField("Caption", text: $captionDraft)
                 Button("Save") {
-                    if let target = captionImageTarget {
-                        updateImageCaption(imageID: target.id, caption: captionDraft)
-                    }
+                    updateImageCaption(target, caption: captionDraft)
                     captionImageTarget = nil
                 }
                 Button("Cancel", role: .cancel) { captionImageTarget = nil }
-            } message: {
+            } message: { _ in
                 Text("Shown below the photo in Docs.")
             }
     }
@@ -7903,48 +7901,50 @@ public struct TextDocumentEditorView: View {
                 if imgObj.isAnchored && !imgObj.isLocked {
                     photoLayoutActions(imgObj)
                 }
-                Button {
-                    showDocsImageStyleID = imgObj.id
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "aspectratio")
-                        Text("Display")
-                            .font(.caption2.weight(.semibold))
+                if !imgObj.isLocked {
+                    Button {
+                        showDocsImageStyleID = imgObj.id
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "aspectratio")
+                            Text("Display")
+                                .font(.caption2.weight(.semibold))
+                        }
                     }
-                }
-                .popover(isPresented: Binding(
-                    get: { showDocsImageStyleID == imgObj.id },
-                    set: { if !$0 && showDocsImageStyleID == imgObj.id { showDocsImageStyleID = nil } }
-                )) {
-                    DocsImageStylePopover(
-                        fit: imgObj.displayFit ?? .fill,
-                        size: imgObj.displaySize ?? .auto,
-                        hasMarkup: imgObj.markupFilename != nil,
-                        caption: imgObj.caption ?? "",
-                        setFit: { setImageDisplayFit(id: imgObj.id, fit: $0) },
-                        setSize: { setImageDisplaySize(id: imgObj.id, size: $0) },
-                        openMarkup: { markupImageTarget = imgObj },
-                        editCaption: {
-                            captionDraft = imgObj.caption ?? ""
-                            captionImageTarget = imgObj
-                        },
-                        close: { showDocsImageStyleID = nil }
-                    )
-                    .presentationCompactAdaptation(.popover)
-                }
-
-                Button {
-                    markupImageTarget = imgObj
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: imgObj.markupFilename != nil ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle")
-                        Text("Markup")
-                            .font(.caption2.weight(.semibold))
+                    .popover(isPresented: Binding(
+                        get: { showDocsImageStyleID == imgObj.id },
+                        set: { if !$0 && showDocsImageStyleID == imgObj.id { showDocsImageStyleID = nil } }
+                    )) {
+                        DocsImageStylePopover(
+                            fit: imgObj.displayFit ?? .fill,
+                            size: imgObj.displaySize ?? .auto,
+                            hasMarkup: imgObj.markupFilename != nil,
+                            caption: imgObj.caption ?? "",
+                            setFit: { setImageDisplayFit(id: imgObj.id, fit: $0) },
+                            setSize: { setImageDisplaySize(id: imgObj.id, size: $0) },
+                            openMarkup: { markupImageTarget = imgObj },
+                            editCaption: {
+                                captionDraft = imgObj.caption ?? ""
+                                captionImageTarget = imgObj
+                            },
+                            close: { showDocsImageStyleID = nil }
+                        )
+                        .presentationCompactAdaptation(.popover)
                     }
-                }
-                .accessibilityLabel(imgObj.markupFilename != nil ? "Edit photo markup" : "Markup photo")
 
-                Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
+                    Button {
+                        markupImageTarget = imgObj
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: imgObj.markupFilename != nil ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle")
+                            Text("Markup")
+                                .font(.caption2.weight(.semibold))
+                        }
+                    }
+                    .accessibilityLabel(imgObj.markupFilename != nil ? "Edit photo markup" : "Markup photo")
+
+                    Divider().frame(height: VeritasFloatingPillMetrics.dividerHeight)
+                }
             }
             // 8O.2 / G5: Modern Docs images are margin-bound blocks — free placement,
             // Wrap Text, In Front of Text, and free X alignment live strictly in Classic.
@@ -8025,7 +8025,9 @@ public struct TextDocumentEditorView: View {
 
             Button(role: .destructive) {
                 guard !docViewMode.isReadOnly, document.id == textDocSessionID,
-                      document.images.contains(where: { $0.id == imgObj.id }) else { return }
+                      document.images.contains(where: { $0.id == imgObj.id }),
+                      classicToolbars || (ownsActivePane && DocsPhotoRows.editableIndex(of: imgObj, in: document.images) != nil)
+                else { return }
                 pushDocUndo()
                 if !classicToolbars { detachPhotoPair(imgObj.id) }
                 document.images.removeAll { $0.id == imgObj.id }
@@ -8036,6 +8038,7 @@ public struct TextDocumentEditorView: View {
             } label: {
                 Image(systemName: "trash").frame(width: 44, height: 44).accessibilityLabel("Delete image").foregroundStyle(.red)
             }
+            .disabled(!classicToolbars && imgObj.isLocked)
         }
         .buttonStyle(.plain)
         .font(VeritasFloatingPillMetrics.labelFont)
@@ -10872,15 +10875,26 @@ public struct TextDocumentEditorView: View {
         showToast(filename == nil ? "Markup cleared" : "Markup saved")
     }
 
-    private func updateImageCaption(imageID: UUID, caption: String) {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
-              let idx = document.images.firstIndex(where: { $0.id == imageID }) else { return }
+    private func updateImageCaption(_ target: VeritasImageObject, caption: String) {
         let cleaned = caption.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard document.images[idx].caption != (cleaned.isEmpty ? nil : cleaned) else { return }
-        pushDocUndo()
-        document.images[idx].caption = cleaned.isEmpty ? nil : cleaned
-        document.modifiedAt = Date()
-        onSaveDocument(document)
+        let next = cleaned.isEmpty ? nil : cleaned
+        guard target.caption != next else { return }
+        do {
+            guard ownsActivePane, !classicToolbars, !docViewMode.isReadOnly, document.id == textDocSessionID,
+                  !textFlushBox.submitting, textFlushBox.flushForNavigation?() == true,
+                  !hiddenObjects.contains(target.id),
+                  let idx = DocsPhotoRows.editableIndex(of: target, in: document.images)
+            else { throw TextBlockError.stale }
+            var updated = document
+            updated.images[idx].caption = next
+            updated.modifiedAt = Date()
+            try persistInsertion(updated)
+            pushDocUndo(alreadyFlushed: true)
+            document = updated
+            onSaveDocument(updated)
+        } catch {
+            showToast(error.localizedDescription)
+        }
     }
 
     private func mediaTicket(_ operation: UUID?) -> DocsMediaTicket {

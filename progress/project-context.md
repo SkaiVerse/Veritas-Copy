@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.21 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
+
+Comparison 118. The modern action row still exposed Display, Markup and Delete on a locked photo. Keep View and excerpt actions. Reject replaced, duplicated and locked targets at deletion and caption save. Check typing and save before creating caption history. Preserve Classic controls.
+
 ## Docs G02.20 · DI-12 DI-14 DI-16 IX-19 UN-01 · 2026-12-31
 
 Comparisons 120 and 124. Rename and Remove previously accepted an ID alone and published before save. Hold the alert value through dismissal. Require a unique unchanged file on the current page and flush typing first. Use the existing throwing Doc save or record draft owner before history and publication. Preserve immutable bytes and extensions.

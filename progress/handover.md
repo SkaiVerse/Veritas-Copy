@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.21 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
+
+codex/craft-tables after f0c4b8be343e182de1dcbdd68950443fb99c483c. Local-only instruction in effect. Windows Python 3.11. Comparison 118. The modern action row still exposed Display, Markup and Delete on a locked photo. Keep View and excerpt actions. Reject replaced, duplicated and locked targets at deletion and caption save. Check typing and save before creating caption history. Preserve Classic controls.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-15 BM-20 DI-14 IX-19 UN-01 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 247 tests. Hosted lock, duplicate and stale tests and portable action guard checks. |
+| Local Apple suite | DS-15 BM-20 DI-14 IX-19 UN-01 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-15 BM-20 DI-14 IX-19 UN-01 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check locking during caption edit, storage failure, Viewer return and Classic controls. Address markup dimensions next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.20 · DI-12 DI-14 DI-16 IX-19 UN-01 · 2026-12-31
 
 codex/craft-tables after 7cfc566b46875d14c0a764860afa8fdef2f4b721. Local-only instruction in effect. Windows Python 3.11. Comparisons 120 and 124. Rename and Remove previously accepted an ID alone and published before save. Hold the alert value through dismissal. Require a unique unchanged file on the current page and flush typing first. Use the existing throwing Doc save or record draft owner before history and publication. Preserve immutable bytes and extensions.

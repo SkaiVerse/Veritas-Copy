@@ -136,6 +136,12 @@ struct DocsPhotoFollowup {
 struct DocsPhotoRows {
     static let maxItemsPerRow = 3
 
+    static func editableIndex(of target: VeritasImageObject, in photos: [VeritasImageObject]) -> Int? {
+        guard !target.isLocked, let index = photos.firstIndex(of: target),
+              photos.filter({ $0.id == target.id }).count == 1 else { return nil }
+        return index
+    }
+
     struct Landing: Equatable {
         let target: UUID
         let trailing: Bool

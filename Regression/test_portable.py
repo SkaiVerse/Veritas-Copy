@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_photo_caption_and_delete_reject_stale_or_locked_controls(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn(".disabled(!classicToolbars && imgObj.isLocked)", source)
+        self.assertIn("ownsActivePane && DocsPhotoRows.editableIndex(of: imgObj", source)
+        self.assertIn("presenting: captionImageTarget", source)
+        edit = source[source.index("private func updateImageCaption"):source.index("private func mediaTicket")]
+        self.assertLess(edit.index("DocsPhotoRows.editableIndex"), edit.index("try persistInsertion(updated)"))
+        self.assertLess(edit.index("try persistInsertion(updated)"), edit.index("pushDocUndo(alreadyFlushed: true)"))
+
     def test_g02_file_edits_persist_before_changing_history_or_publishing(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         edit = source[source.index("private func editAttachedFile"):source.index("private func addRichLinkCard")]

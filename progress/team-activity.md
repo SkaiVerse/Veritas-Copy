@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.21 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
+
+Codex on codex/craft-tables from f0c4b8b. Protect locked photos and reject stale captions. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.20 · DI-12 DI-14 DI-16 IX-19 UN-01 · 2026-12-31
 
 Codex on codex/craft-tables from 7cfc566. Check the exact attachment and save before publishing Rename or Remove. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

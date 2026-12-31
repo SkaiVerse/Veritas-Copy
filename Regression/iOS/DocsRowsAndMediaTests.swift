@@ -4,6 +4,17 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    func testPhotoEditingRequiresOneUnchangedUnlockedPhoto() {
+        let target = photo(0)
+        var changed = target
+        XCTAssertEqual(DocsPhotoRows.editableIndex(of: target, in: [target]), 0)
+        changed.caption = "Newer caption"
+        XCTAssertNil(DocsPhotoRows.editableIndex(of: target, in: [changed]))
+        XCTAssertNil(DocsPhotoRows.editableIndex(of: target, in: [target, changed]))
+        changed.isLocked = true
+        XCTAssertNil(DocsPhotoRows.editableIndex(of: changed, in: [changed]))
+    }
+
     func testExplicitLinkRefreshStopsReadingAtTheByteLimit() async throws {
         let cap = DocsMetadataFetcher.maximumBytes
         let sequence = AsyncStream<UInt8> { continuation in
