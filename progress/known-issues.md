@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.20 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
+
+Device verification remains open for S02.20. Next render internal breaks while retaining first identity, inline formatting, links and anchors. Exercise BM-23 in both panes.
+
 ## Docs S02.19 · BM-22 BM-15 BL-10 · 2026-12-31
 
 Device verification remains open for S02.19. Verify notification delivery from the SwiftUI multiline title field, both physical keyboards, title Undo, IME cancellation and picker placement on iPad. Exact Craft emoji alias coverage remains open. Next classify mergeable paragraphs and protect structural content.

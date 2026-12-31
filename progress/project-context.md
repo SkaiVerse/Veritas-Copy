@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.20 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
+
+Comparison 65. Group and Ungroup operate on hierarchy. Add an independent merge eligibility check for one contiguous range of two or more sibling paragraphs. Reject structural metadata, task markers, lists, embedded content and row attachments. No write or command yet.
+
 ## Docs S02.19 · BM-22 BM-15 BL-10 · 2026-12-31
 
 Comparison 71. Keep SwiftUI title editing, styling, wrapping and saving. Observe only while the modern title owns focus. Check native first responder, window, overlap, exact text, selection, composition, pane, route and edit generation. Use native selection and insertText for one explicit choice. No delegate replacement. Unknown shortcode text remains literal.

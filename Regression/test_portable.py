@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_merge_checks_entire_sibling_selection_before_rendering(self):
+        src = Path("App/Sources/Editor/DocsMerge.swift").read_text(encoding="utf-8")
+        for token in ("selection.count > 1", "selection.range.count == selection.count", "checked == selection",
+                      "for row in selection.range", "block.kind == .paragraph", "block.task == nil",
+                      "block.content == nil", "session.attachments[row] == nil", "TextBlockTask.checklist(line)",
+                      "DocsMarker(", "attrs[.attachment]", "paragraph?.textLists"):
+            self.assertIn(token, src)
+
     def test_s02_title_emoji_keeps_native_input_and_checks_selection_and_owner(self):
         editor = Path("App/Sources/Editor")
         code = (editor / "DocsEmoji.swift").read_text(encoding="utf-8")

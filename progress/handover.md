@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.20 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
+
+codex/craft-tables after fb41135b56edb04fcf2b93c7cb2168f0ccb915a0. Local-only instruction in effect. Windows Python 3.11. Comparison 65. Group and Ungroup operate on hierarchy. Add an independent merge eligibility check for one contiguous range of two or more sibling paragraphs. Reject structural metadata, task markers, lists, embedded content and row attachments. No write or command yet.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-23 BM-07 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 314 tests. Hosted tests cover reversed-language text, empty lines, nested siblings, lists and hierarchy rejection. |
+| Local Apple suite | BM-23 BM-07 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-23 BM-07 BM-08 BL-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next render internal breaks while retaining first identity, inline formatting, links and anchors. Exercise BM-23 in both panes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.19 · BM-22 BM-15 BL-10 · 2026-12-31
 
 codex/craft-tables after 1b4bb9e69d6f73c1fc0b86769f307c8831ca0307. Local-only instruction in effect. Windows Python 3.11. Comparison 71. Keep SwiftUI title editing, styling, wrapping and saving. Observe only while the modern title owns focus. Check native first responder, window, overlap, exact text, selection, composition, pane, route and edit generation. Use native selection and insertText for one explicit choice. No delegate replacement. Unknown shortcode text remains literal.

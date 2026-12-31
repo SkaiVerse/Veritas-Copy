@@ -16,6 +16,10 @@ On capable and unsupported iPads compare the + menu at a plain caret, a text ran
 
 Use physical iPad hardware and a disposable test image. Compare Camera, Scan and Gallery. Verify no request until Camera is chosen. Test denied permission, unavailable camera, interruption, recording in progress, swipe dismissal, retry and stale pane. Confirm orientation, one history step, 2048 pixel asset bound, private record ownership, backup and no Photos library write. Run BM-20, DI-07, DI-14 and IX-19.
 
+## BM-23 · Merge Into One Block
+
+Follow [Craft block merging](https://support.craft.do/en/write-and-edit/blocks-and-pages) on iPad with a keyboard and pointer. Compare the command, line positions, first style and bold and linked spans. Repeat in a Collection page and subpage. Include empty and final rows, later anchored objects, unrelated links and inbound block links. Reject disjoint selections, wrappers, children of different parents, structural rows and marked text. Change focus, edit, close or swap panes before using a stale action. Exercise failed persistence, undo, redo, reopen, export and both handwriting modes.
+
 ## BM-22 · Emoji shorthand
 
 Compare the colon picker in modern titles and blocks with [Craft emoji entry](https://support.craft.do/en/write-and-edit/formatting/emoji). Type and backspace through a code with both keyboards. Scroll to another item, cancel once, then choose. Confirm Return without a highlighted choice remains native. Include an existing emoji, composed marks, a selection, a URL, styled and monospaced text, Slash, mentions, tags and a record subpage. Change route and pane before choosing. Undo, redo and reopen. Check both handwriting modes, Classic and Reading.

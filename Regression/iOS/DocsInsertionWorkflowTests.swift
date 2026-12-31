@@ -302,6 +302,26 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testMergeClassifiesOnlyIndependentRichSiblings() throws {
+        func allowed(_ text: String, _ saved: [TextBlock]? = nil, first: Int = 0, last: Int = 1) throws -> Bool {
+            let note = VeritasDocument(layoutMode: .textDocument)
+            let index = TextBlockIndex(text, saved: saved)
+            let source = TextBlockSnapshot(noteID: note.id, index: index, rich: NSAttributedString(string: text), caret: 0)
+            let session = DocsBlockSession(source, note: note, revision: 4, offset: nil)
+            return DocsMerge(session, selection: try TextBlockSelection(index, from: first, to: last)) != nil
+        }
+        XCTAssertTrue(try allowed("👩‍💻\r\nمرحبا"))
+        XCTAssertTrue(try allowed("a\n"))
+        XCTAssertFalse(try allowed("a\nb", last: 0))
+        let nested = [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock(depth: 1), TextBlock()]
+        XCTAssertFalse(try allowed("p\na\nb\nc", nested, last: 3))
+        XCTAssertTrue(try allowed("p\na\nb\nc", nested, first: 1, last: 2))
+        for row in ["☐ one", "  ✓ two", "○ open", "• list", "\t10. list", "- [X] done", "\u{c}", "\u{fffc}"] {
+            XCTAssertFalse(try allowed("a\n" + row), row)
+        }
+    }
+
+    @MainActor
     func testTitleEmojiSessionRechecksFieldSelectionAndOwnerAndPreservesSuffix() throws {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 480, height: 480))
         let controller = UIViewController()
