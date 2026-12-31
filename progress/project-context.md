@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.22 · BM-23 BL-10 BL-07 · 2026-12-31
+
+Comparison 65. Reject incoming links from another Doc to identities that would disappear, and incomplete backlink results. Decode the candidate through the existing RTF and insertion readers. Compare precise UTF-16 content and link ranges and destinations before returning it. Original note remains untouched.
+
 ## Docs S02.21 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
 
 Comparison 65. Prepare a value copy using the first identity, paragraph styling and base size. Keep emphasis, outgoing links, untouched text and the last terminator. Redirect same-Doc links to consumed rows. Shift later anchored tables, photos and Collection references only by the actual UTF-16 contraction. No publication yet.

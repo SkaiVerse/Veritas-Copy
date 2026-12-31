@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.22 · BM-23 BL-10 BL-07 · 2026-12-31
+
+Codex on codex/craft-tables from a2c75cf. Verify rich merge readback and incoming block links. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.21 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
 
 Codex on codex/craft-tables from 4fdb1f8. Render merged siblings with soft breaks and stable anchors. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

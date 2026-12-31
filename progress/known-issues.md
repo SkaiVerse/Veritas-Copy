@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.22 · BM-23 BL-10 BL-07 · 2026-12-31
+
+Device verification remains open for S02.22. Next connect the active owner, live and saved backlink scan, save and one undo step. Verify iPad rich-text decoding and failure feedback.
+
 ## Docs S02.21 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
 
 Device verification remains open for S02.21. Next require a verified RTF round trip and check other Docs for inbound links before publication. Confirm Apple soft-break behavior and persistence on hardware.

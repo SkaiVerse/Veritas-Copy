@@ -302,6 +302,31 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testMergeVerifiesSavedBodyAndRejectsExternalInboundLinks() throws {
+        var note = VeritasDocument(layoutMode: .textDocument)
+        let rich = NSMutableAttributedString(string: "One\nTwo", attributes: [.font: UIFont.systemFont(ofSize: 15)])
+        let url = try XCTUnwrap(URL(string: "https://example.org/"))
+        rich.addAttribute(.link, value: url, range: NSRange(location: 4, length: 3))
+        let index = TextBlockIndex(rich.string)
+        note.textBlocks = index.blocks
+        let source = TextBlockSnapshot(noteID: note.id, index: index, rich: rich, caret: 0)
+        let session = DocsBlockSession(source, note: note, revision: 1, offset: nil)
+        let merge = try XCTUnwrap(DocsMerge(session, selection: try TextBlockSelection(index, from: 0, to: 1)))
+        let other = TextBlockAddress(noteID: UUID(), blockID: UUID())
+        func incoming(_ id: UUID) -> TextBlockBacklink {
+            .init(id: .init(source: other, target: .init(noteID: note.id, blockID: id)), title: "Other", excerpt: "")
+        }
+        XCTAssertThrowsError(try merge.checkReferences([], failures: 1))
+        XCTAssertThrowsError(try merge.checkReferences([incoming(index.blocks[1].id)], failures: 0))
+        XCTAssertNoThrow(try merge.checkReferences([incoming(merge.survivor)], failures: 0))
+        let saved = try merge.prepared(in: note, revision: 1, dark: false, width: 360)
+        XCTAssertEqual(saved.body.rich.string, "One\u{2028}Two")
+        XCTAssertEqual(saved.body.index.blocks, [index.blocks[0]])
+        XCTAssertEqual(saved.note.richBodyPlainText, saved.body.rich.string)
+        XCTAssertNil(note.richBodyRTFData)
+    }
+
+    @MainActor
     func testMergeKeepsRunsHierarchyAndFollowingAnchors() throws {
         var note = VeritasDocument(layoutMode: .textDocument)
         let rich = NSMutableAttributedString(string: "top\nA\r\nB\n\nend", attributes: [.font: UIFont.systemFont(ofSize: 16)])

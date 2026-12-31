@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_merge_verifies_rtf_and_incoming_block_links(self):
+        src = Path("App/Sources/Editor/DocsMerge.swift").read_text(encoding="utf-8")
+        for token in ("$0.id.source.noteID != owner", "removed.contains($0.id.target.blockID)",
+                      "throw Failure.incomplete", "TextBlockRTF.saving", "try DocsInsertionBody(",
+                      "utf16.elementsEqual(body.rich.string.utf16)", "Self.links(result.rich) == Self.links(body.rich)"):
+            self.assertIn(token, src)
+        self.assertNotIn("saveDocument(", src)
+
     def test_s02_merge_renders_soft_breaks_and_only_moves_following_anchors(self):
         src = Path("App/Sources/Editor/DocsMerge.swift").read_text(encoding="utf-8")
         for token in ("session.accepts(note, revision: revision)", "attributedSubstring(from: run)",

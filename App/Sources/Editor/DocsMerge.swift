@@ -131,3 +131,53 @@ extension DocsMerge {
         return (updated, result)
     }
 }
+
+extension DocsMerge {
+    enum Failure: LocalizedError {
+        case linked, incomplete, changed
+        var errorDescription: String? {
+            switch self {
+            case .linked: return "Another document links to a block that would disappear. Keep the blocks separate or update the link."
+            case .incomplete: return "Some documents could not be checked for links. Try again after reopening them."
+            case .changed: return "This merge could not preserve the text or links. The original blocks are unchanged."
+            }
+        }
+    }
+
+    func checkReferences(_ rows: [TextBlockBacklink], failures: Int) throws {
+        let removed = retired
+        let owner = session.snapshot.noteID
+        if rows.contains(where: {
+            $0.id.source.noteID != owner && $0.id.target.noteID == owner && removed.contains($0.id.target.blockID)
+        }) { throw Failure.linked }
+        if failures != 0 { throw Failure.incomplete }
+    }
+
+    private struct Link: Equatable {
+        let range: NSRange
+        let url: String
+    }
+
+    private static func links(_ rich: NSAttributedString) -> [Link] {
+        var result = [Link]()
+        rich.enumerateAttribute(.link, in: NSRange(location: 0, length: rich.length)) { value, range, _ in
+            guard let value else { return }
+            let name = (value as? URL)?.absoluteString ?? String(describing: value)
+            result.append(Link(range: range, url: name))
+        }
+        return result
+    }
+
+    /// Refuse a candidate if RTF changed the soft separators, link destinations
+    /// or UTF-16 positions. Never use regenerated IDs as a repair strategy.
+    @MainActor
+    func prepared(in note: VeritasDocument, revision: Int, dark: Bool, width: CGFloat) throws
+        -> (note: VeritasDocument, body: DocsInsertionBody) {
+        let result = try render(in: note, revision: revision)
+        let saved = try TextBlockRTF.saving(result.rich, into: result.note)
+        let body = try DocsInsertionBody(saved, focus: survivor, caret: 0, dark: dark, width: width)
+        guard result.rich.string.utf16.elementsEqual(body.rich.string.utf16),
+              Self.links(result.rich) == Self.links(body.rich) else { throw Failure.changed }
+        return (saved, body)
+    }
+}
