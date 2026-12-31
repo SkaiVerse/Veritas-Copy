@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs BK-16 BK-11 BK-14 TK-27 ST-07 · 2027-01-01
+
+Codex owns the isolated integration candidate. Preserve both active worker branches. Candidate testing does not authorize publishing, remote jobs or release.
+
 ## Docs DI-17 AC-07 ST-07 · 2026-12-31
 
 Codex owns the local CircleCI 349 fixes on codex/craft-tables from dbaf62e. Gemini owns Templates separately. Preserve both progress histories at integration. DeepSeek's identity and Collection fixtures are uncompiled drafts outside this change.

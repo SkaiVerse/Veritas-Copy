@@ -774,3 +774,7 @@ Run RestorePublicationTests and DocsScopedExportTests. Fail encoding over a read
 ## Phase 11 · IX-26 CL-109 AC-16 PF-30 · 2026-12-28
 
 Run RestorePublicationTests, MarkdownImporterTests, the hosted writing, Collection, media, output and code suites and E01–E20. Interrupt between search families, then undo block removal. Check one Gallery scroll, unmark without selection movement and blank or unavailable previews separately. Keep matched 5k, 10k and 50k profiles, motion, VoiceOver, Reduced Motion and provider tests open. Use disposable copies. Require cold reopen, Undo where applicable, interruption, single, primary and secondary, both orientations and unchanged peer. Keep independent outcomes.
+
+## BK-16 · Verify note ownership before recovery
+
+Use a disposable project and preserve the originals. Run CodexNoteBoundaryTests and CodexLegacyRestoreTests. Keep A and B byte snapshots and a real, independent Inbox. Repeat with damaged, missing and intact manifests, pending writes, same-name file replacement, blocked directory access and interrupted cleanup. A mismatched or unreadable expired note must remain recoverable. Verify valid deletion and orphan cleanup separately. Test a provider-backed legacy restore under each policy. Check both Pages layouts, Infinite and Docs, cold reopen, unchanged ink bytes and real board search destinations. Never direct the app's shared notification scheduler at a test library.

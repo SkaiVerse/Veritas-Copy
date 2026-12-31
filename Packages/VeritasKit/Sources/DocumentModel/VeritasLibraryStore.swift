@@ -106,10 +106,10 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         return recoveryBlocked
     }
 
-    private func blockForRecovery() {
+    private func blockForRecovery(_ message: String? = nil) {
         noticeLock.lock()
         recoveryBlocked = true
-        manifestRecoveryNoticeStorage = "Interrupted restore needs recovery. Keep the library and original backup intact. Restore storage access and restart Veritas."
+        manifestRecoveryNoticeStorage = message ?? "Interrupted restore needs recovery. Keep the library and original backup intact. Restore storage access and restart Veritas."
         noticeLock.unlock()
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: Self.restoreRecoveryRequired, object: self)
@@ -132,7 +132,24 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         noticeLock.unlock()
     }
 
-    private static let linksAndTagsIndexSchemaVersion = 1
+    private static let linksAndTagsIndexSchemaVersion = 2
+
+    // Only a disposable cache carries this stamp. Never change note or backup formats.
+    private struct NoteFileStamp: Codable, Equatable, Sendable {
+        let inode: UInt64
+        let size: UInt64
+        let modified: Double
+
+        init?(_ url: URL) {
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  let number = attributes[.systemFileNumber] as? NSNumber,
+                  let bytes = attributes[.size] as? NSNumber,
+                  let date = attributes[.modificationDate] as? Date else { return nil }
+            inode = number.uint64Value
+            size = bytes.uint64Value
+            modified = date.timeIntervalSinceReferenceDate
+        }
+    }
 
     private struct IndexedOutgoingLink: Codable, Sendable {
         let id: UUID
@@ -165,6 +182,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         var isDeleted: Bool
         let outgoingLinks: [IndexedOutgoingLink]
         let taggedItems: [IndexedTaggedItem]
+        var sourceStamp: NoteFileStamp? = nil
     }
 
     private struct LinksAndTagsDiskIndex: Codable, Sendable {
@@ -341,47 +359,65 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                 // Purge items deleted over 30 days ago through the full deletion pipeline
                 // (pending saves, links/tags index, notifications), not a raw file unlink.
                 let cutoff = Date().addingTimeInterval(-30 * 24 * 3600)
-                let expiredIds = Set(loaded.summaries.compactMap { s in
+                let expiredIds = Set(NoteCardSummary.latestByID(loaded.summaries).values.compactMap { s in
                     (s.deletedAt != nil && s.deletedAt! < cutoff) ? s.id : nil
                 })
                 if !expiredIds.isEmpty {
+                    var removed = Set<UUID>()
                     for id in expiredIds {
-                        try? deleteDocumentPermanently(id: id)
+                        do {
+                            try deleteDocumentPermanently(id: id)
+                            removed.insert(id)
+                        } catch {
+                            // Keep a failed or conflicted deletion discoverable for recovery.
+                            continue
+                        }
                     }
-                    loaded.summaries.removeAll { expiredIds.contains($0.id) }
-                    didMutate = true
+                    loaded.summaries.removeAll { removed.contains($0.id) }
+                    if !removed.isEmpty { didMutate = true }
                 }
                 if didMutate {
                     try? saveManifest(loaded)
                 }
-                scheduleLinksAndTagsWarmup(expectedSummaryCount: loaded.summaries.count)
+                scheduleLinksAndTagsWarmup()
+                syncLinksAndTagsDeletionFlags(from: loaded.summaries)
                 return loaded
             } catch {
                 // Never overwrite an existing `manifest.json` with a blank starter workspace
                 // on transient read error or decode failure. Preserve corrupt bytes and rebuild
                 // an in-memory manifest from `Notes/*.veritas.json` instead.
+                var backedUp = false
                 if let rawData = try? Data(contentsOf: manifestURL) {
-                    let backupURL = rootDirectory.appendingPathComponent("manifest.corrupt-\(Int(Date().timeIntervalSince1970)).json")
-                    if !fm.fileExists(atPath: backupURL.path) {
-                        try? rawData.write(to: backupURL, options: .atomic)
-                    }
+                    let backupURL = rootDirectory.appendingPathComponent("manifest.corrupt-\(UUID().uuidString).json")
+                    do {
+                        try rawData.write(to: backupURL, options: .atomic)
+                        backedUp = try Data(contentsOf: backupURL) == rawData
+                    } catch { backedUp = false }
                 }
-                var recovered = recoverManifestFromNotesLocked()
-            do { recovered = try preservingInbox(recovered) }
-            catch { blockForRecovery() }
-                noticeLock.lock()
-                manifestRecoveryNoticeStorage = "Library index (manifest.json) could not be read and was rebuilt from \(recovered.summaries.count) note file(s). A backup of the damaged file was saved."
-                noticeLock.unlock()
-                scheduleLinksAndTagsWarmup(expectedSummaryCount: recovered.summaries.count)
-                return recovered
+                let recovered = recoverManifestFromNotesLocked()
+                guard backedUp, !requiresRestoreRecovery else {
+                    if !backedUp { blockForRecovery("Keep the damaged library intact. The index could not be backed up.") }
+                    return recovered
+                }
+                do {
+                    let catalog = try preservingInbox(recovered)
+                    noticeLock.lock()
+                    manifestRecoveryNoticeStorage = "Library index (manifest.json) could not be read and was rebuilt from \(catalog.summaries.count) note file(s). A backup of the damaged file was saved."
+                    noticeLock.unlock()
+                    scheduleLinksAndTagsWarmup()
+                    return catalog
+                } catch { blockForRecovery(); return recovered }
             }
         }
 
-        if fm.fileExists(atPath: inboxURL.path) {
-            let recovered = recoverManifestFromNotesLocked()
+        // A missing manifest alone does not establish first launch.
+        let recovered = recoverManifestFromNotesLocked()
+        guard !requiresRestoreRecovery else { return recovered }
+        if !recovered.summaries.isEmpty || fm.fileExists(atPath: inboxURL.path) {
             do {
                 let catalog = try preservingInbox(recovered)
                 try saveManifest(catalog)
+                scheduleLinksAndTagsWarmup()
                 return catalog
             } catch { blockForRecovery(); return recovered }
         }
@@ -406,22 +442,44 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             settings: VeritasSettings()
         )
         try? saveManifest(manifest)
-        scheduleLinksAndTagsWarmup(expectedSummaryCount: manifest.summaries.count)
+        scheduleLinksAndTagsWarmup()
         return manifest
+    }
+
+    /// Compare the logical name after provider materialization, before trusting the decoded owner.
+    public static func noteID(fromNoteFilename filename: String) -> UUID? {
+        let suffix = ".veritas.json"
+        guard filename.utf8.count == 36 + suffix.utf8.count,
+              filename.lowercased().hasSuffix(suffix) else { return nil }
+        return UUID(uuidString: String(filename.dropLast(suffix.count)))
     }
 
     private func recoverManifestFromNotesLocked() -> LibraryManifest {
         let welcomeSubject = LibrarySubject(name: "Welcome", colorHex: "#D33157", sortOrder: 0)
-        let noteFiles = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
+        guard let noteFiles = try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil) else {
+            blockForRecovery("Notes could not be listed. Restore access before rebuilding the library.")
+            return LibraryManifest()
+        }
         let decoder = makeDecoder()
         var summaries: [NoteCardSummary] = []
-        for file in noteFiles where file.lastPathComponent.hasSuffix(".veritas.json") {
-            guard let data = try? Data(contentsOf: file),
-                  var doc = try? decoder.decode(VeritasDocument.self, from: data) else { continue }
+        var owners = Set<UUID>()
+        var incomplete = false
+        for file in noteFiles where file.lastPathComponent.lowercased().hasSuffix(".veritas.json") {
+            guard let id = Self.noteID(fromNoteFilename: file.lastPathComponent),
+                  let data = try? Data(contentsOf: file),
+                  var doc = try? decoder.decode(VeritasDocument.self, from: data),
+                  doc.id == id, doc.isPrivateDocBoard != true, !isReservedOwner(id),
+                  owners.insert(id).inserted else {
+                incomplete = true
+                continue
+            }
             if doc.subjectId == nil {
                 doc.subjectId = welcomeSubject.id
             }
             summaries.append(NoteCardSummary(from: doc))
+        }
+        if incomplete {
+            blockForRecovery("Some note files could not be verified. Keep the originals and recover from a verified backup.")
         }
         summaries.sort { $0.modifiedAt > $1.modifiedAt }
         return LibraryManifest(
@@ -757,7 +815,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             }
 
             if didChange {
-                try? saveDocument(doc)
+                do { try saveDocument(doc) } catch { return (changedNotes, 0, 0) }
                 changedNotes += 1
             }
         }
@@ -775,7 +833,9 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     /// Deletes legacy per-note files that no remaining `.veritas.json` note references.
     private func pruneUnreferencedLegacyAssets() -> (fileCount: Int, bytesFreed: Int64) {
         let fm = FileManager.default
-        let referenced = referencedAssetFilenames()
+        let scan = Self.scanReferencedAssetFilenames(inNotesDirectory: notesDirectory)
+        guard scan.unreadableCount == 0 else { return (0, 0) }
+        let referenced = scan.names
         var removedCount = 0
         var bytesFreed: Int64 = 0
         let entries = (try? fm.contentsOfDirectory(at: assetsDirectory, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
@@ -814,7 +874,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
             return (names, 1)
         }
-        for file in files where file.pathExtension == "json" {
+        for file in files where file.pathExtension.lowercased() == "json" {
             guard let data = try? Data(contentsOf: file),
                   let json = try? JSONSerialization.jsonObject(with: data) else {
                 unreadableCount += 1
@@ -1376,6 +1436,12 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         try flushPendingSavesOrThrow(for: id)
         let data = try Data(contentsOf: noteURL(for: id))
         var document = try makeDecoder().decode(VeritasDocument.self, from: data)
+        guard document.id == id else {
+            linksTagsLock.lock()
+            cachedLinksAndTagsIndex?.entries.removeValue(forKey: id.uuidString)
+            linksTagsLock.unlock()
+            throw CocoaError(.fileReadCorruptFile)
+        }
         // Self-heal ghost ink/shapes that older builds saved.
         document.sanitizeCanvasElements()
         let links = document.effectiveOutgoingDeepLinkSources()
@@ -1601,23 +1667,34 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         )
     }
 
-    private func noteFileCountOnDisk() -> Int {
-        let files = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
-        return files.reduce(into: 0) { count, url in
-            if url.lastPathComponent.hasSuffix(".veritas.json") { count += 1 }
+    // Run on ioQueue. Entry count alone cannot identify the owner of a file.
+    // Reuse only entries whose key, decoded owner and source generation all match.
+    private func refreshedLinksAndTagsIndex() -> LinksAndTagsDiskIndex? {
+        guard !requiresRestoreRecovery,
+              let files = try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)
+        else { return nil }
+        let previous: LinksAndTagsDiskIndex? = {
+            guard let data = try? Data(contentsOf: linksAndTagsIndexURL),
+                  let decoded = try? makeDecoder().decode(LinksAndTagsDiskIndex.self, from: data),
+                  decoded.schemaVersion == Self.linksAndTagsIndexSchemaVersion else { return nil }
+            return decoded
+        }()
+        var result = LinksAndTagsDiskIndex()
+        for file in files {
+            guard let id = Self.noteID(fromNoteFilename: file.lastPathComponent), !isReservedOwner(id) else { continue }
+            let key = id.uuidString
+            let url = noteURL(for: id)
+            if pendingDocSaves[id] == nil, let cached = previous?.entries[key], cached.noteID == id,
+               let stamp = cached.sourceStamp, stamp == NoteFileStamp(url) {
+                result.entries[key] = cached
+                continue
+            }
+            guard let doc = try? loadDocument(id: id) else { continue }
+            var entry = Self.buildLinksAndTagsEntry(from: doc)
+            entry.sourceStamp = NoteFileStamp(url)
+            result.entries[key] = entry
         }
-    }
-
-    private func rebuildLinksAndTagsIndexFromDisk() -> LinksAndTagsDiskIndex {
-        let files = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil)) ?? []
-        var entries: [String: IndexedNoteLinksAndTagsEntry] = [:]
-        for file in files where file.lastPathComponent.hasSuffix(".veritas.json") {
-            let rawID = file.lastPathComponent.replacingOccurrences(of: ".veritas.json", with: "")
-            guard let id = UUID(uuidString: rawID),
-                  let doc = try? loadDocument(id: id) else { continue }
-            entries[doc.id.uuidString] = Self.buildLinksAndTagsEntry(from: doc)
-        }
-        return LinksAndTagsDiskIndex(schemaVersion: Self.linksAndTagsIndexSchemaVersion, entries: entries)
+        return result
     }
 
     private func writeLinksAndTagsIndexToDisk(_ index: LinksAndTagsDiskIndex) {
@@ -1655,56 +1732,26 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         }
     }
 
-    private func ensureLinksAndTagsIndexLoaded(expectedSummaryCount: Int? = nil) -> LinksAndTagsDiskIndex {
+    private func ensureLinksAndTagsIndexLoaded() -> LinksAndTagsDiskIndex {
         linksTagsLock.lock()
-        if let existing = cachedLinksAndTagsIndex {
-            linksTagsLock.unlock()
-            return existing
-        }
+        let current = cachedLinksAndTagsIndex
         linksTagsLock.unlock()
-
-        let diskIndex: LinksAndTagsDiskIndex? = {
-            guard let data = try? Data(contentsOf: linksAndTagsIndexURL),
-                  let decoded = try? makeDecoder().decode(LinksAndTagsDiskIndex.self, from: data),
-                  decoded.schemaVersion == Self.linksAndTagsIndexSchemaVersion else { return nil }
-            return decoded
-        }()
-
-        let diskCount = noteFileCountOnDisk()
-        if let diskIndex,
-           diskIndex.entries.count == diskCount,
-           (expectedSummaryCount == nil || diskIndex.entries.count == expectedSummaryCount) {
-            linksTagsLock.lock()
-            if let concurrent = cachedLinksAndTagsIndex {
-                linksTagsLock.unlock()
-                return concurrent
-            }
-            cachedLinksAndTagsIndex = diskIndex
-            linksTagsLock.unlock()
-            return diskIndex
-        }
-
-        if Thread.isMainThread {
-            // Never freeze the main thread rebuilding the entire library: serve the best
-            // available disk snapshot now and refresh via one deduplicated background rebuild.
+        if let current { return current }
+        if Thread.isMainThread && !isExecutingOnIOQueue {
             scheduleDeferredLinksAndTagsRebuild()
-            return diskIndex ?? LinksAndTagsDiskIndex()
+            return LinksAndTagsDiskIndex()
         }
-
-        let rebuilt = rebuildLinksAndTagsIndexFromDisk()
-        writeLinksAndTagsIndexToDisk(rebuilt)
+        if !isExecutingOnIOQueue {
+            return ioQueue.sync { ensureLinksAndTagsIndexLoaded() }
+        }
+        guard let rebuilt = refreshedLinksAndTagsIndex() else { return LinksAndTagsDiskIndex() }
         linksTagsLock.lock()
-        if let concurrent = cachedLinksAndTagsIndex {
-            linksTagsLock.unlock()
-            return concurrent
-        }
         cachedLinksAndTagsIndex = rebuilt
         linksTagsLock.unlock()
+        writeLinksAndTagsIndexToDisk(rebuilt)
         return rebuilt
     }
 
-    /// Kicks off a single background rebuild of the links/tags index when the main-thread
-    /// read path found a missing or stale disk cache.
     private func scheduleDeferredLinksAndTagsRebuild() {
         linksTagsLock.lock()
         if deferredLinksAndTagsRebuildScheduled {
@@ -1713,15 +1760,14 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         }
         deferredLinksAndTagsRebuildScheduled = true
         linksTagsLock.unlock()
-
         ioQueue.async { [weak self] in
             guard let self else { return }
-            let rebuilt = self.rebuildLinksAndTagsIndexFromDisk()
+            _ = self.ensureLinksAndTagsIndexLoaded()
             self.linksTagsLock.lock()
-            self.cachedLinksAndTagsIndex = rebuilt
             self.deferredLinksAndTagsRebuildScheduled = false
+            let ready = self.cachedLinksAndTagsIndex != nil
             self.linksTagsLock.unlock()
-            self.writeLinksAndTagsIndexToDisk(rebuilt)
+            guard ready else { return }
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: nil)
                 NotificationCenter.default.post(name: Notification.Name("VeritasPageTagsDidChange"), object: nil)
@@ -1729,37 +1775,13 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         }
     }
 
-    private func scheduleLinksAndTagsWarmup(expectedSummaryCount: Int) {
-        ioQueue.async { [weak self] in
-            guard let self else { return }
-            let diskCount = self.noteFileCountOnDisk()
-            self.linksTagsLock.lock()
-            let current = self.cachedLinksAndTagsIndex
-            self.linksTagsLock.unlock()
-            if let current,
-               current.schemaVersion == Self.linksAndTagsIndexSchemaVersion,
-               current.entries.count == diskCount,
-               current.entries.count == expectedSummaryCount {
-                return
-            }
-            if let data = try? Data(contentsOf: self.linksAndTagsIndexURL),
-               let decoded = try? self.makeDecoder().decode(LinksAndTagsDiskIndex.self, from: data),
-               decoded.schemaVersion == Self.linksAndTagsIndexSchemaVersion,
-               decoded.entries.count == diskCount,
-               decoded.entries.count == expectedSummaryCount {
-                self.linksTagsLock.lock()
-                if self.cachedLinksAndTagsIndex == nil {
-                    self.cachedLinksAndTagsIndex = decoded
-                }
-                self.linksTagsLock.unlock()
-                return
-            }
-            let rebuilt = self.rebuildLinksAndTagsIndexFromDisk()
-            self.linksTagsLock.lock()
-            self.cachedLinksAndTagsIndex = rebuilt
-            self.linksTagsLock.unlock()
-            self.writeLinksAndTagsIndexToDisk(rebuilt)
-        }
+    private func scheduleLinksAndTagsWarmup() {
+        // Revalidate cold and warm results through the same path. Never publish
+        // the old snapshot just because the library has the same number of notes.
+        linksTagsLock.lock()
+        cachedLinksAndTagsIndex = nil
+        linksTagsLock.unlock()
+        scheduleDeferredLinksAndTagsRebuild()
     }
 
     private func upsertLinksAndTagsEntry(for document: VeritasDocument, immediateDiskSave: Bool) {
@@ -1951,7 +1973,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             guard let id = UUID(uuidString: rawID), var doc = try? loadDocument(id: id) else { continue }
             if transform(&doc) {
                 doc.modifiedAt = Date()
-                try? saveDocument(doc)
+                do { try saveDocument(doc) } catch { continue }
                 affected += 1
             }
         }
@@ -2018,7 +2040,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
 
     public func deleteDocumentPermanently(id: UUID) throws {
         try requireReady()
-        deleteDocumentFilesAndLinks(id: id)
+        try deleteDocumentFilesAndLinks(id: id)
         // Assets may be shared across notes (cross-note paste, deduplicated PDFs),
         // so prune by reference instead of deleting this note's folder wholesale.
         _ = cleanUpUnusedAssets()
@@ -2037,8 +2059,12 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         var deletedIDs: [UUID] = []
         for (idx, id) in ids.enumerated() {
             if shouldCancel?() == true { break }
-            deleteDocumentFilesAndLinks(id: id)
-            deletedIDs.append(id)
+            do {
+                try deleteDocumentFilesAndLinks(id: id)
+                deletedIDs.append(id)
+            } catch {
+                // Report only successful removals to the caller.
+            }
             onProgress?(idx + 1, total, false)
         }
         if shouldCancel?() != true {
@@ -2059,30 +2085,33 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         return bytes == Data(revision.utf8)
     }
 
-    private func deleteDocumentFilesAndLinks(id: UUID) {
-        // Cancel any debounced write so a deleted note can't reappear after cleanup.
-        let affected: Set<UUID>? = ioQueue.sync {
-            pendingDocSaves[id]?.workItem.cancel()
-            pendingDocSaves.removeValue(forKey: id)
-            guard !requiresRestoreRecovery else { return nil }
+    private func deleteDocumentFilesAndLinks(id: UUID) throws {
+        let affected: Set<UUID>? = try ioQueue.sync {
+            try requireReady()
+            guard !isReservedOwner(id) else { throw TaskInbox.Failure.visibleOwner }
             let url = noteURL(for: id)
-            var links = cachedExcerptLinksByDocID.removeValue(forKey: id) ?? []
-            if links.isEmpty, let bytes = try? Data(contentsOf: url),
-               let note = try? makeDecoder().decode(VeritasDocument.self, from: bytes) {
-                links = note.effectiveOutgoingDeepLinkSources()
+            let data: Data?
+            do { data = try Data(contentsOf: url) }
+            catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+                data = nil
             }
-            let receipt = deletionReceipt(id)
-            let hash = try? Self.sha256Hex(ofFile: url)
-            do {
+            var links = cachedExcerptLinksByDocID[id] ?? []
+            if let data {
+                let note = try makeDecoder().decode(VeritasDocument.self, from: data)
+                guard note.id == id else { throw CocoaError(.fileReadCorruptFile) }
+                if links.isEmpty { links = note.effectiveOutgoingDeepLinkSources() }
                 try FileManager.default.removeItem(at: url)
-                if let hash {
+                let receipt = deletionReceipt(id)
+                do {
                     try FileManager.default.createDirectory(at: receipt.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try Data(hash.utf8).write(to: receipt, options: .atomic)
+                    try Data(Self.sha256Hex(of: data).utf8).write(to: receipt, options: .atomic)
+                } catch {
+                    // Without proof, a future backup conservatively retains the remote file.
+                    try? FileManager.default.removeItem(at: receipt)
                 }
-            } catch {
-                // Without proof, a future backup conservatively retains the remote file.
-                try? FileManager.default.removeItem(at: receipt)
             }
+            pendingDocSaves.removeValue(forKey: id)?.workItem.cancel()
+            cachedExcerptLinksByDocID.removeValue(forKey: id)
             return links.isEmpty ? nil : Set(links.map(\.sourceNoteID))
         }
         removeThumbnails(for: id)

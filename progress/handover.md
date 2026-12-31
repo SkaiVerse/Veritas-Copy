@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs BK-16 BK-11 BK-14 TK-27 ST-07 · 2027-01-01
+
+Local candidate codex/integration-72. From 28f0608. Reject wrong-owner reads before sanitization and caching, check legacy restore identity and retain bytes on blocked recovery or failed expiry. Match cold and warm tag snapshots by file generation. Skip legacy pruning on incomplete scans. No note format or renderer change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | BK-16 BK-11 BK-14 TK-27 ST-07 | python -B Regression/check.py and git diff --check | Unverified | Storage checks pending. |
+| Apple and hardware | BK-16 BK-11 BK-14 TK-27 ST-07 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run BK-16 and P8 with both damaged and valid controls, including pending saves and retained backup bytes. Test existing Inbox, restore interruption and private board provenance. Roll back this candidate change alone, preserve the library, discard only derived caches and keep peer branches intact.
+
 ### Docs IX-08 WD-05 WD-15 ST-07 · 2026-12-31
 
 codex/craft-tables after 298c7a1. CircleCI 349 on dbaf62e, Xcode 26.6 Debug simulator. Find omitted a decomposed whole word. Calendar included the following Monday in a six-day Apia week. Complete a truncated accent-insensitive match only across equivalent trailing combining marks. Validate whole words using original UTF-16 boundaries. Compute seven nominal calendar slots at fixed offset and filter nonexistent local dates. Preserve local task ownership, first weekday and duplicate suppression.

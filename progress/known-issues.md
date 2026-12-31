@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs BK-16 BK-11 BK-14 TK-27 ST-07 · 2027-01-01
+
+Ordinary note identity protection is implemented in the local candidate. Native execution, cache warmup under load, legacy provider aliases, backup negatives, OCR and iPad evidence remain open. Keep experimental OCR and scheduler test seams out of live tests.
+
 ## Docs IX-08 WD-05 ST-07 · 2026-12-31
 
 CircleCI 349 at dbaf62e cleared the former Collection compile error in Debug. 20 of 775 hosted methods failed with 31 failure records. Local repairs cover all six suites. Windows cannot establish execution of the corrected methods. Keep Debug and Release discovery, device build, IPA, both handwriting modes, Split View and physical checks open. The independent filename and internal ID mismatch investigation remains outside these repairs.

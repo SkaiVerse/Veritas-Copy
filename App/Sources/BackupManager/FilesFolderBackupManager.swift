@@ -2071,6 +2071,10 @@ public final class FilesFolderBackupManager: ObservableObject {
                 AppLogManager.shared.log(.warning, category: "BACKUP", "Failed decoding backup note \(file.lastPathComponent): \(error.localizedDescription)")
                 continue
             }
+            // Older folders may lack an inventory. Never let file A nominate B as the write target.
+            guard VeritasLibraryStore.noteID(fromNoteFilename: file.lastPathComponent) == incoming.id else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             if let record = inventory?[file.lastPathComponent] {
                 guard record.id == incoming.id,
                       !record.contentSHA256.isEmpty,

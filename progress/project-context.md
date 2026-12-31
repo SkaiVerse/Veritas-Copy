@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs BK-16 BK-11 BK-14 TK-27 ST-07 · 2027-01-01
+
+VeritasLibraryStore validates note identity on read, recovery and deletion. FilesFolderBackupManager checks logical filenames for legacy restores. The derived links and tags index reuses stamped entries only after checking the file generation.
+
 ## Docs IT-18 DI-17 · 2026-12-31
 
 For automatic Word preview and explicit export, DocsWordDocument writes an OPC part name with a leading slash and DOCXParser resolves the corresponding relative ZIP member before looking up image relationships. WordUndoTextView routes direct modern body keys through the existing preflight with a synchronous echo check.

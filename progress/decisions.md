@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs BK-16 BK-11 BK-14 TK-27 ST-07 · 2027-01-01
+
+Use verified file identities for ordinary note access. Count only successful mutations. Treat the links and tags index as derived data. Never seed a fresh library over an incomplete recovery scan.
+
 ## Docs DI-16 BK-15 CL-86 DT-25 · 2026-12-31
 
 Build 349 fixture corrections preserve the restricted Assets root, unchanged Collection revisions on no-op saves and full-precision grid geometry. Compare actual path coordinates at native or exact Float storage precision only. Keep the production storage, save and renderer contracts.

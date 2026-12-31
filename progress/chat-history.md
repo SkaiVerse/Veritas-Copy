@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs BK-16 BK-11 BK-14 TK-27 ST-07 · 2027-01-01
+
+Owner requested parallel continuation of the seven integration priorities, including recovery safety and preservation of both handwriting modes.
+
 ## Docs DI-17 IT-18 ST-07 · 2026-12-31
 
 Owner authorized local repairs for all 20 failing CircleCI 349 methods and resumable work across account changes. No push, CI rerun or R8.
