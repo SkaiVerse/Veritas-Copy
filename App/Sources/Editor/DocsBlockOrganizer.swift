@@ -362,6 +362,8 @@ struct DocsBlockOrganizer: View {
     let apply: (TextBlockPlan) throws -> Void
     let commands: (TextBlockSelection, Bool) throws -> Void
     var edit: ((TextBlockSelection, Bool) throws -> Void)? = nil
+    var merge: ((DocsMerge, @escaping () -> Bool) async throws -> Void)? = nil
+    @State private var checkingMerge = false
 
     private enum Prompt { case section, page, child }
     private struct Trace: Equatable {
@@ -796,6 +798,18 @@ struct DocsBlockOrganizer: View {
                     .accessibilityLabel("Move")
                     Menu {
                         if !one { Text("Select one block for a child page, ungrouping or a link.") }
+                        if let merge, let candidate = DocsMerge(session, selection: selected) {
+                            Button("Merge Into One Block", systemImage: "text.alignleft") {
+                                guard !checkingMerge, selection == selected else { return }
+                                checkingMerge = true
+                                Task { @MainActor in
+                                    defer { checkingMerge = false }
+                                    do {
+                                        try await merge(candidate) { selection == selected }
+                                    } catch { message = error.localizedDescription }
+                                }
+                            }.disabled(checkingMerge)
+                        }
                         Button("Group as Section") { request(.section) }
                         Button("Group as Page") { request(.page) }
                         Button(first.kind == .paragraph ? "New Page After" : "New Child Page") { request(.child) }.disabled(!one)

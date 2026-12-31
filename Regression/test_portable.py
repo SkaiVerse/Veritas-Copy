@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_organizer_merge_rechecks_current_range_and_preserves_group(self):
+        editor = Path("App/Sources/Editor")
+        screen = (editor / "DocsBlockOrganizer.swift").read_text(encoding="utf-8")
+        for token in ("DocsMerge(session, selection: selected)", "guard !checkingMerge, selection == selected",
+                      "try await merge(candidate) { selection == selected }", "defer { checkingMerge = false }",
+                      'Button("Group as Page")', 'Button("Ungroup")'):
+            self.assertIn(token, screen)
+        code = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("merge: classicToolbars ? nil", code)
+        self.assertIn("blockSession?.id == session.id && stillSelected()", code)
+
     def test_s02_direct_merge_rechecks_owner_after_scan_before_one_commit(self):
         editor = Path("App/Sources/Editor")
         text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

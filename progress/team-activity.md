@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.24 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
+
+Codex on codex/craft-tables from 12742cf. Share the merge transaction with Organize Blocks. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.23 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
 
 Codex on codex/craft-tables from 7d96732. Offer verified merge in the direct block selection menu. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

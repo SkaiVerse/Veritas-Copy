@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.24 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
+
+Comparison 65. Offer the same eligible action under Group in the modern organizer. Keep Group, Ungroup and child actions available separately. Check selection and session again after the scan, disable re-entry and surface errors inside the organizer.
+
 ## Docs S02.23 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
 
 Comparison 65. Keep Group as Page and Section. Offer Merge Into One Block for eligible direct selections. Check the current route, pane, snapshot, selection, anchor map and edit generation before and after the saved and live Doc backlink scan. Recheck mounted links. Prepare, persist and publish once through the existing undo path. In a Collection the enclosing record retains save ownership.

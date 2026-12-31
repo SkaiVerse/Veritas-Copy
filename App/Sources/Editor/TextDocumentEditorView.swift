@@ -5357,6 +5357,11 @@ public struct TextDocumentEditorView: View {
                 body.selectedRange = range
                 if reminder { presentBlocks(task: true) }
                 else { openStyle() }
+            }, merge: classicToolbars ? nil : { merge, stillSelected in
+                try validateOrganizer(session)
+                try await mergeBlocks(merge) {
+                    blockSession?.id == session.id && stillSelected()
+                }
             })
             .id(session.id)
             .tint(palette.accentBlue)
