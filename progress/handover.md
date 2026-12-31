@@ -2,6 +2,28 @@
 
 ## Resume here
 
+### Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2027-01-01
+
+Local candidate codex/integration-72. Adopt reviewed DeepSeek P4 model tests and portable guards from c0a4464. Verify saved widths and grouped and ungrouped filtering with a hidden middle field, independent peer views and schema stability. Tests and records only.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | CL-117 CL-105 CL-114 CL-109 ST-07 | python -B Regression/check.py and git diff --check | Passed | 391 portable checks. Full repeated 391 then stopped at missing Swift. |
+| Apple and hardware | CL-117 CL-105 CL-114 CL-109 ST-07 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run CollectionProjectionOrderTests in package suite and P4 on iPad with RTL, Split View, resizing, scrolling and restore. Revert only this test commit if the fixture itself proves incorrect.
+
+### Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2027-01-01
+
+deepseek/docs-72 after 28f0608ecbc8bce59b8092f5aa14413b9907099d. Added the reviewed Collection projection model regression as a test-only change on the DeepSeek branch; production projection source is unchanged and the CL-117 `DocsCollectionTable.positionedRow` fix still uses `visibleFields`. `CollectionProjectionOrderTests` covers stored field order A/B/C with hidden B, visible C then A, distinct per-view widths (primary, grouped, peer), a filter on hidden B, ungrouped/grouped evaluation and schema-7 round-trip with guarded subscripts. `Regression/test_deepseek_p4_projection.py` guards header/row/footer shared projection and per-view width isolation in source.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | CL-117 CL-105 CL-114 CL-109 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 381 portable tests (two new Python guards). Package `CollectionProjectionOrderTests` is expected green from source review only; Swift unavailable locally. |
+| Apple and iPad | CL-117 CL-105 CL-114 CL-109 ST-07 | Swift package tests, isolated table Debug/Release, then P4 physical steps | Unverified | Run `swift test --package-path Packages/VeritasKit --filter CollectionProjectionOrderTests` and `Regression/table_tests.py` on Apple. Check header/grouped rows/footer, hidden/reordered fields, saved widths, filtered rows, peer views, pinned gutter, both panes and RTL on iPad. |
+
+Test-only change: no storage, backup, handwriting, shared Split View or format change. Model tests do not claim SwiftUI pixel or touch parity. Local only; roll back by reverting this commit and retaining newer work and user data.
+
 ### Docs BM-03 BM-04 BM-12 BM-18 BM-19 DS-21 KA-06 DI-17 · 2027-01-01
 
 Local candidate codex/integration-72. Apply Gemini B01–03 through 8f95e85 and connect host geometry, final lift, owner interruption and reflow. Preserve vertical scrolling, editing indent, Classic, VoiceOver, zoom and pane-local ownership. No canvas changes.

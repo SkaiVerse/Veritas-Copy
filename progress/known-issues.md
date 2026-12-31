@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2027-01-01
+
+The DeepSeek branch adds package test `CollectionProjectionOrderTests` and portable guard `test_deepseek_p4_projection.py`. Swift package and isolated table execution remain unverified on Windows. P4 visual/device checks for hidden/reordered columns, grouped and peer widths, filtered rows, pinned gutter and both panes stay open; the test confirms model projection and source structure only.
+
 ## Docs BM-03 BM-04 BM-12 BM-18 BM-19 DS-21 KA-06 DI-17 · 2027-01-01
 
 Candidate 02 needs UIKit, timing, accessibility, rotation, narrow panes, editing-line vs nonediting swipe and hardware P1/P9 checks. An unfocused pane must receive focus before entry. Verify both tap and first swipe during focus transfer.

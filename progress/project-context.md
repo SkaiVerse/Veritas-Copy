@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2027-01-01
+
+DeepSeek test-only coverage on `deepseek/docs-72`: `CollectionProjectionOrderTests` verifies hidden B ordering/filtering, primary/grouped/peer width dictionaries and schema-7 round-trip; `Regression/test_deepseek_p4_projection.py` guards shared visible-field projection in `DocsCollectionTable` header, rows and footer plus per-view width isolation. Production source and the CL-117 `visibleFields` fix are unchanged. Apple execution and P4 device checks remain open.
+
 ## Docs BM-03 BM-04 BM-12 BM-18 BM-19 DS-21 KA-06 DI-17 · 2027-01-01
 
 DocsDirectReflowGate is owned by each editor flush box. Both the entering recognizer and overlay protect a layout during interaction. The final owner schedules one measurement against current anchor positions. TextKit contentFrame now supplies the editing band too.
