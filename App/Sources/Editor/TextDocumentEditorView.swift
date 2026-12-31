@@ -4281,7 +4281,7 @@ public struct TextDocumentEditorView: View {
             let entry = try DocsPrivateBoardStore.stageNew(title: title, store: store)
             try commitAdvancedContent(.whiteboard(entry.id), request: request, newPrivateBoard: entry)
         } else if let id {
-            guard let board = try? store.loadDocument(id: id), board.id == id,
+            guard recordSession == nil, !store.isRecordDraft, let board = try? store.loadDocument(id: id), board.id == id,
                   board.deletedAt == nil, board.layoutMode == .whiteboard,
                   board.isPrivateDocBoard != true else { throw TextBlockError.stale }
             try commitAdvancedContent(.whiteboard(id), request: request)
@@ -9547,7 +9547,7 @@ public struct TextDocumentEditorView: View {
                                     manage: insertMenu != nil && !document.collectionReferences.isEmpty,
                                     recording: audioManager.isRecording, timedDates: !classicToolbars,
             camera: !classicToolbars && !audioManager.isRecording && UIImagePickerController.isSourceTypeAvailable(.camera),
-            directBoards: !classicToolbars)
+            directBoards: !classicToolbars, privateBoardsOnly: recordSession != nil)
         if recordSession != nil {
             options.removeAll { $0.kind == .excerpt }
             let query = currentInsertQuery.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -10113,7 +10113,8 @@ public struct TextDocumentEditorView: View {
                 let entry = try DocsPrivateBoardStore.stageNew(title: title, store: store)
                 try addCard(.whiteboard(entry.id))
                 updated.docsPrivateBoards = (updated.docsPrivateBoards ?? []) + [entry]
-            } else if let id, let board = try? store.loadDocument(id: id), board.id == id,
+            } else if let id, recordSession == nil, !store.isRecordDraft,
+                      let board = try? store.loadDocument(id: id), board.id == id,
                       board.deletedAt == nil, board.layoutMode == .whiteboard,
                       board.isPrivateDocBoard != true {
                 try addCard(.whiteboard(id))

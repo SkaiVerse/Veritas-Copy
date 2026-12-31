@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.4 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+Comparisons 115 and 125. CollectionModel rejects external board IDs in records. The picker nevertheless described a Library link and displayed an empty section. Show private creation and reference removal there. Reject injected external IDs in the picker and both commits. Preserve the Library choice for ordinary Docs.
+
 ## Docs G03.3 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
 
 Comparison 125. Clip 11 at 229 seconds shows a single centered invitation. Suppress the redundant open badge on positively empty boards only. Preserve accessible names, title, privacy, management, retry and last saved preview. Give Reading a distinct prompt.

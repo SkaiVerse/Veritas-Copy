@@ -24,16 +24,22 @@ struct TextBoardPicker: View {
                     Button("Create and Embed") { save(nil, title: title) }
                         .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } footer: {
-                    Text("Create and Embed creates a private whiteboard stored only inside this Doc. Choose an Existing Whiteboard links a standalone Library whiteboard.")
+                    if store.isRecordDraft {
+                        Text("This private whiteboard stays inside the Collection page. Save the page to keep it.")
+                    } else {
+                        Text("Create a private whiteboard in this Doc or link a standalone Library whiteboard.")
+                    }
                 }
-                Section("Choose an Existing Whiteboard") {
-                    ForEach(boards) { card in
-                        Button { save(card.id) } label: {
-                            HStack {
-                                CachedNoteThumbnailView(card: card, store: store, contentMatchesTheme: true)
-                                    .frame(width: 76, height: 54).clipped()
-                                Text(card.title)
-                                if existing == card.id { Image(systemName: "checkmark") }
+                if !store.isRecordDraft {
+                    Section("Choose an Existing Whiteboard") {
+                        ForEach(boards) { card in
+                            Button { save(card.id) } label: {
+                                HStack {
+                                    CachedNoteThumbnailView(card: card, store: store, contentMatchesTheme: true)
+                                        .frame(width: 76, height: 54).clipped()
+                                    Text(card.title)
+                                    if existing == card.id { Image(systemName: "checkmark") }
+                                }
                             }
                         }
                     }
@@ -52,6 +58,10 @@ struct TextBoardPicker: View {
     }
 
     private func save(_ id: UUID?, title: String? = nil) {
+        guard id == nil || !store.isRecordDraft else {
+            errorMessage = "Collection pages can only contain private whiteboards."
+            return
+        }
         do { try commit(id, title) }
         catch { errorMessage = error.localizedDescription }
     }

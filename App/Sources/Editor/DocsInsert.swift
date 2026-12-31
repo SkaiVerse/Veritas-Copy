@@ -123,7 +123,7 @@ public struct TextDocSlashOption: Identifiable {
 
     static func filtered(query: String, scan: Bool = true, excerpt: Bool = true,
                          manage: Bool = true, recording: Bool = false, timedDates: Bool = false, camera: Bool = false,
-                         directBoards: Bool = false) -> [Self] {
+                         directBoards: Bool = false, privateBoardsOnly: Bool = false) -> [Self] {
         var q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if q.hasPrefix("/") { q.removeFirst() }
         if let size = TableDimensions(query: q) {
@@ -135,7 +135,11 @@ public struct TextDocSlashOption: Identifiable {
         var tiers = Array(repeating: [Self](), count: Match.allCases.count)
         var catalogue = allOptions
         if camera { catalogue.append(cameraPhoto) }
-        if directBoards { catalogue.append(boardOptions) }
+        if directBoards {
+            catalogue.append(privateBoardsOnly ? Self(id: boardOptions.id, kind: .whiteboard,
+                title: boardOptions.title, subtitle: "Name a new private board for this page",
+                badge: boardOptions.badge, section: boardOptions.section, keywords: "whiteboard board drawing") : boardOptions)
+        }
         for var item in catalogue {
             if directBoards && item.id == "whiteboard" {
                 item = Self(id: item.id, kind: item.kind, title: item.title,

@@ -5,6 +5,16 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsInsertTests: XCTestCase {
+    func testRecordOptionsDoNotPromiseLibraryBoardLinks() {
+        let nested = TextDocSlashOption.filtered(query: "whiteboard", directBoards: true, privateBoardsOnly: true)
+        let ordinary = TextDocSlashOption.filtered(query: "whiteboard", directBoards: true)
+        XCTAssertEqual(nested.map(\.id), ordinary.map(\.id))
+        XCTAssertEqual(nested.last?.subtitle, "Name a new private board for this page")
+        XCTAssertEqual(ordinary.last?.subtitle, "Name a new board or link an existing one")
+        XCTAssertFalse(TextDocSlashOption.filtered(query: "existing", directBoards: true,
+                                                    privateBoardsOnly: true).contains { $0.kind == .whiteboard })
+    }
+
     @MainActor func testModernBoardInsertsDirectlyAndRetainsNamedCreationAndLinking() throws {
         let matches = TextDocSlashOption.filtered(query: "/whiteboard", directBoards: true)
         XCTAssertEqual(matches.map(\.id), ["whiteboard", "board-options"])

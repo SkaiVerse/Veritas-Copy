@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.4 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+codex/craft-tables after b0a54dbfffe7a5bbf16c2c203c59fbac7f9e0a19. Local-only instruction in effect. Windows Python 3.11. Comparisons 115 and 125. CollectionModel rejects external board IDs in records. The picker nevertheless described a Library link and displayed an empty section. Show private creation and reference removal there. Reject injected external IDs in the picker and both commits. Preserve the Library choice for ordinary Docs.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 253 tests. Added hosted catalogue differences and portable picker and commit guard checks. |
+| Local Apple suite | AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check private record creation, replacement, removal and Save versus Discard. Keep ordinary Doc external links. Next check board return identity and capture ownership. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.3 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
 
 codex/craft-tables after e637359e77cd340fcf9761126cbf3ef7d15d910a. Local-only instruction in effect. Windows Python 3.11. Comparison 125. Clip 11 at 229 seconds shows a single centered invitation. Suppress the redundant open badge on positively empty boards only. Preserve accessible names, title, privacy, management, retry and last saved preview. Give Reading a distinct prompt.

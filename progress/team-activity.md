@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G03.4 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+Codex on codex/craft-tables from b0a54db. Align record board options with private ownership. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G03.3 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
 
 Codex on codex/craft-tables from e637359. Show a single start prompt on confirmed empty private boards. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

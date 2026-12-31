@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_record_board_picker_matches_the_private_only_record_schema(self):
+        editor = Path("App/Sources/Editor")
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertEqual(text.count("recordSession == nil, !store.isRecordDraft"), 2)
+        picker = (editor / "TextBoardViews.swift").read_text(encoding="utf-8")
+        self.assertLess(picker.index("if !store.isRecordDraft"), picker.index('Section("Choose an Existing Whiteboard")'))
+        self.assertLess(picker.index("id == nil || !store.isRecordDraft"), picker.index("try commit(id, title)"))
+        self.assertIn('Button("Remove Reference"', picker)
+
     def test_g03_board_empty_prompt_does_not_mask_pending_or_failed_previews(self):
         source = Path("App/Sources/Editor/DocsPrivateBoardStore.swift").read_text(encoding="utf-8")
         card = source[source.index("struct DocsPrivateBoardCard"):]
