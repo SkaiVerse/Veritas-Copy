@@ -14,6 +14,21 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_q03_task_filters_keep_ids_and_localize_only_display_text(self):
+        import json
+        strings = json.loads(Path("App/Docs.xcstrings").read_text(encoding="utf-8"))["strings"]
+        model = Path("Packages/VeritasKit/Sources/DocumentModel/TextBlockTask.swift").read_text(encoding="utf-8")
+        for enum in ("Filter", "Order"):
+            body = model.split("public enum " + enum + ":", 1)[1].split("}", 1)[0]
+            keys = re.findall(r'=\s*"([^"]+)"', body)
+            self.assertTrue(keys)
+            self.assertFalse(set(keys) - {"Note"} - set(strings))
+        view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
+        self.assertIn('.id(value.rawValue)', view)
+        self.assertIn('Text(DocsStrings.label(title))', view)
+        self.assertIn('DocsStrings.label(value == .scheduledToday ? "Scheduled Today" : title)', view)
+        self.assertNotIn('DocsStrings.label(row.title)', view)
+
     def test_q03_toolbar_commands_use_the_same_spoken_and_pointer_label(self):
         import json
         catalog = json.loads(Path("App/Docs.xcstrings").read_text(encoding="utf-8"))["strings"]

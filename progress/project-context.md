@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Q03.4 · KA-10 KA-04 TK-08 TK-19 TK-22 · 2026-12-31
+
+Comparison 152. The Tasks workspace now localizes the primary controls, completed switch, empty heading, filter strip, filter picker, grouping and order labels. Keep the difference between scheduled today and any date today. Raw IDs, sorting, user titles, query content and persistence remain unchanged.
+
 ## Docs Q03.3 · KA-10 KA-04 BM-03 DI-01 · 2026-12-31
 
 Comparison 152. Added 21 command names for navigation, pane controls, recording, editing and history to the dedicated catalog. The existing Docs icon helper uses the same local text for help and accessibility. Updated equivalent Page Style and Select Block buttons. Command routing and shortcuts stay unchanged.

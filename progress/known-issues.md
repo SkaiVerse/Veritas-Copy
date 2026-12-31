@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Q03.4 · KA-10 KA-04 TK-08 TK-19 TK-22 · 2026-12-31
+
+Q03.4 remains unverified on Apple. Verify task filters, completion, pinned groups, alert sheet, dynamic type and language changes. Untranslated controls, messages, full language coverage and device evidence remain open.
+
 ## Docs Q03.3 · KA-10 KA-04 BM-03 DI-01 · 2026-12-31
 
 Q03.3 remains unverified on Apple. Check VoiceOver, hardware shortcuts, pointer, language fallback and visual review at every width. Other UI remains in English.

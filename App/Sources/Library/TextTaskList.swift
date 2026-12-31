@@ -48,25 +48,25 @@ struct TextTaskList: View {
             .onChange(of: filter) { _, _ in collapsed.removeAll() }
             .navigationTitle(DocsStrings.label("Tasks"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Done")) { dismiss() } }
                 ToolbarItemGroup(placement: .secondaryAction) {
                     pinMenu
-                    Button("Task Alerts", systemImage: "bell") { showingAlerts = true }
+                    Button(DocsStrings.label("Task Alerts"), systemImage: "bell") { showingAlerts = true }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button(selecting ? "Cancel Selection" : "Select") {
+                    Button(DocsStrings.label(selecting ? "Cancel Selection" : "Select")) {
                         selecting.toggle()
                         selection.removeAll()
                     }
                     .disabled(loading)
-                    Button("Add Task", systemImage: "plus") {
+                    Button(DocsStrings.label("Add Task"), systemImage: "plus") {
                         guard canCompose else { return }
                         adding = nil
                         composing = true
                     }
                     .keyboardShortcut("t", modifiers: [.control, .command])
                     .disabled(!canCompose)
-                    Button("Refresh", systemImage: "arrow.clockwise") { selecting = false; selection.removeAll(); revision = UUID() }
+                    Button(DocsStrings.label("Refresh"), systemImage: "arrow.clockwise") { selecting = false; selection.removeAll(); revision = UUID() }
                 }
             }
             .sheet(isPresented: $composing, onDismiss: finishAdding) {
@@ -107,11 +107,11 @@ struct TextTaskList: View {
             .sheet(isPresented: $showingAlerts, onDismiss: resumeReminder) {
                 NavigationStack {
                     Form { TaskAlertControls(store: store, summaries: summaries) }
-                        .navigationTitle("Task Alerts")
+                        .navigationTitle(DocsStrings.label("Task Alerts"))
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { showingAlerts = false }
+                                Button(DocsStrings.label("Done")) { showingAlerts = false }
                             }
                         }
                 }
@@ -164,7 +164,7 @@ struct TextTaskList: View {
                 ContentUnavailableView("Task results incomplete", systemImage: "exclamationmark.arrow.circlepath",
                                        description: Text("Refresh to check unavailable documents."))
             } else if matches.isEmpty && groups.isEmpty {
-                ContentUnavailableView("No matching tasks", systemImage: "checklist",
+                ContentUnavailableView(DocsStrings.label("No matching tasks"), systemImage: "checklist",
                     description: Text(destinations.isEmpty ? "Create a document first." : "Use + to add a task to a document."))
             } else if order == .note {
                 ForEach(groups) { group in
@@ -260,30 +260,30 @@ struct TextTaskList: View {
 
     private var options: some View {
         Menu {
-            Picker("Show", selection: $filter) {
+            Picker(DocsStrings.label("Show"), selection: $filter) {
                 ForEach(TextTaskRow.Filter.allCases, id: \.rawValue) { option in
-                    Text(option == .today ? "Any date today" : option.rawValue).tag(option)
+                    Text(DocsStrings.label(option == .today ? "Any date today" : option.rawValue)).tag(option)
                 }
             }
-            Picker("Sort by", selection: $order) {
+            Picker(DocsStrings.label("Sort by"), selection: $order) {
                 ForEach(TextTaskRow.Order.allCases, id: \.rawValue) { option in
-                    Text(option == .note ? "Group by document" : option.rawValue).tag(option)
+                    Text(DocsStrings.label(option == .note ? "Group by document" : option.rawValue)).tag(option)
                 }
             }
         } label: {
-            Label(order == .note ? "By document" : order.rawValue, systemImage: "slider.horizontal.3")
+            Label(DocsStrings.label(order == .note ? "By document" : order.rawValue), systemImage: "slider.horizontal.3")
                 .frame(minHeight: 44)
         }
-        .accessibilityLabel("Filter and sort tasks")
+        .accessibilityLabel(DocsStrings.label("Filter and sort tasks"))
     }
 
     private func completedLink(_ count: Int) -> some View {
         Button { filter = filter == .completed ? .open : .completed } label: {
             if filter == .completed {
-                Label("Back to Open Tasks", systemImage: "checklist")
+                Label(DocsStrings.label("Back to Open Tasks"), systemImage: "checklist")
             } else {
                 HStack {
-                    Text("View Completed Tasks")
+                    Text(DocsStrings.label("View Completed Tasks"))
                     Text("\(count)").monospacedDigit()
                 }
             }
@@ -296,7 +296,7 @@ struct TextTaskList: View {
         return Button { filter = value } label: {
             HStack(spacing: 6) {
                 Image(systemName: icon)
-                if active { Text(title).transition(.opacity) }
+                if active { Text(DocsStrings.label(title)).transition(.opacity) }
                 if let count { Text("\(count)").monospacedDigit() }
             }
             .font(.subheadline.weight(.semibold))
@@ -309,7 +309,7 @@ struct TextTaskList: View {
         }
         .id(value.rawValue)
         .buttonStyle(.plain)
-        .accessibilityLabel(value == .scheduledToday ? "Scheduled Today" : title)
+        .accessibilityLabel(DocsStrings.label(value == .scheduledToday ? "Scheduled Today" : title))
         .accessibilityValue(count.map { String($0) } ?? "")
         .accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -356,7 +356,7 @@ struct TextTaskList: View {
         return Section {
             if expanded {
                 if group.rows.isEmpty {
-                    Text("No matching tasks").font(.subheadline).foregroundStyle(.secondary)
+                    Text(DocsStrings.label("No matching tasks")).font(.subheadline).foregroundStyle(.secondary)
                 }
                 ForEach(group.rows) { row in taskRow(row, now: now) }
             }

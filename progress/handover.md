@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Q03.4 · KA-10 KA-04 TK-08 TK-19 TK-22 · 2026-12-31
+
+codex/craft-tables after 613731f1f3e93200683abcec510ec6af07a12947. Local only. Windows Python 3.11. Comparison 152. The Tasks workspace now localizes the primary controls, completed switch, empty heading, filter strip, filter picker, grouping and order labels. Keep the difference between scheduled today and any date today. Raw IDs, sorting, user titles, query content and persistence remain unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | KA-10 KA-04 TK-08 TK-19 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 377 tests. Checked every Filter and Order value, scroll identity, title isolation and all 13 language entries. |
+| Local Apple suite | KA-10 KA-04 TK-08 TK-19 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | KA-10 KA-04 TK-08 TK-19 TK-22 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify task filters, completion, pinned groups, alert sheet, dynamic type and language changes. Untranslated controls, messages, full language coverage and device evidence remain open. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs Q03.3 · KA-10 KA-04 BM-03 DI-01 · 2026-12-31
 
 codex/craft-tables after 7e8b4cc63e41f98ba6e03e99625919ef8d94bad3. Local only. Windows Python 3.11. Comparison 152. Added 21 command names for navigation, pane controls, recording, editing and history to the dedicated catalog. The existing Docs icon helper uses the same local text for help and accessibility. Updated equivalent Page Style and Select Block buttons. Command routing and shortcuts stay unchanged.
