@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Q03.2 · KA-10 KA-04 TK-08 WD-04 CL-96 · 2026-12-31
+
+codex/craft-tables after 2e198c5c2c64c81e1f97a61b17753c5c8c9277ea. Local only. Windows Python 3.11. Comparison 152. The supplied localization inventory names English and twelve other locales. Original Docs strings now cover five Library entries and four matching sheet titles. App/Docs.xcstrings uses a dedicated table and manual keys. English fallback stays independent of stored content and identifiers. No external strings or tooling copied.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | KA-10 KA-04 TK-08 WD-04 CL-96 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 375 tests. Verified the key and language matrix. Added a hosted resource lookup test for the built app and KA-10. |
+| Local Apple suite | KA-10 KA-04 TK-08 WD-04 CL-96 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | KA-10 KA-04 TK-08 WD-04 CL-96 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify compiled resources and translation quality, system language choice, narrow viewports, RTL fallback and mixed-language content. Remaining English UI stays open. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs Q04.3 · WD-03 IN-11 PF-30 ST-01 ST-06 KA-06 · 2026-12-31
 
 codex/craft-tables after f05f0db27c9327e5fa3b59069bc09867a36e2d21. Local only. Windows Python 3.11. WD-03. The published main actor clock delivers synchronously. Updating the highlight in the same delivery prevents a queued task from repopulating a cleared renderer after cancellation. Dismantling still flushes native ink first. Keep the 50 ms highlight threshold and existing incremental display invalidation. No ink geometry, persistence or renderer changes.

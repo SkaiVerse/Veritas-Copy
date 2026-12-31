@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Q03.2 · KA-10 KA-04 TK-08 WD-04 CL-96 · 2026-12-31
+
+Comparison 152. The supplied localization inventory names English and twelve other locales. Original Docs strings now cover five Library entries and four matching sheet titles. App/Docs.xcstrings uses a dedicated table and manual keys. English fallback stays independent of stored content and identifiers. No external strings or tooling copied.
+
 ## Docs Q04.3 · WD-03 IN-11 PF-30 ST-01 ST-06 KA-06 · 2026-12-31
 
 WD-03. The published main actor clock delivers synchronously. Updating the highlight in the same delivery prevents a queued task from repopulating a cleared renderer after cancellation. Dismantling still flushes native ink first. Keep the 50 ms highlight threshold and existing incremental display invalidation. No ink geometry, persistence or renderer changes.

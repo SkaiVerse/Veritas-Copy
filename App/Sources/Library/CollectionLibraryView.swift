@@ -45,7 +45,7 @@ struct CollectionLibraryView: View {
             }
             .scrollContentBackground(.hidden)
             .background(palette.libraryBackground)
-            .navigationTitle("Collections")
+            .navigationTitle(DocsStrings.label("Collections"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }

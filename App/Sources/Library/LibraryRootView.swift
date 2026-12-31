@@ -768,13 +768,13 @@ public struct LibraryRootView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     sidebarNavRow(title: "Home", icon: "house", count: nil, dest: .home)
                     sidebarNavRow(title: "Notes", icon: "doc.text", count: activeNotes.count, dest: .allNotes)
-                    sidebarButton(title: "Calendar", icon: "calendar.day.timeline.left") { showCalendar = true }
-                    sidebarButton(title: "Daily Notes", icon: "calendar") { showDailyNotes = true }
-                    sidebarButton(title: "Tasks", icon: "checklist") { showTasks = true }
+                    sidebarButton(title: DocsStrings.label("Calendar"), icon: "calendar.day.timeline.left") { showCalendar = true }
+                    sidebarButton(title: DocsStrings.label("Daily Notes"), icon: "calendar") { showDailyNotes = true }
+                    sidebarButton(title: DocsStrings.label("Tasks"), icon: "checklist") { showTasks = true }
                     // A01-A04 compact quick actions (no permanent 4-button clutter strip).
                     sidebarQuickActionsMenu
-                    sidebarButton(title: "Collections", icon: "tablecells") { showCollections = true }
-                    sidebarNavRow(title: "Templates", icon: "square.grid.2x2", count: nil, dest: .templates)
+                    sidebarButton(title: DocsStrings.label("Collections"), icon: "tablecells") { showCollections = true }
+                    sidebarNavRow(title: DocsStrings.label("Templates"), icon: "square.grid.2x2", count: nil, dest: .templates)
 
                     // Page Tags & Virtual Study Feeds
                     HStack(spacing: 6) {

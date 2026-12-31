@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Q03.2 · KA-10 KA-04 TK-08 WD-04 CL-96 · 2026-12-31
+
+Q03.2 remains unverified on Apple. Verify compiled resources and translation quality, system language choice, narrow viewports, RTL fallback and mixed-language content. Remaining English UI stays open.
+
 ## Docs Q04.3 · WD-03 IN-11 PF-30 ST-01 ST-06 KA-06 · 2026-12-31
 
 Q04.3 remains unverified on Apple. Observe pause and pane replacement at the tick boundary on both handwriting surfaces. Keep real performance and recovery open.

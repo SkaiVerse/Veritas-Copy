@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Q03.2 · KA-10 KA-04 TK-08 WD-04 CL-96 · 2026-12-31
+
+Codex on codex/craft-tables from 2e198c5. Localize Docs destinations in the thirteen reference languages. No changes to either handwriting mode.
+
 ## Docs Q04.3 · WD-03 IN-11 PF-30 ST-01 ST-06 KA-06 · 2026-12-31
 
 Codex on codex/craft-tables from f05f0db. Cancel playback highlights without leaving a queued clock update. No changes to either handwriting mode.

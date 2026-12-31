@@ -198,7 +198,7 @@ struct DocsCalendarView: View {
             calendarList
             .safeAreaInset(edge: .top, spacing: 0) { dateControls }
             .disabled(request != nil)
-            .navigationTitle("Calendar")
+            .navigationTitle(DocsStrings.label("Calendar"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }

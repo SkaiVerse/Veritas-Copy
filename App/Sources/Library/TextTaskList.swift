@@ -46,7 +46,7 @@ struct TextTaskList: View {
             .searchable(text: $query, prompt: "Task, page or note")
             .onChange(of: query) { _, _ in collapsed.removeAll() }
             .onChange(of: filter) { _, _ in collapsed.removeAll() }
-            .navigationTitle("Tasks")
+            .navigationTitle(DocsStrings.label("Tasks"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                 ToolbarItemGroup(placement: .secondaryAction) {

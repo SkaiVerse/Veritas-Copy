@@ -42,6 +42,6 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | S05 | OS and service decisions | A00 | KA-08 IT-01 TK-18 | Record seven service gates and preserve existing local routes |
 | Q01 | Interaction review | A01 B02 | BM-18 BM-19 DS-19 CL-104 | Use final finger position for the first swipe and sweep |
 | Q02 | Apple build and automation | A00 | PF-30 KA-07 ST-07 | Include the TextBundle reader in the standalone test package |
-| Q03 | Matched visual and input proof | Q01 Q02 | KA-01 KA-04 KA-06 KA-08 KA-09 | Reconcile all comparison IDs and keep unsupported parity claims open |
+| Q03 | Matched visual and input proof | Q01 Q02 | KA-01 KA-04 KA-06 KA-08 KA-09 | Localize Docs destinations in the thirteen reference languages |
 | Q04 | Recovery, handwriting and performance | Q02 | IN-11 ER-01 UN-01 BK-14 PF-30 ST-01 ST-06 | Cancel playback highlights without leaving a queued clock update |
 | Q05 | Disposition and transfer | Q01 Q02 Q03 Q04 | ST-07 KA-06 BK-14 | Queued |

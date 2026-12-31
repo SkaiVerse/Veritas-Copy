@@ -14,6 +14,22 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_q03_docs_catalog_has_all_reference_languages_and_stable_keys(self):
+        import json
+        catalog = json.loads(Path("App/Docs.xcstrings").read_text(encoding="utf-8"))
+        languages = set("en de es fr hu it ja ko pl pt-BR vi zh-Hans zh-Hant".split())
+        self.assertEqual(catalog["sourceLanguage"], "en")
+        for key, entry in catalog["strings"].items():
+            values = entry["localizations"]
+            self.assertEqual(set(values), languages, key)
+            self.assertEqual(values["en"]["stringUnit"]["value"], key)
+            for item in values.values():
+                self.assertTrue(item["stringUnit"]["value"].strip())
+        library = Path("App/Sources/Library/LibraryRootView.swift").read_text(encoding="utf-8")
+        for key in ["Tasks", "Calendar", "Daily Notes", "Templates", "Collections"]:
+            self.assertIn(key, catalog["strings"])
+            self.assertIn('DocsStrings.label("' + key + '")', library)
+
     def test_q04_highlight_cancellation_has_no_escaped_tick(self):
         source = Path("App/Sources/Editor/CanvasEditorSharedHelpers.swift").read_text(encoding="utf-8")
         dismantle = source.split("static func dismantleUIView(_ uiView: InkCanvasView", 1)[1].split("private func applyConfig", 1)[0]

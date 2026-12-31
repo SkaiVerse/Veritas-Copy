@@ -151,7 +151,7 @@ struct DailyNoteSheet: View {
             }
             .disabled(request != nil)
             .overlay { if request != nil { ProgressView() } }
-            .navigationTitle("Daily Notes")
+            .navigationTitle(DocsStrings.label("Daily Notes"))
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .onChange(of: day) { _, _ in failure = nil }
             .task(id: choosing) {
