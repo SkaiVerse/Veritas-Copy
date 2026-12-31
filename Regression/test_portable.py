@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_transfer_classifies_sources_destinations_and_references(self):
+        code = Path("App/Sources/Editor/DocsBlockTransfer.swift").read_text(encoding="utf-8")
+        for token in ("selection.range.count == selection.count", "session.attachments[i] == nil",
+                      "TextBlockTask.checklist(line) == nil", "block.content == nil", "block.kind == .paragraph",
+                      "NoteCardSummary.latestByID(cards)", "!mounted.contains($0.id)", "$0.id != session.snapshot.noteID",
+                      "ids.contains(link.id.source.blockID)", "throw Failure.referenced", "throw Failure.incomplete"):
+            self.assertIn(token, code)
+
     def test_s02_pointer_merge_is_secondary_only_and_rechecks_selected_hit(self):
         code = Path("App/Sources/Editor/DocsDirectBlocks.swift").read_text(encoding="utf-8")
         for token in ("secondary.buttonMaskRequired = .secondary", "UITouch.TouchType.indirectPointer.rawValue",

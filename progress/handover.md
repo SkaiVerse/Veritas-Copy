@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.28 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
+
+codex/craft-tables after 4694a702658ba36af9fa94df791ea7f6edfe7d9e. Local-only instruction in effect. Windows Python 3.11. Comparison 66. Existing Move To handles a local outline. Define the cross-Doc selection separately for plain and styled siblings. Exclude structured content, attached rows, tasks, trash, the source and mounted destinations. Keep internal references distinguishable from incoming references that would become stale. No publication yet.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-24 BM-01 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 322 tests. Hosted fixtures cover mixed direction, selection bounds, tasks, repeated titles, peers and incoming references. |
+| Local Apple suite | BM-24 BM-01 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-24 BM-01 BM-08 BL-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next prepare both rich bodies and verify content, identities, links and anchor ownership. Retain the existing publication marker and never introduce an unrecognized storage feature. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.27 · BM-23 BM-03 BM-04 BM-08 BL-10 · 2026-12-31
 
 codex/craft-tables after dbd50b2902fafd7d49446922882e1c5660ec8277. Local-only instruction in effect. Windows Python 3.11. Comparison 65. Scope the UIKit secondary click recognizer to indirect pointer input on the modern direct selection surface. Recheck hit, layout, locks, selected identities and active gesture before dispatch. Keep primary tap, sweep, pull, hold and native editing separate.

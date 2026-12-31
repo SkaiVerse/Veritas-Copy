@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.28 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
+
+Codex on codex/craft-tables from 4694a70. Classify transferable text and closed document destinations. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.27 · BM-23 BM-03 BM-04 BM-08 BL-10 · 2026-12-31
 
 Codex on codex/craft-tables from dbd50b2. Show the merge menu on secondary click over selected blocks. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

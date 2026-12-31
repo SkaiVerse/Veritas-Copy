@@ -302,6 +302,29 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testTransferScopesSelectionLinksAndDestinations() throws {
+        let note = VeritasDocument(layoutMode: .textDocument)
+        let text = "أ\nB\n☐ later"
+        let index = TextBlockIndex(text)
+        let snap = TextBlockSnapshot(noteID: note.id, index: index, rich: NSAttributedString(string: text), caret: 0)
+        let session = DocsBlockSession(snap, note: note, revision: 3, offset: nil)
+        let move = try XCTUnwrap(DocsBlockTransfer(session, selection: try TextBlockSelection(index, from: 0, to: 1)))
+        XCTAssertNil(DocsBlockTransfer(session, selection: try TextBlockSelection(index, from: 1, to: 2)))
+        XCTAssertEqual((text as NSString).substring(with: move.span), "أ\nB")
+        let peer = VeritasDocument(title: "Same", layoutMode: .textDocument)
+        let other = VeritasDocument(title: "Same", layoutMode: .textDocument)
+        let cards = [note, peer, other].map { NoteCardSummary(from: $0) }
+        XCTAssertEqual(move.destinations(cards, mounted: [peer.id]).map(\.id), [other.id])
+        func ref(_ i: Int) -> TextBlockBacklink {
+            .init(id: .init(source: .init(noteID: note.id, blockID: index.blocks[i].id),
+                            target: .init(noteID: note.id, blockID: index.blocks[0].id)), title: "", excerpt: "")
+        }
+        XCTAssertNoThrow(try move.verifyReferences([ref(1)], failures: 0))
+        XCTAssertThrowsError(try move.verifyReferences([ref(2)], failures: 0))
+        XCTAssertThrowsError(try move.verifyReferences([], failures: 1))
+    }
+
+    @MainActor
     func testNativeMergeNeverExpandsPartialOrHiddenText() throws {
         let note = VeritasDocument(layoutMode: .textDocument)
         let text = "ab\ncd\nef"

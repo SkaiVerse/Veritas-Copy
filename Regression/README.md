@@ -16,6 +16,10 @@ On capable and unsupported iPads compare the + menu at a plain caret, a text ran
 
 Use physical iPad hardware and a disposable test image. Compare Camera, Scan and Gallery. Verify no request until Camera is chosen. Test denied permission, unavailable camera, interruption, recording in progress, swipe dismissal, retry and stale pane. Confirm orientation, one history step, 2048 pixel asset bound, private record ownership, backup and no Photos library write. Run BM-20, DI-07, DI-14 and IX-19.
 
+## BM-24 · Move between documents
+
+Use a disposable library. Select a linked rich paragraph and a sibling. Include a trailing empty row, later photo, nested text and identical titles in different folders. Try a live peer, closed and changed destination, external backlink, legacy source, task, template, Collection and private board. Verify the confirmation identifies both owners. Interrupt publication after staging, destination replacement, source replacement and manifest replacement. Reopen twice and compare both bodies, IDs, assets and links with the before-images or the completed result. Retry, undo, redo and restore. Exercise existing Daily and in-document moves, both panes and handwriting modes independently.
+
 ## BM-23 · Merge Into One Block
 
 Follow [Craft block merging](https://support.craft.do/en/write-and-edit/blocks-and-pages) on iPad with a keyboard and pointer. Compare the command, line positions, first style and bold and linked spans. Repeat in a Collection page and subpage. Include empty and final rows, later anchored objects, unrelated links and inbound block links. Reject disjoint selections, wrappers, children of different parents, structural rows and marked text. Change focus, edit, close or swap panes before using a stale action. Exercise failed persistence, undo, redo, reopen, export and both handwriting modes.

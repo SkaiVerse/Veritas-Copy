@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.28 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
+
+Comparison 66. Existing Move To handles a local outline. Define the cross-Doc selection separately for plain and styled siblings. Exclude structured content, attached rows, tasks, trash, the source and mounted destinations. Keep internal references distinguishable from incoming references that would become stale. No publication yet.
+
 ## Docs S02.27 · BM-23 BM-03 BM-04 BM-08 BL-10 · 2026-12-31
 
 Comparison 65. Scope the UIKit secondary click recognizer to indirect pointer input on the modern direct selection surface. Recheck hit, layout, locks, selected identities and active gesture before dispatch. Keep primary tap, sweep, pull, hold and native editing separate.

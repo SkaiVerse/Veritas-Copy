@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.28 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
+
+Device verification remains open for S02.28. Next prepare both rich bodies and verify content, identities, links and anchor ownership. Retain the existing publication marker and never introduce an unrecognized storage feature.
+
 ## Docs S02.27 · BM-23 BM-03 BM-04 BM-08 BL-10 · 2026-12-31
 
 Device verification remains open for S02.27. Device proof remains open for secondary click versus long press, slash, selection geometry, RTF and anchor persistence, cancel and undo. Next comparison 66, cross-document movement.
