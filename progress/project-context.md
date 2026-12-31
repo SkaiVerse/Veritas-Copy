@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.12 · AC-17 DI-16 CL-113 WD-03 KA-06 · 2026-12-31
+
+Comparison 123. Do not switch AVAudioSession to playback during capture. Check play success before updating the visible player. Detach the retired delegate. Revalidate the finishing player and active clock on the main actor to protect a newer track or capture.
+
 ## Docs G03.11 · AC-17 CL-113 WD-03 BK-14 · 2026-12-31
 
 Comparison 123. Existing ordinary audio used second-resolution filenames. A quick restart could overwrite a take or remove it on failed start. Keep the conventional name when free and use a UUID on collision. Keep record sessions on UUID names.

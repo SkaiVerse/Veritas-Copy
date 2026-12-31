@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_player_completion_and_failed_starts_preserve_the_active_clock(self):
+        source = Path("App/Sources/AudioSync/AudioSyncManager.swift").read_text(encoding="utf-8")
+        play = source[source.index("public func playOrPause"):source.index("public func seek")]
+        self.assertLess(play.index("if Self.recordingOwner != nil"), play.index("try session.setCategory(.playback, mode: .default)"))
+        self.assertLess(play.index("guard newPlayer.play()"), play.index("self.player = newPlayer"))
+        self.assertIn("guard player.play()", play)
+        finish = source[source.index("func audioPlayerDidFinishPlaying"):]
+        for part in ("ObjectIdentifier(current) == completed", "!current.isPlaying", "!self.isRecording"):
+            self.assertLess(finish.index(part), finish.index("self.stopTimer()"))
+
     def test_g03_recorder_uses_an_unused_path_before_start_or_failed_start_cleanup(self):
         source = Path("App/Sources/AudioSync/AudioSyncManager.swift").read_text(encoding="utf-8")
         self.assertIn("record || FileManager.default.fileExists(atPath: candidate.path)", source)

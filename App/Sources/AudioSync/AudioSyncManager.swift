@@ -145,21 +145,28 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
     }
 
     public func playOrPause(url: URL, seekTo: Double? = nil) {
-        if let owner = Self.recordingOwner, owner.belongsToRecord || belongsToRecord {
+        if Self.recordingOwner != nil {
             lastError = "Stop recording before playing audio."
             return
         }
         if let player, player.url == url {
             player.enableRate = true
             player.rate = playbackRate
+            func resume() {
+                guard player.play() else {
+                    isPlaying = false
+                    stopTimer()
+                    lastError = "Playback could not start."
+                    return
+                }
+                lastError = nil
+                isPlaying = true
+                startTimer()
+            }
             if let seekTo {
                 player.currentTime = max(0, min(seekTo, player.duration))
                 clock.currentTimeSeconds = player.currentTime
-                if !player.isPlaying {
-                    player.play()
-                    isPlaying = true
-                    startTimer()
-                }
+                if !player.isPlaying { resume() }
                 return
             }
             if player.isPlaying {
@@ -167,9 +174,7 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
                 isPlaying = false
                 stopTimer()
             } else {
-                player.play()
-                isPlaying = true
-                startTimer()
+                resume()
             }
             return
         }
@@ -187,7 +192,13 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
             if let seekTo {
                 newPlayer.currentTime = max(0, min(seekTo, newPlayer.duration))
             }
-            newPlayer.play()
+            guard newPlayer.play() else {
+                lastError = "Playback could not start."
+                return
+            }
+            player?.delegate = nil
+            player?.stop()
+            lastError = nil
             self.player = newPlayer
             self.activeTrackURL = url
             self.clock.durationSeconds = newPlayer.duration
@@ -230,6 +241,8 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
     }
 
     public func stopPlayback() {
+        guard !isRecording else { return }
+        player?.delegate = nil
         player?.stop()
         player = nil
         activeTrackURL = nil
@@ -743,9 +756,13 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
     }
 
     nonisolated public func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        let completed = ObjectIdentifier(player)
         Task { @MainActor [weak self] in
-            self?.isPlaying = false
-            self?.stopTimer()
+            guard let self, let current = self.player, ObjectIdentifier(current) == completed,
+                  !current.isPlaying, !self.isRecording else { return }
+            self.isPlaying = false
+            if !flag { self.lastError = "Playback was interrupted." }
+            self.stopTimer()
         }
     }
 }

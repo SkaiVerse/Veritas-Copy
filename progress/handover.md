@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.12 · AC-17 DI-16 CL-113 WD-03 KA-06 · 2026-12-31
+
+codex/craft-tables after 07ce2a081f9fbd9b6b98c0c5534c397964450e06. Local-only instruction in effect. Windows Python 3.11. Comparison 123. Do not switch AVAudioSession to playback during capture. Check play success before updating the visible player. Detach the retired delegate. Revalidate the finishing player and active clock on the main actor to protect a newer track or capture.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-17 DI-16 CL-113 WD-03 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 261 tests. Portable callback ownership and failed start checks. The initial assertion omitted the existing mode argument. Corrected its selector and reran the suite. |
+| Local Apple suite | AC-17 DI-16 CL-113 WD-03 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-17 DI-16 CL-113 WD-03 KA-06 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise interruption, seeking, rapid A to B, playback during capture, audio focus and record retries on iPad. Next inspect the bounded sketch. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.11 · AC-17 CL-113 WD-03 BK-14 · 2026-12-31
 
 codex/craft-tables after 72d801e5afb2ca830a134b92f8fe5bbb6b727ade. Local-only instruction in effect. Windows Python 3.11. Comparison 123. Existing ordinary audio used second-resolution filenames. A quick restart could overwrite a take or remove it on failed start. Keep the conventional name when free and use a UUID on collision. Keep record sessions on UUID names.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G03.12 · AC-17 DI-16 CL-113 WD-03 KA-06 · 2026-12-31
+
+Device verification remains open for G03.12. Exercise interruption, seeking, rapid A to B, playback during capture, audio focus and record retries on iPad. Next inspect the bounded sketch.
+
 ## Docs G03.11 · AC-17 CL-113 WD-03 BK-14 · 2026-12-31
 
 Device verification remains open for G03.11. Check rapid stop and restart and permission denial in all owners. Review delayed playback completion next.

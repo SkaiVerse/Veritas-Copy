@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G03.12 · AC-17 DI-16 CL-113 WD-03 KA-06 · 2026-12-31
+
+Codex on codex/craft-tables from 07ce2a0. Ignore stale playback completions and failed starts. Shared playback manager. No drawing or storage changes.
+
 ## Docs G03.11 · AC-17 CL-113 WD-03 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from 72d801e. Prevent same-second recording collisions. Shared recording URL selection. No canvas, ink or schema edits.
