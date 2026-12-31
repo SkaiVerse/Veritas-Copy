@@ -1,5 +1,9 @@
 # Docs storage compatibility · S01
 
+## Updated owner decision after Q05.1
+
+New production formats may start fresh. Older development clients and backups need not support newly introduced features. Existing data stays intact and existing readers and tests remain where possible. Avoid implicit destructive upgrades. Protect recovered notes, current-version backups, interrupted writes and both handwriting modes. Assess each new writer on those criteria. The older downgrade requirements below describe the earlier design review.
+
 ## Baseline and release rule
 
 Reference writer 9d71ffe. Source inspection and test fixtures do not prove an old binary ran. Use disposable copies only. Compare actual old and current builds on identical data before enabling any gated writer. Keep untouched libraries byte-stable. [Planning contract](docs-planning-contract.md) §3 approves the managed Inbox and full backup protection. Other proposed data changes have independent gates.

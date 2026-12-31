@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs integration · DA-01 ST-07 PF-30 · 2026-12-31
+
+Integration lead owns CI, Inbox coordination, records, tests and publication. Parallel work covers Collection layout persistence, dated task completion and selection geometry in separate scopes. No agent publishes independently.
+
 ## Docs Q05.1 · ST-07 KA-06 KA-10 BK-14 WD-03 BM-18 IN-11 · 2026-12-31
 
 Codex on codex/craft-tables from 28a4853. Hold acceptance and record the remaining work across all nine phases. No changes to either handwriting mode.

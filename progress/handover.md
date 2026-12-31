@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### Docs integration · DA-01 ST-07 PF-30 · 2026-12-31
+
+codex/craft-tables after 9c49c67. Owner superseded local-only publication and authorized conditional R8. Adopt the existing GitHub workflow for this branch, add the three extra CircleCI test commands and capture nested simulator results. Keep CircleCI available by explicit boolean parameter. Restore only this workflow change to roll back after arranging equivalent branch coverage.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python | DA-01 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check HEAD | Passed | 378 portable tests including trigger, suite and bundle layout checks. |
+| Apple | DA-01 PF-30 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift missing locally. Inspect the exact push workflow and both simulator configurations. |
+| Device | PF-30 KA-06 IN-11 | Optimized Collection insertion, both handwriting modes, both panes, rotation and reopen | Unverified | No paired iPad. R8 awaits engineering proof. |
+
 ### Docs Q05.1 · ST-07 KA-06 KA-10 BK-14 WD-03 BM-18 IN-11 · 2026-12-31
 
 codex/craft-tables after 28a4853b659ee20e57070a978a2ab0eda5a808be. Local only. Windows Python 3.11. Q05.1. All 37 work orders reached with this report. Six phases have a first pass across every order, F and S remain partial and Q is open. Zero phases have full device acceptance. See [candidate review](docs-candidate-review.md). Source 28a4853, 595 cases, 176 comparisons, 21 excluded and 155 unverified. No safe integrated binary confirmed.

@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs integration · DA-01 ST-07 PF-30 · 2026-12-31
+
+Owner approved all five decisions. Work in parallel with one integration lead, commit and push, conserve the limited CircleCI allowance, aim for a working candidate in 48 hours and proceed through R8 when prerequisites pass. Protect both handwriting modes.
+
 ## Docs Q05.1 · ST-07 KA-10 WD-03 · 2026-12-31
 
 The owner wants ongoing work and a count of total and complete phases without pausing execution. Report first-pass coverage and device acceptance separately. Continue with local commits only.

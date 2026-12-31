@@ -1,5 +1,10 @@
 version: 2.1
 
+parameters:
+  run_craft_macos:
+    type: boolean
+    default: false
+
 jobs:
   build-unsigned-ipa:
     macos:
@@ -133,5 +138,11 @@ jobs:
 
 workflows:
   veritas-unsigned-ipa:
+    # GitHub Actions handles normal integration pushes on this one branch.
+    when:
+      or:
+        - not:
+            equal: ["codex/craft-tables", << pipeline.git.branch >>]
+        - << pipeline.parameters.run_craft_macos >>
     jobs:
       - build-unsigned-ipa

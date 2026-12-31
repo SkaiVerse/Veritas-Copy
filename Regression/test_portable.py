@@ -14,6 +14,21 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_docs_branch_keeps_full_apple_gates_without_automatic_circle_jobs(self):
+        github = Path(".github/workflows/build-ipa.yml").read_text(encoding="utf-8")
+        circle = Path(".circleci/config.yml").read_text(encoding="utf-8")
+        self.assertIn("codex/craft-tables", github.split("pull_request:", 1)[0])
+        self.assertIn("if: github.ref == 'refs/heads/codex/craft-tables'", github)
+        self.assertIn("build/artifacts/**/*.xcresult", github)
+        self.assertIn("run_craft_macos:\n    type: boolean\n    default: false", circle)
+        self.assertIn('not:\n            equal: ["codex/craft-tables", << pipeline.git.branch >>]', circle)
+        self.assertIn("- << pipeline.parameters.run_craft_macos >>", circle)
+        for command in ("swift test --package-path Packages/VeritasKit -c release -Xswiftc -enable-testing",
+                        "Regression/table_tests.py -c debug", "Regression/table_tests.py -c release -Xswiftc -enable-testing"):
+            for workflow in [github, circle]:
+                self.assertLess(workflow.index(command), workflow.index("Regression/simulator.py"))
+                self.assertLess(workflow.index("Regression/simulator.py"), workflow.index("Package Unsigned .ipa"))
+
     def test_q03_task_filters_keep_ids_and_localize_only_display_text(self):
         import json
         strings = json.loads(Path("App/Docs.xcstrings").read_text(encoding="utf-8"))["strings"]

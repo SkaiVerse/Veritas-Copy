@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs integration · DA-01 ST-07 PF-30 · 2026-12-31
+
+Publish on codex/craft-tables after local checks. Use the public repository standard GitHub macOS runner and retain the complete package, table and simulator gates. Reserve CircleCI for explicit run_craft_macos triggers here. The owner accepts dropping development downgrade support when necessary. Preserve existing data and protect current production saves, backup and restore. R8 is authorized after engineering prerequisites pass.
+
 ## Docs Q05.1 · ST-07 KA-10 WD-03 · 2026-12-31
 
 Match audio by recording directory for capture and by initiating document and URL for playback. Never infer playback ownership from a shared asset alone. Localize fixed Docs labels in a dedicated table. Keep user content and raw identities unchanged. See the [candidate review](docs-candidate-review.md).

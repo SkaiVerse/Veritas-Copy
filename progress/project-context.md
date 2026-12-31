@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs integration · DA-01 ST-07 PF-30 · 2026-12-31
+
+Ordinary pushes on codex/craft-tables use GitHub macOS 26 for portable, package Debug and Release, isolated table Debug and Release, XcodeGen, iPad simulator Debug and Release, and unsigned Release build before packaging. CircleCI is opt-in on this branch only. Preserve result directories under build/artifacts.
+
 ## Docs Q05.1 · ST-07 KA-06 KA-10 BK-14 WD-03 BM-18 IN-11 · 2026-12-31
 
 Q05.1. All 37 work orders reached with this report. Six phases have a first pass across every order, F and S remain partial and Q is open. Zero phases have full device acceptance. See [candidate review](docs-candidate-review.md). Source 28a4853, 595 cases, 176 comparisons, 21 excluded and 155 unverified. No safe integrated binary confirmed.

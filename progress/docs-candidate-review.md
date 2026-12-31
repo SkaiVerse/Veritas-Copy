@@ -1,6 +1,10 @@
 # Docs candidate review · Q05.1
 
-## Decision
+## Current execution authority
+
+After 9c49c67 the owner approved parallel independent work, scoped commits and pushes to codex/craft-tables, a fresh storage baseline and R8 once the prerequisites pass. Aim for a working candidate in 48 hours and continue through acceptance. Use GitHub standard macOS on this public branch to conserve CircleCI. Check [handover](handover.md) for new evidence. No release approval is implied.
+
+## Decision at Q05.1
 
 Hold for implementation and verification. All 37 work orders have been reached across nine phases. A, B, C, D, E and G have a first implementation pass for every order. F and S have partial or gated work. Q remains open. No phase has final device acceptance. No release, R8 or publication authorized in this run.
 

@@ -4,7 +4,7 @@ Nine phases and 37 orders. A is baseline, B editor, C design, D tables, E Collec
 
 See the [candidate review](docs-candidate-review.md) for phase counts, limits and outstanding proof. See the [storage compatibility register](docs-storage-compatibility.md) for per-feature writer decisions. See [service decisions](docs-service-decisions.md) for the OS and provider gates.
 
-The ordered register below includes seed cases. Retain independent Split panes, both handwriting modes, legacy documents, offline privacy and recovery. Four fingers open Quick Open. Keep two-finger Undo and three-finger Redo, three Gallery sizes, draggable tools and quiet table coordinates. Inbox uses a managed system document protected in full backups. No R8 or external services. Check progress at 48 hours and continue until all agreed changes pass. Any missing proof stays open.
+The ordered register below includes seed cases. Retain independent Split panes, both handwriting modes, legacy documents, offline privacy and recovery. Four fingers open Quick Open. Keep two-finger Undo and three-finger Redo, three Gallery sizes, draggable tools and quiet table coordinates. Inbox uses a managed system document protected in full backups. R8 is authorized after engineering prerequisites pass. Existing external service exclusions remain. Check progress at 48 hours and continue until all agreed changes pass. Any missing proof stays open.
 
 | ID | Goal | Requires | Seed cases | State |
 |---|---|---|---|---|
@@ -41,7 +41,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | S04 | New interchange and history | G05 S01 | IT-03 IT-08 IT-12 IT-14 BK-14 WD-17 CL-115 CL-116 IT-16 IT-17 IT-18 IT-19 IT-20 IT-21 | Date, Collection, folder and Word exports plus storage usage. TextBundle and migration review only. Recovery rehearsal only |
 | S05 | OS and service decisions | A00 | KA-08 IT-01 TK-18 | Record seven service gates and preserve existing local routes |
 | Q01 | Interaction review | A01 B02 | BM-18 BM-19 DS-19 CL-104 | Final touch correction implemented. Four physical P1 scenarios open |
-| Q02 | Apple build and automation | A00 | PF-30 KA-07 ST-07 | Standalone test staging corrected. Apple build and native suites unavailable |
+| Q02 | Apple build and automation | A00 | PF-30 KA-07 ST-07 | Branch pushes use GitHub macOS. CircleCI is opt-in. Verify native results at each candidate SHA |
 | Q03 | Matched visual and input proof | Q01 Q02 | KA-01 KA-04 KA-06 KA-08 KA-09 KA-10 | 176 comparisons reconciled. 59 translated labels in 13 languages. Matched input, visual and remaining localization work open |
 | Q04 | Recovery, handwriting and performance | Q02 | IN-11 ER-01 UN-01 BK-14 PF-30 ST-01 ST-06 WD-03 AC-17 | Scoped recording metadata, playback ownership and cancellation. Recovery, handwriting and stress runs open |
 | Q05 | Disposition and transfer | Q01 Q02 Q03 Q04 | ST-07 KA-06 BK-14 | Hold acceptance and record the remaining work across all nine phases |

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs integration · DA-01 ST-07 PF-30 · 2026-12-31
+
+DA-01 ST-07. The previous four reported CircleCI errors lack step diagnostics. No current Apple success follows from a local portable run. Check the GitHub push workflow at the exact new SHA, including results per configuration. PF-30 and handwriting require physical hardware.
+
 ## Docs Q05.1 · ST-07 KA-06 KA-10 BK-14 WD-03 BM-18 IN-11 · 2026-12-31
 
 Q05.1 remains unverified on Apple. Build the final SHA on Apple, verify the four physical P1 scenarios, recovery and both handwriting modes, and continue the gated work only with its evidence. Keep Q05 open.
