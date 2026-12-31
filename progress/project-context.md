@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.13 · IT-16 IT-15 IT-14 BK-14 · 2026-12-31
+
+Comparison 144. Stage only reviewed Markdown and explicit subpages. Read closed Docs against one snapshot and check their hashes and catalogue again. Re-render mounted values before handoff. Discard staged output on failure. Work on stored files and ZIP encoding runs outside the editor actor. Limit files to 8 MiB individually and 64 MiB combined.
+
 ## Docs S04.12 · IT-16 IT-15 BK-14 IN-11 · 2026-12-31
 
 Comparison 144. Added a read-only Library method for closed text Doc export and a revision comparison on existing snapshots. Require exact file hashes, regular files, correct owner and no pending writes. Exclude deleted Docs, drafts, boards and templates. No loader changes or new persisted fields.

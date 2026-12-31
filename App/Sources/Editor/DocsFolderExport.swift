@@ -81,3 +81,108 @@ struct DocsFolderExport: Equatable {
         return clean.isEmpty ? "Untitled" : clean
     }
 }
+
+extension DocsFolderExport {
+    private typealias Snapshot = VeritasLibraryStore.RestoreSnapshot
+
+    /// Hash closed files in one batch away from the main actor. Mounted values
+    /// are taken only from their current editor, even if a disk copy exists.
+    private func baseline(_ store: VeritasLibraryStore, ids: [UUID]) async throws -> Snapshot? {
+        guard !ids.isEmpty else { return nil }
+        try Task.checkCancellation()
+        let snapshot = try store.taskEditSnapshot(for: ids)
+        let manifest = snapshot.manifest
+        let folders = DocsFolders(.init(dividers: manifest.dividers, subjects: manifest.subjects),
+                                  notes: manifest.summaries)
+        let saved = try DocsFolderExport(folders, root: root)
+        guard saved.title == title, saved.entries.map(\.id) == entries.map(\.id) else { throw Failure.changed }
+        let closed = Set(ids)
+        for (old, new) in zip(saved.entries, entries) where closed.contains(old.id) {
+            guard old.path == new.path, old.card == Self.persisted(new.card) else { throw Failure.changed }
+        }
+        return snapshot
+    }
+
+    private static func persisted(_ card: NoteCardSummary) -> NoteCardSummary {
+        var expected = card
+        expected.createdAt = Date(timeIntervalSince1970: floor(card.createdAt.timeIntervalSince1970))
+        expected.modifiedAt = Date(timeIntervalSince1970: floor(card.modifiedAt.timeIntervalSince1970))
+        return expected
+    }
+
+    private func load(_ store: VeritasLibraryStore, id: UUID, from snapshot: Snapshot) async throws -> VeritasDocument {
+        try Task.checkCancellation()
+        return try store.readExportDocument(id, from: snapshot)
+    }
+
+    @MainActor private func markdown(_ entry: Entry, source: DocsExportSource, live: Bool, nested: Bool) throws -> Data {
+        let doc = source.document
+        let expected = live ? entry.card : Self.persisted(entry.card)
+        guard source.pageID == nil, source.selection.isEmpty, NoteCardSummary(from: doc) == expected,
+              doc.layoutMode == .textDocument, doc.deletedAt == nil, doc.isPrivateDocBoard != true,
+              doc.isContentTemplate != true else { throw Failure.changed }
+        let options = DocsExportOptions(scope: .wholeDocument, format: .markdown, showTitle: true,
+                                        showCover: false, includeFrontmatter: true, includeCollectionPreviews: false)
+        let payload = DocsExportPayload(source: source, options: options, includeSubpages: nested, previews: [:])
+        let bytes = Data(payload.text(.markdown).utf8)
+        guard !bytes.isEmpty, bytes.count <= 8 * 1024 * 1024 else { throw Failure.size }
+        return bytes
+    }
+
+    private func package(_ parts: [DocsOutputArchive.Part]) async throws -> DocsDailyExport.Delivery {
+        let bytes = try DocsOutputArchive.encode(parts)
+        var result = DocsDailyExport.Delivery()
+        try result.appendArchive(bytes)
+        return result
+    }
+
+    @MainActor
+    func stage(store: VeritasLibraryStore, nested: Bool,
+               owners: @MainActor () throws -> DocsDailyExport.Owners) async throws -> DocsDailyExport.Delivery {
+        guard !entries.isEmpty, !store.isRecordDraft else { throw Failure.changed }
+        let mounted = try owners().mounted
+        let closed = entries.map(\.id).filter { !mounted.contains($0) }
+        let initial = try await baseline(store, ids: closed)
+        var parts = [DocsOutputArchive.Part]()
+        var remaining = 64 * 1024 * 1024
+        for entry in entries {
+            try Task.checkCancellation()
+            let current = try owners()
+            guard current.mounted == mounted else { throw Failure.changed }
+            let bytes: Data
+            if mounted.contains(entry.id) {
+                bytes = try markdown(entry, source: current.read(entry.id), live: true, nested: nested)
+            } else {
+                guard let initial else { throw Failure.changed }
+                let note = try await load(store, id: entry.id, from: initial)
+                bytes = try autoreleasepool {
+                    guard let source = DocsExportSource(document: note, snapshot: try DocsCapture.snapshot(note),
+                                                        route: DocsPageRoute()) else { throw Failure.changed }
+                    return try markdown(entry, source: source, live: false, nested: nested)
+                }
+            }
+            guard bytes.count <= remaining else { throw Failure.size }
+            remaining -= bytes.count
+            parts.append(.init(path: entry.path, data: bytes))
+            await Task.yield()
+        }
+        let delivery = try await package(parts)
+        do {
+            if let initial {
+                guard let final = try await baseline(store, ids: closed),
+                      initial.matchesExportRevision(final) else { throw Failure.changed }
+            }
+            try Task.checkCancellation()
+            let current = try owners()
+            guard current.mounted == mounted else { throw Failure.changed }
+            for (entry, part) in zip(entries, parts) where mounted.contains(entry.id) {
+                guard try markdown(entry, source: current.read(entry.id), live: true, nested: nested) == part.data
+                else { throw Failure.changed }
+            }
+            return delivery
+        } catch {
+            delivery.discard()
+            throw error
+        }
+    }
+}

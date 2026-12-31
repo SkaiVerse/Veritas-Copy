@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.13 · IT-16 IT-15 IT-14 BK-14 · 2026-12-31
+
+codex/craft-tables after 412cadf93512fe0e430684c5944c17559b0a96f8. Local-only instruction in effect. Windows Python 3.11. Comparison 144. Stage only reviewed Markdown and explicit subpages. Read closed Docs against one snapshot and check their hashes and catalogue again. Re-render mounted values before handoff. Discard staged output on failure. Work on stored files and ZIP encoding runs outside the editor actor. Limit files to 8 MiB individually and 64 MiB combined.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-16 IT-15 IT-14 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 351 tests. Hosted test reads both unique bodies from the stored archive, checks cleanup and changes a mounted Doc before handoff. |
+| Local Apple suite | IT-16 IT-15 IT-14 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-16 IT-15 IT-14 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next expose folder and All Docs review. Check cancellation, memory, error presentation, provider behavior, hidden data and both panes on device. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.12 · IT-16 IT-15 BK-14 IN-11 · 2026-12-31
 
 codex/craft-tables after a3f23233f899808dd1abfed4b627e401fa32b885. Local-only instruction in effect. Windows Python 3.11. Comparison 144. Added a read-only Library method for closed text Doc export and a revision comparison on existing snapshots. Require exact file hashes, regular files, correct owner and no pending writes. Exclude deleted Docs, drafts, boards and templates. No loader changes or new persisted fields.

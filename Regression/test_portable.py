@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_folder_staging_revalidates_closed_and_mounted_docs(self):
+        src = Path("App/Sources/Editor/DocsFolderExport.swift").read_text(encoding="utf-8")
+        for token in ("!store.isRecordDraft", "store.taskEditSnapshot(for: ids)", "readExportDocument(id, from: snapshot)",
+                      "source.selection.isEmpty", "includeCollectionPreviews: false", "doc.isContentTemplate != true",
+                      "initial.matchesExportRevision(final)", "delivery.discard()", "current.mounted == mounted",
+                      "bytes.count <= remaining", "live: true, nested: nested) == part.data"):
+            self.assertIn(token, src)
+        self.assertNotIn("loadDocument(", src)
+        self.assertLess(src.index("try await package(parts)"), src.index("initial.matchesExportRevision(final)"))
+
     def test_s04_closed_export_reads_only_checked_bytes_without_writes(self):
         source = Path("Packages/VeritasKit/Sources/DocumentModel/VeritasLibraryStore.swift").read_text(encoding="utf-8")
         src = source.split("public func readExportDocument")[1].split("public func observeRestoreTarget")[0]

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.13 · IT-16 IT-15 IT-14 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from 412cadf. Check saved revisions and live editors before releasing a folder archive. Docs scope only. No ink engine, canvas, persisted format or peer routing edits.
+
 ## Docs S04.12 · IT-16 IT-15 BK-14 IN-11 · 2026-12-31
 
 Codex on codex/craft-tables from a3f2323. Read closed Docs from verified revisions without flushing pending saves. Docs scope only. No ink engine, canvas, persisted format or peer routing edits.

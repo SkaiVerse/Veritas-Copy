@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.13 · IT-16 IT-15 IT-14 BK-14 · 2026-12-31
+
+Device verification remains open for S04.13. Next expose folder and All Docs review. Check cancellation, memory, error presentation, provider behavior, hidden data and both panes on device.
+
 ## Docs S04.12 · IT-16 IT-15 BK-14 IN-11 · 2026-12-31
 
 Device verification remains open for S04.12. Next connect this reader to the batch renderer. Exercise concurrent saves, same-second replacement and large batches on Apple.

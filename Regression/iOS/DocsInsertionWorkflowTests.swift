@@ -302,6 +302,41 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testFolderStageChecksBothMountedAndSavedSourcesBeforeDelivery() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        var live = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Live unique body")
+        let saved = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Closed unique body")
+        try store.saveDocument(saved)
+        let cards = [NoteCardSummary(from: live), NoteCardSummary(from: saved)]
+        try store.saveManifest(.init(summaries: cards))
+        let selection = try DocsFolderExport(DocsFolders(.init(), notes: cards), root: nil)
+        var reads = 0
+        var change = false
+        let owners = DocsDailyExport.Owners(mounted: [live.id]) { id in
+            reads += 1
+            XCTAssertEqual(id, live.id)
+            if change && reads == 2 { live.richBodyPlainText = "Replaced" }
+            return try XCTUnwrap(DocsExportSource(document: live, snapshot: try DocsCapture.snapshot(live), route: DocsPageRoute()))
+        }
+        let result = try await selection.stage(store: store, nested: false, owners: { owners })
+        let file = try XCTUnwrap(result.files.first)
+        let bytes = try Data(contentsOf: file)
+        XCTAssertNotNil(bytes.range(of: Data("Live unique body".utf8)))
+        XCTAssertNotNil(bytes.range(of: Data("Closed unique body".utf8)))
+        result.discard()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        reads = 0
+        change = true
+        do {
+            let stale = try await selection.stage(store: store, nested: false, owners: { owners })
+            stale.discard()
+            XCTFail("Editor changed before handoff")
+        } catch DocsFolderExport.Failure.changed {}
+    }
+
+    @MainActor
     func testFolderArchiveMatchesIndependentZipfileBytesAndRejectsAliases() throws {
         typealias Part = DocsOutputArchive.Part
         let a = Part(path: "F1-學/D1-a.md", data: Data("123456789".utf8))
