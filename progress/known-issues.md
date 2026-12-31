@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S01.1 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-16 TK-17 · 2026-12-31
+
+Device verification remains open for S01.1. Next check each Collection and Docs extension against old writers and full backup paths. Keep unproven Inbox, Logbook and recurrence writes disabled.
+
 ## Docs F03.18 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
 
 Device verification remains open for F03.18. Test all three destinations and failure recovery across DST. Outstanding F03 proof includes day anchor versus exact scroll, drop delivery, keyboard, visual match and physical pane behavior. Next S01 before F04.

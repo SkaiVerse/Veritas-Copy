@@ -2,6 +2,8 @@
 
 Nine phases and 37 orders. A is baseline, B editor, C design, D tables, E Collections, F planning, G navigation and media, S storage and extensions, Q verification. Complete one part at a time. Respect prerequisites even when they cross phases. Use [handover](handover.md) for exact evidence and [permanent cases](regression-tests.md) for procedures. Each commit needs a scoped rollback. CI, physical comparisons and release approval are separate.
 
+See the [storage compatibility register](docs-storage-compatibility.md) for per-feature writer decisions.
+
 The ordered register below includes seed cases. Retain independent Split panes, both handwriting modes, legacy documents, offline privacy and recovery. Four fingers open Quick Open. Keep two-finger Undo and three-finger Redo, three Gallery sizes, draggable tools and quiet table coordinates. Inbox uses a managed system document protected in full backups. No R8 or external services. Check progress at 48 hours and continue until all agreed changes pass. Any missing proof stays open.
 
 | ID | Goal | Requires | Seed cases | State |
@@ -33,7 +35,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | G03 | Board, sketch and audio continuity | E03 G02 | AC-07 AC-08 AC-09 AC-15 CL-112 CL-113 BK-14 | Queued |
 | G04 | Code, inline notation and math | C01 | AC-01 AC-02 AC-03 AC-06 AC-16 | Queued |
 | G05 | Import, export and print fidelity | B06 D03 E03 G02 | AC-11 IT-05 IT-08 IT-09 IT-11 IT-12 IT-13 IT-14 | Queued |
-| S01 | Compatibility before new writes | A00 F01 | IT-03 IT-04 CL-109 BK-14 IN-11 | Queued |
+| S01 | Compatibility before new writes | A00 F01 | IT-03 IT-04 CL-109 BK-14 IN-11 | Legacy writer and hidden Inbox risk established. New writes blocked |
 | S02 | Advanced editing and search | B04 G01 | IX-24 IX-25 BM-01 BM-15 BL-10 | Queued |
 | S03 | Additional renderers | G04 | AC-03 AC-05 AC-16 IT-12 | Queued |
 | S04 | New interchange and history | G05 S01 | IT-03 IT-08 IT-12 IT-14 BK-14 | Queued |

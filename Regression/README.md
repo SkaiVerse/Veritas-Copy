@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## IT-15 · Storage compatibility
+
+Use the [S01 register](../progress/docs-storage-compatibility.md) and disposable old and current builds. Record per-writer preservation, rejection, visibility, recovery and backup outcomes separately. Execute the frozen DTO and real manifest recovery cases in DocsStorageCompatibilityTests. No fixture authorizes a migration.
+
 ## WD-16 · Calendar task selection
 
 Compare the actions on an adjacent date with Clip 02. In Home Calendar start from a day menu, review the owner and badges for each item, choose a subset across two disposable Docs, cancel and repeat. Change the last owner before Save, test partial reads, then repeat with success and reopen both Docs. Inspect alerts, history, backup and scheduled completion counts.

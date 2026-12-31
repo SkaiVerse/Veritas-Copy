@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S01.1 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-16 TK-17 · 2026-12-31
+
+Compared the pre-plan 9d71ffe task and manifest fields with current readers, recovery and publication. Registered IT-15. A regular Doc can surface during recovery even without a summary. A new optional field can be lost by older encoders. See [S01](docs-storage-compatibility.md).
+
 ## Docs F03.18 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
 
 Creation correction for comparisons 28 and 29. The form offered Schedule Off, then silently reapplied the original day. Retain the initial date, respect explicit clearing or replacement, use Tasks date normalization, show the chosen schedule and stop cancelled or skipped-day requests before capture. Preserve GAP-10.

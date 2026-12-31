@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S01.1 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-16 TK-17 · 2026-12-31
+
+Codex on codex/craft-tables from 7ccb3bf. Legacy writer and hidden Inbox risk established. New writes blocked. Compatibility evidence and disposable tests only. No library, app writer, ink engine or canvas change.
+
 ## Docs F03.18 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
 
 Codex on codex/craft-tables from f85a2c3. Calendar and Daily Notes implemented in part. S01 compatibility next. Apple proof open. Calendar and Library task writes only. No ink engine, canvas or schema changes.

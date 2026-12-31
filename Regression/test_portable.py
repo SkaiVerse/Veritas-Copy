@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s01_old_writer_and_recovery_evidence_is_registered(self):
+        tests = Path("Packages/VeritasKit/Tests/VeritasKitTests/DocsStorageCompatibilityTests.swift").read_text(encoding="utf-8")
+        for token in ("struct LegacyTask: Codable", "struct LegacyManifest: Codable", 'XCTAssertNil(fields["managedInbox"])',
+                      "store.loadManifestOrBootstrap()", "temporaryDirectory", "XCTAssertEqual(try Data(contentsOf: url), original)"):
+            self.assertIn(token, tests)
+        register = Path("progress/docs-storage-compatibility.md").read_text(encoding="utf-8")
+        for token in ("9d71ffe", "recoverManifestFromNotesLocked", "prepareSingleFileCloudBackup", "cleanUpUnusedAssets",
+                      "Block new managed-owner writes"):
+            self.assertIn(token, register)
+
     def test_f03_creation_keeps_clear_and_shares_task_date_rules(self):
         view = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
         commit = view[view.index("private func addTask("):view.index("private func updateOwners(")]
