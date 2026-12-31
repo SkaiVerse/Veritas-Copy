@@ -1667,8 +1667,10 @@ public struct TextDocumentEditorView: View {
                 }
             }
             .sheet(isPresented: $showBlockBacklinks, onDismiss: { findLinks = nil }) {
+                let page = findLinks?.options.pageOnly == false ? nil : openedPage
                 TextBlockBacklinks(store: store, summaries: textSummaries, destination: document.id,
-                                   targets: Set((document.textBlocks ?? []).map(\.id)), page: findLinks?.options.pageOnly == false ? nil : openedPage, seed: findLinks) { address in
+                                   targets: Set((document.textBlocks ?? []).map(\.id)), page: page, seed: findLinks,
+                                   live: { backlinkOwners(page: page) }) { address in
                     guard textDocSessionID == document.id else { return }
                     textFlushBox.flush?()
                     textFlushBox.endEditGroup?()
@@ -2406,6 +2408,12 @@ public struct TextDocumentEditorView: View {
                 return note
             },
             quickIndex: { folder in liveQuickIndex(folder: folder) },
+            backlinks: { [weak box] destination, page in
+                guard let snap = box?.snapshot?(), snap.noteID == root, document.id == root,
+                      document.deletedAt == nil else { return nil }
+                return TextBlockBacklink.rows(owner: root, title: document.title, rich: snap.rich,
+                    index: snap.index, to: destination, page: page)
+            },
             prepareTag: { location in try prepareTag(location) },
             checkpoint: {
                 finishCellHistory()
@@ -2555,6 +2563,15 @@ public struct TextDocumentEditorView: View {
             }, close: closeRailTab, change: folderPublisher == nil ? nil : changeFolderDoc,
            share: reviewFolderDoc
         )
+    }
+
+    private func backlinkOwners(page: UUID?) -> DocsBacklinkOwners {
+        guard let bridge = railBridge else { return DocsBacklinkOwners() }
+        var result = DocsBacklinkOwners(mounted: folderMounts(bridge))
+        for editor in bridge.session.editors.values where !editor.lease.retired {
+            result.rows[editor.id] = editor.backlinks?(document.id, page)
+        }
+        return result
     }
 
     private func folderMounts(_ bridge: DocsSplitBridge) -> Set<UUID> {

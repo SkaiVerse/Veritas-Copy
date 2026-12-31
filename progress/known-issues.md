@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.19 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
+
+Device verification remains open for G01.19. Test unsaved incoming links, switching panes, interruption, restored drafts, Reading and same-title sources before enabling inline preview.
+
 ## Docs G01.18 · IX-11 IX-12 IX-13 IX-14 IX-19 IX-27 KA-08 · 2026-12-31
 
 Device verification remains open for G01.18. Verify vertical scrolling, finger following, cancellation, RTL, VoiceOver, full swipe, focus and Trash confirmation on hardware. Width and motion are provisional.

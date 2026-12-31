@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.19 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
+
+Comparison 51. Saved RTF can show a removed link or miss an unsaved one. Add a read-only provider to registered Doc editors, reuse the same link parser, skip disk for mounted owners and count missing providers. Revalidate before navigation and refuse a pane handoff during the saved read. No global index or body writes.
+
 ## Docs G01.18 · IX-11 IX-12 IX-13 IX-14 IX-19 IX-27 KA-08 · 2026-12-31
 
 Comparison 42. Folder, tab and Starred rows expose one trailing action tray with 44 point targets. Share the same commands with context menus and VoiceOver. Lock the initial axis, cap and reverse translation, mirror the drag in RTL and disable the settling animation under Reduce Motion. Long pulls only expose actions. Keep scroll position, pane gestures and current Trash restrictions.

@@ -12,6 +12,7 @@ final class DocsRailSession {
         var prepareTask: (@MainActor (TextTaskRow) throws -> () -> Void)? = nil
         var planningNote: (@MainActor () -> VeritasDocument?)? = nil
         var quickIndex: (@MainActor (String) -> DocsQuickIndex)? = nil
+        var backlinks: (@MainActor (UUID, UUID?) -> [TextBlockBacklink]?)? = nil
         var prepareTag: (@MainActor (DocsTagLocation) throws -> () -> Void)? = nil
         let checkpoint: @MainActor () -> Void
         let flush: @MainActor () -> Bool

@@ -6,6 +6,30 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testBacklinksPreferUnsavedAttributedBodyAndNeverFallbackForMissingOwner() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let source = VeritasDocument(title: "Live", layoutMode: .textDocument)
+        let target = TextBlockAddress(noteID: UUID(), blockID: UUID())
+        let rich = NSAttributedString(string: "New", attributes: [.link: target.url])
+        let index = TextBlockIndex(rich.string, saved: [TextBlock()])
+        let rows = TextBlockBacklink.rows(owner: source.id, title: source.title, rich: rich,
+                                         index: index, to: target.noteID, page: target.blockID)
+        let id = try XCTUnwrap(rows.first?.id)
+        let cards = [NoteCardSummary(from: source)]
+        var live = DocsBacklinkOwners(mounted: [source.id], rows: [source.id: rows])
+        let result = await live.scan(store, cards: cards, destination: target.noteID, page: target.blockID)
+        XCTAssertEqual(result.0.map(\.id), [id])
+        XCTAssertEqual(result.1, 0)
+        live.rows[source.id] = []
+        let valid = await DocsBacklinkOwners.valid(id, page: target.blockID, store: store, live: { live })
+        XCTAssertFalse(valid)
+        live.rows[source.id] = nil
+        let partial = await live.scan(store, cards: cards, destination: target.noteID, page: target.blockID)
+        XCTAssertEqual(partial.1, 1)
+    }
+
     func testFolderPullRespectsAxisReversalAndRightToLeftLayout() {
         var vertical = DocsFolderPull()
         vertical.track(CGSize(width: -4, height: 24), rtl: false, open: false, width: 132)

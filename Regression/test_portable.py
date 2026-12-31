@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_backlinks_exclude_mounted_docs_and_recheck_before_jump(self):
+        editor = Path("App/Sources/Editor")
+        view = (editor / "TextBlockBacklinks.swift").read_text(encoding="utf-8")
+        self.assertIn("active.filter { !mounted.contains($0.id) }", view)
+        self.assertIn("guard let links = rows[card.id] else { failures += 1", view)
+        self.assertLess(view.index("if current.mounted.contains(owner)"), view.index("store.loadDocument(id: owner)"))
+        self.assertIn("!live().mounted.contains(owner)", view)
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("rich: snap.rich,", text)
+        self.assertIn("live: { backlinkOwners(page: page) }", text)
+
     def test_g01_swipe_tray_reuses_commands_and_never_commits_on_drag(self):
         source = Path("App/Sources/Editor/DocsFolderBrowser.swift").read_text(encoding="utf-8")
         self.assertEqual(source.count("rowCommands(note)"), 3)

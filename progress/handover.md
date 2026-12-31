@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.19 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
+
+codex/craft-tables after cc35d3970dad8706b62e9eaf58c9e01cdbc20ab7. Local-only instruction in effect. Windows Python 3.11. Comparison 51. Saved RTF can show a removed link or miss an unsaved one. Add a read-only provider to registered Doc editors, reuse the same link parser, skip disk for mounted owners and count missing providers. Revalidate before navigation and refuse a pane handoff during the saved read. No global index or body writes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 225 tests. Added portable ownership and hosted unsaved link, removal and missing provider checks. |
+| Local Apple suite | IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Test unsaved incoming links, switching panes, interruption, restored drafts, Reading and same-title sources before enabling inline preview. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.18 · IX-11 IX-12 IX-13 IX-14 IX-19 IX-27 KA-08 · 2026-12-31
 
 codex/craft-tables after 0ebd6da1e8fafb76e654f76b95c464b037ddee9e. Local-only instruction in effect. Windows Python 3.11. Comparison 42. Folder, tab and Starred rows expose one trailing action tray with 44 point targets. Share the same commands with context menus and VoiceOver. Lock the initial axis, cap and reverse translation, mirror the drag in RTL and disable the settling animation under Reduce Motion. Long pulls only expose actions. Keep scroll position, pane gestures and current Trash restrictions.
