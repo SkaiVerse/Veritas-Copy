@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_large_image_separates_with_the_same_undo_as_size(self):
+        editor = Path("App/Sources/Editor")
+        view = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        size = view[view.index("private func setImageDisplaySize"):view.index("private func saveImageMarkup")]
+        self.assertEqual(size.count("pushDocUndo()"), 1)
+        self.assertLess(size.index("DocsPhotoRows.sizing"), size.index("pushDocUndo()"))
+        model = (editor / "DocsPhotoRows.swift").read_text(encoding="utf-8")
+        sizing = model[model.index("static func sizing"):model.index("enum Action")]
+        self.assertIn("!images[i].isLocked", sizing)
+        self.assertIn("edit(.separate, id: id", sizing)
+
     def test_g02_pairs_and_trios_share_column_geometry(self):
         source = Path("App/Sources/Editor/DocsPhotoRows.swift").read_text(encoding="utf-8")
         projection = source[source.index("init(_ images:"):source.index("static func pairBatch")]

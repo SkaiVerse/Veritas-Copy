@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.3 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+A Large photo still belonged to its prior trio, invalidating every slot. Reuse Separate for the chosen placement and update display size in one Doc history step. Keep IDs, row order, hidden and locked guards and the remaining pair. Auto does not silently rejoin.
+
 ## Docs G02.2 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 Clip 11 at 29 and 85 seconds. Equal lanes with independent heights left blank space around mixed pairs. Allocate the existing usable width by bounded aspect ratios, align the shared baseline, preserve pair height ceiling, minimum lane, caption reservation, twelve point tested gap, narrow stacking and the same geometry in PDF. No model or asset changes.

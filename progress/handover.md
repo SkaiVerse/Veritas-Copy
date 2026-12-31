@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.3 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+codex/craft-tables after cffee3a428538562a64323996dcd0debba7229f2. Local-only instruction in effect. Windows Python 3.11. A Large photo still belonged to its prior trio, invalidating every slot. Reuse Separate for the chosen placement and update display size in one Doc history step. Keep IDs, row order, hidden and locked guards and the remaining pair. Auto does not silently rejoin.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 229 tests. Added portable undo ordering and hosted Large, Auto, locks, visibility and surviving pair fixtures. |
+| Local Apple suite | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise the style panel and full-screen viewer, same-anchor ordering and PDF after partial row changes, Undo, Redo and reopen. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.2 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 codex/craft-tables after 009b54902f960d8553553663273d4ef0f6ada0c0. Local-only instruction in effect. Windows Python 3.11. Clip 11 at 29 and 85 seconds. Equal lanes with independent heights left blank space around mixed pairs. Allocate the existing usable width by bounded aspect ratios, align the shared baseline, preserve pair height ceiling, minimum lane, caption reservation, twelve point tested gap, narrow stacking and the same geometry in PDF. No model or asset changes.

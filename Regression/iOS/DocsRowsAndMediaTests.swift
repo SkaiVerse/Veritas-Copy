@@ -4,6 +4,24 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    func testLargePhotoKeepsRemainingPairAndDoesNotRejoinOnAuto() throws {
+        var photos = [photo(1), photo(1), photo(1)]
+        let group = UUID()
+        for i in photos.indices { photos[i].groupID = group }
+        let visible = Set(photos.map(\.id))
+        let middle = photos[1].id
+        let large = try XCTUnwrap(DocsPhotoRows.sizing(.large, id: middle, images: photos, visible: visible))
+        XCTAssertEqual(large.map(\.groupID), [group, nil, group])
+        XCTAssertEqual(large[1].displaySize, .large)
+        XCTAssertEqual(DocsPhotoRows(large, width: 420, captions: [:]).slots.count, 2)
+        let auto = try XCTUnwrap(DocsPhotoRows.sizing(.auto, id: middle, images: large, visible: visible))
+        XCTAssertEqual(auto.map(\.id), photos.map(\.id))
+        XCTAssertEqual(auto.map(\.groupID), [group, nil, group])
+        XCTAssertNil(DocsPhotoRows.sizing(.large, id: middle, images: photos, visible: []))
+        photos[1].isLocked = true
+        XCTAssertNil(DocsPhotoRows.sizing(.large, id: middle, images: photos, visible: visible))
+    }
+
     func testMixedPairSharesEdgesAndBaselineThroughReversal() throws {
         var photos = [photo(0, height: 120), photo(0, height: 360)]
         let group = UUID()

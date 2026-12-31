@@ -10693,11 +10693,11 @@ public struct TextDocumentEditorView: View {
     }
 
     private func setImageDisplaySize(id: UUID, size: DocsImageSize) {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
-              let idx = document.images.firstIndex(where: { $0.id == id }) else { return }
-        guard document.images[idx].displaySize != size else { return }
+        guard ownsActivePane, !docViewMode.isReadOnly, document.id == textDocSessionID,
+              let images = DocsPhotoRows.sizing(size, id: id, images: document.images,
+                                                 visible: visiblePhotoIDs) else { return }
         pushDocUndo()
-        document.images[idx].displaySize = size
+        document.images = images
         document.modifiedAt = Date()
         onSaveDocument(document)
     }

@@ -224,6 +224,22 @@ struct DocsPhotoRows {
         }
     }
 
+    /// A wide photo owns its own line. Detach only this placement, using the
+    /// same peer protections as Separate and keeping a surviving pair intact.
+    static func sizing(_ size: DocsImageSize, id: UUID, images: [VeritasImageObject],
+                       visible: Set<UUID>) -> [VeritasImageObject]? {
+        guard let i = images.firstIndex(where: { $0.id == id }),
+              !images[i].isLocked, (images[i].displaySize ?? .auto) != size,
+              !images[i].isAnchored || visible.contains(id) else { return nil }
+        var updated = images
+        if size == .large, images[i].isAnchored, images[i].groupID != nil {
+            guard let separated = edit(.separate, id: id, images: images, visible: visible) else { return nil }
+            updated = separated
+        }
+        updated[i].displaySize = size
+        return updated
+    }
+
     enum Action { case join, swap, separate }
 
     static func edit(_ action: Action, id: UUID, images: [VeritasImageObject],
