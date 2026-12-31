@@ -111,6 +111,21 @@ struct DocsSyntaxOption: Identifiable {
     }
 }
 
+struct DocsCodeSaveOptions {
+    let legacy: TextBlockContent.Language
+    let languageID: String?
+    let themeID: String?
+
+    init(legacy: TextBlockContent.Language, originalLanguage: String?, originalTheme: String?,
+         language: DocsCodeLanguage.Resolved, theme: DocsCodeTheme.Resolved) {
+        let sameLanguage = DocsCodeLanguage.resolved(id: originalLanguage, fallback: legacy).id == language.id
+        let sameTheme = DocsCodeTheme.resolved(id: originalTheme).id == theme.id
+        self.legacy = sameLanguage ? legacy : language.legacyLanguage
+        languageID = sameLanguage ? originalLanguage : language.storedLanguageID
+        themeID = sameTheme ? originalTheme : theme.storedThemeID
+    }
+}
+
 struct DocsCodeEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
@@ -153,6 +168,14 @@ struct DocsCodeEditorSheet: View {
 
     private var resolvedTheme: DocsCodeTheme.Resolved {
         DocsCodeTheme.resolved(id: themeID)
+    }
+
+    private var saveOptions: DocsCodeSaveOptions {
+        let legacy: TextBlockContent.Language
+        if case .code(let original, _) = request.content { legacy = original }
+        else { legacy = .plain }
+        return DocsCodeSaveOptions(legacy: legacy, originalLanguage: request.codeLanguageID,
+                                   originalTheme: request.codeThemeID, language: resolvedLanguage, theme: resolvedTheme)
     }
 
     private var codePalette: DocsCodePalette {
@@ -274,8 +297,7 @@ struct DocsCodeEditorSheet: View {
 
                     if !readOnly {
                         Button {
-                            let resolved = resolvedLanguage
-                            save(.code(resolved.legacyLanguage, source))
+                            save(.code(saveOptions.legacy, source))
                         } label: {
                             Image(systemName: "checkmark")
                                 .fontWeight(.bold)
@@ -295,9 +317,8 @@ struct DocsCodeEditorSheet: View {
     private func save(_ value: TextBlockContent?) {
         do {
             if let onSaveWithMetadata {
-                let storedLang = value == nil ? nil : resolvedLanguage.storedLanguageID
-                let storedTheme = value == nil ? nil : resolvedTheme.storedThemeID
-                try onSaveWithMetadata(value, storedLang, storedTheme)
+                let options = value == nil ? nil : saveOptions
+                try onSaveWithMetadata(value, options?.languageID, options?.themeID)
             } else {
                 try commit(value)
             }

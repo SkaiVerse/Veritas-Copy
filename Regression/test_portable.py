@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g04_editor_saves_raw_options_until_user_changes_choice(self):
+        view = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        editor = view[view.index("struct DocsCodeSaveOptions"):view.index("struct DocsEquationEditorSheet")]
+        for key in ["sameLanguage ? originalLanguage", "sameTheme ? originalTheme",
+                    "save(.code(saveOptions.legacy, source))", "value == nil ? nil : saveOptions",
+                    "onSaveWithMetadata(value, options?.languageID, options?.themeID)"]:
+            self.assertIn(key, editor)
+
     def test_g04_indentation_is_local_to_the_live_code_editor(self):
         source = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
         editor = source[source.index("private final class DocsActiveLineTextView"):source.index("override func unmarkText")]

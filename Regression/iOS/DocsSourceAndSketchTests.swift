@@ -5,6 +5,22 @@ import DocumentModel
 
 @MainActor
 final class DocsSourceAndSketchHostedTests: XCTestCase {
+    func testSourceOnlyEditKeepsOriginalIDsAndLegacyFallback() {
+        for (raw, palette) in [("  custom/日本語  ", "\tNight 🌙 "), (" C++ ", " GitHub Dark ")] {
+            let saved = DocsCodeSaveOptions(legacy: .swift, originalLanguage: raw, originalTheme: palette,
+                                            language: DocsCodeLanguage.resolved(id: raw, fallback: .swift), theme: DocsCodeTheme.resolved(id: palette))
+            XCTAssertEqual(saved.languageID, raw)
+            XCTAssertEqual(saved.themeID, palette)
+            XCTAssertEqual(saved.legacy, .swift)
+            let changed = DocsCodeSaveOptions(legacy: .swift, originalLanguage: raw, originalTheme: palette,
+                                              language: DocsCodeLanguage.resolved(id: "rust", fallback: .plain),
+                                              theme: DocsCodeTheme.resolved(id: nil))
+            XCTAssertEqual(changed.languageID, "rust")
+            XCTAssertNil(changed.themeID)
+            XCTAssertEqual(changed.legacy, .plain)
+        }
+    }
+
     func testIndentationPreservesUnicodeLineEndingsAndUnselectedLastLine() throws {
         let raw: NSString = "😀\r\n /x\nlast"
         let selected = NSRange(location: 0, length: raw.range(of: "last").location)

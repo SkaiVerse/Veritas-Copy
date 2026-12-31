@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G04.5 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+Resolution trims unknown IDs and canonicalizes aliases for display. Compare each selected option to its original resolved ID. Keep raw identifiers and legacy fallback unless the corresponding choice actually changes. Clear metadata on removal. Use existing serialization.
+
 ## Docs G04.4 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Only the active editable code view handles hardware Tab and Shift-Tab outside composition. Replace a UTF-16 line range once, map both selection bounds and preserve existing terminators. A bare Tab inserts one literal tab. An outdent removes one tab or up to four spaces. Width is a Veritas choice pending measurement.

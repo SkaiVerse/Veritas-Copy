@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G04.5 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+Codex on codex/craft-tables from a7969f1. Keep original code identifiers on a source-only edit. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G04.4 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Codex on codex/craft-tables from 31d86f6. Indent selected code lines through native text input. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

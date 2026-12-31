@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G04.5 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+codex/craft-tables after a7969f1f783de53fa097816c451dfa055996806a. Local-only instruction in effect. Windows Python 3.11. Resolution trims unknown IDs and canonicalizes aliases for display. Compare each selected option to its original resolved ID. Keep raw identifiers and legacy fallback unless the corresponding choice actually changes. Clear metadata on removal. Use existing serialization.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-01 AC-02 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 270 tests. Hosted padded Unicode IDs, aliases and explicit reset checks plus a portable Save wiring guard. |
+| Local Apple suite | AC-01 AC-02 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-01 AC-02 AC-06 AC-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify a full save, reopen, duplicate, restore and export cycle. Next guard existing source writes against failure. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G04.4 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 codex/craft-tables after 31d86f6cc0b528a798ae24e0b5686863d02c669e. Local-only instruction in effect. Windows Python 3.11. Only the active editable code view handles hardware Tab and Shift-Tab outside composition. Replace a UTF-16 line range once, map both selection bounds and preserve existing terminators. A bare Tab inserts one literal tab. An outdent removes one tab or up to four spaces. Width is a Veritas choice pending measurement.

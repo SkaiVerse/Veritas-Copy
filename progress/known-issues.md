@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G04.5 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+Device verification remains open for G04.5. Verify a full save, reopen, duplicate, restore and export cycle. Next guard existing source writes against failure.
+
 ## Docs G04.4 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Device verification remains open for G04.4. Confirm hardware and accessibility focus, IME, native undo and persisted source. Next check exact source metadata.
