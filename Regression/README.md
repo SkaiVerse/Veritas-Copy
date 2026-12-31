@@ -16,6 +16,10 @@ On capable and unsupported iPads compare the + menu at a plain caret, a text ran
 
 Use physical iPad hardware and a disposable test image. Compare Camera, Scan and Gallery. Verify no request until Camera is chosen. Test denied permission, unavailable camera, interruption, recording in progress, swipe dismissal, retry and stale pane. Confirm orientation, one history step, 2048 pixel asset bound, private record ownership, backup and no Photos library write. Run BM-20, DI-07, DI-14 and IX-19.
 
+## BM-22 · Emoji shorthand
+
+Compare the colon picker in modern titles and blocks with [Craft emoji entry](https://support.craft.do/en/write-and-edit/formatting/emoji). Type and backspace through a code with both keyboards. Scroll to another item, cancel once, then choose. Confirm Return without a highlighted choice remains native. Include an existing emoji, composed marks, a selection, a URL, styled and monospaced text, Slash, mentions, tags and a record subpage. Change route and pane before choosing. Undo, redo and reopen. Check both handwriting modes, Classic and Reading.
+
 ## IX-30 · Search across Docs
 
 Use two active Docs and two saved Docs. Put a phrase in a heading, a year in a table and a negative term in a later block of only one owner. Verify mixed queries, title-first ordering, matching previews, embedded sources and duplicate names. Remove a destination and change a peer draft between query and activation. Check cancellation, fresh results and no save, recents change or global search write on a failed jump. Compare separate handwriting search before and after.

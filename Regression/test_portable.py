@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_emoji_shorthand_uses_local_catalogue_and_complete_boundaries(self):
+        code = Path("App/Sources/Editor/DocsEmoji.swift").read_text(encoding="utf-8")
+        for token in ("DocsCardEmoji.catalogue", "exact + prefix + other", "guard !marked, selection.length == 0",
+                      "last - begin < 64", "DocsTextBoundaries.complete(range", "text.character(at: begin - 1) == 58"):
+            self.assertIn(token, code)
+        self.assertNotIn("URLSession", code)
+
     def test_s02_search_reloads_view_revisions_before_delivery(self):
         editor = Path("App/Sources/Editor")
         code = (editor / "DocsContentSearch.swift").read_text(encoding="utf-8")

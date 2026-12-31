@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.17 · BM-22 BM-15 IX-23 · 2026-12-31
+
+Comparison 71, BM-22 and the [Craft emoji guide](https://support.craft.do/en/write-and-edit/formatting/emoji). Use an explicit colon-code token bounded to 64 ASCII code units, grapheme-safe selection checks, standard aliases and local Unicode names from the existing card catalogue. Prefer exact and prefix choices. No replacement on typed delimiters. Keep the system keyboard and card picker unchanged.
+
 ## Docs S02.16 · IX-25 IX-30 IT-09 · 2026-12-31
 
 Comparison 48. Read each referenced Collection once per owner and project views in placement order. Mix visible field values with Doc terms and exclusions. Discard owners whose complete view cannot be evaluated. Keep a revision per placement and re-read before navigation. Cancel stale openings on query or Collection changes. Use only a proven placement block, with owner fallback for ambiguous serialized divider offsets. Record bodies remain in scoped Find.

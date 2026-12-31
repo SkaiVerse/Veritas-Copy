@@ -302,6 +302,28 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testEmojiCodesRespectBoundariesAndPreferExactAliases() throws {
+        func token(_ text: String) -> DocsEmoji.Token? {
+            DocsEmoji.token(text as NSString, selection: NSRange(location: text.utf16.count, length: 0), marked: false)
+        }
+        XCTAssertEqual(token("😀 :Smi")?.range, NSRange(location: 3, length: 4))
+        XCTAssertEqual(token("😀 :Smi")?.key, "smi")
+        XCTAssertEqual(token("(:heart:")?.raw, ":heart:")
+        XCTAssertEqual(token(":+1")?.key, "+1")
+        XCTAssertEqual(DocsEmoji.choices("smile").first?.glyph, "😄")
+        XCTAssertEqual(DocsEmoji.choices("+1").first?.glyph, "👍")
+        let joined = try XCTUnwrap(DocsEmoji.choices("woman_technologist").first)
+        XCTAssertEqual(joined.glyph.count, 1)
+        XCTAssertGreaterThan(joined.glyph.utf16.count, 1)
+        for text in ["", ":", "12:45", "https://a:b", "a:happy", "👩‍👧:smile", ":" + String(repeating: "x", count: 65)] {
+            XCTAssertNil(token(text))
+        }
+        XCTAssertNil(DocsEmoji.token(":test", selection: NSRange(location: 3, length: 0), marked: false))
+        XCTAssertNil(DocsEmoji.token(":test", selection: NSRange(location: 5, length: 0), marked: true))
+        XCTAssertNil(DocsEmoji.token(":test", selection: NSRange(location: 2, length: 3), marked: false))
+    }
+
+    @MainActor
     func testMountedRecordCapturesFirstInputWithoutPublishingALibraryNote() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let previous = scene.windows.first(where: { $0.isKeyWindow })

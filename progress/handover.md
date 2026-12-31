@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.17 · BM-22 BM-15 IX-23 · 2026-12-31
+
+codex/craft-tables after 1304865d67b41896f89ae3c875e84aba1acf73df. Local-only instruction in effect. Windows Python 3.11. Comparison 71, BM-22 and the [Craft emoji guide](https://support.craft.do/en/write-and-edit/formatting/emoji). Use an explicit colon-code token bounded to 64 ASCII code units, grapheme-safe selection checks, standard aliases and local Unicode names from the existing card catalogue. Prefer exact and prefix choices. No replacement on typed delimiters. Keep the system keyboard and card picker unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-22 BM-15 IX-23 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 311 tests. BM-22 registered. The first check flagged absent @MainActor isolation on the new hosted test. Added it and reran the unchanged suite. Hosted tests cover URL and time rejection, incomplete tokens, IME, aliases and joined emoji. Portable checks cover the offline catalogue and boundaries. |
+| Local Apple suite | BM-22 BM-15 IX-23 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-22 BM-15 IX-23 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next connect body completion to native edit and undo, then integrate title input. Exact vendor alias coverage and physical keyboard behavior are unverified. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.16 · IX-25 IX-30 IT-09 · 2026-12-31
 
 codex/craft-tables after 7ab64c0795fe18fd880c008a48bfcd0e7b6c347a. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Read each referenced Collection once per owner and project views in placement order. Mix visible field values with Doc terms and exclusions. Discard owners whose complete view cannot be evaluated. Keep a revision per placement and re-read before navigation. Cancel stale openings on query or Collection changes. Use only a proven placement block, with owner fallback for ambiguous serialized divider offsets. Record bodies remain in scoped Find.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.17 · BM-22 BM-15 IX-23 · 2026-12-31
+
+Device verification remains open for S02.17. Next connect body completion to native edit and undo, then integrate title input. Exact vendor alias coverage and physical keyboard behavior are unverified.
+
 ## Docs S02.16 · IX-25 IX-30 IT-09 · 2026-12-31
 
 Device verification remains open for S02.16. Verify live Collection updates, title ordering, unavailable views, exact placement jumps and disclosure across split panes. Next address emoji shorthand. Both handwriting modes require Apple device proof.
