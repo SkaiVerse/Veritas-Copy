@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S03.10 · AC-20 AC-05 AC-16 IT-12 · 2026-12-31
+
+codex/craft-tables after b7d55d91a38112706f8f41b1c8b5b6c660623ad2. Local-only instruction in effect. Windows Python 3.11. Comparisons 58 and 130. D04.3 requires a distinct approved diagram representation. Keep ordinary code blocks literal. Assess the offline grammar and failure states in a test-only Swift experiment. Limit a directed chain to twelve nodes and 4096 UTF-16 units. Reject markup, directives and external references. No third-party dependency or runtime integration.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-20 AC-05 AC-16 IT-12 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 337 tests. Hosted fixture covers incremental node entry, Unicode, exact CRLF source, invalid and oversized input and a retained previous parse. Portable checks enforce test isolation. |
+| Local Apple suite | AC-20 AC-05 AC-16 IT-12 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-20 AC-05 AC-16 IT-12 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next measure the test-only vector preview and source fallback. Leave the full renderer, diagram slash action and new type disabled pending the separate decision and compatibility proof. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S03.9 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
 
 codex/craft-tables after f420b18b009237c3f2d8f1a14c81b26a0df9296f. Local-only instruction in effect. Windows Python 3.11. Comparisons 69 and 131. Draw only fully visible, exact single-line formula glyph ranges using the existing typesetter and baseline. Keep original text on partial runs, wrapping, undersized space, parse failures, composition, search or native selection. Refresh only selection boundaries with nearby delimiters. No layout or storage mutation. Preserve fold positioning, clipboard, history and plain source.

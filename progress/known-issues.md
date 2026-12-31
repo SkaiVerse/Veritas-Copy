@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S03.10 · AC-20 AC-05 AC-16 IT-12 · 2026-12-31
+
+Device verification remains open for S03.10. Next measure the test-only vector preview and source fallback. Leave the full renderer, diagram slash action and new type disabled pending the separate decision and compatibility proof.
+
 ## Docs S03.9 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
 
 Device verification remains open for S03.9. Verify actual baselines, partial invalidation, accessibility, search, selection, appearance, long lines and iPad performance. Existing PDF and interchange preserve source. Unverified visuals and exports remain open.

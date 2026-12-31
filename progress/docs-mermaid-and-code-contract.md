@@ -1,7 +1,7 @@
 # Veritas Docs Code Catalog, Diagrams (Mermaid) & Markdown Import Contract
 
 Status: **Implemented code/equation/import contract & unenabled Mermaid proposal** (Phase 09 — `D04.1`, `D04.2`, `D04.3`, `D04.4`).
-No external Mermaid engine, WebView JavaScript renderer, inline math renderer, or shared Library import change is enabled.
+S03 adds display-only math for bounded, readable double-dollar expressions in modern Docs. Source stays editable and no new inline representation is saved. No external Mermaid engine, WebView JavaScript renderer or shared Library import change is enabled.
 
 ## 1. Native Code Languages & Themes Compatibility Contract (`D04.1`, `D04.2`)
 
@@ -25,7 +25,7 @@ No external Mermaid engine, WebView JavaScript renderer, inline math renderer, o
 ## 2. Equation Recovery & Proposed Offline Mermaid / Diagram Contract (`D04.3`)
 
 - **Current implemented behavior:**
-  - `TextEquation.parse` keeps its bounded offline TeX subset (`<= 1,024` UTF-16 units, depth `< 16`, Greek symbols, operators, scripts, `\frac`, `\sqrt`).
+  - `TextEquation.parse` keeps its bounded offline TeX subset (`<= 1,024` UTF-16 units, depth `< 16`, Greek symbols, operators, paired scripts, fractions, indexed roots, measured matrices, aligned rows and cases).
   - `DocsEquationEditorSheet` pins the Preview pane directly above the editable TeX source across keyboard show/hide, keeps incomplete source editable (`x^2` → `\frac{x^2}{` → `\frac{x^2}{2}`), retains the last valid rendered image with a `"Last valid preview"` badge during intermediate errors, explains when saving unparsed TeX stores it verbatim as monospace, and discards drafts cleanly on Cancel.
 - **Mermaid / Diagram engine — Proposal only (NOT enabled):**
   - Per `Phases/09.md` and `Owner-decisions.md`, **no Mermaid engine or third-party JS renderer is integrated**. Users can store `graph LR\nA --> B` today inside a code block with exact literal source and dynamic Markdown fences.
@@ -39,6 +39,12 @@ No external Mermaid engine, WebView JavaScript renderer, inline math renderer, o
        - *Connected edge (`graph LR\nA --> B`):* Preview draws nodes `A`, `B` and directed edge without changing source.
        - *Syntax error:* Keeps source editable beside diagnostic, preserves last valid preview visually, and never overwrites saved source until explicit Save.
        - *Offline reopen & export fallback:* Reopens identically with zero network; plain/Markdown export uses fenced literal source; PDF export shows rendered vector preview or readable monospaced source fallback.
+
+### S03.10 · Isolated diagram evaluation
+
+[Craft 3.4](https://www.craft.do/blog/craft-update-3-4) describes multiple live diagram families, editing, fullscreen and PDF. The [flowchart syntax](https://mermaid.js.org/syntax/flowchart) informs a small independently written Swift experiment under Regression/iOS. It imports no third-party renderer, license or asset. A bounded node or directed chain is only a feasibility fixture. It keeps invalid input separate from its last valid parse. It cannot access the network, run code or publish a Doc.
+
+Keep the shipping engine off. An ordinary code block is never a diagram discriminator. A distinct representation needs S01 old-reader, downgrade, backup and restore proof before activation. No diagram slash action or rendered export is claimed. Existing code export remains literal. Test AC-20 separately from the current code language and theme menu.
 
 ## 3. Isolated Docs Markdown Import Contract (`D04.4`)
 

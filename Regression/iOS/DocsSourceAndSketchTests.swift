@@ -5,6 +5,31 @@ import DocumentModel
 
 @MainActor
 final class DocsSourceAndSketchHostedTests: XCTestCase {
+    func testOfflineDiagramEvaluationKeepsLastValidSourceIsolated() throws {
+        var preview = DiagramEvaluation()
+        preview.edit("graph LR")
+        XCTAssertEqual(preview.issue, .incomplete)
+        XCTAssertNil(preview.lastValid)
+        preview.edit("graph LR\nA")
+        XCTAssertEqual(preview.lastValid?.labels, ["A"])
+        let valid = "flowchart TD\r\nA[初期] --> B[End]\r\nB --> C"
+        preview.edit(valid)
+        XCTAssertNil(preview.issue)
+        XCTAssertEqual(preview.lastValid?.labels, ["初期", "End", "C"])
+        XCTAssertEqual(preview.lastValid?.source.utf8.map { $0 }, Array(valid.utf8))
+        for source in ["graph LR\nA -->", "graph LR\nA --> A", "flowchart TD\nA --> B\nC --> D",
+                       "graph LR\nA[https://example.org]", "graph LR\nA[<script>]", "graph LR\nclick A",
+                       "graph LR\nA\n%%{init:foo}%%", "graph LR\n" + String(repeating: "A", count: 4097)] {
+            preview.edit(source)
+            XCTAssertNotNil(preview.issue)
+            XCTAssertEqual(preview.lastValid?.source, valid)
+            XCTAssertEqual(preview.draft, source)
+        }
+        preview.edit("")
+        XCTAssertNil(preview.lastValid)
+        XCTAssertEqual(preview.issue, .incomplete)
+    }
+
     func testSourceCommandLabelsStaySeparateFromExactReturnRouting() throws {
         let choices = TextDocSlashOption.filtered(query: "/code").map(\.modernSourceLabel)
         XCTAssertEqual(choices.first?.kind, .code)
@@ -180,5 +205,68 @@ final class DocsSourceAndSketchHostedTests: XCTestCase {
         XCTAssertEqual(rendered.string, sample)
         let plain = TextContentRenderer.code("a   b\n  c", language: .plain, dark: false)
         XCTAssertEqual(plain.string, "a   b\n  c")
+    }
+}
+
+/// D04.3 feasibility only. The app must not reinterpret an ordinary code block.
+/// This deliberately small grammar accepts only a node or one directed chain.
+private struct DiagramEvaluation {
+    enum Issue: Error { case incomplete, unsupported, limit }
+    struct Chain {
+        let source: String
+        let horizontal: Bool
+        let labels: [String]
+    }
+    private(set) var draft = ""
+    private(set) var lastValid: Chain?
+    private(set) var issue: Issue?
+
+    mutating func edit(_ source: String) {
+        draft = source
+        if source.isEmpty { lastValid = nil }
+        do {
+            lastValid = try Self.parse(source)
+            issue = nil
+        } catch { issue = (error as? Issue) ?? .unsupported }
+    }
+
+    private static func parse(_ source: String) throws -> Chain {
+        guard source.utf16.prefix(4097).count <= 4096 else { throw Issue.limit }
+        let lines = source.split(whereSeparator: { $0.isNewline })
+        guard let header = lines.first else { throw Issue.incomplete }
+        let words = header.split(whereSeparator: { $0.isWhitespace })
+        guard words.count == 2, ["graph", "flowchart"].contains(String(words[0])),
+              ["LR", "TD", "TB"].contains(String(words[1])) else { throw Issue.unsupported }
+        var names = [String]()
+        var labels = [String]()
+        for line in lines.dropFirst() {
+            let parts = String(line).components(separatedBy: "-->")
+            for (i, part) in parts.enumerated() {
+                let token = part.trimmingCharacters(in: .whitespaces)
+                guard !token.isEmpty else { throw Issue.incomplete }
+                let name = String(token.prefix { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") })
+                guard !name.isEmpty, name.count <= 32 else { throw Issue.unsupported }
+                let suffix = token.dropFirst(name.count)
+                if i == 0, !names.isEmpty {
+                    guard parts.count > 1, names.last == name, suffix.isEmpty else { throw Issue.unsupported }
+                    continue
+                }
+                guard names.count < 12 else { throw Issue.limit }
+                guard !names.contains(name) else { throw Issue.unsupported }
+                var label = name
+                if !suffix.isEmpty {
+                    guard suffix.first == "[", suffix.last == "]" else { throw Issue.unsupported }
+                    label = String(suffix.dropFirst().dropLast())
+                    guard !label.trimmingCharacters(in: .whitespaces).isEmpty, label.utf16.count <= 32,
+                          label.allSatisfy({ $0.isLetter || $0.isNumber || $0 == " " || $0 == "-" }) else {
+                        throw Issue.unsupported
+                    }
+                }
+                names.append(name)
+                labels.append(label)
+            }
+        }
+        guard !labels.isEmpty else { throw Issue.incomplete }
+        return Chain(source: source, horizontal: words[1] == "LR", labels: labels)
     }
 }

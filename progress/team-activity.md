@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S03.10 · AC-20 AC-05 AC-16 IT-12 · 2026-12-31
+
+Codex on codex/craft-tables from b7d55d9. Evaluate bounded diagram input in the isolated test target. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S03.9 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
 
 Codex on codex/craft-tables from f420b18. Draw readable inline math in the existing TextKit run. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

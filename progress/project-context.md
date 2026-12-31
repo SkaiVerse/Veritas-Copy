@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S03.10 · AC-20 AC-05 AC-16 IT-12 · 2026-12-31
+
+Comparisons 58 and 130. D04.3 requires a distinct approved diagram representation. Keep ordinary code blocks literal. Assess the offline grammar and failure states in a test-only Swift experiment. Limit a directed chain to twelve nodes and 4096 UTF-16 units. Reject markup, directives and external references. No third-party dependency or runtime integration.
+
 ## Docs S03.9 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
 
 Comparisons 69 and 131. Draw only fully visible, exact single-line formula glyph ranges using the existing typesetter and baseline. Keep original text on partial runs, wrapping, undersized space, parse failures, composition, search or native selection. Refresh only selection boundaries with nearby delimiters. No layout or storage mutation. Preserve fold positioning, clipboard, history and plain source.

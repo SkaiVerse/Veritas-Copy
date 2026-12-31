@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s03_diagram_feasibility_remains_isolated_from_production(self):
+        test = Path("Regression/iOS/DocsSourceAndSketchTests.swift").read_text(encoding="utf-8")
+        trial = test[test.index("private struct DiagramEvaluation"):]
+        for token in ("utf16.prefix(4097)", "names.count < 12", "label.utf16.count <= 32",
+                      "lastValid = try Self.parse(source)", "draft = source"):
+            self.assertIn(token, trial)
+        for token in ("URLSession", "WKWebView", "saveDocument(", "evaluateJavaScript"):
+            self.assertNotIn(token, trial)
+        self.assertNotIn("DiagramEvaluation", Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8"))
+
     def test_s03_inline_math_draws_only_exact_single_line_glyphs_and_retains_source(self):
         editor = Path("App/Sources/Editor")
         flow = (editor / "DocsPageFlow.swift").read_text(encoding="utf-8")

@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## AC-20 · Diagram evaluation
+
+Run DocsSourceAndSketchHostedTests in the isolated test target. Compare the node, connector, direction and last-valid transitions. Use a plain code block as a negative control. Reopen and export its literal text unchanged on iPad. No app integration or network provider is part of this test. See the [diagram contract](../progress/docs-mermaid-and-code-contract.md) before any activation.
+
 ## AC-19 · Inline formula source
 
 On iPad compare [Craft inline notation](https://support.craft.do/en/write-and-edit/math-formulas) with explicit Formula and normal typing. Select the entire expression including delimiters. Try older single-dollar input, new double-dollar input, mixed scripts, tags before and after, a link, a currency pair and an incomplete expression. Confirm clipboard, caret, IME, original spelling, PDF, RTF, Markdown, restore and older client readability. Separately inspect baseline and inline layout. A preview in a sheet does not establish inline rendering.
