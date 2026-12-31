@@ -589,6 +589,7 @@ public struct TextDocumentEditorView: View {
     @DocsPresentationState private var renameFileTarget: DocsFileAttachment?
     @State private var renameFileDraft = ""
     @State private var fileAvailabilityRetryNonce = 0
+    @State private var fileLayouts = [UUID: DocsFileLayout]()
     @State private var audioSnapshotBeforeQuickLook: DocsPreviewAudio?
     @State private var linkReloads: [UUID: (ticket: DocsMediaTicket, card: DocsRichLinkCard, task: Task<Void, Never>)] = [:]
     @DocsPresentationState private var exportSource: DocsExportSource?
@@ -2353,6 +2354,7 @@ public struct TextDocumentEditorView: View {
         hiddenObjects = []
         sectionGuides = []
         mediaHeights = [:]
+        fileLayouts = [:]
         captionHeights = [:]
         replacementPhoto = nil
         parentPositions = [:]
@@ -10604,6 +10606,7 @@ public struct TextDocumentEditorView: View {
                 DocsFileProbe(check: DocsFileCheck(filename: file.assetFilename, directory: assetDirectory,
                     ext: file.fileExtension, media: false, retry: fileAvailabilityRetryNonce)) { url, availability in
                     DocsFileAttachmentCard(
+                        layout: Binding(get: { fileLayouts[file.id] ?? .compact }, set: { fileLayouts[file.id] = $0 }),
                         attachment: file,
                         fileURL: url,
                         availability: availability,

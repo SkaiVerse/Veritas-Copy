@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.19 · DI-12 DI-16 DI-22 IX-19 · 2026-12-31
+
+Comparison 120. V12 at 44 and 52 seconds shows the compact row and tile. Adapt the wider Web treatment separately. Preserve the preview actions, immutable assets, sizing feedback and nested route. Use provisional dimensions and reset presentation per pane on document change.
+
 ## Docs G02.18 · DI-12 DI-14 DI-16 IX-19 · 2026-12-31
 
 Comparisons 120 and 122. V12 at 44 seconds and V44 at 24 seconds show a small document thumbnail beside three metadata lines. Request bounded Quick Look artwork for verified local loaded files. Preserve icons, warning labels and the original file. Give the preview a separate button from Retry and Options, replacing the ancestor tap.

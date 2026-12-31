@@ -5,6 +5,11 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsMediaR77Tests: XCTestCase {
+    func testAttachmentLayoutsBoundThumbnailWork() {
+        XCTAssertEqual(DocsFileLayout.allCases.map(\.rawValue), ["Compact", "Preview", "Wide"])
+        XCTAssertEqual(DocsFileLayout.allCases.map(\.edge), [48, 96, 188])
+    }
+
     @MainActor func testFilePreviewRequiresAUsableLocalSource() {
         let file = URL(fileURLWithPath: "/tmp/fixture.pdf")
         for status in [DocsFileAvailability.missing, .unreadable, .pendingDownload] {

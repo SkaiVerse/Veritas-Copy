@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.19 · DI-12 DI-16 DI-22 IX-19 · 2026-12-31
+
+Device verification remains open for G02.19. Compare the tile and row on iPad and check accessibility, reflow, narrow panes, asset replacement and unchanged export. Check stale rename and remove next.
+
 ## Docs G02.18 · DI-12 DI-14 DI-16 IX-19 · 2026-12-31
 
 Device verification remains open for G02.18. Verify Quick Look fallback, PDF and Office thumbnails, VoiceOver, interruption, repeated taps and replacement while loading on iPad. Check the V12 tile next.

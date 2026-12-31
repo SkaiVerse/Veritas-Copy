@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## DI-22 · Attachment layout
+
+Compare the compact row and tile in V12 at 44 and 52 seconds, plus the wider Web treatment. Exercise each attachment independently with a narrow split, Dynamic Type, keyboard, Reading and a nested record. Check unsupported and missing files. Switch the layout while a thumbnail loads. Verify the card remeasures and the next paragraph remains reachable. The choice is local to the open pane.
+
 ## DI-21 · Live Text
 
 On capable and unsupported iPads compare the + menu at a plain caret, a text range, during marked composition and beside a photo. Repeat while recording, in Reading and in both panes with a nested record. Test switching pane with a menu open. Capture disposable Unicode text, cancel, retry, insert, undo, redo and reopen. Verify caret location and unchanged camera roll, clipboard and peer history.

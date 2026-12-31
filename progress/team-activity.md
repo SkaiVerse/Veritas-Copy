@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.19 · DI-12 DI-16 DI-22 IX-19 · 2026-12-31
+
+Codex on codex/craft-tables from 79605b8. Give each open attachment Compact, Preview and Wide layouts. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.18 · DI-12 DI-14 DI-16 IX-19 · 2026-12-31
 
 Codex on codex/craft-tables from d903584. Separate attachment previews from actions and show local thumbnails. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

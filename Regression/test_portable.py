@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_file_layout_is_local_to_the_pane_and_resets_with_the_document(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("@State private var fileLayouts = [UUID: DocsFileLayout]()", source)
+        self.assertIn("fileLayouts[file.id] ?? .compact", source)
+        self.assertIn("mediaHeights = [:]\n        fileLayouts = [:]", source)
+        self.assertNotIn("DocsFileLayout", Path("Packages/VeritasKit/Sources/DocumentModel/DocsMediaAndLinks.swift").read_text(encoding="utf-8"))
+
     def test_g02_attachment_preview_is_separate_from_retry_and_menu(self):
         media = Path("App/Sources/Editor/DocsMediaAndLinks.swift").read_text(encoding="utf-8")
         card = media[media.index("private struct DocsFileThumbnail"):media.index("struct DocsPreviewAudio")]

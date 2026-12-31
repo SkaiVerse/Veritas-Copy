@@ -620,9 +620,10 @@ private struct DocsFileThumbnail: View {
                 Image(systemName: fallback).font(.title2).foregroundStyle(tint)
             }
         }
-        .frame(width: edge * 0.8, height: edge)
+        .frame(maxWidth: edge * 0.8)
+        .frame(height: edge)
         .accessibilityHidden(true)
-        .task(id: scale) {
+        .task(id: edge * scale) {
             // The outer identity follows the verified local file. Never archive preview pixels.
             let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: edge, height: edge),
                                                        scale: min(max(scale, 1), 3), representationTypes: .thumbnail)
@@ -633,7 +634,23 @@ private struct DocsFileThumbnail: View {
     }
 }
 
+/// Pane-local presentation. The attached file and its export stay identical.
+enum DocsFileLayout: String, CaseIterable {
+    case compact = "Compact"
+    case preview = "Preview"
+    case wide = "Wide"
+
+    var edge: CGFloat {
+        switch self {
+        case .compact: return 48
+        case .preview: return 96
+        case .wide: return 188
+        }
+    }
+}
+
 struct DocsFileAttachmentCard: View {
+    @Binding var layout: DocsFileLayout
     let attachment: DocsFileAttachment
     let fileURL: URL?
     var availability: DocsFileAvailability = .loaded
@@ -663,7 +680,7 @@ struct DocsFileAttachmentCard: View {
 
     @ViewBuilder private var fileArt: some View {
         if let previewURL, !isWarning {
-            DocsFileThumbnail(url: previewURL, edge: 48, fallback: iconName, tint: statusTint)
+            DocsFileThumbnail(url: previewURL, edge: layout.edge, fallback: iconName, tint: statusTint)
                 .id(previewURL)
         } else {
             Image(systemName: iconName)
@@ -675,7 +692,7 @@ struct DocsFileAttachmentCard: View {
     }
 
     private var details: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: layout == .compact ? .leading : .center, spacing: 2) {
             Text(attachment.displayName)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.primaryText)
@@ -694,11 +711,20 @@ struct DocsFileAttachmentCard: View {
     var body: some View {
         HStack(spacing: 10) {
             Button(action: openPreview) {
-                HStack(spacing: 10) {
-                    fileArt
-                    details
+                Group {
+                    if layout == .compact {
+                        HStack(spacing: 10) {
+                            fileArt
+                            details
+                        }
+                    } else {
+                        VStack(spacing: 8) {
+                            fileArt
+                            details
+                        }
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: layout == .compact ? .leading : .center)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -715,6 +741,12 @@ struct DocsFileAttachmentCard: View {
             Menu {
                 Button("Preview", systemImage: "eye", action: openPreview)
                     .disabled(previewURL == nil)
+                Picker("Layout in This Pane", selection: $layout) {
+                    ForEach(DocsFileLayout.allCases, id: \.self) { style in
+                        Text(style.rawValue).tag(style)
+                    }
+                }
+                .pickerStyle(.menu)
                 if effectiveAvailability.canRetry, let onRetry {
                     Button("Retry Check", systemImage: "arrow.clockwise", action: onRetry)
                 }
@@ -747,6 +779,8 @@ struct DocsFileAttachmentCard: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(isWarning ? statusTint.opacity(0.45) : Color.primary.opacity(0.10), lineWidth: 0.75)
         )
+        .frame(maxWidth: layout == .preview && !isWarning ? 232 : .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var iconName: String {

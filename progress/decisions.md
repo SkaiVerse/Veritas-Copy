@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## G02.19 · Attachment appearance · 2026-12-31
+
+Use a per-pane, per-attachment display choice for the open document. V12 supports a row and tile. Wide is adapted from the Web reference. Sizes are provisional pending device comparison. No change to file schemas, export or shared backups.
+
 ## G02.1 · Five-photo grouping · 2026-12-31
 
 Comparison 117, Clip 11 at 29 seconds. An eligible modern Docs batch of five uses two then three. For six and above prefer full trios with a final pair, two pairs or pair then trio as needed. Longer arrangements are a Veritas choice. Keep the small-batch similarity rule, existing group IDs, explicit large photos and separate anchors.
