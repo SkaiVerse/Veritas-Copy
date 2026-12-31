@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_markup_retains_the_authored_canvas_and_transforms_only_the_view(self):
+        editor = Path("App/Sources/Editor")
+        media = (editor / "DocsMediaAndLinks.swift").read_text(encoding="utf-8")
+        sheet = media[media.index("struct DocsImageMarkupSheet"):media.index("private struct DocsMarkupCanvas")]
+        for token in ("if lastCanvasSize == .zero", "authored: lastCanvasSize, fitted: fitted",
+                      ".frame(width: coordinates.width, height: coordinates.height)",
+                      ".scaleEffect(x: fitted.width / max(1, coordinates.width)"):
+            self.assertIn(token, sheet)
+        self.assertNotIn("drawing.transform", sheet)
+        self.assertIn("authored: CGSize(width: target.markupCanvasWidth", (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8"))
+
     def test_g02_photo_caption_and_delete_reject_stale_or_locked_controls(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         self.assertIn(".disabled(!classicToolbars && imgObj.isLocked)", source)

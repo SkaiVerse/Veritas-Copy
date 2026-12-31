@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.22 · DS-15 BM-20 IX-19 KA-06 · 2026-12-31
+
+Comparison 118 and V37. The sheet previously replaced the authored size with the latest fit without moving the strokes. Restore stored dimensions or keep the first valid fit for new and legacy unsized drawings. Scale only the displayed photo markup surface. No drawing transforms, canvas replacement, standalone ink or archive change.
+
 ## Docs G02.21 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
 
 Comparison 118. The modern action row still exposed Display, Markup and Delete on a locked photo. Keep View and excerpt actions. Reject replaced, duplicated and locked targets at deletion and caption save. Check typing and save before creating caption history. Preserve Classic controls.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.22 · DS-15 BM-20 IX-19 KA-06 · 2026-12-31
+
+codex/craft-tables after 67ac5d108fbed5f2c0a90da84240d4febf85ab91. Local-only instruction in effect. Windows Python 3.11. Comparison 118 and V37. The sheet previously replaced the authored size with the latest fit without moving the strokes. Restore stored dimensions or keep the first valid fit for new and legacy unsized drawings. Scale only the displayed photo markup surface. No drawing transforms, canvas replacement, standalone ink or archive change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-15 BM-20 IX-19 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 248 tests. Hosted size continuity and portable display checks. |
+| Local Apple suite | DS-15 BM-20 IX-19 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-15 BM-20 IX-19 KA-06 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check corner strokes, Pencil and finger positions, clear, undo and reopening across rotation and resizing on iPad. Existing unsized markup has no original size to recover. Check write failure next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.21 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
 
 codex/craft-tables after f0c4b8be343e182de1dcbdd68950443fb99c483c. Local-only instruction in effect. Windows Python 3.11. Comparison 118. The modern action row still exposed Display, Markup and Delete on a locked photo. Keep View and excerpt actions. Reject replaced, duplicated and locked targets at deletion and caption save. Check typing and save before creating caption history. Preserve Classic controls.

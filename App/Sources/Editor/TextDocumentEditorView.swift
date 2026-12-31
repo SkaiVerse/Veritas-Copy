@@ -1723,7 +1723,9 @@ public struct TextDocumentEditorView: View {
                 if !target.isLocked,
                    let initial = DocsImageMarkupSheet.initialDrawing(reference: target.markupFilename, data: existingData),
                    let uiImage = PDFAndExportManager.cachedDownsampledImage(at: imgURL, maxPixelEdge: 2048.0) {
-                    DocsImageMarkupSheet(baseImage: uiImage, initial: initial) { newData, canvasSize in
+                    DocsImageMarkupSheet(baseImage: uiImage, initial: initial,
+                        authored: CGSize(width: target.markupCanvasWidth ?? 0,
+                                         height: target.markupCanvasHeight ?? 0)) { newData, canvasSize in
                         try saveImageMarkup(target, data: newData, canvasSize: canvasSize)
                     }
                 } else {

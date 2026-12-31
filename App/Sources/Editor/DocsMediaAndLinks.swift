@@ -299,7 +299,18 @@ struct DocsImageMarkupSheet: View {
         return try? PKDrawing(data: data)
     }
 
-    init(baseImage: UIImage, initial: PKDrawing, onSave: @escaping (Data?, CGSize?) throws -> Void) {
+    // Keep one drawing coordinate system through rotation and Split View resizing.
+    static func drawingSize(authored: CGSize, fitted: CGSize) -> CGSize {
+        for size in [authored, fitted] where size.width.isFinite && size.height.isFinite &&
+            size.width > 1 && size.height > 1 {
+            return size
+        }
+        return .zero
+    }
+
+    init(baseImage: UIImage, initial: PKDrawing, authored: CGSize = .zero,
+         onSave: @escaping (Data?, CGSize?) throws -> Void) {
+        _lastCanvasSize = State(initialValue: Self.drawingSize(authored: authored, fitted: .zero))
         self.baseImage = baseImage
         self.onSave = onSave
         _drawing = State(initialValue: initial)
@@ -309,6 +320,7 @@ struct DocsImageMarkupSheet: View {
         NavigationStack {
             GeometryReader { geo in
                 let fitted = fittedImageSize(for: baseImage.size, inside: geo.size)
+                let coordinates = Self.drawingSize(authored: lastCanvasSize, fitted: fitted)
                 ZStack {
                     Color.black.ignoresSafeArea()
                     ZStack {
@@ -322,13 +334,18 @@ struct DocsImageMarkupSheet: View {
                             redoTrigger: canvasRedoTrigger,
                             clearTrigger: clearTrigger
                         )
-                        .frame(width: fitted.width, height: fitted.height)
+                        .frame(width: coordinates.width, height: coordinates.height)
+                        .scaleEffect(x: fitted.width / max(1, coordinates.width),
+                                     y: fitted.height / max(1, coordinates.height))
                     }
                     .frame(width: fitted.width, height: fitted.height)
                     .clipped()
                 }
-                .onAppear { lastCanvasSize = fitted }
-                .onChange(of: fitted) { _, next in lastCanvasSize = next }
+                .onChange(of: fitted, initial: true) { _, next in
+                    if lastCanvasSize == .zero {
+                        lastCanvasSize = Self.drawingSize(authored: .zero, fitted: next)
+                    }
+                }
             }
             .navigationTitle("Markup Photo")
             .alert("Couldn’t save markup", isPresented: Binding(

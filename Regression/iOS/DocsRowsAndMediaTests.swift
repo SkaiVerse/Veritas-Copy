@@ -4,6 +4,17 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    @MainActor func testMarkupRetainsAuthoredSizeWhenTheSheetResizes() {
+        let first = CGSize(width: 360, height: 240)
+        let second = CGSize(width: 750, height: 500)
+        XCTAssertEqual(DocsImageMarkupSheet.drawingSize(authored: .zero, fitted: .zero), .zero)
+        XCTAssertEqual(DocsImageMarkupSheet.drawingSize(authored: .zero, fitted: first), first)
+        XCTAssertEqual(DocsImageMarkupSheet.drawingSize(authored: first, fitted: second), first)
+        XCTAssertEqual(DocsImageMarkupSheet.drawingSize(authored: first, fitted: .zero), first)
+        XCTAssertEqual(DocsImageMarkupSheet.drawingSize(authored: CGSize(width: CGFloat.nan, height: 8),
+                                                        fitted: second), second)
+    }
+
     func testPhotoEditingRequiresOneUnchangedUnlockedPhoto() {
         let target = photo(0)
         var changed = target
