@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.9 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
+
+Comparison 140. Enable One File per Record only in explicit Markdown exports of public Collections. Keep single-file output as default and use scope-sensitive metadata. Share Files discloses the text-only scope and uses checked temporary files. Discard on cancellation or stale generation. No changes to ordinary note exports or Collection editing.
+
 ## Docs S04.8 · CL-115 CL-82 CL-83 CL-86 WD-17 · 2026-12-31
 
 Comparison 140. Reuse the temporary file writer and scoped cleanup from Daily Notes. Verify every output byte, stop on cancellation and reject a changed Collection after all files are staged. Discard the batch on failure. No duplication of file-writing logic or model changes.

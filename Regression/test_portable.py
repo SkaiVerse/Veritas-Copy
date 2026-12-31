@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_individual_markdown_is_explicit_and_excludes_drafts_and_note_previews(self):
+        src = Path("App/Sources/Library/CollectionExportSheet.swift").read_text(encoding="utf-8")
+        for token in ("private var separateRecords = false", "guard case .collection(_, _, let store) = source",
+                      "format == .markdown && !store.isRecordDraft", 'Toggle("Properties as Frontmatter"',
+                      "complete: complete, includeProperties: properties", "generation == ticket, !Task.isCancelled",
+                      "result.discard()", "DocsActivityShareSheet(items: batch.files)", "CollectionExportRenderer.checkedData("):
+            self.assertIn(token, src)
+        self.assertLess(src.index("result.discard()"), src.index("batch = result"))
+
     def test_s04_collection_staging_rechecks_saved_value_and_discards_partial_files(self):
         src = Path("App/Sources/DocumentIO/CollectionExportRenderer.swift").read_text(encoding="utf-8")
         batch = src[src.index("static func recordFiles"):src.index("static func checkedData")]

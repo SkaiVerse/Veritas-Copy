@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.9 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
+
+Device verification remains open for S04.9. Verify iPad share, stable filenames, independent YAML and Markdown reading, memory and provider cancellation. No attachment package is claimed. Next review folder scope and other S04 read-only outputs.
+
 ## Docs S04.8 · CL-115 CL-82 CL-83 CL-86 WD-17 · 2026-12-31
 
 Device verification remains open for S04.8. Next add explicit file-per-record and properties controls, leaving the existing single-file choice and defaults in place. Verify Apple share and provider behavior.
