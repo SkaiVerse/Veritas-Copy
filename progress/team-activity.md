@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs CL-99 CL-109 CL-117 · 2027-01-01
+
+Isolated integration candidate only. Keep record title identity shared with DocsRecordDraft and visible fields in presentation order. Provide separate Open Record in the pinned row menu and accessibility actions with the exact group and index.
+
 ## Docs DT-03 DT-04 DT-25 DT-26 DS-02 DS-08 KA-06 · 2027-01-01
 
 Isolated integration candidate only. Reviewed Gemini C01 D01 D02 through a6df84f. Use one source, completion, address and locale match for the grid and formula editor. Speak the active source while waiting and retry error announcements when composition or dragging ends.

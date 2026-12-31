@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs CL-99 CL-109 CL-117 · 2027-01-01
+
+The proposed visible-first opener intercepted ordinary property taps and lost the real title action. Verify read-only, sorting, selection and grouped navigation.
+
 ## Docs DT-03 DT-04 DT-25 DT-26 DS-02 DS-08 KA-06 · 2027-01-01
 
 Old previews could speak stale results or the original plain destination. Confirm VoiceOver after an edit, cancellation, composition and locale change on device.

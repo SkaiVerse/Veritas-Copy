@@ -21,7 +21,10 @@ struct DocsRecordDraft {
         fields = page.item.fields
     }
 
-    var title: CollectionField? {
+    var title: CollectionField? { Self.titleField(in: fields) }
+
+    // Visibility and display order change between views, but not the record's title.
+    static func titleField(in fields: [CollectionField]) -> CollectionField? {
         guard let first = fields.first, first.kind == .text, first.docsFormat == nil else { return nil }
         return first
     }

@@ -40,8 +40,12 @@ class DeepSeekP4ProjectionTests(unittest.TestCase):
         self.assertNotIn("projection.item.fields", footer)
         data_row = table.split("private func dataRow(", 1)[1].split("@ViewBuilder", 1)[0]
         self.assertIn("ForEach(Array(fields.enumerated()), id: \\.element.id)", data_row)
-        # dataRow's title lookup uses stored schema order only to detect the title
-        # field; column cells are driven by the fields parameter passed above.
+        self.assertIn("DocsRecordDraft.titleField(in: projection.item.fields)?.id", data_row)
+        self.assertIn("field.id == titleID", data_row)
+        actions = table.split("private func positionActions(", 1)[1].split("private func dataRow(", 1)[0]
+        self.assertIn('Button("Open Record"', actions)
+        self.assertIn("onOpenRecordWithOrigin(row.id, String(describing: group.id), index)", actions)
+        self.assertIn("if !readOnly", actions)
 
     def test_saved_widths_are_per_view_field_and_survive_hidden_slots(self):
         table = read("App/Sources/Editor/DocsCollectionTable.swift")

@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs CL-99 CL-109 CL-117 · 2027-01-01
+
+Local candidate codex/integration-72. Keep record title identity shared with DocsRecordDraft and visible fields in presentation order. Provide separate Open Record in the pinned row menu and accessibility actions with the exact group and index.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | CL-99 CL-109 CL-117 | python -B Regression/check.py and git diff --check | Passed | 397 portable tests. Full repeated 397 then stopped at missing Swift. |
+| Apple and hardware | CL-99 CL-109 CL-117 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run CodexCollectionRoutingTests and P4. Hide title A, reorder C before A, start with number B, edit C, open by gutter and verify the record ID in both panes. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs DT-03 DT-04 DT-25 DT-26 DS-02 DS-08 KA-06 · 2027-01-01
 
 Local candidate codex/integration-72. Reviewed Gemini C01 D01 D02 through a6df84f. Use one source, completion, address and locale match for the grid and formula editor. Speak the active source while waiting and retry error announcements when composition or dragging ends.

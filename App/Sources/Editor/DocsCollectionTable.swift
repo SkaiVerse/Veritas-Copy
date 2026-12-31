@@ -485,6 +485,13 @@ struct DocsCollectionTable: View {
     private func positionActions(_ row: CollectionViewResult.Row, group: CollectionViewResult.Group,
                                  rows: [CollectionViewResult.Row], index: Int) -> some View {
         if !readOnly {
+            Button("Open Record", systemImage: "doc.text") {
+                if let onOpenRecordWithOrigin {
+                    onOpenRecordWithOrigin(row.id, String(describing: group.id), index)
+                } else {
+                    onOpenRecord(row.id)
+                }
+            }
             if projection.view.configuration.sorts.isEmpty {
                 if index > 0 {
                     Button("Move Row Up", systemImage: "arrow.up") {
@@ -509,9 +516,7 @@ struct DocsCollectionTable: View {
                          fields: [CollectionField], extra: CGFloat, groupID: CollectionValue?) -> some View {
         let record = projection.item.records[row.index]
         let isSelected = selectedRecord == record.id
-        let titleID = projection.item.fields.first.flatMap { field in
-            field.kind == .text && field.docsFormat == nil ? field.id : nil
-        }
+        let titleID = DocsRecordDraft.titleField(in: projection.item.fields)?.id
         func openPage() {
             if let onOpenRecordWithOrigin {
                 onOpenRecordWithOrigin(record.id, String(describing: groupID), displayNumber - 1)
