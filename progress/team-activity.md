@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.1 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+Codex on codex/craft-tables from d3f3bfb. Resolve the selected Find occurrence before closing the rail. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs F04.2 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
 
 Codex on codex/craft-tables from e8ed115. Candidate owner and restore checks. Live Inbox and new schema writes blocked. Managed Inbox validation only. No live storage, ink engine, canvas or peer routing changes.

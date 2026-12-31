@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_relocate_find_before_dismissing_sidebar(self):
+        app = Path("App/Sources/Editor")
+        editor = (app / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        jump = editor[editor.index("activateMatch: { id, requested"):editor.index("showTitle: {", editor.index("activateMatch: { id, requested"))]
+        self.assertLess(jump.index("findOptions.relocated"), jump.index("closeRail()"))
+        self.assertIn("highlightRange: highlight", jump)
+        code = (app / "DocsFind.swift").read_text(encoding="utf-8")
+        for token in ("previous.noteID == current.noteID", "utf16.elementsEqual", "after.location + offset",
+                      "index: current.index, page: page).contains(result)"):
+            self.assertIn(token, code)
+
     def test_f04_inbox_restore_preflights_conflicts_identities_and_content(self):
         code = Path("Packages/VeritasKit/Sources/DocumentModel/TaskInbox.swift").read_text(encoding="utf-8")
         restore = code[code.index("static func inspectRestore("):code.index("static func inspect(")]

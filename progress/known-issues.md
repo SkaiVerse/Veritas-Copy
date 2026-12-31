@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.1 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+Device verification remains open for G01.1. Exercise End123 and repeated tags across rotation, loaded media and both panes. Check actual pin placement and large-query latency. Next check attachment and source targets.
+
 ## Docs F04.2 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
 
 Device verification remains open for F04.2. S01.1 blocks production activation until old writer and full transport proof. Other F04 proposals retain separate decisions. Proceed with independent G01 navigation and retrieval.

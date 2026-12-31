@@ -5,6 +5,28 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testFindRebasesTheSecondOccurrenceAndRejectsStaleOrOutOfPageHits() throws {
+        let note = UUID(), page = TextBlock(kind: .page)
+        let target = TextBlock(depth: 1), extra = TextBlock(depth: 1)
+        let line = "#orchid and #orchid"
+        let old = makeSnapshot(text: "Page\n" + line, blocks: [page, target], noteID: note)
+        let shifted = makeSnapshot(text: "Page\n🌱\n" + line, blocks: [page, extra, target], noteID: note)
+        var options = DocsFindOptions()
+        options.pageOnly = true
+        let range = (old.rich.string as NSString).range(of: "#orchid", options: .backwards)
+        func result(_ current: TextBlockSnapshot, query: String = "#orchid") -> NSRange? {
+            options.relocated(range, block: target.id, from: old, to: current, query: query, page: page.id)
+        }
+        XCTAssertEqual(result(shifted), (shifted.rich.string as NSString).range(of: "#orchid", options: .backwards))
+        XCTAssertNil(result(shifted, query: "Page"))
+        let edited = makeSnapshot(text: "Page\n#orchid and #orchid!", blocks: [page, target], noteID: note)
+        XCTAssertNil(result(edited))
+        let sibling = TextBlock(kind: .page)
+        XCTAssertNil(result(makeSnapshot(text: "Page\nOther\n" + line, blocks: [page, sibling, target], noteID: note)))
+        XCTAssertNil(result(makeSnapshot(text: "Page\n" + line, blocks: [page, extra], noteID: note)))
+        XCTAssertNil(result(makeSnapshot(text: "Page\n" + line, blocks: [page, target])))
+    }
+
     private func makeSnapshot(text: String, blocks: [TextBlock], noteID: UUID = UUID()) -> TextBlockSnapshot {
         let rich = NSAttributedString(string: text, attributes: [
             .font: UIFont.systemFont(ofSize: 15.5)

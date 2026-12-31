@@ -50,6 +50,37 @@ struct DocsFindOptions: Hashable, Sendable {
         return hits
     }
 
+    /// The inspector can outlive the layout it searched. Translate by block identity
+    /// only while the matched paragraph still has exactly the same UTF-16 content.
+    func relocated(_ range: NSRange, block: UUID, from previous: TextBlockSnapshot,
+                   to current: TextBlockSnapshot, query: String, page: UUID?) -> NSRange? {
+        guard previous.noteID == current.noteID, range.location >= 0, range.length > 0,
+              range.location <= previous.rich.length, range.length <= previous.rich.length - range.location,
+              let old = previous.index.blocks.firstIndex(where: { $0.id == block }),
+              let new = current.index.blocks.firstIndex(where: { $0.id == block }),
+              previous.index.index(at: range.location) == old else { return nil }
+        let prior = previous.rich.string as NSString
+        let live = current.rich.string as NSString
+        let before = TextBlockSnapshot.headingContent(previous.index.range(old), in: prior)
+        let after = TextBlockSnapshot.headingContent(current.index.range(new), in: live)
+        guard before.length == after.length,
+              prior.substring(with: before).utf16.elementsEqual(live.substring(with: after).utf16) else { return nil }
+        let offset = range.location - before.location
+        guard offset >= 0, offset <= after.length, range.length <= live.length - after.location - offset else { return nil }
+        let result = NSRange(location: after.location + offset, length: range.length)
+        // Cross-paragraph searches also need to retain every participating block.
+        if NSMaxRange(range) > NSMaxRange(before) {
+            let oldEnd = previous.index.index(at: NSMaxRange(range) - 1)
+            let newEnd = current.index.index(at: NSMaxRange(result) - 1)
+            guard previous.index.blocks[old...oldEnd].map(\.id) == current.index.blocks[new...newEnd].map(\.id),
+                  prior.substring(with: range).utf16.elementsEqual(live.substring(with: result).utf16) else { return nil }
+        }
+        guard ranges(in: current.rich.string, query: query, index: current.index, page: page).contains(result) else {
+            return nil
+        }
+        return result
+    }
+
     func contains(_ query: String, in text: String) -> Bool {
         !ranges(in: text, query: query, limit: 1).isEmpty
     }

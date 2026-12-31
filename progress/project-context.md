@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.1 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+V14 21–42 seconds and comparison 55. The rail previously forwarded an old absolute range after failing to match the current text. Rebase the exact UTF-16 occurrence from an unchanged paragraph by ID and recheck query, owner, page scope and intervening blocks. Refuse a stale tap before closing. Preserve separate attachment and source routes.
+
 ## Docs F04.2 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
 
 Validate exact task order and asset sets for staged candidates through the existing self-contained Docs validator. Reject local content conflicts, different registered owners and corrupt or missing payloads before any proposed restore. No archive format, actual Inbox writer or Logbook enabled.

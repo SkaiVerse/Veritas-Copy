@@ -2950,9 +2950,10 @@ public struct TextDocumentEditorView: View {
 
     private func railInspector(docked: Bool) -> some View {
         let cellList: [DocsCellPages.Entry] = cellPages?.entries ?? []
+        let displayed = textFlushBox.snapshot?()
         return DocsInspectorSidebar(
             document: document,
-            snapshot: textFlushBox.snapshot?(),
+            snapshot: displayed,
             headings: detectedHeadings,
             cellPages: cellList,
             palette: palette,
@@ -2970,25 +2971,30 @@ public struct TextDocumentEditorView: View {
                 findLinks = currentFind
                 showBlockBacklinks = true
             },
-            activateMatch: { id, range in
-                guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
+            activateMatch: { id, requested in
+                guard blockJump == nil, let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id,
                       snapshot.index.location(of: id) != nil else {
                     showToast("This block is no longer available.")
                     return
                 }
-                if !docked {
-                    textFlushBox.capturePin?()
-                    showOutlinePanel = false
+                var highlight: NSRange?
+                if requested.length > 0 {
+                    guard let displayed,
+                          let range = findOptions.relocated(requested, block: id, from: displayed, to: snapshot,
+                                                           query: searchQuery, page: openedPage) else {
+                        showToast("This match changed. Choose a current result.")
+                        return
+                    }
+                    highlight = range
+                    let matches = combinedSearchMatches
+                    if let index = matches.firstIndex(where: { $0.bodyRange == range }) {
+                        restoredFind = nil
+                        activeSearchMatch = index
+                        applyActiveSearchMatch(matches, navigate: false)
+                    }
                 }
-                let matches = combinedSearchMatches
-                if range.length > 0, NSMaxRange(range) <= snapshot.rich.length,
-                   snapshot.index.blocks[snapshot.index.index(at: range.location)].id == id,
-                   let index = matches.firstIndex(where: { $0.bodyRange == range }) {
-                    restoredFind = nil
-                    activeSearchMatch = index
-                    applyActiveSearchMatch(matches, navigate: false)
-                }
-                revealBlock(id, fromInspector: true, highlightRange: range.length > 0 ? range : nil)
+                if !docked { closeRail() }
+                revealBlock(id, fromInspector: true, highlightRange: highlight)
             },
             showTitle: {
                 if !docked { showOutlinePanel = false }
