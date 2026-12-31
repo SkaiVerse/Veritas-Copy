@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_record_zip_requires_opt_in_and_rechecks_owner_after_staging(self):
+        src = Path("App/Sources/DocumentIO/CollectionRecordArchive.swift").read_text(encoding="utf-8")
+        for token in ("guard complete, !store.isRecordDraft", "records.count == item.records.count",
+                      "zip(item.records, records)", "batch.discard()", "CollectionExportRenderer.checkedRecords("):
+            self.assertIn(token, src)
+        self.assertLess(src.index("try await package.stage()"), src.index("store.load(id: item.id) == item"))
+        sheet = Path("App/Sources/Library/CollectionExportSheet.swift").read_text(encoding="utf-8")
+        self.assertIn("private var attachments = false", sheet)
+        self.assertIn("individual && complete && attachments", sheet)
+        for value in ("complete", "separateRecords", "format"):
+            self.assertIn(".onChange(of: " + value + ") { _, _ in attachments = false }", sheet)
+
     def test_s04_record_media_never_falls_back_to_unmarked_photos(self):
         src = Path("App/Sources/DocumentIO/CollectionRecordArchive.swift").read_text(encoding="utf-8")
         for token in ("maxPixelEdge: 2048", "if let name = image.markupFilename",

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.26 · CL-116 CL-115 IT-16 · 2026-12-31
+
+codex/craft-tables after a4b22fda78537d98bf944639c49ba4e1312e074a. Local only. Windows Python 3.11. Comparison 140. Expose direct media only after choosing Complete Collection, Markdown, One File per Record and Include Attachments in ZIP. Reset consent on scope or format changes. Disclose IDs, originals and excluded data. Reuse checked public records, validate the final revision after staging and discard stale output. Ordinary CL-115 files stay text only.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-116 CL-115 IT-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 364 tests. Hosted tests cover stale revision, disabled saved view, ZIP member path, readable output and cleanup. |
+| Local Apple suite | CL-116 CL-115 IT-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-116 CL-115 IT-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check iPad provider sharing, cancellation and extracted files with independent viewers. Nested Collections, private boards and covers are intentionally excluded. Next reconcile gated import and history work. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs S04.25 · CL-116 CL-115 AC-10 IT-14 · 2026-12-31
 
 codex/craft-tables after 581864c0c96bde914c25b18a52922ed3ac82759c. Local only. Windows Python 3.11. Comparison 140. Reuse the Docs photo compositor and bounded sketch export with verified in-memory record assets. Fail the entire archive for unreadable markup. Include generated PNGs only. No changes to live PencilKit or canvas data.

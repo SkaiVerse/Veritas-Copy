@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.26 · CL-116 CL-115 IT-16 · 2026-12-31
+
+Comparison 140. Expose direct media only after choosing Complete Collection, Markdown, One File per Record and Include Attachments in ZIP. Reset consent on scope or format changes. Disclose IDs, originals and excluded data. Reuse checked public records, validate the final revision after staging and discard stale output. Ordinary CL-115 files stay text only.
+
 ## Docs S04.25 · CL-116 CL-115 AC-10 IT-14 · 2026-12-31
 
 Comparison 140. Reuse the Docs photo compositor and bounded sketch export with verified in-memory record assets. Fail the entire archive for unreadable markup. Include generated PNGs only. No changes to live PencilKit or canvas data.

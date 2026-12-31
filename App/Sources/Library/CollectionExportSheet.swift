@@ -44,6 +44,8 @@ struct CollectionExportSheet: View {
     @State private var failure: String?
     @State private var separateRecords = false
     @State private var properties = true
+    @State private var attachments = false
+    private var archive: Bool { individual && complete && attachments }
     @State private var batch: DocsDailyExport.Delivery?
 
     private var recordOption: Bool {
@@ -100,6 +102,9 @@ struct CollectionExportSheet: View {
                     Section {
                         Toggle("One File per Record", isOn: $separateRecords)
                         if separateRecords {
+                            if complete {
+                                Toggle("Include Attachments in ZIP", isOn: $attachments)
+                            }
                             Toggle("Properties as Frontmatter", isOn: $properties)
                             if properties {
                                 Text(complete ? "Includes field types and stable record IDs."
@@ -109,7 +114,11 @@ struct CollectionExportSheet: View {
                         }
                     } footer: {
                         if separateRecords {
-                            Text("Share Markdown text files in record order. Attachments are excluded. Choose Save to Files in the share sheet to keep a copy.")
+                            if archive {
+                                Text("Includes record IDs in folder names, original files and audio, and flattened photos and sketches. Review sensitive files before sharing. Nested Collections, private boards and covers are excluded. Unrecognized file types use .bin.")
+                            } else {
+                                Text("Share Markdown text files in record order. Attachments are excluded. Choose Save to Files in the share sheet to keep a copy.")
+                            }
                         }
                     }
                 }
@@ -120,11 +129,14 @@ struct CollectionExportSheet: View {
             }
             .disabled(generating || exporting)
             .navigationTitle("Export")
+            .onChange(of: complete) { _, _ in attachments = false }
+            .onChange(of: separateRecords) { _, _ in attachments = false }
+            .onChange(of: format) { _, _ in attachments = false }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { generation = nil; dismiss() }.keyboardShortcut(.cancelAction) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(individual ? "Share Files" : "Save to Files") { generation = UUID() }
+                    Button(archive ? "Share ZIP" : (individual ? "Share Files" : "Save to Files")) { generation = UUID() }
                         .disabled(generating || exporting).keyboardShortcut(.defaultAction)
                 }
             }
@@ -148,8 +160,14 @@ struct CollectionExportSheet: View {
                     switch source {
                     case .collection(let item, let view, let store):
                         if individual {
-                            let result = try await CollectionExportRenderer.recordFiles(
-                                item: item, view: view, complete: complete, includeProperties: properties, store: store)
+                            let result: DocsDailyExport.Delivery
+                            if archive {
+                                result = try await CollectionRecordArchive.prepare(
+                                    item: item, view: view, complete: complete, includeProperties: properties, store: store)
+                            } else {
+                                result = try await CollectionExportRenderer.recordFiles(
+                                    item: item, view: view, complete: complete, includeProperties: properties, store: store)
+                            }
                             guard generation == ticket, !Task.isCancelled else {
                                 result.discard()
                                 return

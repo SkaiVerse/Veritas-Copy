@@ -95,3 +95,36 @@ struct CollectionRecordArchive {
         try add(prefix + "Record.md", bytes: page)
     }
 }
+
+extension CollectionRecordArchive {
+    private func stage() async throws -> DocsDailyExport.Delivery {
+        let bytes = try DocsOutputArchive.encode(parts)
+        var batch = DocsDailyExport.Delivery()
+        try batch.appendArchive(bytes, filename: "Collection.zip")
+        return batch
+    }
+
+    @MainActor
+    static func prepare(item: VeritasCollection, view: CollectionSavedView, complete: Bool,
+                        includeProperties: Bool, store: CollectionStore) async throws -> DocsDailyExport.Delivery {
+        guard complete, !store.isRecordDraft else { throw CollectionExportError.unavailable }
+        let records = try await CollectionExportRenderer.checkedRecords(
+            item: item, view: view, complete: true, includeProperties: includeProperties, store: store)
+        guard records.count == item.records.count else { throw CollectionExportError.rendering }
+        var package = Self()
+        for (owner, markdown) in zip(item.records, records) {
+            try Task.checkCancellation()
+            try package.append(owner, markdown: markdown)
+            await Task.yield()
+        }
+        let batch = try await package.stage()
+        do {
+            guard try await store.load(id: item.id) == item else { throw CollectionStoreError.staleRevision(item.id) }
+            try Task.checkCancellation()
+            return batch
+        } catch {
+            batch.discard()
+            throw error
+        }
+    }
+}

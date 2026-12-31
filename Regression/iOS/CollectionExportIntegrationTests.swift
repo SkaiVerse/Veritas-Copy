@@ -7,6 +7,37 @@ import DocumentModel
 
 final class CollectionExportIntegrationTests: XCTestCase {
     @MainActor
+    func testCompleteRecordZipRefusesViewAndStaleRevisionAndCleansStaging() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = VeritasLibraryStore(rootDirectory: root)
+        let input = VeritasCollection(name: "Pages", records: [CollectionRecord(pageText: "Example")])
+        let saved = try await library.collections.create(input)
+        func prepare(_ all: Bool) async throws -> DocsDailyExport.Delivery {
+            try await CollectionRecordArchive.prepare(item: saved, view: saved.views[0], complete: all,
+                                                       includeProperties: true, store: library.collections)
+        }
+        do {
+            _ = try await prepare(false)
+            XCTFail("Saved view exposed complete files")
+        } catch CollectionExportError.unavailable {}
+        let batch = try await prepare(true)
+        let url = try XCTUnwrap(batch.files.first)
+        XCTAssertEqual(url.lastPathComponent, "Collection.zip")
+        let data = try Data(contentsOf: url)
+        XCTAssertNotNil(data.range(of: Data("Record-\(saved.records[0].id.uuidString)/Record.md".utf8)))
+        batch.discard()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        var changed = saved
+        changed.name = "Changed"
+        _ = try await library.collections.save(changed)
+        do {
+            _ = try await prepare(true)
+            XCTFail("Stale export")
+        } catch CollectionStoreError.staleRevision(_) {}
+    }
+
+    @MainActor
     func testRecordArchiveRejectsUnreadableMarkupInsteadOfExportingTheOriginal() throws {
         let image = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 8)).pngData { _ in }
         let name = VeritasLibraryStore.deduplicatedAssetFilename(for: image, fileExtension: "png")
