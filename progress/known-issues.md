@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S03.9 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
+
+Device verification remains open for S03.9. Verify actual baselines, partial invalidation, accessibility, search, selection, appearance, long lines and iPad performance. Existing PDF and interchange preserve source. Unverified visuals and exports remain open.
+
 ## Docs S03.8 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
 
 Device verification remains open for S03.8. Connect the bounded display projection only when glyphs fit their existing line. Verify editing, wrapping, accessibility, copy, search, screen rotation and undo on iPad.

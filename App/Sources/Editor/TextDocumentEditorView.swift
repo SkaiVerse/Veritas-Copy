@@ -12912,6 +12912,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
         manager.addTextContainer(container)
         let tv = WordUndoTextView(frame: .zero, textContainer: container)
         tv.flowStorage = storage
+        manager.inlineMath = { [weak tv, weak coordinator = context.coordinator] visible in
+            guard let tv, let coordinator, coordinator.parent.projectsPages,
+                  coordinator.parent.searchQuery.isEmpty, tv.markedTextRange == nil,
+                  coordinator.blockIndex.length == tv.textStorage.length else { return [] }
+            let selection = tv.isFirstResponder || tv.selectedRange.length > 0 ? tv.selectedRange : nil
+            return DocsInlineMath.candidates(tv.textStorage, index: coordinator.blockIndex,
+                                             visible: visible, selection: selection)
+        }
         tv.reservesParagraphGaps = spaceParagraphs
         flushBox.mount = UUID()
         flushBox.literalSlash = nil
@@ -14700,6 +14708,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         func textViewDidBeginEditing(_ textView: UITextView) {
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return }
             observe(.beganEditing, textView)
+            if parent.projectsPages { (textView.layoutManager as? DocsFlowManager)?.refreshMathSelection(textView) }
             isLocallyEditing = true
             parent.bodyFocused = true
             captureSelection(from: textView)
@@ -14713,6 +14722,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         func textViewDidEndEditing(_ textView: UITextView) {
             pendingTypedBlock = nil
             observe(.endEditing, textView)
+            if parent.projectsPages { (textView.layoutManager as? DocsFlowManager)?.refreshMathSelection(textView) }
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else {
                 observe(.rejectedSave, textView)
                 return
@@ -14735,6 +14745,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         func textViewDidChangeSelection(_ textView: UITextView) {
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return }
             if writing != nil && currentBoundary() == nil { clearBoundary() }
+            if parent.projectsPages { (textView.layoutManager as? DocsFlowManager)?.refreshMathSelection(textView) }
             if let active = emoji {
                 DispatchQueue.main.async { [weak self, weak textView] in
                     guard let self, let textView, self.emoji?.id == active.id else { return }

@@ -227,6 +227,30 @@ enum TextContentRenderer {
         }
     }
 
+    /// Use the measured space of the original run. Never change the editor's
+    /// layout, source offsets, selection or serialized attributes to fit math.
+    static func inline(_ source: String, font: UIFont, color: UIColor, bounds: CGRect,
+                       baseline: CGFloat) -> (() -> Void)? {
+        guard bounds.width > 0, bounds.height > 0, bounds.width.isFinite, bounds.height.isFinite,
+              baseline.isFinite, source.utf16.count <= 256, let node = try? TextEquation.parse(source) else {
+            return nil
+        }
+        let box = typeset(node, size: font.pointSize, color: color)
+        guard box.width > 0, box.height > 0 else { return nil }
+        let scale = min(1, bounds.width / box.width, bounds.height / box.height)
+        guard scale >= 0.65 else { return nil }
+        let y = min(max(baseline, bounds.minY + box.above * scale), bounds.maxY - box.below * scale)
+        return {
+            guard let context = UIGraphicsGetCurrentContext() else { return }
+            context.saveGState()
+            defer { context.restoreGState() }
+            context.clip(to: bounds)
+            context.translateBy(x: bounds.midX - box.width * scale / 2, y: y)
+            context.scaleBy(x: scale, y: scale)
+            box.draw(.zero)
+        }
+    }
+
     static func equation(_ source: String, dark: Bool) throws -> UIImage {
         let box = typeset(try TextEquation.parse(source), size: 26, color: dark ? .white : .black)
         guard box.width < 2000, box.height < 400 else { throw TextEquation.Issue.limit }

@@ -475,6 +475,27 @@ final class DocsFlowManager: NSLayoutManager {
     private var shift: CGFloat = 0
     var isFolding: Bool { moving != nil }
     weak var foldView: UITextView?
+    var inlineMath: ((NSRange) -> [DocsInlineMath])?
+    private var previousMathSelection: NSRange?
+
+    func refreshMathSelection(_ view: UITextView) {
+        let active = view.selectedRange.length > 0 || view.isFirstResponder ? view.selectedRange : nil
+        defer { previousMathSelection = active }
+        guard active != previousMathSelection, let storage = textStorage, storage.length > 0 else { return }
+        let text = storage.string as NSString
+        for range in [previousMathSelection, active].compactMap({ $0 }) {
+            guard range.location >= 0, range.location <= text.length else { continue }
+            // Invalidate only the two boundary neighborhoods. TextKit already
+            // repaints the interior of a changing native selection.
+            for caret in Set([range.location, min(text.length, NSMaxRange(range))]) {
+                let start = max(0, caret - 260)
+                let area = NSRange(location: start, length: min(text.length, caret + 260) - start)
+                if text.range(of: "$$", options: .literal, range: area).location != NSNotFound {
+                    invalidateDisplay(forCharacterRange: area)
+                }
+            }
+        }
+    }
 
     private func invalidateFoldViewport() {
         guard let view = foldView, let window = view.window, let container = textContainers.first else { return }
@@ -570,7 +591,39 @@ final class DocsFlowManager: NSLayoutManager {
     }
 
     override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
-        for (run, point) in positioned(glyphsToShow, origin) { super.drawGlyphs(forGlyphRange: run, at: point) }
+        for (run, point) in positioned(glyphsToShow, origin) {
+            guard run.length > 0, let inlineMath, let storage = textStorage, let container = textContainers.first,
+                  UIGraphicsGetCurrentContext() != nil else {
+                super.drawGlyphs(forGlyphRange: run, at: point)
+                continue
+            }
+            var cursor = run.location
+            let chars = characterRange(forGlyphRange: run, actualCharacterRange: nil)
+            for formula in inlineMath(chars) {
+                var actual = NSRange()
+                let glyphs = glyphRange(forCharacterRange: formula.range, actualCharacterRange: &actual)
+                guard actual == formula.range, glyphs.length > 0, glyphs.location >= cursor,
+                      NSMaxRange(glyphs) <= NSMaxRange(run) else { continue }
+                var line = NSRange()
+                let fragment = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: &line)
+                guard NSIntersectionRange(line, glyphs) == glyphs else { continue }
+                let attributes = storage.attributes(at: formula.range.location, effectiveRange: nil)
+                guard let font = attributes[.font] as? UIFont else { continue }
+                let color = attributes[.foregroundColor] as? UIColor ?? .label
+                let rect = boundingRect(forGlyphRange: glyphs, in: container).intersection(fragment)
+                let baseline = fragment.minY + location(forGlyphAt: glyphs.location).y
+                guard let draw = TextContentRenderer.inline(formula.source, font: font, color: color,
+                    bounds: rect.offsetBy(dx: point.x, dy: point.y), baseline: baseline + point.y) else { continue }
+                if cursor < glyphs.location {
+                    super.drawGlyphs(forGlyphRange: NSRange(location: cursor, length: glyphs.location - cursor), at: point)
+                }
+                draw()
+                cursor = NSMaxRange(glyphs)
+            }
+            if cursor < NSMaxRange(run) {
+                super.drawGlyphs(forGlyphRange: NSRange(location: cursor, length: NSMaxRange(run) - cursor), at: point)
+            }
+        }
     }
 
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {

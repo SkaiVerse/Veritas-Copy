@@ -302,6 +302,19 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testInlineFormulaDrawRequiresReadableSpaceAndValidSource() throws {
+        let font = UIFont.systemFont(ofSize: 16)
+        let bounds = CGRect(x: 0, y: 0, width: 84, height: 26)
+        let draw = try XCTUnwrap(TextContentRenderer.inline("x^2", font: font, color: .black, bounds: bounds, baseline: 18))
+        let image = UIGraphicsImageRenderer(size: bounds.size).image { _ in draw() }
+        XCTAssertEqual(image.size, bounds.size)
+        XCTAssertNil(TextContentRenderer.inline("x^2", font: font, color: .black, bounds: .zero, baseline: 0))
+        XCTAssertNil(TextContentRenderer.inline("x_", font: font, color: .black, bounds: bounds, baseline: 18))
+        XCTAssertNil(TextContentRenderer.inline(String(repeating: "a", count: 128), font: font, color: .black,
+                                                bounds: bounds, baseline: 18))
+    }
+
+    @MainActor
     func testInlineMathUsesExactUTF16RangesAndRevealsSourceForEditing() throws {
         let text = "😀 $$x_i^2$$ $$y$$ $5 $10\n$$ bad$$\n\u{60}$$code$$\u{60}\n\\$$escaped$$\n$$z$$"
         let rich = NSMutableAttributedString(string: text)

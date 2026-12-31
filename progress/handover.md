@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S03.9 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
+
+codex/craft-tables after f420b18b009237c3f2d8f1a14c81b26a0df9296f. Local-only instruction in effect. Windows Python 3.11. Comparisons 69 and 131. Draw only fully visible, exact single-line formula glyph ranges using the existing typesetter and baseline. Keep original text on partial runs, wrapping, undersized space, parse failures, composition, search or native selection. Refresh only selection boundaries with nearby delimiters. No layout or storage mutation. Preserve fold positioning, clipboard, history and plain source.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-19 AC-03 BM-09 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 336 tests. Hosted test exercises bounded drawing and invalid source. Portable checks cover exact glyph ownership, fallback and no text mutation. |
+| Local Apple suite | AC-19 AC-03 BM-09 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-19 AC-03 BM-09 BL-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify actual baselines, partial invalidation, accessibility, search, selection, appearance, long lines and iPad performance. Existing PDF and interchange preserve source. Unverified visuals and exports remain open. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S03.8 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
 
 codex/craft-tables after acc99e72a0628699d9344f8e31bfbbda71b9edf3. Local-only instruction in effect. Windows Python 3.11. Comparisons 69 and 131. Identify whole double-dollar expressions in visible ordinary paragraphs using exact UTF-16 ranges. Leave selections, active editing, links, attachments, code, escaped delimiters, ordinary currency, environments and long inputs literal. No attachments or attribute mutation.

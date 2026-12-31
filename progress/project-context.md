@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S03.9 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
+
+Comparisons 69 and 131. Draw only fully visible, exact single-line formula glyph ranges using the existing typesetter and baseline. Keep original text on partial runs, wrapping, undersized space, parse failures, composition, search or native selection. Refresh only selection boundaries with nearby delimiters. No layout or storage mutation. Preserve fold positioning, clipboard, history and plain source.
+
 ## Docs S03.8 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
 
 Comparisons 69 and 131. Identify whole double-dollar expressions in visible ordinary paragraphs using exact UTF-16 ranges. Leave selections, active editing, links, attachments, code, escaped delimiters, ordinary currency, environments and long inputs literal. No attachments or attribute mutation.

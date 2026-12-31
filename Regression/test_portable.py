@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s03_inline_math_draws_only_exact_single_line_glyphs_and_retains_source(self):
+        editor = Path("App/Sources/Editor")
+        flow = (editor / "DocsPageFlow.swift").read_text(encoding="utf-8")
+        stage = flow[flow.index("override func drawGlyphs("):flow.index("override func drawBackground(")]
+        for token in ("positioned(glyphsToShow, origin)", "actual == formula.range", "NSIntersectionRange(line, glyphs) == glyphs",
+                      "TextContentRenderer.inline", "super.drawGlyphs", "cursor = NSMaxRange(glyphs)"):
+            self.assertIn(token, stage)
+        self.assertNotIn("replaceCharacters", stage)
+        code = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("coordinator.parent.searchQuery.isEmpty, tv.markedTextRange == nil", code)
+        self.assertEqual(code.count("refreshMathSelection(textView)"), 3)
+        self.assertIn("guard scale >= 0.65", (editor / "TextContentRenderer.swift").read_text(encoding="utf-8"))
+
     def test_s03_inline_math_candidates_are_bounded_visible_and_editable(self):
         src = Path("App/Sources/Editor/DocsInlineMath.swift").read_text(encoding="utf-8")
         for token in ("rich.length == index.length", "span.length <= 4096", "source.utf16.count <= 256",

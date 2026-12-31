@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S03.9 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
+
+Codex on codex/craft-tables from f420b18. Draw readable inline math in the existing TextKit run. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S03.8 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
 
 Codex on codex/craft-tables from acc99e7. Locate bounded inline math without altering source ranges. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
