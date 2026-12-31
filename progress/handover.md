@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Q04.3 · WD-03 IN-11 PF-30 ST-01 ST-06 KA-06 · 2026-12-31
+
+codex/craft-tables after f05f0db27c9327e5fa3b59069bc09867a36e2d21. Local only. Windows Python 3.11. WD-03. The published main actor clock delivers synchronously. Updating the highlight in the same delivery prevents a queued task from repopulating a cleared renderer after cancellation. Dismantling still flushes native ink first. Keep the 50 ms highlight threshold and existing incremental display invalidation. No ink geometry, persistence or renderer changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-03 IN-11 PF-30 ST-01 ST-06 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 374 tests. Checked cancellation and flush ordering, absence of delayed work and the existing time threshold. |
+| Local Apple suite | WD-03 IN-11 PF-30 ST-01 ST-06 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-03 IN-11 PF-30 ST-01 ST-06 KA-06 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Observe pause and pane replacement at the tick boundary on both handwriting surfaces. Keep real performance and recovery open. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs Q04.2 · WD-03 AC-15 AC-17 DI-16 KA-06 IN-11 · 2026-12-31
 
 codex/craft-tables after 3dd7a1d4450d617028edfdeb87bd6ec8cdd7e941. Local only. Windows Python 3.11. WD-03. Two documents may share a deduplicated audio URL. Key the shared player by document UUID and URL, changing ownership only after successful start. Scope the inspector, banners, Focus, preview pause and return, private board exit and canvas clock to that document. An explicit play in the peer can still switch tracks. Preserve native capture, seeking, rates and offline file lookup.

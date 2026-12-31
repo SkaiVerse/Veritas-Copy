@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_q04_highlight_cancellation_has_no_escaped_tick(self):
+        source = Path("App/Sources/Editor/CanvasEditorSharedHelpers.swift").read_text(encoding="utf-8")
+        dismantle = source.split("static func dismantleUIView(_ uiView: InkCanvasView", 1)[1].split("private func applyConfig", 1)[0]
+        self.assertLess(dismantle.index("uiView.flushNativeInk()"), dismantle.index("syncPlaybackSubscription(isPlaying: false"))
+        section = source.split("func syncPlaybackSubscription(", 1)[1].split("func strokes(in", 1)[0]
+        self.assertLess(section.index("playbackClockCancellable?.cancel()"), section.index("audioPlaybackHighlightTime = nil"))
+        self.assertNotIn("Task {", section)
+        self.assertIn("clock.$currentTimeSeconds.sink", section)
+        self.assertIn(">= 0.05", section)
+
     def test_q04_playback_is_owned_even_with_deduplicated_assets(self):
         editor = Path("App/Sources/Editor")
         source = (editor.parent / "AudioSync/AudioSyncManager.swift").read_text(encoding="utf-8")

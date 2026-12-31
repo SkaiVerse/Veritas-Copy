@@ -470,6 +470,7 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: InkCanvasView, coordinator: Coordinator) {
         uiView.flushNativeInk()
+        coordinator.syncPlaybackSubscription(isPlaying: false, clock: nil, canvas: uiView)
     }
 
     private func applyConfig(to canvas: InkCanvasView, coordinator: Coordinator) {
@@ -648,13 +649,13 @@ struct InkCanvasViewRepresentable: UIViewRepresentable {
             }
             subscribedClock = clock
             canvas.renderer?.audioPlaybackHighlightTime = clock.currentTimeSeconds
+            // The clock publishes synchronously from its main-actor setter. A queued
+            // task could redraw a cancelled timestamp after a pane or owner change.
             playbackClockCancellable = clock.$currentTimeSeconds.sink { [weak canvas] time in
-                Task { @MainActor [weak canvas] in
-                    guard let canvas, let renderer = canvas.renderer else { return }
-                    if abs((renderer.audioPlaybackHighlightTime ?? -1.0) - time) >= 0.05 {
-                        renderer.audioPlaybackHighlightTime = time
-                        canvas.mtkView.setNeedsDisplay()
-                    }
+                guard let canvas, let renderer = canvas.renderer else { return }
+                if abs((renderer.audioPlaybackHighlightTime ?? -1.0) - time) >= 0.05 {
+                    renderer.audioPlaybackHighlightTime = time
+                    canvas.mtkView.setNeedsDisplay()
                 }
             }
         }

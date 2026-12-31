@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Q04.3 · WD-03 IN-11 PF-30 ST-01 ST-06 KA-06 · 2026-12-31
+
+WD-03. The published main actor clock delivers synchronously. Updating the highlight in the same delivery prevents a queued task from repopulating a cleared renderer after cancellation. Dismantling still flushes native ink first. Keep the 50 ms highlight threshold and existing incremental display invalidation. No ink geometry, persistence or renderer changes.
+
 ## Docs Q04.2 · WD-03 AC-15 AC-17 DI-16 KA-06 IN-11 · 2026-12-31
 
 WD-03. Two documents may share a deduplicated audio URL. Key the shared player by document UUID and URL, changing ownership only after successful start. Scope the inspector, banners, Focus, preview pause and return, private board exit and canvas clock to that document. An explicit play in the peer can still switch tracks. Preserve native capture, seeking, rates and offline file lookup.

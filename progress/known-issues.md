@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Q04.3 · WD-03 IN-11 PF-30 ST-01 ST-06 KA-06 · 2026-12-31
+
+Q04.3 remains unverified on Apple. Observe pause and pane replacement at the tick boundary on both handwriting surfaces. Keep real performance and recovery open.
+
 ## Docs Q04.2 · WD-03 AC-15 AC-17 DI-16 KA-06 IN-11 · 2026-12-31
 
 Q04.2 remains unverified on Apple. Run shared-file switching and failed starts, seek and close a private board. Verify clock cancellation during swaps.
