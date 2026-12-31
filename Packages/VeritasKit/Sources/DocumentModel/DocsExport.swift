@@ -321,6 +321,26 @@ public enum DocsExportBuilder {
         return parts.joined(separator: "\n")
     }
 
+    private static func yamlQuoted(_ value: String) -> String {
+        var result = "\""
+        for scalar in value.unicodeScalars {
+            switch scalar.value {
+            case 0x22: result += "\\\""
+            case 0x5C: result += "\\\\"
+            case 0x0A: result += "\\n"
+            case 0x0D: result += "\\r"
+            case 0x09: result += "\\t"
+            case 0x00...0x1F, 0x7F...0x9F, 0x2028, 0x2029:
+                let hex = String(scalar.value, radix: 16, uppercase: true)
+                result += "\\u" + String(repeating: "0", count: max(0, 4 - hex.count)) + hex
+            default:
+                result += String(decoding: [scalar.value], as: UTF32.self)
+            }
+        }
+        result += "\""
+        return result
+    }
+
     public static func buildMarkdown(
         title: String,
         body: String,
@@ -331,9 +351,9 @@ public enum DocsExportBuilder {
         var lines: [String] = []
         if options.includeFrontmatter {
             let fmt = ISO8601DateFormatter()
-            let safeTitle = title.replacingOccurrences(of: "\"", with: "\\\"")
+            let safeTitle = yamlQuoted(title)
             lines.append("---")
-            lines.append("title: \"\(safeTitle)\"")
+            lines.append("title: \(safeTitle)")
             lines.append("created: \(fmt.string(from: document.createdAt))")
             lines.append("modified: \(fmt.string(from: document.modifiedAt))")
             if let day = document.dailyDate {
@@ -812,7 +832,7 @@ public struct DocsExportPlan: Equatable, Sendable {
         for table in document.tables {
             if table.isAnchored, let owner = ownerID(forAnchoredOffset: table.anchorCharIndex) {
                 if allowed.contains(owner) { tablesByBlock[owner, default: []].append(table) }
-            } else if scope == .wholeDocument {
+            } else if scope == .wholeDocument && (includeSubpages || table.placement == .floating) {
                 orphanTables.append(table)
             }
         }
@@ -822,7 +842,7 @@ public struct DocsExportPlan: Equatable, Sendable {
         for img in document.images {
             if img.isAnchored, let owner = ownerID(forAnchoredOffset: img.anchorCharIndex) {
                 if allowed.contains(owner) { imagesByBlock[owner, default: []].append(img) }
-            } else if scope == .wholeDocument {
+            } else if scope == .wholeDocument && (includeSubpages || img.placement == .floating) {
                 orphanImages.append(img)
             }
         }
@@ -834,6 +854,8 @@ public struct DocsExportPlan: Equatable, Sendable {
                 if case .text(let offset) = ref.placement?.anchor, let owner = ownerID(forAnchoredOffset: offset) {
                     if allowed.contains(owner) { collectionsByBlock[owner, default: []].append((ref, i)) }
                 } else if scope == .wholeDocument {
+                    // A stale text offset cannot prove ownership when child pages are excluded.
+                    if !includeSubpages, case .text = ref.placement?.anchor { continue }
                     orphanCollections.append((ref, i))
                 }
             }
@@ -844,7 +866,7 @@ public struct DocsExportPlan: Equatable, Sendable {
         for file in document.docsFiles ?? [] {
             if let owner = file.blockID, allowed.contains(owner) {
                 filesByBlock[owner, default: []].append(file)
-            } else if scope == .wholeDocument && (file.blockID == nil || !blocks.contains(where: { $0.id == file.blockID })) {
+            } else if scope == .wholeDocument && (file.blockID == nil || (includeSubpages && !blocks.contains(where: { $0.id == file.blockID }))) {
                 orphanFiles.append(file)
             }
         }
@@ -854,7 +876,7 @@ public struct DocsExportPlan: Equatable, Sendable {
         for sketch in document.docsSketches ?? [] {
             if let owner = sketch.blockID, allowed.contains(owner) {
                 sketchesByBlock[owner, default: []].append(sketch)
-            } else if scope == .wholeDocument && (sketch.blockID == nil || !blocks.contains(where: { $0.id == sketch.blockID })) {
+            } else if scope == .wholeDocument && (sketch.blockID == nil || (includeSubpages && !blocks.contains(where: { $0.id == sketch.blockID }))) {
                 orphanSketches.append(sketch)
             }
         }
@@ -864,7 +886,7 @@ public struct DocsExportPlan: Equatable, Sendable {
         for card in document.docsLinkCards ?? [] where card.validURL != nil {
             if let owner = card.blockID, allowed.contains(owner) {
                 linksByBlock[owner, default: []].append(card)
-            } else if scope == .wholeDocument && (card.blockID == nil || !blocks.contains(where: { $0.id == card.blockID })) {
+            } else if scope == .wholeDocument && (card.blockID == nil || (includeSubpages && !blocks.contains(where: { $0.id == card.blockID }))) {
                 orphanLinks.append(card)
             }
         }
@@ -987,7 +1009,7 @@ public struct DocsExportPlan: Equatable, Sendable {
                 end: rootEnd,
                 parentTarget: .root,
                 parentTitle: title.isEmpty ? "Document" : title,
-                includeOrphans: includeSubpages
+                includeOrphans: scope == .wholeDocument
             )
         }
 

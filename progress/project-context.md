@@ -1,5 +1,21 @@
 # Veritas project context
 
+## Docs IT-08 IT-14 IX-25 AC-15 · 2027-01-01
+
+Verified DeepSeek through 38abf14. Preserve unowned root media when subpages are excluded, without admitting child-owned or stale anchored content. Quote controls and backslashes in legacy Markdown properties. Exact private board terms precede partial matches only in the legacy lookup path. Modern board identity and revision checks stay in place.
+
+## Docs G05 S04 IT-14 IT-08 ST-07 · 2027-01-01
+
+`DocsExportBuilder.buildMarkdown` frontmatter titles now use `yamlQuoted`, escaping backslash, quote, newline/CR/tab and control scalars so YAML double-quoted scalars round-trip exact titles. Package `DeepSeekExportRegressionTests` covers backslash/control title and normal Roadmap; existing payload JSON frontmatter unchanged. Apple execution remains open.
+
+## Docs G03 S02 IX-25 AC-15 ST-07 · 2027-01-01
+
+`TextBlockSearch.destination` private-board fallback resolves exact body then exact title before phrase-containing fuzzy candidates, so same-title boards cannot steal an exact matched term. Package `DeepSeekSearchDestinationTests` covers exact body/title, fuzzy first-block control and missing term; Apple execution remains open.
+
+## Docs G05 S04 IT-08 IT-14 ST-07 · 2027-01-01
+
+`DocsExportPlan.build` emits root-only orphan media (unanchored table/image, blockID-less file/sketch/link) for whole-document scope regardless of `includeSubpages`; active-page scope still excludes root orphans because orphan arrays are populated only for whole-document scope. Package `DeepSeekExportRegressionTests` covers both positive and active-page negative; Apple execution remains open.
+
 ## Docs BK-14 BK-16 DS-19 AC-01 BL-15 BM-18 KA-06 · 2027-01-01
 
 CircleCI 352 on ab8ae7d with Xcode 26.6 passed package and table gates. Debug ran 824 distinct tests, 818 passed and six failed with 13 failed assertions. No Release simulator or IPA. Check the existing manifest identity and digest before the generic filename error while retaining both validations before any write. Four workflow failures shared a prepared-copy helper that only removed slash triggers. Verify exact typed token and offset before comparing the prepared copy. Live cancellation, publication, undo and failed-write assertions stay intact. The narrow-pane test compared unscaled geometry to screen points at 50% zoom. Assert exact scaled right edge, 44-point target and 18-point icon inset at all three zooms. No gesture change.

@@ -2,6 +2,50 @@
 
 ## Resume here
 
+### Docs IT-08 IT-14 IX-25 AC-15 · 2027-01-01
+
+Local candidate codex/integration-75. Verified DeepSeek through 38abf14. Preserve unowned root media when subpages are excluded, without admitting child-owned or stale anchored content. Quote controls and backslashes in legacy Markdown properties. Exact private board terms precede partial matches only in the legacy lookup path. Modern board identity and revision checks stay in place.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | IT-08 IT-14 IX-25 AC-15 | python -B Regression/check.py and git diff --check | Passed | 425 portable tests. Full repeated 425 then stopped at missing Swift. |
+| Apple and hardware | IT-08 IT-14 IX-25 AC-15 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run DocumentModel export and board tests, inspect scoped output, then verify both pane destinations and standalone handwriting searches. Revert only this local change if the test regresses. No worker checkout changes.
+
+### Docs G05 S04 IT-14 IT-08 ST-07 · 2027-01-01
+
+deepseek/docs-72 after aece8c14f9e1ad88f32b643c23c8d7ac797b633e. Markdown frontmatter only escaped `"` in `title`, leaving backslashes and control characters raw inside the YAML double-quoted scalar (`C:\path` invalid escape; `C:\notes` decoded as newline; trailing backslash escaped closing quote; newline broke the header). Added `DocsExportBuilder.yamlQuoted` single-scalar escaping (`\\`, `\"`, `\n`, `\r`, `\t`, `\u00XX` for controls) and use it for frontmatter title; normal titles and payload JSON behavior unchanged. Added package test `DeepSeekExportRegressionTests.testMarkdownFrontmatterEscapesBackslashesAndControlCharacters`.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | G05 S04 IT-14 IT-08 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 386 portable tests; package test source only. Swift unavailable locally. |
+| Apple and iPad | G05 S04 IT-14 IT-08 ST-07 | Package `DeepSeekExportRegressionTests`/DocsExportTests, then independent Markdown/YAML parser | Unverified | Export titles containing backslashes, newlines, tabs, quotes and controls; parse frontmatter as YAML, confirm exact title round-trip and normal Roadmap unchanged; test TextBundle/Daily Markdown paths and both panes. |
+
+Markdown frontmatter escaping fix only in `DocsExport.swift` plus test; no storage/schema/backup/handwriting/shared Split View change. Roll back this commit independently; preserve newer work and user data.
+
+### Docs G03 S02 IX-25 AC-15 ST-07 · 2027-01-01
+
+deepseek/docs-72 after be8e9d5f48438b9a75cf274a2eef6b1a5f67c4d5. `TextBlockSearch.destination` private-board fallback combined exact and fuzzy matching inside one `blocks.first(where:)`, so an earlier board whose searchable text merely contained the query phrase beat a later board whose body/title exactly matched the indexed `matched` term; opening the search hit jumped to the wrong paragraph. Split fallback into ordered passes: exact body, exact title, then phrase-containing body, then phrase-containing title. Added package test `DeepSeekSearchDestinationTests.testBoardFallbackPrefersExactMatchedTextOverEarlierFuzzyCandidate` (exact body/title, fuzzy control, miss).
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | G03 S02 IX-25 AC-15 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 386 portable tests; package test source only. Swift unavailable locally. |
+| Apple and iPad | G03 S02 IX-25 AC-15 ST-07 | Package `DeepSeekSearchDestinationTests`/DocsPrivateBoardTests, then device | Unverified | Search two same-title private boards where one contains query phrase and later board has exact matched text; verify exact target opens in both panes, fuzzy fallback and missing term negatives, no standalone Library leak. |
+
+Search routing fix only in `TextBlockSearch.swift` plus test; no index, storage, schema, backup, handwriting or shared Split View change. Roll back this commit independently; keep newer work and user data.
+
+### Docs G05 S04 IT-08 IT-14 ST-07 · 2027-01-01
+
+deepseek/docs-72 after 8bbaaefd928dd9beca3737ae695092f5a3324789. `DocsExportPlan.build` collected root-owned unowned/orphan media (floating table/image, blockID-less file/sketch/link) only for `scope == .wholeDocument`, but passed `includeOrphans: includeSubpages`; with Include Subpages off, root-owned media vanished from whole-document exports. Pass `includeOrphans: scope == .wholeDocument` so root-only orphan content is emitted independently of subpage inclusion while active-page scope stays unchanged. Added package test `DeepSeekExportRegressionTests.testRootOrphanMediaSurvivesWhenSubpagesAreExcluded` (positive whole-doc false/true and active-page negative).
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | G05 S04 IT-08 IT-14 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 386 portable tests; package test source only. Swift unavailable locally. |
+| Apple and iPad | G05 S04 IT-08 IT-14 ST-07 | Package `DeepSeekExportRegressionTests`, hosted export suites, independent readers | Unverified | Export Whole Doc with Include Subpages off/on for floating/unanchored media and active-page negative; verify Markdown/HTML/PDF/Word outputs in independent readers and both panes. |
+
+Export plan scoping fix only in `DocsExport.swift` plus test; no storage/schema/backup/handwriting/shared Split View change. Roll back this commit independently; preserve newer work and user data.
+
 ### Docs BK-14 BK-16 DS-19 AC-01 BL-15 BM-18 KA-06 · 2027-01-01
 
 Local candidate codex/integration-75. CircleCI 352 on ab8ae7d with Xcode 26.6 passed package and table gates. Debug ran 824 distinct tests, 818 passed and six failed with 13 failed assertions. No Release simulator or IPA. Check the existing manifest identity and digest before the generic filename error while retaining both validations before any write. Four workflow failures shared a prepared-copy helper that only removed slash triggers. Verify exact typed token and offset before comparing the prepared copy. Live cancellation, publication, undo and failed-write assertions stay intact. The narrow-pane test compared unscaled geometry to screen points at 50% zoom. Assert exact scaled right edge, 44-point target and 18-point icon inset at all three zooms. No gesture change.

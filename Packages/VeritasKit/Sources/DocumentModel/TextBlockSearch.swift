@@ -77,19 +77,32 @@ public enum TextBlockSearch {
                 uniquingKeysWith: { first, _ in first }
             )
             let phrase = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            let boardMatch = blocks.first(where: { candidate in
+            let candidates = blocks.compactMap { candidate -> (block: TextBlock, body: String, title: String)? in
                 guard case .whiteboard(let boardID) = candidate.content,
-                      let board = boardsByID[boardID] else { return false }
-                let body = (board.searchableText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                return !body.isEmpty && (matched == body || (!phrase.isEmpty && matched.localizedCaseInsensitiveContains(phrase) && body.localizedCaseInsensitiveContains(phrase)))
-            }) ?? blocks.first(where: { candidate in
-                guard case .whiteboard(let boardID) = candidate.content,
-                      let board = boardsByID[boardID] else { return false }
-                let title = board.title.trimmingCharacters(in: .whitespacesAndNewlines)
-                return matched == title || (!phrase.isEmpty && matched.localizedCaseInsensitiveContains(phrase) && title.localizedCaseInsensitiveContains(phrase))
-            })
+                      let board = boardsByID[boardID] else { return nil }
+                return (candidate,
+                        (board.searchableText ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                        board.title.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            // Prefer the exact indexed term over an earlier board that merely contains the query phrase.
+            var boardMatch = candidates.first { !$0.body.isEmpty && $0.body == matched }
+            if boardMatch == nil {
+                boardMatch = candidates.first { $0.title == matched }
+            }
+            if boardMatch == nil, !phrase.isEmpty {
+                boardMatch = candidates.first {
+                    !$0.body.isEmpty && matched.localizedCaseInsensitiveContains(phrase) &&
+                        $0.body.localizedCaseInsensitiveContains(phrase)
+                }
+            }
+            if boardMatch == nil, !phrase.isEmpty {
+                boardMatch = candidates.first {
+                    matched.localizedCaseInsensitiveContains(phrase) &&
+                        $0.title.localizedCaseInsensitiveContains(phrase)
+                }
+            }
             guard let boardMatch else { return nil }
-            block = boardMatch
+            block = boardMatch.block
         }
         return TextBlockAddress(noteID: note.id, blockID: block.id)
     }

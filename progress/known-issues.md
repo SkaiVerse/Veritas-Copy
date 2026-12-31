@@ -1,5 +1,21 @@
 # Veritas known issues
 
+## Docs IT-08 IT-14 IX-25 AC-15 · 2027-01-01
+
+Original worker root export change could also include unresolved anchors in a narrower export. Test invalid owners separately. App-level hidden-title behavior and explicit provenance remain unchanged. Apple and device checks pending.
+
+## Docs G05 S04 IT-14 IT-08 ST-07 · 2027-01-01
+
+The DeepSeek branch escapes backslashes/control characters in Markdown frontmatter titles (`yamlQuoted`). Apple package/hosted execution and independent YAML parser verification remain unverified on Windows.
+
+## Docs G03 S02 IX-25 AC-15 ST-07 · 2027-01-01
+
+The DeepSeek branch prioritizes exact board body/title matches over earlier fuzzy phrase candidates in `TextBlockSearch.destination`. Apple package/hosted execution and device search-jump checks remain unverified on Windows.
+
+## Docs G05 S04 IT-08 IT-14 ST-07 · 2027-01-01
+
+The DeepSeek branch keeps root-owned orphan media in whole-document exports when Include Subpages is off (`includeOrphans: scope == .wholeDocument`). Apple package/hosted execution and independent output readers remain unverified on Windows; verify active-page scope still excludes root orphans.
+
 ## Docs BK-14 BK-16 DS-19 AC-01 BL-15 BM-18 KA-06 · 2027-01-01
 
 Build 352 failed in DocsInsertionWorkflowTests at 132, DocsScopedExportTests at 851 and GeminiP1GeometryTests at 16 and 18. Test corrections follow DocsInsertion preparation and DocsBlockGutterLayout coordinate contracts. The one approved run is consumed. Apple confirmation remains open.
