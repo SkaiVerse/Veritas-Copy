@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.9 · IX-16 IX-19 IX-24 IX-25 · 2026-12-31
+
+Device verification remains open for G01.9. Exercise repeated placements, unavailable views and retry after recovery. Check notifications during a long scan.
+
 ## Docs G01.8 · IX-16 IX-19 IX-25 AC-15 · 2026-12-31
 
 Device verification remains open for G01.8. Verify imported track ordering, playback and both list labels with a disposable Doc.

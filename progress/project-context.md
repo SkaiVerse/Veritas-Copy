@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.9 · IX-16 IX-19 IX-24 IX-25 · 2026-12-31
+
+Find previously reloaded the same Collection per placement and could list records for a missing view or trashed owner. Group reads by owner within one request, retain distinct routes in original order, count unreadable placements and keep retry. No cross-query cache or index changes.
+
 ## Docs G01.8 · IX-16 IX-19 IX-25 AC-15 · 2026-12-31
 
 The inspector and recording list converted stored seconds to Int unconditionally. A finite oversized value can trap during a read. Both labels now use the same checked conversion, retain ordinary truncated times and show Duration unavailable for invalid metadata. Audio bytes, playback, save and undo stay unchanged.

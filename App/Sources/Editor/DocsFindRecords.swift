@@ -7,6 +7,11 @@ struct DocsFindRecords: View {
         let link: CollectionReference
         let block: UUID
         let path: String
+
+        func accepts(_ collection: VeritasCollection) -> Bool {
+            collection.id == link.collectionID && collection.deletedAt == nil &&
+                collection.views.contains { $0.id == link.viewID }
+        }
     }
     private struct Request: Hashable {
         let owner: UUID
@@ -82,7 +87,7 @@ struct DocsFindRecords: View {
                     }
                 }
                 if skipped > 0 {
-                    Button("Couldn’t read \(skipped) Collections. Retry") { attempt += 1 }
+                    Button("Couldn’t read \(skipped) Collection placements. Retry") { attempt += 1 }
                 }
             } else if !request.placements.isEmpty { ProgressView("Searching records") }
         }
@@ -93,24 +98,36 @@ struct DocsFindRecords: View {
             }
         }
         .task(id: request) {
-            var found = [Hit]()
+            // Read once per owner, preserving the route and order of every placement.
+            let groups = Dictionary(grouping: request.placements, by: \.link.collectionID)
+            var results = [UUID: [Hit]]()
+            var visited = Set<UUID>()
             var failures = 0
-            for placement in request.placements {
+            for first in request.placements {
                 guard !Task.isCancelled else { return }
+                let id = first.link.collectionID
+                guard visited.insert(id).inserted, let placements = groups[id] else { continue }
                 do {
-                    let item = try await store.collections.load(id: placement.link.collectionID)
+                    let item = try await store.collections.load(id: id)
+                    guard !Task.isCancelled else { return }
+                    let valid = placements.filter { $0.accepts(item) }
+                    failures += placements.count - valid.count
+                    guard !valid.isEmpty else { continue }
                     for (i, record) in item.records.enumerated() {
                         if i.isMultiple(of: 64) { await Task.yield() }
                         guard !Task.isCancelled else { return }
                         if Self.matches(record, fields: item.fields, query: request.query, options: request.options) {
-                            found.append(Hit(placement: placement, revision: item.revision, record: record.id,
-                                             label: "\(item.name) › \(record.relationTitle(in: item.fields))"))
+                            let label = "\(item.name) › \(record.relationTitle(in: item.fields))"
+                            for placement in valid {
+                                results[placement.link.id, default: []].append(
+                                    Hit(placement: placement, revision: item.revision, record: record.id, label: label))
+                            }
                         }
                     }
-                } catch { failures += 1 }
+                } catch { failures += placements.count }
             }
             guard !Task.isCancelled else { return }
-            matches = found
+            matches = request.placements.flatMap { results[$0.link.id] ?? [] }
             skipped = failures
             completed = request
         }

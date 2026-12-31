@@ -6,6 +6,22 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testFindRecordPlacementRequiresLiveMatchingViewAndOwner() throws {
+        let owner = VeritasCollection(name: "Shared")
+        let link = CollectionReference(collectionID: owner.id, viewID: try XCTUnwrap(owner.views.first?.id))
+        let placement = DocsFindRecords.Placement(link: link, block: UUID(), path: "Shared")
+        XCTAssertTrue(placement.accepts(owner))
+        XCTAssertFalse(placement.accepts(VeritasCollection(name: owner.name, views: owner.views)))
+        var changed = owner
+        changed.views = [CollectionSavedView()]
+        XCTAssertFalse(placement.accepts(changed))
+        let data = try JSONEncoder().encode(owner)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["deletedAt"] = object["modifiedAt"]
+        let trashed = try JSONDecoder().decode(VeritasCollection.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertFalse(placement.accepts(trashed))
+    }
+
     func testAudioAttachmentDurationSurvivesMalformedMetadata() {
         var doc = VeritasDocument(title: "Durations", layoutMode: .textDocument)
         let times: [Double] = [95.5, 0, -0.5, .nan, .infinity, .greatestFiniteMagnitude]

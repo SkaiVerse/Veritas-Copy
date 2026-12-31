@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_collection_results_read_once_and_keep_valid_placements_in_order(self):
+        source = Path("App/Sources/Editor/DocsFindRecords.swift").read_text(encoding="utf-8")
+        self.assertLess(source.index("visited.insert(id).inserted"), source.index("store.collections.load(id: id)"))
+        self.assertLess(source.index("placements.filter { $0.accepts(item) }"), source.index("item.records.enumerated()"))
+        for guard in ["collection.deletedAt == nil", "collection.id == link.collectionID",
+                      "$0.id == link.viewID", "request.placements.flatMap", "failures += placements.count - valid.count"]:
+            self.assertIn(guard, source)
+
     def test_g01_stored_durations_cannot_trap_during_projection(self):
         app = Path("App/Sources/Editor")
         model = (app / "DocsInspectorModel.swift").read_text(encoding="utf-8")
