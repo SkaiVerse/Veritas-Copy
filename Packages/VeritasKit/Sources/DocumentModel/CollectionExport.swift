@@ -21,6 +21,8 @@ public struct CollectionExport: Sendable {
     public let rows: [[String]]
     private let numeric: Set<Int>
     private let includesRecordBody: Bool
+    private let fieldTypes: [String]
+    private let completeRecordIDs: [UUID]
 
     public init(_ item: VeritasCollection, scope: Scope) throws {
         guard item.deletedAt == nil else { throw CollectionExportError.unavailable }
@@ -51,6 +53,8 @@ public struct CollectionExport: Sendable {
             includeBody = true
         }
         includesRecordBody = includeBody
+        fieldTypes = fields.map { $0.kind.rawValue }
+        completeRecordIDs = includeBody ? order.map { item.records[$0].id } : []
         headings = fields.map(\.name) + (includeBody ? ["Record page"] : [])
         numeric = Set(fields.indices.filter { fields[$0].kind == .number })
         let labels = Dictionary(uniqueKeysWithValues: fields.flatMap(\.choices).map { ($0.id, $0.name) })
@@ -158,7 +162,14 @@ public struct CollectionExport: Sendable {
                     .replacingOccurrences(of: "\u{0085}", with: "\\u0085")
                     .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
                     .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
-                text = "---\nproperties: " + json + "\n---\n\n"
+                // The type vector follows the projected properties in order.
+                // A saved view must not disclose stable private record IDs.
+                let types = String(decoding: try encoder.encode(fieldTypes), as: UTF8.self)
+                text = "---\nproperties: " + json + "\nfieldTypes: " + types + "\n"
+                if includesRecordBody {
+                    text += "recordID: \"" + completeRecordIDs[offset].uuidString + "\"\n"
+                }
+                text += "---\n\n"
             }
             let heading = row[0].isEmpty ? "Record \(offset + 1)" : row[0]
             text += "# " + Self.escapeMarkdown(heading) + "\n"

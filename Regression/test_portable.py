@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_property_types_follow_projection_and_ids_are_complete_only(self):
+        src = Path("Packages/VeritasKit/Sources/DocumentModel/CollectionExport.swift").read_text(encoding="utf-8")
+        for token in ("fieldTypes = fields.map { $0.kind.rawValue }",
+                      "completeRecordIDs = includeBody ? order.map { item.records[$0].id } : []",
+                      "encoder.encode(fieldTypes)", "completeRecordIDs[offset].uuidString"):
+            self.assertIn(token, src)
+        stage = src.split("public func markdownRecords")[1].split("let heading = row")[0]
+        self.assertLess(stage.index("if includeProperties"), stage.index("if includesRecordBody"))
+        self.assertLess(stage.index("if includesRecordBody"), stage.index("recordID:"))
+
     def test_s04_word_review_shares_readback_bytes_and_preserves_final_guards(self):
         editor = Path("App/Sources/Editor")
         src = (editor / "DocsExportSheet.swift").read_text(encoding="utf-8")

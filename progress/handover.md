@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.22 · CL-115 CL-82 CL-83 IT-14 · 2026-12-31
+
+codex/craft-tables after 69c7ee26d571132bfa058ad8badaac3a1e87dd3b. Local only. Windows Python 3.11. Comparison 140. Keep ordered property pairs and add aligned field types only for the projected columns. Include stable record IDs only for Complete Collection with properties enabled and disclose scope in the sheet. Preserve view privacy, numbered filenames and plain output.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-115 CL-82 CL-83 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 360 tests. Hosted tests cover repeated titles, leap date, reordering, a hidden type and frontmatter disabled. |
+| Local Apple suite | CL-115 CL-82 CL-83 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-115 CL-82 CL-83 IT-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next add optional record-relative files for a complete export only. Verify independent parsing, share and provider cancellation on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs S04.21 · IT-18 IT-08 IT-14 CL-82 · 2026-12-31
 
 codex/craft-tables after db02eb5f814119dd357539941316b11cb6b751a1. Local-only instruction in effect. Windows Python 3.11. Comparison 137. Enable Word in the existing Docs format picker. Offer paper, orientation, numbering and subpage controls. Use a content-only readback preview with pictures listed separately. ZIP assembly and import parsing for preview run off the editor actor. Use exactly reviewed bytes and retain pane, saved-view and owner checks before sharing. No new dependency.

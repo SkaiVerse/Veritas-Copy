@@ -101,6 +101,11 @@ struct CollectionExportSheet: View {
                         Toggle("One File per Record", isOn: $separateRecords)
                         if separateRecords {
                             Toggle("Properties as Frontmatter", isOn: $properties)
+                            if properties {
+                                Text(complete ? "Includes field types and stable record IDs."
+                                              : "Includes visible field types. Record IDs stay private.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     } footer: {
                         if separateRecords {

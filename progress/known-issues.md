@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.22 · CL-115 CL-82 CL-83 IT-14 · 2026-12-31
+
+S04.22 remains unverified on Apple. Next add optional record-relative files for a complete export only. Verify independent parsing, share and provider cancellation on iPad.
+
 ## Docs S04.21 · IT-18 IT-08 IT-14 CL-82 · 2026-12-31
 
 Device verification remains open for S04.21. External Word and Pages layout, VoiceOver, long documents, missing assets, drawing output and both Split panes remain unverified. Check S04 conditional import and history gates next.

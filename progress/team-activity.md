@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.22 · CL-115 CL-82 CL-83 IT-14 · 2026-12-31
+
+Codex on codex/craft-tables from 69c7ee2. Preserve field types and complete record identity in frontmatter. No changes to either handwriting mode.
+
 ## Docs S04.21 · IT-18 IT-08 IT-14 CL-82 · 2026-12-31
 
 Codex on codex/craft-tables from db02eb5. Offer Word export with in-memory readback and reviewed-byte delivery. Docs scope only. No ink engine, canvas, persisted format or peer routing edits.

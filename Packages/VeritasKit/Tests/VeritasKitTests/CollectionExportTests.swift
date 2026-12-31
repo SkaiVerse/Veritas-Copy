@@ -2,6 +2,34 @@ import XCTest
 import DocumentModel
 
 final class CollectionExportTests: XCTestCase {
+    func testFrontmatterIdentifiesCompleteRecordsAndOnlyVisibleFieldTypes() throws {
+        let title = CollectionField(name: "Name", kind: .text)
+        let date = CollectionField(name: "Due", kind: .date)
+        let hidden = CollectionField(name: "Private", kind: .checkbox)
+        var config = CollectionViewConfiguration()
+        config.presentation.hidden = [hidden.id]
+        let view = CollectionSavedView(configuration: config)
+        var item = VeritasCollection(name: "List", fields: [title, date, hidden], records: (0..<2).map { _ in
+            CollectionRecord(values: [title.id: .text("Same"), date.id: .date(year: 2024, month: 2, day: 29)])
+        }, views: [view])
+        let visible = try CollectionExport(item, scope: .view(view.id)).markdownRecords(includeProperties: true)
+        for file in visible {
+            let text = String(decoding: file.data, as: UTF8.self)
+            XCTAssertTrue(text.contains("fieldTypes: [\"text\",\"date\"]\n"))
+            XCTAssertFalse(text.contains("checkbox"))
+            XCTAssertFalse(text.contains("recordID:"))
+        }
+        let first = item.records[0].id.uuidString
+        item.records.reverse()
+        let complete = try CollectionExport(item, scope: .complete)
+        let files = try complete.markdownRecords(includeProperties: true)
+        let output = String(decoding: files[1].data, as: UTF8.self)
+        XCTAssertTrue(output.contains("recordID: \"" + first + "\""))
+        XCTAssertTrue(output.contains("fieldTypes: [\"text\",\"date\",\"checkbox\"]"))
+        let plain = try complete.markdownRecords(includeProperties: false)
+        XCTAssertFalse(String(decoding: plain[1].data, as: UTF8.self).contains(first))
+    }
+
     func testIndividualRecordFilesKeepFrontmatterScopedAndRoundTripLiteralValues() throws {
         let field = CollectionField(name: "Name: title", kind: .text)
         let hidden = CollectionField(name: "Private", kind: .text)

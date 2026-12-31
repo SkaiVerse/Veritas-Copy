@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.22 · CL-115 CL-82 CL-83 IT-14 · 2026-12-31
+
+Comparison 140. Keep ordered property pairs and add aligned field types only for the projected columns. Include stable record IDs only for Complete Collection with properties enabled and disclose scope in the sheet. Preserve view privacy, numbered filenames and plain output.
+
 ## Docs S04.21 · IT-18 IT-08 IT-14 CL-82 · 2026-12-31
 
 Comparison 137. Enable Word in the existing Docs format picker. Offer paper, orientation, numbering and subpage controls. Use a content-only readback preview with pictures listed separately. ZIP assembly and import parsing for preview run off the editor actor. Use exactly reviewed bytes and retain pane, saved-view and owner checks before sharing. No new dependency.
