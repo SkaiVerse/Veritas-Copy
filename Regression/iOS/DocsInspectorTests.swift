@@ -6,6 +6,25 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testSidebarExportRechecksSameSecondBodyChangesBeforeDelivery() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        var doc = VeritasDocument(title: "Same", layoutMode: .textDocument, richBodyPlainText: "Original")
+        let card = NoteCardSummary(from: doc)
+        try store.saveDocument(doc)
+        try store.saveManifest(.init(summaries: [card]))
+        XCTAssertThrowsError(try DocsExportSource.folder(card, mounted: [doc.id], store: store))
+        let source = try DocsExportSource.folder(card, mounted: [], store: store)
+        XCTAssertEqual(source.folderCard?.id, doc.id)
+        XCTAssertEqual(source.document.richBodyPlainText, "Original")
+        try source.validateFolderDelivery(mounted: [], store: store)
+        XCTAssertThrowsError(try source.validateFolderDelivery(mounted: [doc.id], store: store))
+        doc.richBodyPlainText = "Changed"
+        try store.saveDocument(doc)
+        XCTAssertThrowsError(try source.validateFolderDelivery(mounted: [], store: store))
+    }
+
     func testFolderActionsRejectMountedAndChangedDocsBeforeAtomicMetadataUpdate() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

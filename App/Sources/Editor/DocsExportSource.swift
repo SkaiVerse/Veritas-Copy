@@ -16,6 +16,26 @@ struct DocsExportSource: Identifiable {
     func matches(_ live: VeritasDocument, origin: DocsInsertionOrigin, revision: Int) -> Bool {
         self.origin == origin && self.revision == revision && live == committed
     }
+    private(set) var folderCard: NoteCardSummary?
+
+    @MainActor static func folder(_ card: NoteCardSummary, mounted: Set<UUID>,
+                                  store: VeritasLibraryStore) throws -> Self {
+        let (_, _, note) = try DocsFolderChange.checked(card, mounted: mounted, store: store)
+        let snapshot = try DocsCapture.snapshot(note)
+        guard var source = Self(document: note, snapshot: snapshot, route: DocsPageRoute()) else {
+            throw DocsNavigationError.changed
+        }
+        source.folderCard = card
+        return source
+    }
+
+    /// Check the entire saved value at delivery, including edits within one timestamp.
+    func validateFolderDelivery(mounted: Set<UUID>, store: VeritasLibraryStore) throws {
+        guard let folderCard else { return }
+        let (_, _, note) = try DocsFolderChange.checked(folderCard, mounted: mounted, store: store)
+        guard note == committed else { throw DocsNavigationError.changed }
+    }
+
     let snapshot: TextBlockSnapshot
     let pageID: UUID?
     let selection: [Fragment]

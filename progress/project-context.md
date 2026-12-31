@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.16 · IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 · 2026-12-31
+
+Reuse closed Doc metadata checks for sidebar export. Freeze the saved source with its own TextKit snapshot, require the complete original saved value again on copy, print, bundle, file or backup delivery and discard invalid backup output. Keep the existing live source validation and scope rules. No change to actual destinations or consent.
+
 ## Docs G01.15 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
 
 The current Doc can now star or unstar from its own sidebar. Require a matching active lease, clean draft and successful navigation flush. Use the host save callback shared with Quick Entry to update both the note and summary in either pane. No saved-file reload, Trash for a mounted owner or peer metadata action.

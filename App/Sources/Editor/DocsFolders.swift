@@ -24,20 +24,28 @@ enum DocsFolderChange {
     case favorite(Bool)
     case trash
 
-    func publish(_ card: NoteCardSummary, mounted: Set<UUID>, store: VeritasLibraryStore,
-                 now: Date = Date()) throws -> NoteCardSummary {
+    static func checked(_ card: NoteCardSummary, mounted: Set<UUID>, store: VeritasLibraryStore) throws
+        -> (VeritasLibraryStore.RestoreSnapshot, Int, VeritasDocument) {
         guard card.isTextDocument, !card.isWhiteboard, card.deletedAt == nil,
               !mounted.contains(card.id) else { throw DocsNavigationError.changed }
         let snapshot = try store.taskEditSnapshot(for: [card.id])
-        var catalog = snapshot.manifest
+        let catalog = snapshot.manifest
         var expected = card
         // The existing manifest and note encoders use whole-second ISO dates.
         expected.createdAt = Date(timeIntervalSince1970: floor(card.createdAt.timeIntervalSince1970))
         expected.modifiedAt = Date(timeIntervalSince1970: floor(card.modifiedAt.timeIntervalSince1970))
         guard let index = catalog.summaries.firstIndex(of: expected) else { throw DocsNavigationError.changed }
-        var note = try store.loadDocument(id: card.id)
+        let note = try store.loadDocument(id: card.id)
         guard NoteCardSummary(from: note) == expected, note.layoutMode == .textDocument,
               note.isPrivateDocBoard != true else { throw DocsNavigationError.changed }
+        return (snapshot, index, note)
+    }
+
+    func publish(_ card: NoteCardSummary, mounted: Set<UUID>, store: VeritasLibraryStore,
+                 now: Date = Date()) throws -> NoteCardSummary {
+        let (snapshot, index, source) = try Self.checked(card, mounted: mounted, store: store)
+        var catalog = snapshot.manifest
+        var note = source
         var updated = card
         switch self {
         case .favorite(let enabled):

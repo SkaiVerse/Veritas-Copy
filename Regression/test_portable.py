@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_reviewed_folder_share_checks_full_doc_at_delivery(self):
+        editor = Path("App/Sources/Editor")
+        source = (editor / "DocsExportSource.swift").read_text(encoding="utf-8")
+        self.assertIn("guard note == committed else", source)
+        self.assertIn("DocsCapture.snapshot(note)", source)
+        sheet = (editor / "DocsExportSheet.swift").read_text(encoding="utf-8")
+        backup = sheet[sheet.index("private func prepareBackup"):sheet.index("private func preparePreview")]
+        self.assertLess(backup.index("try validateDelivery()"), backup.index("shareURL = url"))
+        self.assertIn("removeItem", backup[backup.index("try validateDelivery()"):])
+        deliver = sheet[sheet.index("private func deliver()"):sheet.index("// MARK: - Preview Pane")]
+        self.assertLess(deliver.index("try validateDelivery()"), deliver.index("switch action"))
+
     def test_g01_current_doc_star_uses_flushed_live_owner_only(self):
         editor = Path("App/Sources/Editor")
         source = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

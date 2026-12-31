@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.16 · IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from 21e8232. Validate the reviewed saved Doc again before external delivery. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G01.15 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from ed81f67. Star the current Doc through its live owner in either pane. Docs scope only. Existing host save and backup path. No ink, canvas, schema or routing changes.

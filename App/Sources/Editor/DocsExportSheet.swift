@@ -715,9 +715,12 @@ struct DocsExportSheet: View {
     let store: CollectionStore
     let assetDirectory: URL
     let isCurrent: () -> Bool
+    let validateDelivery: () throws -> Void
     private var document: VeritasDocument { source.document }
 
-    init(source: DocsExportSource, store: CollectionStore, assetDirectory: URL, isCurrent: @escaping () -> Bool) {
+    init(source: DocsExportSource, store: CollectionStore, assetDirectory: URL,
+         validateDelivery: @escaping () throws -> Void = {}, isCurrent: @escaping () -> Bool) {
+        self.validateDelivery = validateDelivery
         self.source = source
         self.store = store
         self.assetDirectory = assetDirectory
@@ -923,6 +926,12 @@ struct DocsExportSheet: View {
                 try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
                 return
             }
+            do {
+                try validateDelivery()
+            } catch {
+                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+                throw error
+            }
             exportError = nil
             shareURL = url
         } catch {
@@ -975,6 +984,7 @@ struct DocsExportSheet: View {
                 exportError = "The saved view changed. Enable previews again to review it."
                 return
             }
+            try validateDelivery()
             switch action {
             case .share: try performExport(accepted.payload, artifact: artifact)
             case .bundle:

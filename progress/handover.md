@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.16 · IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 · 2026-12-31
+
+codex/craft-tables after 21e82329a74cdf6085bd77f5e15f4af3a641bcaa. Local-only instruction in effect. Windows Python 3.11. Reuse closed Doc metadata checks for sidebar export. Freeze the saved source with its own TextKit snapshot, require the complete original saved value again on copy, print, bundle, file or backup delivery and discard invalid backup output. Keep the existing live source validation and scope rules. No change to actual destinations or consent.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 222 tests. Added portable delivery order and hosted mounted, accepted and same-timestamp changed-body tests. |
+| Local Apple suite | IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Connect row Share. Check preview, changed file rejection and cleanup in both panes with mixed assets and explicit backup. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.15 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
 
 codex/craft-tables after ed81f674d12d38eed2f6ef84d6b817fff3ec5a51. Local-only instruction in effect. Windows Python 3.11. The current Doc can now star or unstar from its own sidebar. Require a matching active lease, clean draft and successful navigation flush. Use the host save callback shared with Quick Entry to update both the note and summary in either pane. No saved-file reload, Trash for a mounted owner or peer metadata action.
