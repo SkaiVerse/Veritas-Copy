@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.24 · CL-116 CL-115 IT-16 · 2026-12-31
+
+Comparison 140. Build an isolated archive member list for direct files and recordings from an explicitly complete Collection. Use generated relative paths and record folders, validate exact hashes and file sizes and bound member count and total bytes. No asset access from ordinary files, saved views or Library roots. No UI yet.
+
 ## Docs S04.23 · CL-115 CL-82 IT-14 · 2026-12-31
 
 Comparison 140. Collection records may contain a page without a single property. Allow an empty property vector for explicit complete output, synthesize a numbered heading and include the body once. Retain the saved-view refusal for no visible fields.

@@ -12,6 +12,10 @@ Compare saved content byte lengths on a disposable copy with a known set of shar
 
 Use a disposable Library. Give sibling folders identical names and one child the same label as its parent. Include path separators and combining marks, repeated titles, empty groups, unfiled Docs, both handwriting modes, trash, a stale revision and a malformed parent. Compare reviewed relative paths with independent ZIP extraction on another platform. Inspect Markdown with and without subpages. Test a mounted peer with newer edits, a private record, a changed selection, oversized output and cancellation. Inspect temporary cleanup. Compare both originals and backup mirror settings before and after.
 
+## CL-116 · Complete record attachment ZIP
+
+Run CL-115 first. Use two same-title rows with different files of the same display name, a voice recording, marked-up picture, sketch, link and private board. Check the explicit archive against the complete source. Extract on another platform and follow each relative attachment link. Verify media bytes, visible markup, separate owners, absent board payloads, nested data and original photos. Cancel a large batch, change the revision and switch scope during review. Check that saved view, drafts and ordinary individual files cannot reach this option.
+
 ## CL-115 · Individual record Markdown
 
 Read properties independently as the JSON flow sequence under the YAML properties key. Preserve order, repeated names, Unicode, newlines and literal scalar types. Compare saved view versus explicit Complete with CL-82 and CL-83 fixtures. Verify record counts, hidden lanes, files, relation scope, cancellation, stale revision, provider failure and cleanup. Never include staged private drafts.

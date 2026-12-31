@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_complete_attachment_archive_uses_only_direct_record_data(self):
+        src = Path("App/Sources/DocumentIO/CollectionRecordArchive.swift").read_text(encoding="utf-8")
+        for token in ("body.document.id == record.id", "body.assets[filename]", "VeritasLibraryStore.deduplicatedAssetFilename",
+                      "Int64(bytes.count) == file.byteCount", "bytes.count <= remaining", "parts.count < 1000",
+                      "body.document.audioTracks", "body.document.docsFiles", 'prefix + "Record.md"'):
+            self.assertIn(token, src)
+        for token in ("body.collections", "docsPrivateBoards", "store.loadDocument", "body.assets.values"):
+            self.assertNotIn(token, src)
+
     def test_s04_complete_markdown_supports_a_body_without_columns(self):
         src = Path("Packages/VeritasKit/Sources/DocumentModel/CollectionExport.swift").read_text(encoding="utf-8")
         self.assertIn("guard count > 0 || includesRecordBody else", src)

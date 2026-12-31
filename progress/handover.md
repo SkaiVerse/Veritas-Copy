@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.24 · CL-116 CL-115 IT-16 · 2026-12-31
+
+codex/craft-tables after 187b3840d4a8f18f07e991ebd00501d7f96332ec. Local only. Windows Python 3.11. Comparison 140. Build an isolated archive member list for direct files and recordings from an explicitly complete Collection. Use generated relative paths and record folders, validate exact hashes and file sizes and bound member count and total bytes. No asset access from ordinary files, saved views or Library roots. No UI yet.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-116 CL-115 IT-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 362 tests. New CL-116 fixture covers equal titles, two owners, identical audio, relative links, missing bytes and unique paths. |
+| Local Apple suite | CL-116 CL-115 IT-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-116 CL-115 IT-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next flatten photos and sketches. Require explicit ZIP selection, revision checks, independent extraction and cleanup before acceptance. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs S04.23 · CL-115 CL-82 IT-14 · 2026-12-31
 
 codex/craft-tables after 1e07c5347863846f1415ebe268c56e902b139604. Local only. Windows Python 3.11. Comparison 140. Collection records may contain a page without a single property. Allow an empty property vector for explicit complete output, synthesize a numbered heading and include the body once. Retain the saved-view refusal for no visible fields.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.24 · CL-116 CL-115 IT-16 · 2026-12-31
+
+S04.24 remains unverified on Apple. Next flatten photos and sketches. Require explicit ZIP selection, revision checks, independent extraction and cleanup before acceptance.
+
 ## Docs S04.23 · CL-115 CL-82 IT-14 · 2026-12-31
 
 S04.23 remains unverified on Apple. Next implement a separate complete-scope attachment package. Physical sharing and Markdown viewer checks are open.

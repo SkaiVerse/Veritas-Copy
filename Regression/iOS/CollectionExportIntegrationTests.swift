@@ -4,6 +4,33 @@ import DocumentModel
 @testable import Veritas
 
 final class CollectionExportIntegrationTests: XCTestCase {
+    func testRecordArchiveUsesOnlyMatchingRecordAssetsAndStablePaths() throws {
+        let bytes = Data([11, 12, 13])
+        let name = VeritasLibraryStore.deduplicatedAssetFilename(for: bytes, fileExtension: "m4a")
+        var rows = [CollectionRecord]()
+        for _ in 0..<2 {
+            var row = CollectionRecord(pageText: "Same")
+            var doc = VeritasDocument(id: row.id, layoutMode: .textDocument, richBodyPlainText: "Same")
+            doc.textBlocks = [TextBlock()]
+            doc.audioTracks = [.init(filename: name)]
+            row.docsBody = try CollectionRecordBody(document: doc, assets: [name: bytes])
+            rows.append(row)
+        }
+        let item = VeritasCollection(name: "Audio", records: rows)
+        let files = try CollectionExport(item, scope: .complete).markdownRecords(includeProperties: true)
+        var archive = CollectionRecordArchive()
+        for (row, file) in zip(rows, files) { try archive.append(row, markdown: file) }
+        XCTAssertEqual(Set(archive.parts.map(\.path)).count, 4)
+        for row in rows {
+            let prefix = "Record-\(row.id.uuidString)/"
+            let page = try XCTUnwrap(archive.parts.first { $0.path == prefix + "Record.md" })
+            XCTAssertTrue(String(decoding: page.data, as: UTF8.self).contains("](assets/audio-1.m4a)"))
+            XCTAssertEqual(archive.parts.first { $0.path == prefix + "assets/audio-1.m4a" }?.data, bytes)
+        }
+        let body = try XCTUnwrap(rows.first?.docsBody)
+        XCTAssertThrowsError(try CollectionRecordArchive.checked("other", in: body))
+    }
+
     func testMarkdownBatchIsIndependentReadableAndScopedToItsStagingDirectories() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let library = VeritasLibraryStore(rootDirectory: root)

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.24 · CL-116 CL-115 IT-16 · 2026-12-31
+
+Codex on codex/craft-tables from 187b384. Scope complete-record attachments to verified owner directories. No changes to either handwriting mode.
+
 ## Docs S04.23 · CL-115 CL-82 IT-14 · 2026-12-31
 
 Codex on codex/craft-tables from 1e07c53. Export page-only records without duplicating the body as a title. No changes to either handwriting mode.
