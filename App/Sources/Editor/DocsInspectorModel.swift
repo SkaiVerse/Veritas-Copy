@@ -409,7 +409,7 @@ enum DocsInspectorProjection {
                 id: "lcd-\(card.id.uuidString)",
                 kind: .link,
                 title: card.displayTitle,
-                subtitle: card.urlString,
+                subtitle: card.validURL?.absoluteString ?? card.hostLabel,
                 assetFilename: card.thumbnailFilename,
                 url: card.validURL,
                 blockID: card.blockID,

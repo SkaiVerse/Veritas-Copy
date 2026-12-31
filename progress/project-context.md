@@ -1,5 +1,29 @@
 # Veritas project context
 
+## Docs IX-25 IX-29 IT-08 IT-13 IT-14 DI-12 DI-14 DS-07 · 2027-01-01
+
+Reviewed DeepSeek f5fce6d and a92e66e. Exact UTF-16 paragraphs win before mapping saved dividers to live attachments. Both navigation paths use the resolved range. Decode metadata entities once. Reject credential-bearing and oversized link targets in previews, actions and both export paths without rewriting saved cards. Retain the neutral Parent backlink when Show Title is off. This supersedes the worker claims below about revealing hidden titles and raw URL fallback.
+
+## Docs G05 IT-08 IT-14 ST-07 · 2027-01-01
+
+Hosted `DeepSeekExportParentTitleTests` builds a title/child/body Doc through `DocsExportSource`, asserts the child `pageSectionHeader.parentTitle` is the real document title with Show Title off and unchanged with Show Title on. Apple execution remains open.
+
+## Docs G02 G05 IT-14 DI-12 ST-07 · 2027-01-01
+
+`DocsMediaValidation.safeExternalURL` now matches `DocsWordDocument.link`: http/https with nonempty host, no user/password credentials, and UTF-8 absolute URL length ≤ 8192. Cards with rejected URLs keep their raw text display and are omitted as link targets rather than failing the whole Word export. Package `DeepSeekMediaAndLinksTests` and portable guard cover credentials/length/normal links; Apple verification remains open.
+
+## Docs G02 DI-12 DI-14 IT-12 ST-07 · 2027-01-01
+
+`DocsMediaValidation.decodeBasicEntities` now performs a single UTF-16 scan for the existing basic entity set (`amp/lt/gt/quot/#39/apos/nbsp`), so `&amp;lt;` decodes to literal `&lt;` instead of `<`; emoji surrogate pairs stay intact and unknown/numeric entities remain literal. Applies to both HTML title and description extraction; package `DeepSeekMediaAndLinksTests` covers double-escaped, mixed, emoji and unknown cases. No network or stored-field change; Apple execution remains open.
+
+## Docs S02 IX-25 IX-29 IX-30 ST-07 · 2027-01-01
+
+`DocsContentSearch.Occurrence.resolve` compares the live paragraph after normalizing restored divider attachments to the plain `---` projection, then maps the stored plain relative range onto the live UTF-16 attachment range; paragraphs without dividers keep direct offsets. Hosted `DeepSeekSearchDividerTests` and portable output/search guard cover the unchanged-note divider hit and negative owner/text cases. Apple execution remains open.
+
+## Docs G05 IT-08 IT-14 AC-11 ST-07 · 2027-01-01
+
+`DocsExportSource.fragments` always supplies the actual document/active-page title to `DocsExportPlan.build`; Show Title controls only the main title rendering in payload/renderers. Child page back-link labels therefore carry the real parent title even when Show Title is off. Portable guard `test_deepseek_output_search.py` locks this. Apple output verification remains open.
+
 ## Docs CL-99 CL-104 DS-04 TK-23 WD-04 IX-21 BL-14 AC-16 KA-06 · 2027-01-01
 
 Reviewed Gemini 7181391, fbadf3e and 39c6be2. Integrated Gallery and Board summaries, record targets, style filtering, task and planning counts, Quick Open, equation labels and page card contrast. Kept collection navigation and template repairs. Shared the field summary, expanded lane controls and placed equation targets inside the button. Use public collection initialization for stale revisions, locale-aware assertions and main actor view tests.

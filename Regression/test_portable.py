@@ -813,7 +813,12 @@ class EvidenceTests(unittest.TestCase):
         jump = src[src.index("private func openContentHit"):src.index("private func chooseQuickTarget")]
         self.assertLess(jump.index("hit.id != bridge.primary"), jump.index("store.loadDocument"))
         self.assertLess(jump.index("try DocsContentSearch.validate"), jump.index("try chooseQuickTarget"))
-        self.assertIn("start + relative.location", jump)
+        # Stored dividers use three UTF-16 units and live attachments use one.
+        # Applying the saved offset directly can highlight a different character.
+        self.assertNotIn("start + relative.location", jump)
+        self.assertIn("let highlight = occurrence.resolve(hit.id, index: snapshot.index, text: snapshot.rich.string as NSString)", jump)
+        self.assertLess(jump.index("let highlight = occurrence.resolve"), jump.index("highlightRange: highlight"))
+        self.assertIn("line.location + relative.location", (editor / "DocsContentSearch.swift").read_text(encoding="utf-8"))
 
     def test_s02_content_search_prioritizes_live_owners_and_propagates_cancellation(self):
         src = Path("App/Sources/Editor/DocsContentSearch.swift").read_text(encoding="utf-8")

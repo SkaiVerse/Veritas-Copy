@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs IX-25 IX-29 IT-08 IT-13 IT-14 DI-12 DI-14 DS-07 · 2027-01-01
+
+Isolated integration candidate only. Reviewed DeepSeek f5fce6d and a92e66e. Exact UTF-16 paragraphs win before mapping saved dividers to live attachments. Both navigation paths use the resolved range. Decode metadata entities once. Reject credential-bearing and oversized link targets in previews, actions and both export paths without rewriting saved cards. Retain the neutral Parent backlink when Show Title is off. This supersedes the worker claims below about revealing hidden titles and raw URL fallback.
+
 ## Docs CL-99 CL-104 DS-04 TK-23 WD-04 IX-21 BL-14 AC-16 KA-06 · 2027-01-01
 
 Isolated integration candidate only. Reviewed Gemini 7181391, fbadf3e and 39c6be2. Integrated Gallery and Board summaries, record targets, style filtering, task and planning counts, Quick Open, equation labels and page card contrast. Kept collection navigation and template repairs. Shared the field summary, expanded lane controls and placed equation targets inside the button. Use public collection initialization for stale revisions, locale-aware assertions and main actor view tests.

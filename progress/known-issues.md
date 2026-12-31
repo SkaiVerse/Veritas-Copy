@@ -1,5 +1,29 @@
 # Veritas known issues
 
+## Docs IX-25 IX-29 IT-08 IT-13 IT-14 DI-12 DI-14 DS-07 · 2027-01-01
+
+Review prevented disclosure of a hidden scope name and credential-bearing URLs. Hosted and package examples cover both title settings and legacy card retention. No changes to handwriting or persistence.
+
+## Docs G05 IT-08 IT-14 ST-07 · 2027-01-01
+
+Hosted `DeepSeekExportParentTitleTests` covers child back-link parent titles with Show Title off/on on the DeepSeek branch. Apple Debug/Release execution and independent output readers remain unverified on Windows.
+
+## Docs G02 G05 IT-14 DI-12 ST-07 · 2027-01-01
+
+The DeepSeek branch aligns link-card URL validation with Word's hyperlink policy (reject credentials and >8192-byte URLs). Apple package/hosted export/readback tests and device link-card UI checks remain unverified on Windows; verify existing stored cards degrade to readable text without data loss.
+
+## Docs G02 DI-12 DI-14 IT-12 ST-07 · 2027-01-01
+
+The DeepSeek branch makes HTML metadata entity decoding single-pass (no double-decoding `&amp;lt;`) and preserves emoji/unknown entities. Package `DeepSeekMediaAndLinksTests` and hosted DocsMediaR77Tests remain unverified on Windows/Apple; verify explicit Reload Link Info, offline behavior and both panes on iPad.
+
+## Docs S02 IX-25 IX-29 IX-30 ST-07 · 2027-01-01
+
+The DeepSeek branch adds divider normalization/mapping in `DocsContentSearch.Occurrence.resolve` and hosted `DeepSeekSearchDividerTests`. Apple Debug/Release execution and device jump/highlight evidence remain unverified on Windows; check custom divider rules, emoji offsets and both panes.
+
+## Docs G05 IT-08 IT-14 AC-11 ST-07 · 2027-01-01
+
+The DeepSeek branch fixes the Show Title off “Back to Parent” label by passing the real scope title to `DocsExportPlan.build`. Apple package/hosted export suites and independent Word/Pages/PDF readers remain unverified on Windows; P5/P7 physical checks for Show Title off remain open.
+
 ## Docs CL-99 CL-104 DS-04 TK-23 WD-04 IX-21 BL-14 AC-16 KA-06 · 2027-01-01
 
 Worker source checks alone missed a restricted setter and actor boundaries. Check Apple test discovery and visual behavior. Localization proposal remains open.

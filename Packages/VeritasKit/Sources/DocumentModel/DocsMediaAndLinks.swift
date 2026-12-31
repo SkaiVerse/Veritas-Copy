@@ -152,14 +152,15 @@ public struct DocsRichLinkCard: Identifiable, Codable, Hashable, Sendable {
     }
 
     public var hostLabel: String {
-        guard let url = validURL else { return urlString }
-        let host = url.host ?? url.absoluteString
+        // A previously stored URL may contain credentials. Never fall back to the raw URL.
+        guard let host = URL(string: urlString.trimmingCharacters(in: .whitespacesAndNewlines))?.host,
+              !host.isEmpty, host.utf8.count <= 255 else { return "Link" }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
     public var displayTitle: String {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? hostLabel : trimmed
+        return trimmed.isEmpty || trimmed == urlString && validURL == nil ? hostLabel : trimmed
     }
 
     public var isOfflineOnly: Bool { lastFetchedAt == nil }
@@ -193,7 +194,9 @@ public enum DocsMediaValidation {
               let url = URL(string: trimmed),
               let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https",
-              url.host?.isEmpty == false else {
+              url.host?.isEmpty == false,
+              url.user == nil, url.password == nil,
+              url.absoluteString.utf8.count <= 8192 else {
             return nil
         }
         return url
@@ -245,14 +248,34 @@ public enum DocsMediaValidation {
     }
 
     private static func decodeBasicEntities(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "&amp;", with: "&")
-            .replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&quot;", with: "\"")
-            .replacingOccurrences(of: "&#39;", with: "'")
-            .replacingOccurrences(of: "&apos;", with: "'")
-            .replacingOccurrences(of: "&nbsp;", with: " ")
+        let replacements: [String: String] = [
+            "amp": "&", "lt": "<", "gt": ">", "quot": "\"",
+            "#39": "'", "apos": "'", "nbsp": " "
+        ]
+        let units = Array(value.utf16)
+        var output = [UInt16]()
+        var i = 0
+        while i < units.count {
+            guard units[i] == 38 else {
+                output.append(units[i])
+                i += 1
+                continue
+            }
+            var j = i + 1
+            let limit = min(units.count, i + 11)
+            while j < limit && units[j] != 59 { j += 1 }
+            if j < units.count, units[j] == 59, j > i + 1 {
+                let body = String(decoding: units[(i + 1)..<j], as: UTF16.self)
+                if let replacement = replacements[body] {
+                    output.append(contentsOf: replacement.utf16)
+                    i = j + 1
+                    continue
+                }
+            }
+            output.append(38)
+            i += 1
+        }
+        return String(decoding: output, as: UTF16.self)
     }
 
     /// D01.3: Computes a safe display rename that preserves the original file extension

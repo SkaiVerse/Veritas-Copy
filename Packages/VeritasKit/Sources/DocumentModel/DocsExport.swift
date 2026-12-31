@@ -387,7 +387,7 @@ public enum DocsExportBuilder {
                     lines.append("- \(file.displayName) (\(file.typeLabel), \(file.humanReadableSize))")
                 }
             }
-            let cards = document.docsLinkCards ?? []
+            let cards = (document.docsLinkCards ?? []).filter { $0.validURL != nil }
             if !cards.isEmpty {
                 lines.append("")
                 lines.append("## Links")
@@ -470,7 +470,7 @@ public enum DocsExportBuilder {
                     }
                 }
             }
-            let cards = document.docsLinkCards ?? []
+            let cards = (document.docsLinkCards ?? []).filter { $0.validURL != nil }
             if !cards.isEmpty {
                 paragraphs.append("<h2>Links</h2><ul>")
                 for card in cards {
@@ -673,11 +673,6 @@ public struct DocsExportPlan: Equatable, Sendable {
             .trimmingCharacters(in: .newlines)
     }
 
-    private static func safeExternalURL(_ raw: String) -> Bool {
-        guard let url = URL(string: raw), let scheme = url.scheme?.lowercased() else { return false }
-        return ["http", "https", "mailto"].contains(scheme)
-    }
-
     private static func appendFlatBody(_ body: String, into fragments: inout [Fragment]) {
         let cleaned = body.replacingOccurrences(of: "\u{FFFC}", with: "")
         for rawLine in cleaned.components(separatedBy: .newlines) {
@@ -746,7 +741,7 @@ public struct DocsExportPlan: Equatable, Sendable {
                 for img in document.images { fragments.append(.image(img)) }
                 for file in document.docsFiles ?? [] { fragments.append(.file(file)) }
                 for sketch in document.docsSketches ?? [] { fragments.append(.sketch(sketch)) }
-                for card in document.docsLinkCards ?? [] where safeExternalURL(card.urlString) {
+                for card in document.docsLinkCards ?? [] where card.validURL != nil {
                     fragments.append(.linkCard(card))
                 }
             }
@@ -866,7 +861,7 @@ public struct DocsExportPlan: Equatable, Sendable {
 
         var linksByBlock = [UUID: [DocsRichLinkCard]]()
         var orphanLinks = [DocsRichLinkCard]()
-        for card in document.docsLinkCards ?? [] where safeExternalURL(card.urlString) {
+        for card in document.docsLinkCards ?? [] where card.validURL != nil {
             if let owner = card.blockID, allowed.contains(owner) {
                 linksByBlock[owner, default: []].append(card)
             } else if scope == .wholeDocument && (card.blockID == nil || !blocks.contains(where: { $0.id == card.blockID })) {

@@ -2,6 +2,72 @@
 
 ## Resume here
 
+### Docs IX-25 IX-29 IT-08 IT-13 IT-14 DI-12 DI-14 DS-07 · 2027-01-01
+
+Local candidate codex/integration-73. Reviewed DeepSeek f5fce6d and a92e66e. Exact UTF-16 paragraphs win before mapping saved dividers to live attachments. Both navigation paths use the resolved range. Decode metadata entities once. Reject credential-bearing and oversized link targets in previews, actions and both export paths without rewriting saved cards. Retain the neutral Parent backlink when Show Title is off. This supersedes the worker claims below about revealing hidden titles and raw URL fallback.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | IX-25 IX-29 IT-08 IT-13 IT-14 DI-12 DI-14 DS-07 | python -B Regression/check.py and git diff --check | Passed | 418 portable tests. Full repeated 418 then stopped at missing Swift. |
+| Apple and hardware | IX-25 IX-29 IT-08 IT-13 IT-14 DI-12 DI-14 DS-07 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Test raw and saved dividers, equal-length stale text, exported parent labels, rejected links, valid siblings and backup round trips. Confirm both panes, export readers and P9 hardware. Revert only this local change if the test regresses. No worker checkout changes.
+
+### Docs G05 IT-08 IT-14 ST-07 · 2027-01-01
+
+deepseek/docs-72 after 1a20d819181476f019c8e1db72ba197ca1587057. Added hosted `DeepSeekExportParentTitleTests.testShowTitleOffKeepsRealParentTitleForChildPages` covering the Show Title off/on child `pageSectionHeader.parentTitle` regression fixed in `96a3d29`; test discovery confirms the new class/method. Portable output/search guard now asserts the hosted test exists. Test-only; no production change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | G05 IT-08 IT-14 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 386 portable tests; inventory lists `DeepSeekExportParentTitleTests.testShowTitleOffKeepsRealParentTitleForChildPages`. Swift unavailable locally. |
+| Apple and iPad | G05 IT-08 IT-14 ST-07 | Hosted Debug/Release then device | Unverified | Run hosted test with Show Title off/on, nested back links in Markdown/HTML/PDF/Word, independent readers and both panes. |
+
+Test-only addition; rollback this commit independently and keep production fix/records.
+
+### Docs G02 G05 IT-14 DI-12 ST-07 · 2027-01-01
+
+deepseek/docs-72 after f5fce6da863191a87302f90c4addb20c1c34d812. `DocsMediaValidation.safeExternalURL` accepted credentialed `http/https` URLs and URLs longer than 8192 UTF-8 bytes, while `DocsWordDocument.link` rejects both. A link card with such a URL passed `validURL`, entered the Word fragment stream, then threw `.unavailable` and blocked the entire Word export, while PDF/HTML accepted it. Align `safeExternalURL` with the Word link policy: require nonempty host, `url.user == nil`, `url.password == nil`, UTF-8 length ≤ 8192; invalid cards stay stored/displayable as raw text via `hostLabel` fallback but are not opened/exported as links. Added package test and portable guard.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | G02 G05 IT-14 DI-12 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 385 portable tests (one new source guard). Swift unavailable locally. |
+| Apple and iPad | G02 G05 IT-14 DI-12 ST-07 | Package DeepSeekMediaAndLinksTests/DocsMediaAndLinksTests, hosted Word/PDF/HTML export suites | Unverified | Verify credential/oversized URLs are rejected consistently without losing stored card text; normal http/https links still open/export in Word/PDF/HTML and both panes. |
+
+Validation-only fix in owned DocumentModel plus tests; no storage/schema/network/backup/handwriting/shared Split View change. Roll back by reverting this commit independently; preserve existing cards and newer work.
+
+### Docs G02 DI-12 DI-14 IT-12 ST-07 · 2027-01-01
+
+deepseek/docs-72 after 0d607ee10d556b51e6933d36f4e593e7cf958898. Link-card HTML metadata decoding used a sequential replacement chain starting with `&amp; → &`, so an authored literal `&amp;lt;` was decoded twice to `<` and remained order-dependent. `DocsMediaValidation.decodeBasicEntities` now scans UTF-16 once and replaces a known complete entity once (`amp`, `lt`, `gt`, `quot`, `#39`, `apos`, `nbsp`), preserving surrogate pairs/emoji and leaving unknown or longer numeric entities literal; title and description extraction share the same path. Added package test `DeepSeekMediaAndLinksTests.testHTMLMetadataDecodesBasicEntitiesInOnePass` and portable guard.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | G02 DI-12 DI-14 IT-12 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 384 portable tests (one new source guard); package test discovery source only. Swift unavailable locally. |
+| Apple and iPad | G02 DI-12 DI-14 IT-12 ST-07 | Package `swift test --filter DeepSeekMediaAndLinksTests`, DocsMediaR77Tests, then explicit Reload Link Info on iPad | Unverified | Check double-escaped titles, mixed entities, apostrophes/nbsp, unknown entities, emoji, offline reload/cancel/retry and unchanged URL/title storage. |
+
+Link metadata decoder fix only in `Packages/VeritasKit/Sources/DocumentModel/DocsMediaAndLinks.swift` plus tests; no network, storage, schema, backup, handwriting or shared Split View change. Roll back by reverting this commit independently; keep newer work and user data.
+
+### Docs S02 IX-25 IX-29 IX-30 ST-07 · 2027-01-01
+
+deepseek/docs-72 after 96a3d2937e523413fb5cb3e3afa4e79308e5bf00. A content-search hit inside a divider block stored its plain paragraph projection (`"---"`), but `DocsContentSearch.Occurrence.resolve` compared that directly with the live TextKit paragraph, where a restored divider is one `U+FFFC` attachment. Activating the hit failed as a changed occurrence even on an unchanged note. Resolve now normalizes live `U+FFFC` to `---` for the unchanged-paragraph check and maps the plain UTF-16 relative range onto the live attachment range (each attachment spans the three plain hyphens); ordinary paragraphs without dividers keep the direct offset path. Added hosted `DeepSeekSearchDividerTests` and portable guard in `Regression/test_deepseek_output_search.py`.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | S02 IX-25 IX-29 IX-30 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 383 portable tests (one new source guard); hosted test discovery confirms `DeepSeekSearchDividerTests.testDividerBlockHitResolvesToLiveAttachmentRange`. Swift unavailable locally. |
+| Apple and iPad | S02 IX-25 IX-29 IX-30 ST-07 | Hosted DocsQuickOpenTests/DeepSeekSearchDividerTests in Debug and Release, then device | Unverified | Run divider hit (literal quoted `"-"`/pattern), plain paragraphs, changed text/owner negatives, emoji offsets, custom divider rules, both panes and screen reader jump. Confirm highlight lands on the attachment and no false changed notice. |
+
+Search resolution fix only in `DocsContentSearch.swift` plus tests; no index, storage, schema, backup, handwriting or shared Split View routing change. Roll back by reverting this commit independently; keep newer work and user data.
+
+### Docs G05 IT-08 IT-14 AC-11 ST-07 · 2027-01-01
+
+deepseek/docs-72 after a8f35e354d687a5b650b8416ece395a8f9695e39. `DocsExportSource.fragments` passed `title: options.showTitle ? title(options.scope) : "Parent"` into `DocsExportPlan.build`. With Show Title off, every subpage section header received `parentTitle == "Parent"`, so Markdown/HTML/PDF/Word back links read “Back to Parent” instead of the actual document/active page title. Pass the real `title(options.scope)` regardless of `showTitle`; the payload and renderers already gate the visible main title on `showTitle`, while parent/back labels use the real scope title. Added portable guard `Regression/test_deepseek_output_search.py`.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | G05 IT-08 IT-14 AC-11 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 382 portable tests (one new output/search guard). Swift/Apple output comparison unavailable locally. |
+| Apple and iPad | G05 IT-08 IT-14 AC-11 ST-07 | Package/hosted export suites and independent readers | Unverified | Export Whole Doc and Current Page with Show Title off, nested child pages: back links must name the real parent in Markdown, HTML, PDF and Word; Show Title on remains identical; selected-selection path unchanged. Inspect Word/Pages PDF output and both panes. |
+
+Output-only fix in `DocsExportSource.swift`; no storage, schema, backup, handwriting, shared Split View or CI change. Roll back by reverting this commit independently; preserve newer work and user data.
+
 ### Docs CL-99 CL-104 DS-04 TK-23 WD-04 IX-21 BL-14 AC-16 KA-06 · 2027-01-01
 
 Local candidate codex/integration-73. Reviewed Gemini 7181391, fbadf3e and 39c6be2. Integrated Gallery and Board summaries, record targets, style filtering, task and planning counts, Quick Open, equation labels and page card contrast. Kept collection navigation and template repairs. Shared the field summary, expanded lane controls and placed equation targets inside the button. Use public collection initialization for stale revisions, locale-aware assertions and main actor view tests.

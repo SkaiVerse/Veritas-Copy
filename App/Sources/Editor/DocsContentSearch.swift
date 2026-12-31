@@ -45,8 +45,36 @@ enum DocsContentSearch {
             guard owner == address.noteID, index.length == text.length,
                   let row = index.blocks.firstIndex(where: { $0.id == address.blockID }) else { return nil }
             let line = TextBlockSnapshot.headingContent(index.range(row), in: text)
-            guard text.substring(with: line).utf16.elementsEqual(paragraph.utf16) else { return nil }
-            return NSRange(location: line.location + relative.location, length: relative.length)
+            let live = text.substring(with: line)
+            // Live planning snapshots contain the actual attachment. Disk projections
+            // store three hyphens for each divider. Match the exact UTF-16 form first.
+            guard relative.location >= 0, relative.length > 0,
+                  relative.location <= paragraph.utf16.count,
+                  relative.length <= paragraph.utf16.count - relative.location else { return nil }
+            if live.utf16.elementsEqual(paragraph.utf16) {
+                return NSRange(location: line.location + relative.location, length: relative.length)
+            }
+            guard live.utf16.contains(0xFFFC) else { return nil }
+            let normalized = live.replacingOccurrences(of: "\u{FFFC}", with: "---")
+            guard normalized.utf16.elementsEqual(paragraph.utf16) else { return nil }
+            let start = relative.location
+            let end = relative.location + relative.length
+            var plain = 0
+            var mappedStart: Int?
+            var mappedEnd: Int?
+            for (offset, unit) in live.utf16.enumerated() {
+                let width = unit == 0xFFFC ? 3 : 1
+                let next = plain + width
+                if plain < end && next > start {
+                    if mappedStart == nil { mappedStart = offset }
+                    mappedEnd = offset + 1
+                }
+                plain = next
+            }
+            guard let mappedStart, let mappedEnd, mappedEnd > mappedStart else { return nil }
+            let result = NSRange(location: line.location + mappedStart, length: mappedEnd - mappedStart)
+            guard NSMaxRange(result) <= text.length else { return nil }
+            return result
         }
     }
 
@@ -253,7 +281,7 @@ enum DocsContentSearch {
             let key = "image-\(image.id)"
             guard try visit(image.caption ?? "", key: key), try visit(image.assetFilename, key: key) else { return nil }
         }
-        for card in note.docsLinkCards ?? [] {
+        for card in note.docsLinkCards ?? [] where card.validURL != nil {
             for value in [card.title, card.snippet, card.urlString] {
                 guard try visit(value, key: "link-\(card.id)", block: valid(card.blockID)) else { return nil }
             }

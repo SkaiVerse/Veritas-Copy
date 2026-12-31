@@ -1035,7 +1035,7 @@ struct DocsRichLinkCardView: View {
                         .foregroundStyle(palette.secondaryText)
                         .lineLimit(1)
                 }
-                Text(card.urlString)
+                Text(card.validURL?.absoluteString ?? card.hostLabel)
                     .font(.caption2)
                     .foregroundStyle(palette.secondaryText.opacity(0.85))
                     .lineLimit(1)
@@ -1118,9 +1118,9 @@ struct DocsRichLinkCardView: View {
             Menu {
                 if let url = card.validURL {
                     Button("Open Link", systemImage: "safari") { openURL(url) }
-                }
-                Button("Copy URL", systemImage: "doc.on.doc") {
-                    UIPasteboard.general.string = card.urlString
+                    Button("Copy URL", systemImage: "doc.on.doc") {
+                        UIPasteboard.general.string = url.absoluteString
+                    }
                 }
                 if !readOnly {
                     Divider()
@@ -1128,6 +1128,7 @@ struct DocsRichLinkCardView: View {
                         showStylePicker = true
                     }
                     Button("Turn into Text Link", systemImage: "textformat", action: turnIntoText)
+                        .disabled(card.validURL == nil)
                     Button("Reload Link Info", systemImage: "arrow.clockwise", action: reloadInfo)
                         .disabled(isReloading || card.validURL == nil)
                     Divider()

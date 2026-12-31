@@ -2870,13 +2870,10 @@ public struct TextDocumentEditorView: View {
         try DocsContentSearch.validate(hit, query: query, current: current, views: views)
         guard let block = hit.block else { try chooseQuickTarget(.root(hit.id)); return }
         let address = TextBlockAddress(noteID: hit.id, blockID: block)
-        if hit.id == document.id, let relative = hit.relative {
-            guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == hit.id,
-                  let start = snapshot.index.location(of: block) else { throw DocsNavigationError.changed }
-            let highlight = NSRange(location: start + relative.location, length: relative.length)
-            guard NSMaxRange(highlight) <= snapshot.rich.length else { throw DocsNavigationError.changed }
+        if hit.id == document.id, hit.relative != nil {
             let occurrence = try DocsContentSearch.Occurrence(hit: hit, note: current)
-            guard occurrence.resolve(hit.id, index: snapshot.index, text: snapshot.rich.string as NSString) == highlight
+            guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == hit.id,
+                  let highlight = occurrence.resolve(hit.id, index: snapshot.index, text: snapshot.rich.string as NSString)
             else { throw DocsNavigationError.changed }
             revealBlock(block, fromInspector: true, highlightRange: highlight)
             if blockJump?.address == address { blockJump?.contentOccurrence = occurrence }
