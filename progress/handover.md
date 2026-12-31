@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.10 · IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+codex/craft-tables after bd321d3a4d5a39e93fde2a45bb6fb87a22b03cb3. Local-only instruction in effect. Windows Python 3.11. An unchanged Collection link and a surviving block can become unrelated after reordering. Reproject only current text anchors inside the live body and selected page. Require the original link and block together, reject a concurrent jump and leave navigation intact on failure.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-16 IX-19 IX-24 IX-25 IX-26 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 216 tests. Added portable tap-order checks and hosted reorder, truncation, foreign owner and wrong page cases. |
+| Local Apple suite | IX-16 IX-19 IX-24 IX-25 IX-26 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-16 IX-19 IX-24 IX-25 IX-26 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify a live edit during Find, then Reading, Back and repeated rail close around the same record. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.9 · IX-16 IX-19 IX-24 IX-25 · 2026-12-31
 
 codex/craft-tables after 5907cf89898872db24eb91f4efc09de16f18fcf6. Local-only instruction in effect. Windows Python 3.11. Find previously reloaded the same Collection per placement and could list records for a missing view or trashed owner. Group reads by owner within one request, retain distinct routes in original order, count unreadable placements and keep retry. No cross-query cache or index changes.

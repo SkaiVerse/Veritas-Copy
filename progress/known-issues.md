@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.10 · IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+Device verification remains open for G01.10. Verify a live edit during Find, then Reading, Back and repeated rail close around the same record.
+
 ## Docs G01.9 · IX-16 IX-19 IX-24 IX-25 · 2026-12-31
 
 Device verification remains open for G01.9. Exercise repeated placements, unavailable views and retry after recovery. Check notifications during a long scan.

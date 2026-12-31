@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_record_jump_requires_current_scoped_placement(self):
+        editor = Path("App/Sources/Editor")
+        source = (editor / "DocsFindRecords.swift").read_text(encoding="utf-8")
+        self.assertIn("$0.link == link && $0.block == block", source)
+        self.assertIn("(0...snapshot.rich.length).contains(offset)", source)
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        start = text.index("openRecord: { block, destination in")
+        tap = text[start:text.index("revealBlock(block", start)]
+        self.assertIn("blockJump == nil, DocsFindRecords.accepts", tap)
+        self.assertIn("snapshot: textFlushBox.snapshot?(), options: findOptions, page: openedPage", tap)
+
     def test_g01_collection_results_read_once_and_keep_valid_placements_in_order(self):
         source = Path("App/Sources/Editor/DocsFindRecords.swift").read_text(encoding="utf-8")
         self.assertLess(source.index("visited.insert(id).inserted"), source.index("store.collections.load(id: id)"))

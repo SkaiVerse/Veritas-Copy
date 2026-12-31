@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.10 · IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+An unchanged Collection link and a surviving block can become unrelated after reordering. Reproject only current text anchors inside the live body and selected page. Require the original link and block together, reject a concurrent jump and leave navigation intact on failure.
+
 ## Docs G01.9 · IX-16 IX-19 IX-24 IX-25 · 2026-12-31
 
 Find previously reloaded the same Collection per placement and could list records for a missing view or trashed owner. Group reads by owner within one request, retain distinct routes in original order, count unreadable placements and keep retry. No cross-query cache or index changes.

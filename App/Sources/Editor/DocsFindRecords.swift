@@ -46,14 +46,25 @@ struct DocsFindRecords: View {
         let rows = options.rows(in: index, page: page)
         let rootTitle = doc.title.isEmpty ? "Document" : doc.title
         return doc.collectionReferences.compactMap { link in
-            let row = index.index(at: link.position(in: doc).textIndex)
-            guard rows?.contains(row) != false else { return nil }
+            guard case let .text(offset) = link.position(in: doc).anchor,
+                  (0...snapshot.rich.length).contains(offset) else { return nil }
+            let row = index.index(at: offset)
+            guard index.blocks.indices.contains(row), rows?.contains(row) != false else { return nil }
             let names = DocsPageRoute.ancestors(of: row, in: index).map { idx in
                 let raw = String(snapshot.titles[idx].prefix(50)).trimmingCharacters(in: .whitespacesAndNewlines)
                 return "\(raw.isEmpty ? "Untitled" : raw) (#\(idx + 1))"
             }
             return Placement(link: link, block: index.blocks[row].id,
                              path: ([rootTitle] + names).joined(separator: " › "))
+        }
+    }
+
+    /// Both the old block and the reference can survive an edit while no longer
+    /// pointing at each other. Recompute the scoped association before navigation.
+    static func accepts(_ link: CollectionReference, at block: UUID, in document: VeritasDocument,
+                        snapshot: TextBlockSnapshot?, options: DocsFindOptions, page: UUID?) -> Bool {
+        placements(document, snapshot: snapshot, options: options, page: page).contains {
+            $0.link == link && $0.block == block
         }
     }
 

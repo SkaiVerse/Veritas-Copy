@@ -6,6 +6,24 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testFindPlacementCannotJumpToAnOldBlockAtTheSameOffset() throws {
+        let first = TextBlock(), second = TextBlock()
+        var doc = VeritasDocument(title: "Same", layoutMode: .textDocument, richBodyPlainText: "A\nB")
+        let link = CollectionReference(collectionID: UUID(), viewID: UUID(), placement: CollectionPlacement(.text(2)))
+        try doc.setCollectionReferences([link])
+        let original = makeSnapshot(text: "A\nB", blocks: [first, second], noteID: doc.id)
+        let reordered = makeSnapshot(text: "B\nA", blocks: [second, first], noteID: doc.id)
+        func accepts(_ snapshot: TextBlockSnapshot) -> Bool {
+            DocsFindRecords.accepts(link, at: second.id, in: doc, snapshot: snapshot, options: .init(), page: nil)
+        }
+        XCTAssertTrue(accepts(original))
+        XCTAssertFalse(accepts(reordered))
+        XCTAssertFalse(accepts(makeSnapshot(text: "A\nB", blocks: [first, second])))
+        XCTAssertFalse(accepts(makeSnapshot(text: "A", blocks: [second], noteID: doc.id)))
+        XCTAssertFalse(DocsFindRecords.accepts(link, at: second.id, in: doc, snapshot: original,
+                                             options: .init(pageOnly: true), page: UUID()))
+    }
+
     func testFindRecordPlacementRequiresLiveMatchingViewAndOwner() throws {
         let owner = VeritasCollection(name: "Shared")
         let link = CollectionReference(collectionID: owner.id, viewID: try XCTUnwrap(owner.views.first?.id))

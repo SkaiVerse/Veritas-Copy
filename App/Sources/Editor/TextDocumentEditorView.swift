@@ -3026,8 +3026,8 @@ public struct TextDocumentEditorView: View {
                 dispatchCommand(.scrollToCharLocation(0))
             },
             openRecord: { block, destination in
-                guard document.collectionReferences.contains(destination.link),
-                      textFlushBox.snapshot?()?.index.location(of: block) != nil else {
+                guard blockJump == nil, DocsFindRecords.accepts(destination.link, at: block, in: document,
+                      snapshot: textFlushBox.snapshot?(), options: findOptions, page: openedPage) else {
                     showToast("Collection moved. Refresh Find.")
                     return
                 }
