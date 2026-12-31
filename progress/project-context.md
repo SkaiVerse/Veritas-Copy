@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.15 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-13 · 2026-12-31
+
+Comparison 70. Add Date & Time and /time to the modern chooser. Optionally include the selected local time in the visible text. The existing day link keeps its civil date. Preserve Today, Classic insertion and archived URLs.
+
 ## Docs F03.14 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
 
 Comparison 38. Calendar previously wrote a whole legacy Doc before opening a task. Validate the displayed owner and exact task, then pass the in-memory block address with the Doc to the editor. Keep mounted sidebar navigation and expose stale results with refresh.

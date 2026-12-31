@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F03.15 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-13 · 2026-12-31
+
+Codex on codex/craft-tables from d937981. Optional time on modern Docs day links. Docs Calendar presentation only. No ink engine, canvas or document format changes.
+
 ## Docs F03.14 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
 
 Codex on codex/craft-tables from fc45c18. Read-only legacy source navigation. Docs Calendar presentation only. No ink engine, canvas or document format changes.

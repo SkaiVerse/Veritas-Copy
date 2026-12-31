@@ -14,8 +14,9 @@ enum DocsDayLink {
         return day
     }
 
-    static func command(_ date: Date) -> TextDocFormatCommand {
-        .insertLink(text: date.formatted(date: .abbreviated, time: .omitted), url: url(TextNoteDay(date)))
+    static func command(_ date: Date, includeTime: Bool = false) -> TextDocFormatCommand {
+        .insertLink(text: date.formatted(date: .abbreviated, time: includeTime ? .shortened : .omitted),
+                    url: url(TextNoteDay(date)))
     }
 }
 

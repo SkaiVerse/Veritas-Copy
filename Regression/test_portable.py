@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_date_picker_preserves_classic_and_uses_the_same_day_url(self):
+        app = Path("App/Sources/Editor")
+        picker = (app / "DocsInsertPicker.swift").read_text(encoding="utf-8")
+        self.assertIn('Toggle("Include Time"', picker)
+        self.assertIn("includeTime: timedDates && includeTime", picker)
+        editor = (app / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("timedDates: !classicToolbars", editor)
+        self.assertIn("DocsDayLink.command(date, includeTime: includeTime)", editor)
+        self.assertIn("DocsDayLink.command(Date())", editor)
+
     def test_f03_source_jump_does_not_write_legacy_documents(self):
         code = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
         jump = code[code.index("private func openTask("):code.index("private struct DailyThumbnail")]

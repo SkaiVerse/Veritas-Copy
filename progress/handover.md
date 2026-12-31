@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.15 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-13 · 2026-12-31
+
+codex/craft-tables after d937981210f9f2759e7f59ce07f530e803a7ac32. Local-only instruction in effect. Windows Python 3.11. Comparison 70. Add Date & Time and /time to the modern chooser. Optionally include the selected local time in the visible text. The existing day link keeps its civil date. Preserve Today, Classic insertion and archived URLs.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-13 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 197 tests. Added picker wiring checks and hosted URL, formatted text and command matching fixtures. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-13 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-13 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise /time, date-only and timed links at DST, undo, export and selection in both panes. Check exact badge styling separately. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F03.14 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
 
 codex/craft-tables after fc45c18a9855da78774f97cbfbc1f1c13d2ff0f9. Local-only instruction in effect. Windows Python 3.11. Comparison 38. Calendar previously wrote a whole legacy Doc before opening a task. Validate the displayed owner and exact task, then pass the in-memory block address with the Doc to the editor. Keep mounted sidebar navigation and expose stale results with refresh.

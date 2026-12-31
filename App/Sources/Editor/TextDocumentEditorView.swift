@@ -1950,7 +1950,7 @@ public struct TextDocumentEditorView: View {
         }) {
             if let request = insertRequest {
                 let picker = DocsInsertPicker(request: request, store: store, summaries: textSummaries,
-                                              designated: document.isContentTemplate == true,
+                                              designated: document.isContentTemplate == true, timedDates: !classicToolbars,
                                               placed: Set(document.collectionReferences.map(\.id)),
                                               checkCollection: {
                                                   guard insertRequest?.id == request.id, showingInsertPicker else {
@@ -9288,7 +9288,7 @@ public struct TextDocumentEditorView: View {
         var options = TextDocSlashOption.filtered(query: currentInsertQuery, scan: onScanDocument != nil && DocsInsertPicker.canScan,
                                     excerpt: VeritasEditorClipboard.shared.linkedExcerptPayload != nil,
                                     manage: insertMenu != nil && !document.collectionReferences.isEmpty,
-                                    recording: audioManager.isRecording)
+                                    recording: audioManager.isRecording, timedDates: !classicToolbars)
         if recordSession != nil {
             options.removeAll { $0.kind == .excerpt }
             let query = currentInsertQuery.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -9761,9 +9761,9 @@ public struct TextDocumentEditorView: View {
             insertRequest = nil
             return
         }
-        if case .date(let date) = result {
+        if case .date(let date, let includeTime) = result {
             let command: TextDocFormatCommand = classicToolbars
-                ? .insertText(date.formatted(date: .abbreviated, time: .omitted)) : DocsDayLink.command(date)
+                ? .insertText(date.formatted(date: .abbreviated, time: .omitted)) : DocsDayLink.command(date, includeTime: includeTime)
             try performInline(command, insertion: insertion)
             insertRequest = nil
             showingInsertPicker = false

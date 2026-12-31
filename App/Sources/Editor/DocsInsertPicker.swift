@@ -96,7 +96,7 @@ enum DocsInsertResult {
     case content(TextBlockContent)
     case styledCode(TextBlockContent, languageID: String?, themeID: String?)
     case board(UUID?, String?)
-    case date(Date)
+    case date(Date, includeTime: Bool = false)
     case designation, excerpt, audio, calculator, attachFile, sketch, widePage
 }
 
@@ -105,6 +105,7 @@ struct DocsInsertPicker: View {
     let store: VeritasLibraryStore
     let summaries: [NoteCardSummary]
     let designated: Bool
+    var timedDates = false
     var placed: Set<UUID> = []
     var checkCollection: () throws -> Void = {}
     let commit: (DocsInsertResult) throws -> Void
@@ -114,6 +115,7 @@ struct DocsInsertPicker: View {
     @State private var error: String?
     @State private var choosing = false
     @State private var date = Date()
+    @State private var includeTime = false
 
     static var canScan: Bool {
         #if canImport(VisionKit) && !targetEnvironment(macCatalyst)
@@ -169,14 +171,20 @@ struct DocsInsertPicker: View {
                 Form {
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                         .datePickerStyle(.graphical)
+                    if timedDates {
+                        Toggle("Include Time", isOn: $includeTime)
+                        if includeTime {
+                            DatePicker("Time", selection: $date, displayedComponents: .hourAndMinute)
+                        }
+                    }
                     if let error { Text(error).foregroundStyle(.red) }
                 }
-                .navigationTitle("Insert Date")
+                .navigationTitle(timedDates ? "Date & Time" : "Insert Date")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Insert") {
-                            do { try commit(.date(date)) }
+                            do { try commit(.date(date, includeTime: timedDates && includeTime)) }
                             catch { self.error = error.localizedDescription }
                         }
                     }

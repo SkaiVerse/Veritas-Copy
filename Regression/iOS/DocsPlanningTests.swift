@@ -4,6 +4,18 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    func testOptionalInsertionTimePreservesCivilDestinationAndClassicDateSearch() throws {
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        guard case .insertLink(let label, let url) = DocsDayLink.command(date, includeTime: true),
+              case .insertLink(let plain, let dateURL) = DocsDayLink.command(date) else { return XCTFail() }
+        XCTAssertEqual(url, dateURL)
+        XCTAssertEqual(DocsDayLink.day(url), TextNoteDay(date))
+        XCTAssertEqual(label, date.formatted(date: .abbreviated, time: .shortened))
+        XCTAssertEqual(plain, date.formatted(date: .abbreviated, time: .omitted))
+        XCTAssertTrue(TextDocSlashOption.filtered(query: "/time", timedDates: true).contains { $0.kind == .date })
+        XCTAssertFalse(TextDocSlashOption.filtered(query: "/time").contains { $0.kind == .date })
+    }
+
     @MainActor
     func testCalendarLegacySourceJumpResolvesInMemoryAndRejectsChangedMarker() async throws {
         let note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "- [ ] Old")

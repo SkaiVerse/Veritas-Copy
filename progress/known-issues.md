@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F03.15 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-13 · 2026-12-31
+
+Device verification remains open for F03.15. Exercise /time, date-only and timed links at DST, undo, export and selection in both panes. Check exact badge styling separately.
+
 ## Docs F03.14 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
 
 Device verification remains open for F03.14. Compare legacy note bytes before editor edits, title and completion changes between load and jump, nested owner highlight, both panes and keyboard return.

@@ -116,7 +116,7 @@ public struct TextDocSlashOption: Identifiable {
     }
 
     static func filtered(query: String, scan: Bool = true, excerpt: Bool = true,
-                         manage: Bool = true, recording: Bool = false) -> [Self] {
+                         manage: Bool = true, recording: Bool = false, timedDates: Bool = false) -> [Self] {
         var q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if q.hasPrefix("/") { q.removeFirst() }
         if let size = TableDimensions(query: q) {
@@ -129,6 +129,10 @@ public struct TextDocSlashOption: Identifiable {
         for var item in allOptions {
             if (item.kind == .scan && !scan) || (item.kind == .excerpt && !excerpt) ||
                 (item.kind == .manage && !manage) { continue }
+            if timedDates && item.kind == .date {
+                item = Self(id: item.id, kind: .date, title: "Date & Time", subtitle: "Link to a day with optional time",
+                            badge: item.badge, section: item.section, keywords: item.keywords + " time")
+            }
             if recording && item.kind == .audio {
                 item = Self(id: item.id, kind: .audio, title: "Stop Recording", subtitle: "Save this audio track",
                             badge: "stop.circle", section: item.section, keywords: item.keywords + " audio stop")
