@@ -213,8 +213,13 @@ struct DocsExportSource: Identifiable {
         snapshot.rich.enumerateAttributes(in: source) { attrs, span, _ in
             let local = NSRange(location: span.location - source.location, length: span.length)
             if let font = attrs[.font] as? UIFont {
-                let traits = font.fontDescriptor.symbolicTraits.intersection([.traitBold, .traitItalic])
-                if !traits.isEmpty, let descriptor = base.fontDescriptor.withSymbolicTraits(traits) {
+                let original = font.fontDescriptor.symbolicTraits
+                let emphasis = original.intersection([.traitBold, .traitItalic])
+                let mono = original.contains(.traitMonoSpace) || font.familyName == "Menlo"
+                if mono || !emphasis.isEmpty {
+                    let face = mono ? UIFont.monospacedSystemFont(ofSize: base.pointSize, weight: .regular) : base
+                    let traits = face.fontDescriptor.symbolicTraits.union(emphasis)
+                    let descriptor = face.fontDescriptor.withSymbolicTraits(traits) ?? face.fontDescriptor
                     target.addAttribute(.font, value: UIFont(descriptor: descriptor, size: base.pointSize), range: local)
                 }
             }

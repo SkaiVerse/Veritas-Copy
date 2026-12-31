@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.8 · AC-11 IT-05 IT-08 IT-14 ST-05 · 2026-12-31
+
+codex/craft-tables after 4cdbd620ae5630b633f7eac980c9c20cfe132d40. Local-only instruction in effect. Windows Python 3.11. The reviewed PDF and RTF projection kept emphasis but stripped inline code width. Rebuild monospaced runs from the permitted font traits, respecting the selected UTF-16 slice. Preserve bold and italic without copying link destinations or foreign attributes. Give RTF code and TeX blocks a fixed-width font.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-11 IT-05 IT-08 IT-14 ST-05 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 285 tests. Hosted partial code selection and decoded RTF privacy checks plus portable trait and renderer wiring. |
+| Local Apple suite | AC-11 IT-05 IT-08 IT-14 ST-05 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-11 IT-05 IT-08 IT-14 ST-05 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Inspect actual RTF fonts and printed glyphs, page count and mixed-script text. Next inspect Markdown and HTML spans. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.7 · CL-85 CL-86 IT-05 IT-08 · 2026-12-31
 
 codex/craft-tables after 443473d4abe9087444b2ecc9ad532a6ab7090d85. Local-only instruction in effect. Windows Python 3.11. The position helper returned zero for nontext anchors and the text exporter clamped invalid offsets. Check layout and page identity before preview reads. Validate all UTF-16 offsets against the original TextKit body after restoring dividers, before any insertion. Keep valid legacy default positions and stable same-offset order.

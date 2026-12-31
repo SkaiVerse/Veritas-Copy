@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_scoped_print_and_rtf_keep_code_without_transferring_attributes(self):
+        root = Path("App/Sources/Editor")
+        source = (root / "DocsExportSource.swift").read_text(encoding="utf-8")
+        emphasis = source[source.index("func emphasis("):source.index("struct DocsExportRows")]
+        self.assertIn("textSlices[id]", emphasis)
+        self.assertIn("original.contains(.traitMonoSpace)", emphasis)
+        self.assertIn("symbolicTraits.union(emphasis)", emphasis)
+        self.assertNotIn("target.addAttributes(attrs", emphasis)
+        self.assertIn("source.emphasis(", (root / "DocsExportSheet.swift").read_text(encoding="utf-8"))
+        payload = (root / "DocsExportPayload.swift").read_text(encoding="utf-8")
+        self.assertIn("case .codeBlock, .equationBlock:", payload)
+        self.assertIn("source.emphasis(", payload)
+
     def test_g05_preview_positions_are_validated_before_sampling_or_insertion(self):
         source = Path("App/Sources/DocumentIO/CollectionExportRenderer.swift").read_text(encoding="utf-8")
         self.assertLess(source.index("try checkedPlacement($0"), source.index("CollectionPreview.load(keys"))

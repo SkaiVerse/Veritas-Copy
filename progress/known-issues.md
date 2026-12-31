@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.8 · AC-11 IT-05 IT-08 IT-14 ST-05 · 2026-12-31
+
+Device verification remains open for G05.8. Inspect actual RTF fonts and printed glyphs, page count and mixed-script text. Next inspect Markdown and HTML spans.
+
 ## Docs G05.7 · CL-85 CL-86 IT-05 IT-08 · 2026-12-31
 
 Device verification remains open for G05.7. Run on Apple with restored dividers and older notes. Exercise Pages, Single Page and Infinite Canvas placement export without editing ink. Next check text formatting in scoped output.

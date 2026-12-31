@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G05.8 · AC-11 IT-05 IT-08 IT-14 ST-05 · 2026-12-31
+
+Codex on codex/craft-tables from 4cdbd62. Preserve fixed-width source styling in scoped rich output. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G05.7 · CL-85 CL-86 IT-05 IT-08 · 2026-12-31
 
 Codex on codex/craft-tables from 443473d. Prevent note previews from moving to the wrong page or text offset. Shared preview export only. No ink engine, canvas, persistence or peer routing edits.

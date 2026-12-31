@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.8 · AC-11 IT-05 IT-08 IT-14 ST-05 · 2026-12-31
+
+The reviewed PDF and RTF projection kept emphasis but stripped inline code width. Rebuild monospaced runs from the permitted font traits, respecting the selected UTF-16 slice. Preserve bold and italic without copying link destinations or foreign attributes. Give RTF code and TeX blocks a fixed-width font.
+
 ## Docs G05.7 · CL-85 CL-86 IT-05 IT-08 · 2026-12-31
 
 The position helper returned zero for nontext anchors and the text exporter clamped invalid offsets. Check layout and page identity before preview reads. Validate all UTF-16 offsets against the original TextKit body after restoring dividers, before any insertion. Keep valid legacy default positions and stable same-offset order.

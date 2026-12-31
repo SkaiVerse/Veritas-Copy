@@ -7,6 +7,31 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testInlineCodeSelectionPreservesFontWithoutCopyingLinksOrNeighbors() throws {
+        let body = "LEFT let x RIGHT"
+        let rich = NSMutableAttributedString(string: body)
+        let range = (body as NSString).range(of: "let x")
+        rich.addAttributes([.font: DocsInlineCode.font(from: .boldSystemFont(ofSize: 15)),
+                            .link: "https://private.invalid"], range: range)
+        let doc = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: body)
+        let snap = TextBlockSnapshot(noteID: doc.id, index: TextBlockIndex(body), rich: rich, caret: 0)
+        let source = try XCTUnwrap(DocsExportSource(document: doc, snapshot: snap, route: DocsPageRoute(), range: range))
+        let output = DocsExportPayload(source: source, options: .init(scope: .selection, showTitle: false),
+                                       includeSubpages: false, previews: [:])
+        let exported = output.richText()
+        XCTAssertEqual(exported.string, "let x\n")
+        let font = try XCTUnwrap(exported.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+        XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.traitMonoSpace))
+        XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+        XCTAssertNil(exported.attribute(.link, at: 0, effectiveRange: nil))
+        let rtf = try exported.data(from: NSRange(location: 0, length: exported.length),
+                                    documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+        let decoded = try NSAttributedString(data: rtf, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                             documentAttributes: nil)
+        XCTAssertEqual(decoded.string.trimmingCharacters(in: .newlines), "let x")
+        XCTAssertNil(decoded.attribute(.link, at: 0, effectiveRange: nil))
+    }
+
     func testNotePreviewPlacementCannotDriftToAnotherCoordinateSpace() throws {
         let note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "😀x")
         let legacy = CollectionReference(collectionID: UUID(), viewID: UUID())

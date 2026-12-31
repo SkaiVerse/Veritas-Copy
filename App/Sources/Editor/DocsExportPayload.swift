@@ -250,6 +250,8 @@ struct DocsExportPayload {
             switch fragment {
             case .line(let text, let id, _, _): append(text, font: body, id: id)
             case .pageSectionHeader(_, let name, _, _, _, _): append(name, font: .boldSystemFont(ofSize: 18))
+            case .codeBlock, .equationBlock:
+                append(plain(fragment), font: .monospacedSystemFont(ofSize: 12, weight: .regular))
             case .table, .collection: append(plain(fragment), font: .monospacedSystemFont(ofSize: 11, weight: .regular))
             default: append(plain(fragment), font: body)
             }

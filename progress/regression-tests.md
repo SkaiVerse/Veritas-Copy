@@ -604,7 +604,7 @@ IT-10 reopened for [Build 325](docs-q9.md#build-325). The renderer annotation al
 | ST-02 | Filter large task and reminder sets and search for repeated code. | Return the same eligible rows and a deterministic bounded queue. Omit template and deleted sources. |
 | ST-03 | Resolve dense image and table anchors alongside unrelated cards. | Only anchored objects move. Repeated identical positions do not republish the document. |
 | ST-04 | Trim large rich and structured undo stacks and retry after a pane switch. | Account for source bytes, honor depth and memory limits and keep at least the latest entry. |
-| ST-05 | Export a long attributed body with inline styles, breaks, code, dividers and emoji. | Preserve source order, run styling, sheet identity and explicit selection scope. |
+| ST-05 | Export a long attributed body with inline styles, breaks, code, dividers and emoji. | Preserve source order, run styling, sheet identity and explicit selection scope. Select part of a bold inline code run next to a private link. Decode RTF and inspect PDF for fixed width and bold within the selection, no hidden URL or neighbor. Check full code and equation source in RTF. |
 | ST-06 | Open and scroll dense notes in both orientations with search, outline and split panes. | Measure memory, responsiveness and typing with Instruments and compare with the baseline. No stale layout callbacks. |
 | ST-07 | Review every catalogue group, run all automated suites and record device gaps. | Keep failures visible, publish exact commit evidence and distinguish automated results from device sign-off. |
 
