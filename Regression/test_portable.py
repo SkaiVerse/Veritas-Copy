@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_table_failures_cannot_publish_or_replace_partial_results(self):
+        editor = Path("App/Sources/Editor")
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        table = text[text.index("private func tableSearchMatches()"):text.index("private func searchRanges(")]
+        for token in ("var budget = DocsFindTableScan()", "try ranges(cell.text)", "try !ranges(result)",
+                      "try tableSearchMatches()", "return ([], error.localizedDescription)"):
+            self.assertIn(token, table)
+        actions = text[text.index("private func searchReplaceCurrent"):text.index("private func replaceTableOccurrence")]
+        self.assertEqual(actions.count("if let problem = projection.problem"), 2)
+        self.assertIn("Table search stopped.", (editor / "DocsInspectorSidebar.swift").read_text(encoding="utf-8"))
+
     def test_s02_limits_in_secondary_sources_are_disclosed_without_losing_other_hits(self):
         editor = Path("App/Sources/Editor")
         records = (editor / "DocsFindRecords.swift").read_text(encoding="utf-8")

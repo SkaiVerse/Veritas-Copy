@@ -25,6 +25,23 @@ private final class DocsFindPattern {
     }
 }
 
+/// One work budget across a grid search, including formatted cell results.
+struct DocsFindTableScan {
+    private let start = ProcessInfo.processInfo.systemUptime
+    private var remaining = 10_000
+
+    mutating func scan(_ text: String, query: String, options: DocsFindOptions) throws -> [NSRange] {
+        try Task.checkCancellation()
+        guard ProcessInfo.processInfo.systemUptime - start <= 0.1 else {
+            throw DocsSearchPattern.Failure.tooMuchWork
+        }
+        let hits = try options.checkedRanges(in: text, query: query)
+        guard hits.count <= remaining else { throw DocsSearchPattern.Failure.tooMuchWork }
+        remaining -= hits.count
+        return hits
+    }
+}
+
 /// Shared by the inspector, temporary highlights, navigation and replacement.
 /// Row ownership is computed once per index, even for thousands of repeated hits.
 struct DocsFindOptions: Hashable, Sendable {

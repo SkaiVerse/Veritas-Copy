@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.9 · IX-24 IX-29 TB-21 · 2026-12-31
+
+Device verification remains open for S02.9. Next reconcile comparison 48 against cross-document search and preserve offline boundaries. Exercise dense tables, formulas, scope changes, retry and split focus on iPad.
+
 ## Docs S02.8 · IX-24 IX-25 IX-29 · 2026-12-31
 
 Device verification remains open for S02.8. Next check table search limits, active page scope and stale result routing. Test repeated placements, unsaved records, large boards and both handwriting modes on iPad.

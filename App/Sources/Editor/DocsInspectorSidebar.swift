@@ -23,6 +23,7 @@ struct DocsInspectorSidebar: View {
     @Binding var replaceQuery: String
     @Binding var activeSearchMatch: Int
     let searchMatchCount: Int
+    let tablePatternProblem: String?
     let searchStep: (Int) -> Void
     let replaceCurrent: () -> Void
     let replaceAll: () -> Void
@@ -575,6 +576,10 @@ struct DocsInspectorSidebar: View {
             .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .padding(.horizontal, 12)
 
+            if options.regularExpression, let tablePatternProblem, result.patternProblem == nil {
+                Text("Table search stopped. " + tablePatternProblem)
+                    .font(.caption).foregroundStyle(palette.secondaryText).padding(.horizontal, 12)
+            }
             if result.incompleteSources {
                 Text("Some titles, block sources or attachments exceeded the pattern limit. Switch to Text for a full search.")
                     .font(.caption).foregroundStyle(palette.secondaryText).padding(.horizontal, 12)
@@ -586,7 +591,7 @@ struct DocsInspectorSidebar: View {
                     .padding(.horizontal, 12)
             }
 
-            if memory.showReplace && !readOnly && result.patternProblem == nil {
+            if memory.showReplace && !readOnly && result.patternProblem == nil && tablePatternProblem == nil {
                 VStack(spacing: 6) {
                     if options.regularExpression {
                         Text("Replacement is literal. A protected source match cancels the whole edit.")
@@ -610,7 +615,7 @@ struct DocsInspectorSidebar: View {
 
             if !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 HStack(spacing: 6) {
-                    Text("\(searchMatchCount) in body & tables")
+                    Text(tablePatternProblem == nil ? "\(searchMatchCount) in body & tables" : "Combined results unavailable")
                         .font(.caption2)
                         .foregroundStyle(palette.secondaryText)
                         .monospacedDigit()

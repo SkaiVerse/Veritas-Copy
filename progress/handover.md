@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.9 · IX-24 IX-29 TB-21 · 2026-12-31
+
+codex/craft-tables after c6e606e6d0f5e4832e1a41ea180978e85d881af9. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Enforce an aggregate pattern budget for raw and formatted cells in scope. If a later cell fails, discard the combined navigation list and disable both replacement commands instead of reassigning the selected match. Expose a table-specific problem in the inspector. Keep ordinary literal and Classic paths.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-24 IX-29 TB-21 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 303 tests. Hosted tests distinguish late over-limit cells from real misses. Portable checks inspect source and formula projection and both edit guards. |
+| Local Apple suite | IX-24 IX-29 TB-21 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-24 IX-29 TB-21 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next reconcile comparison 48 against cross-document search and preserve offline boundaries. Exercise dense tables, formulas, scope changes, retry and split focus on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.8 · IX-24 IX-25 IX-29 · 2026-12-31
 
 codex/craft-tables after daf1d20d7d171dcd4c683c1477aef7fca811e7d7. Local-only instruction in effect. Windows Python 3.11. Comparison 48. A large record field or block source could masquerade as a clean miss. Count incomplete scans once per record even with repeated placements. Keep the first valid later property, preserve unrelated targets and disclose incomplete source, attachment or title coverage. The read-only secondary lookup has an aggregate time bound.

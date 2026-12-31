@@ -6,6 +6,17 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testTablePatternScanThrowsOnLateFailureInsteadOfReturningAMiss() throws {
+        let options = DocsFindOptions(regularExpression: true)
+        var scan = DocsFindTableScan()
+        let query = "task-[0-9]+"
+        XCTAssertEqual(try scan.scan("task-42", query: query, options: options), [NSRange(location: 0, length: 7)])
+        XCTAssertThrowsError(try scan.scan(String(repeating: "a", count: DocsSearchPattern.maxInput + 1),
+                                           query: query, options: options))
+        var retry = DocsFindTableScan()
+        XCTAssertTrue(try retry.scan("no task", query: query, options: options).isEmpty)
+    }
+
     func testPatternLimitKeepsSearchableFieldsAndReportsIncompleteSources() {
         let large = String(repeating: "x", count: DocsSearchPattern.maxInput + 1)
         let a = CollectionField(name: "A", kind: .text)

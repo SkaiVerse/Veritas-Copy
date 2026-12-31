@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.9 · IX-24 IX-29 TB-21 · 2026-12-31
+
+Codex on codex/craft-tables from c6e606e. Fail closed on incomplete table pattern scans. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.8 · IX-24 IX-25 IX-29 · 2026-12-31
 
 Codex on codex/craft-tables from daf1d20. Disclose bounded pattern scans in source and Collection results. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

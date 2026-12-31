@@ -499,6 +499,7 @@ public struct TextDocumentEditorView: View {
     @State private var searchQuery = ""
     @State private var replaceQuery = ""
     @State private var searchMatchCount = 0
+    @State private var tablePatternProblem: String?
     @State private var activeSearchMatch = 0
     @State private var searchActiveY: CGFloat = 0
     @State private var bodySearchMatches: [TextDocBodyMatch] = []
@@ -3201,6 +3202,7 @@ public struct TextDocumentEditorView: View {
             replaceQuery: $replaceQuery,
             activeSearchMatch: $activeSearchMatch,
             searchMatchCount: searchMatchCount,
+            tablePatternProblem: tablePatternProblem,
             searchStep: searchStep,
             replaceCurrent: searchReplaceCurrent,
             replaceAll: searchReplaceAll,
@@ -6897,10 +6899,17 @@ public struct TextDocumentEditorView: View {
     }
 
     /// Every table-cell match for the current query, with a flowing Y for document-order sorting.
-    private var tableSearchMatches: [TextDocSearchMatch] {
+    private func tableSearchMatches() throws -> [TextDocSearchMatch] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return [] }
         var matches: [TextDocSearchMatch] = []
+        var budget = DocsFindTableScan()
+        func ranges(_ value: String) throws -> [NSRange] {
+            if !classicToolbars && findOptions.regularExpression {
+                return try budget.scan(value, query: q, options: findOptions)
+            }
+            return searchRanges(in: value, query: q)
+        }
         let allowed = searchableTables()
         for table in document.tables where allowed?.contains(table.id) != false {
             let layout = classicToolbars ? nil : gridLayout(table)
@@ -6909,12 +6918,12 @@ public struct TextDocumentEditorView: View {
             let cellHeight = gridHeight / CGFloat(max(1, table.rows))
             let topY = displayTopY(id: table.id, modelY: table.rect.y, isAnchored: table.isAnchored)
             for cell in table.cells {
-                let sourceHits = searchRanges(in: cell.text, query: q)
+                let sourceHits = try ranges(cell.text)
                 var hits: [NSRange?] = sourceHits.map { cell.docsPageID == nil ? $0 : nil }
                 // A derived match is a navigation target, never a source offset.
                 if cell.isFormula == true || cell.numberFormat != nil, sourceHits.isEmpty,
                    let result = formulaResults[table.id]?.display(cell),
-                   !searchRanges(in: result, query: q).isEmpty { hits.append(nil) }
+                   try !ranges(result).isEmpty { hits.append(nil) }
                 for range in hits {
                     guard (0..<table.rows).contains(cell.row) else { continue }
                     let y = topY + (layout.map { DocsGridLayout.rail + $0.edges[cell.row] + $0.rowHeight(cell.row) / 2 }
@@ -6936,7 +6945,9 @@ public struct TextDocumentEditorView: View {
     }
 
     /// All matches (body + tables) ordered by their position down the document.
-    private var combinedSearchMatches: [TextDocSearchMatch] {
+    private var combinedSearchMatches: [TextDocSearchMatch] { searchProjection.matches }
+
+    private var searchProjection: (matches: [TextDocSearchMatch], problem: String?) {
         var matches: [TextDocSearchMatch] = bodySearchMatches.enumerated().map { index, match in
             TextDocSearchMatch(
                 kind: .body,
@@ -6949,8 +6960,13 @@ public struct TextDocumentEditorView: View {
                 cellRange: nil
             )
         }
-        matches.append(contentsOf: tableSearchMatches)
-        return matches.sorted { $0.y < $1.y }
+        do {
+            matches.append(contentsOf: try tableSearchMatches())
+            return (matches.sorted { $0.y < $1.y }, nil)
+        } catch {
+            // Never let a partial grid change the selected index or replacement target.
+            return ([], error.localizedDescription)
+        }
     }
 
     private func searchRanges(in text: String, query: String) -> [NSRange] {
@@ -6963,7 +6979,9 @@ public struct TextDocumentEditorView: View {
 
     /// Re-derives the flat match list, clamps the active index and republishes count/scroll target.
     private func refreshSearchMatches() {
-        let matches = combinedSearchMatches
+        let projection = searchProjection
+        tablePatternProblem = projection.problem
+        let matches = projection.matches
         searchMatchCount = matches.count
         var seenCells = Set<TextDocSearchCellHighlight>()
         var cells: [TextDocSearchCellHighlight] = []
@@ -7045,7 +7063,9 @@ public struct TextDocumentEditorView: View {
 
     private func searchReplaceCurrent() {
         guard !docViewMode.isReadOnly, textFlushBox.activeView?.markedTextRange == nil else { return }
-        let matches = combinedSearchMatches
+        let projection = searchProjection
+        if let problem = projection.problem { tablePatternProblem = problem; return }
+        let matches = projection.matches
         guard !matches.isEmpty else { return }
         let match = matches[max(0, min(activeSearchMatch, matches.count - 1))]
         if !classicToolbars && findOptions.regularExpression {
@@ -7069,7 +7089,9 @@ public struct TextDocumentEditorView: View {
 
     private func searchReplaceAll() {
         guard !docViewMode.isReadOnly, textFlushBox.activeView?.markedTextRange == nil else { return }
-        guard !combinedSearchMatches.isEmpty else { return }
+        let projection = searchProjection
+        if let problem = projection.problem { tablePatternProblem = problem; return }
+        guard !projection.matches.isEmpty else { return }
         if !classicToolbars && findOptions.regularExpression {
             replacePattern(.all(bodySearchMatches.map(\.range)))
             return

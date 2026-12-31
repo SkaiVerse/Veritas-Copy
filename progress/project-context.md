@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.9 · IX-24 IX-29 TB-21 · 2026-12-31
+
+Comparison 48. Enforce an aggregate pattern budget for raw and formatted cells in scope. If a later cell fails, discard the combined navigation list and disable both replacement commands instead of reassigning the selected match. Expose a table-specific problem in the inspector. Keep ordinary literal and Classic paths.
+
 ## Docs S02.8 · IX-24 IX-25 IX-29 · 2026-12-31
 
 Comparison 48. A large record field or block source could masquerade as a clean miss. Count incomplete scans once per record even with repeated placements. Keep the first valid later property, preserve unrelated targets and disclose incomplete source, attachment or title coverage. The read-only secondary lookup has an aggregate time bound.
