@@ -40,6 +40,7 @@ F01 records the approved Inbox boundary. S01 compatibility and restore evidence 
 | Library group plus | Implemented | Append to the selected source root. Create stays in Tasks. Create & Open follows the committed block ID. |
 | Task grouping (by owner in Tasks, by ancestor path in Inspector, by day badges in Calendar) | Implemented (view-only) | Transient state; never mutates documents |
 | Cancel draft / picker (`Quick Entry`, `Add Task`, `Task Details`, `Move to Daily`) | Implemented | Dismisses with zero write and unchanged caret/undo |
+| Task shortcut | Implemented | Control Command T adds in Library Tasks and retains the caret action in the editor. |
 | Quick Entry (`Cmd+Shift+E` / menu) | Implemented | Explicit `.doc` / `.daily` target; draft preserved on error |
 | Reminders (offline dates + opt-in local alerts, 48-slot bound) | Implemented | `TextBlockTask.reminder`; `TextTaskAlerts` opt-in |
 | Durable Inbox owner | Approved design, writes disabled | S01 and F04 (Section 3) |

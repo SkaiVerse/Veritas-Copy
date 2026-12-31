@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F02.17 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
+
+Codex on codex/craft-tables from 015bff0. Grouped workspace, capture, dates, batch actions, moves and keys. Apple and S01/F04 proof open. Docs Library task writes only. No ink engine, canvas, schema or peer routing edits.
+
 ## Docs F02.16 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 · 2026-12-31
 
 Codex on codex/craft-tables from 4d34d2a. Adaptive inline task labels and distinct dates. Docs Library task writes only. No ink engine, canvas, schema or peer routing edits.

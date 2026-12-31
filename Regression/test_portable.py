@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f02_add_task_key_preserves_editor_entry_and_caret_commands(self):
+        view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
+        for token in ('keyboardShortcut("t", modifiers: [.control, .command])', "guard canCompose",
+                      "!loading && !selecting", "editing == nil && moving == nil && timingID == nil"):
+            self.assertIn(token, view)
+        editor = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn('input: "e", modifierFlags: [.command, .shift]', editor)
+        self.assertIn("case .task: presentBlocks(task: true)", editor)
+
     def test_f02_inline_badges_have_adaptive_fallbacks_and_distinct_dates(self):
         view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
         label = view[view.index("private func taskLabel"):view.index("private func regularRow")]

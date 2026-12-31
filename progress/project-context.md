@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F02.17 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
+
+Control Command T adds a task in the Library list with no draft or selection active. Keep the existing Create or Edit Task command at the editor caret, Command Shift E for Quick Entry and document-local inspector context. Leave Home Quick Actions unchanged. The managed Inbox, cancellation state and durable pin backup remain gated.
+
 ## Docs F02.16 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 · 2026-12-31
 
 Match the adjacent title, path and date placement seen in V50 at 19 seconds. Fall back to stacked badges when needed. Surface high and low priority and overdue deadlines. Normal priority stays available through VoiceOver and Details. Retain independent action targets and exact deadline and reminder times.

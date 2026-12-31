@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F02.17 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
+
+codex/craft-tables after 015bff054b8b4d0dc2f9282f53883146b567e86e. Local-only instruction in effect. Windows Python 3.11. Control Command T adds a task in the Library list with no draft or selection active. Keep the existing Create or Edit Task command at the editor caret, Command Shift E for Quick Entry and document-local inspector context. Leave Home Quick Actions unchanged. The managed Inbox, cancellation state and durable pin backup remain gated.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 182 tests. Portable shortcut scope and existing editor command guards added. |
+| Local Apple suite | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next work through Calendar and Daily Notes. Test keys with hardware, pending sheets, split focus, device language and Reading. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F02.16 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-09 · 2026-12-31
 
 codex/craft-tables after 4d34d2a951cfbf1ee0b4c5df99620e040b9ecd9f. Local-only instruction in effect. Windows Python 3.11. Match the adjacent title, path and date placement seen in V50 at 19 seconds. Fall back to stacked badges when needed. Surface high and low priority and overdue deadlines. Normal priority stays available through VoiceOver and Details. Retain independent action targets and exact deadline and reminder times.

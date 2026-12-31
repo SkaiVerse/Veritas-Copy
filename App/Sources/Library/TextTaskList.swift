@@ -33,6 +33,11 @@ struct TextTaskList: View {
     @State private var errorMessage: String?
     @State private var revision = UUID()
 
+    private var canCompose: Bool {
+        !loading && !selecting && !destinations.isEmpty && !composing && !showingAlerts &&
+            editing == nil && moving == nil && timingID == nil
+    }
+
     var body: some View {
         NavigationStack {
             TimelineView(.everyMinute) { time in
@@ -55,10 +60,12 @@ struct TextTaskList: View {
                     }
                     .disabled(loading)
                     Button("Add Task", systemImage: "plus") {
+                        guard canCompose else { return }
                         adding = nil
                         composing = true
                     }
-                    .disabled(loading || selecting || destinations.isEmpty)
+                    .keyboardShortcut("t", modifiers: [.control, .command])
+                    .disabled(!canCompose)
                     Button("Refresh", systemImage: "arrow.clockwise") { selecting = false; selection.removeAll(); revision = UUID() }
                 }
             }
