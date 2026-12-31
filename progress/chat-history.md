@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs Q05.1 · ST-07 KA-10 WD-03 · 2026-12-31
+
+The owner wants ongoing work and a count of total and complete phases without pausing execution. Report first-pass coverage and device acceptance separately. Continue with local commits only.
+
 ## F01 Inbox boundary and task reads · 2026-12-31
 
 The owner chose a Craft-style hidden Tasks Inbox with Veritas backup protection. Continue locally without publishing. Keep both handwriting modes intact.

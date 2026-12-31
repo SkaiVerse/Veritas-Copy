@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Q05.1 · ST-07 KA-06 KA-10 BK-14 WD-03 BM-18 IN-11 · 2026-12-31
+
+Q05.1 remains unverified on Apple. Build the final SHA on Apple, verify the four physical P1 scenarios, recovery and both handwriting modes, and continue the gated work only with its evidence. Keep Q05 open.
+
 ## Docs Q03.4 · KA-10 KA-04 TK-08 TK-19 TK-22 · 2026-12-31
 
 Q03.4 remains unverified on Apple. Verify task filters, completion, pinned groups, alert sheet, dynamic type and language changes. Untranslated controls, messages, full language coverage and device evidence remain open.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Q05.1 · ST-07 KA-06 KA-10 BK-14 WD-03 BM-18 IN-11 · 2026-12-31
+
+codex/craft-tables after 28a4853b659ee20e57070a978a2ab0eda5a808be. Local only. Windows Python 3.11. Q05.1. All 37 work orders reached with this report. Six phases have a first pass across every order, F and S remain partial and Q is open. Zero phases have full device acceptance. See [candidate review](docs-candidate-review.md). Source 28a4853, 595 cases, 176 comparisons, 21 excluded and 155 unverified. No safe integrated binary confirmed.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | ST-07 KA-06 KA-10 BK-14 WD-03 BM-18 IN-11 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 377 tests. Local --ci with REGRESSION_BASE set to 9d71ffeec5e871fbb64e4bb713c58ddc7b59140d and git diff --check 9d71ffe HEAD passed at the source revision. Blank stress sheets correctly failed validation. |
+| Local Apple suite | ST-07 KA-06 KA-10 BK-14 WD-03 BM-18 IN-11 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | ST-07 KA-06 KA-10 BK-14 WD-03 BM-18 IN-11 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Build the final SHA on Apple, verify the four physical P1 scenarios, recovery and both handwriting modes, and continue the gated work only with its evidence. Keep Q05 open. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs Q03.4 · KA-10 KA-04 TK-08 TK-19 TK-22 · 2026-12-31
 
 codex/craft-tables after 613731f1f3e93200683abcec510ec6af07a12947. Local only. Windows Python 3.11. Comparison 152. The Tasks workspace now localizes the primary controls, completed switch, empty heading, filter strip, filter picker, grouping and order labels. Keep the difference between scheduled today and any date today. Raw IDs, sorting, user titles, query content and persistence remain unchanged.

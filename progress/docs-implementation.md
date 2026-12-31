@@ -2,7 +2,7 @@
 
 Nine phases and 37 orders. A is baseline, B editor, C design, D tables, E Collections, F planning, G navigation and media, S storage and extensions, Q verification. Complete one part at a time. Respect prerequisites even when they cross phases. Use [handover](handover.md) for exact evidence and [permanent cases](regression-tests.md) for procedures. Each commit needs a scoped rollback. CI, physical comparisons and release approval are separate.
 
-See the [storage compatibility register](docs-storage-compatibility.md) for per-feature writer decisions. See [service decisions](docs-service-decisions.md) for the OS and provider gates.
+See the [candidate review](docs-candidate-review.md) for phase counts, limits and outstanding proof. See the [storage compatibility register](docs-storage-compatibility.md) for per-feature writer decisions. See [service decisions](docs-service-decisions.md) for the OS and provider gates.
 
 The ordered register below includes seed cases. Retain independent Split panes, both handwriting modes, legacy documents, offline privacy and recovery. Four fingers open Quick Open. Keep two-finger Undo and three-finger Redo, three Gallery sizes, draggable tools and quiet table coordinates. Inbox uses a managed system document protected in full backups. No R8 or external services. Check progress at 48 hours and continue until all agreed changes pass. Any missing proof stays open.
 
@@ -28,20 +28,20 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | E04 | Views, fields and relations | E02 | CL-100 CL-102 CL-103 CL-105 CL-110 | Distinct live search counts and explicit calculation scope in both presentations |
 | F01 | One task identity across surfaces | A00 | TK-07 TK-10 TK-12 TK-21 IT-01 | Shared checklist projection, nested identity, alerts and unavailable states. Apple proof open |
 | F02 | Tasks workspace | F01 C01 | TK-08 TK-11 TK-19 TK-22 TK-23 | Grouped workspace, capture, dates, batch actions, moves and keys. Apple and S01/F04 proof open |
-| F03 | Calendar and Daily Notes | F02 | WD-04 WD-07 WD-09 WD-12 WD-14 TK-23 | Calendar and Daily Notes implemented in part. S01 compatibility next. Apple proof open |
+| F03 | Calendar and Daily Notes | F02 | WD-04 WD-07 WD-09 WD-12 WD-14 TK-23 | Day cards, checked edits, date links, linked tasks, day return and date-range export. Inbox and historical completion gaps remain |
 | F04 | Inbox and richer task persistence | F01 S01 | TK-13 TK-16 TK-17 IT-02 IT-03 IT-04 WD-10 | Candidate owner and restore checks. Live Inbox and new schema writes blocked |
 | G01 | Navigation and retrieval | A01 C01 | IX-11 IX-16 IX-19 IX-20 IX-21 IX-24 IX-25 IX-26 IX-27 | Show incoming paragraphs below the linked page |
 | G02 | Photos, files, playback and insertion recovery | B04 | BM-14 BM-16 BM-20 DI-07 DI-12 DI-14 DI-16 DI-20 DI-21 DI-22 | Keep photo markup open when the Doc write fails |
-| G03 | Board, sketch and audio continuity | E03 G02 | AC-07 AC-08 AC-09 AC-13 AC-15 AC-17 CL-112 CL-113 BK-14 | Check Sketch edits and save before removing a placement |
+| G03 | Board, sketch and audio continuity | E03 G02 | AC-07 AC-08 AC-09 AC-13 AC-15 AC-17 CL-112 CL-113 BK-14 | Boards, capture, playback and sketch changes. Q04 scopes offsets and highlights to the owner. Physical checks open |
 | G04 | Code, inline notation and math | C01 | AC-01 AC-02 AC-03 AC-06 AC-16 | Check code and equation presentation against the mounted window |
 | G05 | Import, export and print fidelity | B06 D03 E03 G02 | AC-11 IT-05 IT-08 IT-09 IT-11 IT-12 IT-13 IT-14 | G05.1–17 first pass across scoped export, import and print. Apple output comparison open |
 | S01 | Compatibility before new writes | A00 F01 | IT-03 IT-04 CL-109 BK-14 IN-11 | Storage decisions recorded. Old build and actual restore proof pending |
-| S02 | Advanced editing and search | B04 G01 | IX-24 IX-25 IX-28 IX-29 IX-30 BM-01 BM-15 BM-22 BM-23 BM-24 BL-10 | Recheck direct block selections before cross-document moves |
-| S03 | Additional renderers | G04 | AC-03 AC-05 AC-16 AC-18 AC-19 AC-20 IT-12 | Exercise a bounded vector diagram and PDF readback outside the app |
-| S04 | New interchange and history | G05 S01 | IT-03 IT-08 IT-12 IT-14 BK-14 WD-17 CL-115 CL-116 IT-16 IT-17 IT-18 IT-19 IT-20 IT-21 | Rehearse version recovery in a disposable Library before enabling history |
+| S02 | Advanced editing and search | B04 G01 | IX-24 IX-25 IX-28 IX-29 IX-30 BM-01 BM-15 BM-22 BM-23 BM-24 BL-10 | Advanced search, emoji, rich merge and restricted closed-Doc moves. Verify source-only undo and interruption |
+| S03 | Additional renderers | G04 | AC-03 AC-05 AC-16 AC-18 AC-19 AC-20 IT-12 | Equation and inline math changes. Diagrams remain isolated and gated |
+| S04 | New interchange and history | G05 S01 | IT-03 IT-08 IT-12 IT-14 BK-14 WD-17 CL-115 CL-116 IT-16 IT-17 IT-18 IT-19 IT-20 IT-21 | Date, Collection, folder and Word exports plus storage usage. TextBundle and migration review only. Recovery rehearsal only |
 | S05 | OS and service decisions | A00 | KA-08 IT-01 TK-18 | Record seven service gates and preserve existing local routes |
-| Q01 | Interaction review | A01 B02 | BM-18 BM-19 DS-19 CL-104 | Use final finger position for the first swipe and sweep |
-| Q02 | Apple build and automation | A00 | PF-30 KA-07 ST-07 | Include the TextBundle reader in the standalone test package |
-| Q03 | Matched visual and input proof | Q01 Q02 | KA-01 KA-04 KA-06 KA-08 KA-09 | Translate task controls and filters without changing saved identities |
-| Q04 | Recovery, handwriting and performance | Q02 | IN-11 ER-01 UN-01 BK-14 PF-30 ST-01 ST-06 | Cancel playback highlights without leaving a queued clock update |
-| Q05 | Disposition and transfer | Q01 Q02 Q03 Q04 | ST-07 KA-06 BK-14 | Queued |
+| Q01 | Interaction review | A01 B02 | BM-18 BM-19 DS-19 CL-104 | Final touch correction implemented. Four physical P1 scenarios open |
+| Q02 | Apple build and automation | A00 | PF-30 KA-07 ST-07 | Standalone test staging corrected. Apple build and native suites unavailable |
+| Q03 | Matched visual and input proof | Q01 Q02 | KA-01 KA-04 KA-06 KA-08 KA-09 KA-10 | 176 comparisons reconciled. 59 translated labels in 13 languages. Matched input, visual and remaining localization work open |
+| Q04 | Recovery, handwriting and performance | Q02 | IN-11 ER-01 UN-01 BK-14 PF-30 ST-01 ST-06 WD-03 AC-17 | Scoped recording metadata, playback ownership and cancellation. Recovery, handwriting and stress runs open |
+| Q05 | Disposition and transfer | Q01 Q02 Q03 Q04 | ST-07 KA-06 BK-14 | Hold acceptance and record the remaining work across all nine phases |

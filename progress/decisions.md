@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs Q05.1 · ST-07 KA-10 WD-03 · 2026-12-31
+
+Match audio by recording directory for capture and by initiating document and URL for playback. Never infer playback ownership from a shared asset alone. Localize fixed Docs labels in a dedicated table. Keep user content and raw identities unchanged. See the [candidate review](docs-candidate-review.md).
+
 ## Docs S05 · OS and provider decisions · 2026-12-31
 
 Preserve local links and the existing offline editor. Keep seven optional integrations off until each has explicit approval and installation proof. Keep 21 excluded comparisons outside the current delivery. See [service decisions](docs-service-decisions.md).

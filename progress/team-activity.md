@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Q05.1 · ST-07 KA-06 KA-10 BK-14 WD-03 BM-18 IN-11 · 2026-12-31
+
+Codex on codex/craft-tables from 28a4853. Hold acceptance and record the remaining work across all nine phases. No changes to either handwriting mode.
+
 ## Docs Q03.4 · KA-10 KA-04 TK-08 TK-19 TK-22 · 2026-12-31
 
 Codex on codex/craft-tables from 613731f. Translate task controls and filters without changing saved identities. No changes to either handwriting mode.

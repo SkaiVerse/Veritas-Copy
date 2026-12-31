@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Q05.1 · ST-07 KA-06 KA-10 BK-14 WD-03 BM-18 IN-11 · 2026-12-31
+
+Q05.1. All 37 work orders reached with this report. Six phases have a first pass across every order, F and S remain partial and Q is open. Zero phases have full device acceptance. See [candidate review](docs-candidate-review.md). Source 28a4853, 595 cases, 176 comparisons, 21 excluded and 155 unverified. No safe integrated binary confirmed.
+
 ## Docs Q03.4 · KA-10 KA-04 TK-08 TK-19 TK-22 · 2026-12-31
 
 Comparison 152. The Tasks workspace now localizes the primary controls, completed switch, empty heading, filter strip, filter picker, grouping and order labels. Keep the difference between scheduled today and any date today. Raw IDs, sorting, user titles, query content and persistence remain unchanged.
