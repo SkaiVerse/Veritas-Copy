@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.16 · IT-08 IT-14 AC-13 · 2026-12-31
+
+codex/craft-tables after 54065935b041c375e20d5934f312fb0167e6992f. Local-only instruction in effect. Windows Python 3.11. Actual Docs and record sessions pass Assets/<note>. The fallback also ran for a direct Assets directory and could select an unrelated namesake beside Assets. Restrict shared-first lookup to note folders under Assets. Keep other roots local, refuse linked roots, and require an exact reviewed markup entry before flattening a bundle photo. Preserve legacy and content-addressed files.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-08 IT-14 AC-13 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 293 tests. Hosted tests cover duplicate names, linked roots and legacy/shared preference. The portable guard checks fallback and markup review. |
+| Local Apple suite | IT-08 IT-14 AC-13 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-08 IT-14 AC-13 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise files, sketches, private boards, marked photos, archive and bundle in both panes and a record page. Next check Unicode filenames. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.15 · IT-12 IT-14 · 2026-12-31
 
 codex/craft-tables after 757b01f0f4d877d8deb6b5a20d50ad20db515380. Local-only instruction in effect. Windows Python 3.11. The Markdown bridge counted the full RTF divider token before TextBlockRTF.insert replaced it with one attachment. Count one live UTF-16 unit for each divider. Preserve the RTF tokens and plain representation, empty break rows, separators and all other UTF-16 lengths.

@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_only_note_folders_use_the_shared_asset_fallback(self):
+        source = Path("App/Sources/Editor/DocsExportAssets.swift").read_text(encoding="utf-8")
+        resolve = source[source.index("static func assetLocation"):source.index("static func localAsset")]
+        self.assertIn('shared.lastPathComponent == "Assets"', resolve)
+        self.assertIn("perNote ? PDFAndExportManager.resolveAssetURL", resolve)
+        self.assertIn("isSymbolicLink", resolve)
+        self.assertIn("if let reviewed { expected = reviewed[filename] }", source)
+        self.assertNotIn("reviewed?[filename] ??", source)
+
     def test_g05_markdown_table_offsets_use_restored_divider_width(self):
         bridge = Path("App/Sources/DocumentIO/DocsMarkdownImportBridge.swift").read_text(encoding="utf-8")
         self.assertIn("runningUTF16 += restoredLength ?? attr.length", bridge)

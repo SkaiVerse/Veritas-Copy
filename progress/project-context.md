@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.16 · IT-08 IT-14 AC-13 · 2026-12-31
+
+Actual Docs and record sessions pass Assets/<note>. The fallback also ran for a direct Assets directory and could select an unrelated namesake beside Assets. Restrict shared-first lookup to note folders under Assets. Keep other roots local, refuse linked roots, and require an exact reviewed markup entry before flattening a bundle photo. Preserve legacy and content-addressed files.
+
 ## Docs G05.15 · IT-12 IT-14 · 2026-12-31
 
 The Markdown bridge counted the full RTF divider token before TextBlockRTF.insert replaced it with one attachment. Count one live UTF-16 unit for each divider. Preserve the RTF tokens and plain representation, empty break rows, separators and all other UTF-16 lengths.

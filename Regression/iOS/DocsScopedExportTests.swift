@@ -7,6 +7,28 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testDirectAssetRootCannotExportLibraryFilesOrFollowLinkedNoteDirectories() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let assets = root.appendingPathComponent("Assets")
+        let legacy = assets.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: legacy, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let name = "same.txt"
+        try Data("private".utf8).write(to: root.appendingPathComponent(name))
+        XCTAssertNil(DocsExportFiles.localAsset(name, directory: assets))
+        let local = legacy.appendingPathComponent(name)
+        try Data("local".utf8).write(to: local)
+        XCTAssertEqual(DocsExportFiles.localAsset(name, directory: legacy), local)
+        let shared = assets.appendingPathComponent(name)
+        try Data("shared".utf8).write(to: shared)
+        XCTAssertEqual(DocsExportFiles.localAsset(name, directory: assets), shared)
+        XCTAssertEqual(DocsExportFiles.localAsset(name, directory: legacy), shared)
+        let link = assets.appendingPathComponent(UUID().uuidString)
+        try fm.createSymbolicLink(at: link, withDestinationURL: root)
+        XCTAssertNil(DocsExportFiles.localAsset(name, directory: link))
+    }
+
     func testBoundedSketchExportKeepsEmptyPaperAndRequiresVerifiedBytes() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

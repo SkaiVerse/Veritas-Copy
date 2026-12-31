@@ -15,10 +15,19 @@ enum DocsExportFiles {
     static func assetLocation(_ filename: String, directory: URL) -> URL? {
         guard !filename.isEmpty, filename != ".", filename != "..",
               !filename.contains("/"), !filename.contains("\\"), !filename.contains("\0") else { return nil }
-        let url = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: directory)
+        guard directory.isFileURL else { return nil }
+        // Only a per-note directory can fall back to its shared Assets root.
+        // A caller already at Assets must never look beside the library manifest.
+        let shared = directory.deletingLastPathComponent()
+        let perNote = shared.lastPathComponent == "Assets" && directory.lastPathComponent != "Assets"
+        let roots = perNote ? [directory, shared] : [directory]
+        for root in roots {
+            if (try? root.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true { return nil }
+        }
+        let url = perNote ? PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: directory)
+                          : directory.appendingPathComponent(filename)
         let parent = url.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL.path
-        let allowed = [directory, directory.deletingLastPathComponent()].map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
-        return allowed.contains(parent) ? url : nil
+        return roots.contains { $0.resolvingSymlinksInPath().standardizedFileURL.path == parent } ? url : nil
     }
 
     static func localAsset(_ filename: String, directory: URL) -> URL? {
@@ -174,9 +183,11 @@ extension DocsExportPayload {
             base = image
         }
         guard let filename = item.markupFilename else { return base }
-        guard let ink = localAsset(filename, directory: directory),
-              let expected = reviewed?[filename] ?? (try? DocsExportFiles.fingerprint(ink)),
-              let data = try? DocsExportFiles.checkedBytes(ink, expected: expected),
+        guard let ink = localAsset(filename, directory: directory) else { return nil }
+        let expected: DocsExportFiles.Fingerprint?
+        if let reviewed { expected = reviewed[filename] }
+        else { expected = try? DocsExportFiles.fingerprint(ink) }
+        guard let expected, let data = try? DocsExportFiles.checkedBytes(ink, expected: expected),
               let drawing = try? PKDrawing(data: data) else { return nil }
         let canvas: CGRect
         if let width = item.markupCanvasWidth, let height = item.markupCanvasHeight,

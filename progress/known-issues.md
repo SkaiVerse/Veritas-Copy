@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.16 · IT-08 IT-14 AC-13 · 2026-12-31
+
+Device verification remains open for G05.16. Exercise files, sketches, private boards, marked photos, archive and bundle in both panes and a record page. Next check Unicode filenames.
+
 ## Docs G05.15 · IT-12 IT-14 · 2026-12-31
 
 Device verification remains open for G05.15. Verify insertion, reopen, export and Undo on iPad. Next validate bundle ownership boundaries.
