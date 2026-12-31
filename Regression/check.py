@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 COUNTS = dict(FL=18, IN=16, ER=18, SH=15, GU=10, LS=20, CH=13, AR=13, NV=13,
-              UN=12, EL=12, BK=15, PF=30, TB=21, CL=116, BL=17, TK=27, AC=20, WD=17, IX=30, IT=18, KA=9, ST=7, DS=25, BM=24, DI=22, DT=27, DA=6)
+              UN=12, EL=12, BK=15, PF=30, TB=21, CL=116, BL=17, TK=27, AC=20, WD=17, IX=30, IT=19, KA=9, ST=7, DS=25, BM=24, DI=22, DT=27, DA=6)
 
 
 def run(*args):

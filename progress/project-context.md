@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.27 · IT-19 IT-12 IT-15 BK-14 · 2026-12-31
+
+Comparison 134. Inspect bounded in-memory TextBundle v2 Markdown packages without opening file paths. Reject aliases, malformed names, multiple bodies, transient packages and missing direct attachments. Recognize standalone Docs attachment lines outside fenced code, leave unsupported syntax literal and list unreferenced files. No importer registration or Library changes.
+
 ## Docs S04.26 · CL-116 CL-115 IT-16 · 2026-12-31
 
 Comparison 140. Expose direct media only after choosing Complete Collection, Markdown, One File per Record and Include Attachments in ZIP. Reset consent on scope or format changes. Disclose IDs, originals and excluded data. Reuse checked public records, validate the final revision after staging and discard stale output. Ordinary CL-115 files stay text only.

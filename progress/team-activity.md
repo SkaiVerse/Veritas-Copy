@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.27 · IT-19 IT-12 IT-15 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from bf72b07. Validate supplied TextBundle members before import approval. No changes to either handwriting mode.
+
 ## Docs S04.26 · CL-116 CL-115 IT-16 · 2026-12-31
 
 Codex on codex/craft-tables from a4b22fd. Offer a separate opt-in complete Collection attachment ZIP. No changes to either handwriting mode.

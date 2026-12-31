@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_textbundle_review_never_opens_sources_or_publishes(self):
+        src = Path("Packages/VeritasKit/Sources/FileParsers/TextBundleReview.swift").read_text(encoding="utf-8")
+        for token in ("seen.insert(path.lowercased())", "info.version == 2", "info.transient != true", "texts.count == 1",
+                      "member.bytes.count <= remaining", "Self.safeAsset(path)", "throw Failure.missing",
+                      "used.insert(path).inserted", "MarkdownImporter.parse", "try Task.checkCancellation()"):
+            self.assertIn(token, src)
+        for token in ("FileManager", "contentsOf:", "URLSession", "VeritasLibraryStore", ".write(to:"):
+            self.assertNotIn(token, src)
+
     def test_s04_record_zip_requires_opt_in_and_rechecks_owner_after_staging(self):
         src = Path("App/Sources/DocumentIO/CollectionRecordArchive.swift").read_text(encoding="utf-8")
         for token in ("guard complete, !store.isRecordDraft", "records.count == item.records.count",

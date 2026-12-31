@@ -2,6 +2,24 @@ import XCTest
 @testable import FileParsers
 
 final class MarkdownImporterTests: XCTestCase {
+    func testTextBundleReviewChecksEveryMemberWithoutOpeningPaths() throws {
+        typealias Member = TextBundleReview.Member
+        let info = Member(path: "info.json", bytes: Data(#"{"version":2,"type":"net.daringfireball.markdown"}"#.utf8))
+        let asset = Member(path: "assets/a b.png", bytes: Data([1, 2, 3]))
+        func review(_ text: String, extra: [Member] = []) throws -> TextBundleReview {
+            try TextBundleReview([info, asset, Member(path: "text.md", bytes: Data(text.utf8))] + extra, title: "Sample")
+        }
+        let result = try review("![One](assets/a%20b.png)\n[Two](assets/a%20b.png)\n~~~\n[Code](assets/not-real)\n~~~")
+        XCTAssertEqual(result.assets.map(\.bytes), [asset.bytes])
+        XCTAssertTrue(result.unused.isEmpty)
+        XCTAssertEqual(try review("Plain").unused, [asset.path])
+        XCTAssertThrowsError(try review("![X](assets/no.png)"))
+        XCTAssertThrowsError(try review("[X](assets/%2e%2e%2fnotes)"))
+        XCTAssertThrowsError(try review("Test", extra: [Member(path: "assets/A B.png", bytes: asset.bytes)]))
+        XCTAssertThrowsError(try review("Test", extra: [Member(path: "text.markdown", bytes: asset.bytes)]))
+        XCTAssertThrowsError(try review("Test", extra: [Member(path: "../outside", bytes: asset.bytes)]))
+    }
+
     func testStandaloneBreakIsDistinctFromLiteralMarkup() throws {
         let marker = "<!-- pagebreak -->"
         let raw = [marker, "prefix " + marker, "~~~txt", marker, "~~~", "$$", marker, "$$",

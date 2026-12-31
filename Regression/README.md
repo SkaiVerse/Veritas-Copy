@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## IT-19 · Read-only TextBundle review
+
+Run MarkdownImporterTests and inspect TextBundleReview against exported v2 members. Test case variants, Unicode normalization, encoded separators, unknown types, repeated links and code samples. Files-provider acquisition and publication remain gated. Reopen and verify exact attachment bytes before enabling an importer.
+
 ## IT-18 · Word export
 
 Use DocsScopedExportTests and open the same file independently in Word and Pages. Check Unicode, XML punctuation, empty runs, tabs, bold, table rows, heading levels, breaks before and after tables, repeated images and unique relationships. Test Letter and A4 both ways and with numbering toggled. Inspect every XML and media member in a scoped copy for secrets and hidden siblings. Abort on missing images and changed ownership. Compare share bytes to preview and check cleanup on cancel.

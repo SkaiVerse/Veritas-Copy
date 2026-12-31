@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.27 · IT-19 IT-12 IT-15 BK-14 · 2026-12-31
+
+S04.27 remains unverified on Apple. Files provider acquisition, richer link resolution, attachment publication and reopen proof remain gated by S01.4 and owner decisions. Next handle guided migration preview and cancellation.
+
 ## Docs S04.26 · CL-116 CL-115 IT-16 · 2026-12-31
 
 S04.26 remains unverified on Apple. Check iPad provider sharing, cancellation and extracted files with independent viewers. Nested Collections, private boards and covers are intentionally excluded. Next reconcile gated import and history work.

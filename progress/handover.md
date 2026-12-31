@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.27 · IT-19 IT-12 IT-15 BK-14 · 2026-12-31
+
+codex/craft-tables after bf72b07f6be3199e54ddf98154e4dc93c2734df1. Local only. Windows Python 3.11. Comparison 134. Inspect bounded in-memory TextBundle v2 Markdown packages without opening file paths. Reject aliases, malformed names, multiple bodies, transient packages and missing direct attachments. Recognize standalone Docs attachment lines outside fenced code, leave unsupported syntax literal and list unreferenced files. No importer registration or Library changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-19 IT-12 IT-15 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 365 tests. New IT-19 package fixture covers duplicate references, escaped spaces, code, collisions, missing and traversing members. |
+| Local Apple suite | IT-19 IT-12 IT-15 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-19 IT-12 IT-15 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Files provider acquisition, richer link resolution, attachment publication and reopen proof remain gated by S01.4 and owner decisions. Next handle guided migration preview and cancellation. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs S04.26 · CL-116 CL-115 IT-16 · 2026-12-31
 
 codex/craft-tables after a4b22fda78537d98bf944639c49ba4e1312e074a. Local only. Windows Python 3.11. Comparison 140. Expose direct media only after choosing Complete Collection, Markdown, One File per Record and Include Attachments in ZIP. Reset consent on scope or format changes. Disclose IDs, originals and excluded data. Reuse checked public records, validate the final revision after staging and discard stale output. Ordinary CL-115 files stay text only.
