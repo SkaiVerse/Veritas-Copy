@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.6 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-24 · 2026-12-31
+
+Existing Doc and Daily Note appends from Home Calendar now use the same revision checks, joint note and manifest publication, alerts, indexing and backup scheduling as Tasks. Evict changed owners even on same-second saves. Preserve the editor capture path. Report navigation failures separately after a successful save.
+
 ## Docs F03.5 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
 
 Comparison 34. Derive unfinished work from the Tasks rollover predicate in Calendar. Keep original scheduled dates. Exclude checked tasks and anything already visible for Today by deadline, reminder or Daily Note. Keep the regular counts separate.

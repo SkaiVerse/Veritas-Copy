@@ -14,6 +14,20 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_calendar_existing_owners_use_checked_publication(self):
+        app = Path("App/Sources")
+        view = (app / "Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
+        body = view[view.index("private func addTask("):view.index("private func openTask(")]
+        self.assertNotIn("store.saveDocument", body)
+        self.assertLess(body.index("try capture("), body.index("try updateOwners("))
+        self.assertLess(body.index("try editOwners(ids, apply)"), body.index("scan.entries[id] = nil"))
+        for token in ("note.dailyDate == expectedDay", "browseTask == nil, live.isEmpty", "Task saved. Could not open"):
+            self.assertIn(token, body)
+        library = (app / "Library/LibraryRootView.swift").read_text(encoding="utf-8")
+        for token in ("editOwners: editCalendarSources", "guard showCalendar, activeDocument == nil",
+                      "try publishTaskSources(owners, creating: nil", "guard showTasks, activeDocument == nil"):
+            self.assertIn(token, library)
+
     def test_f03_earlier_tasks_are_read_only_and_unique_to_today(self):
         code = Path("App/Sources/Editor/DocsPlanning.swift").read_text(encoding="utf-8")
         method = code[code.index("static func carried("):code.index("/// Owner Test 25")]

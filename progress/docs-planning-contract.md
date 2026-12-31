@@ -11,6 +11,7 @@ F01 records the approved Inbox boundary. S01 compatibility and restore evidence 
   - `TextTaskList` groups by owner ID by default and labels flat results explicitly (`Origin: <noteTitle> › <page or section path> · Daily Note <day>` or `· Document`) and uses a dedicated checkbox to complete or reopen without leaving the list. It separates row tap (edit Task Details in the list, with Edit in Document in the context menu) from the trailing `"Show in Document"` button (`edit: false`).
   - `DocsTaskDetailsSheet` displays `Owner: <ancestorPath>` adjacent to Schedule, Deadline, and Remind Me controls.
 - **Independent day actions (`D03.2`):**
+  - Home Calendar and Tasks share checked publication for edits to existing task owners. The Docs sidebar keeps its live capture path. A failed open after a successful append must never retry the write.
   - Calendar displays adjacent civil-day cards and expands the selected day. Its two explicit actions retain destination and template validation.
   - Browsing `DocsCalendarView`, `DailyNoteSheet`, or `DocsDayLink` never creates notes or triggers template lookups.
   - `DocsCalendarView` resolves and validates `DocsDayTaskDestination` (`.existingDoc`, `.existingDaily`, or explicit opt-in `.newDaily`) **before** any template lookup.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F03.6 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-24 · 2026-12-31
+
+Device verification remains open for F03.6. Test two quick appends, failed writes and navigation after save. New Daily Note creation still follows the Daily workflow.
+
 ## Docs F03.5 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
 
 Device verification remains open for F03.5. Check rollover after midnight, a zone change and reopening. Inline Daily Note cross-owner projection remains separate.

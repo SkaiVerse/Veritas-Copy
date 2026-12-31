@@ -648,7 +648,8 @@ public struct LibraryRootView: View {
                 pendingSearchJump = nil
                 pendingTaskJump = TextBlockJump(address: jump)
                 activeDocument = note
-            }
+            },
+            editOwners: editCalendarSources
         )
         .tint(palette.accentBlue)
     }
@@ -2370,6 +2371,19 @@ public struct LibraryRootView: View {
     private func editTaskSources(_ owners: [UUID], creating: DocsTaskGroup?,
                                  apply: (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument] {
         guard showTasks, activeDocument == nil else { throw TextBlockError.stale }
+        return try publishTaskSources(owners, creating: creating, apply: apply)
+    }
+
+    @MainActor
+    private func editCalendarSources(_ owners: [UUID],
+                                     apply: (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument] {
+        guard showCalendar, activeDocument == nil else { throw TextBlockError.stale }
+        return try publishTaskSources(owners, creating: nil, apply: apply)
+    }
+
+    @MainActor
+    private func publishTaskSources(_ owners: [UUID], creating: DocsTaskGroup?,
+                                    apply: (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument] {
         let newDoc = creating.map {
             VeritasDocument(id: $0.id, title: $0.title, subjectId: resolvedTargetSubjectID(), layoutMode: .textDocument,
                             paperColor: palette.isDark ? .dark : .white, narrowMargins: manifest.settings.narrowMargins)

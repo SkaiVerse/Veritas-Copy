@@ -19,6 +19,7 @@ struct DocsCalendarView: View {
 
     var capture: ((DocsCaptureTarget, DocsCapture, VeritasDocument?) throws -> Void)? = nil
     var live: [UUID: VeritasDocument] = [:]
+    var editOwners: (@MainActor ([UUID], (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument])? = nil
     @Environment(\.docsFolderSource) private var folderSource
     @Environment(\.dismiss) private var dismiss
     @AppStorage(DocsDailyPlan.preference) private var template = ""
@@ -64,7 +65,7 @@ struct DocsCalendarView: View {
     private var selectedDate: Date { selectedDay.date() ?? Date() }
     private var matches: [NoteCardSummary] { index.entries[selectedDay] ?? [] }
     private var nonDailyDocs: [NoteCardSummary] { DocsTaskDestinationResolver.availableDocs(in: summaries) }
-    private var writable: Bool { browseTask == nil || capture != nil }
+    private var writable: Bool { (browseTask == nil && editOwners != nil) || capture != nil }
     private var weekCalendar: Calendar { DocsCalendarWeek.calendar(startingOn: weekStart) }
 
     private var displayMenu: some View {
@@ -513,31 +514,21 @@ struct DocsCalendarView: View {
 
         guard browseTask == nil else { throw TextBlockError.stale }
         switch destination {
-        case .existingDoc(let id):
-            let note = try store.loadDocument(id: id)
-            guard note.id == id, note.deletedAt == nil, note.layoutMode == .textDocument,
-                  note.isContentTemplate != true, note.dailyDate == nil else {
-                throw DocsPlanningError.changed
+        case .existingDoc(let id), .existingDaily(let id):
+            let expectedDay: TextNoteDay? = destination == .existingDaily(id) ? draft.day : nil
+            let updated = try updateOwners([id]) { note in
+                guard note.id == id, note.dailyDate == expectedDay else { throw DocsPlanningError.changed }
+                return try payload.append(to: note, snapshot: DocsCapture.snapshot(note), page: nil).note
             }
-            let result = try payload.append(to: note, snapshot: DocsCapture.snapshot(note), page: nil)
-            guard try store.loadDocument(id: note.id) == note else { throw DocsPlanningError.changed }
-            try store.saveDocument(result.note)
-            TextTaskAlerts.shared.changed(result.note)
-            scan = DocsTaskScan()
-            refresh += 1
-            notice = "Scheduled in \(note.title.isEmpty ? "Document" : note.title) for \(draft.day.key) without creating a Daily Note."
-        case .existingDaily(let id):
-            let note = try store.loadDocument(id: id)
-            guard note.id == id, note.deletedAt == nil, note.layoutMode == .textDocument,
-                  note.dailyDate == draft.day, note.isContentTemplate != true else {
-                throw DocsPlanningError.changed
+            if let note = updated.first {
+                if expectedDay != nil {
+                    // The task is already durable. Do not let a failed navigation offer a second Save.
+                    do { try openDaily(note, false); dismiss() }
+                    catch { failure = "Task saved. Could not open its Daily Note. " + error.localizedDescription }
+                } else {
+                    notice = "Scheduled in \(note.title.isEmpty ? "Document" : note.title) without creating a Daily Note."
+                }
             }
-            let result = try payload.append(to: note, snapshot: DocsCapture.snapshot(note), page: nil)
-            guard try store.loadDocument(id: note.id) == note else { throw DocsPlanningError.changed }
-            try store.saveDocument(result.note)
-            try openDaily(result.note, false)
-            TextTaskAlerts.shared.changed(result.note)
-            dismiss()
         case .newDaily(let day):
             let note = try DailyNoteWorkflow.make(day: day, subject: subject, paper: paper, narrow: narrow, template: source)
             let result = try payload.append(to: note, snapshot: DocsCapture.snapshot(note), page: nil)
@@ -545,6 +536,20 @@ struct DocsCalendarView: View {
             TextTaskAlerts.shared.changed(result.note)
             dismiss()
         }
+    }
+
+    @MainActor
+    @discardableResult
+    private func updateOwners(_ ids: [UUID],
+                              apply: (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument] {
+        guard let editOwners, browseTask == nil, live.isEmpty else { throw DocsPlanningError.changed }
+        let result = try editOwners(ids, apply)
+        // Two commits in the same storage second can have identical card revisions.
+        for id in ids { scan.entries[id] = nil }
+        failure = nil
+        notice = nil
+        refresh += 1
+        return result
     }
 
     private func openTask(_ row: TextTaskRow) {

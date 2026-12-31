@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.6 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-24 · 2026-12-31
+
+codex/craft-tables after 0f214112a3429f41530430440b8fa09830e11588. Local-only instruction in effect. Windows Python 3.11. Existing Doc and Daily Note appends from Home Calendar now use the same revision checks, joint note and manifest publication, alerts, indexing and backup scheduling as Tasks. Evict changed owners even on same-second saves. Preserve the editor capture path. Report navigation failures separately after a successful save.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-24 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 188 tests. Added checks for both sheet guards, live exclusion and publication order. Existing hosted stale-source and checked-publication tests apply. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-24 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-24 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Test two quick appends, failed writes and navigation after save. New Daily Note creation still follows the Daily workflow. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F03.5 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
 
 codex/craft-tables after d94948cda9c65d495fd56797c503eda6cbdad0d5. Local-only instruction in effect. Windows Python 3.11. Comparison 34. Derive unfinished work from the Tasks rollover predicate in Calendar. Keep original scheduled dates. Exclude checked tasks and anything already visible for Today by deadline, reminder or Daily Note. Keep the regular counts separate.
