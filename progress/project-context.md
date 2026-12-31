@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G04.12 · AC-01 AC-02 AC-03 AC-06 AC-16 · 2026-12-31
+
+Keep a weak reference to the test window before presenting. UIKit may detach the underlying Doc from that window while the full-screen editor is up. Exercise both source types against the owning window and assert the presented dimensions, input, committed body and independent peer. Production UI unchanged.
+
 ## Docs G04.11 · AC-01 DI-03 DI-17 AC-16 · 2026-12-31
 
 Clip 10 at 8 seconds identifies both slash choices. Use the recorded labels after matching and expose the typed phrases. Preserve the R2 exact /code block priority above the inline action, a deliberate ordering difference. Keep original Classic labels.

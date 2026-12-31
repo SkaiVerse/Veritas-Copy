@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g04_full_screen_fixture_uses_the_owning_test_window(self):
+        tests = Path("Regression/iOS/DocsInsertionWorkflowTests.swift").read_text(encoding="utf-8")
+        self.assertIn("weak var presentationWindow: UIWindow?", tests)
+        self.assertIn("run.presentationWindow = window", tests)
+        fixture = tests[tests.index("private func sheet(in body:"):tests.index("private func enterTitle")]
+        self.assertIn("window.rootViewController?.presentedViewController", fixture)
+        self.assertNotIn("body.window?.rootViewController?.presentedViewController", fixture)
+        workflow = tests[tests.index("func testCodeAndFormulaAtEndOfBlankDoc"):tests.index("func testCancelledTableChooser")]
+        for dimension in ("width", "height"):
+            self.assertIn(f"form.bounds.{dimension}, window.bounds.{dimension}", workflow)
+        self.assertIn("try await verify(run, body", workflow)
+
     def test_g04_label_code_commands_only_after_matching(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         options = source[source.index("private var availableCommands:"):source.index("private var insertOptions:")]

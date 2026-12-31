@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G04.12 · AC-01 AC-02 AC-03 AC-06 AC-16 · 2026-12-31
+
+Codex on codex/craft-tables from df58264. Check code and equation presentation against the mounted window. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G04.11 · AC-01 DI-03 DI-17 AC-16 · 2026-12-31
 
 Codex on codex/craft-tables from 2e6351e. Distinguish Code and Insert Code Block without changing Return. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

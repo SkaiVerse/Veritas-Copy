@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G04.12 · AC-01 AC-02 AC-03 AC-06 AC-16 · 2026-12-31
+
+codex/craft-tables after df5826464b02f2696d036d0f3b8d041fe0a7a350. Local-only instruction in effect. Windows Python 3.11. Keep a weak reference to the test window before presenting. UIKit may detach the underlying Doc from that window while the full-screen editor is up. Exercise both source types against the owning window and assert the presented dimensions, input, committed body and independent peer. Production UI unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-01 AC-02 AC-03 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 277 tests. Hosted fixture extended and portable presentation checks. |
+| Local Apple suite | AC-01 AC-02 AC-03 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-01 AC-02 AC-03 AC-06 AC-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Run the hosted workflow on Apple. Exact timings, input, large code, glyph alignment and unknown ID reopens remain open. Continue with G05 output scope. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G04.11 · AC-01 DI-03 DI-17 AC-16 · 2026-12-31
 
 codex/craft-tables after 2e6351eed1f9810fd50e56ac9652f77d4b98e86e. Local-only instruction in effect. Windows Python 3.11. Clip 10 at 8 seconds identifies both slash choices. Use the recorded labels after matching and expose the typed phrases. Preserve the R2 exact /code block priority above the inline action, a deliberate ordering difference. Keep original Classic labels.

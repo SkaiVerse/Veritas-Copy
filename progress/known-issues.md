@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G04.12 · AC-01 AC-02 AC-03 AC-06 AC-16 · 2026-12-31
+
+Device verification remains open for G04.12. Run the hosted workflow on Apple. Exact timings, input, large code, glyph alignment and unknown ID reopens remain open. Continue with G05 output scope.
+
 ## Docs G04.11 · AC-01 DI-03 DI-17 AC-16 · 2026-12-31
 
 Device verification remains open for G04.11. Check touch, keyboard, menu order and active destination at both iPad widths. Next adjust the hosted full-screen presentation fixture.

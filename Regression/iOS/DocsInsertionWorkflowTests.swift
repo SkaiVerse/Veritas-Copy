@@ -16,6 +16,7 @@ final class InsertionRun: ObservableObject, DocsInsertionObserver {
     let indexer = VisionOCRIndexer()
     var railBridge: DocsSplitBridge?
     var tabData: Data?
+    weak var presentationWindow: UIWindow?
     var picker: DocsInsertPicker?
     var lastRequest: DocsInsertRequest?
     var preparedNote: VeritasDocument?
@@ -392,7 +393,9 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 $0.accessibilityIdentifier == "DocsInlineTitle" || $0.placeholder == "Page Title" || $0.placeholder == "Toggle Title"
             })
         }
-        let controller = try XCTUnwrap(body.window?.rootViewController?.presentedViewController)
+        // A full-screen presentation can detach the presenting editor from its window.
+        let window = try XCTUnwrap(run.presentationWindow)
+        let controller = try XCTUnwrap(window.rootViewController?.presentedViewController)
         if let transition = controller.transitionCoordinator {
             let start = run.events.count
             let registered = transition.animate(alongsideTransition: nil) { _ in run.mark("transition") }
@@ -425,6 +428,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
         try store.saveDocument(initial)
         try store.saveDocument(other)
         let run = InsertionRun(initial, store: store, secondary: secondary)
+        run.presentationWindow = window
         let control = InsertionRun(other, store: store, secondary: !secondary)
         if traceInsertion {
             run.publishBoard = { [weak run] board in
@@ -1775,6 +1779,10 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 let picker = try await open(command, run: run, body: body)
                 XCTAssertEqual(picker.request.option.kind, command == "/code" ? .code : .equation)
                 let form = try await sheet(in: body, run: run)
+                let window = try XCTUnwrap(run.presentationWindow)
+                XCTAssertTrue(form.window === window)
+                XCTAssertEqual(form.bounds.width, window.bounds.width, accuracy: 1)
+                XCTAssertEqual(form.bounds.height, window.bounds.height, accuracy: 1)
                 let field = try XCTUnwrap(descendants(UITextView.self, in: form).first { $0.accessibilityLabel == "Source" })
                 XCTAssertTrue(field.becomeFirstResponder())
                 field.insertText(content.source)
