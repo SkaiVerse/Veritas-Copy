@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G05.4 · CL-82 CL-85 CL-86 CL-110 IT-05 IT-09 · 2026-12-31
+
+Codex on codex/craft-tables from a6e0a97. Apply visible Kanban lanes to small previews and their tap targets. Shared Collection previews and exports only. No changes to handwriting tools or storage.
+
 ## Docs G05.3 · CL-82 CL-85 CL-110 IT-09 IT-11 · 2026-12-31
 
 Codex on codex/craft-tables from b8c76b8. Exclude hidden Kanban lanes from saved-view exports. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

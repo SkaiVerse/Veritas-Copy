@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_bounded_previews_filter_before_taking_three_lanes(self):
+        source = Path("App/Sources/Library/CollectionTablePresentation.swift").read_text(encoding="utf-8")
+        targets = source[source.index("struct DocsCollectionTargets"):source.index("struct DocsCollectionViewOption")]
+        self.assertIn("result.visibleGroups(in: view).prefix(3)", targets)
+        self.assertIn("recordIDs = columnsShown.map", targets)
+        self.assertIn("columns = columnsShown.map", targets)
+        sample = source[source.index("static func sample(_ item:"):source.index("struct CollectionPreviewCache")]
+        self.assertLess(sample.index("result.visibleGroups(in: view)"), sample.index("for group in groups.prefix(3)"))
+        self.assertIn("visibleCount = ids.count", sample)
+        self.assertNotIn("result.groups.prefix(3)", sample)
+
     def test_g05_saved_view_export_and_doc_preview_share_board_visibility(self):
         model = Path("Packages/VeritasKit/Sources/DocumentModel")
         rule = (model / "CollectionViewEvaluator.swift").read_text(encoding="utf-8")

@@ -7,6 +7,35 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testBoundedKanbanExportAndTargetsUseTheSameVisibleLanes() throws {
+        let lanes = ["Secret", "Two", "Three", "Four"].map { CollectionChoice(name: $0) }
+        let status = CollectionField(name: "Status", kind: .multipleChoice, choices: lanes)
+        let title = CollectionField(name: "Title", kind: .text)
+        var view = CollectionSavedView(name: "Workflow", layout: .kanban)
+        view.configuration.grouping = .init(status.id)
+        view.configuration.docsHiddenLanes = [lanes[0].id]
+        view.configuration.docsHideUnassignedLane = true
+        let shared = CollectionRecord(values: [title.id: .text("Blue"), status.id: .multipleChoice([lanes[1].id, lanes[2].id])])
+        let last = CollectionRecord(values: [title.id: .text("Last"), status.id: .multipleChoice([lanes[3].id])])
+        let item = VeritasCollection(name: "Sample", fields: [title, status], records: [
+            CollectionRecord(values: [title.id: .text("Secret"), status.id: .multipleChoice([lanes[0].id])]),
+            CollectionRecord(values: [title.id: .text("Unassigned")]), shared, last
+        ], views: [view])
+        let compact = try CollectionPreview.sample(item, view: view, docs: true)
+        let exported = try CollectionPreview.sample(item, view: view, forExport: true)
+        XCTAssertEqual(exported.count, 2)
+        XCTAssertEqual(exported.rows, compact.rows)
+        XCTAssertEqual(exported.columns, ["Two (1)", "Three (1)", "Four (1)"])
+        let targets = try XCTUnwrap(compact.docs)
+        XCTAssertEqual(targets.columns.compactMap { $0 }, lanes.dropFirst().map(\.id))
+        XCTAssertEqual(targets.recordIDs.compactMap { $0 }, [shared.id, shared.id, last.id])
+        view.configuration.docsHiddenLanes = Set(lanes.map(\.id))
+        let empty = try CollectionPreview.sample(item, view: view, forExport: true)
+        XCTAssertEqual(empty.count, 0)
+        XCTAssertTrue(empty.rows.isEmpty)
+        XCTAssertTrue(empty.columns.isEmpty)
+    }
+
     func testDirectExportShortcutsKeepOnlyTheSelectedRowsAndRejectStaleIDs() throws {
         let body = "RED1\nOMIT2\nBLUE3"
         let blocks = [TextBlock(), TextBlock(), TextBlock()]

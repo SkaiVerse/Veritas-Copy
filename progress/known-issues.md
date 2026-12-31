@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.4 · CL-82 CL-85 CL-86 CL-110 IT-05 IT-09 · 2026-12-31
+
+Device verification remains open for G05.4. Compare physical preview taps and Manage Collections outputs in Docs and both handwriting modes. Next check missing or stale previews and delivery.
+
 ## Docs G05.3 · CL-82 CL-85 CL-110 IT-09 IT-11 · 2026-12-31
 
 Device verification remains open for G05.3. Run package tests, Apple PDF and RTF exports, verify visible and excluded tokens on hardware. Next compare bounded Collection previews and their tap targets.

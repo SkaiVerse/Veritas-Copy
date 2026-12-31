@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.4 · CL-82 CL-85 CL-86 CL-110 IT-05 IT-09 · 2026-12-31
+
+The Manage Collections opt-in note exporter and compact preview used the first three raw lanes. Filter before sampling both the excerpt and its matching record destinations. Count distinct visible records only when lanes are hidden. Preserve multi-membership cards and full evaluator totals. Shared Collection preview values change, no ink or document writes.
+
 ## Docs G05.3 · CL-82 CL-85 CL-110 IT-09 IT-11 · 2026-12-31
 
 Comparisons 139 and 141. Standalone saved-view export iterated every evaluated lane. Reuse the board and reviewed Doc visibility rule before deduplicating records. Skip hidden and hidden Unassigned lanes, retain shared visible cards, preserve filters and full evaluation summaries. Complete Collection remains explicit and independent.

@@ -335,8 +335,9 @@ struct DocsCollectionTargets: Equatable, Sendable {
         fields = result.fields.prefix(3).map(\.id)
         icons = result.fields.prefix(3).map(\.docsIcon)
         if view.layout == .kanban {
-            recordIDs = result.groups.prefix(3).map { $0.rows.first?.id }
-            columns = result.groups.prefix(3).map { group in
+            let columnsShown = result.visibleGroups(in: view).prefix(3)
+            recordIDs = columnsShown.map { $0.rows.first?.id }
+            columns = columnsShown.map { group in
                 if case .singleChoice(let id) = group.id { return id }
                 return nil
             }
@@ -714,6 +715,18 @@ enum CollectionPreview: Equatable, Sendable {
         var excerpt = view
         excerpt.configuration.summaries = []
         let result = try CollectionViewEvaluator.evaluate(item, view: excerpt)
+        let groups = result.visibleGroups(in: view)
+        var visibleCount = result.count
+        if groups.count != result.groups.count {
+            var ids = Set<UUID>()
+            for group in groups {
+                for row in group.rows {
+                    try Task.checkCancellation()
+                    ids.insert(row.id)
+                }
+            }
+            visibleCount = ids.count
+        }
         let fields = result.fields.prefix(3)
         let grouping = item.fields.first { $0.id == view.configuration.grouping?.fieldID }
         func short(_ text: String) -> String { String(text.prefix(80)) }
@@ -725,7 +738,7 @@ enum CollectionPreview: Equatable, Sendable {
 
         var rows = [[String]](), columns = [String]()
         if view.layout == .kanban {
-            for group in result.groups.prefix(3) {
+            for group in groups.prefix(3) {
                 let hideLabel = forExport && grouping.map { view.configuration.presentation.hidden.contains($0.id) } == true
                 let name = hideLabel ? "Column" : short(grouping?.display(group.id) ?? "Unassigned")
                 columns.append(name + " (\(group.rows.count))")
@@ -737,7 +750,7 @@ enum CollectionPreview: Equatable, Sendable {
                 if rows.count == 4 { break }
             }
         }
-        var sample = Sample(name: short(item.name), viewName: short(view.name), layout: view.layout, count: result.count,
+        var sample = Sample(name: short(item.name), viewName: short(view.name), layout: view.layout, count: visibleCount,
                       headings: fields.map { short($0.name) }, rows: rows, columns: columns)
         if docs && !forExport { sample.docs = DocsCollectionTargets(item, view, result) }
         return sample
