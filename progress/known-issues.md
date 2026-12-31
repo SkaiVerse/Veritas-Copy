@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.20 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
+
+Device verification remains open for G01.20. Check lazy loading, large library cost, updated sources after Refresh, same-page reveal, split focus and Back on iPad. Preview is a snapshot until refreshed.
+
 ## Docs G01.19 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
 
 Device verification remains open for G01.19. Test unsaved incoming links, switching panes, interruption, restored drafts, Reading and same-title sources before enabling inline preview.

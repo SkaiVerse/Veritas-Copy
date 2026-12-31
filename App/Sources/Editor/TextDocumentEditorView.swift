@@ -1069,16 +1069,8 @@ public struct TextDocumentEditorView: View {
                                         docsMediaSection
                                     }
 
-                                    if openedPage != nil && openBlock != nil {
-                                        Divider()
-                                        Button { showBlockBacklinks = true } label: {
-                                            HStack {
-                                                Text("@Links to This Page").foregroundStyle(.secondary)
-                                                Spacer()
-                                                Text("Show").padding(.horizontal, 12).padding(.vertical, 5)
-                                                    .background(.quaternary, in: Capsule())
-                                            }.font(.caption)
-                                        }.buttonStyle(.plain)
+                                    if let page = openedPage, openBlock != nil {
+                                        LazyVStack(alignment: .leading) { backlinkFooter(page) }
                                     }
                                     Spacer(minLength: 180)
                                 }
@@ -2563,6 +2555,26 @@ public struct TextDocumentEditorView: View {
             }, close: closeRailTab, change: folderPublisher == nil ? nil : changeFolderDoc,
            share: reviewFolderDoc
         )
+    }
+
+    private func backlinkFooter(_ page: UUID) -> some View {
+        DocsBacklinkFooter(store: store, summaries: textSummaries, destination: document.id, page: page,
+            live: { backlinkOwners(page: page) },
+            showAll: {
+                guard openedPage == page, ownsActivePane else { return }
+                findLinks = nil
+                showBlockBacklinks = true
+            }, open: { address in
+                guard ownsActivePane, openedPage == page, textDocSessionID == document.id,
+                      !railHasDraft, textFlushBox.flushForNavigation?() == true else {
+                    showToast(DocsNavigationError.pending.localizedDescription)
+                    return
+                }
+                textFlushBox.endEditGroup?()
+                if address.noteID == document.id { revealBlock(address.blockID, fromInspector: true) }
+                else { openBlock?(address) }
+            })
+            .id(TextBlockAddress(noteID: document.id, blockID: page))
     }
 
     private func backlinkOwners(page: UUID?) -> DocsBacklinkOwners {

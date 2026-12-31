@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.20 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
+
+codex/craft-tables after a226829becffa2867e1f2082deac4ffeab525498. Local-only instruction in effect. Windows Python 3.11. Comparison 51. The existing page footer required a separate sheet for every link. Show up to three source paths and excerpts below page content, retain Show All search and add Refresh for a partial or changed result. Scope the lazy footer by Doc and page, scan on appearance or explicit refresh, validate again on tap and reuse the existing pane navigation. No repeated per-keystroke scan.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 226 tests. Added portable bounded preview, destination, flush and routing checks. |
+| Local Apple suite | IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check lazy loading, large library cost, updated sources after Refresh, same-page reveal, split focus and Back on iPad. Preview is a snapshot until refreshed. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.19 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
 
 codex/craft-tables after cc35d3970dad8706b62e9eaf58c9e01cdbc20ab7. Local-only instruction in effect. Windows Python 3.11. Comparison 51. Saved RTF can show a removed link or miss an unsaved one. Add a read-only provider to registered Doc editors, reuse the same link parser, skip disk for mounted owners and count missing providers. Revalidate before navigation and refuse a pane handoff during the saved read. No global index or body writes.

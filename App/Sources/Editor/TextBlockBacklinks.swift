@@ -171,3 +171,79 @@ struct TextBlockBacklinks: View {
         }
     }
 }
+
+/// Page-local preview. Keep only three excerpts here. Show All owns full search.
+struct DocsBacklinkFooter: View {
+    let store: VeritasLibraryStore
+    let summaries: [NoteCardSummary]
+    let destination: UUID
+    let page: UUID
+    let live: @MainActor () -> DocsBacklinkOwners
+    let showAll: () -> Void
+    let open: (TextBlockAddress) -> Void
+    @State private var preview = [TextBlockBacklink]()
+    @State private var total: Int?
+    @State private var skipped = 0
+    @State private var selected: TextBlockBacklink.ID?
+    @State private var attempt = 0
+    @State private var stale = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Divider()
+            HStack {
+                Button(action: showAll) {
+                    HStack {
+                        Label("Links to This Page", systemImage: "link").foregroundStyle(.secondary)
+                        if let total { Text("\(total)").monospacedDigit() }
+                        Spacer()
+                        Text("Show All")
+                    }.frame(minHeight: 44).contentShape(Rectangle())
+                }
+                Button { attempt += 1 } label: {
+                    Image(systemName: "arrow.clockwise").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Refresh links")
+            }
+            .font(.subheadline.weight(.medium))
+            if skipped > 0 { Text("Some Docs couldn’t be read. Refresh to retry.").font(.caption) }
+            ForEach(preview) { link in
+                Button { selected = link.id } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "arrow.up.left").foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(link.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                            Text(link.excerpt).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
+                    .multilineTextAlignment(.leading).padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .accessibilityHint("Open the paragraph that links here")
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(selected != nil)
+        .alert("This link changed. Refresh or show all links.", isPresented: $stale) { Button("OK") {} }
+        .task(id: attempt) {
+            let (found, failures) = await live().scan(store, cards: summaries, destination: destination, page: page)
+            guard !Task.isCancelled else { return }
+            preview = Array(found.prefix(3))
+            total = found.count
+            skipped = failures
+        }
+        .task(id: selected) {
+            guard let id = selected else { return }
+            defer { selected = nil }
+            let valid = await DocsBacklinkOwners.valid(id, page: page, store: store, live: live)
+            guard !Task.isCancelled, id.target.noteID == destination, id.target.blockID == page else { return }
+            guard valid else {
+                preview.removeAll { $0.id == id }
+                total = nil
+                stale = true
+                return
+            }
+            open(id.source)
+        }
+    }
+}

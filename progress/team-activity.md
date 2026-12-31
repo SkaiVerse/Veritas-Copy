@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.20 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
+
+Codex on codex/craft-tables from a226829. Show incoming paragraphs below the linked page. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G01.19 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
 
 Codex on codex/craft-tables from cc35d39. Project backlinks from live attributed bodies in both panes. Docs scope only. Read-only editor snapshot provider. No ink, canvas, persistence or pane routing edits.

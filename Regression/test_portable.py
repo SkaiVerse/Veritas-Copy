@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_backlink_preview_is_bounded_and_revalidates_page_and_owner(self):
+        editor = Path("App/Sources/Editor")
+        view = (editor / "TextBlockBacklinks.swift").read_text(encoding="utf-8")
+        footer = view[view.index("struct DocsBacklinkFooter"):]
+        for part in ["preview = Array(found.prefix(3))", "Button(action: showAll)", "DocsBacklinkOwners.valid(",
+                     "id.target.noteID == destination, id.target.blockID == page", "open(id.source)"]:
+            self.assertIn(part, footer)
+        self.assertLess(footer.index("guard valid"), footer.index("open(id.source)"))
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        button = text[text.index("private func backlinkFooter"):text.index("private func backlinkOwners")]
+        self.assertIn(".id(TextBlockAddress(noteID: document.id, blockID: page))", button)
+        self.assertLess(button.index("flushForNavigation?() == true"), button.index("openBlock?(address)"))
+
     def test_g01_backlinks_exclude_mounted_docs_and_recheck_before_jump(self):
         editor = Path("App/Sources/Editor")
         view = (editor / "TextBlockBacklinks.swift").read_text(encoding="utf-8")

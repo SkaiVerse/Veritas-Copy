@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.20 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
+
+Comparison 51. The existing page footer required a separate sheet for every link. Show up to three source paths and excerpts below page content, retain Show All search and add Refresh for a partial or changed result. Scope the lazy footer by Doc and page, scan on appearance or explicit refresh, validate again on tap and reuse the existing pane navigation. No repeated per-keystroke scan.
+
 ## Docs G01.19 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
 
 Comparison 51. Saved RTF can show a removed link or miss an unsaved one. Add a read-only provider to registered Doc editors, reuse the same link parser, skip disk for mounted owners and count missing providers. Revalidate before navigation and refuse a pane handoff during the saved read. No global index or body writes.
