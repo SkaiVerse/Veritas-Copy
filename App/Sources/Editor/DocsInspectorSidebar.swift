@@ -660,6 +660,10 @@ struct DocsInspectorSidebar: View {
         }
     }
 
+    private func highlighted(_ text: String) -> Text {
+        Text(DocsInspectorProjection.highlighted(text, query: searchQuery, options: options, tint: palette.accentBlue))
+    }
+
     private func findRow(_ hit: DocsInspectorFindHit) -> some View {
         Button {
             switch hit.source {
@@ -675,7 +679,7 @@ struct DocsInspectorSidebar: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(hit.title.isEmpty ? hit.snippet : hit.title)
+                    highlighted(hit.title.isEmpty ? hit.snippet : hit.title)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(palette.primaryText)
                         .lineLimit(2)
@@ -691,7 +695,7 @@ struct DocsInspectorSidebar: View {
                     }
                 }
                 if !hit.snippet.isEmpty {
-                    Text(hit.snippet).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    highlighted(hit.snippet).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
             .padding(.horizontal, 8)

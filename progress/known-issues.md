@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.7 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+Device verification remains open for G01.7. Check focus, contrast and highlight truncation on device and ensure body attributes and exported text stay unchanged.
+
 ## Docs G01.6 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 Device verification remains open for G01.6. Verify actual media jumps, file preview, audio, deleted attachments and links after reflow and Reading. Check table cells and attachment name highlighting separately.

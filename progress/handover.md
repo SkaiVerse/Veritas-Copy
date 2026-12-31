@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.7 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+codex/craft-tables after e4e670a6852ed7b3298fb3fc0832fab6f4020d0a. Local-only instruction in effect. Windows Python 3.11. V14 at 11, 25 and 42 seconds. Highlight matching label and snippet ranges using current Find options and the pane accent. Show a filename when it alone matched. Keep highlighting transient, limited to 64 ranges per label and independent of the body and global indexes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 213 tests. Added portable label and filename checks and hosted decomposed-accent, emoji, whole word and case fixtures. |
+| Local Apple suite | IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check focus, contrast and highlight truncation on device and ensure body attributes and exported text stay unchanged. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.6 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 codex/craft-tables after 0c54db6e25fcc8af08b41faa9dda4b6fb5997ada. Local-only instruction in effect. Windows Python 3.11. V14 at 11 seconds and comparison 47. Equal inline links within one paragraph previously collapsed by a randomized hash. Identify each link by block and relative range, then verify URL and label. Re-resolve attachment objects against the current editor before opening. Moved objects use their current block. Report removed, ambiguous or unanchored targets.

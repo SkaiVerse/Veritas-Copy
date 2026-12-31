@@ -1,3 +1,4 @@
+import SwiftUI
 import Foundation
 import UIKit
 import DocumentModel
@@ -427,6 +428,23 @@ enum DocsInspectorProjection {
         return fresh
     }
 
+    /// Build a temporary label from the same composed-character matches as Find.
+    /// This never adds attributes to the document or its search index.
+    static func highlighted(_ text: String, query: String, options: DocsFindOptions, tint: Color) -> AttributedString {
+        var label = AttributedString()
+        var start = text.startIndex
+        for match in options.ranges(in: text, query: query, limit: 64) {
+            guard let range = Range(match, in: text), start <= range.lowerBound else { continue }
+            label.append(AttributedString(String(text[start..<range.lowerBound])))
+            var token = AttributedString(String(text[range]))
+            token.backgroundColor = tint.opacity(0.24)
+            label.append(token)
+            start = range.upperBound
+        }
+        label.append(AttributedString(String(text[start...])))
+        return label
+    }
+
     struct FindResult: Sendable {
         let hits: [DocsInspectorFindHit]
         let isTruncated: Bool
@@ -527,7 +545,14 @@ enum DocsInspectorProjection {
             let row = att.blockID.flatMap { positions[$0] }
             if let allowed, !(row.map(allowed.contains) ?? (page == nil)) { continue }
             if [att.title, att.subtitle, att.assetFilename ?? ""].contains(where: { options.contains(trimmed, in: $0) }) {
-                hits.append(.init(id: "att-\(att.id)", title: att.title, snippet: att.subtitle,
+                let detail: String
+                if !options.contains(trimmed, in: att.title), !options.contains(trimmed, in: att.subtitle),
+                   let name = att.assetFilename {
+                    detail = name
+                } else {
+                    detail = att.subtitle
+                }
+                hits.append(.init(id: "att-\(att.id)", title: att.title, snippet: detail,
                                   ancestorLabel: path(row), source: .attachment(att.kind, objectID: att.objectID),
                                   blockID: att.blockID))
             }

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.7 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+V14 at 11, 25 and 42 seconds. Highlight matching label and snippet ranges using current Find options and the pane accent. Show a filename when it alone matched. Keep highlighting transient, limited to 64 ranges per label and independent of the body and global indexes.
+
 ## Docs G01.6 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 V14 at 11 seconds and comparison 47. Equal inline links within one paragraph previously collapsed by a randomized hash. Identify each link by block and relative range, then verify URL and label. Re-resolve attachment objects against the current editor before opening. Moved objects use their current block. Report removed, ambiguous or unanchored targets.

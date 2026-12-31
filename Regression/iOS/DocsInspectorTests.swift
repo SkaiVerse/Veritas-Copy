@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 import UIKit
 import DocumentModel
@@ -5,6 +6,18 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testFindLabelsHighlightComposedMatchesWithoutChangingText() {
+        let source = "🌱 Cafe\u{301} Cafeteria CAFE"
+        var options = DocsFindOptions()
+        options.wholeWords = true
+        let label = DocsInspectorProjection.highlighted(source, query: "cafe", options: options, tint: .blue)
+        XCTAssertEqual(String(label.characters), source)
+        XCTAssertEqual(label.runs.filter { $0.backgroundColor != nil }.count, 2)
+        options.matchCase = true
+        let strict = DocsInspectorProjection.highlighted(source, query: "cafe", options: options, tint: .blue)
+        XCTAssertFalse(strict.runs.contains { $0.backgroundColor != nil })
+    }
+
     func testInspectorLinkIdentitySurvivesBlockMoveAndRejectsRetargeting() throws {
         let doc = VeritasDocument(layoutMode: .textDocument)
         let target = TextBlock(), other = TextBlock()

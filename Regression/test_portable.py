@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_find_labels_reuse_options_and_include_matching_asset_name(self):
+        app = Path("App/Sources/Editor")
+        model = (app / "DocsInspectorModel.swift").read_text(encoding="utf-8")
+        section = model[model.index("static func highlighted("):model.index("struct FindResult")]
+        self.assertIn("options.ranges(in: text, query: query, limit: 64)", section)
+        self.assertIn("Range(match, in: text)", section)
+        self.assertNotIn("textStorage", section)
+        self.assertIn("let name = att.assetFilename", model)
+        sidebar = (app / "DocsInspectorSidebar.swift").read_text(encoding="utf-8")
+        self.assertIn("highlighted(hit.title", sidebar)
+        self.assertIn("highlighted(hit.snippet)", sidebar)
+
     def test_g01_attachment_tap_uses_live_identity_and_distinct_inline_occurrences(self):
         app = Path("App/Sources/Editor")
         code = (app / "DocsInspectorModel.swift").read_text(encoding="utf-8")
