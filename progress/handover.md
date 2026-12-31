@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.4 · IX-24 IX-25 IX-28 IX-29 · 2026-12-31
+
+codex/craft-tables after ee801312e72bbc944729d3530d8c7bdbdd56cc9f. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Compile unquoted regex: terms once, including exclusions. Match fields independently. A malformed or interrupted scan clears tag branches and results, including when the failing term is negative. Preserve quoted operators as literals. Add searchable syntax examples and a destination-wide deadline.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-24 IX-25 IX-28 IX-29 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 298 tests. Hosted mixed-query and oversized negative filter checks plus portable failure-path guards. |
+| Local Apple suite | IX-24 IX-25 IX-28 IX-29 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-24 IX-25 IX-28 IX-29 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next integrate explicit regular expression mode in Find. Quick Open currently searches destinations and aliases only. Verify keyboard examples and large indexes on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.3 · IX-24 IX-28 IX-29 · 2026-12-31
 
 codex/craft-tables after f28819259c93e4c0750ade03b20b9f4d56100abd. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Added a Foundation-only matcher for the documented alternatives, date classes and task-ID patterns. Check Unicode scalars before compilation. Limit expression size, alternation, nesting and repetition, reject empty and unsupported patterns, bound input, time and results, check cancellation and return only whole grapheme UTF-16 ranges. No UI or search index changes yet.

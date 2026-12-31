@@ -15,6 +15,7 @@ struct DocsQuickOpen: View {
     @FocusState private var focused: Bool
     @State private var query = ""
     @State private var queryProblem: String?
+    @State private var showSearchHelp = false
     @State private var rows = [DocsQuickRow]()
     @State private var results = [DocsQuickRow]()
     @State private var selected = 0
@@ -38,6 +39,20 @@ struct DocsQuickOpen: View {
                     .onKeyPress(.upArrow) { move(-1); return .handled }
                     .onKeyPress(.downArrow) { move(1); return .handled }
                     .onKeyPress(.escape) { dismiss(); return .handled }
+                Button { showSearchHelp.toggle() } label: {
+                    Image(systemName: "questionmark.circle")
+                }
+                .accessibilityLabel("Search examples")
+                .popover(isPresented: $showSearchHelp) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Search destinations").font(.headline)
+                        Text("Combine names, paths and aliases. Use quotes to keep words together or search for a literal operator.")
+                        Text(verbatim: "\"project plan\" -draft regex:202[0-9]").font(.system(.callout, design: .monospaced))
+                        Text("Patterns support alternatives, character classes and one repetition. Use Text in Find for literal body text.")
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.callout).padding().frame(idealWidth: 320)
+                }
                 if loading { ProgressView().controlSize(.small) }
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
             }
@@ -168,6 +183,21 @@ struct DocsQuickOpen: View {
             for row in rows where known.contains(row.target) { lookup[row.target] = row }
             let hits = recent.compactMap { lookup[$0] }
             results = Array((hits + roots.filter { !known.contains($0.target) }).prefix(12))
+        } else if search.usesPatterns {
+            do {
+                let matches = try search.matchingDestinations(rows)
+                if let currentTag {
+                    let branch = DocsTagBranch(currentTag, rows: matches, query: "", includeChildren: includeChildren)
+                    branches = branch.children
+                    results = branch.matches
+                } else {
+                    results = matches
+                }
+            } catch {
+                queryProblem = error.localizedDescription
+                branches = []
+                results = []
+            }
         } else if let currentTag {
             let branch = DocsTagBranch(currentTag, rows: rows, query: term, includeChildren: includeChildren)
             branches = branch.children

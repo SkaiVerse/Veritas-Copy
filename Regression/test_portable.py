@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_pattern_failures_clear_quick_results_including_exclusions(self):
+        editor = Path("App/Sources/Editor")
+        index = (editor / "DocsQuickIndex.swift").read_text(encoding="utf-8")
+        self.assertIn('term.hasPrefix("regex:")', index)
+        self.assertIn("return try checkedMatch(row)", index)
+        self.assertIn("try !pattern.ranges(in: field, limit: 1).isEmpty", index)
+        quick = (editor / "DocsQuickOpen.swift").read_text(encoding="utf-8")
+        part = quick[quick.index("else if search.usesPatterns"):quick.index("} else if let currentTag {")]
+        for token in ["try search.matchingDestinations", "rows: matches", "catch", "branches = []", "results = []"]:
+            self.assertIn(token, part)
+
     def test_s02_pattern_engine_bounds_syntax_runtime_and_returned_ranges(self):
         src = Path("Packages/VeritasKit/Sources/DocumentModel/DocsSearchPattern.swift").read_text(encoding="utf-8")
         compiler = src.index("NSRegularExpression(pattern:")

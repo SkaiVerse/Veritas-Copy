@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.4 · IX-24 IX-25 IX-28 IX-29 · 2026-12-31
+
+Comparison 48. Compile unquoted regex: terms once, including exclusions. Match fields independently. A malformed or interrupted scan clears tag branches and results, including when the failing term is negative. Preserve quoted operators as literals. Add searchable syntax examples and a destination-wide deadline.
+
 ## Docs S02.3 · IX-24 IX-28 IX-29 · 2026-12-31
 
 Comparison 48. Added a Foundation-only matcher for the documented alternatives, date classes and task-ID patterns. Check Unicode scalars before compilation. Limit expression size, alternation, nesting and repetition, reject empty and unsupported patterns, bound input, time and results, check cancellation and return only whole grapheme UTF-16 ranges. No UI or search index changes yet.

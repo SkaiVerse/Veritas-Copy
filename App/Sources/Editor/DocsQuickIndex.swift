@@ -42,6 +42,8 @@ enum DocsQuickTarget: Hashable {
 struct DocsSearchQuery {
     private(set) var terms = [String]()
     private var excluded = Set<Int>()
+    private var patterns = [Int: DocsSearchPattern]()
+    var usesPatterns: Bool { !patterns.isEmpty }
     private(set) var problem: String?
 
     init(_ input: String) {
@@ -78,18 +80,50 @@ struct DocsSearchQuery {
                 excluded.insert(terms.count)
             }
             let end = rest.firstIndex(where: \.isWhitespace) ?? rest.endIndex
-            terms.append(String(rest[..<end]))
+            let term = String(rest[..<end])
+            if term.hasPrefix("regex:") {
+                do {
+                    patterns[terms.count] = try DocsSearchPattern(String(term.dropFirst(6)))
+                } catch {
+                    problem = error.localizedDescription
+                    return
+                }
+            }
+            terms.append(term)
             rest = rest[end...]
         }
     }
 
     func matches(_ row: DocsQuickRow) -> Bool {
+        (try? checkedMatch(row)) == true
+    }
+
+    func matchingDestinations(_ rows: [DocsQuickRow]) throws -> [DocsQuickRow] {
+        guard problem == nil else { throw DocsSearchPattern.Failure.invalid }
+        let started = ProcessInfo.processInfo.systemUptime
+        return try rows.filter { row in
+            try Task.checkCancellation()
+            guard ProcessInfo.processInfo.systemUptime - started <= 0.1 else {
+                throw DocsSearchPattern.Failure.tooMuchWork
+            }
+            return try checkedMatch(row)
+        }
+    }
+
+    private func checkedMatch(_ row: DocsQuickRow) throws -> Bool {
         guard problem == nil else { return false }
-        return terms.indices.allSatisfy { index in
+        return try terms.indices.allSatisfy { index in
             let term = terms[index]
-            let found = row.title.localizedCaseInsensitiveContains(term) ||
-                row.path.localizedCaseInsensitiveContains(term) ||
-                row.aliases.localizedCaseInsensitiveContains(term)
+            let found: Bool
+            if let pattern = patterns[index] {
+                found = try [row.title, row.path, row.aliases].contains { field in
+                    try !pattern.ranges(in: field, limit: 1).isEmpty
+                }
+            } else {
+                found = row.title.localizedCaseInsensitiveContains(term) ||
+                    row.path.localizedCaseInsensitiveContains(term) ||
+                    row.aliases.localizedCaseInsensitiveContains(term)
+            }
             return found != excluded.contains(index)
         }
     }

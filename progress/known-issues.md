@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.4 · IX-24 IX-25 IX-28 IX-29 · 2026-12-31
+
+Device verification remains open for S02.4. Next integrate explicit regular expression mode in Find. Quick Open currently searches destinations and aliases only. Verify keyboard examples and large indexes on iPad.
+
 ## Docs S02.3 · IX-24 IX-28 IX-29 · 2026-12-31
 
 Device verification remains open for S02.3. Next integrate regex: in Quick Open and add an explicit Find mode with fail-closed editing. The matcher deliberately supports one quantified character or class, no quantified groups, lookarounds or capture substitution. Verify ICU behavior and performance on Apple.
