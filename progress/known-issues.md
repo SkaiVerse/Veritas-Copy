@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G03.7 · AC-17 CL-113 WD-03 BK-14 KA-06 · 2026-12-31
+
+Device verification remains open for G03.7. Check transcription, delayed denial, deletion and retry on Apple hardware across Doc, board, record and both standalone handwriting modes. Continue with capture ownership.
+
 ## Docs G03.6 · AC-08 AC-15 CL-112 CL-113 WD-03 BK-14 · 2026-12-31
 
 Device verification remains open for G03.6. Test paper, highlighter, recordings and peer focus on the device, including record Save and Discard. Next guard delayed transcript and removal actions.

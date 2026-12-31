@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G03.7 · AC-17 CL-113 WD-03 BK-14 KA-06 · 2026-12-31
+
+Codex on codex/craft-tables from d299cb3. Bind transcript results and removal to the original recording. Shared recording sheet only. No ink, canvas, recognition engine or schema edits.
+
 ## Docs G03.6 · AC-08 AC-15 CL-112 CL-113 WD-03 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from 623ccfa. Route private board sheets and tool edits to the visible draft. Docs scope only. Changed the Docs host routing for private board tools. No native drawing or schema edits.

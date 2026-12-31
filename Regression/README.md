@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## AC-17 · Recording actions
+
+Use two disposable recordings with different spoken tokens. Reorder or remove the first during transcription of the second. Test duplicate IDs and labels, interrupted recognition, denied permission, stale results after closing and switching panes, existing transcripts, shared filenames and a content-addressed file. Reopen the Doc, record and board after each change. Check the target and peer separately in both handwriting modes.
+
 ## DI-22 · Attachment layout
 
 Compare the compact row and tile in V12 at 44 and 52 seconds, plus the wider Web treatment. Exercise each attachment independently with a narrow split, Dynamic Type, keyboard, Reading and a nested record. Check unsupported and missing files. Switch the layout while a thumbnail loads. Verify the card remeasures and the next paragraph remains reachable. The choice is local to the open pane.

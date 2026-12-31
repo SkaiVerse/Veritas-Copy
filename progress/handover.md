@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.7 · AC-17 CL-113 WD-03 BK-14 KA-06 · 2026-12-31
+
+codex/craft-tables after d299cb3ac874de9e9789871a5f95de2fc11e56fa. Local-only instruction in effect. Windows Python 3.11. Comparison 123. The shared recordings sheet previously wrote delayed transcripts to the old row index, cleared existing text on failure and removed by stale position without notifying the owner. Revalidate the exact unchanged recording, cancel publication on dismissal and protect shared or out-of-folder bytes. Preserve supported legacy recording deletion and notify the owner.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-17 CL-113 WD-03 BK-14 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 256 tests. Hosted two-track identity and file scope tests plus portable async result and save checks. |
+| Local Apple suite | AC-17 CL-113 WD-03 BK-14 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-17 CL-113 WD-03 BK-14 KA-06 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check transcription, delayed denial, deletion and retry on Apple hardware across Doc, board, record and both standalone handwriting modes. Continue with capture ownership. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.6 · AC-08 AC-15 CL-112 CL-113 WD-03 BK-14 · 2026-12-31
 
 codex/craft-tables after 623ccfab1533d88e1a9e0d7ad8d04ea51f5eeba8. Local-only instruction in effect. Windows Python 3.11. Comparisons 123 and 126. Audio and paper sheets were bound to the hidden parent outside Collection pages. Resolve by target pane and keep changes on that board until Back. Check the captured owner before saving a modal callback. Use the board draft for direct tool mutations in ordinary Docs too. Preserve ordinary pane saves and native drawing.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.7 · AC-17 CL-113 WD-03 BK-14 KA-06 · 2026-12-31
+
+Comparison 123. The shared recordings sheet previously wrote delayed transcripts to the old row index, cleared existing text on failure and removed by stale position without notifying the owner. Revalidate the exact unchanged recording, cancel publication on dismissal and protect shared or out-of-folder bytes. Preserve supported legacy recording deletion and notify the owner.
+
 ## Docs G03.6 · AC-08 AC-15 CL-112 CL-113 WD-03 BK-14 · 2026-12-31
 
 Comparisons 123 and 126. Audio and paper sheets were bound to the hidden parent outside Collection pages. Resolve by target pane and keep changes on that board until Back. Check the captured owner before saving a modal callback. Use the board draft for direct tool mutations in ordinary Docs too. Preserve ordinary pane saves and native drawing.

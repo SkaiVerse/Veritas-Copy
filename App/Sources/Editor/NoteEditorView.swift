@@ -3076,7 +3076,30 @@ private struct PaperTemplateConfigSheet: View {
     }
 }
 
+/// A delayed action must still address the original, unchanged recording.
+struct DocsAudioTarget {
+    let owner: UUID
+    let track: VeritasAudioTrack
+
+    func index(in document: VeritasDocument) -> Int? {
+        guard document.id == owner, document.deletedAt == nil,
+              let index = document.audioTracks.firstIndex(of: track),
+              document.audioTracks.filter({ $0.id == track.id }).count == 1 else { return nil }
+        return index
+    }
+
+    func removableLocalFile(_ url: URL, in document: VeritasDocument, directory: URL) -> Bool {
+        guard index(in: document) != nil, !VeritasLibraryStore.isContentAddressedAssetName(track.filename),
+              track.filename.hasPrefix("Recording_"), track.filename.hasSuffix(".m4a"),
+              (track.filename as NSString).lastPathComponent == track.filename,
+              url.standardizedFileURL.deletingLastPathComponent() == directory.standardizedFileURL,
+              url.lastPathComponent == track.filename else { return false }
+        return !document.audioTracks.contains { $0.id != track.id && $0.filename == track.filename }
+    }
+}
+
 struct AudioRecordingsSheet: View {
+    @State private var transcriptionRequest: UUID?
     @Binding var document: VeritasDocument
     let assetDirectory: URL
     @ObservedObject var audioManager: AudioSyncManager
@@ -3115,8 +3138,8 @@ struct AudioRecordingsSheet: View {
                 }
 
                 Section("Recordings (\(document.audioTracks.count))") {
-                    ForEach(document.audioTracks.indices, id: \.self) { idx in
-                        let track = document.audioTracks[idx]
+                    ForEach(document.audioTracks) { track in
+                        let target = DocsAudioTarget(owner: document.id, track: track)
                         let fileURL = PDFAndExportManager.resolveAssetURL(filename: track.filename, assetDirectory: assetDirectory)
                         let isActiveTrack = audioManager.activeTrackURL == fileURL
                         VStack(alignment: .leading, spacing: 8) {
@@ -3136,7 +3159,12 @@ struct AudioRecordingsSheet: View {
                                 }
                                 Spacer()
                                 Button {
-                                    Task {
+                                    guard target.index(in: document) != nil, transcriptionRequest == nil else { return }
+                                    let request = UUID()
+                                    transcriptionRequest = request
+                                    Task { @MainActor in
+                                        defer { if transcriptionRequest == request { transcriptionRequest = nil } }
+                                        guard transcriptionRequest == request, target.index(in: document) != nil else { return }
                                         let chosenLocale = transcriptionLangCode == "auto"
                                             ? document.handwritingLanguage
                                             : transcriptionLangCode
@@ -3144,10 +3172,11 @@ struct AudioRecordingsSheet: View {
                                             url: fileURL,
                                             localeIdentifier: chosenLocale
                                         )
-                                        if idx < document.audioTracks.count {
-                                            document.audioTracks[idx].transcriptSegments = segs
-                                            onSave()
-                                        }
+                                        guard transcriptionRequest == request, !Task.isCancelled, !segs.isEmpty,
+                                              let live = target.index(in: document), segs != track.transcriptSegments
+                                        else { return }
+                                        document.audioTracks[live].transcriptSegments = segs
+                                        onSave()
                                     }
                                 } label: {
                                     if audioManager.isTranscribing {
@@ -3158,7 +3187,7 @@ struct AudioRecordingsSheet: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.mini)
-                                .disabled(audioManager.isTranscribing)
+                                .disabled(audioManager.isTranscribing || transcriptionRequest != nil)
                             }
 
                             if !track.transcriptSegments.isEmpty {
@@ -3190,11 +3219,12 @@ struct AudioRecordingsSheet: View {
                         .padding(.vertical, 4)
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
-                                if isActiveTrack { audioManager.stopPlayback() }
-                                if !VeritasLibraryStore.isContentAddressedAssetName(track.filename) {
-                                    try? FileManager.default.removeItem(at: fileURL)
-                                }
-                                document.audioTracks.remove(at: idx)
+                                guard let live = target.index(in: document) else { return }
+                                if audioManager.activeTrackURL == fileURL { audioManager.stopPlayback() }
+                                let removeLocal = target.removableLocalFile(fileURL, in: document, directory: assetDirectory)
+                                document.audioTracks.remove(at: live)
+                                onSave()
+                                if removeLocal { try? FileManager.default.removeItem(at: fileURL) }
                             } label: {
                                 Label("Delete", systemImage: "trash")
                             }
@@ -3203,6 +3233,7 @@ struct AudioRecordingsSheet: View {
                 }
             }
             .navigationTitle("Audio & Transcript")
+            .onDisappear { transcriptionRequest = nil }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

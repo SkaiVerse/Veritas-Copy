@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_transcription_and_remove_revalidate_after_selection(self):
+        source = Path("App/Sources/Editor/NoteEditorView.swift").read_text(encoding="utf-8")
+        action = source[source.index("struct AudioRecordingsSheet: View"):]
+        after = action[action.index("await audioManager.transcribeOnDevice"):action.index('.navigationTitle("Audio & Transcript")')]
+        self.assertLess(after.index("!segs.isEmpty"), after.index("document.audioTracks[live].transcriptSegments"))
+        self.assertEqual(after.count("let live = target.index(in: document)"), 2)
+        self.assertIn("transcriptionRequest == request", after)
+        self.assertIn("document.audioTracks.remove(at: live)\n                                onSave()", after)
+        self.assertIn(".onDisappear { transcriptionRequest = nil }", action)
+
     def test_g03_board_sheets_and_tools_edit_the_visible_draft_in_either_pane(self):
         source = Path("App/Sources/Editor/NoteEditorView.swift").read_text(encoding="utf-8")
         sheets = source[source.index("private func attachSecondarySheets"):source.index(".sheet(isPresented: $showPDFImportPicker)", source.index("private func attachSecondarySheets"))]

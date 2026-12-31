@@ -4,6 +4,30 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPrivateBoardHostedTests: XCTestCase {
+    func testRecordingTargetFollowsAnUnchangedTrackAndProtectsSharedFiles() {
+        var note = VeritasDocument(title: "Audio", layoutMode: .textDocument)
+        let track = VeritasAudioTrack(filename: "Recording_a.m4a")
+        let other = VeritasAudioTrack(filename: track.filename)
+        let target = DocsAudioTarget(owner: note.id, track: track)
+        let directory = URL(fileURLWithPath: "/tmp/board", isDirectory: true)
+        let file = directory.appendingPathComponent(track.filename)
+        note.audioTracks = [other, track]
+        XCTAssertEqual(target.index(in: note), 1)
+        XCTAssertFalse(target.removableLocalFile(file, in: note, directory: directory))
+        note.audioTracks.removeFirst()
+        XCTAssertEqual(target.index(in: note), 0)
+        XCTAssertTrue(target.removableLocalFile(file, in: note, directory: directory))
+        XCTAssertFalse(target.removableLocalFile(file, in: note, directory: directory.deletingLastPathComponent()))
+        note.audioTracks.append(track)
+        XCTAssertNil(target.index(in: note))
+        note.audioTracks = [track]
+        note.audioTracks[0].filename = "Recording_b.m4a"
+        XCTAssertNil(target.index(in: note))
+        note.audioTracks = [track]
+        note.id = UUID()
+        XCTAssertNil(target.index(in: note))
+    }
+
     func testBoardPlacementTracksOneExactSourceEvenWithMultipleReferences() {
         let id = UUID()
         var parent = VeritasDocument(title: "Doc", layoutMode: .textDocument)
