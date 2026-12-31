@@ -302,6 +302,31 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testFolderExportScopesByIdentityAndNeverParsesTitles() throws {
+        let a = LibrarySubject(name: "../Same")
+        let b = LibrarySubject(name: "../Same")
+        let child = LibrarySubject(name: "Same", parentSubjectId: a.id)
+        func note(_ subject: UUID?) -> NoteCardSummary {
+            var doc = VeritasDocument(layoutMode: .textDocument)
+            doc.title = "../CON\\a:b\n"
+            doc.subjectId = subject
+            return NoteCardSummary(from: doc)
+        }
+        let items = [note(a.id), note(a.id), note(b.id), note(child.id), note(nil)]
+        var trash = note(a.id)
+        trash.deletedAt = Date()
+        let folders = DocsFolders(.init(subjects: [a, b, child]), notes: items + [trash, NoteCardSummary(from: VeritasDocument())])
+        let one = try DocsFolderExport(folders, root: .subject(a.id))
+        XCTAssertEqual(Set(one.entries.map(\.id)), [items[0].id, items[1].id, items[3].id])
+        XCTAssertEqual(one.entries.last?.path.split(separator: "/").count, 3)
+        let all = try DocsFolderExport(folders, root: nil)
+        XCTAssertEqual(Set(all.entries.map { $0.path.lowercased() }).count, 5)
+        XCTAssertFalse(all.entries.contains { $0.path.contains("..") || $0.path.contains("\\") || $0.path.contains(":") })
+        XCTAssertThrowsError(try DocsFolderExport(DocsFolders(.init(subjects: [a, a]), notes: items), root: .subject(a.id)))
+        XCTAssertThrowsError(try DocsFolderExport(DocsFolders(.init(), notes: items), root: nil))
+    }
+
+    @MainActor
     func testDailyExportNeverFallsBackToDiskForUnavailableLiveOwner() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = VeritasLibraryStore(rootDirectory: root)

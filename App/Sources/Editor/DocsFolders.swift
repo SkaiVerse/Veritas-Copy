@@ -105,6 +105,7 @@ struct DocsFolders {
     private(set) var docs = [NoteCardSummary]()
     private(set) var byID = [UUID: NoteCardSummary]()
     private(set) var favorites = [NoteCardSummary]()
+    private(set) var duplicateDividers = Set<UUID>()
 
     init(_ source: DocsFolderSource, notes: [NoteCardSummary]) {
         // Stable sorting keeps the source order for ties. Never key a row by its title.
@@ -137,7 +138,10 @@ struct DocsFolders {
         }
         add(Row(id: .unfiled, name: "Unfiled", path: "Unfiled", color: nil, parent: nil, depth: 0))
         for divider in source.dividers.sorted(by: { $0.sortOrder < $1.sortOrder }) {
-            guard positions[.divider(divider.id)] == nil else { continue }
+            guard positions[.divider(divider.id)] == nil else {
+                duplicateDividers.insert(divider.id)
+                continue
+            }
             let row = Row(id: .divider(divider.id), name: divider.name, path: divider.name,
                           color: nil, parent: nil, depth: 0)
             add(row)

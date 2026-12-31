@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_folder_selection_is_structural_and_bounded(self):
+        src = Path("App/Sources/Editor/DocsFolderExport.swift").read_text(encoding="utf-8")
+        for token in ("paths[parent]", "folders.contents(row.id)", "folders.duplicateDividers.contains(id)",
+                      "row.resolved, !ambiguous.contains(row.id)", "result.count == expected", "result.count < 1000",
+                      "Self.component(card.title)", "value.utf8.count <= remaining"):
+            self.assertIn(token, src)
+        self.assertNotIn("row.path.hasPrefix", src)
+
     def test_s04_individual_markdown_is_explicit_and_excludes_drafts_and_note_previews(self):
         src = Path("App/Sources/Library/CollectionExportSheet.swift").read_text(encoding="utf-8")
         for token in ("private var separateRecords = false", "guard case .collection(_, _, let store) = source",

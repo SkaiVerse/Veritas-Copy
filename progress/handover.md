@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.10 · IT-16 IT-08 IT-14 BK-14 · 2026-12-31
+
+codex/craft-tables after a302ee40ef29f4ccbb6ba2f9a2f95367acc27cd0. Local-only instruction in effect. Windows Python 3.11. Comparison 144. Plan a selected subtree or all active Docs through the existing rail tree. Reject missing and duplicate ancestry, oversized batches and deep paths. Prefix safe components with independent file and folder ordinals. Keep empty groups out of text exports. Existing browsing and mirror settings are unchanged. No delivery yet.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-16 IT-08 IT-14 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 348 tests. Registered IT-16 and added hosted membership, malformed parent, trash, path and duplicate label checks. |
+| Local Apple suite | IT-16 IT-08 IT-14 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-16 IT-08 IT-14 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next build a checked archive, revalidate live owners, then connect review. Verify independent extraction and both panes on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.9 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
 
 codex/craft-tables after b0ebd30e2a9c224a9c7d0f7f6f5a78bc5bef8fa8. Local-only instruction in effect. Windows Python 3.11. Comparison 140. Enable One File per Record only in explicit Markdown exports of public Collections. Keep single-file output as default and use scope-sensitive metadata. Share Files discloses the text-only scope and uses checked temporary files. Discard on cancellation or stale generation. No changes to ordinary note exports or Collection editing.

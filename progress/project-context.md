@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.10 · IT-16 IT-08 IT-14 BK-14 · 2026-12-31
+
+Comparison 144. Plan a selected subtree or all active Docs through the existing rail tree. Reject missing and duplicate ancestry, oversized batches and deep paths. Prefix safe components with independent file and folder ordinals. Keep empty groups out of text exports. Existing browsing and mirror settings are unchanged. No delivery yet.
+
 ## Docs S04.9 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
 
 Comparison 140. Enable One File per Record only in explicit Markdown exports of public Collections. Keep single-file output as default and use scope-sensitive metadata. Share Files discloses the text-only scope and uses checked temporary files. Discard on cancellation or stale generation. No changes to ordinary note exports or Collection editing.

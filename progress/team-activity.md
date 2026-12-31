@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.10 · IT-16 IT-08 IT-14 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from a302ee4. Resolve export paths by folder identity and bound each selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S04.9 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
 
 Codex on codex/craft-tables from b0ebd30. Offer individual Markdown and property controls in Collection export. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
