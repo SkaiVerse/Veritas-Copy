@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.21 · IT-18 IT-08 IT-14 CL-82 · 2026-12-31
+
+Device verification remains open for S04.21. External Word and Pages layout, VoiceOver, long documents, missing assets, drawing output and both Split panes remain unverified. Check S04 conditional import and history gates next.
+
 ## Docs S04.20 · IT-18 IT-14 IT-08 CL-82 · 2026-12-31
 
 Device verification remains open for S04.20. Next expose Word in the format picker with in-memory readback review and existing final delivery guards. Confirm formatting and native open in Word and Pages.

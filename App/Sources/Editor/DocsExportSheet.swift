@@ -810,10 +810,12 @@ struct DocsExportSheet: View {
         if parts.contains(where: { if case .file = $0 { return true }; return false }) {
             notes.append("Only TextBundle includes original attached files. Check their contents before sharing.")
         }
-        if parts.contains(where: { if case .table = $0 { return true }; return false }) {
+        if options.format == .word {
+            notes.append("Word keeps editable cell text, web cards and subpage links. Formulas and page destinations are reduced to cell text. Photos, markup and sketches become inline images. Covers and page colors are omitted.")
+        } else if parts.contains(where: { if case .table = $0 { return true }; return false }) {
             notes.append("Wide tables print in column groups. Long rows continue on the next sheet.")
         }
-        if options.format != .pdf && options.format != .image &&
+        if options.format != .pdf && options.format != .image && options.format != .word &&
             parts.contains(where: { part in
                 switch part { case .image, .sketch: return true; default: return false }
             }) {
@@ -957,7 +959,13 @@ struct DocsExportSheet: View {
                 }.value
                 guard !Task.isCancelled, frozen == request, isCurrent() else { return }
             }
-            let rendered = try accepted.payload.render(directory: assetDirectory)
+            let rendered: DocsExportPayload.Artifact
+            if frozen.options.format == .word {
+                var writer = try accepted.payload.wordDocument(directory: assetDirectory)
+                rendered = .word(try await writer.preparePreview())
+            } else {
+                rendered = try accepted.payload.render(directory: assetDirectory)
+            }
             guard !Task.isCancelled, frozen == request, isCurrent() else { return }
             artifact = rendered
             review = accepted
@@ -1023,6 +1031,7 @@ struct DocsExportSheet: View {
                             Image(uiImage: image).resizable().scaledToFit().shadow(radius: 6)
                         }.padding(20)
                     }
+                case .word(let output): wordPreview(output)
                 case .text(let text): textPreview(text)
                 case .rich(_, let rich):
                     ScrollView { Text(AttributedString(rich)).textSelection(.enabled).padding() }
@@ -1034,6 +1043,24 @@ struct DocsExportSheet: View {
             }
         }
         .background(Color(uiColor: .secondarySystemBackground))
+    }
+
+    private func wordPreview(_ output: DocsWordDocument.Output) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                Text("Word content preview").font(.headline)
+                Text("Text and images read back from this file. Images appear below the text here. Open the exported file in Word or Pages to check pagination and links.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: output.preview).textSelection(.enabled)
+                ForEach(output.pictures.indices, id: \.self) { index in
+                    if let image = UIImage(data: output.pictures[index]) {
+                        Image(uiImage: image).resizable().scaledToFit()
+                            .accessibilityLabel("Figure \(index + 1)")
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding()
+        }
     }
 
     private func textPreview(_ text: String) -> some View {
@@ -1080,9 +1107,6 @@ struct DocsExportSheet: View {
                         Label(fmt.label, systemImage: fmt.systemImage).tag(fmt)
                     }
                 }
-                Text("Word (.docx) writing is not yet supported offline; use RTF or PDF instead.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
             }
 
             Section("Options") {
@@ -1091,7 +1115,7 @@ struct DocsExportSheet: View {
                     (options.format == .pdf || options.format == .image) {
                     Toggle("Show Cover", isOn: option(\.showCover))
                 }
-                if options.format == .pdf || options.format == .image {
+                if options.format == .pdf || options.format == .image || options.format == .word {
                     Picker("Paper Size", selection: option(\.paperSize)) {
                         ForEach(DocsExportPaperSize.allCases, id: \.rawValue) { sz in
                             Text(sz.label).tag(sz)

@@ -15,12 +15,13 @@ public enum DocsExportScope: String, CaseIterable, Sendable {
     }
 }
 
-/// Supported offline local export formats for modern Docs (`.docx` writing is honestly disclosed as unavailable).
+/// Supported offline local export formats for modern Docs.
 public enum DocsExportFormat: String, CaseIterable, Sendable {
     case pdf
     case image
     case markdown
     case html
+    case word
     case rtf
     case plainText
 
@@ -30,6 +31,7 @@ public enum DocsExportFormat: String, CaseIterable, Sendable {
         case .image: return "Image (PNG)"
         case .markdown: return "Markdown"
         case .html: return "HTML"
+        case .word: return "Word (.docx)"
         case .rtf: return "RTF"
         case .plainText: return "Plain Text"
         }
@@ -41,6 +43,7 @@ public enum DocsExportFormat: String, CaseIterable, Sendable {
         case .image: return "png"
         case .markdown: return "md"
         case .html: return "html"
+        case .word: return "docx"
         case .rtf: return "rtf"
         case .plainText: return "txt"
         }
@@ -52,6 +55,7 @@ public enum DocsExportFormat: String, CaseIterable, Sendable {
         case .image: return "photo"
         case .markdown: return "doc.plaintext"
         case .html: return "chevron.left.forwardslash.chevron.right"
+        case .word: return "doc.richtext"
         case .rtf: return "doc.text"
         case .plainText: return "text.alignleft"
         }
@@ -555,7 +559,6 @@ public enum DocsExportBuilder {
 }
 
 /// Offline portable TextBundle v2 payload descriptor (`info.json`, `text.md`, collision-safe `assets/` map) (8O.7 / G20).
-/// `.docx` writing remains explicitly gated pending owner approval.
 public struct DocsTextBundleManifest: Equatable, Sendable {
     public struct AssetEntry: Equatable, Sendable {
         public let sourceFilename: String

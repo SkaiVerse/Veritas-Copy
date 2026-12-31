@@ -176,13 +176,13 @@ struct DocsWordDocument {
         try paragraph(picture)
     }
 
-    struct Output {
+    struct Output: Sendable {
         let bytes: Data
         let preview: String
         let pictures: [Data]
     }
 
-    mutating func finish() throws -> Output {
+    private mutating func buildParts() throws -> [Part] {
         guard destinations.count == pageNumbers.count else { throw CollectionExportError.rendering }
         let page = options.pageSizePoints
         let direction = options.orientation == .landscape ? "landscape" : "portrait"
@@ -206,6 +206,24 @@ struct DocsWordDocument {
                   Part(path: "_rels/.rels", data: Data(root.utf8)),
                   Part(path: "word/_rels/document.xml.rels", data: Data(links.utf8)),
                   Part(path: "word/document.xml", data: Data(xml.utf8))]
+        return parts
+    }
+
+    mutating func finish() throws -> Output {
+        let members = try buildParts()
+        return try Self.readback(members, imageCount: imageCount)
+    }
+
+    mutating func preparePreview() async throws -> Output {
+        let members = try buildParts()
+        return try await Self.backgroundReadback(members, imageCount: imageCount)
+    }
+
+    nonisolated private static func backgroundReadback(_ parts: [Part], imageCount: Int) async throws -> Output {
+        try readback(parts, imageCount: imageCount)
+    }
+
+    nonisolated private static func readback(_ parts: [Part], imageCount: Int) throws -> Output {
         let bytes = try DocsOutputArchive.encode(parts)
         let decoded = try DOCXParser.parse(bytes)
         guard decoded.images.count == imageCount else { throw DocsExportAssetError.unavailable }

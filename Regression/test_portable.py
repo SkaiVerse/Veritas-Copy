@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_word_review_shares_readback_bytes_and_preserves_final_guards(self):
+        editor = Path("App/Sources/Editor")
+        src = (editor / "DocsExportSheet.swift").read_text(encoding="utf-8")
+        self.assertNotIn("Word (.docx) writing is not yet supported", src)
+        for token in ("frozen.options.format == .word", "try await writer.preparePreview()", "Text(verbatim: output.preview)",
+                      "output.pictures[index]", "accepted.accepts(request, current: current)", "try validateDelivery()",
+                      "writeTemporaryFile(data: artifact.bytes", "options.format == .image || options.format == .word"):
+            self.assertIn(token, src)
+        self.assertIn("case .word(let output): return output.bytes", (editor / "DocsExportPayload.swift").read_text(encoding="utf-8"))
+        model = Path("Packages/VeritasKit/Sources/DocumentModel/DocsExport.swift").read_text(encoding="utf-8")
+        self.assertIn('case .word: return "docx"', model)
+
     def test_s04_word_writer_projects_only_approved_fragments(self):
         src = Path("App/Sources/Editor/DocsWordDocument.swift").read_text(encoding="utf-8").split("extension DocsExportPayload")[1]
         for token in ("source.emphasis(", "selectionOnly: options.scope == .selection", "Self.printFragments(fragments)",

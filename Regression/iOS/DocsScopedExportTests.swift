@@ -7,6 +7,20 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testWordPreviewAndSynchronousArtifactAreIdenticalForActivePage() async throws {
+        let (source, _, _) = try fixture()
+        let options = DocsExportOptions(scope: .activePage, format: .word, newPagePerSubpage: true)
+        let payload = DocsExportPayload(source: source, options: options, includeSubpages: true, previews: [:])
+        let dir = FileManager.default.temporaryDirectory
+        var writer = try payload.wordDocument(directory: dir)
+        let review = try await writer.preparePreview()
+        let file = try payload.render(directory: dir)
+        XCTAssertEqual(review.bytes, file.bytes)
+        XCTAssertTrue(review.preview.contains("Nested"))
+        XCTAssertFalse(review.preview.contains("FORBIDDEN-B"))
+        XCTAssertTrue(DocsExportBuilder.sanitizedFilename(title: payload.title, format: .word).hasSuffix(".docx"))
+    }
+
     func testWordProjectionUsesVisibleFieldsAndExcludesSiblingAndPrivateContent() throws {
         let (source, link, projection) = try fixture()
         let options = DocsExportOptions(scope: .activePage, showTitle: false, includeCollectionPreviews: true)
@@ -1142,6 +1156,10 @@ final class DocsScopedExportTests: XCTestCase {
                 XCTAssertEqual(try XCTUnwrap(UIImage(data: data)).size, image.size)
                 XCTAssertFalse(cropped)
                 continue
+            case .word(let output):
+                XCTAssertEqual(data, output.bytes)
+                XCTAssertEqual(format.fileExtension, "docx")
+                text = output.preview
             case .rich(_, let decoded): text = decoded.string
             case .text(let value):
                 XCTAssertEqual(data, Data(value.utf8))

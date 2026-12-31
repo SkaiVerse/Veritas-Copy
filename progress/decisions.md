@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs S04.21 · Word interchange · IT-18
+
+The approved nine-phase plan names offline DOCX writing under S04. This supersedes the older unavailable-format disclosure for this scoped writer only. It uses no additional dependency, import route, persistent model change or service. External viewer verification is still required.
+
 ## S03 · Offline formula boundaries · 2026-12-31
 
 Use the existing bounded Swift parser and UIKit renderer for comparison 132, preserving original source and fallback. No third-party dependency, network, stored preview or executable macros. Keep new inline representations and baseline persistence gated by the storage register. Verify [Craft formula behaviors](https://support.craft.do/en/write-and-edit/math-formulas) on iPad.

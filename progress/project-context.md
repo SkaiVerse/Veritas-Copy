@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.21 · IT-18 IT-08 IT-14 CL-82 · 2026-12-31
+
+Comparison 137. Enable Word in the existing Docs format picker. Offer paper, orientation, numbering and subpage controls. Use a content-only readback preview with pictures listed separately. ZIP assembly and import parsing for preview run off the editor actor. Use exactly reviewed bytes and retain pane, saved-view and owner checks before sharing. No new dependency.
+
 ## Docs S04.20 · IT-18 IT-14 IT-08 CL-82 · 2026-12-31
 
 Comparison 137. Project scoped runs and section headings, editable cell text, explicit saved-view previews, verified flattened images and sketches, visible captions and web cards. Equations and code retain source. Use file and board labels only. Fail on unavailable previews or media. No import or delivery changes.

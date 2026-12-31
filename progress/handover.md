@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.21 · IT-18 IT-08 IT-14 CL-82 · 2026-12-31
+
+codex/craft-tables after db02eb5f814119dd357539941316b11cb6b751a1. Local-only instruction in effect. Windows Python 3.11. Comparison 137. Enable Word in the existing Docs format picker. Offer paper, orientation, numbering and subpage controls. Use a content-only readback preview with pictures listed separately. ZIP assembly and import parsing for preview run off the editor actor. Use exactly reviewed bytes and retain pane, saved-view and owner checks before sharing. No new dependency.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-18 IT-08 IT-14 CL-82 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 359 tests. Extended the all-format scope test for DOCX and added hosted asynchronous equivalence and child privacy tests. |
+| Local Apple suite | IT-18 IT-08 IT-14 CL-82 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-18 IT-08 IT-14 CL-82 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+External Word and Pages layout, VoiceOver, long documents, missing assets, drawing output and both Split panes remain unverified. Check S04 conditional import and history gates next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.20 · IT-18 IT-14 IT-08 CL-82 · 2026-12-31
 
 codex/craft-tables after 6ed8aeabc7f36d7cc8760ac73ea45b5fd09bac9f. Local-only instruction in effect. Windows Python 3.11. Comparison 137. Project scoped runs and section headings, editable cell text, explicit saved-view previews, verified flattened images and sketches, visible captions and web cards. Equations and code retain source. Use file and board labels only. Fail on unavailable previews or media. No import or delivery changes.

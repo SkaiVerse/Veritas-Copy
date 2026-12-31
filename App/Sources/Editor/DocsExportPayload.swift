@@ -78,6 +78,7 @@ struct DocsExportPayload {
 
     /// Prepare once in memory. Print, copy and sharing use the reviewed bytes.
     enum Artifact {
+        case word(DocsWordDocument.Output)
         case pdf(Data)
         case image(Data, UIImage, Bool)
         case rich(Data, NSAttributedString)
@@ -85,6 +86,7 @@ struct DocsExportPayload {
 
         var bytes: Data {
             switch self {
+            case .word(let output): return output.bytes
             case .pdf(let data), .image(let data, _, _), .rich(let data, _): return data
             case .text(let value): return Data(value.utf8)
             }
@@ -93,6 +95,9 @@ struct DocsExportPayload {
 
     func render(directory: URL) throws -> Artifact {
         switch options.format {
+        case .word:
+            var writer = try wordDocument(directory: directory)
+            return .word(try writer.finish())
         case .pdf, .image:
             var failed = false
             let bytes = DocsExportRenderer.renderPDF(title: title, body: "", document: source.document,
