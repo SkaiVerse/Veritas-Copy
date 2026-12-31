@@ -41,6 +41,7 @@ struct DocsCollectionBoard: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @State private var boardSession = UUID()
     @State private var targetedLaneKey: String?
     @State private var draggingSource: CollectionCardSource?
@@ -183,7 +184,7 @@ struct DocsCollectionBoard: View {
                             Image(systemName: "plus")
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(palette.secondaryText)
-                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(Color.primary.opacity(palette.isDark ? 0.06 : 0.04),
                                             in: RoundedRectangle(cornerRadius: 8))
                                 .overlay(RoundedRectangle(cornerRadius: 8)
@@ -230,9 +231,9 @@ struct DocsCollectionBoard: View {
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(tint.opacity(showColors ? (palette.isDark ? 0.24 : 0.18) : 0.12),
                             in: RoundedRectangle(cornerRadius: 6))
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 .accessibilityAddTraits(.isHeader)
-                .accessibilityLabel("\(title), \(count) records")
+                .accessibilityLabel("\(title), \(DocsCollectionGallery.recordCountLabel(count))")
 
             if count > 0 {
                 Text("\(count)")
@@ -261,7 +262,7 @@ struct DocsCollectionBoard: View {
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.caption)
-                        .frame(width: 26, height: 26)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -271,7 +272,7 @@ struct DocsCollectionBoard: View {
                 Button { onAddRecord(choiceID) } label: {
                     Image(systemName: "plus")
                         .font(.caption.weight(.medium))
-                        .frame(width: 26, height: 26)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -305,7 +306,7 @@ struct DocsCollectionBoard: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(titleText.isEmpty ? palette.secondaryText : palette.primaryText)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                .padding(.trailing, !readOnly && onSelectRecord != nil ? 36 : 0)
+                .padding(.trailing, !readOnly && onSelectRecord != nil ? 44 : 0)
 
                 ForEach(shownFields) { property in
                     if let value = record.values[property.id] {
@@ -322,7 +323,8 @@ struct DocsCollectionBoard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 9))
             .overlay(RoundedRectangle(cornerRadius: 9)
-                .strokeBorder(isSelected ? Color.cyan : palette.cardBorder.opacity(0.75), lineWidth: isSelected ? 2 : 0.75))
+                .strokeBorder(isSelected ? Color.cyan : palette.cardBorder.opacity(0.75),
+                              lineWidth: isSelected ? (differentiateWithoutColor ? 3 : 2) : 0.75))
             .opacity(isDragging ? 0.55 : 1.0)
             .contentShape(Rectangle())
         }
@@ -362,7 +364,9 @@ struct DocsCollectionBoard: View {
         })
         .overlay(alignment: .topTrailing) {
             if !readOnly, let onSelectRecord {
-                DocsRecordSelectionButton(selected: isSelected) { onSelectRecord(record.id) }
+                DocsRecordSelectionButton(selected: isSelected, title: titleText.isEmpty ? "Untitled" : titleText) {
+                    onSelectRecord(record.id)
+                }
             }
         }
         .contextMenu {
@@ -392,9 +396,7 @@ struct DocsCollectionBoard: View {
         }
         .accessibilityLabel((titleText.isEmpty ? "Untitled" : titleText) + ", in \(field.display(columnID.map { .singleChoice($0) }) ?? "Unassigned")")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityValue(shownFields.compactMap { property in
-            property.display(record.values[property.id]).map { property.name + ", " + $0 }
-        }.joined(separator: ". "))
+        .accessibilityValue(fields.accessibilitySummary(record: record))
         .accessibilityHint(readOnly ? "" : (projection.view.configuration.sorts.isEmpty
             ? "Move cards within this lane in the saved view. Moving to another lane changes the record."
             : "Remove sorting to position cards. Moving to another lane changes the record."))
@@ -460,6 +462,9 @@ struct DocsCollectionBoard: View {
                     Text("+\(choices.count - 2)").font(.caption2).fixedSize()
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(field.name)
+            .accessibilityValue(choices.map { $0.element.name }.joined(separator: ", "))
         case .checkbox(let checked):
             Label(field.name, systemImage: checked ? "checkmark.square.fill" : "square")
                 .font(.caption)

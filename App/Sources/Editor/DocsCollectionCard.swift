@@ -4,7 +4,14 @@ import DocumentModel
 /// Keep selection independent of opening the record or dragging a board card.
 struct DocsRecordSelectionButton: View {
     let selected: Bool
+    var title: String = ""
     let action: () -> Void
+
+    static func accessibilityLabel(selected: Bool, title: String) -> String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target = trimmed.isEmpty ? "record" : trimmed
+        return selected ? "Deselect \(target)" : "Select \(target)"
+    }
 
     var body: some View {
         Button(action: action) {
@@ -15,7 +22,7 @@ struct DocsRecordSelectionButton: View {
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(selected ? "Deselect record" : "Select record")
+        .accessibilityLabel(Self.accessibilityLabel(selected: selected, title: title))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

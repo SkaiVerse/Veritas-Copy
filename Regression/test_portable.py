@@ -2455,7 +2455,12 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn("fields.hiddenCount", board)
         self.assertIn("choices.count - 2", board)
         self.assertIn("typeSize.isAccessibilitySize", board)
-        self.assertIn("accessibilityValue(shownFields.compactMap", board)
+        self.assertIn("accessibilityValue(fields.accessibilitySummary(record: record))", board)
+        gallery = (Path(__file__).parent.parent / "App/Sources/Editor/DocsCollectionGallery.swift").read_text(encoding="utf-8")
+        summary = gallery.split("func accessibilitySummary(record:", 1)[1].split("return parts.joined", 1)[0]
+        self.assertIn("shown.compactMap", summary)
+        self.assertIn("field.display(record.values[field.id])", summary)
+        self.assertIn("if hiddenCount > 0", summary)
 
     def test_e02_same_lane_card_position_never_dispatches_status_edit(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"

@@ -95,6 +95,12 @@ struct DocsSavedStyles: Codable {
         pages["\(document)/\(page)"] = id
     }
 
+    func filteredItems(query: String) -> [Item] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return items }
+        return items.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+    }
+
     func selected(document: UUID, path: [UUID]) -> Item? {
         for page in path.reversed() {
             if let id = pages["\(document)/\(page)"], let item = items.first(where: { $0.id == id }) {
@@ -127,13 +133,23 @@ struct DocsSavedStylesPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Button("Save Style", systemImage: "plus") { rename = nil; name = ""; naming = true }
+                    .frame(minHeight: 44).contentShape(Rectangle())
                 Spacer()
                 Button("Reset Design") { draft.resetToOriginal(); close() }
+                    .frame(minHeight: 44).contentShape(Rectangle())
             }
             Text("Saved on this iPad. Photos stay with each Doc. Defaults apply to new blank Docs created from Folders.")
                 .font(.caption).foregroundStyle(.secondary)
             if let styles = DocsSavedStyles.read(data) {
-                ForEach(styles.items.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { item in
+                let matches = styles.filteredItems(query: query)
+                if styles.items.isEmpty {
+                    Text("No saved styles yet.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                } else if matches.isEmpty {
+                    Text("No saved styles match this search.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                ForEach(matches) { item in
                     HStack {
                         Button {
                             item.apply(to: &draft)
@@ -141,7 +157,10 @@ struct DocsSavedStylesPanel: View {
                         } label: {
                             Label(item.name, systemImage: styles.defaultID == item.id ? "star.fill" : "paintpalette")
                                 .font(Font(DocsPageLayout.font(item.style.face, size: 16, bold: false)))
+                                .frame(minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
+                        .accessibilityValue(styles.defaultID == item.id ? "Default for new Docs" : "")
                         Spacer()
                         Menu {
                             Button(styles.defaultID == item.id ? "Clear Default" : "Default for New Docs") {
@@ -149,7 +168,7 @@ struct DocsSavedStylesPanel: View {
                             }
                             Button("Rename") { rename = item.id; name = item.name; naming = true }
                             Button("Delete", role: .destructive) { deleting = item }
-                        } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44) }
+                        } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44).contentShape(Rectangle()) }
                         .accessibilityLabel("Options for \(item.name)")
                     }
                 }

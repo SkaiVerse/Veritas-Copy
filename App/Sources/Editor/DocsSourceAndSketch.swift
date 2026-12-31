@@ -290,6 +290,7 @@ struct DocsCodeEditorSheet: View {
                     Button {
                         UIPasteboard.general.string = source
                         copied = true
+                        UIAccessibility.post(notification: .announcement, argument: "Copied code source")
                     } label: {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     }
@@ -336,6 +337,26 @@ struct DocsCodeEditorSheet: View {
 }
 
 struct DocsEquationPreview {
+    static func snippetLabel(_ token: String) -> String {
+        switch token {
+        case "\\frac{a}{b}": return "Fraction a over b"
+        case "\\sqrt{x}": return "Square root"
+        case "\\sqrt[3]{x}": return "Cube root"
+        case "\\begin{aligned}x &= a+b \\\\ &= c\\end{aligned}": return "Aligned equations"
+        case "\\begin{cases}x & x>0 \\\\ 0 & x\\leq 0\\end{cases}": return "Piecewise cases"
+        case "\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}": return "Matrix"
+        case "x^{2}": return "Superscript 2"
+        case "a_{n}": return "Subscript n"
+        case "\\sum": return "Summation"
+        case "\\int": return "Integral"
+        case "\\pi": return "Pi"
+        case "\\alpha": return "Alpha"
+        case "\\leq": return "Less than or equal"
+        case "\\geq": return "Greater than or equal"
+        default: return token
+        }
+    }
+
     private(set) var image: UIImage?
     private(set) var renderedSource: String?
     private(set) var issue: String?
@@ -448,19 +469,23 @@ struct DocsEquationEditorSheet: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(snippets, id: \.0) { token, label in
-                                Button(label) {
+                                Button {
                                     guard let next = snippetInput.insert(token, expected: source) else {
                                         failure = "Finish typing in the equation before inserting a symbol."
                                         return
                                     }
                                     failure = nil
                                     source = next
+                                } label: {
+                                    Text(label)
+                                        .font(.subheadline.weight(.semibold))
+                                        .padding(.horizontal, 10)
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        .contentShape(Rectangle())
                                 }
-                                .font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(DocsEquationPreview.snippetLabel(token))
                             }
                         }
                         .padding(.horizontal, 14)
@@ -478,8 +503,11 @@ struct DocsEquationEditorSheet: View {
                         Spacer()
                         Button("Copy Source", systemImage: "doc.on.doc") {
                             UIPasteboard.general.string = source
+                            UIAccessibility.post(notification: .announcement, argument: "Copied TeX source")
                         }
                         .font(.caption.weight(.semibold))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .padding(.horizontal, 14)
                     .padding(.top, 10)
@@ -522,6 +550,8 @@ struct DocsEquationEditorSheet: View {
                     HStack {
                         Button("Remove Equation", role: .destructive) { confirmRemoval = true }
                             .font(.caption.weight(.semibold))
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                         Spacer()
                     }
                     .padding(.horizontal, 14)

@@ -1,5 +1,13 @@
 # Veritas team activity
 
+## Docs CL-99 CL-104 DS-04 TK-23 WD-04 IX-21 BL-14 AC-16 KA-06 · 2027-01-01
+
+Isolated integration candidate only. Reviewed Gemini 7181391, fbadf3e and 39c6be2. Integrated Gallery and Board summaries, record targets, style filtering, task and planning counts, Quick Open, equation labels and page card contrast. Kept collection navigation and template repairs. Shared the field summary, expanded lane controls and placed equation targets inside the button. Use public collection initialization for stale revisions, locale-aware assertions and main actor view tests.
+
+## Docs BM-18 DS-02 DT-04 CL-104 TK-23 IX-21 AC-16 BL-14 KA-10 · 2027-01-01
+
+Gemini lead on `gemini/docs-ui-02` (`4be72bd7891115dea1940952ee65c3e8d8245c3a..HEAD`, local-only, 14 code/test commits across Batches 1–5 plus this records closeout; separate from DeepSeek's checkout and Codex `28f0608`). Completed owned Gemini UI/geometry/accessibility orders: `A00`, `A01`, `B01`, `B02`, `B03`, `C01`, `D01`, `D02`, `E01`, `E02`, `C02`, `F02`, `F03`, `G01`, `G04`, and `B05`, and clean-verified `B06`, `C03`, and `DocsNavigationRail.swift` without unnecessary churn. Added isolated native test suites `GeminiP1GeometryTests` (9 methods), `GeminiDocsToolsTests` (6 methods), `GeminiCollectionsTests` (3 methods), and `GeminiPlanningTests` (4 methods) with matching portable Python guards (`382 → 400` portable tests passing). Host edits (`TextDocumentEditorView.swift`) and `Comparison 152` / `Q03` localization (`test_portable.py` pins + 13-locale catalog) were documented in private SHA-bound Codex proposals under `Veritas-72h/Gemini/Proposals/`. No model, storage, CI, Classic, Daily, or handwriting changes.
+
 ## Docs BM-03 BM-12 KA-06 · 2027-01-01
 
 Isolated integration candidate only. Frozen 511b627 on codex/integration-72 passed CircleCI pipeline 358 job 350 portable, package and table checks. The iPad simulator test target failed compilation before execution. No IPA. Use CGFloat.nan and CGFloat.infinity in GeminiP1GeometryTests to select the intended CGPoint initializer. Preserve invalid-input and recovery assertions. No application change.

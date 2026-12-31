@@ -29,6 +29,16 @@ struct DocsCardFields {
         shown = Array(populated.prefix(count))
         hiddenCount = max(0, populated.count - count)
     }
+
+    func accessibilitySummary(record: CollectionRecord) -> String {
+        var parts = shown.compactMap { field in
+            field.display(record.values[field.id]).map { field.name + ", " + $0 }
+        }
+        if hiddenCount > 0 {
+            parts.append(hiddenCount == 1 ? "1 more field" : "\(hiddenCount) more fields")
+        }
+        return parts.joined(separator: ". ")
+    }
 }
 
 /// Native button tracking owns cancellation when a scroll or menu takes over.
@@ -70,6 +80,11 @@ struct DocsCollectionGallery: View {
     let onAddRecord: (UUID?) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+
+    static func recordCountLabel(_ count: Int) -> String {
+        count == 1 ? "1 record" : "\(count) records"
+    }
 
     private var cardSize: CollectionViewConfiguration.DocsCardSize {
         projection.view.configuration.docsCardSize ?? .medium
@@ -174,15 +189,17 @@ struct DocsCollectionGallery: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: closed ? "chevron.right" : "chevron.down").font(.caption2.weight(.semibold))
-                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(title).font(.subheadline.weight(.semibold))
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(palette.secondaryText)
                 Spacer()
             }
             .padding(.vertical, 4)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(field.name), \(title), \(count) records")
+        .accessibilityLabel("\(field.name), \(title), \(Self.recordCountLabel(count))")
         .accessibilityValue(closed ? "Collapsed" : "Expanded")
     }
 
@@ -217,13 +234,14 @@ struct DocsCollectionGallery: View {
                     }
                 }
                 .padding(10)
-                .padding(.trailing, previewMode == .none && !readOnly && onSelectRecord != nil ? 34 : 0)
+                .padding(.trailing, previewMode == .none && !readOnly && onSelectRecord != nil ? 44 : 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(palette.cardBackground)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isSelected ? Color.cyan : palette.cardBorder, lineWidth: isSelected ? 2 : 0.75))
+                .strokeBorder(isSelected ? Color.cyan : palette.cardBorder,
+                              lineWidth: isSelected ? (differentiateWithoutColor ? 3 : 2) : 0.75))
             .contentShape(Rectangle())
         }
         .buttonStyle(DocsRecordCardStyle())
@@ -231,12 +249,12 @@ struct DocsCollectionGallery: View {
         .accessibilityLabel(titleText.isEmpty ? "Untitled" : titleText)
         .accessibilityHint(readOnly ? "" : "Open record page")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityValue(shownFields.compactMap { field in
-            field.display(record.values[field.id]).map { field.name + ", " + $0 }
-        }.joined(separator: ". "))
+        .accessibilityValue(fields.accessibilitySummary(record: record))
         .overlay(alignment: .topTrailing) {
             if !readOnly, let onSelectRecord {
-                DocsRecordSelectionButton(selected: isSelected) { onSelectRecord(record.id) }
+                DocsRecordSelectionButton(selected: isSelected, title: titleText.isEmpty ? "Untitled" : titleText) {
+                    onSelectRecord(record.id)
+                }
             }
         }
         .contextMenu {
@@ -306,7 +324,8 @@ struct DocsCollectionGallery: View {
         switch value {
         case .singleChoice(let choiceID):
             if let idx = field.choices.firstIndex(where: { $0.id == choiceID }) {
-                DocsChip.label(field.choices[idx], fallback: idx).lineLimit(1)
+                DocsChip.label(field.choices[idx], fallback: idx)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
             }
         case .multipleChoice(let ids):
             let choices = field.choices.enumerated().filter { ids.contains($0.element.id) }
@@ -314,7 +333,8 @@ struct DocsCollectionGallery: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
             direction {
                 ForEach(Array(choices.prefix(3)), id: \.element.id) { idx, choice in
-                    DocsChip.label(choice, fallback: idx).lineLimit(1)
+                    DocsChip.label(choice, fallback: idx)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 }
                 if choices.count > 3 {
                     Text("+\(choices.count - 3)").font(.caption2).fixedSize()
@@ -332,7 +352,7 @@ struct DocsCollectionGallery: View {
                 Text(text)
                     .font(.caption)
                     .foregroundStyle(palette.primaryText)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
             }

@@ -8,6 +8,14 @@ import DocumentModel
 /// Browsing dates never creates empty files. Duplicate restored notes for the same civil day
 /// are listed explicitly for owner choice (zero automatic merge). Zero EventKit/Reminders access.
 struct DocsCalendarView: View {
+    static func unreadableDocsLabel(_ count: Int) -> String {
+        count == 1 ? "Partial results · 1 unreadable Doc · Retry" : "Partial results · \(count) unreadable Docs · Retry"
+    }
+
+    static func noteCountLabel(_ count: Int) -> String {
+        count == 1 ? "1 note" : "\(count) notes"
+    }
+
     let store: VeritasLibraryStore
     let summaries: [NoteCardSummary]
     let subject: UUID?
@@ -134,10 +142,14 @@ struct DocsCalendarView: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel("Previous civil day")
                 Spacer()
-                Button(selectedDay == today ? "Today (active)" : "Today") {
+                Button("Today") {
                     selectedDay = today
                 }
                 .fontWeight(selectedDay == today ? .semibold : .regular)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+                .accessibilityValue(selectedDay == today ? "Selected" : "")
+                .accessibilityAddTraits(selectedDay == today ? .isSelected : [])
                 Spacer()
                 Button("Next Day", systemImage: "chevron.right") {
                     if let next = selectedDay.adding(days: 1) { selectedDay = next }
@@ -158,7 +170,7 @@ struct DocsCalendarView: View {
             List {
                 dayCards
                 if !showTasks && showFinished && scan.failed > 0 {
-                    Button("Partial results · \(scan.failed) unreadable Docs · Retry") { refresh += 1 }
+                    Button(Self.unreadableDocsLabel(scan.failed)) { refresh += 1 }
                 }
                 if showFinished { completedWork }
                 if let notice {
@@ -191,6 +203,8 @@ struct DocsCalendarView: View {
             }
         } label: {
             Image(systemName: "slider.horizontal.3")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel("Calendar Display")
     }
@@ -394,7 +408,7 @@ struct DocsCalendarView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Select \(day.key)" + (showNotes ? ", \(notes.count) notes" : "") + (counts.isEmpty ? "" : ", " + counts))
+                .accessibilityLabel("Select \(day.key)" + (showNotes ? ", \(Self.noteCountLabel(notes.count))" : "") + (counts.isEmpty ? "" : ", " + counts))
             } else if !vertical {
                 Spacer(minLength: 0)
             }
@@ -412,7 +426,7 @@ struct DocsCalendarView: View {
                 if isLoadingTasks { ProgressView() }
                 else {
                     if scan.failed > 0 {
-                        Button("Partial results · \(scan.failed) unreadable Docs · Retry") { refresh += 1 }
+                        Button(Self.unreadableDocsLabel(scan.failed)) { refresh += 1 }
                     }
                     let carried = DocsPlannedTask.carried(to: selectedDay, rows: scan.rows, calendar: weekCalendar)
                     if tasks.isEmpty && carried.isEmpty && scan.failed == 0 {
@@ -429,6 +443,7 @@ struct DocsCalendarView: View {
                 }
                 if writable {
                     Button("Add Task for \(selectedDay.key)", systemImage: "checklist") { startTask(for: selectedDay) }
+                        .frame(minHeight: 44, alignment: .leading)
                         .accessibilityHint("Choose an existing document to schedule without creating a Daily Note.")
                 }
             }
@@ -448,12 +463,15 @@ struct DocsCalendarView: View {
                                 }
                             }
                         }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                         .multilineTextAlignment(.leading)
                     }
                 }
                 if writable && matches.isEmpty {
                     if !template.isEmpty { Toggle("Use blank instead of default", isOn: $blank) }
                     Button("Create Daily Note", systemImage: "plus.circle") { request = .create(selectedDay, template: blank ? "" : template) }
+                        .frame(minHeight: 44, alignment: .leading)
                 } else if !writable && matches.isEmpty {
                     Text("No Daily Note for this day.").foregroundStyle(.secondary)
                 }

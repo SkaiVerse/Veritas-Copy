@@ -112,11 +112,17 @@ struct DocsFieldEditor: View {
             HStack {
                 Text(isNew ? "Add Field" : "Edit Field").font(.headline)
                 Spacer()
-                Button { dismiss() } label: { Image(systemName: "xmark.circle.fill") }
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
                     .foregroundStyle(.secondary).accessibilityLabel("Close")
             }
             HStack {
-                Button { icons = true } label: { Image(systemName: field.docsSymbol).frame(width: 36, height: 40) }
+                Button { icons = true } label: {
+                    Image(systemName: field.docsSymbol).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
                     .accessibilityLabel("Field icon").popover(isPresented: $icons) { iconPicker }
                 TextField("Field Name", text: $field.name).textFieldStyle(.roundedBorder)
             }
@@ -191,7 +197,7 @@ struct DocsFieldEditor: View {
                          "person", "star", "flag", "tag", "circle", "bookmark", "clock", "folder",
                          "globe", "heart", "house", "briefcase", "graduationcap"], id: \.self) { icon in
                     Button { field.docsIcon = icon; icons = false } label: {
-                        Image(systemName: icon).frame(width: 40, height: 40)
+                        Image(systemName: icon).frame(width: 44, height: 44).contentShape(Rectangle())
                     }.accessibilityLabel(icon)
                 }
             }
@@ -249,13 +255,16 @@ private struct DocsChoiceEditor: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(existing ? "Edit Option" : "Add Option").font(.headline)
             TextField("Name", text: $choice.name).textFieldStyle(.roundedBorder)
-            HStack(spacing: 4) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
                 ForEach(DocsChip.colors.indices, id: \.self) { i in
                     Button { choice.docsColor = i } label: {
                         RoundedRectangle(cornerRadius: 6).fill(DocsChip.colors[i])
                             .overlay { if choice.docsColor == i { Image(systemName: "checkmark").foregroundStyle(.white) } }
-                            .frame(width: 26, height: 28)
-                    }.accessibilityLabel(DocsChip.names[i])
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(DocsChip.names[i])
+                    .accessibilityAddTraits(choice.docsColor == i ? .isSelected : [])
                 }
             }
             HStack {

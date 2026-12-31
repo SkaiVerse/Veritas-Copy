@@ -31,6 +31,14 @@ struct DocsTaskListInbox {
 }
 
 struct TextTaskList: View {
+    static func taskCountLabel(_ count: Int) -> String {
+        count == 1 ? "1 task" : "\(count) tasks"
+    }
+
+    static func unreadableNoteWarning(_ count: Int) -> String {
+        count == 1 ? "1 note could not be read. Try Refresh." : "\(count) notes could not be read. Try Refresh."
+    }
+
     let store: VeritasLibraryStore
     let summaries: [NoteCardSummary]
     var inboxID: UUID? = nil
@@ -201,7 +209,7 @@ struct TextTaskList: View {
         return List {
             taskFilters(completedCount: completedCount)
             if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
-            if skipped > 0 { Text("\(skipped) notes could not be read. Try Refresh.") }
+            if skipped > 0 { Text(Self.unreadableNoteWarning(skipped)) }
             if loading { ProgressView("Finding tasks…") }
             else if matches.isEmpty && groups.isEmpty && (skipped > 0 || errorMessage != nil) {
                 ContentUnavailableView("Task results incomplete", systemImage: "exclamationmark.arrow.circlepath",
@@ -218,7 +226,7 @@ struct TextTaskList: View {
                     taskSection(group, now: now)
                 }
             } else {
-                Section("\(matches.count) tasks") {
+                Section(Self.taskCountLabel(matches.count)) {
                     ForEach(matches) { row in
                         taskRow(row, now: now)
                     }
@@ -447,7 +455,7 @@ struct TextTaskList: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.primary)
                 .textCase(nil)
-                .accessibilityLabel("Origin: \(group.title), \(group.rows.count) tasks")
+                .accessibilityLabel("Origin: \(group.title), \(Self.taskCountLabel(group.rows.count))")
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 if selecting {
                     let allPicked = group.rows.allSatisfy { selection.contains($0.id) }
@@ -608,7 +616,7 @@ struct TextTaskList: View {
                     Image(systemName: "arrow.up.right.square").frame(width: 44, height: 44)
                 }
                 .accessibilityLabel("Show in Document")
-                .accessibilityHint("Navigate to the original task block without opening Task Details")
+                .accessibilityHint("Navigate to \(row.title) in \(row.origin) without opening Task Details")
             } else {
                 Button { moving = row } label: {
                     Image(systemName: "folder").frame(width: 44, height: 44)

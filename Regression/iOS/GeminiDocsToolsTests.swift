@@ -67,4 +67,51 @@ final class GeminiDocsToolsTests: XCTestCase {
             XCTAssertFalse(name.hasPrefix("Color "), "Missing explicit swatch name for \(hex)")
         }
     }
+
+    @MainActor
+    func testC02SavedStylesFilterAndPresetGridBoundaries() {
+        var saved = DocsSavedStyles()
+        let draft = DocsPageDraft(VeritasDocument(title: "Style Test", layoutMode: .textDocument, richBodyPlainText: "Body"))
+        XCTAssertTrue(saved.name("Editorial Warm", draft: draft, rename: nil))
+        XCTAssertTrue(saved.name("Lab Report", draft: draft, rename: nil))
+        XCTAssertEqual(saved.filteredItems(query: "   ").count, 2)
+        XCTAssertEqual(saved.filteredItems(query: "editorial").map(\.name), ["Editorial Warm"])
+        XCTAssertTrue(saved.filteredItems(query: "missing-style").isEmpty)
+
+        XCTAssertEqual(DocsPagePreset.all.count, 16)
+        XCTAssertEqual(Set(DocsPagePreset.all.map(\.id)).count, 16)
+        XCTAssertEqual(DocsStyleGrid.columns(width: 320, accessibility: true), 1)
+        XCTAssertEqual(DocsStyleGrid.columns(width: 540, accessibility: false), 3)
+    }
+
+    @MainActor
+    func testG04EquationSnippetLabelsAreDescriptiveForAllShortcuts() {
+        let tokens = [
+            "\\frac{a}{b}", "\\sqrt{x}", "\\sqrt[3]{x}",
+            "\\begin{aligned}x &= a+b \\\\ &= c\\end{aligned}",
+            "\\begin{cases}x & x>0 \\\\ 0 & x\\leq 0\\end{cases}",
+            "\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}",
+            "x^{2}", "a_{n}", "\\sum", "\\int", "\\pi", "\\alpha", "\\leq", "\\geq"
+        ]
+        for token in tokens {
+            let label = DocsEquationPreview.snippetLabel(token)
+            XCTAssertNotEqual(label, token, "Missing spoken label for \(token)")
+            XCTAssertFalse(label.isEmpty)
+        }
+        XCTAssertEqual(DocsEquationPreview.snippetLabel("\\frac{a}{b}"), "Fraction a over b")
+        XCTAssertEqual(DocsEquationPreview.snippetLabel("\\pi"), "Pi")
+    }
+
+    @MainActor
+    func testB05CardLayoutLimitAndLegacyEmojiSlots() {
+        XCTAssertTrue(DocsCardLayout.sideBySide(size: CGSize(width: 570, height: 386), accessibility: false))
+        XCTAssertFalse(DocsCardLayout.sideBySide(size: CGSize(width: 569, height: 386), accessibility: false))
+        XCTAssertFalse(DocsCardLayout.sideBySide(size: CGSize(width: 700, height: 500), accessibility: true))
+        XCTAssertEqual(DocsCardGallery.limit(0), 1)
+        XCTAssertEqual(DocsCardGallery.limit(9), 6)
+
+        let updated = DocsCardEmoji.replacing("🚀🔥🎯🌱💡✅", slot: 5, with: "📌")
+        XCTAssertEqual(Array(updated).count, 6)
+        XCTAssertEqual(Array(updated).last, "📌")
+    }
 }

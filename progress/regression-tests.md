@@ -660,6 +660,8 @@ IT-10 reopened for [Build 325](docs-q9.md#build-325). The renderer annotation al
 
 ## Incident history
 
+**CL-99 CL-104 DS-04 TK-23 WD-04 IX-21 BL-14 AC-16 KA-06** — Worker source checks alone missed a restricted setter and actor boundaries. Check Apple test discovery and visual behavior. Localization proposal remains open. Reviewed Gemini 7181391, fbadf3e and 39c6be2. Integrated Gallery and Board summaries, record targets, style filtering, task and planning counts, Quick Open, equation labels and page card contrast. Kept collection navigation and template repairs. Shared the field summary, expanded lane controls and placed equation targets inside the button. Use public collection initialization for stale revisions, locale-aware assertions and main actor view tests.
+
 **BM-03 BM-12 KA-06** — Job 350 reported ambiguous nan and infinity at lines 145 and 147. Portable guard now checks explicit types. One authorized build used. Native confirmation pending. Frozen 511b627 on codex/integration-72 passed CircleCI pipeline 358 job 350 portable, package and table checks. The iPad simulator test target failed compilation before execution. No IPA. Use CGFloat.nan and CGFloat.infinity in GeminiP1GeometryTests to select the intended CGPoint initializer. Preserve invalid-input and recovery assertions. No application change.
 
 **CL-99 CL-109 IX-25 KA-06** — The inline host lost the banner on close and kept an invisible record selected. Verify the banner and selected state after actual reload on device. Route saved and deleted feedback through the same placement, view and pane token as selection. Clear hidden selection, retain filters and scroll offsets, and consume each result once. Reuse the outcome handler across sheets and expanded views.

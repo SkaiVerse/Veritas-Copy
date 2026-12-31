@@ -119,7 +119,7 @@ struct DocsCollectionSlidersMenu: View {
             }
         } label: {
             Image(systemName: "slider.horizontal.3")
-                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .disabled(readOnly)

@@ -2,6 +2,14 @@ import SwiftUI
 import DocumentModel
 
 struct DocsQuickOpen: View {
+    static func skippedDocsLabel(_ count: Int, verb: String = "read") -> String {
+        count == 1 ? "Couldn’t \(verb) 1 Doc. Retry" : "Couldn’t \(verb) \(count) Docs. Retry"
+    }
+
+    static func matchingSourcesLabel(_ count: Int) -> String {
+        count == 1 ? "1 matching source" : "\(count) matching sources"
+    }
+
     let folders: DocsFolders
     let store: VeritasLibraryStore
     let primary: UUID?
@@ -15,6 +23,7 @@ struct DocsQuickOpen: View {
     let chooseContent: (DocsContentSearch.Hit, DocsSearchQuery, [DocsContentSearch.ViewFields]) throws -> Void
     @State private var contentActive = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var focused: Bool
     @State private var query = ""
     @State private var queryProblem: String?
@@ -66,6 +75,8 @@ struct DocsQuickOpen: View {
                     .onKeyPress(.escape) { dismiss(); return .handled }
                 Button { showSearchHelp.toggle() } label: {
                     Image(systemName: "questionmark.circle")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Search examples")
                 .popover(isPresented: $showSearchHelp) {
@@ -85,7 +96,11 @@ struct DocsQuickOpen: View {
             Divider()
             if let currentTag { tagControls(currentTag) }
             if let failure { Text(failure).font(.callout).foregroundStyle(.red).padding(8) }
-            if skipped > 0 { Button("Couldn’t read \(skipped) Docs. Retry") { attempt += 1 }.padding(8) }
+            if skipped > 0 {
+                Button(Self.skippedDocsLabel(skipped)) { attempt += 1 }
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, 8)
+            }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 3) {
@@ -123,11 +138,14 @@ struct DocsQuickOpen: View {
                 HStack(spacing: 8) {
                     if !tagPath.isEmpty {
                         Button("Back", systemImage: "chevron.left") { tagPath.removeLast() }
+                            .frame(minHeight: 44)
                     }
                     if !branches.isEmpty {
                         Toggle("Include subtags", isOn: $includeChildren).toggleStyle(.button)
+                            .frame(minHeight: 44)
                         ForEach(branches) { branch in
                             Button("#\(branch.name) · \(branch.count)") { tagPath.append(branch.name) }
+                                .frame(minHeight: 44)
                         }
                     }
                 }
@@ -145,8 +163,8 @@ struct DocsQuickOpen: View {
         HStack(spacing: 12) {
             Image(systemName: icon(row.target)).frame(width: 24).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 3) {
-                Text(row.title).lineLimit(1)
-                Text(row.path).lineLimit(2).font(.caption).foregroundStyle(.secondary)
+                Text(row.title).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                Text(row.path).lineLimit(typeSize.isAccessibilitySize ? nil : 2).font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing) {
@@ -269,6 +287,7 @@ private struct DocsContentBrowser: View {
     let live: () -> [UUID: VeritasDocument]
     let choose: (DocsContentSearch.Hit, DocsSearchQuery, [DocsContentSearch.ViewFields]) throws -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var focused: Bool
     private struct Opening: Equatable {
         let key: Request
@@ -315,8 +334,9 @@ private struct DocsContentBrowser: View {
                     Text(problem).font(.callout).foregroundStyle(.secondary).padding(.horizontal)
                 }
                 if result.skipped > 0 || problem != nil {
-                    Button(result.skipped > 0 ? "Couldn’t check \(result.skipped) Docs. Retry" : "Retry") { retry += 1 }
-                        .padding(8)
+                    Button(result.skipped > 0 ? DocsQuickOpen.skippedDocsLabel(result.skipped, verb: "check") : "Retry") { retry += 1 }
+                        .frame(minHeight: 44)
+                        .padding(.horizontal, 8)
                 }
                 if result.hits.isEmpty && problem == nil {
                     Text(result.skipped == 0 ? "No matching Docs" : "No matches in the checked Docs")
@@ -345,19 +365,21 @@ private struct DocsContentBrowser: View {
                             HStack {
                                 Image(systemName: "doc.text").foregroundStyle(.secondary)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(hit.title.isEmpty ? "Untitled" : hit.title).lineLimit(1)
+                                    Text(hit.title.isEmpty ? "Untitled" : hit.title)
+                                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                     if !hit.titleMatch && !hit.preview.isEmpty {
-                                        Text(hit.preview).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                                        Text(hit.preview).font(.callout).foregroundStyle(.secondary)
+                                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                     }
                                     if let path = locations[hit.id] {
                                         Text(path).font(.caption).foregroundStyle(.secondary)
-                                            .lineLimit(1).truncationMode(.middle)
+                                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1).truncationMode(.middle)
                                     }
                                 }
                                 Spacer()
                                 if hit.count > 0 {
                                     Text("\(hit.count)").monospacedDigit().foregroundStyle(.secondary)
-                                        .accessibilityLabel("\(hit.count) matching sources")
+                                        .accessibilityLabel(DocsQuickOpen.matchingSourcesLabel(hit.count))
                                 }
                             }
                             .multilineTextAlignment(.leading).padding(10).contentShape(Rectangle())

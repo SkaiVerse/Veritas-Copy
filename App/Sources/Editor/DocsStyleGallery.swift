@@ -439,7 +439,7 @@ struct DocsStyleGallerySheet: View {
     let onDismiss: () -> Void
     @State private var query = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var saved = false
 
@@ -478,6 +478,7 @@ struct DocsStyleGallerySheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(saved ? "Gallery" : "Saved") { saved.toggle() }
+                        .frame(minHeight: 44)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -485,6 +486,8 @@ struct DocsStyleGallerySheet: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Close Style Gallery")
                 }
@@ -542,7 +545,7 @@ struct DocsStyleGallerySheet: View {
                     .overlay {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(isSelected ? Color.cyan : Color.primary.opacity(0.08),
-                                          lineWidth: isSelected ? 2 : 1)
+                                          lineWidth: isSelected ? (differentiateWithoutColor ? 3 : 2) : 1)
                     }
                 Text(preset.name)
                     .font(.footnote.weight(isSelected ? .semibold : .regular))

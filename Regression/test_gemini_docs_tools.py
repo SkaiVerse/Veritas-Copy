@@ -60,6 +60,42 @@ class GeminiDocsToolsPortableTests(unittest.TestCase):
         for token in ("paper.background", "paper.foreground", "paper.header", "DocsGridLayout.ruleWidth"):
             self.assertIn(token, fmt)
 
+    def test_c02_style_gallery_and_saved_styles_empty_states_and_vo(self):
+        root = Path(__file__).resolve().parent.parent
+        gallery = (root / "App/Sources/Editor/DocsStyleGallery.swift").read_text(encoding="utf-8")
+        saved = (root / "App/Sources/Editor/DocsSavedStyles.swift").read_text(encoding="utf-8")
+
+        self.assertIn("differentiateWithoutColor ? 3 : 2", gallery)
+        self.assertIn("DocsStyleGrid.sample(in: geometry.size)", gallery)
+        self.assertIn("DocsSavedStylesPanel(draft: $draft, query: query", gallery)
+
+        self.assertIn("func filteredItems(query: String) -> [Item]", saved)
+        self.assertIn("No saved styles yet.", saved)
+        self.assertIn("No saved styles match this search.", saved)
+        self.assertIn('.accessibilityValue(styles.defaultID == item.id ? "Default for new Docs" : "")', saved)
+
+    def test_g04_equation_and_code_accessibility_and_targets(self):
+        root = Path(__file__).resolve().parent.parent
+        src = (root / "App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+
+        self.assertIn("static func snippetLabel(_ token: String) -> String", src)
+        self.assertIn(".accessibilityLabel(DocsEquationPreview.snippetLabel(token))", src)
+        self.assertIn("Copied code source", src)
+        self.assertIn("Copied TeX source", src)
+        self.assertIn("snippetInput.insert(token, expected: source)", src)
+        code_view = src[src.index("struct DocsCodeEditorSheet"):src.index("struct DocsEquationEditorSheet")]
+        self.assertEqual(code_view.count("DocsSynchronizedCodeEditor("), 1)
+
+    def test_b05_page_card_reset_target_and_vo_cues(self):
+        root = Path(__file__).resolve().parent.parent
+        card = (root / "App/Sources/Editor/DocsPageCard.swift").read_text(encoding="utf-8")
+
+        self.assertIn("differentiateWithoutColor ? 3 : 2", card)
+        self.assertIn('.accessibilityHint(asRow ? "" : "Swipe to change card shape")', card)
+        self.assertIn('Button("Reset") { reset() }\n                .foregroundStyle(.cyan)\n                .frame(minHeight: 44)', card)
+        self.assertIn("private var loading: Bool { request != nil }", card)
+        self.assertIn("guard request == nil else { return }", card)
+
     def test_gemini_docs_tools_xctest_methods_are_discoverable(self):
         ios_dir = Path(__file__).resolve().parent / "iOS"
         test_file = ios_dir / "GeminiDocsToolsTests.swift"

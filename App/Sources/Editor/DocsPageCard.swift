@@ -443,6 +443,7 @@ struct DocsCardEditor: View {
     let apply: (TextPageCard?, UIImage?) throws -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var draft: TextPageCard
     @State private var asRow: Bool
@@ -476,7 +477,9 @@ struct DocsCardEditor: View {
                                 .dynamicTypeSize(.medium)
                                 .frame(maxWidth: .infinity, minHeight: 50)
                                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
-                                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(draft.preview == item ? Color.cyan : .clear, lineWidth: 2))
+                                .overlay(RoundedRectangle(cornerRadius: 9)
+                                    .strokeBorder(draft.preview == item ? Color.cyan : .clear,
+                                                  lineWidth: draft.preview == item ? (differentiateWithoutColor ? 3 : 2) : 0))
                                 .contentShape(Rectangle())
                         }
                         .accessibilityLabel(item.displayName)
@@ -521,7 +524,10 @@ struct DocsCardEditor: View {
                     }.frame(minHeight: 44).contentShape(Rectangle())
                 }.popover(isPresented: $backdrop) { backgrounds }
             }
-            Button("Reset") { reset() }.foregroundStyle(.cyan)
+            Button("Reset") { reset() }
+                .foregroundStyle(.cyan)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             if let message { Text(message).font(.caption).foregroundStyle(.red) }
         }.padding(16).buttonStyle(.plain)
     }
@@ -657,6 +663,7 @@ struct DocsCardEditor: View {
         }
         .tabViewStyle(.page(indexDisplayMode: asRow ? .never : .always))
         .indexViewStyle(.page(backgroundDisplayMode: .interactive))
+        .accessibilityHint(asRow ? "" : "Swipe to change card shape")
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: draft.preview)
     }
 

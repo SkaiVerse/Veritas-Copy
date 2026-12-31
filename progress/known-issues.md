@@ -1,5 +1,13 @@
 # Veritas known issues
 
+## Docs CL-99 CL-104 DS-04 TK-23 WD-04 IX-21 BL-14 AC-16 KA-06 · 2027-01-01
+
+Worker source checks alone missed a restricted setter and actor boundaries. Check Apple test discovery and visual behavior. Localization proposal remains open.
+
+## Docs BM-18 BM-03 BM-04 BM-12 DS-02 DT-04 CL-104 TK-23 IX-21 AC-16 BL-14 KA-10 · 2027-01-01
+
+All 14 owned Gemini 72h code/test commits (`B01`–`B03`, `C01`–`C02`, `D01`–`D02`, `E01`–`E02`, `F02`–`F03`, `G01`, `G04`, `B05`) pass portable Python checks on Windows (`400/400`), but remain **Unverified** on Apple/device: (1) zero local `swift`/`xcodebuild` on Windows, so all 22 newly added XCTest methods across `Gemini*Tests.swift` are discovered only (0 executed); (2) `Clip-15` (`VID_20261228_150019.mp4`) is missing and zero raw touch traces exist for P1 gestures (`crossedThreshold` vertical continuation after returning through zero remains untouched pending iPad `Clip-04`/`Q01`); (3) `Comparison 152` / `Q03` English UI literals remain across 6 owned files (`DocsCollectionGallery`, `DocsTableGrid`, `DocsFormulaBar`, `DocsPageStyleDock`, `DocsStylePanel`, `DocsDirectBlocks`) awaiting coordinated `Docs.xcstrings` + `test_portable.py` updates and native-speaker review; (4) unowned `TextDocumentEditorView.swift` host items (`H3`, `H5`, `H6`, `M7`, `M8`, `L3`, empty page-title VO label, Build 343 page-backdrop check) remain in Codex's proposal queue; (5) `gemini/docs-ui-02` predates four Codex repairs at `28f0608`; and (6) research subagents hit `RESOURCE_EXHAUSTED (code 429)` after Batch 1, so Batches 2–5 used structured self-review and should receive an independent Apple-compiled review at integration.
+
 ## Docs BM-03 BM-12 KA-06 · 2027-01-01
 
 Job 350 reported ambiguous nan and infinity at lines 145 and 147. Portable guard now checks explicit types. One authorized build used. Native confirmation pending.
