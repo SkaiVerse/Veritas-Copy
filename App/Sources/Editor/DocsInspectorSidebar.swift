@@ -575,6 +575,10 @@ struct DocsInspectorSidebar: View {
             .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .padding(.horizontal, 12)
 
+            if result.incompleteSources {
+                Text("Some titles, block sources or attachments exceeded the pattern limit. Switch to Text for a full search.")
+                    .font(.caption).foregroundStyle(palette.secondaryText).padding(.horizontal, 12)
+            }
             if options.regularExpression {
                 Text(result.patternProblem ?? "Regular Expression · Matches accents · Try task-[0-9]+")
                     .font(.caption)
@@ -638,7 +642,7 @@ struct DocsInspectorSidebar: View {
                     } else if result.patternProblem != nil {
                         emptyCopy("Edit the pattern or choose Text in match options.")
                     } else if result.hits.isEmpty {
-                        emptyCopy("No matching paragraphs or attachments.")
+                        emptyCopy(result.incompleteSources ? "No matches in the checked sources." : "No matching paragraphs or attachments.")
                     } else {
                         sectionLabel("BODY & ATTACHMENTS")
                         ForEach(keys, id: \.self) { group in

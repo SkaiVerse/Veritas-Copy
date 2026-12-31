@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.8 · IX-24 IX-25 IX-29 · 2026-12-31
+
+Comparison 48. A large record field or block source could masquerade as a clean miss. Count incomplete scans once per record even with repeated placements. Keep the first valid later property, preserve unrelated targets and disclose incomplete source, attachment or title coverage. The read-only secondary lookup has an aggregate time bound.
+
 ## Docs S02.7 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
 
 Comparison 48. Require the exact displayed body ranges, validate all in-scope source matches, linked text, list markers, table locks, formulas and page cells before publishing. Preserve intervening runs and shift anchors in reverse order. Bound the batch by work, added text, time and cancellation. Any refusal discards the candidate. Use the single checked save, install and Undo path. Literal Find and Classic keep their original actions.

@@ -39,6 +39,7 @@ struct DocsFindRecords: View {
     @State private var completed: Request?
     @State private var matches = [Hit]()
     @State private var skipped = 0
+    @State private var limitedRecords = 0
 
     static func placements(_ doc: VeritasDocument, snapshot: TextBlockSnapshot?,
                            options: DocsFindOptions, page: UUID?) -> [Placement] {
@@ -76,9 +77,20 @@ struct DocsFindRecords: View {
 
     /// Use the full value, even when the visible title ends before the match.
     static func snippet(_ record: CollectionRecord, fields: [CollectionField],
-                        query: String, options: DocsFindOptions) -> String? {
+                        query: String, options: DocsFindOptions, onLimit: () -> Void = {}) -> String? {
+        var limited = false
         func excerpt(_ text: String) -> String? {
-            guard let match = options.ranges(in: text, query: query, limit: 1).first else { return nil }
+            let ranges: [NSRange]
+            if options.regularExpression {
+                do { ranges = try options.checkedRanges(in: text, query: query, limit: 1) }
+                catch {
+                    if !limited { limited = true; onLimit() }
+                    return nil
+                }
+            } else {
+                ranges = options.ranges(in: text, query: query, limit: 1)
+            }
+            guard let match = ranges.first else { return nil }
             let source = text as NSString
             return DocsInspectorProjection.occurrenceSnippet(in: source, range: match,
                 rowRange: NSRange(location: 0, length: source.length))
@@ -125,6 +137,10 @@ struct DocsFindRecords: View {
                         }.multilineTextAlignment(.leading)
                     }
                 }
+                if limitedRecords > 0 {
+                    Text("Pattern limits reached in \(limitedRecords) records. Use Text to search their full content.")
+                        .foregroundStyle(.secondary)
+                }
                 if skipped > 0 {
                     Button("Couldn’t read \(skipped) Collection placements. Retry") { attempt += 1 }
                 }
@@ -142,6 +158,7 @@ struct DocsFindRecords: View {
             var results = [UUID: [Hit]]()
             var visited = Set<UUID>()
             var failures = 0
+            var limited = 0
             for first in request.placements {
                 guard !Task.isCancelled else { return }
                 let id = first.link.collectionID
@@ -155,7 +172,8 @@ struct DocsFindRecords: View {
                     for (i, record) in item.records.enumerated() {
                         if i.isMultiple(of: 64) { await Task.yield() }
                         guard !Task.isCancelled else { return }
-                        if let snippet = Self.snippet(record, fields: item.fields, query: request.query, options: request.options) {
+                        if let snippet = Self.snippet(record, fields: item.fields, query: request.query,
+                                                      options: request.options, onLimit: { limited += 1 }) {
                             let label = "\(item.name) › \(record.relationTitle(in: item.fields))"
                             for placement in valid {
                                 results[placement.link.id, default: []].append(
@@ -167,6 +185,7 @@ struct DocsFindRecords: View {
             }
             guard !Task.isCancelled else { return }
             matches = request.placements.flatMap { results[$0.link.id] ?? [] }
+            limitedRecords = limited
             skipped = failures
             completed = request
         }

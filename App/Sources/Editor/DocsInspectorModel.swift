@@ -454,6 +454,7 @@ enum DocsInspectorProjection {
         let isTruncated: Bool
         let limit: Int
         var patternProblem: String? = nil
+        var incompleteSources = false
     }
 
     static let defaultBodyFindLimit = 250
@@ -530,20 +531,34 @@ enum DocsInspectorProjection {
                               source: .text(charLocation: found.location, matchLength: found.length),
                               blockID: index.blocks[row].id, occurrenceLabel: occLabel))
         }
-        if (!options.pageOnly || page == nil), options.contains(trimmed, in: document.title) {
+        var incomplete = false
+        let started = ProcessInfo.processInfo.systemUptime
+        func includes(_ value: String) -> Bool {
+            guard options.regularExpression else { return options.contains(trimmed, in: value) }
+            do {
+                guard ProcessInfo.processInfo.systemUptime - started <= 0.1 else {
+                    throw DocsSearchPattern.Failure.tooMuchWork
+                }
+                return try !options.checkedRanges(in: value, query: trimmed, limit: 1).isEmpty
+            } catch {
+                incomplete = true
+                return false
+            }
+        }
+        if (!options.pageOnly || page == nil), includes(document.title) {
             hits.append(.init(id: "doc-title", title: document.title, snippet: "Document title",
                               ancestorLabel: docTitle, source: .text(charLocation: 0, matchLength: 0)))
         }
         for (row, block) in index.blocks.enumerated() where allowed?.contains(row) != false {
-            if let source = block.content?.source, options.contains(trimmed, in: source),
-               !options.contains(trimmed, in: line(row)) {
+            if let source = block.content?.source, includes(source),
+               !includes(line(row)) {
                 hits.append(.init(id: "source-\(block.id)", title: String(source.prefix(120)), snippet: "Source",
                                   ancestorLabel: path(row), source: .text(charLocation: index.starts[row], matchLength: 0),
                                   blockID: block.id))
             } else if case .whiteboard(let boardID) = block.content,
                       let board = DocsPrivateBoardRules.entry(for: boardID, in: document),
                       let searchable = board.searchableText,
-                      options.contains(trimmed, in: searchable) {
+                      includes(searchable) {
                 hits.append(.init(id: "pwb-src-\(block.id)", title: board.title,
                                   snippet: "Private whiteboard match",
                                   ancestorLabel: path(row), source: .text(charLocation: index.starts[row], matchLength: 0),
@@ -555,9 +570,9 @@ enum DocsInspectorProjection {
         for att in attachments where att.kind != .link || att.url?.scheme != "veritas" {
             let row = att.blockID.flatMap { positions[$0] }
             if let allowed, !(row.map(allowed.contains) ?? (page == nil)) { continue }
-            if [att.title, att.subtitle, att.assetFilename ?? ""].contains(where: { options.contains(trimmed, in: $0) }) {
+            if [att.title, att.subtitle, att.assetFilename ?? ""].contains(where: { includes($0) }) {
                 let detail: String
-                if !options.contains(trimmed, in: att.title), !options.contains(trimmed, in: att.subtitle),
+                if !includes(att.title), !includes(att.subtitle),
                    let name = att.assetFilename {
                     detail = name
                 } else {
@@ -568,7 +583,7 @@ enum DocsInspectorProjection {
                                   blockID: att.blockID))
             }
         }
-        return FindResult(hits: hits, isTruncated: ranges.count > safeLimit, limit: safeLimit)
+        return FindResult(hits: hits, isTruncated: ranges.count > safeLimit, limit: safeLimit, incompleteSources: incomplete)
     }
 
     static func stats(

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.8 · IX-24 IX-25 IX-29 · 2026-12-31
+
+Device verification remains open for S02.8. Next check table search limits, active page scope and stale result routing. Test repeated placements, unsaved records, large boards and both handwriting modes on iPad.
+
 ## Docs S02.7 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
 
 Device verification remains open for S02.7. Confirm one Undo and Redo, cell protection, large tables, keyboard and record draft cancellation on iPad. Next verify secondary source search failures and remaining comparison 48 scope.

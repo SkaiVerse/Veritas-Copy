@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.8 · IX-24 IX-25 IX-29 · 2026-12-31
+
+codex/craft-tables after daf1d20d7d171dcd4c683c1477aef7fca811e7d7. Local-only instruction in effect. Windows Python 3.11. Comparison 48. A large record field or block source could masquerade as a clean miss. Count incomplete scans once per record even with repeated placements. Keep the first valid later property, preserve unrelated targets and disclose incomplete source, attachment or title coverage. The read-only secondary lookup has an aggregate time bound.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-24 IX-25 IX-29 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 302 tests. Hosted fixtures pair oversized body and field data with a valid later field and a matching title beside oversized code. Portable checks inspect disclosure and routing. |
+| Local Apple suite | IX-24 IX-25 IX-29 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-24 IX-25 IX-29 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next check table search limits, active page scope and stale result routing. Test repeated placements, unsaved records, large boards and both handwriting modes on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.7 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
 
 codex/craft-tables after 414d8e2fe3cfb488e5580b18c10b2136f3527408. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Require the exact displayed body ranges, validate all in-scope source matches, linked text, list markers, table locks, formulas and page cells before publishing. Preserve intervening runs and shift anchors in reverse order. Bound the batch by work, added text, time and cancellation. Any refusal discards the candidate. Use the single checked save, install and Undo path. Literal Find and Classic keep their original actions.

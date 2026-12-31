@@ -6,6 +6,26 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testPatternLimitKeepsSearchableFieldsAndReportsIncompleteSources() {
+        let large = String(repeating: "x", count: DocsSearchPattern.maxInput + 1)
+        let a = CollectionField(name: "A", kind: .text)
+        let b = CollectionField(name: "B", kind: .text)
+        let record = CollectionRecord(values: [a.id: .text(large), b.id: .text("task-7")], pageText: large)
+        let options = DocsFindOptions(regularExpression: true)
+        var limits = 0
+        let hit = DocsFindRecords.snippet(record, fields: [a, b], query: "task-7", options: options,
+                                          onLimit: { limits += 1 })
+        XCTAssertEqual(hit, "task-7")
+        XCTAssertEqual(limits, 1)
+        var doc = VeritasDocument(title: "task-7", layoutMode: .textDocument, richBodyPlainText: "Code")
+        doc.textBlocks = [TextBlock(content: .code(.plain, large))]
+        let result = DocsInspectorProjection.findWithLimit(query: "task-7", document: doc, snapshot: nil,
+                                                           attachments: [], limit: 20, options: options)
+        XCTAssertTrue(result.incompleteSources)
+        XCTAssertEqual(result.hits.first?.title, "task-7")
+        XCTAssertNil(result.patternProblem)
+    }
+
     func testPatternReplaceAllPreparesOneBodyAndTableCandidateOrNothing() throws {
         let text = "task-1 task-999\n☑ task-2"
         var doc = VeritasDocument(title: "Project", layoutMode: .textDocument, richBodyPlainText: text)

@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_limits_in_secondary_sources_are_disclosed_without_losing_other_hits(self):
+        editor = Path("App/Sources/Editor")
+        records = (editor / "DocsFindRecords.swift").read_text(encoding="utf-8")
+        self.assertIn("if !limited { limited = true; onLimit() }", records)
+        self.assertIn("limitedRecords = limited", records)
+        self.assertIn("try options.checkedRanges(in: text", records)
+        model = (editor / "DocsInspectorModel.swift").read_text(encoding="utf-8")
+        self.assertIn("incompleteSources: incomplete", model)
+        self.assertIn("includes(searchable)", model)
+        self.assertIn("if result.incompleteSources", (editor / "DocsInspectorSidebar.swift").read_text(encoding="utf-8"))
+
     def test_s02_pattern_all_checks_one_candidate_before_single_publication(self):
         editor = Path("App/Sources/Editor")
         change = (editor / "DocsPatternChange.swift").read_text(encoding="utf-8")
