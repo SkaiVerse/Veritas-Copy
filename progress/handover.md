@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs BM-16 BM-18 KA-06 · 2027-01-01
+
+Local candidate codex/integration-74. CircleCI 351 on 9cedd53 passed portable, package, table Debug and Release and XcodeGen steps. Simulator compilation stopped at DocsDirectBlocks.swift line 308 before tests or packaging. Reading computed self.index requires a fully initialized layout. Use the existing local snapshot index for the sole-photo subtree check. Retain row ownership, card exclusion, locks, zoom and drop geometry.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | BM-16 BM-18 KA-06 | python -B Regression/check.py and git diff --check | Passed | 420 portable tests. Full repeated 420 then stopped at missing Swift. |
+| Apple and hardware | BM-16 BM-18 KA-06 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run testB03SolePhotoPairsAndExcludesCardOwningTargetAndClampsLeftBar in both configurations and verify sibling photos, descendants and cancellation in each pane. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs KA-10 DS-04 TK-23 IX-21 CL-104 AC-16 · 2027-01-01
 
 Local candidate codex/integration-74. Candidate04 9cedd53 was published on codex/integration-73 for CircleCI 351. Local Candidate05 connects 81 fixed display sites to existing Docs strings in 13 locales. No catalog, command, identifier, action, document, or ink format changes. Updated portable assertions for localized buttons and added checks for matching control labels.

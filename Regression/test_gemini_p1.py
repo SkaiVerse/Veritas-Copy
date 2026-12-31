@@ -45,6 +45,12 @@ class GeminiP1PortableTests(unittest.TestCase):
         drag_began = direct.split("@objc func drag(_ gesture: UIGestureRecognizer)", 1)[1].split("case .changed:", 1)[0]
         self.assertIn("if isPull(gesture) && !hitsTrailingCircle", drag_began)
 
+    def test_b03_layout_reads_local_index_before_rows_are_initialized(self):
+        source = (Path(__file__).resolve().parent.parent / "App/Sources/Editor/DocsDirectBlocks.swift").read_text(encoding="utf-8")
+        setup = source.split("init(session: DocsBlockSession, note: VeritasDocument, text: [CGRect]", 1)[1].split("rows = list", 1)[0]
+        self.assertLess(setup.index("let source = snapshot.index"), setup.index("source.end(of: i) == i + 1"))
+        self.assertNotRegex(setup, r"(?<![\w.])(?:self\.)?index\s*\.")
+
     def test_b03_sole_photo_sibling_nearest_sweep_lane_and_autoscroll(self):
         root = Path(__file__).resolve().parent.parent
         direct = (root / "App/Sources/Editor/DocsDirectBlocks.swift").read_text(encoding="utf-8")

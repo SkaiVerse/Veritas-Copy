@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs BM-16 BM-18 KA-06 · 2027-01-01
+
+Job 351 exited 65 before simulator execution. Added an initialization-order regression check. Windows cannot confirm compilation. The single approved run is consumed. No IPA.
+
 ## Docs KA-10 DS-04 TK-23 IX-21 CL-104 AC-16 · 2027-01-01
 
 Fixed labels previously used the default SwiftUI table despite matching Docs translations. Human translation, clipping and VoiceOver verification remain open.

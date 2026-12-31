@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs BM-16 BM-18 KA-06 · 2027-01-01
+
+CircleCI 351 on 9cedd53 passed portable, package, table Debug and Release and XcodeGen steps. Simulator compilation stopped at DocsDirectBlocks.swift line 308 before tests or packaging. Reading computed self.index requires a fully initialized layout. Use the existing local snapshot index for the sole-photo subtree check. Retain row ownership, card exclusion, locks, zoom and drop geometry.
+
 ## Docs KA-10 DS-04 TK-23 IX-21 CL-104 AC-16 · 2027-01-01
 
 Candidate04 9cedd53 was published on codex/integration-73 for CircleCI 351. Local Candidate05 connects 81 fixed display sites to existing Docs strings in 13 locales. No catalog, command, identifier, action, document, or ink format changes. Updated portable assertions for localized buttons and added checks for matching control labels.

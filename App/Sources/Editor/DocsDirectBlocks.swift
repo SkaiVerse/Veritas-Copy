@@ -305,7 +305,7 @@ struct DocsDirectLayout: Identifiable {
                 // A sheet break can put that anchor an entire viewport above its object.
                 if sole {
                     rect = box
-                    if index.end(of: i) == i + 1,
+                    if source.end(of: i) == i + 1,
                        let img = images.first(where: { $0.id == item.id && $0.isAnchored && !$0.isLocked }) {
                         solePhotos[block.id] = img.id
                     }
