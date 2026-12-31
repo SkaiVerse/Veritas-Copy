@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2026-12-31
+
+codex/craft-tables after df8ae88c5b07539edc08cc5344ed38af4fe5da16. Restore the Collection table positioned-row field scope. GitHub Actions run 52973208839 (job 164014010926) failed in the iPad simulator compilation step on df8ae88 with `App/Sources/Editor/DocsCollectionTable.swift:477:65: error: cannot find 'fields' in scope`; the preceding run 52972095676 on c83b005 reported the same diagnostic. Portable checks, VeritasKit Debug/Release, isolated tables Debug/Release and XcodeGen passed; simulator tests, device build and IPA were skipped.
+
+The helper `positionedRow` was extracted from the table body in 1b21301 and retained `fields: fields`, but `fields` is a body-local binding at line 142 (`let fields = visibleFields`) and is not in scope inside the helper. `visibleFields` is `projection.result.fields`, the hidden-filtered and manually ordered projection already used for width measurement, header, empty state and footer; the body does not transform, filter or reorder it. No unsuccessful approaches were attempted.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows isolated candidate | CL-117 CL-105 CL-114 CL-109 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 379 portable tests. Added the portable guard `test_e02_positioned_row_uses_visible_field_projection` in Regression/test_portable.py. The fix passes `visibleFields` to the existing `dataRow` fields argument at line 477, with no new state, global, schema, visibility or ordering change. |
+| Apple | CL-117 CL-105 CL-114 CL-109 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable locally. Check the exact-SHA GitHub Actions run for package Debug/Release, isolated tables Debug/Release, XcodeGen, simulator Debug/Release compilation and hosted tests, unsigned device build and IPA. The simulator failure has not yet been retested on Apple. |
+| Device | CL-117 CL-105 CL-114 CL-109 ST-07 IN-11 KA-06 PF-30 | Check both panes, both handwriting modes and standalone layouts, portrait and landscape | Unverified | No attached physical iPad. Verify visible versus hidden fields across header, grouped and ordinary rows and footer, saved widths, reorder, filtered/grouped manual row moves, sorted rejection, frozen gutter, stale revisions, undo/redo and backup restore. |
+
+Preserved: header, data rows, grouped rows, frozen gutter, column widths and summary footer continue to share the same visible field projection; hidden fields, presentation order, filtering, grouping, sorting and persisted per-view layout are unchanged. No storage, backup, ink, workflow or authorization path changed. Rollback only this commit, retaining compatible readers and user data. The next action is to push, follow the exact-SHA GitHub Actions run, and treat any independent newly exposed compiler error as a separate assignment. R8 remains on hold.
+
 ### Docs TK-29 TK-27 TK-28 TK-08 TK-10 TK-16 TK-17 TK-21 WD-04 BK-14 · 2026-12-31
 
 codex/craft-tables after c83b005b5dedc21ef489099bd982e04c2f200a5f. Use the private owner in Tasks and Home Calendar. Verify identity and publish task moves with the ordinary documents in one journal. Keep hidden IDs out of Library, ordinary navigation and OCR. Protect mounted panes with read-only previews. Reconcile reminders only with verified snapshots. Earlier pushes include 930df2c storage and c83b005 TextKit correction. Stop after this integration and review the exact build before resuming.

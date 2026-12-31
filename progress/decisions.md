@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2026-12-31
+
+Collection table rows, header, footer and column widths share one hidden-filtered, manually ordered visible field projection (`projection.result.fields` via `visibleFields`). Positioned rows must not reference the full schema (`projection.item.fields`) or a body-local binding; the scope repair is limited to that projection at line 477. Existing schema 7 layout persistence, sorted-row restrictions and hidden-field behavior stay unchanged.
+
 ## Docs TK-29 TK-27 TK-28 TK-08 TK-10 TK-16 TK-17 TK-21 WD-04 BK-14 · 2026-12-31
 
 Use the private owner in Tasks and Home Calendar. Verify identity and publish task moves with the ordinary documents in one journal. Keep hidden IDs out of Library, ordinary navigation and OCR. Protect mounted panes with read-only previews. Reconcile reminders only with verified snapshots. Earlier pushes include 930df2c storage and c83b005 TextKit correction. Stop after this integration and review the exact build before resuming.

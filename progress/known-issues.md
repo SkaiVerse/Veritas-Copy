@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2026-12-31
+
+The simulator scope error at `App/Sources/Editor/DocsCollectionTable.swift:477` is corrected locally by passing `visibleFields` to `dataRow`. The exact-SHA Apple run must confirm simulator Debug/Release compilation, hosted tests, device build and IPA. Visible versus hidden columns, reordered properties, grouped rows, saved widths, filtered/grouped manual moves, sorted rejection, stale revisions and both Split panes remain unverified on iPad.
+
 ## Docs TK-29 TK-27 TK-28 TK-08 TK-10 TK-16 TK-17 TK-21 WD-04 BK-14 · 2026-12-31
 
 Exercise TK-29 on iPad with both handwriting modes and confirm backup recovery. Rich attachments, cancellation history, links to moved tasks and recurrence remain open. Development stopped at the requested boundary.

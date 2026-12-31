@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2026-12-31
+
+`DocsCollectionTable.positionedRow` now passes the authoritative `visibleFields` projection (`projection.result.fields`) to `dataRow`, matching header, widths and footer. This corrects the simulator scope error at line 477 without changing hidden-field filtering, presentation order, grouping, sorting, widths or persisted row order. Apple build verification remains open.
+
 ## Docs TK-29 TK-27 TK-28 TK-08 TK-10 TK-16 TK-17 TK-21 WD-04 BK-14 · 2026-12-31
 
 Use the private owner in Tasks and Home Calendar. Verify identity and publish task moves with the ordinary documents in one journal. Keep hidden IDs out of Library, ordinary navigation and OCR. Protect mounted panes with read-only previews. Reconcile reminders only with verified snapshots. Earlier pushes include 930df2c storage and c83b005 TextKit correction. Stop after this integration and review the exact build before resuming.

@@ -2488,6 +2488,17 @@ class EvidenceTests(unittest.TestCase):
         types = plistlib.loads((app / "Info.plist").read_bytes())["UTExportedTypeDeclarations"]
         self.assertEqual(sum(t["UTTypeIdentifier"] == "com.veritas.notes.collection-row" for t in types), 1)
 
+    def test_e02_positioned_row_uses_visible_field_projection(self):
+        editor = Path(__file__).parent.parent / "App/Sources/Editor"
+        table = (editor / "DocsCollectionTable.swift").read_text(encoding="utf-8")
+        self.assertIn("private var visibleFields: [CollectionField] { projection.result.fields }", table)
+        self.assertIn("let fields = visibleFields", table)
+        positioned = table.split("private func positionedRow(", 1)[1].split("private func positionActions(", 1)[0]
+        self.assertNotIn("fields: [CollectionField]", positioned.split("-> some View {", 1)[0])
+        self.assertIn("dataRow(row, displayNumber: localIndex + 1, fields: visibleFields, extra: extra, groupID: group.id)", positioned)
+        self.assertIn("headerRow(fields, extra: extraPerCol)", table)
+        self.assertIn("footerRow(fields, extra: extraPerCol)", table)
+
     def test_e02_placement_scoped_row_actions_suspend_under_sort(self):
         editor = Path(__file__).parent.parent / "App/Sources/Editor"
         store = (editor / "DocsCollectionInlineStore.swift").read_text(encoding="utf-8")

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2026-12-31
+
+DeepSeek V4.1 lead on codex/craft-tables after df8ae88. Restore the Collection table positioned-row field scope using `visibleFields` and add the portable projection guard. Two read-only independent reviews confirmed the cause and hidden-field risk. No handwriting engine, storage or backup changes. Integrated locally; Apple verification pending.
+
 ## Docs TK-29 TK-27 TK-28 TK-08 TK-10 TK-16 TK-17 TK-21 WD-04 BK-14 · 2026-12-31
 
 Connect private Inbox capture, editing, transfer and reminder routes. Integrated after c83b005. No handwriting engine changes.

@@ -23,7 +23,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | D02 | Formulas and formatting | D01 | DT-03 DT-04 DT-14 DT-15 DT-19 DT-23 DT-26 | Preview table formatting on the receiving document paper |
 | D03 | Page cells and structured copy | D02 B05 | DT-20 DT-21 DT-22 DT-24 BL-17 | Offer formatted Copy Cells on the strip and confirm the copied range |
 | E01 | Immediate Collections and matched Gallery | A01 C01 | CL-96 CL-102 CL-104 CL-108 | Separate Gallery press feedback from persistent selection |
-| E02 | Collection table and Kanban gestures | E01 B03 | CL-99 CL-100 CL-103 CL-105 CL-107 | Widths and manual row positions persist per saved view under schema 7. Device and backup checks open |
+| E02 | Collection table and Kanban gestures | E01 B03 | CL-99 CL-100 CL-103 CL-105 CL-107 | Widths and manual row positions persist per saved view under schema 7. Positioned rows share the visible field projection; Apple build verification open |
 | E03 | Full editing inside records | E02 B05 | CL-99 CL-101 CL-109 CL-111 CL-112 CL-113 | Bind microphone permission to the requesting record and invalidate it on exit |
 | E04 | Views, fields and relations | E02 | CL-100 CL-102 CL-103 CL-105 CL-110 | Distinct live search counts and explicit calculation scope in both presentations |
 | F01 | One task identity across surfaces | A00 | TK-07 TK-10 TK-12 TK-21 IT-01 | Shared checklist projection, nested identity, alerts and unavailable states. Apple proof open |

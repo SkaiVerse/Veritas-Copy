@@ -474,7 +474,7 @@ struct DocsCollectionTable: View {
             }
             .offset(x: pinnedGutterOffset)
             .zIndex(2)
-            dataRow(row, displayNumber: localIndex + 1, fields: fields, extra: extra, groupID: group.id)
+            dataRow(row, displayNumber: localIndex + 1, fields: visibleFields, extra: extra, groupID: group.id)
         }
         .modifier(DocsRowLanding(enabled: enabled, identity: identity, rows: rows, lifted: $lifted) { source in
             rowOrder.move(source, onto: row.id, in: group, projection: projection, query: searchQuery, save: saveLayout)

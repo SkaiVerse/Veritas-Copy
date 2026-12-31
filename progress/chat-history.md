@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## CL-117 Collection table compile repair · 2026-12-31
+
+The owner authorized one bounded engineering repair from intake through the first Codex supervision checkpoint. Correct the Apple simulator compiler failure in DocsCollectionTable without expanding into R8 or release work, preserve both handwriting modes and existing data, add regression protection, verify the exact SHA through GitHub Actions, and prepare the private checkpoint package.
+
 ## TK-29 · Stop after Inbox integration
 
 Finish the Inbox UI, commit and push on codex/craft-tables. Stop development there and prepare a private cross-tool handoff. Preserve both handwriting modes and limited CircleCI minutes. Future work requires an explicit continuation in the receiving workspace.
