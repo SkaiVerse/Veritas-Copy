@@ -100,8 +100,8 @@ struct DocsQuickEntry: View {
                 }
                 destination
                 if draft.kind == .task {
-                    Section("Planning") {
-                        Picker("Priority", selection: $draft.details.priority) {
+                    Section(DocsStrings.label("Planning")) {
+                        Picker(DocsStrings.label("Priority"), selection: $draft.details.priority) {
                             ForEach(TextBlockTask.Priority.allCases, id: \.rawValue) { p in
                                 Text(p.rawValue.capitalized).tag(p)
                             }
@@ -124,7 +124,7 @@ struct DocsQuickEntry: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(failure == nil ? "Save" : "Retry") { saving = true }

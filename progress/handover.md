@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs KA-10 TK-23 WD-04 · 2027-01-01
+
+Local candidate codex/integration-75. Use existing Docs translations in Calendar, Daily Notes, Quick Entry, Daily Export and spoken task status and badge names. Keep user-authored badge text and task identity unchanged. No new catalog keys or storage changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | KA-10 TK-23 WD-04 | python -B Regression/check.py and git diff --check | Passed | 421 portable tests. Full repeated 421 then stopped at missing Swift. |
+| Apple and hardware | KA-10 TK-23 WD-04 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Verify the four surfaces and spoken status in all 13 locales with narrow panes, large type and a task titled Calendar. Check that day selection creates no notes. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs IX-25 IX-29 IT-13 DS-07 CL-104 · 2027-01-01
 
 Local candidate codex/integration-75. Published Candidate05 ab8ae7d on codex/integration-74 for CircleCI 352. Independently reviewed the DeepSeek 8bbaaef Git delta. Separate stale storage length from an actual divider replacement and confirm a changed sibling with a refreshed index still resolves. Require both exported headers to exist, retaining neutral Parent when hidden and the real title only when shown. Removed a stale private file reference from a projection test comment. No production changes.

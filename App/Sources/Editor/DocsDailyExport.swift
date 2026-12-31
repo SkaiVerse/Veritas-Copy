@@ -198,7 +198,7 @@ struct DocsDailyExportSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(DocsStrings.label("Cancel")) {
                         if request != nil { request = nil }
                         else { dismiss() }
                     }

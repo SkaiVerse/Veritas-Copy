@@ -499,7 +499,7 @@ struct TextTaskList: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .accessibilityValue(row.completed ? "Completed" : "Open")
+            .accessibilityValue(DocsStrings.label(row.completed ? "Completed" : "Open"))
             .accessibilityAddTraits(picked ? .isSelected : [])
         } else {
             regularRow(row, now: now)
@@ -568,7 +568,7 @@ struct TextTaskList: View {
             .foregroundStyle(tint)
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
-            .accessibilityLabel(name + ", " + text)
+            .accessibilityLabel(DocsStrings.label(name) + ", " + text)
     }
 
     private func regularRow(_ row: TextTaskRow, now: Date) -> some View {

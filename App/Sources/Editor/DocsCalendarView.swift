@@ -192,8 +192,8 @@ struct DocsCalendarView: View {
         Menu {
             Button("Export Daily Notes…", systemImage: "square.and.arrow.up") { showingDailyExport = true }
             Section("Show on Day Cards") {
-                Toggle("Tasks", isOn: $showTasks)
-                Toggle("Daily Notes", isOn: $showNotes)
+                Toggle(DocsStrings.label("Tasks"), isOn: $showTasks)
+                Toggle(DocsStrings.label("Daily Notes"), isOn: $showNotes)
                 Toggle("Completed Tasks", isOn: $showFinished)
             }
             Picker("Start Week On", selection: $weekStart) {
@@ -1079,7 +1079,7 @@ private struct DocsCalendarTaskSheet: View {
                     TextField("What needs to be done?", text: $title, axis: .vertical)
                         .focused($titleFocused)
                         .lineLimit(1...3)
-                    Picker("Priority", selection: $details.priority) {
+                    Picker(DocsStrings.label("Priority"), selection: $details.priority) {
                         ForEach(TextBlockTask.Priority.allCases, id: \.rawValue) { p in
                             Text(p.rawValue.capitalized).tag(p)
                         }
@@ -1102,7 +1102,7 @@ private struct DocsCalendarTaskSheet: View {
             }
             .disabled(saving)
             .interactiveDismissDisabled(saving)
-            .navigationTitle("Add Task")
+            .navigationTitle(DocsStrings.label("Add Task"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Cancel")) { dismiss() }.disabled(saving) }

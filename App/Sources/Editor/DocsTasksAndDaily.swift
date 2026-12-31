@@ -400,7 +400,7 @@ struct InboxTaskPreview: View {
                 }
             }
             .navigationTitle(DocsStrings.label("Inbox"))
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(DocsStrings.label("Done")) { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }
@@ -546,7 +546,7 @@ struct DocsDailyTasksCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("Tasks")
+                Text(DocsStrings.label("Tasks"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.primaryText)
                 if !openTasks.isEmpty {
@@ -739,7 +739,7 @@ struct DocsTaskTimingPicker: View {
                 HStack {
                     Button("Clear", role: .destructive) { save(nil) }.disabled(current == nil)
                     Spacer()
-                    Button("Cancel") { dismiss() }
+                    Button(DocsStrings.label("Cancel")) { dismiss() }
                     Button("Set") {
                         if selected == nil, current != nil { dismiss(); return }
                         choose(selected ?? current ?? (field == .reminder ? initialDate.addingTimeInterval(3600) : initialDate))
@@ -858,7 +858,7 @@ struct DocsTaskDetailsSheet: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    Picker("Priority", selection: $draft.details.priority) {
+                    Picker(DocsStrings.label("Priority"), selection: $draft.details.priority) {
                         ForEach(TextBlockTask.Priority.allCases, id: \.rawValue) { p in
                             Text(p.rawValue.capitalized).tag(p)
                         }
@@ -936,7 +936,7 @@ struct DocsTaskDetailsSheet: View {
             .navigationTitle(draft.existing ? "Task Details" : "New Task")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save(remove: false) } }
             }
         }
@@ -1109,7 +1109,7 @@ struct DocsQuickTaskComposer: View {
                             .focused($titleFocused)
                             .lineLimit(1...3)
                     }
-                    Picker("Priority", selection: $details.priority) {
+                    Picker(DocsStrings.label("Priority"), selection: $details.priority) {
                         ForEach(TextBlockTask.Priority.allCases, id: \.rawValue) { p in
                             Text(p.rawValue.capitalized).tag(p)
                         }
@@ -1125,10 +1125,10 @@ struct DocsQuickTaskComposer: View {
                     Section { Text(failure).foregroundStyle(.red).font(.caption) }
                 }
             }
-            .navigationTitle("Add Task")
+            .navigationTitle(DocsStrings.label("Add Task"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Cancel")) { dismiss() } }
                 ToolbarItemGroup(placement: .confirmationAction) {
                     if let createAndOpen {
                         Button("Create & Open") {
@@ -1280,7 +1280,7 @@ struct DocsMoveToDailyNoteSheet: View {
                         commit(day, id: card.id, source: nil)
                     }
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(DocsStrings.label("Cancel"), role: .cancel) {}
             }
             .task(id: pending) {
                 guard let day = pending else { return }
@@ -1293,7 +1293,7 @@ struct DocsMoveToDailyNoteSheet: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Cancel")) { dismiss() } }
             }
         }
     }

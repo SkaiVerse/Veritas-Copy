@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs KA-10 TK-23 WD-04 · 2027-01-01
+
+Planning controls used implicit SwiftUI localization despite available Docs entries. Catalog misses fall back to the original label. Translation quality, spoken results and fit require device review.
+
 ## Docs IX-25 IX-29 IT-13 DS-07 CL-104 · 2027-01-01
 
 The earlier negative control could pass solely on a length mismatch. Retain that check and separately mutate the target block. Keep the hidden-title policy from IT-13. Native verification pending.

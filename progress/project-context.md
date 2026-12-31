@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs KA-10 TK-23 WD-04 · 2027-01-01
+
+Use existing Docs translations in Calendar, Daily Notes, Quick Entry, Daily Export and spoken task status and badge names. Keep user-authored badge text and task identity unchanged. No new catalog keys or storage changes.
+
 ## Docs IX-25 IX-29 IT-13 DS-07 CL-104 · 2027-01-01
 
 Published Candidate05 ab8ae7d on codex/integration-74 for CircleCI 352. Independently reviewed the DeepSeek 8bbaaef Git delta. Separate stale storage length from an actual divider replacement and confirm a changed sibling with a refreshed index still resolves. Require both exported headers to exist, retaining neutral Parent when hidden and the real title only when shown. Removed a stale private file reference from a projection test comment. No production changes.

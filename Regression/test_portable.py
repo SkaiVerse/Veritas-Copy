@@ -105,6 +105,24 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn(".accessibilityLabel(localized)", helper)
         self.assertIn(".help(localized)", helper)
 
+    def test_q03_planning_labels_and_spoken_task_states_use_the_docs_catalog(self):
+        import json
+        keys = json.loads(Path("App/Docs.xcstrings").read_text(encoding="utf-8"))["strings"]
+        root = Path("App/Sources")
+        for name, labels in {
+            "DocsCalendarView": ["Tasks", "Daily Notes", "Priority", "Add Task"],
+            "DocsTasksAndDaily": ["Tasks", "Done", "Cancel", "Priority", "Add Task"],
+            "DocsQuickEntry": ["Planning", "Priority", "Cancel"],
+            "DocsDailyExport": ["Cancel"],
+        }.items():
+            content = (root / "Editor" / (name + ".swift")).read_text(encoding="utf-8")
+            for key in labels:
+                self.assertIn(key, keys)
+                self.assertIn('DocsStrings.label("' + key + '")', content, (name, key))
+        tasks = (root / "Library/TextTaskList.swift").read_text(encoding="utf-8")
+        self.assertIn('DocsStrings.label(row.completed ? "Completed" : "Open")', tasks)
+        self.assertIn('DocsStrings.label(name) + ", " + text', tasks)
+
     def test_q04_highlight_cancellation_has_no_escaped_tick(self):
         source = Path("App/Sources/Editor/CanvasEditorSharedHelpers.swift").read_text(encoding="utf-8")
         dismantle = source.split("static func dismantleUIView(_ uiView: InkCanvasView", 1)[1].split("private func applyConfig", 1)[0]
@@ -2179,7 +2197,7 @@ class EvidenceTests(unittest.TestCase):
         view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
         label = view[view.index("private func taskLabel"):view.index("private func regularRow")]
         for token in ("ViewThatFits(in: .horizontal)", "VStack(alignment: .leading", 'name: "Scheduled"',
-                      '"Overdue" : "Deadline"', 'name: "Reminder"', ".accessibilityLabel(name +"):
+                      '"Overdue" : "Deadline"', 'name: "Reminder"', '.accessibilityLabel(DocsStrings.label(name) + ", " + text)'):
             self.assertIn(token, label)
 
     def test_f02_rich_titles_are_optional_and_never_replace_source_identity(self):
