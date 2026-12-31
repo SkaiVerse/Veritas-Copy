@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S01.2 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 CL-114 CL-112 · 2026-12-31
+
+Device verification remains open for S01.2. Run both Collection recovery fixtures on Apple. Check an actual old build and provider interruption. Next classify remaining task and editor proposals.
+
 ## Docs S01.1 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-16 TK-17 · 2026-12-31
 
 Device verification remains open for S01.1. Next check each Collection and Docs extension against old writers and full backup paths. Keep unproven Inbox, Logbook and recurrence writes disabled.

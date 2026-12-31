@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S01.2 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 CL-114 CL-112 · 2026-12-31
+
+Compared schema 6, body versions 1–2 and both backup representations. Added fixture coverage for nested trees, copy, trash, restore, stale save, incompatible bytes and denied provider writes. Keep new widths and order session-only, reciprocal writes disabled. See [S01](docs-storage-compatibility.md).
+
 ## Docs S01.1 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-16 TK-17 · 2026-12-31
 
 Compared the pre-plan 9d71ffe task and manifest fields with current readers, recovery and publication. Registered IT-15. A regular Doc can surface during recovery even without a summary. A new optional field can be lost by older encoders. See [S01](docs-storage-compatibility.md).

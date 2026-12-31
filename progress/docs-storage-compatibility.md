@@ -27,3 +27,14 @@ Reference writer 9d71ffe. Source inspection and test fixtures do not prove an ol
 4. Reopen ordinary Docs and both handwriting modes. Compare document bytes before interaction, rendering, Pencil input, history and exports. Keep writers disabled until the applicable case evidence exists.
 
 See [cases](regression-tests.md) and [planning](docs-implementation.md).
+
+## S01.2 · Collections and record pages
+
+| Capability | Current protection | Verdict |
+|---|---|---|
+| Already supported records | VeritasCollection derives schema 1–6 and rejects unsupported or inconsistent versions. CollectionRecordBody owns versions 1–2. CollectionStore checks revision and identity before replacement. | Keep existing writes. Test a version 2 body with an independent child through duplicate, trash, restore and both backup representations. No upgrade of untouched records. |
+| New column widths and per-view manual order | Additional keys under schema 6 can be discarded on re-encode. A future schema must be derived from real metadata, checked for nested bodies too and rejected before editing on older builds. | Keep session-only E02 behavior. Require separate schema approval and old-binary evidence before persistence. Preserve stable field and record IDs, hidden positions, filters, sort precedence and independent views. |
+| Reciprocal relation fields | Existing checks cover additions in one revision. CollectionStore.save does not commit a second Collection as part of that replacement. | Keep current outgoing links. Block automatic inverse writes until both revisions, recovery and stale-target refusal are covered together. |
+| Backup and restore | CollectionBackup keeps opaque single-file bytes. LibraryCollectionBackup.stage hashes provider payloads, checks replacements and can retain previously unseen opaque files for recovery. Both restorers call mergeBackupFile and issue new revisions. | Keep current formats. Preserve good local and provider predecessors on failed, future, corrupt or mismatched replacements. A fresh opaque snapshot alone cannot prove restore compatibility. |
+
+Run the S01 Collection methods with CollectionDocsRecordTests, CollectionStoreTests, LibraryCollectionBackupTests and LibraryCollectionBackupMatrixTests. Test cloud provider interruption with the actual Files transport separately. The fixtures use temporary directories and a memory payload map.

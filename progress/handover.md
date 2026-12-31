@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S01.2 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 CL-114 CL-112 · 2026-12-31
+
+codex/craft-tables after 8be3acc76328be049fff37c3c2bb7b6db010a67e. Local-only instruction in effect. Windows Python 3.11. Compared schema 6, body versions 1–2 and both backup representations. Added fixture coverage for nested trees, copy, trash, restore, stale save, incompatible bytes and denied provider writes. Keep new widths and order session-only, reciprocal writes disabled. See [S01](docs-storage-compatibility.md).
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 CL-114 CL-112 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 202 tests. Added portable fixture inventory. Swift data and transport tests remain unexecuted. |
+| Local Apple suite | IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 CL-114 CL-112 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 CL-114 CL-112 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Run both Collection recovery fixtures on Apple. Check an actual old build and provider interruption. Next classify remaining task and editor proposals. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S01.1 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-16 TK-17 · 2026-12-31
 
 codex/craft-tables after 7ccb3bf16d5cb2b59a53a15abdea6ffbe2cb29dd. Local-only instruction in effect. Windows Python 3.11. Compared the pre-plan 9d71ffe task and manifest fields with current readers, recovery and publication. Registered IT-15. A regular Doc can surface during recovery even without a summary. A new optional field can be lost by older encoders. See [S01](docs-storage-compatibility.md).

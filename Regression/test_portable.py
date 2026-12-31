@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s01_collection_matrix_covers_both_transports_and_stale_drafts(self):
+        code = Path("Packages/VeritasKit/Tests/VeritasKitTests/DocsStorageCompatibilityTests.swift").read_text(encoding="utf-8")
+        for token in ("source.duplicate(", "source.trash(", "target.restore(", "target.restoreLegacyBackupFiles(",
+                      "folder.restore(", ".staleRevision(original.id)", "currentSchemaVersion + 1",
+                      "CocoaError(.fileWriteNoPermission)", "previous.restore(into: recovery"):
+            self.assertIn(token, code)
+
     def test_s01_old_writer_and_recovery_evidence_is_registered(self):
         tests = Path("Packages/VeritasKit/Tests/VeritasKitTests/DocsStorageCompatibilityTests.swift").read_text(encoding="utf-8")
         for token in ("struct LegacyTask: Codable", "struct LegacyManifest: Codable", 'XCTAssertNil(fields["managedInbox"])',

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S01.2 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 CL-114 CL-112 · 2026-12-31
+
+Codex on codex/craft-tables from 8be3acc. Collection downgrade and recovery probes. New fields blocked. Compatibility evidence and disposable tests only. No library, app writer, ink engine or canvas change.
+
 ## Docs S01.1 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-16 TK-17 · 2026-12-31
 
 Codex on codex/craft-tables from 7ccb3bf. Legacy writer and hidden Inbox risk established. New writes blocked. Compatibility evidence and disposable tests only. No library, app writer, ink engine or canvas change.

@@ -5,6 +5,86 @@ import XCTest
 /// Frozen fields from 9d71ffe, deliberately independent of future production types.
 /// These fixtures describe the downgrade hazard, never a writer for user data.
 final class DocsStorageCompatibilityTests: XCTestCase {
+    func testRecordTreeSurvivesCopyTrashAndBothBackupRepresentations() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = CollectionStore(libraryRoot: root)
+        let child = VeritasCollection(name: "Child", records: [CollectionRecord(pageText: "Leaf")])
+        var row = CollectionRecord(pageText: "Body")
+        var doc = VeritasDocument(id: row.id, layoutMode: .textDocument, richBodyPlainText: "Body")
+        doc.textBlocks = [TextBlock()]
+        try doc.setCollectionReferences([CollectionReference(collectionID: child.id, viewID: child.views[0].id,
+                                                             placement: .init(.text(0)))])
+        row.docsBody = try CollectionRecordBody(document: doc, assets: [:], collections: [child])
+        let original = try await source.create(VeritasCollection(name: "Parent", records: [row]))
+        XCTAssertEqual(original.schemaVersion, 6)
+        XCTAssertEqual(original.records.first?.docsBody?.version, 2)
+        let copy = try await source.duplicate(id: original.id, revision: original.revision, named: "Copy")
+        let trash = try await source.trash(id: copy.id, revision: copy.revision)
+        let legacy = try source.legacyBackupFiles()
+        var payloads = [String: Data]()
+        let folder = try LibraryCollectionBackup.stage(from: source) { payloads[$0] = $1 }
+        for useFolder in [false, true] {
+            let target = CollectionStore(libraryRoot: root.appendingPathComponent(UUID().uuidString))
+            let report: CollectionRestoreReport
+            if useFolder {
+                report = folder.restore(into: target, policy: .overwriteLocal) { try XCTUnwrap(payloads[$0]) }
+            } else {
+                report = target.restoreLegacyBackupFiles(legacy, policy: .overwriteLocal)
+            }
+            XCTAssertEqual(report.restored, 2)
+            XCTAssertEqual(report.failed, 0)
+            let loaded = try await target.load(id: original.id)
+            XCTAssertEqual(loaded.records, original.records)
+            XCTAssertEqual(loaded.views, original.views)
+            XCTAssertNotEqual(loaded.revision, original.revision)
+            let recovered = try await target.load(id: trash.id)
+            XCTAssertEqual(recovered.deletedAt, trash.deletedAt)
+            let restored = try await target.restore(id: recovered.id, revision: recovered.revision)
+            XCTAssertEqual(restored.records.first?.docsBody?.collections, [child])
+            do {
+                _ = try await target.save(original)
+                XCTFail("Restore must invalidate pre-restore drafts")
+            } catch {
+                XCTAssertEqual(error as? CollectionStoreError, .staleRevision(original.id))
+            }
+        }
+    }
+
+    func testFutureCollectionCannotReplaceKnownGoodBackupOrLocalCopy() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = CollectionStore(libraryRoot: root)
+        let item = try await source.create(VeritasCollection(name: "Existing"))
+        let filename = item.id.uuidString + ".collection.json"
+        let url = root.appendingPathComponent("Collections").appendingPathComponent(filename)
+        let bytes = try Data(contentsOf: url)
+        var fields = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        fields["schemaVersion"] = VeritasCollection.currentSchemaVersion + 1
+        let future = try JSONSerialization.data(withJSONObject: fields)
+        var published = [String: Data]()
+        let previous = try LibraryCollectionBackup.stage(from: source) { published[$0] = $1 }
+        let rejected = source.restoreLegacyBackupFiles([filename: future], policy: .overwriteLocal)
+        XCTAssertEqual(rejected.failed, 1)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        var edited = item
+        edited.name = "Changed"
+        _ = try await source.save(edited)
+        XCTAssertThrowsError(try LibraryCollectionBackup.stage(from: source, replacing: previous) { _, _ in
+            throw CocoaError(.fileWriteNoPermission)
+        })
+        try future.write(to: url, options: .atomic)
+        XCTAssertThrowsError(try LibraryCollectionBackup.stage(from: source, replacing: previous) { _, _ in
+            XCTFail("An incompatible replacement reached the provider")
+        })
+        let recovery = CollectionStore(libraryRoot: root.appendingPathComponent("Recovery"))
+        let result = previous.restore(into: recovery, policy: .overwriteLocal) { try XCTUnwrap(published[$0]) }
+        XCTAssertEqual(result.restored, 1)
+        let recovered = try await recovery.load(id: item.id)
+        XCTAssertEqual(recovered.name, "Existing")
+        XCTAssertEqual(try Data(contentsOf: url), future)
+    }
+
     private struct LegacyTask: Codable {
         enum Priority: String, Codable { case normal, low, high }
         let priority: Priority
