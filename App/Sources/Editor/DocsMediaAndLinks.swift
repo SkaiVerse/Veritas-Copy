@@ -99,17 +99,42 @@ enum DocsMetadataFetcher {
         let snippet: String
     }
 
+    static let maximumBytes = 256 * 1024
+
+    static func prefix<Bytes: AsyncSequence>(_ bytes: Bytes) async throws -> Data where Bytes.Element == UInt8 {
+        var payload = Data()
+        payload.reserveCapacity(maximumBytes)
+        for try await byte in bytes {
+            if payload.count.isMultiple(of: 4096) { try Task.checkCancellation() }
+            payload.append(byte)
+            if payload.count == maximumBytes { break }
+        }
+        try Task.checkCancellation()
+        return payload
+    }
+
     static func fetch(url: URL) async throws -> Metadata {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             throw URLError(.unsupportedURL)
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         request.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200..<400).contains(http.statusCode) {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForResource = 8
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
-        let capped = data.prefix(256 * 1024)
+        if let type = http.mimeType?.lowercased(),
+           !["text/html", "application/xhtml+xml", "text/plain"].contains(type) {
+            throw URLError(.cannotDecodeContentData)
+        }
+        let capped = try await prefix(bytes)
+        guard !capped.isEmpty else { throw URLError(.zeroByteResource) }
         let html = String(data: capped, encoding: .utf8)
             ?? String(data: capped, encoding: .isoLatin1)
             ?? ""

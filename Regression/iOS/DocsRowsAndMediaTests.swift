@@ -4,6 +4,24 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    func testExplicitLinkRefreshStopsReadingAtTheByteLimit() async throws {
+        let cap = DocsMetadataFetcher.maximumBytes
+        let sequence = AsyncStream<UInt8> { continuation in
+            for _ in 0..<cap { continuation.yield(65) }
+            continuation.yield(66)
+            continuation.finish()
+        }
+        let data = try await DocsMetadataFetcher.prefix(sequence)
+        XCTAssertEqual(data.count, 256 * 1024)
+        XCTAssertEqual(data.last, 65)
+        let small = AsyncStream<UInt8> { continuation in
+            continuation.yield(42)
+            continuation.finish()
+        }
+        let one = try await DocsMetadataFetcher.prefix(small)
+        XCTAssertEqual(one, Data([42]))
+    }
+
     func testQuickLookDoesNotRestartStoppedMovedOrReplacedAudio() {
         let owner = UUID(), track = URL(fileURLWithPath: "/fixture/track.m4a")
         let origin = DocsInsertionOrigin(mount: UUID(), route: DocsPageRoute(), edit: 1, secondary: false)

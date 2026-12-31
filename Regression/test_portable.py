@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_link_reload_limits_the_stream_before_collecting_the_response(self):
+        text = Path("App/Sources/Editor/DocsMediaAndLinks.swift").read_text(encoding="utf-8")
+        fetch = text[text.index("enum DocsMetadataFetcher"):text.index("struct DocsImageStylePopover")]
+        for part in ["session.bytes(for: request)", "payload.count == maximumBytes", "session.invalidateAndCancel()",
+                     "try Task.checkCancellation()", "URLSessionConfiguration.ephemeral", "timeoutIntervalForResource = 8"]:
+            self.assertIn(part, fetch)
+        self.assertNotIn(".data(for:", fetch)
+        self.assertNotIn("URLSession.shared", fetch)
+
     def test_g02_quick_look_cannot_reopen_a_previous_player(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         section = source[source.index("private func openFileQuickLook"):source.index("private func renameAttachedFile")]

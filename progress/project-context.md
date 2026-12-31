@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.14 · DI-12 DI-14 IX-19 · 2026-12-31
+
+V45 reload. The old 256 KiB prefix ran after buffering the whole response. Stream a bounded prefix with cancellation and an eight second resource timeout in an ephemeral session. Reject empty, non-success and unsupported media responses before changing a card. Keep explicit-only retrieval, original URL and offline fallback.
+
 ## Docs G02.13 · DI-12 DI-14 DI-16 AC-15 IX-19 · 2026-12-31
 
 The old dismissal path could reopen a stopped track or replace a different paused player. Capture the actual paused URL and clock with the pane origin. Recheck owner, focus, origin, playback, recording, file and time before resuming without a forced seek. Require the current file and refuse duplicate opens. Keep the existing keyboard return.

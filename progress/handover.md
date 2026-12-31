@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.14 · DI-12 DI-14 IX-19 · 2026-12-31
+
+codex/craft-tables after 4fbbafdb9f390e39e771825aac90aef3359b648a. Local-only instruction in effect. Windows Python 3.11. V45 reload. The old 256 KiB prefix ran after buffering the whole response. Stream a bounded prefix with cancellation and an eight second resource timeout in an ephemeral session. Reject empty, non-success and unsupported media responses before changing a card. Keep explicit-only retrieval, original URL and offline fallback.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-12 DI-14 IX-19 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 240 tests. Added portable streaming guards and hosted in-memory short and over-limit sequences. No network used. |
+| Local Apple suite | DI-12 DI-14 IX-19 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-12 DI-14 IX-19 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify network cancellation, redirect behavior, offline preservation and resource use under actual iPad connectivity. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.13 · DI-12 DI-14 DI-16 AC-15 IX-19 · 2026-12-31
 
 codex/craft-tables after 7766eecb68ecc36806244184ebb087c7680e41b8. Local-only instruction in effect. Windows Python 3.11. The old dismissal path could reopen a stopped track or replace a different paused player. Capture the actual paused URL and clock with the pane origin. Recheck owner, focus, origin, playback, recording, file and time before resuming without a forced seek. Require the current file and refuse duplicate opens. Keep the existing keyboard return.

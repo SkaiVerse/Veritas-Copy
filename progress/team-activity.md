@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.14 · DI-12 DI-14 IX-19 · 2026-12-31
+
+Codex on codex/craft-tables from 4fbbafd. Limit explicit link refresh while reading the response. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.13 · DI-12 DI-14 DI-16 AC-15 IX-19 · 2026-12-31
 
 Codex on codex/craft-tables from 7766eec. Resume only the unchanged player paused by Quick Look. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
