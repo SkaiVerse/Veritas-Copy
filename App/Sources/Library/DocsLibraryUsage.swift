@@ -1,3 +1,4 @@
+import SwiftUI
 import Foundation
 import DocumentModel
 
@@ -131,5 +132,92 @@ struct DocsLibraryUsage: Sendable {
         links += doc.mediaEmbeds.compactMap(\.assetFilename)
         links += doc.mediaEmbeds.compactMap(\.thumbnailFilename)
         return links
+    }
+}
+
+struct DocsLibraryUsageSheet: View {
+    let store: VeritasLibraryStore
+    let cards: [NoteCardSummary]
+    @Environment(\.dismiss) private var dismiss
+    @State private var ticket = UUID()
+    @State private var report: DocsLibraryUsage?
+    @State private var failed = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let report {
+                    Section {
+                        LabeledContent("Active Docs", value: report.docs.formatted())
+                        LabeledContent("Other active notes", value: report.otherNotes.formatted())
+                        LabeledContent("Notes in Trash", value: report.trash.formatted())
+                    } header: { Text("Library") }
+                    Section {
+                        LabeledContent("Saved content", value: bytes(report.total)).font(.headline)
+                        row("Note files", report.notes)
+                        row("Collections", report.collections)
+                        row("Shared assets", report.shared)
+                        row("Other assets", report.otherAssets)
+                        row("Stickers", report.stickers)
+                    } header: { Text("On This iPad") } footer: {
+                        Text("File sizes include Trash and media embedded in Collections. Indexes, caches, settings and external backups are excluded. These are saved file sizes, not provider quotas or free space.")
+                    }
+                    Section {
+                        LabeledContent("References", value: report.docReferences.formatted())
+                        row("Distinct shared files", report.referenced)
+                        if report.unmatched > 0 {
+                            LabeledContent("Names without a shared file", value: report.unmatched.formatted())
+                        }
+                    } header: { Text("Shared media in active Docs") } footer: {
+                        Text("Repeated links count separately. Each matching file is already included once in Shared assets. Older per-note copies can also supply a link.")
+                    }
+                    if report.unscannedDocs > 0 || report.skipped > 0 {
+                        Section {
+                            LabeledContent("Docs without a reference scan", value: report.unscannedDocs.formatted())
+                            LabeledContent("Skipped items", value: report.skipped.formatted())
+                        } header: { Text("Partial results") } footer: {
+                            Text("Some items were unavailable or could not be read safely. Docs over 32 MiB count toward saved sizes only.")
+                        }
+                    }
+                } else if failed {
+                    Text("Usage is unavailable. Try again when the Library is ready.")
+                } else {
+                    ProgressView("Measuring saved content…")
+                }
+            }
+            .navigationTitle("Library Usage")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Refresh", systemImage: "arrow.clockwise") {
+                        report = nil
+                        failed = false
+                        ticket = UUID()
+                    }
+                    .disabled(report == nil && !failed)
+                }
+            }
+            .task(id: ticket) {
+                let token = ticket
+                do {
+                    let result = try await DocsLibraryUsage.measure(store: store, cards: cards)
+                    guard ticket == token, !Task.isCancelled else { return }
+                    report = result
+                    failed = false
+                } catch {
+                    if token == ticket && !Task.isCancelled { failed = true }
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, _ value: DocsLibraryUsage.Bucket) -> some View {
+        LabeledContent(title, value: "\(value.count.formatted()) · \(bytes(value.bytes))")
+            .monospacedDigit()
+    }
+
+    private func bytes(_ value: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
     }
 }

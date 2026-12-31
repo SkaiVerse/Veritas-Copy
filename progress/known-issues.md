@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.16 · IT-17 BK-14 PF-30 · 2026-12-31
+
+Device verification remains open for S04.16. Compare independent file sizes, offline refresh, large libraries and accessibility on device. Saved figures can change during a scan. Next Word export.
+
 ## Docs S04.15 · IT-17 IT-15 BK-14 PF-30 · 2026-12-31
 
 Device verification remains open for S04.15. Next expose read-only statistics alongside existing Settings. Validate partial scans, simultaneous updates and large libraries on device.

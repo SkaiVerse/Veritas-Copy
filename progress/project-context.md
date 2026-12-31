@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.16 · IT-17 BK-14 PF-30 · 2026-12-31
+
+Comparison 156. Open Settings, Connected Services, Storage & Cleanup, Library Usage. Show local saved sizes and distinct files separately from active counts and repeated references. Disclose exclusions and incomplete scans. Refresh explicitly and reject stale responses. Keep the current provider dashboard and cleanup actions unchanged.
+
 ## Docs S04.15 · IT-17 IT-15 BK-14 PF-30 · 2026-12-31
 
 Comparison 156. Keep the existing backup dashboard. Measure saved local note and Collection JSON, shared hash-named files, other assets and stickers once. Count repeated active Doc references separately. Skip symlinks, recovery and private record stores. Flag unreadable and over-32 MiB Doc bodies without treating them as unused. No provider, cleanup or write calls.

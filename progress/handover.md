@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.16 · IT-17 BK-14 PF-30 · 2026-12-31
+
+codex/craft-tables after da85afb40f5477277ae3894ff2331ecfb85b4396. Local-only instruction in effect. Windows Python 3.11. Comparison 156. Open Settings, Connected Services, Storage & Cleanup, Library Usage. Show local saved sizes and distinct files separately from active counts and repeated references. Disclose exclusions and incomplete scans. Refresh explicitly and reject stale responses. Keep the current provider dashboard and cleanup actions unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-17 BK-14 PF-30 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 354 tests. Portable checks cover invocation, changed request, partial counts, distinct usage and existing dashboard retention. |
+| Local Apple suite | IT-17 BK-14 PF-30 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-17 BK-14 PF-30 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare independent file sizes, offline refresh, large libraries and accessibility on device. Saved figures can change during a scan. Next Word export. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.15 · IT-17 IT-15 BK-14 PF-30 · 2026-12-31
 
 codex/craft-tables after f3c45de8d0a5a88c2fcf3856bd1c9665c5e14573. Local-only instruction in effect. Windows Python 3.11. Comparison 156. Keep the existing backup dashboard. Measure saved local note and Collection JSON, shared hash-named files, other assets and stickers once. Count repeated active Doc references separately. Skip symlinks, recovery and private record stores. Flag unreadable and over-32 MiB Doc bodies without treating them as unused. No provider, cleanup or write calls.

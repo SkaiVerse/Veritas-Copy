@@ -61,6 +61,7 @@ public struct SettingsSheetView: View {
     @State private var pendingRestoreConflictPolicy: BackupRestoreConflictPolicy = .keepNewer
     @State private var showArchiveConflictDialog = false
     @State private var showSubjectsCleanupConfirm = false
+    @State private var showLibraryUsage = false
     @State private var showPermanentDeleteConfirm = false
     @State private var deleteProgressState: (done: Int, total: Int, cleaningUp: Bool)?
     @State private var deleteCancelFlag: VeritasCancellationFlag?
@@ -492,6 +493,16 @@ public struct SettingsSheetView: View {
             }
 
             Section {
+                if !store.isRecordDraft {
+                    Button {
+                        showLibraryUsage = true
+                    } label: {
+                        Label("Library Usage", systemImage: "chart.bar")
+                    }
+                    .sheet(isPresented: $showLibraryUsage) {
+                        DocsLibraryUsageSheet(store: store, cards: manifest.summaries)
+                    }
+                }
                 LabeledContent("Notes/ JSON") {
                     Text("\(breakdown.noteCount) notes • \(Self.formatBytes(breakdown.notesBytes))")
                         .font(.caption.monospacedDigit())

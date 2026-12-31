@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.16 · IT-17 BK-14 PF-30 · 2026-12-31
+
+Codex on codex/craft-tables from da85afb. Show read-only Library Usage alongside storage settings. Docs scope only. No ink engine, canvas, persisted format or peer routing edits.
+
 ## Docs S04.15 · IT-17 IT-15 BK-14 PF-30 · 2026-12-31
 
 Codex on codex/craft-tables from f3c45de. Separate saved Library file sizes from active Doc references. Docs scope only. No ink engine, canvas, persisted format or peer routing edits.

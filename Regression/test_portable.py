@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_local_usage_is_explicit_partial_and_provider_independent(self):
+        library = Path("App/Sources/Library")
+        settings = (library / "SettingsSheetView.swift").read_text(encoding="utf-8")
+        self.assertIn("DocsLibraryUsageSheet(store: store, cards: manifest.summaries)", settings)
+        self.assertIn('LabeledContent("Shared Assets/")', settings)
+        src = (library / "DocsLibraryUsage.swift").read_text(encoding="utf-8").split("struct DocsLibraryUsageSheet")[1]
+        for token in ("report.unscannedDocs > 0 || report.skipped > 0", "report.docReferences.formatted()",
+                      "report.referenced", "report.unmatched", "ticket == token, !Task.isCancelled", "report.total"):
+            self.assertIn(token, src)
+        self.assertNotIn("backupManager", src)
+
     def test_s04_usage_separates_saved_bytes_from_logical_references(self):
         src = Path("App/Sources/Library/DocsLibraryUsage.swift").read_text(encoding="utf-8")
         for token in ("!store.isRecordDraft", "!store.requiresRestoreRecovery", "flags.isSymbolicLink != true",
