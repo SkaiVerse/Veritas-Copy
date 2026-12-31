@@ -40,6 +40,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Veritas
+        TARGETED_DEVICE_FAMILY: "2"
         SWIFT_OBJC_BRIDGING_HEADER: App/Sources/InkEngine/VeritasInkBridge.h
         PRODUCT_BUNDLE_IDENTIFIER: com.veritas.notes
         INFOPLIST_FILE: App/Info.plist
@@ -84,6 +85,7 @@ targets:
       - path: Regression/iOS
     settings:
       base:
+        TARGETED_DEVICE_FAMILY: "2"
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.veritas.notes.regression
     dependencies:

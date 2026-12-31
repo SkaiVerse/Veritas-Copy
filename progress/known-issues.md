@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs PF-31 PF-11 PF-30 · 2027-01-01
+
+PF-31 remains open until an actual rebuilt app and IPA report [2]. The prior project-only setting did not override the generated target default. Test the gate with XML and binary plists and the original IPA metadata.
+
 ## Docs IT-08 IT-14 IX-25 AC-15 · 2027-01-01
 
 Original worker root export change could also include unresolved anchors in a narrower export. Test invalid owners separately. App-level hidden-title behavior and explicit provenance remain unchanged. Apple and device checks pending.

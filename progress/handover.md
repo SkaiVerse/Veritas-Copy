@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs PF-31 PF-11 PF-30 · 2027-01-01
+
+Local candidate codex/integration-76. Build 353 at 0b2167a passed 369 package tests and all 824 Debug and 824 Release simulator methods, including the previous six failures. Its arm64 IPA declared [1, 2] despite the project default. Set the iPad family explicitly at the application and test target level. Verify the generated Release plist in local --full and both CI packaging jobs. The old IPA is unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | PF-31 PF-11 PF-30 | python -B Regression/check.py and git diff --check | Passed | 427 portable tests. Full repeated 427 then stopped at missing Swift. |
+| Apple and hardware | PF-31 PF-11 PF-30 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run XcodeGen and inspect both configurations, then extract the next IPA and require [2]. Install on iPad and exercise both handwriting modes. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs IT-08 IT-14 IX-25 AC-15 · 2027-01-01
 
 Local candidate codex/integration-75. Verified DeepSeek through 38abf14. Preserve unowned root media when subpages are excluded, without admitting child-owned or stale anchored content. Quote controls and backslashes in legacy Markdown properties. Exact private board terms precede partial matches only in the legacy lookup path. Modern board identity and revision checks stay in place.

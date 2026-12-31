@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 COUNTS = dict(FL=18, IN=16, ER=18, SH=15, GU=10, LS=20, CH=13, AR=13, NV=13,
-              UN=12, EL=12, BK=16, PF=30, TB=21, CL=117, BL=17, TK=29, AC=20, WD=17, IX=30, IT=21, KA=10, ST=7, DS=25, BM=24, DI=22, DT=27, DA=6)
+              UN=12, EL=12, BK=16, PF=31, TB=21, CL=117, BL=17, TK=29, AC=20, WD=17, IX=30, IT=21, KA=10, ST=7, DS=25, BM=24, DI=22, DT=27, DA=6)
 
 
 def run(*args):
@@ -115,6 +115,8 @@ def main():
         run("xcodebuild", "build", "-project", "Veritas.xcodeproj", "-scheme", "Veritas",
             "-configuration", "Release", "-destination", "generic/platform=iOS",
             "-derivedDataPath", "build/RegressionRelease", "CODE_SIGNING_ALLOWED=NO")
+        run(sys.executable, "Regression/check_ipad.py",
+            "build/RegressionRelease/Build/Products/Release-iphoneos/Veritas.app/Info.plist")
     else:
         print("Portable checks only. Apple builds, Swift tests and device checks are separate.")
 

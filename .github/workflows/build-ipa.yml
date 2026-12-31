@@ -177,6 +177,7 @@ jobs:
               echo "Error: Veritas.app not found at $APP_PATH"
               exit 1
             fi
+            python3 Regression/check_ipad.py "$APP_PATH/Info.plist" || exit 1
             rm -rf build/ipa-staging
             mkdir -p build/ipa-staging/Payload
             cp -R "$APP_PATH" build/ipa-staging/Payload/

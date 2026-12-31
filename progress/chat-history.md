@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs PF-31 · 2027-01-01
+
+Owner requested a local-only iPad configuration correction and separate worker integration while testing build 353. No further runner authorized.
+
 ## Docs TK-20 KA-10 · 2026-12-31 (Checkpoint 03)
 
 The owner authorized local-only correction of four Checkpoint 02 template-gallery review findings on `gemini/docs-ui-02` over `4b086eb` (at most three commits, no remote actions or CI, no changes outside the assigned gallery files and affected records): per-attempt preview ownership, separate source-versus-destination stale error recovery, neutral incomplete scan states, and baseline raw-title ordering with strengthened portable tests. Preserve Classic, Daily, both handwriting modes, and peer records.
