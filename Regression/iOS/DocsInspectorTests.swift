@@ -6,6 +6,35 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testPatternReplacementRechecksRangesAnchorsAndProtectedCells() throws {
+        var note = VeritasDocument(title: "Tasks", layoutMode: .textDocument, richBodyPlainText: "😀 task-42\nEnd")
+        let snap = makeSnapshot(text: note.richBodyPlainText, blocks: [TextBlock(), TextBlock()], noteID: note.id)
+        let anchor = snap.index.starts[1]
+        var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 200, height: 100),
+                                       rows: 1, columns: 1, placement: .anchored, anchorCharIndex: anchor)
+        table.cells[0].text = "task-1"
+        note.tables = [table]
+        var options = DocsFindOptions()
+        options.regularExpression = true
+        func replace(_ target: DocsPatternChange.Target) throws -> VeritasDocument {
+            try DocsPatternChange.prepare(target, note: note, snapshot: snap, options: options, page: nil,
+                                          query: "task-[0-9]+", replacement: "ok", anchors: [table.id: anchor]).note
+        }
+        let changed = try replace(.body(NSRange(location: 3, length: 7)))
+        XCTAssertEqual(changed.richBodyPlainText, "😀 ok\nEnd")
+        XCTAssertEqual(changed.tables.first?.anchorCharIndex, anchor - 5)
+        XCTAssertEqual(changed.textBlocks, snap.index.blocks)
+        XCTAssertThrowsError(try replace(.body(NSRange(location: 3, length: 6))))
+        let cell = DocsPatternChange.Target.cell(table.id, 0, 0, NSRange(location: 0, length: 6))
+        XCTAssertEqual(try replace(cell).tables[0].cells[0].text, "ok")
+        note.tables[0].cells[0].isFormula = true
+        XCTAssertThrowsError(try replace(cell))
+        note.tables[0].cells[0].isFormula = false
+        note.tables[0].cells[0].docsPageID = UUID()
+        XCTAssertThrowsError(try replace(cell))
+        XCTAssertEqual(note.tables[0].cells[0].text, "task-1")
+    }
+
     func testRegularExpressionFindIsExplicitScopedAndPreservesLiteralMode() throws {
         let page = TextBlock(kind: .page)
         let sibling = TextBlock(kind: .page)

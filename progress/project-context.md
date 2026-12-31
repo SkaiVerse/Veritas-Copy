@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.6 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
+
+Comparison 48. Stage one exact live range in a copy of the active owner. Revalidate page scope, structure, list prefixes, anchors and cell ownership. Protect links, object boundaries, formulas, derived results, locked and page cells. Shift later anchors, round-trip RTF, then use existing checked saves, record drafts and one structured Undo. Replacement text is literal.
+
 ## Docs S02.5 · IX-24 IX-25 IX-29 · 2026-12-31
 
 Comparison 48 and Clip 12. Keep Text as the default. Add Regular Expression to the Find menu with case, whole words, exact accents and current page constraints. Reuse the existing ranges for highlights, activation, table and secondary results. Bound the in-memory compiled pattern cache to eight. Show body errors and prevent pattern edits until replacement validation is in place.

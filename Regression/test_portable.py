@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_single_pattern_replace_prepares_then_persists_before_publication(self):
+        editor = Path("App/Sources/Editor")
+        change = (editor / "DocsPatternChange.swift").read_text(encoding="utf-8")
+        for token in ("hits.contains(expected)", "cell.isFormula != true", "cell.docsPageID == nil", "!table.isLocked",
+                      "DocsMarker(changed).text == marker", "CollectionPlacement.shiftedTextIndex", "updateCollectionTextOffsets"):
+            self.assertIn(token, change)
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        stage = text[text.index("private func replacePattern"):text.index("private func searchReplaceCurrent")]
+        expected = ["ownsActivePane", "try checkSnapshot", "try DocsPatternChange.prepare", "try DocsInsertionBody",
+                    "body.rich.string.utf16.elementsEqual", "try persistInsertion", "commitStructuredEdit"]
+        positions = [stage.index(token) for token in expected]
+        self.assertEqual(positions, sorted(positions))
+
     def test_s02_find_modes_share_page_and_whole_word_guards(self):
         root = Path("App/Sources/Editor")
         src = (root / "DocsFind.swift").read_text(encoding="utf-8")

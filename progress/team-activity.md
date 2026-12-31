@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.6 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
+
+Codex on codex/craft-tables from acd13da. Replace one checked pattern occurrence in body or table. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.5 · IX-24 IX-25 IX-29 · 2026-12-31
 
 Codex on codex/craft-tables from d02d6c9. Explicit pattern mode in document Find. Pattern editing pending. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

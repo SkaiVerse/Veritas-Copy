@@ -7026,12 +7026,38 @@ public struct TextDocumentEditorView: View {
         applyActiveSearchMatch(matches)
     }
 
+    private func replacePattern(_ target: DocsPatternChange.Target) {
+        guard ownsActivePane, !docViewMode.isReadOnly, editingTableCell == nil,
+              textFlushBox.activeView?.markedTextRange == nil,
+              let snapshot = textFlushBox.snapshot?() else { return }
+        do {
+            try checkSnapshot(snapshot, immediate: true)
+            let change = try DocsPatternChange.prepare(target, note: document, snapshot: snapshot,
+                                                        options: findOptions, page: openedPage, query: searchQuery,
+                                                        replacement: replaceQuery, anchors: collectionOffsets)
+            let body = try DocsInsertionBody(change.note, focus: nil, caret: 0, dark: isPaperDark,
+                                             width: max(220, effectiveColumnWidth - 4))
+            guard body.rich.string.utf16.elementsEqual(change.text.utf16) else { throw TextBlockError.cannotSave }
+            try persistInsertion(change.note)
+            commitStructuredEdit(change.note, focus: nil, prepared: body)
+        } catch { showToast(error.localizedDescription) }
+    }
+
     private func searchReplaceCurrent() {
-        guard classicToolbars || !findOptions.regularExpression else { return }
         guard !docViewMode.isReadOnly, textFlushBox.activeView?.markedTextRange == nil else { return }
         let matches = combinedSearchMatches
         guard !matches.isEmpty else { return }
         let match = matches[max(0, min(activeSearchMatch, matches.count - 1))]
+        if !classicToolbars && findOptions.regularExpression {
+            if let range = match.bodyRange {
+                replacePattern(.body(range))
+            } else if let id = match.tableID, let range = match.cellRange {
+                replacePattern(.cell(id, match.row, match.col, range))
+            } else {
+                showToast("Edit the cell source to change this result")
+            }
+            return
+        }
         if match.kind == .body {
             dispatchSearch(.replaceBody(match.bodyIndex, match.bodyRange, replaceQuery))
         } else if let tableID = match.tableID, let cellRange = match.cellRange {

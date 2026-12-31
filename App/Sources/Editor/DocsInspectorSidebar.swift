@@ -517,7 +517,7 @@ struct DocsInspectorSidebar: View {
                                          ? palette.accentBlue : palette.secondaryText)
                 }
                 .accessibilityLabel("Match options, Backlinks and Library Quick Open")
-                if !readOnly && !options.regularExpression {
+                if !readOnly {
                     Button {
                         memory.showReplace.toggle()
                     } label: {
@@ -582,7 +582,7 @@ struct DocsInspectorSidebar: View {
                     .padding(.horizontal, 12)
             }
 
-            if memory.showReplace && !readOnly && !options.regularExpression {
+            if memory.showReplace && !readOnly && result.patternProblem == nil {
                 VStack(spacing: 6) {
                     TextField("Replace with…", text: $replaceQuery)
                         .textFieldStyle(.roundedBorder)
@@ -591,9 +591,11 @@ struct DocsInspectorSidebar: View {
                         Button("Replace", action: replaceCurrent)
                             .font(.caption.weight(.semibold))
                             .disabled(searchMatchCount == 0)
-                        Button("Replace All", action: replaceAll)
-                            .font(.caption.weight(.semibold))
-                            .disabled(searchMatchCount == 0)
+                        if !options.regularExpression {
+                            Button("Replace All", action: replaceAll)
+                                .font(.caption.weight(.semibold))
+                                .disabled(searchMatchCount == 0)
+                        }
                         Spacer()
                     }
                 }

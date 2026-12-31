@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.6 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
+
+codex/craft-tables after acd13daf32c29f46d7c181c9a70195c9acad2c84. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Stage one exact live range in a copy of the active owner. Revalidate page scope, structure, list prefixes, anchors and cell ownership. Protect links, object boundaries, formulas, derived results, locked and page cells. Shift later anchors, round-trip RTF, then use existing checked saves, record drafts and one structured Undo. Replacement text is literal.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-24 IX-29 BL-10 TB-21 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 300 tests. Hosted variable-length emoji, anchor, stale range and protected cell fixtures. Portable checks inspect staging and publish order. |
+| Local Apple suite | IX-24 IX-29 BL-10 TB-21 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-24 IX-29 BL-10 TB-21 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next implement atomic Replace All. Exercise persistence errors, IME, protected sources, mixed rich runs, both handwriting modes and split pane changes on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.5 · IX-24 IX-25 IX-29 · 2026-12-31
 
 codex/craft-tables after d02d6c937a1791e0a1a3eb5a062d2abd2de54846. Local-only instruction in effect. Windows Python 3.11. Comparison 48 and Clip 12. Keep Text as the default. Add Regular Expression to the Find menu with case, whole words, exact accents and current page constraints. Reuse the existing ranges for highlights, activation, table and secondary results. Bound the in-memory compiled pattern cache to eight. Show body errors and prevent pattern edits until replacement validation is in place.
