@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_single_photo_lift_uses_one_bounded_snapshot(self):
+        source = Path("App/Sources/Editor/DocsDirectBlocks.swift").read_text(encoding="utf-8")
+        lift = source[source.index("private func lift(_ pick:"):source.index("preview = stack")]
+        self.assertIn("pick.count == 1 && pick.objects.first.map", lift)
+        self.assertIn("let box = photo ? crop", lift)
+        self.assertIn("DocsPhotoRows.liftSize(box.size)", lift)
+        self.assertIn("width: size.width / scale, height: size.height / scale", lift)
+        self.assertEqual(lift.count("resizableSnapshotView"), 1)
+
     def test_g02_grouped_drag_indicator_and_drop_share_photo_rule(self):
         editor = Path("App/Sources/Editor")
         view = (editor / "DocsDirectBlocks.swift").read_text(encoding="utf-8")

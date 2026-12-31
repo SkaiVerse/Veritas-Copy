@@ -136,6 +136,15 @@ struct DocsPhotoFollowup {
 struct DocsPhotoRows {
     static let maxItemsPerRow = 3
 
+    /// Single-photo lift dimensions in screen points. Do not expand a small
+    /// portrait to fill the writing column or truncate a tall image.
+    static func liftSize(_ source: CGSize) -> CGSize {
+        guard source.width.isFinite, source.height.isFinite,
+              source.width > 0, source.height > 0 else { return .zero }
+        let ratio = min(0.62, 212 / max(source.width, source.height))
+        return CGSize(width: source.width * ratio, height: source.height * ratio)
+    }
+
     struct Slot {
         let frame: CGRect
         let leader: UUID?

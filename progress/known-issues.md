@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.9 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Device verification remains open for G02.9. Check exact lift size, marker visibility, tracking during autoscroll and reduced motion at 50 to 200 percent. Ordinary selected-image drag is a separate interaction.
+
 ## Docs G02.8 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 Device verification remains open for G02.8. Compare travelling divider, commit, cancellation, live lift appearance and separation onto an independent line in both panes.

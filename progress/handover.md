@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.9 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+codex/craft-tables after ca91104bda68107a1af193b3578239d9ac1c1205. Local-only instruction in effect. Windows Python 3.11. Clip 11 at 56 and 85 seconds. Single selected photos previously expanded to the entire column and clipped at 170 points. Reuse the one existing visible snapshot, preserve its aspect ratio at a provisional 62 percent with a 212 point maximum edge, convert zoom once and retain the original multi-item stack, marker, source highlight and cancellation path.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 235 tests. Portable snapshot and hosted portrait, wide, empty and large geometry checks added. |
+| Local Apple suite | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check exact lift size, marker visibility, tracking during autoscroll and reduced motion at 50 to 200 percent. Ordinary selected-image drag is a separate interaction. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.8 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 codex/craft-tables after 109e96e47bab3941c8d274c7bebe9d1c4b15230d. Local-only instruction in effect. Windows Python 3.11. Clip 11 at 56 and 85 seconds. The edge indicator and commit rejected every grouped source. Share visible, unlocked, same-anchor member and capacity checks. Reorder the involved slots only or separate and join a new pair or trio in the existing single history action. Keep intervening objects, IDs, original bytes and no-op drops unchanged.

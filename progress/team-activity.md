@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.9 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Codex on codex/craft-tables from ca91104. Use a compact proportional photo lift in block selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.8 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 Codex on codex/craft-tables from 109e96e. Allow direct photo reordering and transfers between rows. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

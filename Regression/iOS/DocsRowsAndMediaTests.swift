@@ -4,6 +4,18 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    func testSinglePhotoProxyKeepsAspectAndNeverExpandsToColumnWidth() {
+        for size in [CGSize(width: 84, height: 192), CGSize(width: 980, height: 110),
+                     CGSize(width: 440, height: 680)] {
+            let lift = DocsPhotoRows.liftSize(size)
+            XCTAssertLessThan(lift.width, size.width)
+            XCTAssertLessThan(lift.height, size.height)
+            XCTAssertLessThanOrEqual(max(lift.width, lift.height), 212.001)
+            XCTAssertEqual(lift.width / lift.height, size.width / size.height, accuracy: 0.001)
+        }
+        XCTAssertEqual(DocsPhotoRows.liftSize(.zero), .zero)
+    }
+
     func testGroupedDragReordersAndReflowsWithoutCrossingProtectedPeers() throws {
         var photos = (0..<5).map { photo($0 < 2 ? 1 : 2) }
         DocsPhotoRows.pairBatch(&photos, startingAt: 0)

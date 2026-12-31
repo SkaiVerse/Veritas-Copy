@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.9 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Clip 11 at 56 and 85 seconds. Single selected photos previously expanded to the entire column and clipped at 170 points. Reuse the one existing visible snapshot, preserve its aspect ratio at a provisional 62 percent with a 212 point maximum edge, convert zoom once and retain the original multi-item stack, marker, source highlight and cancellation path.
+
 ## Docs G02.8 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 Clip 11 at 56 and 85 seconds. The edge indicator and commit rejected every grouped source. Share visible, unlocked, same-anchor member and capacity checks. Reorder the involved slots only or separate and join a new pair or trio in the existing single history action. Keep intervening objects, IDs, original bytes and no-op drops unchanged.

@@ -1028,6 +1028,9 @@ struct DocsDirectSurface: UIViewRepresentable {
 
         private func lift(_ pick: DocsDirectLayout.Pick, in pane: UIScrollView, at point: CGPoint) {
             let scale = model.zoom
+            let photo = pick.count == 1 && pick.objects.first.map { item in
+                model.images.contains { $0.id == item.id }
+            } == true
             let width = pick.count == 1 ? bounds.width : min(bounds.width * 0.65, 340 / scale)
             let stack = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 0))
             stack.isUserInteractionEnabled = false
@@ -1041,10 +1044,17 @@ struct DocsDirectSurface: UIViewRepresentable {
                 if tiles == 3 { break }
                 let crop = convert(row.rect, to: pane).intersection(pane.bounds)
                 guard !crop.isEmpty else { continue }
-                let box = CGRect(x: crop.minX, y: crop.minY, width: crop.width, height: min(170, crop.height))
+                let box = photo ? crop : CGRect(x: crop.minX, y: crop.minY, width: crop.width, height: min(170, crop.height))
                 guard let tile = pane.resizableSnapshotView(from: box, afterScreenUpdates: false,
                                                             withCapInsets: .zero) else { continue }
-                tile.frame = CGRect(x: 0, y: y, width: width, height: width * box.height / box.width)
+                if photo {
+                    let size = DocsPhotoRows.liftSize(box.size)
+                    guard size.width > 0, size.height > 0 else { continue }
+                    stack.bounds.size.width = size.width / scale
+                    tile.frame = CGRect(x: 0, y: 0, width: size.width / scale, height: size.height / scale)
+                } else {
+                    tile.frame = CGRect(x: 0, y: y, width: width, height: width * box.height / box.width)
+                }
                 tile.layer.cornerRadius = 5
                 tile.clipsToBounds = true
                 stack.addSubview(tile)
