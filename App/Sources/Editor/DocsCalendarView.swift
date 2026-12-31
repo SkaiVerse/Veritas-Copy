@@ -37,6 +37,7 @@ struct DocsCalendarView: View {
     @SceneStorage("docs.calendar.notes") private var showNotes = true
     @SceneStorage("docs.calendar.finished") private var showFinished = true
     @State private var selectedDay = TextNoteDay(Date())
+    @State private var showingDailyExport = false
     @State private var scan = DocsTaskScan()
     @State private var generation = UUID()
     @State private var refresh = 0
@@ -175,6 +176,7 @@ struct DocsCalendarView: View {
 
     private var displayMenu: some View {
         Menu {
+            Button("Export Daily Notes…", systemImage: "square.and.arrow.up") { showingDailyExport = true }
             Section("Show on Day Cards") {
                 Toggle("Tasks", isOn: $showTasks)
                 Toggle("Daily Notes", isOn: $showNotes)
@@ -203,6 +205,13 @@ struct DocsCalendarView: View {
                 ToolbarItem(placement: .topBarTrailing) { displayMenu }
             }
             .task(id: revision) { await reload() }
+            .sheet(isPresented: $showingDailyExport) {
+                DocsDailyExportSheet(store: store, cards: summaries, day: selectedDate) {
+                    if let exportOwners { return try exportOwners() }
+                    guard live.isEmpty, browseTask == nil else { throw DocsDailyExport.Failure.changed }
+                    return DocsDailyExport.Owners(mounted: []) { _ in throw DocsDailyExport.Failure.changed }
+                }
+            }
             .alert("Task Unavailable", isPresented: Binding(
                 get: { taskFailure != nil }, set: { if !$0 { taskFailure = nil } }
             )) {

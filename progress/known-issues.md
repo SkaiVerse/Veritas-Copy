@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.5 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+Device verification remains open for S04.5. Verify file order, cancellation and actual Files-provider behavior, memory, interaction and live Split owners on Apple. Next review remaining S04 format and storage gates.
+
 ## Docs S04.4 · WD-17 WD-12 IT-08 BM-08 · 2026-12-31
 
 Device verification remains open for S04.4. Next connect Calendar dates, subpage scope and explicit sharing. Verify both live owners, provider cancellation, keyboard focus and large ranges on Apple.

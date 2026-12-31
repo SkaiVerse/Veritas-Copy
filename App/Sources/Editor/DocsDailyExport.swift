@@ -127,3 +127,117 @@ extension DocsDailyExport {
         }
     }
 }
+
+struct DocsDailyExportSheet: View {
+    let store: VeritasLibraryStore
+    let cards: [NoteCardSummary]
+    let owners: @MainActor () throws -> DocsDailyExport.Owners
+    @Environment(\.dismiss) private var dismiss
+    @State private var start: Date
+    @State private var end: Date
+    @State private var subpages = false
+    @State private var request: UUID?
+    @State private var delivery: DocsDailyExport.Delivery?
+    @State private var failure: String?
+
+    init(store: VeritasLibraryStore, cards: [NoteCardSummary], day: Date,
+         owners: @escaping @MainActor () throws -> DocsDailyExport.Owners) {
+        self.store = store
+        self.cards = cards
+        self.owners = owners
+        _start = State(initialValue: day)
+        _end = State(initialValue: day)
+    }
+
+    private var plan: DocsDailyExport? {
+        DocsDailyExport(cards: cards, start: TextNoteDay(start), end: TextNoteDay(end))
+    }
+
+    var body: some View {
+        let selection = plan
+        let count = selection?.entries.count ?? 0
+        return NavigationStack {
+            List {
+                Section {
+                    DatePicker("From", selection: $start, displayedComponents: .date)
+                    DatePicker("Through", selection: $end, displayedComponents: .date)
+                    Toggle("Include Subpages", isOn: $subpages)
+                } footer: {
+                    Text("One Markdown file per Daily Note, including its title and dates. Media appears as labels. Attachments and Collection records are excluded.")
+                }
+                if let selection {
+                    if count == 0 {
+                        Text(DocsDailyExport.Failure.empty.localizedDescription).foregroundStyle(.secondary)
+                    } else {
+                        Section("Files (\(count))") {
+                            ForEach(selection.entries) { item in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(item.card.title.isEmpty ? "Untitled" : item.card.title).lineLimit(2)
+                                    Text(item.filename).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    if count > 366 { Text("Choose up to 366 files at a time.").foregroundStyle(.secondary) }
+                } else {
+                    Text("The end date must be on or after the start date.").foregroundStyle(.secondary)
+                }
+            }
+            .disabled(request != nil)
+            .navigationTitle("Export Daily Notes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        if request != nil { request = nil }
+                        else { dismiss() }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if request != nil { ProgressView().accessibilityLabel("Preparing Markdown") }
+                    else {
+                        Button("Share") { request = UUID() }
+                            .disabled(!(1...366).contains(count) || delivery != nil)
+                    }
+                }
+            }
+            .task(id: request) {
+                guard let token = request, let selection else { return }
+                await prepare(selection, token: token)
+            }
+            .sheet(isPresented: Binding(get: { delivery != nil }, set: { if !$0 { clearFiles() } })) {
+                if let delivery { DocsActivityShareSheet(items: delivery.files) }
+            }
+            .alert("Unable to Export", isPresented: Binding(
+                get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(failure ?? "") }
+            .onDisappear { request = nil; clearFiles() }
+        }
+    }
+
+    @MainActor private func prepare(_ selected: DocsDailyExport, token: UUID) async {
+        defer { if request == token { request = nil } }
+        let nested = subpages
+        do {
+            let result = try await selected.stage { entry in
+                guard request == token else { throw CancellationError() }
+                return try selected.read(entry, store: store, owners: owners(), includeSubpages: nested)
+            }
+            guard !Task.isCancelled, request == token, selected == plan, subpages == nested else {
+                result.discard()
+                return
+            }
+            delivery = result
+        } catch is CancellationError {
+            return
+        } catch {
+            if request == token { failure = error.localizedDescription }
+        }
+    }
+
+    private func clearFiles() {
+        delivery?.discard()
+        delivery = nil
+    }
+}

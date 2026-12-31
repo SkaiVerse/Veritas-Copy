@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.5 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+codex/craft-tables after 8a735460419e0f78f0c80c444dd67ba8eec21a94. Local-only instruction in effect. Windows Python 3.11. Comparison 37. Open Export Daily Notes from the Calendar display menu. Start on the selected date, list exact Markdown filenames, disclose title, date and attachment scope, and default subpages off. Only Share initiates staging. Cancel or stale requests discard the batch. Reuse the existing activity sheet for the Library and Docs Calendar.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-17 WD-12 IT-08 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 343 tests. Portable checks cover read-only Library behavior, explicit delivery, subpage default and stale results. Hosted tests for prior steps remain unexecuted. |
+| Local Apple suite | WD-17 WD-12 IT-08 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-17 WD-12 IT-08 IT-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify file order, cancellation and actual Files-provider behavior, memory, interaction and live Split owners on Apple. Next review remaining S04 format and storage gates. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.4 · WD-17 WD-12 IT-08 BM-08 · 2026-12-31
 
 codex/craft-tables after f5d75717f4f7c13e74e54a289c00f3b3b738db74. Local-only instruction in effect. Windows Python 3.11. Comparison 37. Register an optional read-only snapshot on each existing Doc editor. Resolve the selected owner through the current Calendar operation and reject duplicate, draft, retired, missing, uncommitted or marked-text owners. Match visible rich text with the saved plain projection. Keep tasks, navigation and peer focus independent.

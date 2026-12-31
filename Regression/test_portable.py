@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_calendar_share_is_explicit_cancellable_and_private_by_default(self):
+        folder = Path("App/Sources/Editor")
+        code = (folder / "DocsCalendarView.swift").read_text(encoding="utf-8")
+        self.assertIn('Button("Export Daily Notes…"', code)
+        self.assertIn("guard live.isEmpty, browseTask == nil", code)
+        screen = (folder / "DocsDailyExport.swift").read_text(encoding="utf-8")
+        for token in ("@State private var subpages = false", 'DatePicker("Through"', "ForEach(selection.entries)",
+                      'Button("Share") { request = UUID() }', "request == token, selected == plan",
+                      "delivery?.discard()", "result.discard()", "DocsActivityShareSheet(items: delivery.files)"):
+            self.assertIn(token, screen)
+        self.assertNotIn("saveManifest(", screen)
+
     def test_s04_daily_export_reads_one_current_editor_without_changing_pane_focus(self):
         src = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         reader = src[src.index("dailyExport: { [weak box]"):src.index("quickIndex: { folder in liveQuickIndex")]

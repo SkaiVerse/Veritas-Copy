@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.5 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+Codex on codex/craft-tables from 8a73546. Share a reviewed Daily Notes date range from Calendar. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S04.4 · WD-17 WD-12 IT-08 BM-08 · 2026-12-31
 
 Codex on codex/craft-tables from f5d7571. Read the correct live pane for Daily Notes export. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

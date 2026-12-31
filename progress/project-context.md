@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.5 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+Comparison 37. Open Export Daily Notes from the Calendar display menu. Start on the selected date, list exact Markdown filenames, disclose title, date and attachment scope, and default subpages off. Only Share initiates staging. Cancel or stale requests discard the batch. Reuse the existing activity sheet for the Library and Docs Calendar.
+
 ## Docs S04.4 · WD-17 WD-12 IT-08 BM-08 · 2026-12-31
 
 Comparison 37. Register an optional read-only snapshot on each existing Doc editor. Resolve the selected owner through the current Calendar operation and reject duplicate, draft, retired, missing, uncommitted or marked-text owners. Match visible rich text with the saved plain projection. Keep tasks, navigation and peer focus independent.

@@ -1259,7 +1259,7 @@ private struct DocsPDFPreviewRepresentable: UIViewRepresentable {
     }
 }
 
-private struct DocsActivityShareSheet: UIViewControllerRepresentable {
+struct DocsActivityShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
