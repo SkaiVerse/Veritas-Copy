@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S03.5 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+Codex on codex/craft-tables from 455bee5. Render piecewise functions with bounded literal condition text. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S03.4 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 Codex on codex/craft-tables from 9e3efb0. Align multiline equations at one shared relation column. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

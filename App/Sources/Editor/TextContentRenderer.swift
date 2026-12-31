@@ -166,7 +166,8 @@ enum TextContentRenderer {
         let gap = size * (kind.alignsPairs ? 0.15 : 0.55)
         let rowGap = size * 0.25
         let border: CGFloat = (kind == .matrix || kind.alignsPairs) ? 0 : size * 0.5
-        let width = widths.reduce(0, +) + CGFloat(max(0, columns - 1)) * gap + 2 * border
+        let borders = kind == .cases ? border : 2 * border
+        let width = widths.reduce(0, +) + CGFloat(max(0, columns - 1)) * gap + borders
         let height = ascents.reduce(0, +) + descents.reduce(0, +) + CGFloat(max(0, rows.count - 1)) * rowGap
         let above = height / 2 + size * 0.22
         return Box(width: width, above: above, below: height - above) { origin in
@@ -177,7 +178,7 @@ enum TextContentRenderer {
                 for j in boxes[i].indices {
                     let box = boxes[i][j]
                     let remaining = widths[j] - box.width
-                    let offset = kind.alignsPairs ? (j == 0 ? remaining : 0) : remaining / 2
+                    let offset = kind.alignsPairs ? (j == 0 ? remaining : 0) : (kind == .cases ? 0 : remaining / 2)
                     box.draw(CGPoint(x: x + offset, y: y + ascents[i]))
                     x += widths[j] + gap
                 }
@@ -207,6 +208,16 @@ enum TextContentRenderer {
                         path.move(to: point(0.65, 0))
                         path.addLine(to: point(0.65, height))
                     }
+                case .cases:
+                    guard direction > 0 else { continue }
+                    let middle = height / 2
+                    path.move(to: point(0.9, 0))
+                    path.addQuadCurve(to: point(0.5, height * 0.14), controlPoint: point(0.5, 0))
+                    path.addLine(to: point(0.5, height * 0.4))
+                    path.addQuadCurve(to: point(0.08, middle), controlPoint: point(0.5, middle))
+                    path.addQuadCurve(to: point(0.5, height * 0.6), controlPoint: point(0.5, middle))
+                    path.addLine(to: point(0.5, height * 0.86))
+                    path.addQuadCurve(to: point(0.9, height), controlPoint: point(0.5, height))
                 case .matrix, .aligned, .unnumbered: break
                 }
             }

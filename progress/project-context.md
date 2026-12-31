@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S03.5 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+Comparison 132. Support two nonempty columns in cases with a single brace and left alignment. Preserve whitespace and multilingual characters in literal text commands. Reject nested formatting, escaped commands and multiline literal arguments. Add Cases and Matrix snippets. No new storage or runtime dependency.
+
 ## Docs S03.4 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 Comparison 132. Support aligned and align* rows with exactly one alignment mark per row. Permit a missing first expression before the mark. Use a shared right and left alignment axis without matrix borders. Retain malformed matrix rejection and existing bounds. Add a selectable Align snippet.

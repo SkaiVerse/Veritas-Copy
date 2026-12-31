@@ -71,6 +71,19 @@ final class TextBlockContentTests: XCTestCase {
         }
     }
 
+    func testPiecewiseFunctionsRequireBothColumnsAndPreserveLiteralText() throws {
+        let source = #"\begin{cases}x&\text{si }x>0\\-x&\text{sin cambio}\end{cases}"#
+        guard case .row(let nodes) = try TextEquation.parse(source),
+              case .grid(.cases, let rows)? = nodes.first else { return XCTFail(source) }
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(rows.last?.last, .row([.text("sin cambio")]))
+        XCTAssertEqual(try TextEquation.parse(#"\text{  λ 中文  }"#), .row([.text("  λ 中文  ")]))
+        for source in [#"\begin{cases}x\end{cases}"#, #"\begin{cases}&x\end{cases}"#,
+                       #"\text{\unknown}"#, #"\text{open"#, #"\text{a{b}}"#] {
+            XCTAssertThrowsError(try TextEquation.parse(source))
+        }
+    }
+
     func testEquationGrammarAndFailureBoundaries() throws {
         XCTAssertEqual(try TextEquation.parse("x^2"), .row([.text("x"), .script(.text("2"), true)]))
         XCTAssertNoThrow(try TextEquation.parse(#"\frac{\sqrt{x_1}}{\pi^{2}}"#))

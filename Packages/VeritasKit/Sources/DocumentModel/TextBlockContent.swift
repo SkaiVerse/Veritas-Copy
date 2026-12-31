@@ -101,7 +101,7 @@ public enum TextEquation {
     public enum Grid: String, Sendable {
         case matrix, pmatrix, bmatrix, vmatrix
         case doubleBars = "Vmatrix"
-        case aligned
+        case aligned, cases
         case unnumbered = "align*"
 
         public var alignsPairs: Bool { self == .aligned || self == .unnumbered }
@@ -158,6 +158,7 @@ public enum TextEquation {
                     if finish || newRow {
                         guard rows.count < 12 else { throw Issue.limit }
                         if kind.alignsPairs && cells.count != 2 { throw Issue.incomplete }
+                        if kind == .cases && cells.count != 2 { throw Issue.incomplete }
                         if let first = rows.first, first.count != cells.count { throw Issue.incomplete }
                         rows.append(cells)
                         cells = []
@@ -191,6 +192,21 @@ public enum TextEquation {
                 while cursor < chars.count, chars[cursor].isLetter { cursor += 1 }
                 let name = String(chars[start..<cursor])
                 if name == "begin" { return try environment(depth + 1) }
+                if name == "text" {
+                    guard cursor < chars.count, chars[cursor] == "{" else { throw Issue.incomplete }
+                    cursor += 1
+                    let start = cursor
+                    while cursor < chars.count && chars[cursor] != "}" {
+                        guard chars[cursor] != "{", chars[cursor] != "\\", !chars[cursor].isNewline else {
+                            throw Issue.unsupported
+                        }
+                        cursor += 1
+                    }
+                    guard cursor < chars.count, cursor > start else { throw Issue.incomplete }
+                    let text = String(chars[start..<cursor])
+                    cursor += 1
+                    return .text(text)
+                }
                 if name == "frac" { return .fraction(try argument(depth + 1), try argument(depth + 1)) }
                 if name == "sqrt" {
                     while cursor < chars.count, chars[cursor].isWhitespace { cursor += 1 }

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S03.5 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+Device verification remains open for S03.5. Verify PDF and source roundtrip, baseline clipping, misaligned conditions and light and dark contrast on iPad. Next inspect inline formula source and display compatibility.
+
 ## Docs S03.4 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 Device verification remains open for S03.4. Next add piecewise cases and literal text. Verify baseline, relation alignment, editing, dark mode, oversized fallback and PDF on Apple.

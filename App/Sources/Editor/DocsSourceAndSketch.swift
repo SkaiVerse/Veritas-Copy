@@ -380,6 +380,8 @@ struct DocsEquationEditorSheet: View {
         ("\\sqrt{x}", "√x"),
         ("\\sqrt[3]{x}", "∛x"),
         ("\\begin{aligned}x &= a+b \\\\ &= c\\end{aligned}", "Align"),
+        ("\\begin{cases}x & x>0 \\\\ 0 & x\\leq 0\\end{cases}", "Cases"),
+        ("\\begin{pmatrix}a & b \\\\ c & d\\end{pmatrix}", "Matrix"),
         ("x^{2}", "x²"),
         ("a_{n}", "aₙ"),
         ("\\sum", "∑"),

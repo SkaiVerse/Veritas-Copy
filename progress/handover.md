@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S03.5 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+codex/craft-tables after 455bee5d335762134c117d1d7591f817dd9fb2bf. Local-only instruction in effect. Windows Python 3.11. Comparison 132. Support two nonempty columns in cases with a single brace and left alignment. Preserve whitespace and multilingual characters in literal text commands. Reject nested formatting, escaped commands and multiline literal arguments. Add Cases and Matrix snippets. No new storage or runtime dependency.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-03 AC-05 AC-06 AC-18 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 332 tests. Package fixtures exercise both columns, preserved literal whitespace, multilingual input, malformed braces and unsupported commands. Portable checks cover one-sided drawing. |
+| Local Apple suite | AC-03 AC-05 AC-06 AC-18 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-03 AC-05 AC-06 AC-18 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify PDF and source roundtrip, baseline clipping, misaligned conditions and light and dark contrast on iPad. Next inspect inline formula source and display compatibility. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S03.4 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 codex/craft-tables after 9e3efb027357630ab00328eb190cb1695bed2213. Local-only instruction in effect. Windows Python 3.11. Comparison 132. Support aligned and align* rows with exactly one alignment mark per row. Permit a missing first expression before the mark. Use a shared right and left alignment axis without matrix borders. Retain malformed matrix rejection and existing bounds. Add a selectable Align snippet.

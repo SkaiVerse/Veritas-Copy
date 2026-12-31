@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s03_piecewise_support_is_literal_and_single_sided(self):
+        model = Path("Packages/VeritasKit/Sources/DocumentModel/TextBlockContent.swift").read_text(encoding="utf-8")
+        for token in ("kind == .cases && cells.count != 2", 'if name == "text"', "!chars[cursor].isNewline",
+                      "String(chars[start..<cursor])"):
+            self.assertIn(token, model)
+        renderer = Path("App/Sources/Editor/TextContentRenderer.swift").read_text(encoding="utf-8")
+        self.assertIn("kind == .cases ? border : 2 * border", renderer)
+        self.assertIn("guard direction > 0 else { continue }", renderer)
+
     def test_s03_equation_alignment_keeps_empty_left_sides_out_of_matrices(self):
         model = Path("Packages/VeritasKit/Sources/DocumentModel/TextBlockContent.swift").read_text(encoding="utf-8")
         for token in ('case unnumbered = "align*"', 'kind.alignsPairs && chars[cursor] == "&" && cells.isEmpty',
