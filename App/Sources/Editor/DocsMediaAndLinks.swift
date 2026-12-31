@@ -3,6 +3,7 @@ import UIKit
 import AVFoundation
 import PencilKit
 import QuickLook
+import QuickLookThumbnailing
 import UniformTypeIdentifiers
 import DocumentModel
 
@@ -603,6 +604,35 @@ struct DocsImageViewerSheet: View {
 
 // MARK: - Craft V12 / V38 / V44 Compact File Attachment Card & QuickLook Preview
 
+private struct DocsFileThumbnail: View {
+    let url: URL
+    let edge: CGFloat
+    let fallback: String
+    let tint: Color
+    @Environment(\.displayScale) private var scale
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else {
+                Image(systemName: fallback).font(.title2).foregroundStyle(tint)
+            }
+        }
+        .frame(width: edge * 0.8, height: edge)
+        .accessibilityHidden(true)
+        .task(id: scale) {
+            // The outer identity follows the verified local file. Never archive preview pixels.
+            let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: edge, height: edge),
+                                                       scale: min(max(scale, 1), 3), representationTypes: .thumbnail)
+            let result = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
+            guard !Task.isCancelled else { return }
+            image = result?.uiImage
+        }
+    }
+}
+
 struct DocsFileAttachmentCard: View {
     let attachment: DocsFileAttachment
     let fileURL: URL?
@@ -620,33 +650,60 @@ struct DocsFileAttachmentCard: View {
 
     private var isWarning: Bool { effectiveAvailability != .loaded }
 
+    static func previewURL(_ url: URL?, availability: DocsFileAvailability) -> URL? {
+        guard let url, url.isFileURL, availability == .loaded || availability == .unsupportedPlayback else {
+            return nil
+        }
+        return url
+    }
+
+    private var previewURL: URL? {
+        Self.previewURL(fileURL, availability: effectiveAvailability)
+    }
+
+    @ViewBuilder private var fileArt: some View {
+        if let previewURL, !isWarning {
+            DocsFileThumbnail(url: previewURL, edge: 48, fallback: iconName, tint: statusTint)
+                .id(previewURL)
+        } else {
+            Image(systemName: iconName)
+                .font(.title3.weight(.medium))
+                .foregroundStyle(statusTint)
+                .frame(width: 38, height: 48)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(attachment.displayName)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.primaryText)
+                .lineLimit(1)
+            Text(statusLine)
+                .font(.caption)
+                .foregroundStyle(isWarning ? statusTint : palette.secondaryText)
+                .lineLimit(1)
+            Text(attachment.humanReadableSize)
+                .font(.caption2)
+                .foregroundStyle(palette.secondaryText)
+                .monospacedDigit()
+        }
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.08))
-                .frame(width: 44, height: 48)
-                .overlay(
-                    Image(systemName: iconName)
-                        .font(.title3.weight(.medium))
-                        .foregroundStyle(statusTint)
-                )
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(attachment.displayName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(palette.primaryText)
-                    .lineLimit(1)
-                Text(statusLine)
-                    .font(.caption)
-                    .foregroundStyle(isWarning ? statusTint : palette.secondaryText)
-                    .lineLimit(1)
-                Text(attachment.humanReadableSize)
-                    .font(.caption2)
-                    .foregroundStyle(palette.secondaryText)
-                    .monospacedDigit()
+        HStack(spacing: 10) {
+            Button(action: openPreview) {
+                HStack(spacing: 10) {
+                    fileArt
+                    details
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-
-            Spacer(minLength: 4)
+            .buttonStyle(.plain)
+            .disabled(previewURL == nil)
+            .accessibilityHint("Preview attachment")
 
             if effectiveAvailability.canRetry, let onRetry {
                 Button("Retry", action: onRetry)
@@ -657,11 +714,11 @@ struct DocsFileAttachmentCard: View {
 
             Menu {
                 Button("Preview", systemImage: "eye", action: openPreview)
-                    .disabled(fileURL == nil || effectiveAvailability == .pendingDownload)
+                    .disabled(previewURL == nil)
                 if effectiveAvailability.canRetry, let onRetry {
                     Button("Retry Check", systemImage: "arrow.clockwise", action: onRetry)
                 }
-                if let fileURL, effectiveAvailability == .loaded || effectiveAvailability == .unsupportedPlayback {
+                if let fileURL = previewURL {
                     ShareLink(item: fileURL) {
                         Label("Share File", systemImage: "square.and.arrow.up")
                     }
@@ -677,8 +734,8 @@ struct DocsFileAttachmentCard: View {
                 Image(systemName: "ellipsis")
                     .font(.body)
                     .foregroundStyle(palette.secondaryText)
-                    .frame(width: 34, height: 34)
-                    .contentShape(Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Options for \(attachment.displayName)")
@@ -690,12 +747,6 @@ struct DocsFileAttachmentCard: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(isWarning ? statusTint.opacity(0.45) : Color.primary.opacity(0.10), lineWidth: 0.75)
         )
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .onTapGesture {
-            if fileURL != nil && effectiveAvailability != .pendingDownload {
-                openPreview()
-            }
-        }
     }
 
     private var iconName: String {

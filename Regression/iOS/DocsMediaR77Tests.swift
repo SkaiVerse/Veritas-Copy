@@ -5,6 +5,17 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsMediaR77Tests: XCTestCase {
+    @MainActor func testFilePreviewRequiresAUsableLocalSource() {
+        let file = URL(fileURLWithPath: "/tmp/fixture.pdf")
+        for status in [DocsFileAvailability.missing, .unreadable, .pendingDownload] {
+            XCTAssertNil(DocsFileAttachmentCard.previewURL(file, availability: status))
+        }
+        XCTAssertNil(DocsFileAttachmentCard.previewURL(nil, availability: .loaded))
+        XCTAssertNil(DocsFileAttachmentCard.previewURL(URL(string: "https://example.invalid"), availability: .loaded))
+        XCTAssertEqual(DocsFileAttachmentCard.previewURL(file, availability: .loaded), file)
+        XCTAssertEqual(DocsFileAttachmentCard.previewURL(file, availability: .unsupportedPlayback), file)
+    }
+
     @MainActor
     func testIncompletePhotoOnlyPrivatePreviewCanRetry() throws {
         let fm = FileManager.default

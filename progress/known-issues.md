@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.18 · DI-12 DI-14 DI-16 IX-19 · 2026-12-31
+
+Device verification remains open for G02.18. Verify Quick Look fallback, PDF and Office thumbnails, VoiceOver, interruption, repeated taps and replacement while loading on iPad. Check the V12 tile next.
+
 ## Docs G02.17 · DI-01 DI-07 DI-14 DI-21 IX-19 · 2026-12-31
 
 Device verification remains open for G02.17. Verify availability, cancellation, Unicode insertion and undo on real iPads in both panes and Collection pages. Review attachment actions next.

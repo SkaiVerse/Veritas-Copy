@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.18 · DI-12 DI-14 DI-16 IX-19 · 2026-12-31
+
+Comparisons 120 and 122. V12 at 44 seconds and V44 at 24 seconds show a small document thumbnail beside three metadata lines. Request bounded Quick Look artwork for verified local loaded files. Preserve icons, warning labels and the original file. Give the preview a separate button from Retry and Options, replacing the ancestor tap.
+
 ## Docs G02.17 · DI-01 DI-07 DI-14 DI-21 IX-19 · 2026-12-31
 
 Comparison 59. Use the native UIKit Live Text responder action only for a supported editable body caret. Check recording, marked input, object boundary, owner, snapshot and responder again before starting. Preserve native composition, history, Camera, Scan and Gallery.

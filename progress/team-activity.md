@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.18 · DI-12 DI-14 DI-16 IX-19 · 2026-12-31
+
+Codex on codex/craft-tables from d903584. Separate attachment previews from actions and show local thumbnails. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.17 · DI-01 DI-07 DI-14 DI-21 IX-19 · 2026-12-31
 
 Codex on codex/craft-tables from 5f58e19. Offer Live Text at a supported body caret. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

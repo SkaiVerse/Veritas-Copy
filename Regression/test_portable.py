@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_attachment_preview_is_separate_from_retry_and_menu(self):
+        media = Path("App/Sources/Editor/DocsMediaAndLinks.swift").read_text(encoding="utf-8")
+        card = media[media.index("private struct DocsFileThumbnail"):media.index("struct DocsPreviewAudio")]
+        for token in ("QLThumbnailGenerator.Request", "guard !Task.isCancelled", ".id(previewURL)",
+                      "Button(action: openPreview)", "if let fileURL = previewURL", "Button(\"Retry\""):
+            self.assertIn(token, card)
+        self.assertNotIn(".onTapGesture", card)
+        self.assertNotIn("Data(contentsOf:", card)
+
     def test_g02_live_text_revalidates_the_body_after_resuming(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         live = source[source.index("private func liveTextBody"):source.index("case .browse(let expanded):", source.index("private func liveTextBody"))]

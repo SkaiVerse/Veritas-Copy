@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.18 · DI-12 DI-14 DI-16 IX-19 · 2026-12-31
+
+codex/craft-tables after d90358406ef414a340f10734ab03f6dbb2420582. Local-only instruction in effect. Windows Python 3.11. Comparisons 120 and 122. V12 at 44 seconds and V44 at 24 seconds show a small document thumbnail beside three metadata lines. Request bounded Quick Look artwork for verified local loaded files. Preserve icons, warning labels and the original file. Give the preview a separate button from Retry and Options, replacing the ancestor tap.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-12 DI-14 DI-16 IX-19 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 244 tests. Hosted URL eligibility matrix and portable thumbnail identity and interaction checks. |
+| Local Apple suite | DI-12 DI-14 DI-16 IX-19 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-12 DI-14 DI-16 IX-19 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify Quick Look fallback, PDF and Office thumbnails, VoiceOver, interruption, repeated taps and replacement while loading on iPad. Check the V12 tile next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.17 · DI-01 DI-07 DI-14 DI-21 IX-19 · 2026-12-31
 
 codex/craft-tables after 5f58e19a3a81967f4ad66502004926428ecb4fbe. Local-only instruction in effect. Windows Python 3.11. Comparison 59. Use the native UIKit Live Text responder action only for a supported editable body caret. Check recording, marked input, object boundary, owner, snapshot and responder again before starting. Preserve native composition, history, Camera, Scan and Gallery.
