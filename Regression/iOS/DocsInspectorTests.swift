@@ -6,6 +6,15 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testAudioAttachmentDurationSurvivesMalformedMetadata() {
+        var doc = VeritasDocument(title: "Durations", layoutMode: .textDocument)
+        let times: [Double] = [95.5, 0, -0.5, .nan, .infinity, .greatestFiniteMagnitude]
+        doc.audioTracks = times.map { VeritasAudioTrack(filename: "audio.m4a", durationSeconds: $0) }
+        let rows = DocsInspectorProjection.attachments(document: doc, snapshot: nil).filter { $0.kind == .audio }
+        XCTAssertEqual(rows.map(\.objectID), doc.audioTracks.map { Optional($0.id) })
+        XCTAssertEqual(rows.map(\.subtitle), ["1:35", "0:00"] + Array(repeating: "Duration unavailable", count: 4))
+    }
+
     func testFindLabelsHighlightComposedMatchesWithoutChangingText() {
         let source = "🌱 Cafe\u{301} Cafeteria CAFE"
         var options = DocsFindOptions()

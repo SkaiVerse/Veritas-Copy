@@ -338,13 +338,17 @@ enum DocsInspectorProjection {
         }
 
         for (idx, track) in document.audioTracks.enumerated() {
-            let mins = Int(track.durationSeconds) / 60
-            let secs = Int(track.durationSeconds) % 60
+            let duration: String
+            if let seconds = track.displayWholeSeconds {
+                duration = "\(seconds / 60):" + String(format: "%02d", seconds % 60)
+            } else {
+                duration = "Duration unavailable"
+            }
             items.append(DocsInspectorAttachmentItem(
                 id: "aud-\(track.id.uuidString)",
                 kind: .audio,
                 title: "Recording \(idx + 1)",
-                subtitle: String(format: "%d:%02d", mins, secs),
+                subtitle: duration,
                 assetFilename: track.filename,
                 url: nil,
                 blockID: nil,
@@ -623,5 +627,13 @@ enum DocsInspectorProjection {
                            bytes[4], bytes[5], bytes[6], bytes[7],
                            bytes[8], bytes[9], bytes[10], bytes[11],
                            bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
+}
+
+extension VeritasAudioTrack {
+    /// Imported metadata can exceed Int even when it is a valid JSON number.
+    var displayWholeSeconds: Int? {
+        guard durationSeconds >= 0 else { return nil }
+        return Int(exactly: durationSeconds.rounded(.towardZero))
     }
 }

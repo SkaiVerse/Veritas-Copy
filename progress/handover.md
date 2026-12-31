@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.8 · IX-16 IX-19 IX-25 AC-15 · 2026-12-31
+
+codex/craft-tables after 05a137fa197c693f79f33affe57697ba2c5cb66b. Local-only instruction in effect. Windows Python 3.11. The inspector and recording list converted stored seconds to Int unconditionally. A finite oversized value can trap during a read. Both labels now use the same checked conversion, retain ordinary truncated times and show Duration unavailable for invalid metadata. Audio bytes, playback, save and undo stay unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-16 IX-19 IX-25 AC-15 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 214 tests. Portable projection guard and hosted malformed, fractional, zero and large metadata cases added. |
+| Local Apple suite | IX-16 IX-19 IX-25 AC-15 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-16 IX-19 IX-25 AC-15 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify imported track ordering, playback and both list labels with a disposable Doc. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.7 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 codex/craft-tables after e4e670a6852ed7b3298fb3fc0832fab6f4020d0a. Local-only instruction in effect. Windows Python 3.11. V14 at 11, 25 and 42 seconds. Highlight matching label and snippet ranges using current Find options and the pane accent. Show a filename when it alone matched. Keep highlighting transient, limited to 64 ranges per label and independent of the body and global indexes.

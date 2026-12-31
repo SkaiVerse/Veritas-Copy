@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.8 · IX-16 IX-19 IX-25 AC-15 · 2026-12-31
+
+Device verification remains open for G01.8. Verify imported track ordering, playback and both list labels with a disposable Doc.
+
 ## Docs G01.7 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 Device verification remains open for G01.7. Check focus, contrast and highlight truncation on device and ensure body attributes and exported text stay unchanged.

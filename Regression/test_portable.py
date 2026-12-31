@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_stored_durations_cannot_trap_during_projection(self):
+        app = Path("App/Sources/Editor")
+        model = (app / "DocsInspectorModel.swift").read_text(encoding="utf-8")
+        self.assertIn("guard durationSeconds >= 0", model)
+        self.assertIn("Int(exactly: durationSeconds.rounded(.towardZero))", model)
+        for source in [model, (app / "NoteEditorView.swift").read_text(encoding="utf-8")]:
+            self.assertIn("track.displayWholeSeconds", source)
+            self.assertNotIn("Int(track.durationSeconds)", source)
+
     def test_g01_find_labels_reuse_options_and_include_matching_asset_name(self):
         app = Path("App/Sources/Editor")
         model = (app / "DocsInspectorModel.swift").read_text(encoding="utf-8")

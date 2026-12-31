@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.8 · IX-16 IX-19 IX-25 AC-15 · 2026-12-31
+
+The inspector and recording list converted stored seconds to Int unconditionally. A finite oversized value can trap during a read. Both labels now use the same checked conversion, retain ordinary truncated times and show Duration unavailable for invalid metadata. Audio bytes, playback, save and undo stay unchanged.
+
 ## Docs G01.7 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 V14 at 11, 25 and 42 seconds. Highlight matching label and snippet ranges using current Find options and the pane accent. Show a filename when it alone matched. Keep highlighting transient, limited to 64 ranges per label and independent of the body and global indexes.

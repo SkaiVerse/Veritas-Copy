@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.8 · IX-16 IX-19 IX-25 AC-15 · 2026-12-31
+
+Codex on codex/craft-tables from 05a137f. Keep imported recordings available with unreadable durations. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G01.7 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 Codex on codex/craft-tables from e4e670a. Highlight matching text and attachment names in Find. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

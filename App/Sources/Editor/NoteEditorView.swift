@@ -3125,7 +3125,7 @@ struct AudioRecordingsSheet: View {
                                 }
                                 VStack(alignment: .leading) {
                                     Text(track.filename).font(.subheadline.weight(.semibold))
-                                    Text("\(Int(track.durationSeconds))s recorded")
+                                    Text(track.displayWholeSeconds.map { "\($0)s recorded" } ?? "Duration unavailable")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
