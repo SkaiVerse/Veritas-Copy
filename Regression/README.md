@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## WD-16 · Calendar task selection
+
+Compare the actions on an adjacent date with Clip 02. In Home Calendar start from a day menu, review the owner and badges for each item, choose a subset across two disposable Docs, cancel and repeat. Change the last owner before Save, test partial reads, then repeat with success and reopen both Docs. Inspect alerts, history, backup and scheduled completion counts.
+
 ## WD-15 · Adjacent Calendar days
 
 Compare V49 at 4 and 12 seconds and V50 at 10 seconds in single and both Split panes. Exercise Monday and Sunday starts, leap day, skipped civil dates, incomplete reads, large type, empty dates and restored duplicates. Compare counts to the selected-day list and confirm unchanged manifest and notes before an explicit action.

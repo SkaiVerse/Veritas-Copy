@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F03.10 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-26 · 2026-12-31
+
+Codex on codex/craft-tables from 059a42a. Day menu task selection and checked completion. Calendar and Library task writes only. No ink engine, canvas or schema changes.
+
 ## Docs F03.9 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
 
 Codex on codex/craft-tables from 2522648. Calendar details and independent source jump. Calendar and Library task writes only. No ink engine, canvas or schema changes.

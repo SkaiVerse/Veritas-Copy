@@ -34,6 +34,13 @@ struct DocsCalendarView: View {
     @State private var isLoadingTasks = true
     @State private var composing: Composer?
     @State private var editing: DocsTaskSession?
+    @State private var review: DayReview?
+
+    private struct DayReview: Identifiable {
+        let id = UUID()
+        let day: TextNoteDay
+        let tasks: [DocsPlannedTask]
+    }
     @State private var showCompletedOnDay = false
     @State private var showAllCompleted = false
     @State private var blank = false
@@ -168,6 +175,23 @@ struct DocsCalendarView: View {
                 do { try await handle(request) }
                 catch is CancellationError {}
                 catch { failure = error.localizedDescription }
+            }
+            .sheet(item: $review) { session in
+                CalendarReviewSheet(day: session.day, tasks: session.tasks) { rows in
+                    guard selectedDay == session.day, review?.id == session.id, !rows.isEmpty,
+                          session.day.date() != nil, !isLoadingTasks, scan.failed == 0 else {
+                        throw DocsPlanningError.changed
+                    }
+                    let valid = DocsPlannedTask.on(session.day, rows: rows)
+                    guard valid.count == rows.count else { throw DocsPlanningError.changed }
+                    let grouped = Dictionary(grouping: rows, by: \.noteID)
+                    try updateOwners(Array(grouped.keys)) { source in
+                        guard let tasks = grouped[source.id] else { throw DocsPlanningError.changed }
+                        return try TextTaskDraft.setting(true, rows: tasks, in: source)
+                    }
+                    review = nil
+                }
+                .environment(\.calendar, weekCalendar)
             }
             .sheet(item: $editing) { session in
                 DocsTaskDetailsSheet(snapshot: session.snapshot, store: store, summaries: summaries,
@@ -335,6 +359,13 @@ struct DocsCalendarView: View {
     private func dayMenu(_ day: TextNoteDay, notes: [NoteCardSummary]) -> some View {
         Menu {
             Button("Show Day", systemImage: "calendar") { selectedDay = day }
+            if canEditTasks && showTasks && !isLoadingTasks && scan.failed == 0 {
+                Button("Select Tasks…", systemImage: "checkmark.circle") {
+                    selectedDay = day
+                    let tasks = DocsPlannedTask.ordered(on: day, rows: scan.rows)
+                    review = DayReview(day: day, tasks: tasks)
+                }
+            }
             if writable {
                 Button("Add Task", systemImage: "checklist") { startTask(for: day) }
             }
@@ -635,6 +666,57 @@ struct DocsCalendarView: View {
             }
             dismiss()
         } catch { failure = error.localizedDescription }
+    }
+}
+
+private struct CalendarReviewSheet: View {
+    let day: TextNoteDay
+    let tasks: [DocsPlannedTask]
+    let commit: ([TextTaskRow]) throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var selection: Set<String> = []
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let failure { Text(failure).foregroundStyle(.red) }
+                if tasks.isEmpty {
+                    Text("No open tasks for this day.")
+                } else {
+                    Button(selection.count == tasks.count ? "Deselect All" : "Select All") {
+                        selection = selection.count == tasks.count ? [] : Set(tasks.map(\.id))
+                    }
+                    ForEach(tasks) { item in
+                        Button {
+                            if !selection.insert(item.id).inserted { selection.remove(item.id) }
+                        } label: {
+                            HStack {
+                                Image(systemName: selection.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(item.row.title)
+                                    Text(item.row.origin).font(.caption).foregroundStyle(.secondary)
+                                    Text(item.badges.joined(separator: " · ")).font(.caption)
+                                }
+                            }
+                        }
+                        .accessibilityAddTraits(selection.contains(item.id) ? .isSelected : [])
+                    }
+                }
+            }
+            .navigationTitle("Tasks · \(day.key)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Complete (\(selection.count))") {
+                        do { try commit(tasks.filter { selection.contains($0.id) }.map(\.row)) }
+                        catch { failure = error.localizedDescription }
+                    }
+                    .disabled(selection.isEmpty)
+                }
+            }
+        }
     }
 }
 

@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_calendar_group_changes_freeze_date_and_apply_one_transaction(self):
+        code = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
+        for token in ("canEditTasks && showTasks && !isLoadingTasks && scan.failed == 0",
+                      "DocsPlannedTask.ordered(on: day, rows: scan.rows)", "review?.id == session.id",
+                      "DocsPlannedTask.on(session.day, rows: rows)", "valid.count == rows.count",
+                      "tasks.filter { selection.contains($0.id) }", "TextTaskDraft.setting(true, rows: tasks"):
+            self.assertIn(token, code)
+        sheet = code[code.index(".sheet(item: $review)"):code.index(".sheet(item: $editing)")]
+        self.assertEqual(sheet.count("try updateOwners("), 1)
+        self.assertLess(sheet.index("try updateOwners("), sheet.index("review = nil"))
+
     def test_f03_task_editor_is_local_to_calendar_and_rechecks_source(self):
         view = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
         form = view[view.index(".sheet(item: $editing)"):view.index(".sheet(item: $composing)")]

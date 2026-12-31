@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.10 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-26 · 2026-12-31
+
+codex/craft-tables after 059a42a49f769803b84ad9453d243cfca8aa12ea. Local-only instruction in effect. Windows Python 3.11. Comparison 30. Review distinct open matches for the chosen day with origin and reasons. Select individually or as a set. Freeze the selected day and edits, exclude unreadable scans, and publish all changed owners in one transaction. No automatic rollover inclusion.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-26 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 192 tests. Registered WD-16 and added menu, grouping and transaction checks. Shared hosted multi-owner and marker fixtures remain pending on Apple. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-26 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-26 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check partial reads, disabled filters, cancel and stale final owner, same-title rows and recovery after a failed save. Rescheduling follows separately. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F03.9 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
 
 codex/craft-tables after 2522648c7f2de108713eb4f08c6a1084cf123efa. Local-only instruction in effect. Windows Python 3.11. Comparison 29. Home Calendar title taps open the existing Task Details form. Commit against the current task and clear the sheet only after success. Keep a separate Show in Document arrow, preserve sidebar live navigation and stack controls at accessibility sizes and compact widths.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.10 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-26 · 2026-12-31
+
+Comparison 30. Review distinct open matches for the chosen day with origin and reasons. Select individually or as a set. Freeze the selected day and edits, exclude unreadable scans, and publish all changed owners in one transaction. No automatic rollover inclusion.
+
 ## Docs F03.9 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
 
 Comparison 29. Home Calendar title taps open the existing Task Details form. Commit against the current task and clear the sheet only after success. Keep a separate Show in Document arrow, preserve sidebar live navigation and stack controls at accessibility sizes and compact widths.
