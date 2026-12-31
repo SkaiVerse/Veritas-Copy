@@ -1636,6 +1636,41 @@ struct DocsCollectionExpanded: View {
     }
 }
 
+struct DocsRecordOpening {
+    let page: CollectionRecordPage
+    let outsideView: Bool
+
+    static func visibleSnapshot(_ saved: CollectionTablePresentation, in view: CollectionSavedView) -> CollectionTablePresentation {
+        guard view.layout == .kanban else { return saved }
+        let groups = saved.result.visibleGroups(in: view)
+        var seen = Set<UUID>()
+        let order = groups.flatMap { $0.rows }.filter { seen.insert($0.id).inserted }
+        return CollectionTablePresentation(key: saved.key, result: saved.result,
+                                           filteredOut: saved.filteredOut, pageOrder: order)
+    }
+
+    init(_ id: UUID, item: VeritasCollection, viewID: UUID, revision: UUID,
+         snapshot: CollectionTablePresentation, allowHiddenHit: Bool) throws {
+        guard item.deletedAt == nil, item.revision == revision,
+              let view = item.views.first(where: { $0.id == viewID }),
+              snapshot.key == CollectionTablePresentation.Key(item, view) else {
+            throw CollectionPlacementError.stale
+        }
+        if let row = snapshot.pageOrder.first(where: { $0.id == id }) {
+            guard item.records.indices.contains(row.index), item.records[row.index].id == id,
+                  let target = CollectionRecordPage(item: item, record: item.records[row.index], snapshot: snapshot)
+            else { throw CollectionPlacementError.stale }
+            page = target
+            outsideView = false
+        } else {
+            guard allowHiddenHit, let target = CollectionRecordPage(item: item, searchID: id)
+            else { throw CollectionPlacementError.stale }
+            page = target
+            outsideView = true
+        }
+    }
+}
+
 struct DocsCollectionTool: View {
     let link: CollectionReference
     let route: DocsCollectionRoute
@@ -1645,6 +1680,8 @@ struct DocsCollectionTool: View {
     var origin: DocsRecordOrigin? = nil
     var close: ((TextBlockAddress?) -> Void)? = nil
     var saved: ((UUID, String?, DocsRecordOrigin?) -> Void)? = nil
+    var openedVisible: ((UUID) -> Void)? = nil
+    @State private var outsideView = false
     var canSave: () -> Bool = { true }
     @EnvironmentObject private var backup: FilesFolderBackupManager
     @Environment(\.dismiss) private var dismiss
@@ -1672,7 +1709,7 @@ struct DocsCollectionTool: View {
     @MainActor private func load() async {
         do {
             let current = try await store.collections.load(id: link.collectionID)
-            guard current.deletedAt == nil, current.revision == route.revision,
+            guard current.id == link.collectionID, current.deletedAt == nil, current.revision == route.revision,
                   let view = current.views.first(where: { $0.id == link.viewID }) else {
                 throw CollectionPlacementError.stale
             }
@@ -1685,13 +1722,15 @@ struct DocsCollectionTool: View {
                     let projection = try await DocsCollectionInlineProjection.make(current, viewID: view.id)
                     result = origin.navigationSnapshot(in: projection)
                 } else {
-                    result = try await CollectionTablePresentation.make(current, view: view, savedRecord: nil)
+                    let savedView = try await CollectionTablePresentation.make(current, view: view, savedRecord: nil)
+                    result = DocsRecordOpening.visibleSnapshot(savedView, in: view)
                 }
-                guard let row = result.pageOrder.first(where: { $0.id == id }),
-                      current.records.indices.contains(row.index),
-                      let target = CollectionRecordPage(item: current, record: current.records[row.index], snapshot: result)
-                else { throw CollectionPlacementError.stale }
-                page = target
+                try Task.checkCancellation()
+                let opening = try DocsRecordOpening(id, item: current, viewID: view.id, revision: route.revision,
+                                                    snapshot: result, allowHiddenHit: origin == nil)
+                page = opening.page
+                outsideView = opening.outsideView
+                if !opening.outsideView { openedVisible?(id) }
             case .search:
                 snapshot = try await CollectionTablePresentation.make(current, view: view, savedRecord: nil)
             case .duplicate(let id):
@@ -1730,6 +1769,12 @@ struct DocsCollectionTool: View {
 
     private func record(_ target: CollectionRecordPage) -> some View {
         DocsRecordPage(target, context: context, origin: origin, close: close) { try await save($0, in: target.item) }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if outsideView {
+                    Label("This record is hidden by the saved view.", systemImage: "line.3.horizontal.decrease.circle")
+                        .font(.footnote).padding(8).frame(maxWidth: .infinity).background(.regularMaterial)
+                }
+            }
     }
 
     private func search(_ item: VeritasCollection, _ snapshot: CollectionTablePresentation) -> some View {

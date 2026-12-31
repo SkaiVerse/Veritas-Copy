@@ -4273,7 +4273,6 @@ public struct TextDocumentEditorView: View {
         onOrganizeBlocks()
         recordReturn = nil
         lastRecord = nil
-        if case .record(let id) = target.route.action { lastRecord = (target.link.id, id, target.origin) }
         recordSession?.cancelCaptureRequest()
         withAnimation(recordMotion) { recordDestination = target }
     }
@@ -4306,6 +4305,9 @@ public struct TextDocumentEditorView: View {
                     guard recordDestination?.route.id == target.route.id else { return }
                     lastRecord = message == nil ? (target.link.id, id, destination) : nil
                     if let message { showToast(message) }
+                }, openedVisible: { id in
+                    guard recordDestination?.route.id == target.route.id else { return }
+                    lastRecord = (target.link.id, id, target.origin)
                 }, canSave: {
                     recordDestination?.route.id == target.route.id && !docViewMode.isReadOnly &&
                         document.id == textDocSessionID && document.collectionReferences.contains(target.link) &&

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs CL-91 CL-94 CL-109 IX-25 · 2027-01-01
+
+Isolated integration candidate only. Permit a hidden Find hit to open only by exact record ID in the same collection revision and saved view. Use single-record navigation and disclose hidden membership. Confirm visibility before restoring selection.
+
 ## Docs TK-10 TK-12 TK-17 TK-27 · 2027-01-01
 
 Isolated integration candidate only. Track unreadable owners separately. Reserve actual pending slots and protect delivered alerts even on a cold start. Live edits, successful reads, owner removal and explicit opt-out supersede protection. Retain the Inbox guard.

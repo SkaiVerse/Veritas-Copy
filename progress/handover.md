@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs CL-91 CL-94 CL-109 IX-25 · 2027-01-01
+
+Local candidate codex/integration-72. Permit a hidden Find hit to open only by exact record ID in the same collection revision and saved view. Use single-record navigation and disclose hidden membership. Confirm visibility before restoring selection.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | CL-91 CL-94 CL-109 IX-25 | python -B Regression/check.py and git diff --check | Passed | 401 portable tests. Full repeated 401 then stopped at missing Swift. |
+| Apple and hardware | CL-91 CL-94 CL-109 IX-25 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Exercise CodexFilteredFindTests and Find from two panes, including identical record names, filtered records, hidden lanes and trashed or stale collections. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs TK-10 TK-12 TK-17 TK-27 · 2027-01-01
 
 Local candidate codex/integration-72. Track unreadable owners separately. Reserve actual pending slots and protect delivered alerts even on a cold start. Live edits, successful reads, owner removal and explicit opt-out supersede protection. Retain the Inbox guard.

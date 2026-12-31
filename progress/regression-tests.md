@@ -660,6 +660,8 @@ IT-10 reopened for [Build 325](docs-q9.md#build-325). The renderer annotation al
 
 ## Incident history
 
+**CL-91 CL-94 CL-109 IX-25** — A Find hit missing from the visible order previously produced Reopen and an invisible selection. Check hidden records stay outside normal row navigation and do not alter filters. Permit a hidden Find hit to open only by exact record ID in the same collection revision and saved view. Use single-record navigation and disclose hidden membership. Confirm visibility before restoring selection.
+
 **TK-10 TK-12 TK-17 TK-27** — Partial scans could discard alerts for temporarily unreadable notes. Verify delivery after recovery, opt-out and the 48-item cap on an isolated device. Track unreadable owners separately. Reserve actual pending slots and protect delivered alerts even on a cold start. Live edits, successful reads, owner removal and explicit opt-out supersede protection. Retain the Inbox guard.
 
 **BK-16 IX-06 TK-27 ST-07** — Stale callbacks could replay captured entries after a later publication. Verify cache warmth and large-note performance on Apple and rerun the previous expiry cases. Serialize cache upserts and removals with the note writes. Cold callbacks rebuild from current owners, including pending notes, without forcing an early save. Preserve the existing legacy restore owner comparison.

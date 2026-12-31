@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs CL-91 CL-94 CL-109 IX-25 · 2027-01-01
+
+A Find hit missing from the visible order previously produced Reopen and an invisible selection. Check hidden records stay outside normal row navigation and do not alter filters.
+
 ## Docs TK-10 TK-12 TK-17 TK-27 · 2027-01-01
 
 Partial scans could discard alerts for temporarily unreadable notes. Verify delivery after recovery, opt-out and the 48-item cap on an isolated device.
