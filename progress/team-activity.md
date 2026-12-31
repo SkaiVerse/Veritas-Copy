@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs TK-20 KA-10 · 2026-12-31
+
+Gemini Helium implementation lead on `gemini/docs-ui-02` after `dbaf62e` (Checkpoint 02 through `4b086eb` and Checkpoint 03 local corrections over `4b086eb`, separate from DeepSeek's checkout and Apple builds). Scoped strictly to M6c in `App/Sources/Editor/DocsSourceAndSketch.swift`, `App/Sources/Editor/DocsTemplatePresentation.swift`, additive `App/Docs.xcstrings` entries (161 → 166 keys in Checkpoint 03), `Regression/iOS/DocsTemplatePresentationTests.swift`, `Regression/test_template_presentation.py`, and shared Markdown records for manual Codex integration. Independent read-only reviews traced preview lifetime/stale errors and scan states/ordering/portable test gaps; live files verified independently. No model, storage, CI, Classic, Daily, or handwriting changes.
+
 ## Docs BK-16 BK-11 BK-14 TK-27 ST-07 · 2027-01-01
 
 Codex owns the isolated integration candidate. Preserve both active worker branches. Candidate testing does not authorize publishing, remote jobs or release.

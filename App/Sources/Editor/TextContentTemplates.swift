@@ -27,8 +27,14 @@ enum TextNoteLibrary {
         return await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
     }
 
-    private static func readTemplate(_ id: UUID, store: VeritasLibraryStore) throws -> VeritasDocument {
-        let source = try store.loadDocument(id: id)
+    private static func readTemplate(_ id: UUID, store: VeritasLibraryStore, fromPreview: Bool = true) throws -> VeritasDocument {
+        let source: VeritasDocument
+        do {
+            source = try store.loadDocument(id: id)
+        } catch let error as CocoaError where fromPreview && (error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile) {
+            // Only the note read maps to stale. Missing image data remains a recoverable asset error.
+            throw TextBlockError.stale
+        }
         guard source.id == id, source.isContentTemplate == true,
               source.deletedAt == nil, source.layoutMode == .textDocument else { throw TextBlockError.stale }
         return source
@@ -42,7 +48,7 @@ enum TextNoteLibrary {
     static func template(_ id: UUID, store: VeritasLibraryStore,
                          expected: VeritasDocument? = nil) async throws -> VeritasDocument {
         let worker = Task.detached(priority: .userInitiated) {
-            var source = try readTemplate(id, store: store)
+            var source = try readTemplate(id, store: store, fromPreview: expected != nil)
             if let expected, source != expected { throw TextBlockError.stale }
             for i in source.images.indices {
                 try Task.checkCancellation()

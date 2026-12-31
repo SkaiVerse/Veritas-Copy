@@ -1,5 +1,13 @@
 # Veritas known issues
 
+## Docs TK-20 KA-10 ST-07 · 2027-01-01
+
+The local integration candidate adds request capture and source recovery after the separate Templates review. Verify the stale-source and missing-photo distinction, coalesced cancellation and both panes on iPad.
+
+## Docs TK-20 KA-10 · 2026-12-31
+
+Modern Docs template gallery state, 13-locale catalog coverage (`App/Docs.xcstrings` 64 → 166 keys), locale-aware search, narrow-pane/accessibility/V52 refinements, and all four Checkpoint 03 review corrections (per-attempt preview ownership, separated source-vs-destination stale recovery, neutral `.incomplete(count:)` scan states, raw stored-title `localizedStandardCompare` ordering) are implemented locally on `gemini/docs-ui-02` with portable checks only. Apple compilation, hosted execution of `DocsTemplatePresentationTests` and `TextTemplateEditorTests`, human native-speaker review of all 12 non-English template translations (including 5 new Checkpoint 03 keys), RTL fallback, VoiceOver/Dynamic Type rendering, both entry routes (`+` and `/template`), slow-preview cancel/retry, peer Split stale-source and stale-destination flows, Classic/Daily preservation, and both handwriting modes remain unverified on Apple/device. Residual source-level limits logged outside this UI scope: `TextNoteLibrary.preview` does not wrap detached I/O in `withTaskCancellationHandler` (UI attempt ownership prevents stale publication), `TextBlockTemplate.init` malformed metadata errors reuse `TextBlockError.stale`, `TextNoteLibrary.scan` does not distinguish readable non-templates from total failure, `+` menu nests Content Templates under `More` → `Quick Insert`/`All Commands`, and dead `templateTarget` path in `TextDocumentEditorView` diverges from `finishInsertion`.
+
 ## Docs BK-16 BK-11 BK-14 TK-27 ST-07 · 2027-01-01
 
 Ordinary note identity protection is implemented in the local candidate. Native execution, cache warmup under load, legacy provider aliases, backup negatives, OCR and iPad evidence remain open. Keep experimental OCR and scheduler test seams out of live tests.

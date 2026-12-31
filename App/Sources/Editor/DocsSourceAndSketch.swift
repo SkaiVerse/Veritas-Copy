@@ -1534,12 +1534,20 @@ final class DocsTemplateSample: Hashable {
     let example: VeritasDocument?
     let summary: String?
     let accent: String
+    let displayTitle: String?
 
-    init(document: VeritasDocument, example: VeritasDocument? = nil, summary: String? = nil, accent: String) {
+    init(
+        document: VeritasDocument,
+        example: VeritasDocument? = nil,
+        summary: String? = nil,
+        accent: String,
+        displayTitle: String? = nil
+    ) {
         self.document = document
         self.example = example
         self.summary = summary
         self.accent = accent
+        self.displayTitle = displayTitle
     }
 
     static func == (lhs: DocsTemplateSample, rhs: DocsTemplateSample) -> Bool { lhs === rhs }
@@ -1558,7 +1566,10 @@ final class DocsTemplateSample: Hashable {
         var tables = [VeritasTableObject]()
     }
 
+    private var cachedRows = [Bool: [Row]]()
+
     func rows(filled: Bool) -> [Row] {
+        if let cached = cachedRows[filled] { return cached }
         let note = source(filled: filled)
         let index = TextBlockIndex(note.richBodyPlainText, saved: note.textBlocks)
         let text = note.richBodyPlainText as NSString
@@ -1572,17 +1583,30 @@ final class DocsTemplateSample: Hashable {
             let row = index.index(at: min(index.length, max(0, offset)))
             result[row].tables.append(table)
         }
+        cachedRows[filled] = result
         return result
     }
 }
 
+private struct DocsTemplateWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
+    }
+}
+
 private struct DocsTemplatePreview: View {
+    @Environment(\.locale) private var locale
     let sample: DocsTemplateSample
     let store: VeritasLibraryStore
     let insert: (VeritasDocument) throws -> Void
+    let onStaleSource: (DocsTemplateSample, String) -> Void
+    let onCancel: () -> Void
     @State private var filled = false
     @State private var failure: String?
     @State private var inserting = false
+    @State private var destinationStale = false
 
     private var accent: Color { DocsPageLayout.color(hex: sample.accent) ?? .accentColor }
 
@@ -1591,17 +1615,25 @@ private struct DocsTemplatePreview: View {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if let summary = sample.summary { Text(summary).font(.callout).foregroundStyle(.secondary) }
                 if sample.document.isContentTemplate == true {
-                    Text("Text and table preview. Photos copy with the template. Linked Collections stay shared.")
+                    Text(DocsStrings.label("Text and table preview. Photos copy with the template. Linked Collections stay shared."))
                         .font(.callout).foregroundStyle(.secondary)
                     if !sample.document.images.isEmpty || !sample.document.collectionReferences.isEmpty {
-                        Text("\(sample.document.images.count) photos · \(sample.document.collectionReferences.count) Collection links")
-                            .font(.caption)
+                        Text(DocsTemplatePresentation.assetCountsLabel(
+                            images: sample.document.images.count,
+                            links: sample.document.collectionReferences.count,
+                            locale: locale
+                        ))
+                        .font(.caption)
+                    }
+                    if DocsTemplatePresentation.hasFormulas(in: sample.document) {
+                        Text(DocsStrings.label("Formulas in personal template previews show their source text without evaluating."))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 if sample.example != nil {
-                    Picker("Template contents", selection: $filled) {
-                        Text("Blank").tag(false)
-                        Text("Example").tag(true)
+                    Picker(DocsStrings.label("Template contents"), selection: $filled) {
+                        Text(DocsStrings.label("Blank")).tag(false)
+                        Text(DocsStrings.label("Example")).tag(true)
                     }
                     .pickerStyle(.segmented)
                 }
@@ -1611,6 +1643,7 @@ private struct DocsTemplatePreview: View {
                             .font(row.heading ? (row.depth == 0 ? .title2.bold() : .headline) : .body)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(row.heading ? .isHeader : [])
                         ForEach(row.tables) { table in previewGrid(table) }
                     }
                     .padding(.leading, CGFloat(min(4, row.depth)) * 10)
@@ -1624,13 +1657,24 @@ private struct DocsTemplatePreview: View {
             .padding(14)
         }
         .background(accent.opacity(0.16))
-        .navigationTitle(sample.document.title)
+        .navigationTitle(DocsTemplatePresentation.previewNavigationTitle(for: sample))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(DocsStrings.label("Cancel"), action: onCancel)
+            }
+        }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
-                if let failure { Text(failure).font(.callout).foregroundStyle(.red) }
+                if let failure {
+                    Text(failure)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Button {
-                    guard !inserting else { return }
+                    guard !inserting, !destinationStale else { return }
                     failure = nil
                     if sample.document.isContentTemplate == true {
                         inserting = true
@@ -1638,15 +1682,19 @@ private struct DocsTemplatePreview: View {
                         do {
                             try insert(sample.source(filled: filled))
                             inserting = true
-                        } catch { failure = error.localizedDescription }
+                        } catch {
+                            let outcome = DocsTemplatePresentation.applyOutcome(for: error, context: .insertion)
+                            failure = outcome.message
+                            destinationStale = outcome.disableRetry
+                        }
                     }
                 } label: {
-                    Text(inserting ? "Inserting…" : (filled ? "Insert Example" : "Use Template"))
+                    Text(DocsStrings.label(inserting ? "Inserting…" : (filled ? "Insert Example" : "Use Template")))
                         .font(.headline).frame(maxWidth: 300, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
-                .disabled(inserting)
+                .disabled(inserting || destinationStale)
             }
             .padding(12)
             .frame(maxWidth: .infinity)
@@ -1654,49 +1702,84 @@ private struct DocsTemplatePreview: View {
         }
         .task(id: inserting) {
             guard inserting, sample.document.isContentTemplate == true else { return }
+            let template: VeritasDocument
             do {
-                let template = try await TextNoteLibrary.template(sample.document.id, store: store,
-                                                                  expected: sample.document)
+                template = try await TextNoteLibrary.template(sample.document.id, store: store,
+                                                              expected: sample.document)
                 try Task.checkCancellation()
-                try insert(template)
             } catch {
                 guard !Task.isCancelled else { return }
-                failure = error.localizedDescription
+                let outcome = DocsTemplatePresentation.applyOutcome(for: error, context: .source)
+                if outcome.exitPreview {
+                    onStaleSource(sample, outcome.message)
+                } else {
+                    failure = outcome.message
+                    inserting = false
+                }
+                return
+            }
+
+            do {
+                try insert(template)
+            } catch {
+                let outcome = DocsTemplatePresentation.applyOutcome(for: error, context: .insertion)
+                failure = outcome.message
+                destinationStale = outcome.disableRetry
                 inserting = false
             }
         }
+    }
+
+    private func cellAccessibilityLabel(text: String, computed: String?) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let computed, !trimmed.isEmpty { return "\(computed), \(text)" }
+        if let computed { return computed }
+        if !trimmed.isEmpty { return text }
+        return DocsStrings.label("Empty cell")
     }
 
     private func previewGrid(_ table: VeritasTableObject) -> some View {
         // Built-ins are small and local. Personal previews show source without
         // evaluating a potentially large dependency tree while browsing.
         let calculation = sample.document.isContentTemplate == true ? nil : TableCalculation(table)
-        return ScrollView(.horizontal) {
-            Grid(alignment: .leading, horizontalSpacing: 1, verticalSpacing: 1) {
-                ForEach(0..<min(12, max(0, table.rows)), id: \.self) { row in
-                    GridRow {
-                        ForEach(0..<min(8, max(0, table.columns)), id: \.self) { col in
-                            let cell = table.cell(row: row, col: col)
-                            VStack(alignment: .leading, spacing: 2) {
-                                if cell.isFormula == true, let calculation {
-                                    Text(calculation.display(cell))
-                                        .font(.subheadline.monospacedDigit().weight(.semibold))
+        return VStack(alignment: .leading, spacing: 6) {
+            ScrollView(.horizontal) {
+                Grid(alignment: .leading, horizontalSpacing: 1, verticalSpacing: 1) {
+                    ForEach(0..<min(12, max(0, table.rows)), id: \.self) { row in
+                        GridRow {
+                            ForEach(0..<min(8, max(0, table.columns)), id: \.self) { col in
+                                let cell = table.cell(row: row, col: col)
+                                let isHeaderRow = table.hasHeaderRow && row == 0
+                                let computed = (cell.isFormula == true) ? calculation?.display(cell) : nil
+                                VStack(alignment: .leading, spacing: 2) {
+                                    if let computed {
+                                        Text(computed)
+                                            .font(.subheadline.monospacedDigit().weight(.semibold))
+                                    }
+                                    Text(cell.text)
+                                        .font(cell.isFormula == true ? .caption.monospaced() : .subheadline)
+                                        .fontWeight(isHeaderRow ? .semibold : .regular)
                                 }
-                                Text(cell.text)
-                                    .font(cell.isFormula == true ? .caption.monospaced() : .subheadline)
-                                    .fontWeight(row == 0 ? .semibold : .regular)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(8)
+                                .frame(minWidth: 108, maxWidth: 260, minHeight: 36, alignment: .leading)
+                                .background(isHeaderRow ? accent.opacity(0.16) : Color(uiColor: .systemBackground))
+                                .accessibilityElement(children: .combine)
+                                .accessibilityLabel(cellAccessibilityLabel(text: cell.text, computed: computed))
+                                .accessibilityValue(isHeaderRow ? DocsStrings.label("Header row") : "")
+                                .accessibilityAddTraits(isHeaderRow ? .isHeader : [])
                             }
-                            .padding(8)
-                            .frame(minWidth: 108, minHeight: 36, alignment: .leading)
-                            .background(row == 0 ? accent.opacity(0.16) : Color(uiColor: .systemBackground))
                         }
                     }
                 }
+                .padding(1)
+                .background(Color.primary.opacity(0.12))
             }
-            .padding(1)
-            .background(Color.primary.opacity(0.12))
             if table.rows > 12 || table.columns > 8 {
-                Text("Preview shows up to 12 rows and 8 columns. All cells will be inserted.").font(.caption)
+                Text(DocsStrings.label("Preview shows up to 12 rows and 8 columns. All cells will be inserted."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -1708,11 +1791,11 @@ private struct DocsTemplateThumbnail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(item.title)
+            Text(DocsTemplatePresentation.builtInTitle(item))
                 .font(.system(size: 13, weight: .bold, design: .serif))
                 .foregroundStyle(.primary)
                 .lineLimit(2)
-            ForEach(item.previewLines.prefix(3), id: \.self) { line in
+            ForEach(Array(DocsTemplatePresentation.builtInPreviewLines(item).prefix(3).enumerated()), id: \.offset) { _, line in
                 Text(line)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.secondary)
@@ -1743,6 +1826,7 @@ private struct DocsTemplateThumbnail: View {
 
 struct DocsTemplateGallerySheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.locale) private var locale
     let store: VeritasLibraryStore
     let summaries: [NoteCardSummary]
     let currentID: UUID
@@ -1754,144 +1838,412 @@ struct DocsTemplateGallerySheet: View {
     @State private var query = ""
     @State private var sources: [NoteCardSummary]?
     @State private var failures = 0
+    @State private var scanAttempt = 0
     @State private var error: String?
-    @State private var loading: UUID?
+    @State private var previewLoad = DocsTemplatePreviewLoadState()
+    @State private var availableWidth: CGFloat = 0
 
     @State private var sample: DocsTemplateSample?
 
-    private var filteredBuiltIns: [DocsTemplateCardDescriptor] {
-        DocsTemplateCardDescriptor.filter(DocsTemplateCardDescriptor.builtIns, query: query)
+    private var galleryState: DocsTemplateGalleryState {
+        DocsTemplatePresentation.galleryState(
+            builtIns: DocsTemplateCardDescriptor.builtIns,
+            sources: sources,
+            failures: failures,
+            query: query,
+            locale: locale
+        )
     }
 
-    private var filteredSources: [NoteCardSummary] {
-        guard let sources else { return [] }
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return sources }
-        return sources.filter { $0.title.lowercased().contains(q) }
+    private func refreshPersonalSources() {
+        failures = 0
+        sources = nil
+        scanAttempt &+= 1
+    }
+
+    private func retryScan() {
+        error = nil
+        refreshPersonalSources()
+    }
+
+    private func clearSearch() {
+        query = ""
+    }
+
+    private var designationButton: some View {
+        Button(DocsStrings.label(designated ? "Stop Using as Template" : "Use This Note as Template")) {
+            error = nil
+            do { try toggle() }
+            catch {
+                let outcome = DocsTemplatePresentation.applyOutcome(for: error, context: .designation)
+                self.error = outcome.message
+            }
+        }
+        .font(.caption.weight(.semibold))
+        .multilineTextAlignment(.leading)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    private func personalRow(_ source: NoteCardSummary) -> some View {
+        let displayTitle = DocsTemplatePresentation.personalDisplayTitle(source.title)
+        let previewBadgeLabel = HStack(spacing: 4) {
+            Text(DocsStrings.label("Preview"))
+                .font(.caption.weight(.semibold))
+                .multilineTextAlignment(.leading)
+            Image(systemName: "chevron.right")
+                .font(.caption2.weight(.semibold))
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(Color.accentColor)
+
+        return Button {
+            error = nil
+            _ = previewLoad.start(sourceID: source.id)
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    Image(systemName: "doc.richtext")
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
+                    Text(displayTitle)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    previewBadgeLabel
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(1)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "doc.richtext")
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                        Text(displayTitle)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    previewBadgeLabel
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(displayTitle)
+        .accessibilityValue(DocsStrings.label("Saved template"))
+        .accessibilityHint(DocsStrings.label("Opens a preview before inserting."))
     }
 
     var body: some View {
+        let state = galleryState
+        let showScrollIndicators = DocsTemplatePresentation.showsShelfScrollIndicators(
+            availableWidth: Double(availableWidth),
+            isAccessibilitySize: largeLabels
+        )
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    if let error {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                            .padding(.horizontal, 16)
-                    }
-
-                    ForEach(DocsTemplateCategory.allCases, id: \.rawValue) { category in
-                        let items = filteredBuiltIns.filter { $0.category == category }
-                        if !items.isEmpty {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(category.rawValue.uppercased())
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 16)
-                                ScrollView(.horizontal) {
-                                    LazyHStack(alignment: .top, spacing: 14) {
-                                        ForEach(items) { item in templateCard(item) }
+                    if state.showCombinedNoResults {
+                        ContentUnavailableView {
+                            Label(DocsStrings.label("No matching templates"), systemImage: "magnifyingglass")
+                        } description: {
+                            Text(DocsTemplatePresentation.noResultsDescription(query: state.normalizedQuery, locale: locale))
+                        } actions: {
+                            Button(DocsStrings.label("Clear Search"), action: clearSearch)
+                                .buttonStyle(.borderedProminent)
+                        }
+                        .padding(.horizontal, 16)
+                    } else {
+                        ForEach(DocsTemplateCategory.allCases, id: \.rawValue) { category in
+                            let items = state.builtIns.filter { $0.category == category }
+                            if !items.isEmpty {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text(DocsTemplatePresentation.categoryLabel(category))
+                                        .textCase(.uppercase)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityAddTraits(.isHeader)
+                                        .padding(.horizontal, 16)
+                                    ScrollView(.horizontal) {
+                                        LazyHStack(alignment: .top, spacing: 14) {
+                                            ForEach(items) { item in templateCard(item) }
+                                        }
+                                        .scrollTargetLayout()
                                     }
-                                    .scrollTargetLayout()
+                                    .contentMargins(.horizontal, 16, for: .scrollContent)
+                                    .scrollIndicators(showScrollIndicators ? .visible : .hidden)
+                                    .scrollTargetBehavior(.viewAligned)
                                 }
-                                .contentMargins(.horizontal, 16, for: .scrollContent)
-                                .scrollIndicators(.hidden)
-                                .scrollTargetBehavior(.viewAligned)
                             }
+                        }
+
+                        if state.showNoBuiltInMatchesNote {
+                            Text(DocsStrings.label("No built-in templates match your search."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 16)
                         }
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("MY TEMPLATES")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Button(designated ? "Stop Using This Note" : "Use This Note as Template") {
-                                do { try toggle() }
-                                catch { self.error = error.localizedDescription }
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .center, spacing: 12) {
+                                Text(DocsStrings.label("My Templates"))
+                                    .textCase(.uppercase)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityAddTraits(.isHeader)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                Spacer(minLength: 8)
+                                designationButton
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
-                            .font(.caption.weight(.semibold))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(DocsStrings.label("My Templates"))
+                                    .textCase(.uppercase)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityAddTraits(.isHeader)
+                                designationButton
+                            }
                         }
                         .padding(.horizontal, 16)
 
-                        if sources == nil {
-                            ProgressView().padding(.horizontal, 16)
-                        } else if filteredSources.isEmpty {
-                            Text("Mark any Doc as a template to reuse it with fresh block IDs and preserved shared Collection references.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 16)
-                        } else {
-                            VStack(spacing: 8) {
-                                ForEach(filteredSources) { source in
-                                    Button {
-                                        loading = source.id
-                                    } label: {
-                                        HStack(spacing: 10) {
-                                            Image(systemName: "doc.richtext")
-                                                .foregroundStyle(Color.accentColor)
-                                            Text(source.title)
-                                                .font(.subheadline.weight(.medium))
-                                                .foregroundStyle(.primary)
-                                            Spacer()
-                                            Text("Use")
-                                                .font(.caption.weight(.semibold))
-                                                .foregroundStyle(Color.accentColor)
-                                        }
-                                        .padding(12)
-                                        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        if let error {
+                            let dismissButton = Button(DocsStrings.label("Dismiss")) { self.error = nil }
+                                .font(.caption.weight(.semibold))
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .center, spacing: 8) {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .foregroundStyle(.red)
+                                        .accessibilityHidden(true)
+                                    Text(error)
+                                        .font(.caption)
+                                        .foregroundStyle(.red)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    dismissButton
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .layoutPriority(1)
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Image(systemName: "exclamationmark.triangle.fill")
+                                            .foregroundStyle(.red)
+                                            .accessibilityHidden(true)
+                                        Text(error)
+                                            .font(.caption)
+                                            .foregroundStyle(.red)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
                                     }
-                                    .buttonStyle(.plain)
+                                    dismissButton
                                 }
                             }
                             .padding(.horizontal, 16)
                         }
-                        if failures > 0 {
-                            Text("Some Text Notes could not be read.")
-                                .font(.caption2)
+
+                        switch state.personal {
+                        case .loading:
+                            ProgressView(DocsStrings.label("Loading saved templates…"))
+                                .padding(.horizontal, 16)
+                        case .emptyLibrary:
+                            Text(DocsStrings.label("Mark any Doc as a template to reuse it with fresh block IDs and preserved shared Collection references."))
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 16)
+                        case .incomplete(let count):
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(DocsStrings.label(state.hasQuery
+                                    ? "No loaded saved templates match your search."
+                                    : "Could not finish checking saved templates."))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(DocsTemplatePresentation.partialReadFailureMessage(count: count, locale: locale))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(spacing: 12) {
+                                        Button(DocsStrings.label("Retry"), action: retryScan)
+                                            .font(.caption.weight(.semibold))
+                                            .frame(minHeight: 44)
+                                            .contentShape(Rectangle())
+                                            .fixedSize(horizontal: true, vertical: false)
+                                        if state.hasQuery {
+                                            Button(DocsStrings.label("Clear Search"), action: clearSearch)
+                                                .font(.caption.weight(.semibold))
+                                                .frame(minHeight: 44)
+                                                .contentShape(Rectangle())
+                                                .fixedSize(horizontal: true, vertical: false)
+                                        }
+                                    }
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Button(DocsStrings.label("Retry"), action: retryScan)
+                                            .font(.caption.weight(.semibold))
+                                            .frame(minHeight: 44)
+                                            .contentShape(Rectangle())
+                                        if state.hasQuery {
+                                            Button(DocsStrings.label("Clear Search"), action: clearSearch)
+                                                .font(.caption.weight(.semibold))
+                                                .frame(minHeight: 44)
+                                                .contentShape(Rectangle())
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                        case .noMatches:
+                            if state.showNoPersonalMatchesNote {
+                                Text(DocsStrings.label("No saved templates match your search."))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 16)
+                            }
+                        case .results(let matchedSources):
+                            VStack(spacing: 8) {
+                                ForEach(matchedSources) { source in personalRow(source) }
+                            }
+                            .padding(.horizontal, 16)
+                        }
+
+                        if state.readFailureCount > 0, case .incomplete = state.personal {
+                            EmptyView()
+                        } else if state.readFailureCount > 0 {
+                            let partialText = DocsTemplatePresentation.partialReadFailureMessage(count: state.readFailureCount, locale: locale)
+                            let retryButton = Button(DocsStrings.label("Retry"), action: retryScan)
+                                .font(.caption2.weight(.semibold))
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 10) {
+                                    Text(partialText)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    retryButton
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .layoutPriority(1)
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(partialText)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    retryButton
+                                }
+                            }
+                            .padding(.horizontal, 16)
                         }
                     }
 
-                    Text("Built-in templates insert independent fresh copies at the cursor in one Undo step. User templates keep intentional shared Collection references.")
+                    Text(DocsStrings.label("Built-in templates insert independent fresh copies at the cursor in one Undo step. User templates keep intentional shared Collection references."))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
                 }
                 .padding(.top, 10)
+                .background {
+                    GeometryReader { geo in
+                        Color.clear.preference(key: DocsTemplateWidthKey.self, value: geo.size.width)
+                    }
+                }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search templates")
-            .disabled(loading != nil)
-            .overlay { if loading != nil { ProgressView() } }
+            .onPreferenceChange(DocsTemplateWidthKey.self) { availableWidth = $0 }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: DocsStrings.label("Search templates"))
+            .disabled(previewLoad.isLoading)
+            .accessibilityHidden(previewLoad.isLoading)
+            .overlay {
+                if previewLoad.isLoading {
+                    VStack(spacing: 10) {
+                        ProgressView(DocsStrings.label("Loading preview…"))
+                            .accessibilityLabel(DocsStrings.label("Loading preview…"))
+                        Button(DocsStrings.label("Cancel")) { previewLoad.cancel() }
+                            .font(.caption.weight(.semibold))
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .padding(16)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityAddTraits(.isModal)
+                }
+            }
             .navigationDestination(item: $sample) { candidate in
-                DocsTemplatePreview(sample: candidate, store: store, insert: insert)
+                DocsTemplatePreview(
+                    sample: candidate,
+                    store: store,
+                    insert: { source in
+                        guard sample === candidate else { throw TextBlockError.stale }
+                        try insert(source)
+                    },
+                    onStaleSource: { staleCandidate, message in
+                        let decision = DocsTemplatePresentation.stalePreviewDecision(
+                            candidate: staleCandidate,
+                            activeSample: sample,
+                            message: message
+                        )
+                        guard decision.shouldExit else { return }
+                        sample = nil
+                        error = decision.errorMessage
+                        refreshPersonalSources()
+                    },
+                    onCancel: { dismiss() }
+                )
             }
-            .navigationTitle("Templates")
+            .navigationTitle(DocsStrings.label("Templates"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Cancel")) { dismiss() } }
             }
-            .task {
+            .task(id: scanAttempt) { [attempt = scanAttempt] in
+                guard !Task.isCancelled, scanAttempt == attempt else { return }
                 let (cards, skipped) = await TextNoteLibrary.scan(store, summaries: summaries) { doc -> [NoteCardSummary] in
                     doc.isContentTemplate == true ? [NoteCardSummary(from: doc)] : []
                 }
-                guard !Task.isCancelled else { return }
-                sources = cards.filter { $0.id != currentID }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+                guard !Task.isCancelled, scanAttempt == attempt else { return }
+                sources = DocsTemplatePresentation.sortSources(cards.filter { $0.id != currentID })
                 failures = skipped
             }
-            .task(id: loading) {
-                guard let id = loading else { return }
-                defer { loading = nil }
+            .task(id: previewLoad.active) { [request = previewLoad.active] in
+                guard !Task.isCancelled, let request, previewLoad.active == request else { return }
                 do {
-                    let template = try await TextNoteLibrary.preview(id, store: store)
-                    guard !Task.isCancelled, loading == id else { return }
-                    sample = DocsTemplateSample(document: template, accent: "#42768E")
+                    let template = try await TextNoteLibrary.preview(request.sourceID, store: store)
+                    let outcome = previewLoad.complete(
+                        attemptID: request.attemptID,
+                        isCancelled: Task.isCancelled,
+                        result: .success(template)
+                    )
+                    if case .show(let loaded) = outcome {
+                        sample = DocsTemplateSample(document: loaded, accent: "#42768E")
+                    }
                 } catch {
-                    if !Task.isCancelled { self.error = error.localizedDescription }
+                    let outcome = previewLoad.complete(
+                        attemptID: request.attemptID,
+                        isCancelled: Task.isCancelled,
+                        result: DocsTemplatePreviewLoadResult<VeritasDocument>.failure(error)
+                    )
+                    if case .fail(let failure, let shouldRefresh) = outcome {
+                        self.error = DocsTemplatePresentation.errorMessage(for: failure, context: .preview)
+                        if shouldRefresh {
+                            refreshPersonalSources()
+                        }
+                    }
                 }
             }
         }
@@ -1899,6 +2251,8 @@ struct DocsTemplateGallerySheet: View {
 
     private func templateCard(_ item: DocsTemplateCardDescriptor) -> some View {
         let accent = DocsPageLayout.color(hex: item.accentHex) ?? .accentColor
+        let displayTitle = DocsTemplatePresentation.builtInTitle(item)
+        let displaySummary = DocsTemplatePresentation.builtInSummary(item)
         return Button {
             let example: VeritasDocument?
             switch item.id {
@@ -1907,27 +2261,43 @@ struct DocsTemplateGallerySheet: View {
             case "expense-tracker": example = TextTemplatePreset.expenseReview(filled: true)
             default: example = DocsTemplateBuilder.workflow(item.id, filled: true)
             }
-            sample = DocsTemplateSample(document: document(for: item), example: example, summary: item.summary, accent: item.accentHex)
+            sample = DocsTemplateSample(
+                document: document(for: item),
+                example: example,
+                summary: displaySummary,
+                accent: item.accentHex,
+                displayTitle: displayTitle
+            )
         } label: {
             VStack(alignment: .leading, spacing: 7) {
                 DocsTemplateThumbnail(item: item, accent: accent)
                     .frame(width: cardWidth, height: cardWidth * 1.14)
-                Text(item.title)
+                Text(displayTitle)
                     .font(.footnote)
                     .foregroundStyle(.primary)
-                    .lineLimit(largeLabels ? nil : 2)
+                    .lineLimit(titleLineLimit)
                     .multilineTextAlignment(.leading)
             }
             .frame(width: cardWidth, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(item.title)
-        .accessibilityHint(Text(item.summary))
+        .accessibilityLabel(displayTitle)
+        .accessibilityHint(Text(displaySummary))
     }
 
     private var largeLabels: Bool { typeSize.isAccessibilitySize }
-    private var cardWidth: CGFloat { largeLabels ? 218 : 156 }
+    private var isLargeType: Bool { typeSize >= .xLarge }
+    private var titleLineLimit: Int? {
+        DocsTemplatePresentation.cardLineLimit(isAccessibilitySize: largeLabels, isLargeType: isLargeType)
+    }
+    private var cardWidth: CGFloat {
+        CGFloat(DocsTemplatePresentation.cardWidth(
+            availableWidth: Double(availableWidth),
+            isAccessibilitySize: largeLabels,
+            isLargeType: isLargeType
+        ))
+    }
 
     private func document(for item: DocsTemplateCardDescriptor) -> VeritasDocument {
         if let plan = DocsTemplateBuilder.workflow(item.id, filled: false) { return plan }

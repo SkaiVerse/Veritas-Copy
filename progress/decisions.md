@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs TK-20 KA-10 · 2026-12-31
+
+Keep `App/Docs.xcstrings` entries strictly in the existing 13-locale `stringUnit` format (no `variations.plural` dicts, preserving `test_q03_docs_catalog_has_all_reference_languages_and_stable_keys`), using positional neutral count labels (`Photos: %1$lld · Collection links: %2$lld`, `Some Docs could not be read (%1$lld).`). Search localized built-in display titles/summaries/categories alongside canonical English descriptor fields while deduplicating by `item.id` and never translating literal personal titles or mutating inserted `document.title`. Checkpoint 03 locks four template-gallery invariants: (1) preview load ownership uses a unique per-attempt UUID alongside `sourceID` so cancelled detached reads cannot interfere with retries; (2) stale source validation exits to a refreshed list for explicit re-selection while stale destinations guide closing/reopening at the intended insertion point without refreshing sources or silently retargeting; (3) any failed Doc read yields neutral `.incomplete(count:)` whenever no matching saved cards are loaded (never definitive absence or total-failure wording); and (4) personal template sorting preserves baseline raw stored-title `localizedStandardCompare` with UUID tie-break strictly on `.orderedSame`, keeping localized `"Untitled"` strictly for display and search. Keep `Blank`/`Example`, native `Back`, single-tap `Cancel`, personal `My Templates` designation toggle, Classic `TextTemplateSheet`, and Daily two-column Expense Tracker preset intact.
+
 ## Docs BK-16 BK-11 BK-14 TK-27 ST-07 · 2027-01-01
 
 Use verified file identities for ordinary note access. Count only successful mutations. Treat the links and tags index as derived data. Never seed a fresh library over an incomplete recovery scan.
