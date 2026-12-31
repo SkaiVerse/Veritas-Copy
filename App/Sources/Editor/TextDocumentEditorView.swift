@@ -975,7 +975,7 @@ public struct TextDocumentEditorView: View {
                     LazyTypeErasedNode { inNoteSearchStrip }
                 }
 
-                if audioManager.isRecording || recordSession?.pendingRecording != nil || (!document.audioTracks.isEmpty && (!writingFocus || audioManager.isPlaying)) {
+                if ownsRecording || (!document.audioTracks.isEmpty && (!writingFocus || audioManager.isPlaying)) {
                     LazyTypeErasedNode { audioSyncBanner }
                 }
 
@@ -5077,7 +5077,7 @@ public struct TextDocumentEditorView: View {
                 closeDirect()
                 organizeBlocks()
             }
-            if audioManager.isRecording { docsButton("Stop recording", "stop.circle.fill", toggleAudioRecording) }
+            if ownsRecording { docsButton("Stop recording", "stop.circle.fill", toggleAudioRecording) }
             Spacer()
             Text("\(directLayout?.pick(directSelection).count ?? 0) selected")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(palette.primaryText)
@@ -6294,7 +6294,7 @@ public struct TextDocumentEditorView: View {
                     Button("Copy Format", action: copyFormat)
                     Button("Paste Format") { styleCommand(.pasteFormat) }.disabled(copiedFormat == nil)
                 } label: { docsGlyph("ellipsis.circle") }.accessibilityLabel("Selection actions")
-                if audioManager.isRecording { docsButton("Stop recording", "stop.circle.fill", toggleAudioRecording) }
+                if ownsRecording { docsButton("Stop recording", "stop.circle.fill", toggleAudioRecording) }
             }
         } else {
             HStack(spacing: 7) {
@@ -6312,7 +6312,7 @@ public struct TextDocumentEditorView: View {
                         } else { onInsertPhotoLibrary() }
                     }
                     Button("Add Link", systemImage: "link") { openAddLinkPrompt() }
-                    Button(audioManager.isRecording ? "Stop recording" : "Record audio", action: toggleAudioRecording)
+                    Button(ownsRecording ? "Stop recording" : "Record audio", action: toggleAudioRecording)
                     Menu("View") { viewItems }
                 } label: { docsGlyph("ellipsis").rotationEffect(.degrees(90)) }.accessibilityLabel("More")
                 docsButton("Select Block", "checkmark.circle") { selectInline() }
@@ -6347,7 +6347,7 @@ public struct TextDocumentEditorView: View {
                     Button("Copy Format", action: copyFormat)
                     Button("Paste Format") { styleCommand(.pasteFormat) }.disabled(copiedFormat == nil)
                 } label: { docsGlyph("doc.on.clipboard") }.accessibilityLabel("Clipboard")
-                if audioManager.isRecording { docsButton("Stop recording", "stop.circle.fill", toggleAudioRecording) }
+                if ownsRecording { docsButton("Stop recording", "stop.circle.fill", toggleAudioRecording) }
             }
         }
     }
@@ -6665,14 +6665,14 @@ public struct TextDocumentEditorView: View {
                 Button {
                     toggleAudioRecording()
                 } label: {
-                    Image(systemName: audioManager.isRecording ? "mic.fill" : "mic")
-                        .foregroundStyle(audioManager.isRecording ? Color.red : palette.primaryText)
+                    Image(systemName: ownsRecording ? "mic.fill" : "mic")
+                        .foregroundStyle(ownsRecording ? Color.red : palette.primaryText)
                         .frame(width: 36, height: 38)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(audioManager.isRecording ? "Stop recording" : "Record audio")
-                .disabled(docViewMode.isReadOnly && !audioManager.isRecording)
+                .accessibilityLabel(ownsRecording ? "Stop recording" : "Record audio")
+                .disabled(docViewMode.isReadOnly && !ownsRecording)
 
                 Menu {
                     exportItems
@@ -7027,13 +7027,18 @@ public struct TextDocumentEditorView: View {
         refreshSearchMatches()
     }
 
+    private var ownsRecording: Bool {
+        if let recordSession { return recordSession.hasCapture }
+        return audioManager.records(in: assetDirectory)
+    }
+
     private var audioSyncBanner: some View {
         HStack(spacing: 10) {
             if recordSession?.pendingRecording != nil {
                 Label("Recording not saved", systemImage: "exclamationmark.triangle")
                 Spacer()
                 Button("Retry", action: toggleAudioRecording)
-            } else if audioManager.isRecording {
+            } else if ownsRecording {
                 Circle().fill(Color.red).frame(width: 9, height: 9)
                 TextDocRecordingClockLabel(clock: audioManager.clock, formatClock: formatClock)
                 Spacer()
@@ -9553,7 +9558,7 @@ public struct TextDocumentEditorView: View {
         var options = TextDocSlashOption.filtered(query: currentInsertQuery, scan: onScanDocument != nil && DocsInsertPicker.canScan,
                                     excerpt: VeritasEditorClipboard.shared.linkedExcerptPayload != nil,
                                     manage: insertMenu != nil && !document.collectionReferences.isEmpty,
-                                    recording: audioManager.isRecording, timedDates: !classicToolbars,
+                                    recording: ownsRecording, timedDates: !classicToolbars,
             camera: !classicToolbars && !audioManager.isRecording && UIImagePickerController.isSourceTypeAvailable(.camera),
             directBoards: !classicToolbars, privateBoardsOnly: recordSession != nil)
         if recordSession != nil {
@@ -10212,7 +10217,7 @@ public struct TextDocumentEditorView: View {
                 if insertion.slash == nil { insertRequest = nil; return }
             }
         } else if case .audio = result, audioManager.isRecording {
-            guard let track = audioManager.stopRecording() else { throw TextBlockError.cannotSave }
+            guard ownsRecording, let track = audioManager.stopRecording() else { throw TextBlockError.cannotSave }
             stoppedTrack = track
             updated.audioTracks.append(track)
         } else if case .audio = result {
@@ -11515,6 +11520,10 @@ public struct TextDocumentEditorView: View {
             return
         }
         if audioManager.isRecording {
+            guard ownsRecording else {
+                showToast("Stop recording in the original pane.")
+                return
+            }
             if let track = audioManager.stopRecording() {
                 pushDocUndo()
                 document.audioTracks.append(track)
@@ -11524,7 +11533,7 @@ public struct TextDocumentEditorView: View {
             }
         } else {
             audioManager.startRecording(in: assetDirectory)
-            showToast("Recording started")
+            showToast(ownsRecording ? "Recording started" : (audioManager.lastError ?? "Recording could not start"))
         }
     }
 

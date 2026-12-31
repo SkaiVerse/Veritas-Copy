@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_pane_audio_capture_cannot_stop_a_peer_recording(self):
+        editor = Path("App/Sources/Editor")
+        audio = (editor.parent / "AudioSync/AudioSyncManager.swift").read_text(encoding="utf-8")
+        toggle = audio[audio.index("func toggleRecording"):audio.index("func startRecording")]
+        self.assertLess(toggle.index("guard records(in: assetDirectory)"), toggle.index("return stopRecording()"))
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("guard ownsRecording, let track = audioManager.stopRecording()", text)
+        self.assertIn("if let recordSession { return recordSession.hasCapture }", text)
+        canvas = (editor / "VeritasCanvasPaneActions.swift").read_text(encoding="utf-8")
+        self.assertIn("guard audioManager.records(in: assetDirectory) else { return }", canvas)
+        self.assertIn("guard !audioManager.isRecording || audioManager.records(in: assetDirectory)", canvas)
+
     def test_g03_transcription_and_remove_revalidate_after_selection(self):
         source = Path("App/Sources/Editor/NoteEditorView.swift").read_text(encoding="utf-8")
         action = source[source.index("struct AudioRecordingsSheet: View"):]

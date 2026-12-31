@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.8 · AC-17 CL-113 WD-03 KA-06 PF-30 · 2026-12-31
+
+Comparison 123. Sharing the recorder between panes previously allowed a peer Stop or Play to attach the file to the wrong document. Check the actual take directory for Docs and native pane controls, retain record session scratch ownership and retry, and report failed start. No ink, drawing, timestamp or persistence changes.
+
 ## Docs G03.7 · AC-17 CL-113 WD-03 BK-14 KA-06 · 2026-12-31
 
 Comparison 123. The shared recordings sheet previously wrote delayed transcripts to the old row index, cleared existing text on failure and removed by stale position without notifying the owner. Revalidate the exact unchanged recording, cancel publication on dismissal and protect shared or out-of-folder bytes. Preserve supported legacy recording deletion and notify the owner.

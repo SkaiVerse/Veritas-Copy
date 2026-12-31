@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G03.8 · AC-17 CL-113 WD-03 KA-06 PF-30 · 2026-12-31
+
+Device verification remains open for G03.8. Check hardware recording across split panes, both handwriting modes, playback, stop, retry and return. Next address the host toolbar, dismissal and private board promotion.
+
 ## Docs G03.7 · AC-17 CL-113 WD-03 BK-14 KA-06 · 2026-12-31
 
 Device verification remains open for G03.7. Check transcription, delayed denial, deletion and retry on Apple hardware across Doc, board, record and both standalone handwriting modes. Continue with capture ownership.

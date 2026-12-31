@@ -4,6 +4,16 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPrivateBoardHostedTests: XCTestCase {
+    func testTakeBelongsToTheExactRecordingDirectory() {
+        let folder = URL(fileURLWithPath: "/tmp/note", isDirectory: true)
+        let file = folder.appendingPathComponent("Recording_one.m4a")
+        XCTAssertTrue(AudioSyncManager.ownsTake(file, in: folder))
+        XCTAssertFalse(AudioSyncManager.ownsTake(file, in: URL(fileURLWithPath: "/tmp/note-copy")))
+        XCTAssertFalse(AudioSyncManager.ownsTake(file, in: folder.deletingLastPathComponent()))
+        XCTAssertFalse(AudioSyncManager.ownsTake(nil, in: folder))
+        XCTAssertFalse(AudioSyncManager.ownsTake(URL(string: "https://example.invalid/tmp/note/recording"), in: folder))
+    }
+
     func testRecordingTargetFollowsAnUnchangedTrackAndProtectsSharedFiles() {
         var note = VeritasDocument(title: "Audio", layoutMode: .textDocument)
         let track = VeritasAudioTrack(filename: "Recording_a.m4a")

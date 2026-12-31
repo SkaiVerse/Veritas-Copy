@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G03.8 · AC-17 CL-113 WD-03 KA-06 PF-30 · 2026-12-31
+
+Codex on codex/craft-tables from b3cde51. Bind recording controls to their owning pane directory. Shared recorder and audio-only controls in Docs and native canvas panes. No handwriting, gesture or schema changes.
+
 ## Docs G03.7 · AC-17 CL-113 WD-03 BK-14 KA-06 · 2026-12-31
 
 Codex on codex/craft-tables from d299cb3. Bind transcript results and removal to the original recording. Shared recording sheet only. No ink, canvas, recognition engine or schema edits.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.8 · AC-17 CL-113 WD-03 KA-06 PF-30 · 2026-12-31
+
+codex/craft-tables after b3cde51d5de5526066e402a99b07dd2608c0f45e. Local-only instruction in effect. Windows Python 3.11. Comparison 123. Sharing the recorder between panes previously allowed a peer Stop or Play to attach the file to the wrong document. Check the actual take directory for Docs and native pane controls, retain record session scratch ownership and retry, and report failed start. No ink, drawing, timestamp or persistence changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-17 CL-113 WD-03 KA-06 PF-30 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 257 tests. Hosted directory isolation and portable command guard checks. |
+| Local Apple suite | AC-17 CL-113 WD-03 KA-06 PF-30 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-17 CL-113 WD-03 KA-06 PF-30 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check hardware recording across split panes, both handwriting modes, playback, stop, retry and return. Next address the host toolbar, dismissal and private board promotion. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.7 · AC-17 CL-113 WD-03 BK-14 KA-06 · 2026-12-31
 
 codex/craft-tables after d299cb3ac874de9e9789871a5f95de2fc11e56fa. Local-only instruction in effect. Windows Python 3.11. Comparison 123. The shared recordings sheet previously wrote delayed transcripts to the old row index, cleared existing text on failure and removed by stale position without notifying the owner. Revalidate the exact unchanged recording, cancel publication on dismissal and protect shared or out-of-folder bytes. Preserve supported legacy recording deletion and notify the owner.

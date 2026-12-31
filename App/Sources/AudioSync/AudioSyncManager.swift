@@ -49,8 +49,22 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
         return nil
     }
 
+    // The recorder is shared across Split panes. Focus never changes the file owner.
+    nonisolated static func ownsTake(_ url: URL?, in directory: URL) -> Bool {
+        guard let url, url.isFileURL, directory.isFileURL else { return false }
+        return url.standardizedFileURL.deletingLastPathComponent().path == directory.standardizedFileURL.path
+    }
+
+    func records(in directory: URL) -> Bool {
+        isRecording && Self.ownsTake(activeRecordingURL, in: directory)
+    }
+
     public func toggleRecording(in assetDirectory: URL) -> VeritasAudioTrack? {
         if isRecording {
+            guard records(in: assetDirectory) else {
+                lastError = "Stop recording in the original pane."
+                return nil
+            }
             return stopRecording()
         } else {
             startRecording(in: assetDirectory)

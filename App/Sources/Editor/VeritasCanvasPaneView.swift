@@ -1390,7 +1390,7 @@ struct VeritasCanvasPaneView: View {
                         .padding(.trailing, pillTrailing)
                 }
 
-                if audioManager.isRecording || !document.audioTracks.isEmpty {
+                if audioManager.records(in: assetDirectory) || !document.audioTracks.isEmpty {
                     if !isSplitOpen || isFocusedPane || !document.audioTracks.isEmpty {
                         audioBarPill
                             .padding(.leading, pillLeading)
@@ -2041,7 +2041,7 @@ struct VeritasCanvasPaneView: View {
             isDarkPaper: document.paperColor.isDarkPaper,
             contentMatchesTheme: settings.contentMatchesTheme,
             containerSize: containerSize,
-            isRecordingAudio: audioManager.isRecording,
+            isRecordingAudio: audioManager.records(in: assetDirectory),
             onTogglePageManager: {
                 focusPane()
                 withAnimation(.easeInOut(duration: 0.2)) {
@@ -2054,6 +2054,10 @@ struct VeritasCanvasPaneView: View {
             },
             onToggleAudioRecording: {
                 focusPane()
+                guard !audioManager.isRecording || audioManager.records(in: assetDirectory) else {
+                    onShowToast("Stop recording in the original pane.")
+                    return
+                }
                 if let newTrack = audioManager.toggleRecording(in: assetDirectory) {
                     pushUndoSnapshot()
                     document.audioTracks.append(newTrack)

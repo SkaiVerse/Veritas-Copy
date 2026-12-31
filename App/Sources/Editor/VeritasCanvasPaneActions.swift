@@ -2378,9 +2378,10 @@ extension VeritasCanvasPaneView {
 
     var audioBarPill: some View {
         HStack(spacing: 10) {
-            if audioManager.isRecording {
+            if audioManager.records(in: assetDirectory) {
                 VeritasRecordingLiveBadge(clock: audioManager.clock, formatSeconds: formatSeconds)
                 Button("Stop") {
+                    guard audioManager.records(in: assetDirectory) else { return }
                     if let newTrack = audioManager.stopRecording() {
                         pushUndoSnapshot()
                         document.audioTracks.append(newTrack)
@@ -7530,6 +7531,10 @@ extension VeritasCanvasPaneView {
     }
 
     func playFirstAudioTrack(seekTo: Double?) {
+        guard !audioManager.isRecording || audioManager.records(in: assetDirectory) else {
+            onShowToast("Stop recording in the original pane.")
+            return
+        }
         if audioManager.isRecording, let track = audioManager.stopRecording() {
             document.audioTracks.append(track)
             document.modifiedAt = Date()
