@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.14 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
+
+codex/craft-tables after 823fb07777ffd4dfe1390d969a2e9cf87eb07192. Local-only instruction in effect. Windows Python 3.11. Closed Doc rows in tabs, folders and Starred now offer a context menu. Recheck owner, read-only state, drafts, navigation and registered panes at action time. Confirm Trash with folder and title, invalidate the alert on pane changes, forget a tab only after success and report failures. Existing open and close routes remain intact.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 220 tests. Added portable confirmation, mounted exclusion and post-publication tab checks. |
+| Local Apple suite | IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise cancellation and retry from each row. Next add owner-local actions and swipe access. Check task alerts and backup after Trash and restore. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.13 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
 
 codex/craft-tables after 8655d7ef546afe6e60bd6e7d72e0f4bccb04b443. Local-only instruction in effect. Windows Python 3.11. Comparison 42. Prepare explicit Star and recoverable Trash for closed Docs via existing revision-checked publication. Require a unique active matching summary and matching saved Doc, exclude mounted owners, apply only the changed card in memory after success, prune trashed OCR and schedule backup. Existing summary observers reconcile alerts. No UI action yet, new storage fields or Library behavior changes.

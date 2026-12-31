@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.14 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
+
+Device verification remains open for G01.14. Exercise cancellation and retry from each row. Next add owner-local actions and swipe access. Check task alerts and backup after Trash and restore.
+
 ## Docs G01.13 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
 
 Device verification remains open for G01.13. Connect sidebar controls and test failed publication, recovery, OCR, task alerts, backup and both mounted panes on Apple.

@@ -556,6 +556,7 @@ public struct TextDocumentEditorView: View {
     @State private var railMemory = DocsRailMemory()
     @State private var railNotes: [NoteCardSummary] = []
     @Environment(\.docsFolderSource) private var folderSource
+    @Environment(\.docsFolderPublisher) private var folderPublisher
     @State private var railFolders = DocsFolders(DocsFolderSource(), notes: [])
     @State private var folderState = DocsFolderState()
     @State private var folderSheet: DocsFolderSheet?
@@ -2555,8 +2556,28 @@ public struct TextDocumentEditorView: View {
             },
             open: { id in
                 do { try openRailDocument(id) } catch { showToast(error.localizedDescription) }
-            }, close: closeRailTab
+            }, close: closeRailTab, change: folderPublisher == nil ? nil : changeFolderDoc
         )
+    }
+
+    private func changeFolderDoc(_ note: NoteCardSummary, change: DocsFolderChange) {
+        guard ownsActivePane, !docViewMode.isReadOnly, !railHasDraft,
+              let bridge = railBridge, bridge.session.active == nil, let folderPublisher,
+              document.id == textDocSessionID, railFolders.byID[note.id] == note else {
+            showToast(DocsNavigationError.changed.localizedDescription)
+            return
+        }
+        var mounted = Set([bridge.primary, bridge.secondary].compactMap { $0 })
+        for editor in bridge.session.editors.values where !editor.lease.retired { mounted.insert(editor.id) }
+        do {
+            try folderPublisher(note, change, mounted)
+            if case .trash = change {
+                updateTabs { $0.forget(note.id) }
+                showToast("Moved to Library Trash")
+            }
+        } catch {
+            showToast("Couldn’t update this Doc. Check for pending saves and reopen the sidebar.")
+        }
     }
 
     private func openRailDocument(_ id: UUID) throws {

@@ -39,6 +39,8 @@ struct DocsFolderBrowser: View {
     let tasks: (Bool) -> Void
     let open: (UUID) -> Void
     let close: (UUID) -> Void
+    var change: ((NoteCardSummary, DocsFolderChange) -> Void)? = nil
+    @State private var pendingTrash: NoteCardSummary?
 
     private var target: DocsFolders.Row? {
         let location = state.selected ?? folders.byID[current].map { folders.location($0) } ?? .unfiled
@@ -72,6 +74,16 @@ struct DocsFolderBrowser: View {
             .padding(.horizontal, 10).padding(.bottom, 12)
         }
         .scrollPosition(id: $position)
+        .alert("Move Doc to Trash?", isPresented: Binding(
+            get: { pendingTrash != nil }, set: { if !$0 { pendingTrash = nil } }
+        ), presenting: pendingTrash) { note in
+            Button("Move to Trash", role: .destructive) { change?(note, .trash) }
+            Button("Cancel", role: .cancel) {}
+        } message: { note in
+            Text("\(note.title.isEmpty ? "Untitled" : note.title) in \(folders.path(note)). Restore it from Library Trash.")
+        }
+        .onChange(of: current) { _, _ in pendingTrash = nil }
+        .onChange(of: peer) { _, _ in pendingTrash = nil }
     }
 
     private func tab(_ note: NoteCardSummary) -> some View {
@@ -202,6 +214,14 @@ struct DocsFolderBrowser: View {
         }
         .accessibilityHint(folders.path(note))
         .accessibilityAddTraits(note.id == current ? .isSelected : [])
+        .contextMenu {
+            if writable, change != nil, note.id != peer, note.id != current {
+                Button(note.isFavorite ? "Unstar" : "Star", systemImage: note.isFavorite ? "star.slash" : "star") {
+                    change?(note, .favorite(!note.isFavorite))
+                }
+                Button("Move to Trash", systemImage: "trash", role: .destructive) { pendingTrash = note }
+            }
+        }
     }
 
     private func shortcut(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {

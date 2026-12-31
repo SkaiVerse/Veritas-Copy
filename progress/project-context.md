@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.14 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
+
+Closed Doc rows in tabs, folders and Starred now offer a context menu. Recheck owner, read-only state, drafts, navigation and registered panes at action time. Confirm Trash with folder and title, invalidate the alert on pane changes, forget a tab only after success and report failures. Existing open and close routes remain intact.
+
 ## Docs G01.13 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
 
 Comparison 42. Prepare explicit Star and recoverable Trash for closed Docs via existing revision-checked publication. Require a unique active matching summary and matching saved Doc, exclude mounted owners, apply only the changed card in memory after success, prune trashed OCR and schedule backup. Existing summary observers reconcile alerts. No UI action yet, new storage fields or Library behavior changes.

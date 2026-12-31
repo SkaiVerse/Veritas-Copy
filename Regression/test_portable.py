@@ -14,6 +14,20 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_sidebar_trash_requires_confirmation_and_fresh_pane_ownership(self):
+        editor = Path("App/Sources/Editor")
+        browser = (editor / "DocsFolderBrowser.swift").read_text(encoding="utf-8")
+        self.assertEqual(browser.count("change?(note, .trash)"), 1)
+        self.assertIn('Button("Move to Trash", role: .destructive) { change?(note, .trash) }', browser)
+        self.assertIn("pendingTrash = note", browser)
+        self.assertIn("change?(note, .favorite(!note.isFavorite))", browser)
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        method = text[text.index("private func changeFolderDoc"):text.index("private func openRailDocument")]
+        for part in ["ownsActivePane", "!docViewMode.isReadOnly", "!railHasDraft", "bridge.session.active == nil",
+                     "railFolders.byID[note.id] == note", "mounted.insert(editor.id)"]:
+            self.assertIn(part, method)
+        self.assertLess(method.index("try folderPublisher"), method.index("$0.forget(note.id)"))
+
     def test_g01_closed_doc_actions_publish_before_ui_and_index_updates(self):
         source = Path("App/Sources/Editor/DocsFolders.swift").read_text(encoding="utf-8")
         change = source[source.index("enum DocsFolderChange"):source.index("typealias DocsFolderPublisher")]

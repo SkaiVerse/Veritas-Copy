@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.14 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from 823fb07. Add Star and confirmed Trash to closed sidebar Doc rows. Docs scope only. Reuses the checked sidebar publisher. No ink, canvas, schema or routing changes.
+
 ## Docs G01.13 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from 8655d7e. Guard closed Doc metadata actions before exposing the row controls. Docs scope only. Uses existing note publication and app summary observers. No ink, canvas, schema or routing changes.
