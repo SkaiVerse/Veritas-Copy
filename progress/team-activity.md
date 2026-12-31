@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs TK-27 IT-03 IT-04 BK-11 BK-14 · 2026-12-31
+
+Journal private Inbox state and protect native backup and restore. Integrated after fd488c2. No handwriting engine changes.
+
 ## Docs TK-28 TK-08 TK-19 WD-04 BK-14 · 2026-12-31
 
 Group completed tasks by actual completion day in Logbook. Integrated after 750cacf. No handwriting engine changes.

@@ -126,7 +126,11 @@ public final class FilesFolderBackupManager: ObservableObject {
     private struct IncrementalBackupSummary: Sendable {
         let totalNotes: Int
         let totalCollections: Int
-        var count: Int { totalNotes + totalCollections }
+        let includesInbox: Bool
+        var count: Int { totalNotes + totalCollections + (includesInbox ? 1 : 0) }
+        var contents: String {
+            "\(totalNotes) notes and \(totalCollections) Collections" + (includesInbox ? " plus Tasks Inbox" : "")
+        }
         let uploadedNotes: Int
         let uploadedAssets: Int
         let skippedAssets: Int
@@ -322,7 +326,7 @@ public final class FilesFolderBackupManager: ObservableObject {
                     try? FileManager.default.removeItem(at: outURL)
                 }
                 try compressed.write(to: outURL, options: .atomic)
-                return (outURL, docs.count + collections.count)
+                return (outURL, docs.count + collections.count + (manifest.taskInbox == nil ? 0 : 1))
             }.value
 
             lastBackupDate = Date()
@@ -394,8 +398,9 @@ public final class FilesFolderBackupManager: ObservableObject {
                 conflictPolicy: conflictPolicy
             )
             return (
-                restored.restoredNotes,
-                "Restored \(restored.restoredNotes) notes (\(restored.copiedAssets) new assets, \(restored.skippedNotes) unchanged) from \(sourceName)." + restored.collections.summary,
+                restored.restoredNotes + (restored.inboxRestored ? 1 : 0),
+                "Restored \(restored.restoredNotes) notes (\(restored.copiedAssets) new assets, \(restored.skippedNotes) unchanged) from \(sourceName)." + restored.collections.summary
+                    + inboxNotice(restored),
                 restored.conflictNotice
             )
         }
@@ -411,6 +416,10 @@ public final class FilesFolderBackupManager: ObservableObject {
             }
             let baseline = try store.restoreSnapshot(for: backup.documents.map(\.id))
             var currentManifest = baseline.manifest
+            try currentManifest.mergeTaskInbox(from: backup.manifest)
+            try validateInbox(currentManifest, store: store, otherIDs: Set(backup.documents.map(\.id)))
+            let inboxRestored = backup.manifest.taskInbox != nil &&
+                currentManifest.taskInbox?.revision != baseline.manifest.taskInbox?.revision
             mergeCatalogMetadata(from: backup.manifest, into: &currentManifest)
 
             var existingSummariesByID = NoteCardSummary.latestByID(currentManifest.summaries)
@@ -473,7 +482,10 @@ public final class FilesFolderBackupManager: ObservableObject {
                 ? "Skipped \(unreadableSkippedCount) unreadable local note(s) while restoring from \(sourceName) under '\(conflictPolicy.rawValue)'. Switch conflict policy to Overwrite Local to replace them."
                 : nil
             let notices = [conflictNotice, collections.notice].compactMap { $0 }
-            return (restoredCount, "Restored \(restoredCount) notes & folders from \(sourceName)." + collections.summary,
+            let inbox = inboxRestored ? " Restored Tasks Inbox." :
+                (backup.manifest.taskInbox == nil ? "" : " Kept local Tasks Inbox.")
+            return (restoredCount + (inboxRestored ? 1 : 0),
+                    "Restored \(restoredCount) notes & folders from \(sourceName)." + inbox + collections.summary,
                     notices.isEmpty ? nil : notices.joined(separator: " "))
         }
 
@@ -482,7 +494,8 @@ public final class FilesFolderBackupManager: ObservableObject {
         var doc = imported.document
         var baseline = try store.restoreSnapshot(for: [doc.id])
         var manifest = baseline.manifest
-        if manifest.summaries.contains(where: { $0.id == doc.id }) ||
+        if manifest.taskInbox?.owner.id == doc.id ||
+            manifest.summaries.contains(where: { $0.id == doc.id }) ||
             FileManager.default.fileExists(atPath: store.noteURL(for: doc.id).path) {
             doc.renewIdentityForCopy()
             try store.observeRestoreTarget(doc.id, in: &baseline)
@@ -674,8 +687,8 @@ public final class FilesFolderBackupManager: ObservableObject {
             let coordinator = NativeFolderPickerCoordinator(
                 onPick: { [weak self] url in
                     self?.lastBackupDate = Date()
-                    self?.statusMessage = "Exported \(summary.totalNotes) notes and \(summary.totalCollections) Collections & assets to \(url?.lastPathComponent ?? "Files")"
-                    AppLogManager.shared.log(.info, category: "BACKUP", "Exported VeritasBackup (\(summary.totalNotes) notes and \(summary.totalCollections) Collections) to Files")
+                    self?.statusMessage = "Exported \(summary.contents) & assets to \(url?.lastPathComponent ?? "Files")"
+                    AppLogManager.shared.log(.info, category: "BACKUP", "Exported VeritasBackup (\(summary.contents)) to Files")
                 },
                 onFinish: { [weak self] in
                     self?.activePickerCoordinator = nil
@@ -712,8 +725,8 @@ public final class FilesFolderBackupManager: ObservableObject {
                 try Self.writeCompleteBackup(toBackupRoot: target, store: store)
             }.value
             lastBackupDate = Date()
-            statusMessage = "Saved \(summary.totalNotes) notes and \(summary.totalCollections) Collections + assets to On My iPad -> Veritas -> Backups"
-            AppLogManager.shared.log(.info, category: "BACKUP", "Saved built-in Files backup (\(summary.totalNotes) notes and \(summary.totalCollections) Collections)")
+            statusMessage = "Saved \(summary.contents) + assets to On My iPad -> Veritas -> Backups"
+            AppLogManager.shared.log(.info, category: "BACKUP", "Saved built-in Files backup (\(summary.contents))")
             await refreshStorageBreakdown(store: store)
         } catch {
             statusMessage = "Built-in Files backup error: \(error.localizedDescription)"
@@ -862,7 +875,7 @@ public final class FilesFolderBackupManager: ObservableObject {
                     self.needsFolderReconnect = false
                     self.reconnectMessage = nil
                     self.lastBackupDate = Date()
-                    self.statusMessage = "Synced \(summary.totalNotes) notes and \(summary.totalCollections) Collections (\(summary.uploadedNotes) updated, \(summary.uploadedAssets) new assets, \(summary.skippedAssets) already synced) to \(folderLabel)"
+                    self.statusMessage = "Synced \(summary.contents) (\(summary.uploadedNotes) updated, \(summary.uploadedAssets) new assets, \(summary.skippedAssets) already synced) to \(folderLabel)"
                     AppLogManager.shared.log(.info, category: "BACKUP", self.statusMessage)
                 }
                 await self.refreshStorageBreakdown(store: store)
@@ -967,8 +980,20 @@ public final class FilesFolderBackupManager: ObservableObject {
         }
     }
 
+    /// The Inbox is embedded in the manifest. An ordinary note must never shadow its owner,
+    /// even when a provider omitted the corresponding card or the note is about to be skipped.
+    nonisolated private static func validateInbox(_ manifest: VeritasLibraryStore.LibraryManifest,
+                                                   store: VeritasLibraryStore, otherIDs: Set<UUID>) throws {
+        guard let inbox = manifest.taskInbox else { return }
+        try inbox.validate(ordinaryIDs: otherIDs.union(manifest.summaries.map(\.id)))
+        guard !FileManager.default.fileExists(atPath: store.noteURL(for: inbox.owner.id).path) else {
+            throw CocoaError(.fileWriteFileExists)
+        }
+    }
+
     nonisolated private static func checkBackupInventory(_ ids: [UUID], manifest: VeritasLibraryStore.LibraryManifest) throws {
         let found = Set(ids)
+        try manifest.taskInbox?.validate(ordinaryIDs: found)
         guard ids.count == found.count, manifest.summaries.allSatisfy({ found.contains($0.id) }) else {
             throw NSError(domain: "VeritasBackup", code: 24, userInfo: [
                 NSLocalizedDescriptionKey: "Incomplete local library. Check missing or duplicate note files before backing up."
@@ -1354,14 +1379,18 @@ public final class FilesFolderBackupManager: ObservableObject {
         let manifestDst = backupDir.appendingPathComponent("manifest.json")
         try FolderPublication.recover(in: backupDir, receipts: store.rootDirectory.appendingPathComponent("BackupReceipts"))
         let startingManifest = try existingManifest(in: backupDir)
+        var previousLibrary: VeritasLibraryStore.LibraryManifest?
         let previousManifest: CloudBackupManifest? = try {
             guard let bytes = startingManifest else { return nil }
             let dec = makeFlexibleBackupDecoder()
-            if let current = try? dec.decode(CloudBackupManifest.self, from: bytes) {
+            struct Version: Decodable { let schemaVersion: Int? }
+            if try dec.decode(Version.self, from: bytes).schemaVersion != nil {
+                let current = try dec.decode(CloudBackupManifest.self, from: bytes)
+                previousLibrary = current.libraryManifest
                 guard (1...3).contains(current.schemaVersion) else { throw CocoaError(.fileReadCorruptFile) }
                 return current
             }
-            _ = try dec.decode(VeritasLibraryStore.LibraryManifest.self, from: bytes)
+            previousLibrary = try dec.decode(VeritasLibraryStore.LibraryManifest.self, from: bytes)
             return nil
         }()
         let collectionDir = backupDir.appendingPathComponent("Collections", isDirectory: true)
@@ -1471,6 +1500,18 @@ public final class FilesFolderBackupManager: ObservableObject {
         // Absence on this device does not prove deletion. Merge peer-only rows.
         // Only an explicit local deletion of this exact revision can remove it.
         var catalog = libraryManifest
+        // An Inbox-only library has no note IDs. Merge it independently of retainedIDs,
+        // including legacy root manifests. Divergent histories abort before publication.
+        if let remote = previousLibrary {
+            try catalog.mergeTaskInbox(from: remote)
+        }
+        if let inbox = catalog.taskInbox {
+            let priorIDs = Set(previousManifest?.notes.map(\.id) ?? [])
+                .union(previousLibrary?.summaries.map(\.id) ?? [])
+            try validateInbox(catalog, store: store, otherIDs: priorIDs.union(noteRecords.map(\.id)))
+            let shadow = notesBackup.appendingPathComponent(inbox.owner.id.uuidString + ".veritas.json")
+            guard !fm.fileExists(atPath: shadow.path) else { throw CocoaError(.fileWriteFileExists) }
+        }
         if let previous = previousManifest {
             let localIDs = Set(noteRecords.map(\.id))
             var retainedIDs = Set<UUID>()
@@ -1541,6 +1582,7 @@ public final class FilesFolderBackupManager: ObservableObject {
             return IncrementalBackupSummary(
                 totalNotes: totalNotes,
                 totalCollections: staged.hashes.count,
+                includesInbox: catalog.taskInbox != nil,
                 uploadedNotes: uploadedNotes,
                 uploadedAssets: uploadedAssets,
                 skippedAssets: skippedAssets
@@ -1570,6 +1612,7 @@ public final class FilesFolderBackupManager: ObservableObject {
         return IncrementalBackupSummary(
             totalNotes: totalNotes,
             totalCollections: staged.hashes.count,
+            includesInbox: catalog.taskInbox != nil,
             uploadedNotes: uploadedNotes,
             uploadedAssets: uploadedAssets,
             skippedAssets: skippedAssets
@@ -1704,8 +1747,17 @@ public final class FilesFolderBackupManager: ObservableObject {
     nonisolated private static func hasBackupContents(notes: URL) -> Bool {
         if directoryExistsCoordinated(notes) { return true }
         let root = notes.deletingLastPathComponent()
-        return directoryExistsCoordinated(root.appendingPathComponent("Collections", isDirectory: true))
-            && deduplicatedLogicalEntries(in: root).contains { $0.lastPathComponent == "manifest.json" }
+        guard deduplicatedLogicalEntries(in: root).contains(where: { $0.lastPathComponent == "manifest.json" }) else {
+            return false
+        }
+        if directoryExistsCoordinated(root.appendingPathComponent("Collections", isDirectory: true)) { return true }
+        // ZIP and Files providers may omit empty folders in an Inbox-only library.
+        guard let data = try? existingManifest(in: root) else { return false }
+        let decoder = makeFlexibleBackupDecoder()
+        if let cloud = try? decoder.decode(CloudBackupManifest.self, from: data) {
+            return cloud.libraryManifest?.taskInbox != nil
+        }
+        return (try? decoder.decode(VeritasLibraryStore.LibraryManifest.self, from: data))?.taskInbox != nil
     }
 
     nonisolated private static func resolveBackupLocation(from pickedURL: URL) -> (backupRoot: URL, notesDirectory: URL)? {
@@ -1754,7 +1806,8 @@ public final class FilesFolderBackupManager: ObservableObject {
     }
 
     private typealias RestoreResult = (restoredNotes: Int, skippedNotes: Int, copiedAssets: Int,
-                                       conflictNotice: String?, collections: CollectionRestoreReport)
+                                       conflictNotice: String?, collections: CollectionRestoreReport,
+                                       inboxRestored: Bool, inboxKept: Bool)
 
     nonisolated private static func readBackupFolder(_ url: URL, into store: VeritasLibraryStore,
                                                      policy: BackupRestoreConflictPolicy) throws -> RestoreResult {
@@ -1823,13 +1876,17 @@ public final class FilesFolderBackupManager: ObservableObject {
         return await finishFolderRestore(outcome, source: url.lastPathComponent, store: store)
     }
 
+    nonisolated private static func inboxNotice(_ result: RestoreResult) -> String {
+        result.inboxRestored ? " Restored Tasks Inbox." : (result.inboxKept ? " Kept local Tasks Inbox." : "")
+    }
+
     private func finishFolderRestore(_ outcome: Result<RestoreResult, Error>, source: String,
                                      store: VeritasLibraryStore) async -> Int {
         do {
             let result = try outcome.get()
             await refreshStorageBreakdown(store: store)
-            if !result.collections.summary.isEmpty {
-                statusMessage = "Restored \(result.restoredNotes) notes (\(result.copiedAssets) new assets, \(result.skippedNotes) kept) from \(source)." + result.collections.summary
+            if result.inboxRestored || result.inboxKept || !result.collections.summary.isEmpty {
+                statusMessage = "Restored \(result.restoredNotes) notes (\(result.copiedAssets) new assets, \(result.skippedNotes) kept) from \(source)." + result.collections.summary + Self.inboxNotice(result)
             } else if result.restoredNotes == 0 && result.skippedNotes == 0 {
                 statusMessage = "Restore failed: " + (result.conflictNotice ?? "No readable notes in \(source).")
             } else if result.restoredNotes == 0 && result.copiedAssets == 0 && result.conflictNotice == nil {
@@ -1841,7 +1898,7 @@ public final class FilesFolderBackupManager: ObservableObject {
                 conflictNoticeMessage = notice
             }
             AppLogManager.shared.log(.info, category: "BACKUP", statusMessage)
-            return result.restoredNotes
+            return result.restoredNotes + (result.inboxRestored ? 1 : 0)
         } catch {
             statusMessage = "Restore failed: \(error.localizedDescription)"
             AppLogManager.shared.log(.error, category: "BACKUP", "Cloud folder restore failed: \(error.localizedDescription)")
@@ -1914,16 +1971,25 @@ public final class FilesFolderBackupManager: ObservableObject {
 
         let collectionDir = backupRoot.appendingPathComponent("Collections", isDirectory: true)
         let missingIndex = invalidIndex || (collectionIndex == nil && directoryExistsCoordinated(collectionDir))
-        guard !noteFiles.isEmpty || collectionIndex?.hashes.isEmpty == false else {
+        guard !noteFiles.isEmpty || collectionIndex?.hashes.isEmpty == false || remoteLibManifest?.taskInbox != nil else {
             throw NSError(domain: "VeritasBackup", code: 4, userInfo: [
-                NSLocalizedDescriptionKey: "No readable notes or Collection index. Check the folder and download it in Files before retrying."
+                NSLocalizedDescriptionKey: "No readable notes, Tasks Inbox or Collection index. Check the folder and download it in Files before retrying."
             ])
         }
         var baseline = try store.restoreSnapshot(for: [])
         var currentManifest = baseline.manifest
         if let remoteLibManifest {
+            try currentManifest.mergeTaskInbox(from: remoteLibManifest)
             mergeCatalogMetadata(from: remoteLibManifest, into: &currentManifest)
         }
+        if currentManifest.taskInbox != nil {
+            let noteIDs = Set(noteFiles.compactMap { file in
+                UUID(uuidString: String(file.lastPathComponent.dropLast(".veritas.json".count)))
+            })
+            try validateInbox(currentManifest, store: store, otherIDs: noteIDs)
+        }
+        let inboxRestored = remoteLibManifest?.taskInbox != nil &&
+            currentManifest.taskInbox?.revision != baseline.manifest.taskInbox?.revision
         let validSubjectIDs = Set(currentManifest.subjects.map(\.id))
         let fallbackSubjectID = currentManifest.subjects.first(where: { $0.name == "Welcome" })?.id ?? currentManifest.subjects.first?.id
         var existingSummariesByID = NoteCardSummary.latestByID(currentManifest.summaries)
@@ -2015,7 +2081,8 @@ public final class FilesFolderBackupManager: ObservableObject {
                 }
             }
             try DocsPrivateBoardRules.validateManifest(in: incoming)
-            guard incoming.isPrivateDocBoard != true, incomingIDs.insert(incoming.id).inserted else {
+            guard incoming.id != currentManifest.taskInbox?.owner.id,
+                  incoming.isPrivateDocBoard != true, incomingIDs.insert(incoming.id).inserted else {
                 throw CocoaError(.fileReadCorruptFile)
             }
             incoming.sanitizeCanvasElements()
@@ -2111,7 +2178,8 @@ public final class FilesFolderBackupManager: ObservableObject {
         }
         let conflictNotice: String? = noticeParts.isEmpty ? nil : noticeParts.joined(separator: " ")
 
-        return (restoredNotes, skippedNotes, copiedAssets, conflictNotice, collections)
+        return (restoredNotes, skippedNotes, copiedAssets, conflictNotice, collections,
+                inboxRestored, remoteLibManifest?.taskInbox != nil && !inboxRestored)
     }
 
     nonisolated private static func shouldApplyIncomingNote(

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs TK-27 IT-03 IT-04 BK-11 BK-14 · 2026-12-31
+
+codex/craft-tables after fd488c2e7551541615b69affd2f6015891f46e45. The task-only owner lives outside ordinary Notes. Publish its versioned manifest entry, independent recovery copy and edited notes in the same checked journal. Validate both native archives and Files mirrors, retain remote-only data and reject divergent histories and hidden-ID collisions.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows isolated candidate | TK-27 IT-03 IT-04 BK-11 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 378 portable tests. Three model and three hosted backup tests added. No change to existing document paths, archive defaults or handwriting records. |
+| Apple | TK-27 IT-03 IT-04 BK-11 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable locally. Check the exact GitHub push run for package and simulator evidence. |
+| Device | TK-27 IT-03 IT-04 BK-11 BK-14 IN-11 KA-06 PF-30 | Check both panes, both handwriting modes and standalone layouts, portrait and landscape | Unverified | No attached physical iPad. Verify actual interruption, reopen, folder provider and archive import with both handwriting modes. Task UI and reminder activation follow separately. |
+
+Rollback only this change, retaining compatible readers and user data. Check dependencies before rollback. R8 awaits engineering gates.
+
 ### Docs TK-28 TK-08 TK-19 WD-04 BK-14 · 2026-12-31
 
 codex/craft-tables after 750cacf6fc879968842f9abbe69ce63d0fb646f3. Store a whole-second completion event on the checked block across inline taps and task edits. Clear it on reopening. Keep deadlines separate, and group legacy checked rows under unknown date.

@@ -10,6 +10,11 @@ Reference writer 9d71ffe. Source inspection and test fixtures do not prove an ol
 
 ## S01.1 · Old writer and hidden owner
 
+### TK-27 implementation update
+
+Store the task-only owner inside the native library manifest with an independently journaled copy outside Notes. Restore checks IDs, task order, revision ancestry and ordinary-document collisions. Never silently combine divergent history. Ordinary saves preserve the verified latest copy. A mismatched registration or damaged copy requires recovery. Development downgrade is unsupported. Earlier review follows.
+
+
 | Boundary | Checked source | Consequence |
 |---|---|---|
 | Task data | TextBlockTask, TextBlock, VeritasDocument.CodingKeys | 9d71ffe only stores priority, scheduled, due and reminder on a task. Unknown fields disappear on synthesized encoding. Optional decoding alone cannot protect a role, recurrence rule or completion event. |

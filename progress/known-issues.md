@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs TK-27 IT-03 IT-04 BK-11 BK-14 · 2026-12-31
+
+Verify actual interruption, reopen, folder provider and archive import with both handwriting modes. Task UI and reminder activation follow separately.
+
 ## Docs TK-28 TK-08 TK-19 WD-04 BK-14 · 2026-12-31
 
 Check inline undo, transfer, backup, daylight-saving and old rows in the Apple builds. Calendar day display and production Inbox remain separate.

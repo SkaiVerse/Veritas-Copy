@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs TK-27 IT-03 IT-04 BK-11 BK-14 · 2026-12-31
+
+The task-only owner lives outside ordinary Notes. Publish its versioned manifest entry, independent recovery copy and edited notes in the same checked journal. Validate both native archives and Files mirrors, retain remote-only data and reject divergent histories and hidden-ID collisions.
+
 ## Docs TK-28 TK-08 TK-19 WD-04 BK-14 · 2026-12-31
 
 Store a whole-second completion event on the checked block across inline taps and task edits. Clear it on reopening. Keep deadlines separate, and group legacy checked rows under unknown date.

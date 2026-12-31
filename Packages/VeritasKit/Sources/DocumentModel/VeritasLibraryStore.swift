@@ -32,6 +32,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         public var subjects: [LibrarySubject]
         public var summaries: [NoteCardSummary]
         public var settings: VeritasSettings
+        public var taskInbox: ManagedTaskInbox? = nil
 
         public init(
             dividers: [LibraryDivider] = [],
@@ -56,6 +57,26 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     public let assetsDirectory: URL
     public let thumbnailsDirectory: URL
     private let manifestURL: URL
+    private var inboxURL: URL { rootDirectory.appendingPathComponent(".task-inbox.json") }
+    private var reservedTaskOwner: UUID?
+    private func setReservedOwner(_ id: UUID?) {
+        noticeLock.lock()
+        reservedTaskOwner = id
+        noticeLock.unlock()
+    }
+
+    private var hasReservedOwner: Bool {
+        noticeLock.lock()
+        defer { noticeLock.unlock() }
+        return reservedTaskOwner != nil
+    }
+
+    private func isReservedOwner(_ id: UUID) -> Bool {
+        noticeLock.lock()
+        defer { noticeLock.unlock() }
+        return reservedTaskOwner == id
+    }
+
     private let linksAndTagsIndexURL: URL
     private let ioQueue = DispatchQueue(label: "com.veritas.library.io", qos: .utility)
     private let ioQueueSpecificKey = DispatchSpecificKey<UInt8>()
@@ -202,7 +223,13 @@ public final class VeritasLibraryStore: @unchecked Sendable {
 
         try? FileManager.default.createDirectory(at: notesDirectory, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: assetsDirectory, withIntermediateDirectories: true)
-        do { try recoverNotePublication() }
+        do {
+            try recoverNotePublication()
+            if FileManager.default.fileExists(atPath: inboxURL.path) {
+                let copy = try readInboxCopy()
+                setReservedOwner(copy?.owner.id)
+            }
+        }
         catch { blockForRecovery() }
         try? FileManager.default.createDirectory(at: thumbnailsDirectory, withIntermediateDirectories: true)
     }
@@ -229,6 +256,51 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         DispatchQueue.getSpecific(key: ioQueueSpecificKey) != nil
     }
 
+    // Independent before-image outside Notes. Ordinary debounced saves cannot
+    // allocate, replace or erase an Inbox, even when the UI has an older catalog.
+    private func readInboxCopy() throws -> ManagedTaskInbox? {
+        guard FileManager.default.fileExists(atPath: inboxURL.path) else { return nil }
+        let copy = try makeDecoder().decode(ManagedTaskInbox.self, from: Data(contentsOf: inboxURL))
+        try copy.validate(ordinaryIDs: [])
+        guard !isRecordDraft, !FileManager.default.fileExists(atPath: noteURL(for: copy.owner.id).path)
+            else { throw TaskInbox.Failure.visibleOwner }
+        return copy
+    }
+
+    private func verifiedCatalog(_ bytes: Data) throws -> LibraryManifest {
+        let catalog = try makeDecoder().decode(LibraryManifest.self, from: bytes)
+        guard try catalog.taskInbox == readInboxCopy() else { throw TaskInbox.Failure.conflictingOwner }
+        if let inbox = catalog.taskInbox, catalog.summaries.contains(where: { $0.id == inbox.owner.id }) {
+            throw TaskInbox.Failure.visibleOwner
+        }
+        return catalog
+    }
+
+    public func readTaskInbox() throws -> ManagedTaskInbox? {
+        try ioQueue.sync {
+            try requireReady()
+            guard !isRecordDraft else { return nil }
+            return try verifiedCatalog(Data(contentsOf: manifestURL)).taskInbox
+        }
+    }
+
+    private func preservingInbox(_ proposed: LibraryManifest) throws -> LibraryManifest {
+        var result = proposed
+        let copy = try readInboxCopy()
+        if let copy {
+            guard !proposed.summaries.contains(where: { $0.id == copy.owner.id }) else {
+                throw TaskInbox.Failure.visibleOwner
+            }
+            if let stale = proposed.taskInbox, stale.revision != copy.revision, !copy.descends(from: stale) {
+                throw TaskInbox.Failure.conflictingOwner
+            }
+        } else if proposed.taskInbox != nil || hasReservedOwner {
+            throw TaskInbox.Failure.missingOwner
+        }
+        result.taskInbox = copy
+        return result
+    }
+
     public func loadManifestOrBootstrap() -> LibraryManifest {
         guard !requiresRestoreRecovery else { return LibraryManifest() }
         let fm = FileManager.default
@@ -236,6 +308,10 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             do {
                 let data = try Data(contentsOf: manifestURL)
                 var loaded = try makeDecoder().decode(LibraryManifest.self, from: data)
+                if loaded.taskInbox != nil || fm.fileExists(atPath: inboxURL.path) {
+                    do { _ = try verifiedCatalog(data) }
+                    catch { blockForRecovery(); return loaded }
+                }
                 var didMutate = false
                 // Guarantee a default "Welcome" folder exists and all active notes belong inside a folder
                 if loaded.subjects.isEmpty {
@@ -290,13 +366,24 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                         try? rawData.write(to: backupURL, options: .atomic)
                     }
                 }
-                let recovered = recoverManifestFromNotesLocked()
+                var recovered = recoverManifestFromNotesLocked()
+            do { recovered = try preservingInbox(recovered) }
+            catch { blockForRecovery() }
                 noticeLock.lock()
                 manifestRecoveryNoticeStorage = "Library index (manifest.json) could not be read and was rebuilt from \(recovered.summaries.count) note file(s). A backup of the damaged file was saved."
                 noticeLock.unlock()
                 scheduleLinksAndTagsWarmup(expectedSummaryCount: recovered.summaries.count)
                 return recovered
             }
+        }
+
+        if fm.fileExists(atPath: inboxURL.path) {
+            let recovered = recoverManifestFromNotesLocked()
+            do {
+                let catalog = try preservingInbox(recovered)
+                try saveManifest(catalog)
+                return catalog
+            } catch { blockForRecovery(); return recovered }
         }
 
         // Bootstrap starter workspace for genuine first launch (manifest file does not exist yet)
@@ -348,7 +435,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     public func saveManifest(_ manifest: LibraryManifest) throws {
         try ioQueue.sync {
             try requireReady()
-            try makeEncoder().encode(manifest).write(to: manifestURL, options: .atomic)
+            try makeEncoder().encode(preservingInbox(manifest)).write(to: manifestURL, options: .atomic)
             clearPendingManifest()
         }
         syncLinksAndTagsDeletionFlags(from: manifest.summaries)
@@ -913,9 +1000,14 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         let previous: String?
         let replacement: String
         var sticker: String? = nil
+        var inbox: Bool? = nil
     }
 
     private func publicationTarget(_ item: PublicationEntry) throws -> URL {
+        if item.inbox == true {
+            guard item.id == nil, item.sticker == nil else { throw CocoaError(.fileReadCorruptFile) }
+            return inboxURL
+        }
         guard let name = item.sticker else { return item.id.map { noteURL(for: $0) } ?? manifestURL }
         guard item.id == nil, item.previous == nil, !name.isEmpty, !name.hasPrefix("."),
               !name.contains("/"), !name.contains("\\"), !name.contains("\0"),
@@ -948,7 +1040,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             let bytes = try Data(contentsOf: manifestURL)
             var notes = [UUID: String]()
             for id in ids { notes[id] = try noteRevision(id) }
-            return RestoreSnapshot(manifest: try makeDecoder().decode(LibraryManifest.self, from: bytes),
+            return RestoreSnapshot(manifest: try verifiedCatalog(bytes),
                                    catalogHash: Self.sha256Hex(of: bytes), notes: notes)
         }
     }
@@ -956,7 +1048,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     /// Library Tasks can target existing Docs and one explicitly requested new Doc.
     /// Never bootstrap a missing catalog,
     /// flush other editors or claim a pending save as the baseline for this operation.
-    public func taskEditSnapshot(for ids: [UUID], creating: UUID? = nil) throws -> RestoreSnapshot {
+    public func taskEditSnapshot(for ids: [UUID], creating: UUID? = nil, inboxID: UUID? = nil) throws -> RestoreSnapshot {
         try ioQueue.sync {
             try requireReady()
             guard !isRecordDraft, !ids.isEmpty, Set(ids).count == ids.count,
@@ -964,13 +1056,19 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                 throw TextBlockError.stale
             }
             let bytes = try Data(contentsOf: manifestURL)
-            let manifest = try makeDecoder().decode(LibraryManifest.self, from: bytes)
+            let manifest = try verifiedCatalog(bytes)
+            if let inboxID {
+                guard ids.contains(inboxID), creating != inboxID,
+                      manifest.taskInbox == nil || manifest.taskInbox?.owner.id == inboxID,
+                      !manifest.summaries.contains(where: { $0.id == inboxID }),
+                      try noteRevision(inboxID) == "absent" else { throw TextBlockError.stale }
+            }
             if let creating {
                 guard ids.count == 2, ids.last == creating else { throw TextBlockError.stale }
             }
             let owners = Dictionary(grouping: manifest.summaries, by: \.id)
             var revisions = [UUID: String]()
-            for id in ids {
+            for id in ids where id != inboxID {
                 if id == creating {
                     guard owners[id] == nil, try noteRevision(id) == "absent" else { throw TextBlockError.stale }
                     revisions[id] = "absent"
@@ -1086,14 +1184,25 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             guard pendingManifest == nil, ids.allSatisfy({ pendingDocSaves[$0] == nil }) else {
                 throw CocoaError(.fileWriteFileExists)
             }
+            let previousInbox = try readInboxCopy()
+            let nextInbox = manifest.taskInbox
+            if previousInbox != nil || nextInbox != nil {
+                guard !isRecordDraft, let expected, expected.manifest.taskInbox == previousInbox,
+                      let nextInbox, pendingDocSaves[nextInbox.owner.id] == nil,
+                      try noteRevision(nextInbox.owner.id) == "absent" else { throw TaskInbox.Failure.conflictingOwner }
+                try nextInbox.validate(ordinaryIDs: Set(manifest.summaries.map(\.id)).union(ids))
+                if let previousInbox, !nextInbox.descends(from: previousInbox) {
+                    guard try nextInbox.persisted() == previousInbox else { throw TaskInbox.Failure.conflictingOwner }
+                }
+            }
             let root = publicationRoot
             let marker = root.appendingPathComponent("pending.json")
             if fm.fileExists(atPath: root.path) { try fm.removeItem(at: root) }
             try fm.createDirectory(at: root, withIntermediateDirectories: false)
             defer { if !fm.fileExists(atPath: marker.path) { try? fm.removeItem(at: root) } }
             var entries = [PublicationEntry]()
-            func stage(_ data: Data, id: UUID?) throws {
-                let target = id.map { noteURL(for: $0) } ?? manifestURL
+            func stage(_ data: Data, id: UUID?, inbox: Bool = false) throws {
+                let target = inbox ? inboxURL : (id.map { noteURL(for: $0) } ?? manifestURL)
                 var hash: String?
                 if fm.fileExists(atPath: target.path) {
                     let original = try Data(contentsOf: target)
@@ -1103,7 +1212,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                     guard try Self.sha256Hex(ofFile: copy) == hash else { throw CocoaError(.fileWriteUnknown) }
                 }
                 try data.write(to: root.appendingPathComponent("new-" + target.lastPathComponent), options: .atomic)
-                entries.append(PublicationEntry(id: id, previous: hash, replacement: Self.sha256Hex(of: data)))
+                entries.append(PublicationEntry(id: id, previous: hash, replacement: Self.sha256Hex(of: data), inbox: inbox ? true : nil))
             }
             for id in ids {
                 let note = try load(id)
@@ -1125,6 +1234,9 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                     entries.append(item)
                 }
             }
+            if let nextInbox, nextInbox.revision != previousInbox?.revision {
+                try stage(makeEncoder().encode(nextInbox), id: nil, inbox: true)
+            }
             try stage(makeEncoder().encode(manifest), id: nil)
             try JSONEncoder().encode(entries).write(to: marker, options: .atomic)
             do {
@@ -1139,6 +1251,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                 // Discard derived state before clearing the durable recovery marker.
                 if fm.fileExists(atPath: linksAndTagsIndexURL.path) { try fm.removeItem(at: linksAndTagsIndexURL) }
                 try fm.removeItem(at: marker)
+                setReservedOwner(nextInbox?.owner.id)
             } catch {
                 do { try recoverNotePublication() } catch {
                     blockForRecovery()
@@ -1167,6 +1280,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         var affectedBacklinks: Set<UUID>?
         try ioQueue.sync {
             try requireReady()
+            guard !isReservedOwner(document.id) else { throw TaskInbox.Failure.visibleOwner }
             try makeEncoder().encode(document).write(to: noteURL(for: document.id), options: .atomic)
             pendingDocSaves.removeValue(forKey: document.id)?.workItem.cancel()
             affectedBacklinks = detectBacklinkChangeLocked(for: document)
@@ -1182,7 +1296,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     /// Encodes and persists large notes off the main thread so 3,500+ stroke editing never freezes the UI.
     public func scheduleSaveDocument(_ document: VeritasDocument, debounce: TimeInterval = 0.30) {
         // R4: Private Doc-owned whiteboards save strictly through their parent Doc manifest.
-        guard document.isPrivateDocBoard != true, !requiresRestoreRecovery else { return }
+        guard document.isPrivateDocBoard != true, !requiresRestoreRecovery, !isReservedOwner(document.id) else { return }
         let docID = document.id
         let adaptiveDebounce = document.strokes.count > 1200 ? max(debounce, 1.25) : debounce
         upsertLinksAndTagsEntry(for: document, immediateDiskSave: false)
@@ -1224,6 +1338,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     private func writePendingDocument(_ id: UUID) throws {
         try requireReady()
         guard let pending = pendingDocSaves[id] else { return }
+        guard !isReservedOwner(id) else { throw TaskInbox.Failure.visibleOwner }
         try makeEncoder().encode(pending.document).write(to: noteURL(for: id), options: .atomic)
         pendingDocSaves.removeValue(forKey: id)?.workItem.cancel()
     }
@@ -1231,7 +1346,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
     private func writePendingManifest() throws {
         try requireReady()
         guard let manifest = pendingManifest else { return }
-        try makeEncoder().encode(manifest).write(to: manifestURL, options: .atomic)
+        try makeEncoder().encode(preservingInbox(manifest)).write(to: manifestURL, options: .atomic)
         clearPendingManifest()
     }
 
