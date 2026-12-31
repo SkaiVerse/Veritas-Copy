@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.5 · BM-16 BM-20 DS-15 IX-19 DI-14 · 2026-12-31
+
+Device verification remains open for G02.5. Check viewer dismissal, rapid repeated taps, rotation, focus, caption keyboard and Markup return in both panes.
+
 ## Docs G02.4 · BM-16 BM-20 DS-15 IX-19 · 2026-12-31
 
 Device verification remains open for G02.4. Compare all four corners and saved marks at 1× through 4×, rotation, pan limits and viewer return on iPad. No visual pass claimed.

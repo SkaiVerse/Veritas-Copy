@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_viewer_handoff_waits_for_actual_dismissal(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        view = source[source.index(".fullScreenCover(item: $viewerImageTarget"):source.index('.alert("Rename File"')]
+        self.assertIn("onDismiss: finishPhotoViewer", view)
+        self.assertNotIn("DispatchQueue.main.async", view)
+        self.assertNotIn("?? target", view)
+        finish = source[source.index("private func finishPhotoViewer"):source.index("private func setImageDisplayFit")]
+        self.assertLess(finish.index("viewerFollowup = nil"), finish.index("switch pending.action"))
+        self.assertIn("pending.resolve(in: document, current: insertionOrigin)", finish)
+
     def test_g02_viewer_zooms_image_and_markup_together_with_consistent_doc_fit(self):
         editor = Path("App/Sources/Editor")
         view = (editor / "DocsMediaAndLinks.swift").read_text(encoding="utf-8")
@@ -35,7 +45,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(size.count("pushDocUndo()"), 1)
         self.assertLess(size.index("DocsPhotoRows.sizing"), size.index("pushDocUndo()"))
         model = (editor / "DocsPhotoRows.swift").read_text(encoding="utf-8")
-        sizing = model[model.index("static func sizing"):model.index("enum Action")]
+        sizing = model[model.index("static func sizing"):model.index("enum Action { case join, swap, separate }")]
         self.assertIn("!images[i].isLocked", sizing)
         self.assertIn("edit(.separate, id: id", sizing)
 
@@ -54,7 +64,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn("if !classicToolbars, request.option.kind == .image, count > 1", view)
         self.assertIn("DocsPhotoRows.pairBatch(&updated.images, startingAt: start)", view)
         source = (editor / "DocsPhotoRows.swift").read_text(encoding="utf-8")
-        batch = source[source.index("static func pairBatch"):source.index("enum Action")]
+        batch = source[source.index("static func pairBatch"):source.index("enum Action { case join, swap, separate }")]
         for part in ["guard images.indices.contains(start)", "batch.count >= 5", "$0.anchorCharIndex == anchor",
                      "!$0.isLocked", "remaining == 5", "images[index].groupID = group", "1.25 * h"]:
             self.assertIn(part, batch)

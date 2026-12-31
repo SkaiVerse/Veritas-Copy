@@ -579,6 +579,7 @@ public struct TextDocumentEditorView: View {
     @State private var showPageInfo = false
     @State private var showDocsImageStyleID: UUID?
     @DocsPresentationState private var viewerImageTarget: VeritasImageObject?
+    @DocsPresentationState private var viewerFollowup: DocsPhotoFollowup?
     @DocsPresentationState private var markupImageTarget: VeritasImageObject?
     @DocsPresentationState private var captionImageTarget: VeritasImageObject?
     @State private var captionDraft = ""
@@ -1738,19 +1739,19 @@ public struct TextDocumentEditorView: View {
                 }
                 .id(file.id)
             }
-            .fullScreenCover(item: $viewerImageTarget) { target in
-                let liveTarget = document.images.first(where: { $0.id == target.id }) ?? target
-                let imgURL = PDFAndExportManager.resolveAssetURL(filename: liveTarget.assetFilename, assetDirectory: assetDirectory)
-                let markupURL: URL? = liveTarget.markupFilename.map {
+            .fullScreenCover(item: $viewerImageTarget, onDismiss: finishPhotoViewer) { target in
+                let liveTarget = document.images.first { $0.id == target.id && $0.assetFilename == target.assetFilename }
+                let imgURL = PDFAndExportManager.resolveAssetURL(filename: target.assetFilename, assetDirectory: assetDirectory)
+                let markupURL: URL? = liveTarget?.markupFilename.map {
                     PDFAndExportManager.resolveAssetURL(filename: $0, assetDirectory: assetDirectory)
                 }
                 let markupCanvasSize: CGSize? = {
-                    if let cw = liveTarget.markupCanvasWidth, let ch = liveTarget.markupCanvasHeight, cw > 1, ch > 1 {
+                    if let cw = liveTarget?.markupCanvasWidth, let ch = liveTarget?.markupCanvasHeight, cw > 1, ch > 1 {
                         return CGSize(width: cw, height: ch)
                     }
                     return nil
                 }()
-                if let uiImage = PDFAndExportManager.cachedDownsampledImage(at: imgURL, maxPixelEdge: 2048.0) {
+                if let liveTarget, let uiImage = PDFAndExportManager.cachedDownsampledImage(at: imgURL, maxPixelEdge: 2048.0) {
                     DocsImageViewerSheet(
                         image: uiImage,
                         markupURL: markupURL,
@@ -1761,15 +1762,8 @@ public struct TextDocumentEditorView: View {
                         readOnly: docViewMode.isReadOnly || liveTarget.isLocked,
                         setFit: { setImageDisplayFit(id: liveTarget.id, fit: $0) },
                         setSize: { setImageDisplaySize(id: liveTarget.id, size: $0) },
-                        openMarkup: {
-                            DispatchQueue.main.async { markupImageTarget = liveTarget }
-                        },
-                        editCaption: {
-                            DispatchQueue.main.async {
-                                captionDraft = liveTarget.caption ?? ""
-                                captionImageTarget = liveTarget
-                            }
-                        }
+                        openMarkup: { queuePhotoFollowup(.markup, photo: liveTarget) },
+                        editCaption: { queuePhotoFollowup(.caption, photo: liveTarget) }
                     )
                 } else {
                     NavigationStack {
@@ -2290,7 +2284,10 @@ public struct TextDocumentEditorView: View {
         cellTitleRequest = nil
         invalidateFile()
         taskCompletionNotice = nil
+        viewerFollowup = nil
         viewerImageTarget = nil
+        markupImageTarget = nil
+        captionImageTarget = nil
         renameFileTarget = nil
         renameFileDraft = ""
         audioSnapshotBeforeQuickLook = nil
@@ -10679,6 +10676,28 @@ public struct TextDocumentEditorView: View {
             list[idx].blockID = blockID
             list[idx].createdAt = timestamp
             document.docsSketches = list
+        }
+    }
+
+    private func queuePhotoFollowup(_ action: DocsPhotoFollowup.Action, photo: VeritasImageObject) {
+        guard viewerImageTarget?.id == photo.id, viewerFollowup == nil,
+              !docViewMode.isReadOnly, ownsActivePane, document.id == textDocSessionID else { return }
+        viewerFollowup = DocsPhotoFollowup(action: action, owner: document.id, origin: insertionOrigin, photo: photo)
+    }
+
+    private func finishPhotoViewer() {
+        guard let pending = viewerFollowup else { return }
+        viewerFollowup = nil
+        guard ownsActivePane, !docViewMode.isReadOnly, document.id == textDocSessionID,
+              let photo = pending.resolve(in: document, current: insertionOrigin) else {
+            showToast("Photo changed. Open it again to edit.")
+            return
+        }
+        switch pending.action {
+        case .markup: markupImageTarget = photo
+        case .caption:
+            captionDraft = photo.caption ?? ""
+            captionImageTarget = photo
         }
     }
 

@@ -114,6 +114,23 @@ enum DocsPhotoBatchLoader {
     }
 }
 
+struct DocsPhotoFollowup {
+    enum Action { case markup, caption }
+    let action: Action
+    let owner: UUID
+    let origin: DocsInsertionOrigin
+    let photo: VeritasImageObject
+
+    func resolve(in document: VeritasDocument, current: DocsInsertionOrigin) -> VeritasImageObject? {
+        guard document.id == owner, current == origin, document.deletedAt == nil,
+              document.layoutMode == .textDocument else { return nil }
+        return document.images.first {
+            $0.id == photo.id && !$0.isLocked && $0.assetFilename == photo.assetFilename &&
+                $0.markupFilename == photo.markupFilename && $0.caption == photo.caption
+        }
+    }
+}
+
 /// A group on two or three anchored photos is a presentation hint. Older readers still
 /// get ordinary assets at the same paragraph. Never infer groups on open.
 struct DocsPhotoRows {

@@ -4,6 +4,26 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    func testViewerFollowupRequiresTheSameOwnerPaneAndPhotoBytes() throws {
+        var note = VeritasDocument(title: "Photos", layoutMode: .textDocument)
+        let target = photo(0)
+        note.images = [target]
+        let mount = UUID()
+        func origin(_ secondary: Bool) -> DocsInsertionOrigin {
+            .init(mount: mount, route: DocsPageRoute(), edit: 2, secondary: secondary)
+        }
+        let request = DocsPhotoFollowup(action: .caption, owner: note.id, origin: origin(false), photo: target)
+        XCTAssertEqual(request.resolve(in: note, current: origin(false))?.id, target.id)
+        XCTAssertNil(request.resolve(in: note, current: origin(true)))
+        note.images[0].isLocked = true
+        XCTAssertNil(request.resolve(in: note, current: origin(false)))
+        note.images[0] = target
+        note.images[0].assetFilename = "replacement.png"
+        XCTAssertNil(request.resolve(in: note, current: origin(false)))
+        note.images = []
+        XCTAssertNil(request.resolve(in: note, current: origin(false)))
+    }
+
     func testLargePhotoKeepsRemainingPairAndDoesNotRejoinOnAuto() throws {
         var photos = [photo(1), photo(1), photo(1)]
         let group = UUID()

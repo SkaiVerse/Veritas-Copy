@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.5 · BM-16 BM-20 DS-15 IX-19 DI-14 · 2026-12-31
+
+codex/craft-tables after 5e200b3c415dc9ffbb836ccb21ea859dcd70c818. Local-only instruction in effect. Windows Python 3.11. A one-turn dispatch can present Caption or Markup over the outgoing viewer. Carry the requested action to onDismiss, consume once and check mount, pane, owner, route, edit, lock, asset and existing markup or caption. Never resurrect a removed target in the viewer. Clear pending presentations on Doc changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-16 BM-20 DS-15 IX-19 DI-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 231 tests. Two portable selectors initially stopped at the new follow-up Action instead of the photo row Action. Scoped both to join, swap and separate without dropping an assertion. Added portable dismissal ordering and hosted owner, pane, removal, lock and replacement cases. |
+| Local Apple suite | BM-16 BM-20 DS-15 IX-19 DI-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-16 BM-20 DS-15 IX-19 DI-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check viewer dismissal, rapid repeated taps, rotation, focus, caption keyboard and Markup return in both panes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.4 · BM-16 BM-20 DS-15 IX-19 · 2026-12-31
 
 codex/craft-tables after ba0230970d1dee36f1c5f32f79212633186123a0. Local-only instruction in effect. Windows Python 3.11. Clip 11 at 107, 114 and 124 seconds separates full-photo viewing from placement fit. The previous viewer enlarged only the photo frame and left markup at viewport size. Scale both together over black. Match the placement menu default of Fill, show the full original in the viewer and block edits on a locked target. Keep native drawing bytes and pinch and double-tap ranges unchanged.

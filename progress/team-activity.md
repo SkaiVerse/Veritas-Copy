@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.5 · BM-16 BM-20 DS-15 IX-19 DI-14 · 2026-12-31
+
+Codex on codex/craft-tables from 5e200b3. Present photo editors only after full-screen dismissal. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.4 · BM-16 BM-20 DS-15 IX-19 · 2026-12-31
 
 Codex on codex/craft-tables from ba02309. Keep markup registered to the full photo during viewer zoom. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

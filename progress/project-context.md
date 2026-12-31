@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.5 · BM-16 BM-20 DS-15 IX-19 DI-14 · 2026-12-31
+
+A one-turn dispatch can present Caption or Markup over the outgoing viewer. Carry the requested action to onDismiss, consume once and check mount, pane, owner, route, edit, lock, asset and existing markup or caption. Never resurrect a removed target in the viewer. Clear pending presentations on Doc changes.
+
 ## Docs G02.4 · BM-16 BM-20 DS-15 IX-19 · 2026-12-31
 
 Clip 11 at 107, 114 and 124 seconds separates full-photo viewing from placement fit. The previous viewer enlarged only the photo frame and left markup at viewport size. Scale both together over black. Match the placement menu default of Fill, show the full original in the viewer and block edits on a locked target. Keep native drawing bytes and pinch and double-tap ranges unchanged.

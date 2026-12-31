@@ -500,8 +500,8 @@ struct DocsImageViewerSheet: View {
                             .foregroundStyle(.white)
 
                             Button {
-                                dismiss()
                                 openMarkup()
+                                dismiss()
                             } label: {
                                 Label("Markup", systemImage: "pencil.tip.crop.circle")
                                     .font(.caption.weight(.semibold))
@@ -512,8 +512,8 @@ struct DocsImageViewerSheet: View {
                             .foregroundStyle(.white)
 
                             Button {
-                                dismiss()
                                 editCaption()
+                                dismiss()
                             } label: {
                                 Label(caption.isEmpty ? "Caption" : "Edit", systemImage: "text.below.photo")
                                     .font(.caption.weight(.semibold))
