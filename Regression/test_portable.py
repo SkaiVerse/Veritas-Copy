@@ -14,6 +14,20 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_title_emoji_keeps_native_input_and_checks_selection_and_owner(self):
+        editor = Path("App/Sources/Editor")
+        code = (editor / "DocsEmoji.swift").read_text(encoding="utf-8")
+        session = code[code.index("final class DocsTitleEmojiSession"):]
+        for token in ("view.isFirstResponder", "window === view.window", "view.markedTextRange == nil",
+                      "menu.id == id", "route == menu.route", "token == menu.token", "text.utf16.elementsEqual(title.utf16)",
+                      "input.selectedTextRange = range", "input.insertText(glyph)"):
+            self.assertIn(token, session)
+        self.assertNotIn(".delegate =", session)
+        title = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        stage = title[title.index("private var titleEmojiEnabled"):title.index("private var titleMetadata")]
+        for token in ("ownsActivePane", "!classicToolbars", ".focused($isTitleFocused)", "DocsTitleEmojiObserver", "axis: .vertical"):
+            self.assertIn(token, stage)
+
     def test_s02_body_emoji_requires_live_plaintext_and_explicit_completion(self):
         src = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         section = src[src.index("private func emojiToken"):src.index("private var mention: DocsMentionQuery")]

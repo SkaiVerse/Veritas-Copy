@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.19 · BM-22 BM-15 BL-10 · 2026-12-31
+
+Comparison 71. Keep SwiftUI title editing, styling, wrapping and saving. Observe only while the modern title owns focus. Check native first responder, window, overlap, exact text, selection, composition, pane, route and edit generation. Use native selection and insertText for one explicit choice. No delegate replacement. Unknown shortcode text remains literal.
+
 ## Docs S02.18 · BM-22 BM-15 IX-23 BL-10 · 2026-12-31
 
 Comparison 71. Use the existing inline suggestion position and keyboard command priority. Re-evaluate only bounded typed tokens. Exclude composition, links, code fonts, object content, anchors and hidden rows. Verify pane, owner, generation, caret, route, edit and token on choice. Escape leaves text as entered. Use one existing attributed edit for history and caret, preserving ordinary Return until highlighted. No new recognizer or storage.

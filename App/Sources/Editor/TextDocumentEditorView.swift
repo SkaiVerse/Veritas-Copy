@@ -685,6 +685,7 @@ public struct TextDocumentEditorView: View {
     @GestureState private var imageTransformActive = false
 
     @FocusState private var isTitleFocused: Bool
+    @StateObject private var titleEmoji = DocsTitleEmojiSession()
 
     private var isPaperDark: Bool {
         if !classicToolbars, let customPaper = activePageStyle?.documentColorHex.flatMap({ DocsPageLayout.uiColor(hex: $0) }) {
@@ -1228,6 +1229,16 @@ public struct TextDocumentEditorView: View {
                         .id(presentation)
                         .transition(reduceSelectionMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
                         .zIndex(62)
+                    } else if let menu = titleEmoji.menu, titleEmojiEnabled,
+                              menu.owner == document.id, menu.route == route,
+                              menu.revision == externalDocumentUndoNonce {
+                        LazyTypeErasedNode {
+                            DocsEmojiStrip(menu: menu) { glyph in
+                                guard titleEmojiEnabled else { return }
+                                titleEmoji.choose(menu.id, glyph: glyph, title: document.title, owner: document.id,
+                                                  revision: externalDocumentUndoNonce, route: route)
+                            }
+                        }
                     } else if let mention = mentionEdit, mention.owner == document.id,
                               mention.revision == externalDocumentUndoNonce, mention.route == route,
                               ownsActivePane, canInsert, !classicToolbars, !insertVisible,
@@ -7663,6 +7674,11 @@ public struct TextDocumentEditorView: View {
         }
     }
 
+    private var titleEmojiEnabled: Bool {
+        isTitleFocused && ownsActivePane && document.id == textDocSessionID && !classicToolbars &&
+            !docViewMode.isReadOnly && folderSheet == nil && !showPageInfo
+    }
+
     private var titleField: some View {
         TextField(
             classicToolbars ? "Note Heading" : "Untitled",
@@ -7677,6 +7693,28 @@ public struct TextDocumentEditorView: View {
             axis: .vertical
         )
         .focused($isTitleFocused)
+        .background {
+            if titleEmojiEnabled {
+                DocsTitleEmojiObserver(session: titleEmoji, owner: document.id,
+                                       revision: externalDocumentUndoNonce, route: route)
+                    .allowsHitTesting(false)
+            }
+        }
+        .onChange(of: titleEmojiEnabled) { _, enabled in if !enabled { titleEmoji.clear() } }
+        .onDisappear { titleEmoji.clear() }
+        .onKeyPress(keys: [.upArrow, .downArrow, .escape, .return]) { press in
+            guard titleEmojiEnabled, let menu = titleEmoji.menu, press.modifiers.isEmpty,
+                  menu.owner == document.id, menu.revision == externalDocumentUndoNonce, menu.route == route
+            else { return .ignored }
+            if press.key == .escape { titleEmoji.clear(); return .handled }
+            if press.key == .return {
+                guard let glyph = menu.highlighted else { return .ignored }
+                return titleEmoji.choose(menu.id, glyph: glyph, title: document.title, owner: document.id,
+                                         revision: externalDocumentUndoNonce, route: route) ? .handled : .ignored
+            }
+            titleEmoji.move(press.key == .downArrow ? 1 : -1)
+            return .handled
+        }
         .font(Font(DocsPageLayout.font(
             activePageStyle?.face ?? .system,
             size: classicToolbars

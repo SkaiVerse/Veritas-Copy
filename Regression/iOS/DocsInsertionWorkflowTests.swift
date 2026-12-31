@@ -302,6 +302,43 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testTitleEmojiSessionRechecksFieldSelectionAndOwnerAndPreservesSuffix() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 480, height: 480))
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let frame = CGRect(x: 10, y: 60, width: 430, height: 80)
+        let marker = UIView(frame: frame)
+        let field = UITextField(frame: frame)
+        controller.view.addSubview(marker)
+        controller.view.addSubview(field)
+        let title = "😀 :smile rest"
+        field.text = title
+        XCTAssertTrue(field.becomeFirstResponder())
+        let session = DocsTitleEmojiSession()
+        let id = UUID()
+        let route = DocsPageRoute()
+        func menu() throws -> DocsEmojiMenu {
+            let caret = try XCTUnwrap(field.position(from: field.beginningOfDocument, offset: 9))
+            field.selectedTextRange = field.textRange(from: caret, to: caret)
+            session.changed(field, in: marker, owner: id, revision: 1, route: route)
+            return try XCTUnwrap(session.menu)
+        }
+        let first = try menu()
+        XCTAssertFalse(session.choose(first.id, glyph: "😄", title: title, owner: UUID(), revision: 1, route: route))
+        let second = try menu()
+        field.selectedTextRange = field.textRange(from: field.endOfDocument, to: field.endOfDocument)
+        XCTAssertFalse(session.choose(second.id, glyph: "😄", title: title, owner: id, revision: 1, route: route))
+        XCTAssertEqual(field.text, title)
+        let third = try menu()
+        XCTAssertTrue(session.choose(third.id, glyph: "😄", title: title, owner: id, revision: 1, route: route))
+        XCTAssertEqual(field.text, "😀 😄 rest")
+        XCTAssertTrue(field.isFirstResponder)
+        XCTAssertNil(session.menu)
+    }
+
+    @MainActor
     func testBodyEmojiExplicitChoiceAndHardwareUndoInBothPanes() async throws {
         for secondary in [false, true] {
             var note = VeritasDocument(title: "Emoji", layoutMode: .textDocument, richBodyPlainText: "😀 ")

@@ -157,3 +157,113 @@ struct DocsEmojiStrip: View {
         .accessibilityAction(.escape) { choose(nil) }
     }
 }
+
+/// Observe the focused title input without replacing SwiftUI's text field,
+/// delegate, line wrapping, native undo manager or keyboard.
+@MainActor
+final class DocsTitleEmojiSession: ObservableObject {
+    @Published private(set) var menu: DocsEmojiMenu?
+    private weak var input: (UIView & UITextInput)?
+    private weak var anchor: UIView?
+    private var original = ""
+
+    private func state(_ view: UIView & UITextInput, in marker: UIView) -> (String, DocsEmoji.Token)? {
+        guard view.isFirstResponder, let window = marker.window, window === view.window,
+              marker.convert(marker.bounds, to: window).intersects(view.convert(view.bounds, to: window)),
+              view.markedTextRange == nil, let selected = view.selectedTextRange, selected.isEmpty,
+              let full = view.textRange(from: view.beginningOfDocument, to: view.endOfDocument),
+              let text = view.text(in: full) else { return nil }
+        let caret = view.offset(from: view.beginningOfDocument, to: selected.start)
+        guard let token = DocsEmoji.token(text as NSString, selection: NSRange(location: caret, length: 0),
+                                          marked: false) else { return nil }
+        return (text, token)
+    }
+
+    func changed(_ view: UIView & UITextInput, in marker: UIView, owner: UUID, revision: Int, route: DocsPageRoute) {
+        guard let (text, token) = state(view, in: marker) else { clear(); return }
+        let choices = DocsEmoji.choices(token.key)
+        guard !choices.isEmpty else { clear(); return }
+        original = text
+        input = view
+        anchor = marker
+        menu = DocsEmojiMenu(owner: owner, revision: revision, route: route, edit: 0, token: token, choices: choices)
+    }
+
+    func selectionChanged(_ view: UIView & UITextInput) {
+        guard input === view, let anchor, let menu else { return }
+        guard let (text, token) = state(view, in: anchor),
+              text.utf16.elementsEqual(original.utf16), token == menu.token else { clear(); return }
+    }
+
+    func clear() {
+        if menu != nil { menu = nil }
+        original = ""
+        input = nil
+        anchor = nil
+    }
+
+    func move(_ delta: Int) { menu?.move(delta) }
+
+    @discardableResult
+    func choose(_ id: UUID, glyph: String?, title: String, owner: UUID, revision: Int, route: DocsPageRoute) -> Bool {
+        guard let menu, menu.id == id else { return false }
+        guard let glyph, menu.choices.contains(where: { $0.glyph == glyph }),
+              owner == menu.owner, revision == menu.revision, route == menu.route,
+              let input, let anchor, let (text, token) = state(input, in: anchor),
+              token == menu.token, original.utf16.elementsEqual(title.utf16), text.utf16.elementsEqual(title.utf16),
+              let start = input.position(from: input.beginningOfDocument, offset: token.range.location),
+              let end = input.position(from: start, offset: token.range.length),
+              let range = input.textRange(from: start, to: end), input.text(in: range) == token.raw else {
+            clear()
+            return false
+        }
+        clear()
+        input.selectedTextRange = range
+        input.insertText(glyph)
+        return true
+    }
+}
+
+struct DocsTitleEmojiObserver: UIViewRepresentable {
+    let session: DocsTitleEmojiSession
+    let owner: UUID
+    let revision: Int
+    let route: DocsPageRoute
+
+    final class Marker: UIView {
+        var configuration: DocsTitleEmojiObserver?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            let center = NotificationCenter.default
+            for name in [UITextField.textDidChangeNotification, UITextView.textDidChangeNotification] {
+                center.addObserver(self, selector: #selector(change(_:)), name: name, object: nil)
+            }
+            for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification] {
+                center.addObserver(self, selector: #selector(selection(_:)), name: name, object: nil)
+            }
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        @objc private func change(_ event: Notification) {
+            guard let view = event.object as? (UIView & UITextInput), view.isFirstResponder,
+                  let configuration else { return }
+            configuration.session.changed(view, in: self, owner: configuration.owner,
+                                          revision: configuration.revision, route: configuration.route)
+        }
+
+        @objc private func selection(_ event: Notification) {
+            guard let view = event.object as? (UIView & UITextInput) else { return }
+            configuration?.session.selectionChanged(view)
+        }
+    }
+
+    func makeUIView(context: Context) -> Marker { Marker(frame: .zero) }
+    func updateUIView(_ marker: Marker, context: Context) { marker.configuration = self }
+    static func dismantleUIView(_ marker: Marker, coordinator: ()) {
+        marker.configuration = nil
+        NotificationCenter.default.removeObserver(marker)
+    }
+}
