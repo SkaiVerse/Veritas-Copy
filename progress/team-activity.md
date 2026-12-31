@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs BM-03 BM-12 KA-06 · 2027-01-01
+
+Isolated integration candidate only. Frozen 511b627 on codex/integration-72 passed CircleCI pipeline 358 job 350 portable, package and table checks. The iPad simulator test target failed compilation before execution. No IPA. Use CGFloat.nan and CGFloat.infinity in GeminiP1GeometryTests to select the intended CGPoint initializer. Preserve invalid-input and recovery assertions. No application change.
+
 ## Docs CL-99 CL-109 IX-25 KA-06 · 2027-01-01
 
 Isolated integration candidate only. Route saved and deleted feedback through the same placement, view and pane token as selection. Clear hidden selection, retain filters and scroll offsets, and consume each result once. Reuse the outcome handler across sheets and expanded views.

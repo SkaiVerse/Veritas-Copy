@@ -142,9 +142,9 @@ final class GeminiP1GeometryTests: XCTestCase {
     func testB02TrackingGuardsNonFiniteAndNonPositiveZoom() {
         var tracking = DocsBlockPull.Tracking()
         XCTAssertTrue(tracking.update(CGPoint(x: 40, y: 0), zoom: 1))
-        XCTAssertFalse(tracking.update(CGPoint(x: .nan, y: 0), zoom: 1))
+        XCTAssertFalse(tracking.update(CGPoint(x: CGFloat.nan, y: 0), zoom: 1))
         XCTAssertTrue(tracking.update(CGPoint(x: -40, y: 0), zoom: 1))
-        XCTAssertFalse(tracking.update(CGPoint(x: -40, y: .infinity), zoom: 1))
+        XCTAssertFalse(tracking.update(CGPoint(x: -40, y: CGFloat.infinity), zoom: 1))
         XCTAssertTrue(tracking.update(CGPoint(x: 40, y: 0), zoom: 1))
         XCTAssertFalse(tracking.update(CGPoint(x: 40, y: 0), zoom: 0))
         XCTAssertFalse(tracking.update(CGPoint(x: 40, y: 0), zoom: -1))

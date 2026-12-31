@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs BM-03 BM-12 KA-06 · 2027-01-01
+
+Job 350 reported ambiguous nan and infinity at lines 145 and 147. Portable guard now checks explicit types. One authorized build used. Native confirmation pending.
+
 ## Docs CL-99 CL-109 IX-25 KA-06 · 2027-01-01
 
 The inline host lost the banner on close and kept an invisible record selected. Verify the banner and selected state after actual reload on device.

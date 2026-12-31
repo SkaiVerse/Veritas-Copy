@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs BM-03 BM-12 KA-06 · 2027-01-01
+
+Local candidate codex/integration-73. Frozen 511b627 on codex/integration-72 passed CircleCI pipeline 358 job 350 portable, package and table checks. The iPad simulator test target failed compilation before execution. No IPA. Use CGFloat.nan and CGFloat.infinity in GeminiP1GeometryTests to select the intended CGPoint initializer. Preserve invalid-input and recovery assertions. No application change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | BM-03 BM-12 KA-06 | python -B Regression/check.py and git diff --check | Passed | 403 portable tests. Full repeated 403 then stopped at missing Swift. |
+| Apple and hardware | BM-03 BM-12 KA-06 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run testB02TrackingGuardsNonFiniteAndNonPositiveZoom and full hosted suite on the next authorized Apple build. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs DT-26 KA-06 · 2027-01-01
 
 Local candidate codex/integration-72. The D02 hosted test invokes static members of the SwiftUI DocsTableFormat view. Isolate it on the main actor like other view tests. Preserve all assertions.

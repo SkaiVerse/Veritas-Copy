@@ -67,6 +67,12 @@ class GeminiP1PortableTests(unittest.TestCase):
         self.assertIn("let speed = max(-edge, min(edge, rawSpeed))", tick_src)
         self.assertIn("let maxY = max(minY,", tick_src)
 
+    def test_b02_nonfinite_point_inputs_resolve_to_cgfloat(self):
+        source = (Path(__file__).parent / "iOS/GeminiP1GeometryTests.swift").read_text(encoding="utf-8")
+        for value in ("CGFloat.nan", "CGFloat.infinity"):
+            self.assertIn(value, source)
+        self.assertNotRegex(source, r"CGPoint\([^)]*:\s*-?\.(?:nan|infinity)\b")
+
     def test_gemini_p1_xctest_methods_are_discoverable(self):
         ios_dir = Path(__file__).resolve().parent / "iOS"
         source = (ios_dir / "GeminiP1GeometryTests.swift").read_text(encoding="utf-8")
