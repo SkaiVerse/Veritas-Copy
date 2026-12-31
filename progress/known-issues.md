@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G04.8 · AC-03 AC-06 AC-16 · 2026-12-31
+
+Device verification remains open for G04.8. Check dark mode, keyboard, VoiceOver and failed Save feedback with the real renderer. Next consolidate code controls.
+
 ## Docs G04.7 · AC-03 AC-06 AC-16 · 2026-12-31
 
 Device verification remains open for G04.7. Exercise keyboard, undo, VoiceOver, composition, stale input and reopen in both panes. Next check preview changes and command layout.

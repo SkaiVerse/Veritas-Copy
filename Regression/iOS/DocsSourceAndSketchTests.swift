@@ -5,6 +5,24 @@ import DocumentModel
 
 @MainActor
 final class DocsSourceAndSketchHostedTests: XCTestCase {
+    func testEquationPreviewRecoversInCurrentAppearanceAndClearsWhenEmpty() throws {
+        var preview = DocsEquationPreview()
+        preview.refresh("x^2", dark: false)
+        let light = try XCTUnwrap(preview.image)
+        preview.refresh("\\frac{x}{", dark: true)
+        XCTAssertNotNil(preview.issue)
+        XCTAssertEqual(preview.renderedSource, "x^2")
+        let dark = try XCTUnwrap(preview.image)
+        XCTAssertFalse(light === dark)
+        preview.refresh("\\frac{x}{2}", dark: true)
+        XCTAssertNil(preview.issue)
+        XCTAssertEqual(preview.renderedSource, "\\frac{x}{2}")
+        preview.refresh("\t\n ", dark: true)
+        XCTAssertNil(preview.image)
+        XCTAssertNil(preview.issue)
+        XCTAssertNil(preview.renderedSource)
+    }
+
     func testEquationSnippetSeparatesControlWordsAtSelectionEdges() {
         let raw: NSString = "😀=x+y"
         let range = raw.range(of: "x+")

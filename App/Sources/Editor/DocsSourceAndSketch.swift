@@ -334,6 +334,32 @@ struct DocsCodeEditorSheet: View {
     }
 }
 
+struct DocsEquationPreview {
+    private(set) var image: UIImage?
+    private(set) var renderedSource: String?
+    private(set) var issue: String?
+    private var renderedDark = false
+
+    @MainActor mutating func refresh(_ source: String, dark: Bool) {
+        guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            self = Self()
+            return
+        }
+        do {
+            image = try TextContentRenderer.equation(source, dark: dark)
+            renderedSource = source
+            renderedDark = dark
+            issue = nil
+        } catch {
+            issue = error.localizedDescription
+            if let previous = renderedSource, renderedDark != dark {
+                image = try? TextContentRenderer.equation(previous, dark: dark)
+                renderedDark = dark
+            }
+        }
+    }
+}
+
 struct DocsEquationEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
@@ -342,8 +368,7 @@ struct DocsEquationEditorSheet: View {
     let commit: (TextBlockContent?) throws -> Void
 
     @State private var source: String
-    @State private var lastValidImage: UIImage?
-    @State private var lastValidSource: String?
+    @State private var current = DocsEquationPreview()
     @State private var failure: String?
     @State private var confirmRemoval = false
 
@@ -366,31 +391,13 @@ struct DocsEquationEditorSheet: View {
         self.request = request
         self.readOnly = readOnly
         self.commit = commit
-        let initial = request.content.source
-        _source = State(initialValue: initial)
-        if !initial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           let img = try? TextContentRenderer.equation(initial, dark: false) {
-            _lastValidImage = State(initialValue: img)
-            _lastValidSource = State(initialValue: initial)
-        }
-    }
-
-    private var previewState: (image: UIImage?, issue: String?) {
-        guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return (nil, nil)
-        }
-        do {
-            return (try TextContentRenderer.equation(source, dark: scheme == .dark), nil)
-        } catch {
-            return (nil, error.localizedDescription)
-        }
+        _source = State(initialValue: request.content.source)
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 // Pinned preview directly above editable TeX source (Clip-10 06:10-06:54).
-                let current = previewState
                 VStack(spacing: 6) {
                     if let issue = current.issue {
                         HStack(spacing: 6) {
@@ -401,7 +408,7 @@ struct DocsEquationEditorSheet: View {
                                 .foregroundStyle(.orange)
                                 .lineLimit(2)
                             Spacer()
-                            if lastValidImage != nil {
+                            if current.image != nil {
                                 Text("Last valid preview")
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(.secondary)
@@ -416,16 +423,9 @@ struct DocsEquationEditorSheet: View {
                                 .resizable()
                                 .scaledToFit()
                                 .frame(maxWidth: .infinity, minHeight: 84, maxHeight: 132, alignment: .center)
-                                .accessibilityLabel(source)
-                        } else if let prev = lastValidImage {
-                            Image(uiImage: prev)
-                                .resizable()
-                                .scaledToFit()
-                                .opacity(0.6)
-                                .frame(maxWidth: .infinity, minHeight: 84, maxHeight: 132, alignment: .center)
-                                .accessibilityLabel(lastValidSource ?? source)
+                                .accessibilityLabel(current.renderedSource ?? source)
                         } else {
-                            Text(source.isEmpty ? "Equation preview appears here" : source)
+                            Text(current.issue == nil ? "Equation preview appears here" : source)
                                 .font(.system(.body, design: .monospaced))
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, minHeight: 84, maxHeight: 132, alignment: .center)
@@ -526,17 +526,11 @@ struct DocsEquationEditorSheet: View {
             }
             .navigationTitle("Equation")
             .navigationBarTitleDisplayMode(.inline)
-            .onChange(of: source) { _, next in
-                if let img = try? TextContentRenderer.equation(next, dark: scheme == .dark) {
-                    lastValidImage = img
-                    lastValidSource = next
-                }
+            .onChange(of: source, initial: true) { _, next in
+                current.refresh(next, dark: scheme == .dark)
             }
-            .onAppear {
-                if let img = try? TextContentRenderer.equation(source, dark: scheme == .dark) {
-                    lastValidImage = img
-                    lastValidSource = source
-                }
+            .onChange(of: scheme) { _, next in
+                current.refresh(source, dark: next == .dark)
             }
             .confirmationDialog("Remove equation and keep the paragraph?", isPresented: $confirmRemoval) {
                 Button("Remove Equation", role: .destructive) { save(nil) }

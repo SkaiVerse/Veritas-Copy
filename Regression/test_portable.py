@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g04_equation_preview_tracks_appearance_and_input(self):
+        source = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        view = source[source.index("struct DocsEquationEditorSheet"):source.index("private struct DocsCodePreviewTextView")]
+        self.assertNotIn("TextContentRenderer.equation(", view)
+        self.assertIn(".onChange(of: source, initial: true)", view)
+        self.assertIn(".onChange(of: scheme)", view)
+        self.assertIn("current.renderedSource ?? source", view)
+        self.assertIn("save(.equation(source))", view)
+
     def test_g04_equation_snippets_use_the_live_selection(self):
         source = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
         view = source[source.index("struct DocsEquationEditorSheet"):source.index("private struct DocsCodePreviewTextView")]

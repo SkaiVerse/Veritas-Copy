@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G04.8 · AC-03 AC-06 AC-16 · 2026-12-31
+
+codex/craft-tables after c5efe703530f3d4f49b5e64c2e5e2c65d4bd9cea. Local-only instruction in effect. Windows Python 3.11. Update the pinned preview on source and appearance changes. Keep the previous valid expression labeled during malformed input, rerender it for a different appearance and clear it for blank input. Remove redundant equation renders in the view body. The Save action uses only the live source.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-03 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 273 tests. Hosted invalid, appearance, recovery and blank sequence plus portable event wiring. |
+| Local Apple suite | AC-03 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-03 AC-06 AC-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check dark mode, keyboard, VoiceOver and failed Save feedback with the real renderer. Next consolidate code controls. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G04.7 · AC-03 AC-06 AC-16 · 2026-12-31
 
 codex/craft-tables after 663bae37cca0381870d5d56f337f1f4927633ffa. Local-only instruction in effect. Windows Python 3.11. Clip 10 at 370–414 seconds keeps editable TeX below the preview. The Veritas shortcuts always appended. Route shortcuts to the live native input with selection, ownership and marked text guards. Preserve surrounding Unicode, distinguish control words and use the end caret for the initial insertion.

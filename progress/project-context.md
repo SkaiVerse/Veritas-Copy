@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G04.8 · AC-03 AC-06 AC-16 · 2026-12-31
+
+Update the pinned preview on source and appearance changes. Keep the previous valid expression labeled during malformed input, rerender it for a different appearance and clear it for blank input. Remove redundant equation renders in the view body. The Save action uses only the live source.
+
 ## Docs G04.7 · AC-03 AC-06 AC-16 · 2026-12-31
 
 Clip 10 at 370–414 seconds keeps editable TeX below the preview. The Veritas shortcuts always appended. Route shortcuts to the live native input with selection, ownership and marked text guards. Preserve surrounding Unicode, distinguish control words and use the end caret for the initial insertion.
