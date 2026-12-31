@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_day_reschedule_changes_only_validated_schedule_metadata(self):
+        app = Path("App/Sources/Editor")
+        code = (app / "DocsPlanning.swift").read_text(encoding="utf-8")
+        body = code[code.index("static func reschedule("):code.index("static func retime(")]
+        self.assertLess(body.index("rows.allSatisfy"), body.index("details.scheduled = date"))
+        for token in ("details.due =", "details.reminder =", "TextBlockRTF.saving", "saveDocument("):
+            self.assertNotIn(token, body)
+        view = (app / "DocsCalendarView.swift").read_text(encoding="utf-8")
+        self.assertIn("rescheduling && target?.date() == nil", view)
+        self.assertIn("DocsTaskWorkspace.reschedule(tasks, to: target", view)
+
     def test_f03_calendar_group_changes_freeze_date_and_apply_one_transaction(self):
         code = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
         for token in ("canEditTasks && showTasks && !isLoadingTasks && scan.failed == 0",

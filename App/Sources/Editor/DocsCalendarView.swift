@@ -177,7 +177,7 @@ struct DocsCalendarView: View {
                 catch { failure = error.localizedDescription }
             }
             .sheet(item: $review) { session in
-                CalendarReviewSheet(day: session.day, tasks: session.tasks) { rows in
+                CalendarReviewSheet(day: session.day, tasks: session.tasks) { rows, target in
                     guard selectedDay == session.day, review?.id == session.id, !rows.isEmpty,
                           session.day.date() != nil, !isLoadingTasks, scan.failed == 0 else {
                         throw DocsPlanningError.changed
@@ -187,6 +187,7 @@ struct DocsCalendarView: View {
                     let grouped = Dictionary(grouping: rows, by: \.noteID)
                     try updateOwners(Array(grouped.keys)) { source in
                         guard let tasks = grouped[source.id] else { throw DocsPlanningError.changed }
+                        if let target { return try DocsTaskWorkspace.reschedule(tasks, to: target, in: source) }
                         return try TextTaskDraft.setting(true, rows: tasks, in: source)
                     }
                     review = nil
@@ -672,7 +673,9 @@ struct DocsCalendarView: View {
 private struct CalendarReviewSheet: View {
     let day: TextNoteDay
     let tasks: [DocsPlannedTask]
-    let commit: ([TextTaskRow]) throws -> Void
+    let commit: ([TextTaskRow], TextNoteDay?) throws -> Void
+    @State private var rescheduling = false
+    @State private var target: TextNoteDay?
     @Environment(\.dismiss) private var dismiss
     @State private var selection: Set<String> = []
     @State private var failure: String?
@@ -684,6 +687,22 @@ private struct CalendarReviewSheet: View {
                 if tasks.isEmpty {
                     Text("No open tasks for this day.")
                 } else {
+                    Picker("Action", selection: $rescheduling) {
+                        Text("Complete").tag(false)
+                        Text("Reschedule").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    if rescheduling {
+                        DatePicker("Schedule for", selection: Binding(
+                            get: { (target ?? day).date() ?? Date() },
+                            set: { target = TextNoteDay($0) }
+                        ), displayedComponents: .date)
+                        if target == nil {
+                            Button("Use \(day.key)") { target = day }
+                        }
+                        Text("Only the schedule changes. Deadlines, reminders and source notes stay in place.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     Button(selection.count == tasks.count ? "Deselect All" : "Select All") {
                         selection = selection.count == tasks.count ? [] : Set(tasks.map(\.id))
                     }
@@ -709,11 +728,15 @@ private struct CalendarReviewSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Complete (\(selection.count))") {
-                        do { try commit(tasks.filter { selection.contains($0.id) }.map(\.row)) }
+                    Button(rescheduling ? "Schedule (\(selection.count))" : "Complete (\(selection.count))") {
+                        do {
+                            guard !rescheduling || target?.date() != nil else { throw DocsPlanningError.changed }
+                            try commit(tasks.filter { selection.contains($0.id) }.map(\.row),
+                                       rescheduling ? target : nil)
+                        }
                         catch { failure = error.localizedDescription }
                     }
-                    .disabled(selection.isEmpty)
+                    .disabled(selection.isEmpty || (rescheduling && target?.date() == nil))
                 }
             }
         }

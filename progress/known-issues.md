@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F03.11 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-26 · 2026-12-31
+
+Device verification remains open for F03.11. Check device time zone changes, stale owner, independent reminders and deadlines, and calendar destination after save.
+
 ## Docs F03.10 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-26 · 2026-12-31
 
 Device verification remains open for F03.10. Check partial reads, disabled filters, cancel and stale final owner, same-title rows and recovery after a failed save. Rescheduling follows separately.

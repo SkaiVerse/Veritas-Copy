@@ -5,6 +5,30 @@ import DocumentModel
 
 final class DocsPlanningTests: XCTestCase {
     @MainActor
+    func testCalendarReschedulePreservesRTFAndOtherDatesOrRejectsWholeSet() async throws {
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "○ One\n- [ ] Two\n☑ Done")
+        let rich = NSAttributedString(string: note.richBodyPlainText, attributes: [.font: UIFont.boldSystemFont(ofSize: 17)])
+        note = try TextBlockRTF.saving(rich, into: note)
+        note.textBlocks = [TextBlock(), TextBlock(), TextBlock()]
+        let original = Date(timeIntervalSince1970: 1_800_000_000)
+        note.textBlocks?[0].task = .init(priority: .high, scheduled: original, due: original, reminder: original)
+        let rows = try TextTaskRow.checkedRows(in: note)
+        let target = try XCTUnwrap(TextNoteDay(original).adding(days: 2))
+        let open = rows.filter { !$0.completed }
+        XCTAssertEqual(open.count, 2)
+        let next = try DocsTaskWorkspace.reschedule(open, to: target, in: note)
+        XCTAssertEqual(next.richBodyRTFData, note.richBodyRTFData)
+        XCTAssertEqual(next.richBodyPlainText, note.richBodyPlainText)
+        XCTAssertEqual(next.textBlocks?[0].task?.due, original)
+        XCTAssertEqual(next.textBlocks?[0].task?.reminder, original)
+        XCTAssertEqual(next.textBlocks?[0].task?.priority, .high)
+        XCTAssertEqual(next.textBlocks?[1].task?.scheduled, target.date())
+        XCTAssertThrowsError(try DocsTaskWorkspace.reschedule(open, to: target, in: next))
+        XCTAssertThrowsError(try DocsTaskWorkspace.reschedule(rows, to: target, in: note))
+        XCTAssertThrowsError(try DocsTaskWorkspace.reschedule(open + open, to: target, in: note))
+    }
+
+    @MainActor
     func testCalendarChangesOneTaskDateAndRejectsAnOldPopover() async throws {
         let scheduled = Date(timeIntervalSince1970: 1_800_000_000)
         var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "○ Read\n○ Read")

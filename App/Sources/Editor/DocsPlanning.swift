@@ -446,6 +446,27 @@ enum DocsTaskWorkspace {
         return result
     }
 
+    /// Only change schedule metadata. Leave rich runs, attachments and legacy markers untouched.
+    static func reschedule(_ rows: [TextTaskRow], to day: TextNoteDay,
+                           in source: VeritasDocument) throws -> VeritasDocument {
+        let current = try TextTaskRow.checkedRows(in: source)
+        let byOrdinal = Dictionary(uniqueKeysWithValues: current.map { ($0.ordinal, $0) })
+        guard let date = day.date(), !rows.isEmpty, Set(rows.map(\.id)).count == rows.count,
+              rows.allSatisfy({ !$0.completed && byOrdinal[$0.ordinal] == $0 }) else {
+            throw TextBlockError.stale
+        }
+        var blocks = try DocsCapture.snapshot(source).index.blocks
+        for row in rows {
+            guard blocks.indices.contains(row.ordinal) else { throw TextBlockError.stale }
+            var details = row.details
+            details.scheduled = date
+            blocks[row.ordinal].task = details
+        }
+        var result = source
+        result.textBlocks = blocks
+        return result
+    }
+
     static func retime(_ row: TextTaskRow, details: TextBlockTask, in source: VeritasDocument) throws -> VeritasDocument {
         let session = try DocsTaskSession(row: row, source: source)
         var draft = TextTaskDraft(session.snapshot, recognizeLegacy: true)

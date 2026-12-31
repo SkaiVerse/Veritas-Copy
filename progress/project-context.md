@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.11 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-26 · 2026-12-31
+
+Comparison 30. Add explicit Schedule to the same day review. Require a chosen valid date. Validate all source rows and change only schedule metadata per selected block in the shared transaction. Preserve legacy prefixes, RTF and the other dates.
+
 ## Docs F03.10 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-26 · 2026-12-31
 
 Comparison 30. Review distinct open matches for the chosen day with origin and reasons. Select individually or as a set. Freeze the selected day and edits, exclude unreadable scans, and publish all changed owners in one transaction. No automatic rollover inclusion.
