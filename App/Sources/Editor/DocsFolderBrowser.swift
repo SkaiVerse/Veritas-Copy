@@ -2,9 +2,11 @@ import SwiftUI
 import DocumentModel
 
 enum DocsFolderSheet: Identifiable {
+    case export(DocsFolders.Location?)
     case chooser, all, starred, recentlyClosed, customize, create(DocsFolders.Row?), tag(String), calendar, quick, entry
     var id: String {
         switch self {
+        case .export: return "Export Docs"
         case .quick: return "Quick Open"
         case .entry: return "Quick Entry"
         case .chooser: return "New Tab"
@@ -41,6 +43,7 @@ struct DocsFolderBrowser: View {
     let close: (UUID) -> Void
     var change: ((NoteCardSummary, DocsFolderChange) -> Void)? = nil
     var share: ((NoteCardSummary) -> Void)? = nil
+    var canExport = false
     @State private var pendingTrash: NoteCardSummary?
     @State private var exposedRow: String?
 
@@ -153,7 +156,13 @@ struct DocsFolderBrowser: View {
             }
             .padding(.horizontal, 8)
             .disabled(!writable)
-        case .all: shortcut(item.rawValue, "doc.on.doc") { present(.all) }
+        case .all:
+            shortcut(item.rawValue, "doc.on.doc") { present(.all) }
+                .contextMenu {
+                    if canExport && !folders.docs.isEmpty {
+                        Button("Export All Docs", systemImage: "square.and.arrow.up") { present(.export(nil)) }
+                    }
+                }
         case .calendar: shortcut(item.rawValue, "calendar") { present(.calendar) }
         case .tasks:
             HStack(spacing: 0) {
@@ -197,6 +206,9 @@ struct DocsFolderBrowser: View {
         .accessibilityAddTraits(target?.id == row.id ? .isSelected : [])
         .background(target?.id == row.id ? palette.sidebarSelectedRow : Color.clear, in: RoundedRectangle(cornerRadius: 9))
         .contextMenu {
+            if canExport && row.resolved && row.count > 0 {
+                Button("Export Folder", systemImage: "square.and.arrow.up") { present(.export(row.id)) }
+            }
             if writable && row.canCreate {
                 Button("New Document", systemImage: "square.and.pencil") { present(.create(row)) }
             }

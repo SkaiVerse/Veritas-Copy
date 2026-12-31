@@ -2659,7 +2659,8 @@ public struct TextDocumentEditorView: View {
             open: { id in
                 do { try openRailDocument(id) } catch { showToast(error.localizedDescription) }
             }, close: closeRailTab, change: folderPublisher == nil ? nil : changeFolderDoc,
-           share: reviewFolderDoc
+            share: reviewFolderDoc,
+            canExport: canExportFolders
         )
     }
 
@@ -3040,7 +3041,7 @@ public struct TextDocumentEditorView: View {
             emojiEdit = nil
             tagEdit = nil
             refreshRailNotes(preparingQuick: true)
-        case .calendar:
+        case .calendar, .export:
             refreshRailNotes(preparingQuick: true)
         default: break
         }
@@ -3057,6 +3058,22 @@ public struct TextDocumentEditorView: View {
               let origin = folderOrigin, !bridge.lease.retired,
               origin == bridge.session.origin(bridge.role, focus: bridge.focus()) else {
             throw DocsNavigationError.changed
+        }
+    }
+
+    private var canExportFolders: Bool {
+        railBridge != nil && !store.isRecordDraft && recordSession == nil
+    }
+
+    private func batchExportOwners(_ operation: UUID) throws -> DocsDailyExport.Owners {
+        try checkFolderOperation(operation)
+        guard let bridge = railBridge else { throw DocsDailyExport.Failure.changed }
+        return DocsDailyExport.Owners(mounted: folderMounts(bridge)) { id in
+            try checkFolderOperation(operation)
+            let editors = bridge.session.editors.values.filter { !$0.lease.retired && $0.id == id }
+            guard editors.count == 1, let editor = editors.first, !editor.hasDraft,
+                  let read = editor.dailyExport else { throw DocsDailyExport.Failure.changed }
+            return try read()
         }
     }
 
@@ -3093,17 +3110,13 @@ public struct TextDocumentEditorView: View {
                                  try checkFolderOperation(operation)
                                  try openPlannedTask(row)
                              }, capture: calendarCapture(operation), live: planningOwners, pane: railBridge?.role,
-               exportOwners: {
-                   try checkFolderOperation(operation)
-                   guard let bridge = railBridge else { throw DocsDailyExport.Failure.changed }
-                   return DocsDailyExport.Owners(mounted: folderMounts(bridge)) { id in
-                       try checkFolderOperation(operation)
-                       let editors = bridge.session.editors.values.filter { !$0.lease.retired && $0.id == id }
-                       guard editors.count == 1, let editor = editors.first, !editor.hasDraft,
-                             let read = editor.dailyExport else { throw DocsDailyExport.Failure.changed }
-                       return try read()
-                   }
-               })
+               exportOwners: { try batchExportOwners(operation) })
+        case .export(let root):
+            DocsFolderExportSheet(store: store, selection: {
+                try checkFolderOperation(operation)
+                guard canExportFolders else { throw DocsFolderExport.Failure.changed }
+                return try DocsFolderExport(railFolders, root: root)
+            }, owners: { try batchExportOwners(operation) })
         case .quick:
             quickPalette(tag: nil, operation: operation)
         case .tag(let name) where DocsInlineTags.valid(name):

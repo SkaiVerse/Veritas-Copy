@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.14 · IT-16 IT-08 WD-17 BK-14 · 2026-12-31
+
+codex/craft-tables after 6a39b79d397945598a9de589f78a6e2ada85e934. Local-only instruction in effect. Windows Python 3.11. Comparison 144. Long-press a populated folder or All Docs to review exact ZIP members. Include subpages only by choice. Disclose text-only limits. Require active pane and operation before and after staging. Reuse the Calendar owner checks, hide from private draft contexts and discard on changed selection or cancellation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-16 IT-08 WD-17 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 352 tests. The initial duplicate eligibility guard hit the G03 board guard count check. Shared one folder eligibility property across presentation and review, retained the G03 test and reran. Portable checks trace both actions, explicit review, lease, stale output and cleanup. Existing hosted coverage exercises staged content. |
+| Local Apple suite | IT-16 IT-08 WD-17 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-16 IT-08 WD-17 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check share lifecycle, Files providers, memory, large type, nested folders and both panes on iPad. This text archive excludes assets and empty folders. Next inspect storage usage. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.13 · IT-16 IT-15 IT-14 BK-14 · 2026-12-31
 
 codex/craft-tables after 412cadf93512fe0e430684c5944c17559b0a96f8. Local-only instruction in effect. Windows Python 3.11. Comparison 144. Stage only reviewed Markdown and explicit subpages. Read closed Docs against one snapshot and check their hashes and catalogue again. Re-render mounted values before handoff. Discard staged output on failure. Work on stored files and ZIP encoding runs outside the editor actor. Limit files to 8 MiB individually and 64 MiB combined.

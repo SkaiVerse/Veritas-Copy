@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.14 · IT-16 IT-08 WD-17 BK-14 · 2026-12-31
+
+Comparison 144. Long-press a populated folder or All Docs to review exact ZIP members. Include subpages only by choice. Disclose text-only limits. Require active pane and operation before and after staging. Reuse the Calendar owner checks, hide from private draft contexts and discard on changed selection or cancellation.
+
 ## Docs S04.13 · IT-16 IT-15 IT-14 BK-14 · 2026-12-31
 
 Comparison 144. Stage only reviewed Markdown and explicit subpages. Read closed Docs against one snapshot and check their hashes and catalogue again. Re-render mounted values before handoff. Discard staged output on failure. Work on stored files and ZIP encoding runs outside the editor actor. Limit files to 8 MiB individually and 64 MiB combined.

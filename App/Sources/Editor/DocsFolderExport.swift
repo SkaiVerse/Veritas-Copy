@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import DocumentModel
 
 /// Frozen review list for a single subtree or all active Docs. A displayed
@@ -184,5 +185,97 @@ extension DocsFolderExport {
             delivery.discard()
             throw error
         }
+    }
+}
+
+struct DocsFolderExportSheet: View {
+    let store: VeritasLibraryStore
+    let selection: @MainActor () throws -> DocsFolderExport
+    let owners: @MainActor () throws -> DocsDailyExport.Owners
+    @Environment(\.dismiss) private var dismiss
+    @State private var review: DocsFolderExport?
+    @State private var nested = false
+    @State private var request: UUID?
+    @State private var delivery: DocsDailyExport.Delivery?
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let review {
+                    Section {
+                        Toggle("Include Subpages", isOn: $nested)
+                    } footer: {
+                        Text("One Markdown file per Doc in a ZIP, including titles and dates. Subfolders are included. Media appears as labels. Attachments, empty folders and Collection records are excluded.")
+                    }
+                    Section("Files (\(review.entries.count))") {
+                        ForEach(review.entries) { entry in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(entry.card.title.isEmpty ? "Untitled" : entry.card.title)
+                                Text(entry.path).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                if let failure { Text(failure).foregroundStyle(.secondary) }
+            }
+            .disabled(request != nil)
+            .navigationTitle(review?.title ?? "Export Docs")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        if request == nil { dismiss() } else { request = nil }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if request != nil { ProgressView().accessibilityLabel("Preparing ZIP") }
+                    else {
+                        Button("Share ZIP") { request = UUID() }
+                            .disabled(review?.entries.isEmpty != false || delivery != nil)
+                    }
+                }
+            }
+            .onAppear {
+                guard review == nil else { return }
+                do { review = try selection() } catch { failure = error.localizedDescription }
+            }
+            .task(id: request) {
+                if let token = request, let review { await prepare(review, token: token) }
+            }
+            .sheet(isPresented: Binding(get: { delivery != nil }, set: { if !$0 { discard() } })) {
+                if let delivery { DocsActivityShareSheet(items: delivery.files) }
+            }
+            .onDisappear { request = nil; discard() }
+        }
+    }
+
+    @MainActor private func prepare(_ plan: DocsFolderExport, token: UUID) async {
+        defer { if token == request { request = nil } }
+        failure = nil
+        let include = nested
+        do {
+            guard try selection() == plan else { throw DocsFolderExport.Failure.changed }
+            let output = try await plan.stage(store: store, nested: include, owners: owners)
+            do {
+                try Task.checkCancellation()
+                guard request == token, include == nested, try selection() == plan else {
+                    throw DocsFolderExport.Failure.changed
+                }
+                delivery = output
+            } catch {
+                output.discard()
+                throw error
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            if request == token { failure = error.localizedDescription }
+        }
+    }
+
+    private func discard() {
+        delivery?.discard()
+        delivery = nil
     }
 }

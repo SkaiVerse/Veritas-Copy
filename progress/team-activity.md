@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.14 · IT-16 IT-08 WD-17 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from 6a39b79. Review folder and All Docs ZIP exports from the Docs sidebar. Docs scope only. No ink engine, canvas, persisted format or peer routing edits.
+
 ## Docs S04.13 · IT-16 IT-15 IT-14 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from 412cadf. Check saved revisions and live editors before releasing a folder archive. Docs scope only. No ink engine, canvas, persisted format or peer routing edits.

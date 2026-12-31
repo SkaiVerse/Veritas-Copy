@@ -14,6 +14,22 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_folder_export_uses_reviewed_selection_in_current_pane(self):
+        editor = Path("App/Sources/Editor")
+        rail = (editor / "DocsFolderBrowser.swift").read_text(encoding="utf-8")
+        for token in ("canExport && row.resolved && row.count > 0", "present(.export(row.id))", "present(.export(nil))"):
+            self.assertIn(token, rail)
+        src = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("railBridge != nil && !store.isRecordDraft && recordSession == nil", src)
+        self.assertIn("canExport: canExportFolders", src)
+        self.assertIn("guard canExportFolders else", src)
+        self.assertEqual(src.count("try batchExportOwners(operation)"), 2)
+        sheet = (editor / "DocsFolderExport.swift").read_text(encoding="utf-8").split("struct DocsFolderExportSheet")[1]
+        for token in ("private var nested = false", "ForEach(review.entries)", "Text(entry.path)", "output.discard()",
+                      "request == token, include == nested", "DocsActivityShareSheet(items: delivery.files)"):
+            self.assertIn(token, sheet)
+        self.assertEqual(sheet.count("try selection() == plan"), 2)
+
     def test_s04_folder_staging_revalidates_closed_and_mounted_docs(self):
         src = Path("App/Sources/Editor/DocsFolderExport.swift").read_text(encoding="utf-8")
         for token in ("!store.isRecordDraft", "store.taskEditSnapshot(for: ids)", "readExportDocument(id, from: snapshot)",

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.14 · IT-16 IT-08 WD-17 BK-14 · 2026-12-31
+
+Device verification remains open for S04.14. Check share lifecycle, Files providers, memory, large type, nested folders and both panes on iPad. This text archive excludes assets and empty folders. Next inspect storage usage.
+
 ## Docs S04.13 · IT-16 IT-15 IT-14 BK-14 · 2026-12-31
 
 Device verification remains open for S04.13. Next expose folder and All Docs review. Check cancellation, memory, error presentation, provider behavior, hidden data and both panes on device.
