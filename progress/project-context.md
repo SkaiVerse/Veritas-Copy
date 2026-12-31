@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.3 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+Comparison 125. Clip 11 at 229 seconds shows a single centered invitation. Suppress the redundant open badge on positively empty boards only. Preserve accessible names, title, privacy, management, retry and last saved preview. Give Reading a distinct prompt.
+
 ## Docs G03.2 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
 
 Comparisons 125–127. A whole Doc copy remaps the board ID while sharing immutable payload bytes. The native binding rejects the old payload ID, dropping changes. Adopt the manifest ID in the root editor draft only. Retain strict record validation and reject crossed drafts, ambiguous entries, same-revision replacement and revision overflow before staging.

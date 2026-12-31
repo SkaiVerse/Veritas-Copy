@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.3 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+codex/craft-tables after e637359e77cd340fcf9761126cbf3ef7d15d910a. Local-only instruction in effect. Windows Python 3.11. Comparison 125. Clip 11 at 229 seconds shows a single centered invitation. Suppress the redundant open badge on positively empty boards only. Preserve accessible names, title, privacy, management, retry and last saved preview. Give Reading a distinct prompt.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 252 tests. Hosted prompt state matrix and portable retry and revision guards. |
+| Local Apple suite | AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare empty, stale, unavailable, nonempty and Reading on iPad. Confirm the first tap enters the correct board. Check the record picker next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.2 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
 
 codex/craft-tables after 4ab5ed5b2f89047eb0ac735f2d90ebc3dd15691a. Local-only instruction in effect. Windows Python 3.11. Comparisons 125–127. A whole Doc copy remaps the board ID while sharing immutable payload bytes. The native binding rejects the old payload ID, dropping changes. Adopt the manifest ID in the root editor draft only. Retain strict record validation and reject crossed drafts, ambiguous entries, same-revision replacement and revision overflow before staging.

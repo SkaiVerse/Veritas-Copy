@@ -328,10 +328,19 @@ struct DocsPrivateBoardCard: View {
         }
     }
 
+    static func startPrompt(for state: DocsPrivateBoardStore.PreviewState?, readOnly: Bool) -> String? {
+        guard case .empty? = state else { return nil }
+        return readOnly ? "Open empty whiteboard" : "Tap to start whiteboard"
+    }
+
+    private var startPrompt: String? {
+        Self.startPrompt(for: currentRender, readOnly: readOnly)
+    }
+
     private var previewStatus: String? {
         switch currentRender {
         case .available?: return nil
-        case .empty?: return "Empty whiteboard"
+        case .empty?: return nil
         case nil: return "Updating preview"
         default: return preview == nil ? "Preview unavailable" : "Last saved preview"
         }
@@ -378,20 +387,21 @@ struct DocsPrivateBoardCard: View {
                     ZStack {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .fill(Color(uiColor: .secondarySystemBackground))
-                        if let preview {
+                        if let startPrompt {
+                            Text(startPrompt)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding()
+                        } else if let preview {
                             Image(uiImage: preview)
                                 .resizable()
                                 .scaledToFit()
                                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                         } else {
-                            VStack(spacing: 6) {
-                                Image(systemName: "scribble.variable")
-                                    .font(.title2)
-                                    .foregroundStyle(.secondary)
-                                Text("Tap to open private whiteboard")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                            Image(systemName: "scribble.variable")
+                                .font(.title2)
+                                .foregroundStyle(.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -402,16 +412,18 @@ struct DocsPrivateBoardCard: View {
                         }
                     }
                     .overlay(alignment: .bottomTrailing) {
-                        Label("Open board", systemImage: "arrow.up.right")
-                            .font(.caption.bold())
-                            .padding(7)
-                            .background(.regularMaterial, in: Capsule())
-                            .padding(6)
+                        if startPrompt == nil {
+                            Label("Open board", systemImage: "arrow.up.right")
+                                .font(.caption.bold())
+                                .padding(7)
+                                .background(.regularMaterial, in: Capsule())
+                                .padding(6)
+                        }
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Open private whiteboard \(entry.title)")
-                .accessibilityHint("Stored privately inside this Doc")
+                .accessibilityHint(Text(previewStatus ?? startPrompt ?? "Stored privately inside this Doc"))
             }
         }
         .padding(10)

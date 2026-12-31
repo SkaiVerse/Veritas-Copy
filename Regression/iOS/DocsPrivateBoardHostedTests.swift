@@ -4,6 +4,14 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPrivateBoardHostedTests: XCTestCase {
+    @MainActor func testBoardStartPromptRequiresConfirmedEmptiness() {
+        XCTAssertEqual(DocsPrivateBoardCard.startPrompt(for: .empty, readOnly: false), "Tap to start whiteboard")
+        XCTAssertEqual(DocsPrivateBoardCard.startPrompt(for: .empty, readOnly: true), "Open empty whiteboard")
+        XCTAssertNil(DocsPrivateBoardCard.startPrompt(for: nil, readOnly: false))
+        XCTAssertNil(DocsPrivateBoardCard.startPrompt(for: .unavailable, readOnly: false))
+        XCTAssertNil(DocsPrivateBoardCard.startPrompt(for: .unsupportedSchema(99), readOnly: false))
+    }
+
     @MainActor func testCopiedDocEditsUseTheRemappedBoardAndRejectCrossedDrafts() throws {
         let (store, root) = makeTempStore()
         defer { try? FileManager.default.removeItem(at: root) }

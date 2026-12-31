@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G03.3 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+Device verification remains open for G03.3. Compare empty, stale, unavailable, nonempty and Reading on iPad. Confirm the first tap enters the correct board. Check the record picker next.
+
 ## Docs G03.2 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
 
 Device verification remains open for G03.2. Verify same-title originals and copies side by side, both handwriting modes, restored copies and independent previews. Keep the line-start slash rule from Build 339 despite Clip 11 showing Above/wh. Check the empty prompt next.

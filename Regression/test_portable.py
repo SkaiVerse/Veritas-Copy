@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_board_empty_prompt_does_not_mask_pending_or_failed_previews(self):
+        source = Path("App/Sources/Editor/DocsPrivateBoardStore.swift").read_text(encoding="utf-8")
+        card = source[source.index("struct DocsPrivateBoardCard"):]
+        for token in ("guard case .empty? = state", "Self.startPrompt(for: currentRender", "if startPrompt == nil",
+                      'Button("Retry preview")', '"Last saved preview"', "previewKey == key"):
+            self.assertIn(token, card)
+        self.assertNotIn("Tap to open private whiteboard", card)
+
     def test_g03_copied_board_uses_manifest_identity_without_relaxing_record_checks(self):
         editor = Path("App/Sources/Editor")
         store = (editor / "DocsPrivateBoardStore.swift").read_text(encoding="utf-8")

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G03.3 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+Codex on codex/craft-tables from e637359. Show a single start prompt on confirmed empty private boards. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G03.2 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
 
 Codex on codex/craft-tables from 4ab5ed5. Keep duplicated private boards editable under their new identity. Docs scope only. Updated private board draft resolution and commit guards. No standalone canvas, schema or peer routing edits.
