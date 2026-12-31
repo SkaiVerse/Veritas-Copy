@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G04.3 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+codex/craft-tables after d46855e7fc87c9936d9cb794c22fcab5e9c93a14. Local-only instruction in effect. Windows Python 3.11. Clip 10 at 11 and 30 seconds shows explicit keyboard entry. Do not force focus on presentation. Preview previously dismantled the live editor. Keep the same selectable text storage, disable editing, hide the gutter and active band and restore the previous selection, offset and active keyboard on return. Preserve Reading copy and wrap.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-01 AC-02 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 268 tests. Hosted selection and storage identity test plus portable view ownership check. |
+| Local Apple suite | AC-01 AC-02 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-01 AC-02 AC-06 AC-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify undo continuity, keyboard, IME, offset clamping across rotation and accessibility with both Split positions. Next address indentation. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G04.2 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 codex/craft-tables after ce79962d3a5a0375269167cccf6f23630857804d. Local-only instruction in effect. Windows Python 3.11. Comparison 129 and Clip 10 at 18 and 370 seconds. Reuse one content builder for each route and one insertion dismissal path. Limit full screen to modern code and equations. Preserve Classic, Whiteboard Options, all other pickers, the original request and checked Save or Cancel. Split the presentation expressions to limit generic depth per AC-06.

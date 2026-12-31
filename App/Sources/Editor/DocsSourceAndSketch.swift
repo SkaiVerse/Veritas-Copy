@@ -167,7 +167,7 @@ struct DocsCodeEditorSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if showPreview {
+                if readOnly {
                     ScrollView(wrapLines ? .vertical : [.vertical, .horizontal], showsIndicators: true) {
                         DocsCodePreviewTextView(
                             source: source,
@@ -177,36 +177,21 @@ struct DocsCodeEditorSheet: View {
                             wrapLines: wrapLines
                         )
                         .frame(maxWidth: wrapLines ? .infinity : nil, alignment: .leading)
-                        .padding(16)
+                        .padding(12)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(bgColor)
                 } else {
-                    if readOnly {
-                        ScrollView(wrapLines ? .vertical : [.vertical, .horizontal], showsIndicators: true) {
-                            DocsCodePreviewTextView(
-                                source: source,
-                                languageID: languageID,
-                                themeID: themeID,
-                                dark: scheme == .dark,
-                                wrapLines: wrapLines
-                            )
-                            .frame(maxWidth: wrapLines ? .infinity : nil, alignment: .leading)
-                            .padding(12)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(bgColor)
-                    } else {
-                        DocsSynchronizedCodeEditor(
-                            source: $source,
-                            languageID: languageID,
-                            themeID: themeID,
-                            dark: scheme == .dark,
-                            wrapLines: wrapLines
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(bgColor)
-                    }
+                    DocsSynchronizedCodeEditor(
+                        source: $source,
+                        languageID: languageID,
+                        themeID: themeID,
+                        dark: scheme == .dark,
+                        wrapLines: wrapLines,
+                        preview: showPreview
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(bgColor)
                 }
 
                 if let failure {
@@ -263,12 +248,14 @@ struct DocsCodeEditorSheet: View {
                     }
                     .accessibilityLabel(wrapLines ? "Disable line wrapping" : "Enable line wrapping")
 
-                    Button {
-                        showPreview.toggle()
-                    } label: {
-                        Image(systemName: showPreview ? "pencil" : "eye")
+                    if !readOnly {
+                        Button {
+                            showPreview.toggle()
+                        } label: {
+                            Image(systemName: showPreview ? "pencil" : "eye")
+                        }
+                        .accessibilityLabel(showPreview ? "Edit source" : "Preview highlighted code")
                     }
-                    .accessibilityLabel(showPreview ? "Edit source" : "Preview highlighted code")
 
                     DocsSyntaxPicker(themes: true, dark: scheme == .dark,
                                      original: request.codeThemeID, selection: $themeID)
@@ -714,7 +701,7 @@ private final class DocsActiveLineTextView: UITextView {
     }
 
     override func draw(_ rect: CGRect) {
-        if let ctx = UIGraphicsGetCurrentContext(), let lines, selectedRange.location != NSNotFound {
+        if isEditable, let ctx = UIGraphicsGetCurrentContext(), let lines, selectedRange.location != NSNotFound {
             let length = textStorage.length
             let caret = min(selectedRange.location, length)
             let dirty = bounds.intersection(rect)
@@ -743,7 +730,32 @@ private final class DocsActiveLineTextView: UITextView {
     }
 }
 
+@MainActor
+final class DocsCodePreviewSession {
+    private var saved: (selection: NSRange, offset: CGPoint, focused: Bool)?
+
+    func setPreview(_ preview: Bool, in editor: UITextView) {
+        guard preview == (saved == nil) else { return }
+        if preview {
+            saved = (editor.selectedRange, editor.contentOffset, editor.isFirstResponder)
+            editor.resignFirstResponder()
+            editor.isEditable = false
+        } else if let original = saved {
+            saved = nil
+            editor.isEditable = true
+            let length = editor.textStorage.length
+            if original.selection.location <= length, original.selection.length <= length - original.selection.location {
+                editor.selectedRange = original.selection
+            }
+            if original.focused, editor.window != nil { editor.becomeFirstResponder() }
+            editor.setContentOffset(original.offset, animated: false)
+        }
+    }
+}
+
 private final class DocsCodeContainerView: UIView {
+    let previewSession = DocsCodePreviewSession()
+
     var viewportChanged: (() -> Void)?
     let gutter = DocsCodeGutterView()
     let textView = DocsActiveLineTextView()
@@ -759,7 +771,7 @@ private final class DocsCodeContainerView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let gutterWidth: CGFloat = 46
+        let gutterWidth: CGFloat = gutter.isHidden ? 0 : 46
         gutter.frame = CGRect(x: 0, y: 0, width: gutterWidth, height: bounds.height)
         textView.frame = CGRect(x: gutterWidth, y: 0, width: max(0, bounds.width - gutterWidth), height: bounds.height)
         gutter.setNeedsDisplay()
@@ -773,6 +785,7 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
     let themeID: String
     let dark: Bool
     let wrapLines: Bool
+    let preview: Bool
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: DocsSynchronizedCodeEditor
@@ -959,6 +972,11 @@ private struct DocsSynchronizedCodeEditor: UIViewRepresentable {
         context.coordinator.parent = self
         let tv = container.textView
         let palette = DocsCodeTheme.resolved(id: themeID).palette(dark: dark)
+        if container.gutter.isHidden != preview {
+            container.previewSession.setPreview(preview, in: tv)
+            container.gutter.isHidden = preview
+            container.setNeedsLayout()
+        }
         container.backgroundColor = TextContentRenderer.uiColor(palette.background)
         container.gutter.palette = palette
         tv.activeLineColor = TextContentRenderer.uiColor(palette.activeLineBackground)

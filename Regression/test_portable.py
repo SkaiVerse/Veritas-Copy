@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g04_code_preview_keeps_the_live_editor(self):
+        source = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        view = source[source.index("struct DocsCodeEditorSheet"):source.index("struct DocsEquationEditorSheet")]
+        self.assertEqual(view.count("DocsSynchronizedCodeEditor("), 1)
+        self.assertNotIn("if showPreview {", view)
+        self.assertIn("preview: showPreview", view)
+        session = source[source.index("final class DocsCodePreviewSession"):source.index("private final class DocsCodeContainerView")]
+        self.assertNotIn("editor.text =", session)
+        self.assertIn("editor.selectedRange = original.selection", session)
+        self.assertIn("if original.focused, editor.window != nil", session)
+
     def test_g04_full_screen_editors_share_insertion_and_dismissal_ownership(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         self.assertIn(".fullScreenCover(item: advancedPresentation(fullScreen: true))", source)

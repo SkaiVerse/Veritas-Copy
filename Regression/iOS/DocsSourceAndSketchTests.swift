@@ -5,6 +5,25 @@ import DocumentModel
 
 @MainActor
 final class DocsSourceAndSketchHostedTests: XCTestCase {
+    func testCodePreviewRetainsStorageAndReturnsToTheOriginalSelection() {
+        let editor = UITextView()
+        let session = DocsCodePreviewSession()
+        editor.text = "a\r\n😀é\t/"
+        let original = editor.textStorage
+        let range = (editor.text as NSString).range(of: "😀é")
+        editor.selectedRange = range
+        session.setPreview(true, in: editor)
+        XCTAssertFalse(editor.isEditable)
+        XCTAssertTrue(editor.isSelectable)
+        editor.selectedRange = NSRange(location: 0, length: 1)
+        session.setPreview(true, in: editor)
+        session.setPreview(false, in: editor)
+        XCTAssertTrue(editor.isEditable)
+        XCTAssertTrue(original === editor.textStorage)
+        XCTAssertEqual(editor.selectedRange, range)
+        XCTAssertEqual(editor.text, "a\r\n😀é\t/")
+    }
+
     func testSourcePresentationUsesTheSameRuleForNewAndExistingBlocks() {
         for classic in [true, false] {
             for kind in TextDocSlashOption.Kind.allCases {

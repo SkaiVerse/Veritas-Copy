@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G04.3 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+Clip 10 at 11 and 30 seconds shows explicit keyboard entry. Do not force focus on presentation. Preview previously dismantled the live editor. Keep the same selectable text storage, disable editing, hide the gutter and active band and restore the previous selection, offset and active keyboard on return. Preserve Reading copy and wrap.
+
 ## Docs G04.2 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Comparison 129 and Clip 10 at 18 and 370 seconds. Reuse one content builder for each route and one insertion dismissal path. Limit full screen to modern code and equations. Preserve Classic, Whiteboard Options, all other pickers, the original request and checked Save or Cancel. Split the presentation expressions to limit generic depth per AC-06.

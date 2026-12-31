@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G04.3 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+Device verification remains open for G04.3. Verify undo continuity, keyboard, IME, offset clamping across rotation and accessibility with both Split positions. Next address indentation.
+
 ## Docs G04.2 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Device verification remains open for G04.2. Exercise cancellation, failed save, keyboard and source return in both panes, Collection pages, portrait and landscape. Check Debug and Release type checking and stack depth. Next address source focus.
