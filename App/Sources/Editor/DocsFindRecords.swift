@@ -25,6 +25,7 @@ struct DocsFindRecords: View {
         let revision: UUID
         let record: UUID
         let label: String
+        let snippet: String
         var id: String { "\(placement.link.id)/\(record)" }
     }
     let store: VeritasLibraryStore
@@ -70,14 +71,39 @@ struct DocsFindRecords: View {
 
     static func matches(_ record: CollectionRecord, fields: [CollectionField],
                         query: String, options: DocsFindOptions) -> Bool {
-        if options.contains(query, in: record.relationTitle(in: fields)) ||
-            options.contains(query, in: record.pageText ?? "") { return true }
-        return record.values.values.contains { value in
-            switch value {
-            case .text(let text), .url(let text): return options.contains(query, in: text)
-            default: return false
+        snippet(record, fields: fields, query: query, options: options) != nil
+    }
+
+    /// Use the full value, even when the visible title ends before the match.
+    static func snippet(_ record: CollectionRecord, fields: [CollectionField],
+                        query: String, options: DocsFindOptions) -> String? {
+        func excerpt(_ text: String) -> String? {
+            guard let match = options.ranges(in: text, query: query, limit: 1).first else { return nil }
+            let source = text as NSString
+            return DocsInspectorProjection.occurrenceSnippet(in: source, range: match,
+                rowRange: NSRange(location: 0, length: source.length))
+        }
+        if let body = record.pageText, let match = excerpt(body) { return match }
+        func value(_ id: UUID) -> String? {
+            switch record.values[id] {
+            case .text(let text)?, .url(let text)?: return excerpt(text)
+            default: return nil
             }
         }
+        for field in fields {
+            if let match = value(field.id) { return match }
+        }
+        if !record.values.isEmpty {
+            let known = Set(fields.map(\.id))
+            for id in record.values.keys.filter({ !known.contains($0) }).sorted(by: { $0.uuidString < $1.uuidString }) {
+                if let match = value(id) { return match }
+            }
+        }
+        return excerpt(record.relationTitle(in: fields))
+    }
+
+    private func highlighted(_ value: String) -> Text {
+        Text(DocsInspectorProjection.highlighted(value, query: query, options: options, tint: .accentColor))
     }
 
     var body: some View {
@@ -93,7 +119,9 @@ struct DocsFindRecords: View {
                     } label: {
                         VStack(alignment: .leading) {
                             Text(hit.placement.path).foregroundStyle(.secondary)
-                            Label(hit.label, systemImage: "rectangle.stack").lineLimit(2)
+                            Label { highlighted(hit.label) } icon: { Image(systemName: "rectangle.stack") }
+                                .lineLimit(2)
+                            highlighted(hit.snippet).foregroundStyle(.secondary).lineLimit(2)
                         }.multilineTextAlignment(.leading)
                     }
                 }
@@ -127,11 +155,11 @@ struct DocsFindRecords: View {
                     for (i, record) in item.records.enumerated() {
                         if i.isMultiple(of: 64) { await Task.yield() }
                         guard !Task.isCancelled else { return }
-                        if Self.matches(record, fields: item.fields, query: request.query, options: request.options) {
+                        if let snippet = Self.snippet(record, fields: item.fields, query: request.query, options: request.options) {
                             let label = "\(item.name) › \(record.relationTitle(in: item.fields))"
                             for placement in valid {
                                 results[placement.link.id, default: []].append(
-                                    Hit(placement: placement, revision: item.revision, record: record.id, label: label))
+                                    Hit(placement: placement, revision: item.revision, record: record.id, label: label, snippet: snippet))
                             }
                         }
                     }

@@ -6,6 +6,22 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testRecordSnippetFindsFullBodyAndRespectsPropertyOrder() throws {
+        let a = CollectionField(name: "Details", kind: .text)
+        let b = CollectionField(name: "Link", kind: .url)
+        var record = CollectionRecord(values: [b.id: .url("https://example.org/resume"),
+                                               a.id: .text("Résumé text")],
+                                      pageText: String(repeating: "🌱", count: 110) + "résumé body")
+        func match(_ fields: [CollectionField], options: DocsFindOptions = .init()) -> String? {
+            DocsFindRecords.snippet(record, fields: fields, query: "resume", options: options)
+        }
+        XCTAssertTrue(try XCTUnwrap(match([a, b])).contains("résumé body"))
+        record.pageText = nil
+        XCTAssertEqual(match([a, b]), "Résumé text")
+        XCTAssertTrue(try XCTUnwrap(match([b, a])).contains("example.org/resume"))
+        XCTAssertTrue(try XCTUnwrap(match([a, b], options: .init(matchAccents: true))).contains("example.org/resume"))
+    }
+
     func testFindPlacementCannotJumpToAnOldBlockAtTheSameOffset() throws {
         let first = TextBlock(), second = TextBlock()
         var doc = VeritasDocument(title: "Same", layoutMode: .textDocument, richBodyPlainText: "A\nB")

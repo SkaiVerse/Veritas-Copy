@@ -14,6 +14,12 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_record_snippet_reuses_find_options(self):
+        source = Path("App/Sources/Editor/DocsFindRecords.swift").read_text(encoding="utf-8")
+        for part in ["options.ranges(in: text, query: query, limit: 1)", "DocsInspectorProjection.occurrenceSnippet(",
+                     "for field in fields", "highlighted(hit.snippet)", "highlighted(hit.label)", "Self.snippet(record"]:
+            self.assertIn(part, source)
+
     def test_g01_record_jump_requires_current_scoped_placement(self):
         editor = Path("App/Sources/Editor")
         source = (editor / "DocsFindRecords.swift").read_text(encoding="utf-8")

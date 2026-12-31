@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.11 · IX-16 IX-24 IX-25 · 2026-12-31
+
+Codex on codex/craft-tables from 88449d9. Show the matching record excerpt below its destination. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G01.10 · IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 Codex on codex/craft-tables from bd321d3. Revalidate record anchors against the live page before opening. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.11 · IX-16 IX-24 IX-25 · 2026-12-31
+
+codex/craft-tables after 88449d95793b3074323a7aa1e040bdba85537f8a. Local-only instruction in effect. Windows Python 3.11. Find previously showed only a truncated record title for a page, text or URL match. Reuse composed-character context and current highlight options, prefer page text then saved field order with stable fallback for unmapped fields. Preserve one destination per matching record per placement.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-16 IX-24 IX-25 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 217 tests. Added portable excerpt routing and hosted late Unicode, accent, text and URL precedence cases. |
+| Local Apple suite | IX-16 IX-24 IX-25 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-16 IX-24 IX-25 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Review narrow rail truncation, color and large Collection scan costs on device. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.10 · IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 codex/craft-tables after bd321d3a4d5a39e93fde2a45bb6fb87a22b03cb3. Local-only instruction in effect. Windows Python 3.11. An unchanged Collection link and a surviving block can become unrelated after reordering. Reproject only current text anchors inside the live body and selected page. Require the original link and block together, reject a concurrent jump and leave navigation intact on failure.
