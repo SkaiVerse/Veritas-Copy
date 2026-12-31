@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.11 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Clip 11 at 56 and 85 seconds. The tapped-photo drag used the full source at its original X coordinate. Build one capped preview from the cached image and existing markup on pickup. Move it on both axes in stage coordinates, dim the stationary original and retire both on cancellation or release. Keep the original motion for unavailable previews, floating images, resize and Classic. No per-tick encoding or model write.
+
 ## Docs G02.10 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 The ordinary tap-then-drag path only moved vertically and could detach a grouped image during a horizontal pull. For modern anchored photos show a travelling divider on eligible outer edges, validate the same frame at release and reuse the grouped placement command once. Reject stale or unadvertised side drops. Preserve vertical moves, resize, Classic and cancellation.

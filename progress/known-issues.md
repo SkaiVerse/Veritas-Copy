@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.11 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Device verification remains open for G02.11. Check real preview latency, crop, Pencil marks, finger tracking, bounds and cancellation. Neighbors reflow on committed drop. Continuous pre-drop redistribution remains unverified.
+
 ## Docs G02.10 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 Device verification remains open for G02.10. Verify touch tracking, edge cancellation, grouped to independent movement, autoscroll and Undo from tap and block modes on device.

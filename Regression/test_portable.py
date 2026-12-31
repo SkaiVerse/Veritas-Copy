@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_tapped_photo_lift_is_transient_bounded_and_rendered_once(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        helper = source[source.index("private func liftedPhoto("):source.index("private func photoLanding(")]
+        self.assertIn("DocsPhotoRows.liftSize(", helper)
+        self.assertIn("DocsImageMarkupOverlay(", helper)
+        self.assertIn("cachedDownsampledImage(", helper)
+        self.assertNotIn("onSaveDocument", helper)
+        self.assertIn("if draft.photoPoint == nil { draft.liftedPhoto = liftedPhoto(image) }", source)
+        self.assertIn("!draft.resize, draft.liftedPhoto == nil", source)
+        self.assertIn("let point = draft.photoPoint, let preview = draft.liftedPhoto", source)
+        self.assertIn("defer { clearImagePreview() }", source)
+
     def test_g02_selected_photo_drag_revalidates_advertised_edge_before_one_commit(self):
         editor = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         drag = editor[editor.index("private func imageGesture"):editor.index("private func movableImageObjectView")]

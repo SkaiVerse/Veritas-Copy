@@ -203,6 +203,7 @@ struct DocsImageDraft {
     let startY: Double
     let marginBound: Bool
     var photoPoint: CGPoint?
+    var liftedPhoto: UIImage?
     var landing: DocsPhotoRows.Landing?
     var rect: RectD
 

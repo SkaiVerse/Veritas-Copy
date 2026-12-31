@@ -3686,6 +3686,17 @@ public struct TextDocumentEditorView: View {
             // Reading mode is read-only: photos/tables stay visible but stop taking drags.
             .allowsHitTesting(!docViewMode.isReadOnly && docsFormula == nil)
 
+            if let draft = imagePreview, let point = draft.photoPoint, let preview = draft.liftedPhoto {
+                Image(uiImage: preview).resizable()
+                    .frame(width: preview.size.width / resolvedZoom, height: preview.size.height / resolvedZoom)
+                    .clipShape(RoundedRectangle(cornerRadius: 6 / resolvedZoom))
+                    .shadow(color: .black.opacity(0.3), radius: 8 / resolvedZoom, y: 3 / resolvedZoom)
+                    .position(point)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .zIndex(31)
+            }
+
             if let edge = imagePreview?.landing {
                 Capsule()
                     .fill(palette.accentBlue)
@@ -5744,7 +5755,9 @@ public struct TextDocumentEditorView: View {
 
     /// On-screen top Y for an object: live rect while dragging, resolved flowing Y when anchored.
     private func displayTopY(id: UUID, modelY: Double, isAnchored: Bool) -> CGFloat {
-        if let draft = imagePreview, draft.original.id == id, !draft.resize { return CGFloat(draft.rect.y) }
+        if let draft = imagePreview, draft.original.id == id, !draft.resize, draft.liftedPhoto == nil {
+            return CGFloat(draft.rect.y)
+        }
         if isAnchored { return anchoredYById[id] ?? CGFloat(modelY) }
         return CGFloat(modelY)
     }
@@ -7526,6 +7539,31 @@ public struct TextDocumentEditorView: View {
         textFlushBox.imageDrag.end()
     }
 
+    /// Render a bounded drag image once. Subsequent events only move the
+    /// preview, leaving the original in its source lane until commit.
+    @MainActor private func liftedPhoto(_ photo: VeritasImageObject) -> UIImage? {
+        let frame = photoFrame(photo, slot: photoSlots[photo.id])
+        let size = DocsPhotoRows.liftSize(CGSize(width: frame.width * resolvedZoom,
+                                                height: frame.height * resolvedZoom))
+        guard size.width > 0, size.height > 0 else { return nil }
+        let url = PDFAndExportManager.resolveAssetURL(filename: photo.assetFilename, assetDirectory: assetDirectory)
+        guard let image = PDFAndExportManager.cachedDownsampledImage(at: url, maxPixelEdge: 1800) else { return nil }
+        let fit = photo.displayFit == .fit
+        let content = ZStack {
+            Image(uiImage: image).resizable().aspectRatio(contentMode: fit ? .fit : .fill)
+            if let name = photo.markupFilename {
+                let drawing = PDFAndExportManager.resolveAssetURL(filename: name, assetDirectory: assetDirectory)
+                let canvas = photo.markupCanvasWidth.flatMap { width in
+                    photo.markupCanvasHeight.map { CGSize(width: width, height: $0) }
+                }
+                DocsImageMarkupOverlay(drawingURL: drawing, size: size, canvasSize: canvas, isFill: !fit)
+            }
+        }.frame(width: size.width, height: size.height).clipped()
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = 2
+        return renderer.uiImage
+    }
+
     private func photoLanding(_ point: CGPoint, dragging source: VeritasImageObject) -> DocsPhotoRows.Landing? {
         guard effectiveColumnWidth >= 300 else { return nil }
         let slots = photoSlots
@@ -7562,6 +7600,7 @@ public struct TextDocumentEditorView: View {
                 textFlushBox.imageDrag.begin()
                 draft.update(value.translation, width: Double(effectiveColumnWidth))
                 if !classicToolbars, !resize, image.isAnchored {
+                    if draft.photoPoint == nil { draft.liftedPhoto = liftedPhoto(image) }
                     draft.photoPoint = value.location
                     draft.landing = photoLanding(value.location, dragging: image)
                 }
@@ -7728,7 +7767,7 @@ public struct TextDocumentEditorView: View {
         }
         .frame(width: w, height: h, alignment: .topLeading)
         .scaleEffect(isDraggingProxy ? 0.985 : 1.0)
-        .opacity(isDraggingProxy ? 0.88 : 1.0)
+        .opacity(isDraggingProxy ? (imagePreview?.liftedPhoto == nil ? 0.88 : 0.4) : 1.0)
         .position(x: cx, y: cy)
         .animation(nil, value: imgObj.rect)
         .zIndex(isSel ? 30 : 12)

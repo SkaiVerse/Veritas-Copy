@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.11 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Codex on codex/craft-tables from 70f42f5. Track ordinary photo drags with one bounded marked preview. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.10 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 Codex on codex/craft-tables from b70c509. Support photo edge drops after ordinary tap selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
