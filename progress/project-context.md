@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs AC-20 DS-19 ST-07 · 2026-12-31
+
+GitHub job 164004791572 on fd488c2 passed package and isolated table gates but stopped in simulator compilation at DocsPageFlow.swift lines 601, 611 and 612. Correct the characterRange argument label and give the attributed string dictionary an explicit type. Keep the reverse glyphRange conversion intact.
+
 ## Docs TK-27 IT-03 IT-04 BK-11 BK-14 · 2026-12-31
 
 The task-only owner lives outside ordinary Notes. Publish its versioned manifest entry, independent recovery copy and edited notes in the same checked journal. Validate both native archives and Files mirrors, retain remote-only data and reject divergent histories and hidden-ID collisions.

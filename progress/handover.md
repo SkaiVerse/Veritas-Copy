@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs AC-20 DS-19 ST-07 · 2026-12-31
+
+codex/craft-tables after 930df2c251e76dcca1343debe082ad74259fd3d2. GitHub job 164004791572 on fd488c2 passed package and isolated table gates but stopped in simulator compilation at DocsPageFlow.swift lines 601, 611 and 612. Correct the characterRange argument label and give the attributed string dictionary an explicit type. Keep the reverse glyphRange conversion intact.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows isolated candidate | AC-20 DS-19 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 378 portable tests. The original simulator failure requires a new Apple run. |
+| Apple | AC-20 DS-19 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable locally. Check the exact GitHub push run for package and simulator evidence. |
+| Device | AC-20 DS-19 ST-07 IN-11 KA-06 PF-30 | Check both panes, both handwriting modes and standalone layouts, portrait and landscape | Unverified | No attached physical iPad. Verify simulator compilation, formula rendering and page cuts. No device pass inferred. |
+
+Rollback only this change, retaining compatible readers and user data. Check dependencies before rollback. R8 awaits engineering gates.
+
 ### Docs TK-27 IT-03 IT-04 BK-11 BK-14 · 2026-12-31
 
 codex/craft-tables after fd488c2e7551541615b69affd2f6015891f46e45. The task-only owner lives outside ordinary Notes. Publish its versioned manifest entry, independent recovery copy and edited notes in the same checked journal. Validate both native archives and Files mirrors, retain remote-only data and reject divergent histories and hidden-ID collisions.

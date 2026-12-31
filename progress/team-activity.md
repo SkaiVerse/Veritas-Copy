@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs AC-20 DS-19 ST-07 · 2026-12-31
+
+Correct TextKit glyph range label in inline formula rendering. Integrated after 930df2c. No handwriting engine changes.
+
 ## Docs TK-27 IT-03 IT-04 BK-11 BK-14 · 2026-12-31
 
 Journal private Inbox state and protect native backup and restore. Integrated after fd488c2. No handwriting engine changes.

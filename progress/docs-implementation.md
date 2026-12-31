@@ -37,7 +37,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | G05 | Import, export and print fidelity | B06 D03 E03 G02 | AC-11 IT-05 IT-08 IT-09 IT-11 IT-12 IT-13 IT-14 | G05.1–17 first pass across scoped export, import and print. Apple output comparison open |
 | S01 | Compatibility before new writes | A00 F01 | IT-03 IT-04 CL-109 BK-14 IN-11 | Journaled task-only owner plus native archive and folder protection. Apple recovery gates open |
 | S02 | Advanced editing and search | B04 G01 | IX-24 IX-25 IX-28 IX-29 IX-30 BM-01 BM-15 BM-22 BM-23 BM-24 BL-10 | Advanced search, emoji, rich merge and restricted closed-Doc moves. Verify source-only undo and interruption |
-| S03 | Additional renderers | G04 | AC-03 AC-05 AC-16 AC-18 AC-19 AC-20 IT-12 | Equation and inline math changes. Diagrams remain isolated and gated |
+| S03 | Additional renderers | G04 | AC-03 AC-05 AC-16 AC-18 AC-19 AC-20 IT-12 | Inline math TextKit compiler correction. Apple rendering evidence and diagram gates pending |
 | S04 | New interchange and history | G05 S01 | IT-03 IT-08 IT-12 IT-14 BK-14 WD-17 CL-115 CL-116 IT-16 IT-17 IT-18 IT-19 IT-20 IT-21 | Date, Collection, folder and Word exports plus storage usage. TextBundle and migration review only. Recovery rehearsal only |
 | S05 | OS and service decisions | A00 | KA-08 IT-01 TK-18 | Record seven service gates and preserve existing local routes |
 | Q01 | Interaction review | A01 B02 | BM-18 BM-19 DS-19 CL-104 | Final touch correction implemented. Four physical P1 scenarios open |

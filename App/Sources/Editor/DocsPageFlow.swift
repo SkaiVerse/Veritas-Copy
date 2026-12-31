@@ -598,7 +598,7 @@ final class DocsFlowManager: NSLayoutManager {
                 continue
             }
             var cursor = run.location
-            let chars = characterRange(forGlyphRange: run, actualCharacterRange: nil)
+            let chars = characterRange(forGlyphRange: run, actualGlyphRange: nil)
             for formula in inlineMath(chars) {
                 var actual = NSRange()
                 let glyphs = glyphRange(forCharacterRange: formula.range, actualCharacterRange: &actual)
@@ -607,7 +607,7 @@ final class DocsFlowManager: NSLayoutManager {
                 var line = NSRange()
                 let fragment = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: &line)
                 guard NSIntersectionRange(line, glyphs) == glyphs else { continue }
-                let attributes = storage.attributes(at: formula.range.location, effectiveRange: nil)
+                let attributes: [NSAttributedString.Key: Any] = storage.attributes(at: formula.range.location, effectiveRange: nil)
                 guard let font = attributes[.font] as? UIFont else { continue }
                 let color = attributes[.foregroundColor] as? UIColor ?? .label
                 let rect = boundingRect(forGlyphRange: glyphs, in: container).intersection(fragment)

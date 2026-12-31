@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs AC-20 DS-19 ST-07 · 2026-12-31
+
+Verify simulator compilation, formula rendering and page cuts. No device pass inferred.
+
 ## Docs TK-27 IT-03 IT-04 BK-11 BK-14 · 2026-12-31
 
 Verify actual interruption, reopen, folder provider and archive import with both handwriting modes. Task UI and reminder activation follow separately.
