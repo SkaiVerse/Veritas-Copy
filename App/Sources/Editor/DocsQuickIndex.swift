@@ -2,6 +2,7 @@ import UIKit
 import DocumentModel
 
 enum DocsQuickView: String, CaseIterable {
+    case home = "Docs Home", all = "All Docs", starred = "Starred", closed = "Recently Closed", newTab = "New Tab"
     case folders = "Folders", contents = "Table of Contents", tasks = "Tasks"
     case attachments = "Attachments", find = "Find in Document", split = "Split", calendar = "Calendar"
 }
@@ -193,7 +194,16 @@ struct DocsQuickIndex {
             }
         }
         for view in DocsQuickView.allCases {
-            list.append(.init(target: .view(view), title: view.rawValue, path: "Docs", kind: "View"))
+            let aliases: String
+            switch view {
+            case .home: aliases = "home sidebar tabs"
+            case .starred: aliases = "favorites favourites"
+            case .all: aliases = "all documents"
+            case .closed: aliases = "reopen tabs"
+            case .newTab: aliases = "choose document"
+            default: aliases = ""
+            }
+            list.append(.init(target: .view(view), title: view.rawValue, path: "Docs", kind: "View", aliases: aliases))
         }
         return list
     }

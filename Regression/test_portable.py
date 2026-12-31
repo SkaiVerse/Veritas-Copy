@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_workspace_views_consume_the_existing_checked_sheet_route(self):
+        app = Path("App/Sources/Editor")
+        code = (app / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        route = code[code.index("private func finishFolder()"):code.index("private func prepareTag(")]
+        for token in ('railMemory.folderRow = "quick"', "case .all: presentFolder(.all)",
+                      "case .starred: presentFolder(.starred)", "case .closed: presentFolder(.recentlyClosed)",
+                      "case .newTab: presentFolder(.chooser)"):
+            self.assertLess(route.index("origin == bridge.session.origin"), route.index(token))
+        self.assertNotIn("perform(.create", route)
+        picker = (app / "DocsFolderSheets.swift").read_text(encoding="utf-8")
+        self.assertIn("case .starred: candidates = folders.favorites", picker)
+
     def test_g01_parent_tags_keep_exact_occurrence_routes(self):
         app = Path("App/Sources/Editor")
         index = (app / "DocsQuickIndex.swift").read_text(encoding="utf-8")

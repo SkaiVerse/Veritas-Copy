@@ -137,6 +137,7 @@ struct DocsFolderPicker: View {
         let candidates: [NoteCardSummary]
         switch sheet {
         case .recentlyClosed: candidates = recent.compactMap { folders.byID[$0] }
+        case .starred: candidates = folders.favorites
         case .tag: candidates = folders.docs.filter { hits.contains($0.id) }
         default: candidates = folders.docs
         }

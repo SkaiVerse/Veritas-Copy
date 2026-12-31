@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.4 · IX-11 IX-16 IX-19 IX-20 IX-21 IX-25 · 2026-12-31
+
+codex/craft-tables after 93f037e72cafc0e5769b0bc8de6ba2baf8c1bafe. Local-only instruction in effect. Windows Python 3.11. Comparisons 43–46. Search Docs Home, All Docs, Starred, Recently Closed and New Tab by name and aliases. Home returns to the top of the Docs rail. Starred opens the favorites subset even if the rail section is hidden. Dispatch after validating the initiating pane. No shared Library navigation or creation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-11 IX-16 IX-19 IX-20 IX-21 IX-25 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 210 tests. Added portable dispatch checks and hosted empty-library alias fixtures. |
+| Local Apple suite | IX-11 IX-16 IX-19 IX-20 IX-21 IX-25 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-11 IX-16 IX-19 IX-20 IX-21 IX-25 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check four fingers, Command O, Return, Escape, hidden sections and both panes. New Tab opens a chooser. Home remains inside Docs. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.3 · IX-19 IX-20 IX-21 IX-22 IX-23 IX-25 · 2026-12-31
 
 codex/craft-tables after 85a013731b8950f16a377a0851dbbffc610cc9e8. Local-only instruction in effect. Windows Python 3.11. Comparison 50. Aggregate direct slash-delimited subtag counts in pinned and opened tag views. Navigate child branches and Back, preserve exact-only filtering, and keep the original owner, block and ordinal per occurrence. No Library tag writes or global index changes.

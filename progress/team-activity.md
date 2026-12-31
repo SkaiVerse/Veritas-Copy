@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.4 · IX-11 IX-16 IX-19 IX-20 IX-21 IX-25 · 2026-12-31
+
+Codex on codex/craft-tables from 93f037e. Docs workspace views in Quick Open. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G01.3 · IX-19 IX-20 IX-21 IX-22 IX-23 IX-25 · 2026-12-31
 
 Codex on codex/craft-tables from 85a0137. Parent tag browsing with exact occurrence destinations. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

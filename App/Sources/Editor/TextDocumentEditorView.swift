@@ -2697,6 +2697,14 @@ public struct TextDocumentEditorView: View {
         if let pending {
             if pending != .calendar { focusRequested = false }
             switch pending {
+            case .home:
+                folderState.selected = nil
+                railMemory.folderRow = "quick"
+                selectRail(.folders)
+            case .all: presentFolder(.all)
+            case .starred: presentFolder(.starred)
+            case .closed: presentFolder(.recentlyClosed)
+            case .newTab: presentFolder(.chooser)
             case .folders: selectRail(.folders)
             case .split: selectRail(.split)
             case .calendar: presentFolder(.calendar)
@@ -2838,7 +2846,7 @@ public struct TextDocumentEditorView: View {
             quickPalette(tag: nil, operation: operation)
         case .tag(let name) where DocsInlineTags.valid(name):
             quickPalette(tag: name, operation: operation)
-        case .tag, .chooser, .all, .recentlyClosed:
+        case .tag, .chooser, .all, .starred, .recentlyClosed:
             DocsFolderPicker(sheet: sheet, folders: railFolders, recent: tabs.closed, store: store,
                              open: { id in
                                  try checkFolderOperation(operation)

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.4 · IX-11 IX-16 IX-19 IX-20 IX-21 IX-25 · 2026-12-31
+
+Comparisons 43–46. Search Docs Home, All Docs, Starred, Recently Closed and New Tab by name and aliases. Home returns to the top of the Docs rail. Starred opens the favorites subset even if the rail section is hidden. Dispatch after validating the initiating pane. No shared Library navigation or creation.
+
 ## Docs G01.3 · IX-19 IX-20 IX-21 IX-22 IX-23 IX-25 · 2026-12-31
 
 Comparison 50. Aggregate direct slash-delimited subtag counts in pinned and opened tag views. Navigate child branches and Back, preserve exact-only filtering, and keep the original owner, block and ordinal per occurrence. No Library tag writes or global index changes.

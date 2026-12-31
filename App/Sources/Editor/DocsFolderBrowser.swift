@@ -2,13 +2,14 @@ import SwiftUI
 import DocumentModel
 
 enum DocsFolderSheet: Identifiable {
-    case chooser, all, recentlyClosed, customize, create(DocsFolders.Row?), tag(String), calendar, quick, entry
+    case chooser, all, starred, recentlyClosed, customize, create(DocsFolders.Row?), tag(String), calendar, quick, entry
     var id: String {
         switch self {
         case .quick: return "Quick Open"
         case .entry: return "Quick Entry"
         case .chooser: return "New Tab"
         case .all: return "All Docs"
+        case .starred: return "Starred"
         case .recentlyClosed: return "Recently Closed"
         case .customize: return "Customize"
         case .create: return "New Document"
