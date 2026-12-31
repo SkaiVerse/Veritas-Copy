@@ -38,3 +38,20 @@ See [cases](regression-tests.md) and [planning](docs-implementation.md).
 | Backup and restore | CollectionBackup keeps opaque single-file bytes. LibraryCollectionBackup.stage hashes provider payloads, checks replacements and can retain previously unseen opaque files for recovery. Both restorers call mergeBackupFile and issue new revisions. | Keep current formats. Preserve good local and provider predecessors on failed, future, corrupt or mismatched replacements. A fresh opaque snapshot alone cannot prove restore compatibility. |
 
 Run the S01 Collection methods with CollectionDocsRecordTests, CollectionStoreTests, LibraryCollectionBackupTests and LibraryCollectionBackupMatrixTests. Test cloud provider interruption with the actual Files transport separately. The fixtures use temporary directories and a memory payload map.
+
+## S01.3 · Tasks and reminders
+
+| Proposal | Writer decision | Release evidence required |
+|---|---|---|
+| 1 · Managed Inbox | Approved design, persistence blocked by S01.1. No registration in ordinary manifest or activity inferred from a name. | Stable owner registration bound to the library, missing-owner recovery, duplicate and foreign-owner rejection, history and asset protection in every transport. |
+| 9 · Image and smart-link tasks | Keep existing ordinary Doc attachments. Block new attachment ownership in task metadata. | Immutable shared assets, original placement, cross-owner move rollback, cleanup and restore. |
+| 10 · Task pages and previews | Read existing titles and ancestry. Block new task page or description storage. | Rich source bytes, nested ownership and deep links through duplicate, interrupted move and recovery. |
+| 15 · Recurrence | Block new series fields and scheduling. | Distinct occurrence identity and exactly one successor after retry, DST, month end, reopening, undo and restored copies. |
+| 16 · Cancellation | Block a new terminal state. Never convert cancellation to a checked marker. | Independent state, reopening, old display, search, alert reconciliation and history. |
+| 17 · Dated Logbook | Keep the scheduled-day and all-completed destinations. Block inferred and new timestamps. | Durable event identity, actual time, undo, unknown legacy dates and stable identity across moves and archive merges. |
+| 20 · Reminders on any block | Keep the task-only alert projection. Block new reminder payloads on unrelated blocks. | Persistent block identity, split, merge, move, removal and notification routing. |
+| 21 · Standalone reminders | Block unowned reminders. | Explicit recoverable owner, alert policy, backup, duplicate handling and local permission denial. |
+
+Current task support uses TextTaskRow.checkedRows, TextTaskDraft and DocsTaskWorkspace for existing checklist metadata. TextBlockReminder derives addresses from stable block IDs and whole-second dates. TextTaskAlerts reconciles after publication. Verify the 48-slot queue without requesting authorization in a fixture. Pending, missing, duplicated and trashed sources must fail before publishing. Re-run RestorePublicationTests for interruption at each marker boundary.
+
+A separate planning store would need its own library identity, version ceiling, selection of authoritative copies, conflict log, inventory of referenced assets and joint publication with dependent Doc edits. A separate file alone cannot guarantee backup coverage or prevent an old client from deleting assets. No such store or migration is enabled here.

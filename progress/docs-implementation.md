@@ -35,7 +35,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | G03 | Board, sketch and audio continuity | E03 G02 | AC-07 AC-08 AC-09 AC-15 CL-112 CL-113 BK-14 | Queued |
 | G04 | Code, inline notation and math | C01 | AC-01 AC-02 AC-03 AC-06 AC-16 | Queued |
 | G05 | Import, export and print fidelity | B06 D03 E03 G02 | AC-11 IT-05 IT-08 IT-09 IT-11 IT-12 IT-13 IT-14 | Queued |
-| S01 | Compatibility before new writes | A00 F01 | IT-03 IT-04 CL-109 BK-14 IN-11 | Collection downgrade and recovery probes. New fields blocked |
+| S01 | Compatibility before new writes | A00 F01 | IT-03 IT-04 CL-109 BK-14 IN-11 | Task lifecycle and alert compatibility decisions recorded |
 | S02 | Advanced editing and search | B04 G01 | IX-24 IX-25 BM-01 BM-15 BL-10 | Queued |
 | S03 | Additional renderers | G04 | AC-03 AC-05 AC-16 IT-12 | Queued |
 | S04 | New interchange and history | G05 S01 | IT-03 IT-08 IT-12 IT-14 BK-14 | Queued |

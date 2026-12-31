@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S01.3 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-13 TK-16 TK-17 WD-10 · 2026-12-31
+
+Classified the eight conditional F04 features individually in [S01](docs-storage-compatibility.md). Preserve ordinary task ownership. Added temporary-store tests for reminder identity, one publication, failed owner checks, unchanged predecessor bytes and pending save retry. No Inbox or new task schema writes.
+
 ## Docs S01.2 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 CL-114 CL-112 · 2026-12-31
 
 Compared schema 6, body versions 1–2 and both backup representations. Added fixture coverage for nested trees, copy, trash, restore, stale save, incompatible bytes and denied provider writes. Keep new widths and order session-only, reciprocal writes disabled. See [S01](docs-storage-compatibility.md).

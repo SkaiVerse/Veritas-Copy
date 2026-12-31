@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S01.3 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-13 TK-16 TK-17 WD-10 · 2026-12-31
+
+Device verification remains open for S01.3. Check archived task IDs, attachments, reminder scheduling and notification denial in real builds. Next record the remaining document storage boundaries.
+
 ## Docs S01.2 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 CL-114 CL-112 · 2026-12-31
 
 Device verification remains open for S01.2. Run both Collection recovery fixtures on Apple. Check an actual old build and provider interruption. Next classify remaining task and editor proposals.

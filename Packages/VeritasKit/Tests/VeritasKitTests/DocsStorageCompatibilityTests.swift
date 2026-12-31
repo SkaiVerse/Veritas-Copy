@@ -5,6 +5,64 @@ import XCTest
 /// Frozen fields from 9d71ffe, deliberately independent of future production types.
 /// These fixtures describe the downgrade hazard, never a writer for user data.
 final class DocsStorageCompatibilityTests: XCTestCase {
+    func testOrdinaryTaskRoundTripKeepsReminderIdentityWithoutCreatingAnOwner() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var source = VeritasDocument(title: "Inbox", layoutMode: .textDocument, richBodyPlainText: "○ One\n☑ Done")
+        source.textBlocks = [TextBlock(), TextBlock()]
+        source.textBlocks?[0].task = .init(priority: .high, scheduled: now, due: now.addingTimeInterval(3600),
+                                           reminder: now.addingTimeInterval(61))
+        source.textBlocks?[1].task = .init(reminder: now.addingTimeInterval(60))
+        let original = try TextTaskRow.checkedRows(in: source)
+        let expected = original.compactMap(TextBlockReminder.init)
+        XCTAssertEqual(expected.count, 1)
+        try store.saveDocument(source)
+        try store.saveManifest(.init(summaries: [NoteCardSummary(from: source)]))
+        let baseline = try store.taskEditSnapshot(for: [source.id])
+        let reopened = try store.loadDocument(id: source.id)
+        try store.publishRestoredNotes([source.id], manifest: baseline.manifest, expected: baseline) { _ in reopened }
+        let reader = VeritasLibraryStore(rootDirectory: root)
+        let doc = try reader.loadDocument(id: source.id)
+        let rows = try TextTaskRow.checkedRows(in: doc)
+        XCTAssertEqual(rows.map(\.id), original.map(\.id))
+        XCTAssertEqual(rows.map(\.details), original.map(\.details))
+        XCTAssertNil(doc.dailyDate)
+        let actual = rows.compactMap(TextBlockReminder.init)
+        XCTAssertEqual(TextBlockReminder.pending(actual + actual, now: now), expected)
+        XCTAssertEqual(try reader.taskEditSnapshot(for: [doc.id]).manifest.summaries.map(\.id), [source.id])
+    }
+
+    func testTaskPublicationRejectsAmbiguousMissingTrashedAndPendingOwners() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let doc = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "○ One")
+        var card = NoteCardSummary(from: doc)
+        try store.saveManifest(.init(summaries: [card]))
+        XCTAssertThrowsError(try store.taskEditSnapshot(for: [doc.id]))
+        try store.saveDocument(doc)
+        let original = try Data(contentsOf: store.noteURL(for: doc.id))
+        XCTAssertThrowsError(try store.taskEditSnapshot(for: [doc.id, doc.id]))
+        try store.saveManifest(.init(summaries: [card, card]))
+        XCTAssertThrowsError(try store.taskEditSnapshot(for: [doc.id]))
+        card.deletedAt = Date()
+        try store.saveManifest(.init(summaries: [card]))
+        XCTAssertThrowsError(try store.taskEditSnapshot(for: [doc.id]))
+        card.deletedAt = nil
+        try store.saveManifest(.init(summaries: [card]))
+        let baseline = try store.taskEditSnapshot(for: [doc.id])
+        var other = doc
+        other.title = "Competing edit"
+        store.scheduleSaveDocument(other, debounce: 600)
+        XCTAssertThrowsError(try store.taskEditSnapshot(for: [doc.id]))
+        XCTAssertThrowsError(try store.publishRestoredNotes([doc.id], manifest: baseline.manifest, expected: baseline) { _ in doc })
+        XCTAssertEqual(try Data(contentsOf: store.noteURL(for: doc.id)), original)
+        try store.flushPendingSavesOrThrow()
+        XCTAssertEqual(try store.loadDocument(id: doc.id).title, other.title)
+    }
+
     func testRecordTreeSurvivesCopyTrashAndBothBackupRepresentations() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

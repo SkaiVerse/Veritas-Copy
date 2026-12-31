@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s01_task_compatibility_preserves_existing_owner_and_alert_checks(self):
+        tests = Path("Packages/VeritasKit/Tests/VeritasKitTests/DocsStorageCompatibilityTests.swift").read_text(encoding="utf-8")
+        for token in ("TextBlockReminder.pending(actual + actual", "store.taskEditSnapshot(for: [doc.id, doc.id])",
+                      "card.deletedAt = Date()", "store.scheduleSaveDocument(other", "store.flushPendingSavesOrThrow()"):
+            self.assertIn(token, tests)
+        register = Path("progress/docs-storage-compatibility.md").read_text(encoding="utf-8")
+        for identifier in (1, 9, 10, 15, 16, 17, 20, 21):
+            self.assertIn(f"| {identifier} ·", register)
+
     def test_s01_collection_matrix_covers_both_transports_and_stale_drafts(self):
         code = Path("Packages/VeritasKit/Tests/VeritasKitTests/DocsStorageCompatibilityTests.swift").read_text(encoding="utf-8")
         for token in ("source.duplicate(", "source.trash(", "target.restore(", "target.restoreLegacyBackupFiles(",

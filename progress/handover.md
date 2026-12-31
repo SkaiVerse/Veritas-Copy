@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S01.3 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-13 TK-16 TK-17 WD-10 · 2026-12-31
+
+codex/craft-tables after b65367909ef9157d8c65505fbe9adc240d233d28. Local-only instruction in effect. Windows Python 3.11. Classified the eight conditional F04 features individually in [S01](docs-storage-compatibility.md). Preserve ordinary task ownership. Added temporary-store tests for reminder identity, one publication, failed owner checks, unchanged predecessor bytes and pending save retry. No Inbox or new task schema writes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-13 TK-16 TK-17 WD-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 203 tests. Added portable matrix coverage checks. Package test execution is unavailable here. |
+| Local Apple suite | IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-13 TK-16 TK-17 WD-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 TK-13 TK-16 TK-17 WD-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check archived task IDs, attachments, reminder scheduling and notification denial in real builds. Next record the remaining document storage boundaries. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S01.2 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 CL-114 CL-112 · 2026-12-31
 
 codex/craft-tables after 8be3acc76328be049fff37c3c2bb7b6db010a67e. Local-only instruction in effect. Windows Python 3.11. Compared schema 6, body versions 1–2 and both backup representations. Added fixture coverage for nested trees, copy, trash, restore, stale save, incompatible bytes and denied provider writes. Keep new widths and order session-only, reciprocal writes disabled. See [S01](docs-storage-compatibility.md).
