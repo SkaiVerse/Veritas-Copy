@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_daily_markdown_checks_actual_owner_and_excludes_private_previews(self):
+        src = Path("App/Sources/Editor/DocsDailyExport.swift").read_text(encoding="utf-8")
+        for token in ("doc.id == entry.card.id", "doc.dailyDate == entry.day", "doc.deletedAt == nil",
+                      "doc.isContentTemplate != true", "includeFrontmatter: true, includeCollectionPreviews: false",
+                      "if owners.mounted.contains(entry.id)", "source = try owners.read(entry.id)",
+                      "source = try DocsExportSource.folder", "data.count <= 8 * 1024 * 1024"):
+            self.assertIn(token, src)
+        self.assertNotIn("try? owners.read", src)
+
     def test_s04_daily_export_indexes_inclusive_days_without_generating_missing_notes(self):
         src = Path("App/Sources/Editor/DocsDailyExport.swift").read_text(encoding="utf-8")
         for token in ("guard start <= end", "DailyNoteIndex(cards)", "day >= start && day <= end",

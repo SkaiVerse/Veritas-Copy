@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.2 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+codex/craft-tables after 510bba65934c4ca970a5668d03cf6091f088d54e. Local-only instruction in effect. Windows Python 3.11. Comparison 37. Resolve mounted Docs through a required live source and closed Docs through the checked folder reader. Verify owner identity, civil day, deletion and template status. Render independent UTF-8 Markdown with date frontmatter, explicit subpage scope, no Collection records and an 8 MiB per-note output cap.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-17 WD-12 IT-08 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 340 tests. Hosted tests read back multilingual text and date metadata and reject mismatched dates and templates. Portable checks enforce private scope and prohibit silent fallback. |
+| Local Apple suite | WD-17 WD-12 IT-08 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-17 WD-12 IT-08 IT-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next stage checked files with cancellation and cleanup, then wire the calendar and both pane readers. Verify output in independent readers on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.1 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 codex/craft-tables after b3a9cc5012e2baa3bfc9a33b06f1d6c9b79afb77. Local-only instruction in effect. Windows Python 3.11. Comparison 37. Derive an inclusive list from DailyNoteIndex. Skip missing days and deleted revisions. Preserve distinct restored owners under a stable ordinal suffix without putting titles or raw IDs in filenames. Reject reversed dates. No file or document writes.

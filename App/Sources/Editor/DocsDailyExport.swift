@@ -31,3 +31,48 @@ struct DocsDailyExport: Equatable {
         self.entries = result
     }
 }
+
+extension DocsDailyExport {
+    enum Failure: LocalizedError {
+        case changed, size, empty
+        var errorDescription: String? {
+            switch self {
+            case .changed: return "A Daily Note changed or is unavailable. Reopen Calendar and check the range."
+            case .size: return "This export is too large. Choose a shorter date range."
+            case .empty: return "There are no Daily Notes in this range."
+            }
+        }
+    }
+
+    struct Owners {
+        let mounted: Set<UUID>
+        let read: @MainActor (UUID) throws -> DocsExportSource
+    }
+
+    /// Never substitute an old saved RTF body for an unavailable mounted editor.
+    @MainActor
+    static func markdown(_ entry: Entry, source: DocsExportSource, includeSubpages: Bool) throws -> Data {
+        let doc = source.document
+        guard doc.id == entry.card.id, doc.layoutMode == .textDocument, doc.dailyDate == entry.day,
+              doc.deletedAt == nil, doc.isPrivateDocBoard != true, doc.isContentTemplate != true else {
+            throw Failure.changed
+        }
+        let options = DocsExportOptions(scope: .wholeDocument, format: .markdown, showTitle: true,
+                                        showCover: false, includeFrontmatter: true, includeCollectionPreviews: false)
+        let payload = DocsExportPayload(source: source, options: options, includeSubpages: includeSubpages, previews: [:])
+        let data = Data(payload.text(.markdown).utf8)
+        guard !data.isEmpty, data.count <= 8 * 1024 * 1024 else { throw Failure.size }
+        return data
+    }
+
+    @MainActor
+    func read(_ entry: Entry, store: VeritasLibraryStore, owners: Owners, includeSubpages: Bool) throws -> Data {
+        let source: DocsExportSource
+        if owners.mounted.contains(entry.id) {
+            source = try owners.read(entry.id)
+        } else {
+            source = try DocsExportSource.folder(entry.card, mounted: owners.mounted, store: store)
+        }
+        return try Self.markdown(entry, source: source, includeSubpages: includeSubpages)
+    }
+}

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.2 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+Device verification remains open for S04.2. Next stage checked files with cancellation and cleanup, then wire the calendar and both pane readers. Verify output in independent readers on Apple.
+
 ## Docs S04.1 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 Device verification remains open for S04.1. Next freeze Markdown output for each selected Doc with live and closed owner checks. Verify calendar ranges and exported files independently on iPad.

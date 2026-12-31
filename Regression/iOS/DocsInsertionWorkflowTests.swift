@@ -302,6 +302,29 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testDailyMarkdownChecksTheOwnerAndDayAndIncludesIndependentMetadata() throws {
+        let day = TextNoteDay(Date())
+        var note = VeritasDocument(title: "Study", layoutMode: .textDocument, richBodyPlainText: "東京 café")
+        note.dailyDate = day
+        let plan = try XCTUnwrap(DocsDailyExport(cards: [NoteCardSummary(from: note)], start: day, end: day))
+        let entry = try XCTUnwrap(plan.entries.first)
+        func source(_ value: VeritasDocument) throws -> DocsExportSource {
+            let snapshot = try DocsCapture.snapshot(value)
+            return try XCTUnwrap(DocsExportSource(document: value, snapshot: snapshot, route: DocsPageRoute()))
+        }
+        let result = try DocsDailyExport.markdown(entry, source: source(note), includeSubpages: false)
+        let decoded = try XCTUnwrap(String(data: result, encoding: .utf8))
+        XCTAssertTrue(decoded.contains("date: " + day.key))
+        XCTAssertTrue(decoded.contains("東京 café"))
+        XCTAssertFalse(decoded.contains(note.id.uuidString))
+        note.dailyDate = day.adding(days: 1)
+        XCTAssertThrowsError(try DocsDailyExport.markdown(entry, source: source(note), includeSubpages: false))
+        note.dailyDate = day
+        note.isContentTemplate = true
+        XCTAssertThrowsError(try DocsDailyExport.markdown(entry, source: source(note), includeSubpages: false))
+    }
+
+    @MainActor
     func testDailyExportUsesCivilDaysAndRetainsRestoredSiblings() throws {
         let zone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
         var calendar = Calendar(identifier: .gregorian)

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.2 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+Codex on codex/craft-tables from 510bba6. Validate Daily Note owners before rendering scoped Markdown. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S04.1 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 Codex on codex/craft-tables from b3a9cc5. Plan Daily Notes exports by civil day and stable owner. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

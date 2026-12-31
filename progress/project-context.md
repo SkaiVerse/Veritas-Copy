@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.2 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+Comparison 37. Resolve mounted Docs through a required live source and closed Docs through the checked folder reader. Verify owner identity, civil day, deletion and template status. Render independent UTF-8 Markdown with date frontmatter, explicit subpage scope, no Collection records and an 8 MiB per-note output cap.
+
 ## Docs S04.1 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 Comparison 37. Derive an inclusive list from DailyNoteIndex. Skip missing days and deleted revisions. Preserve distinct restored owners under a stable ordinal suffix without putting titles or raw IDs in filenames. Reject reversed dates. No file or document writes.
