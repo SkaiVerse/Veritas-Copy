@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.32 · BM-24 BM-01 BM-08 BL-10 BK-14 · 2026-12-31
+
+Device verification remains open for S02.32. Next connect direct selections. Verify live pane changes, identical titles, source-only Undo, process interruption, index refresh and backup recovery on Apple. External links outside active Doc bodies cannot be checked.
+
 ## Docs S02.31 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
 
 Device verification remains open for S02.31. Next wire Move To from Organize Blocks. Verify matching titles, confirmation routing, keyboard, focus and live owner cancellation on Apple.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.32 · BM-24 BM-01 BM-08 BL-10 BK-14 · 2026-12-31
+
+codex/craft-tables after f86d7204512db93b754af7edf06b05f38dc45d27. Local-only instruction in effect. Windows Python 3.11. Comparison 66. Add Another Document to Move To. Recheck the originating editor, live snapshot, journal baseline, selection session, both revisions and active Doc links before publication. Only then update the destination through the host and install the source in one history step. Reject drafts, templates, open peers and unsupported ownership. No new storage format.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-24 BM-01 BM-08 BL-10 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 326 tests. Portable checks cover owner gates and write order. Source Undo restores the original selection without deleting the destination. The confirmation discloses this behavior. |
+| Local Apple suite | BM-24 BM-01 BM-08 BL-10 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-24 BM-01 BM-08 BL-10 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next connect direct selections. Verify live pane changes, identical titles, source-only Undo, process interruption, index refresh and backup recovery on Apple. External links outside active Doc bodies cannot be checked. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.31 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
 
 codex/craft-tables after 85f8debcdbb1c218a42af5dba50e5a1ee4f81145. Local-only instruction in effect. Windows Python 3.11. Comparison 66. Show only eligible destinations and search by folder or title. Use identity for dispatch even when titles match. Require explicit destination confirmation, describe source-only undo, lock re-entry during checks and surface errors. No editor entry until live selection and peer validation are connected.

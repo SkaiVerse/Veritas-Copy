@@ -14,6 +14,23 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_organizer_move_checks_live_and_saved_owners_before_publication(self):
+        folder = Path("App/Sources/Editor")
+        code = (folder / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        stage = code[code.index("private var canTransferBlocks:"):code.index("@ViewBuilder private var blockOrganizer:")]
+        for token in ("ownsActivePane", "recordSession == nil", "!store.isRecordDraft", "insertionOrigin == origin",
+                      "transferTicket == ticket", "move.session.accepts", "live.mounted == peers.mounted",
+                      "try move.verifyReferences(rows", "body.markedTextRange == nil"):
+            self.assertIn(token, stage)
+        steps = [stage.index("try validate()"), stage.index("try move.stage"), stage.index("await peers.scan"),
+                 stage.rindex("try validate()"), stage.index("move.verifyReferences(links"), stage.index("try publication.commit("),
+                 stage.index("publish(pair.destination)"), stage.index("commitStructuredEdit(pair.source")]
+        self.assertEqual(steps, sorted(steps))
+        self.assertNotIn("try persistInsertion(", stage)
+        org = (folder / "DocsBlockOrganizer.swift").read_text(encoding="utf-8")
+        self.assertIn('Button("Another Document…"', org)
+        self.assertIn('Button("End of Document"', org)
+
     def test_s02_transfer_picker_requires_a_closed_destination_and_confirmation(self):
         src = Path("App/Sources/Editor/DocsBlockTransfer.swift").read_text(encoding="utf-8")
         picker = src[src.index("struct DocsTransferPicker:"):]

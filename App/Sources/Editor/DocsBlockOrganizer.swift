@@ -364,6 +364,8 @@ struct DocsBlockOrganizer: View {
     var edit: ((TextBlockSelection, Bool) throws -> Void)? = nil
     var merge: ((DocsMerge, @escaping () -> Bool) async throws -> Void)? = nil
     @State private var checkingMerge = false
+    var transfer: (() -> DocsTransferRoute)? = nil
+    @State private var transferring: DocsBlockTransfer?
 
     private enum Prompt { case section, page, child }
     private struct Trace: Equatable {
@@ -488,6 +490,11 @@ struct DocsBlockOrganizer: View {
         }
         .background(Color(uiColor: .systemBackground))
         .onAppear { reveal(session.initial, selecting: true) }
+        .sheet(item: $transferring) { move in
+            if let transfer {
+                DocsTransferPicker(move: move, route: transfer())
+            }
+        }
         .alert(prompt == .section ? "Group as Section" : (prompt == .page ? "Group as Page" : "New Page"),
                isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }),
                presenting: prompt) { kind in
@@ -560,6 +567,14 @@ struct DocsBlockOrganizer: View {
     @ViewBuilder private var destinations: some View {
         if let selection {
             List {
+                if transfer != nil {
+                    if let move = DocsBlockTransfer(session, selection: selection) {
+                        Button("Another Document…", systemImage: "doc.on.doc") { transferring = move }
+                    } else {
+                        Text(DocsBlockTransfer.Failure.unsupported.localizedDescription)
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
                 Button("End of Document", systemImage: "arrow.down.to.line") { perform(.move(.documentEnd)) }
                 Section("Choose a block outside the selection") {
                     ForEach(blocks.indices, id: \.self) { i in

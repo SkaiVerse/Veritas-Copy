@@ -4,7 +4,8 @@ import DocumentModel
 
 /// A transfer is a selection of existing paragraphs, never an implicit
 /// conversion to plain text. Other owner types keep their own workflows.
-struct DocsBlockTransfer {
+struct DocsBlockTransfer: Identifiable {
+    var id: UUID { session.id }
     enum Failure: LocalizedError {
         case unsupported, changed, referenced, duplicate, incomplete
         var errorDescription: String? {

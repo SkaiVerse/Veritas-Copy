@@ -680,6 +680,7 @@ public struct TextDocumentEditorView: View {
     @State private var exportProgressMessage: String? = nil
     @State private var activeExportTask: Task<Void, Never>? = nil
     @State private var mergeTicket: UUID?
+    @State private var transferTicket: UUID?
 
     // Drag tracking for free-moving images & tables inside document space
     @DocsPresentationState private var imagePreview: DocsImageDraft?
@@ -2335,6 +2336,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func editorDidDisappear() {
+        transferTicket = nil
         mergeTicket = nil
         cancelLinkReloads()
         cellTitleRequest = nil
@@ -2372,6 +2374,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func resetForDocumentChange() {
+        transferTicket = nil
         mergeTicket = nil
         cancelLinkReloads()
         cellTitleRequest = nil
@@ -5337,6 +5340,61 @@ public struct TextDocumentEditorView: View {
               session.accepts(document, revision: externalDocumentUndoNonce) else { throw TextBlockError.stale }
     }
 
+    private var canTransferBlocks: Bool {
+        ownsActivePane && publishBoard != nil && recordSession == nil && !store.isRecordDraft &&
+        !classicToolbars && !docViewMode.isReadOnly && !writingFocus && document.isContentTemplate != true &&
+        document.isPrivateDocBoard != true && document.deletedAt == nil
+    }
+
+    private func transferRoute(current: @escaping (DocsBlockTransfer) -> Bool) -> DocsTransferRoute {
+        let cards = textSummaries + (railBridge?.currentNotes ?? [])
+        let folders = DocsFolders(folderSource, notes: cards)
+        let mounted = railBridge.map { folderMounts($0) } ?? [document.id]
+        let origin = insertionOrigin
+        return DocsTransferRoute(folders: folders, mounted: mounted) { move, card in
+            func validate() throws {
+                guard current(move), canTransferBlocks, textDocSessionID == document.id,
+                      insertionOrigin == origin, blockJump == nil, !insertVisible,
+                      !textFlushBox.submitting, textFlushBox.pendingBody == nil,
+                      let body = textFlushBox.activeView, body.window != nil, body.isEditable,
+                      body.markedTextRange == nil, move.session.accepts(document, revision: externalDocumentUndoNonce)
+                else { throw DocsBlockTransfer.Failure.changed }
+                try checkSnapshot(move.session.snapshot, immediate: true)
+            }
+            try validate()
+            guard transferTicket == nil, mergeTicket == nil, let publish = publishBoard else {
+                throw DocsBlockTransfer.Failure.changed
+            }
+            let ticket = UUID()
+            transferTicket = ticket
+            defer { if transferTicket == ticket { transferTicket = nil } }
+            let publication = try move.stage(source: document, to: card, store: store, mounted: mounted,
+                                             revision: externalDocumentUndoNonce, dark: isPaperDark,
+                                             width: max(220, effectiveColumnWidth - 4))
+            let peers = backlinkOwners(page: nil)
+            let summaries = publication.baseline.manifest.summaries
+            let (links, failures) = await peers.scan(store, cards: summaries, destination: document.id, page: nil)
+            try Task.checkCancellation()
+            guard transferTicket == ticket else { throw DocsBlockTransfer.Failure.changed }
+            try validate()
+            try move.verifyReferences(links, failures: failures)
+            let live = backlinkOwners(page: nil)
+            guard live.mounted == peers.mounted else { throw DocsBlockTransfer.Failure.changed }
+            for card in summaries where card.isTextDocument && card.deletedAt == nil &&
+                card.id != document.id && live.mounted.contains(card.id) {
+                guard let rows = live.rows[card.id] else { throw DocsBlockTransfer.Failure.incomplete }
+                try move.verifyReferences(rows, failures: 0)
+            }
+            try publication.commit(store: store, current: document, mounted: live.mounted)
+            let pair = publication.candidate
+            publish(pair.destination)
+            ocrIndexer?.syncTypedContentImmediately(document: pair.destination)
+            closeDirect()
+            commitStructuredEdit(pair.source, focus: pair.focus, prepared: pair.body)
+            ocrIndexer?.syncTypedContentImmediately(document: pair.source)
+        }
+    }
+
     @ViewBuilder private var blockOrganizer: some View {
         if let session = blockSession {
             DocsBlockOrganizer(session: session, title: document.title, readOnly: docViewMode.isReadOnly,
@@ -5383,7 +5441,9 @@ public struct TextDocumentEditorView: View {
                 try await mergeBlocks(merge) {
                     blockSession?.id == session.id && stillSelected()
                 }
-            })
+            }, transfer: canTransferBlocks ? {
+                transferRoute { move in blockSession?.id == session.id && move.session.id == session.id }
+            } : nil)
             .id(session.id)
             .tint(palette.accentBlue)
             .environment(\.colorScheme, isPaperDark ? .dark : .light)

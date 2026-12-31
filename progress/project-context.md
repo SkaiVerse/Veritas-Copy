@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.32 · BM-24 BM-01 BM-08 BL-10 BK-14 · 2026-12-31
+
+Comparison 66. Add Another Document to Move To. Recheck the originating editor, live snapshot, journal baseline, selection session, both revisions and active Doc links before publication. Only then update the destination through the host and install the source in one history step. Reject drafts, templates, open peers and unsupported ownership. No new storage format.
+
 ## Docs S02.31 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
 
 Comparison 66. Show only eligible destinations and search by folder or title. Use identity for dispatch even when titles match. Require explicit destination confirmation, describe source-only undo, lock re-entry during checks and surface errors. No editor entry until live selection and peer validation are connected.
