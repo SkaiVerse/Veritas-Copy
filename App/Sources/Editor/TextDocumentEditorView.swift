@@ -3082,6 +3082,15 @@ public struct TextDocumentEditorView: View {
                 }
                 showQuickTaskComposer = true
             },
+            resolveAttachment: { item in
+                guard blockJump == nil, let live = textFlushBox.snapshot?(),
+                      let fresh = DocsInspectorProjection.currentAttachment(item, document: document, snapshot: live),
+                      fresh.url != nil || fresh.kind == .audio || fresh.blockID != nil else {
+                    showToast("Attachment changed or has no current destination.")
+                    return nil
+                }
+                return fresh
+            },
             openLink: { url in
                 if !docked {
                     withAnimation(selectionMotion) { showOutlinePanel = false }

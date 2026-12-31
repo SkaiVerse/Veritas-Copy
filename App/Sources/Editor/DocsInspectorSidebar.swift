@@ -30,6 +30,7 @@ struct DocsInspectorSidebar: View {
     let jumpToBlock: (UUID, Bool) -> Void
     var toggleTask: ((UUID) -> Void)? = nil
     var addTask: (() -> Void)? = nil
+    let resolveAttachment: (DocsInspectorAttachmentItem) -> DocsInspectorAttachmentItem?
     let openLink: (URL) -> Void
     let openAudio: () -> Void
     let enableFocus: () -> Void
@@ -446,7 +447,8 @@ struct DocsInspectorSidebar: View {
         .scrollPosition(id: $memory.attachmentRow)
     }
 
-    private func activateAttachment(_ item: DocsInspectorAttachmentItem) {
+    private func activateAttachment(_ displayed: DocsInspectorAttachmentItem) {
+        guard let item = resolveAttachment(displayed) else { return }
         if let url = item.url { openLink(url) }
         else if item.kind == .audio { openAudio() }
         else if let blockID = item.blockID { jumpToBlock(blockID, false) }

@@ -315,17 +315,16 @@ enum DocsInspectorProjection {
 
         if let snapshot {
             let rich = snapshot.rich
-            var seen = Set<String>()
             let ns = rich.string as NSString
             rich.enumerateAttribute(.link, in: NSRange(location: 0, length: rich.length)) { value, range, _ in
                 guard let url = (value as? URL) ?? (value as? String).flatMap(URL.init(string:)) else { return }
                 let label = ns.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
-                let key = "\(url.absoluteString)|\(label)|\(snapshot.index.index(at: range.location))"
-                guard seen.insert(key).inserted else { return }
                 let row = snapshot.index.index(at: range.location)
-                let blockID = row < snapshot.index.blocks.count ? snapshot.index.blocks[row].id : nil
+                guard snapshot.index.blocks.indices.contains(row) else { return }
+                let blockID = snapshot.index.blocks[row].id
+                let offset = range.location - snapshot.index.starts[row]
                 items.append(DocsInspectorAttachmentItem(
-                    id: "lnk-\(key.hashValue)",
+                    id: "lnk-\(blockID.uuidString)-\(offset)-\(range.length)",
                     kind: .link,
                     title: label.isEmpty ? (url.host ?? url.absoluteString) : label,
                     subtitle: url.scheme == "veritas" ? "Internal block link" : url.absoluteString,
@@ -414,6 +413,18 @@ enum DocsInspectorProjection {
         }
 
         return items
+    }
+
+    /// Resolve a moved object at its current anchor, never by a former row number.
+    static func currentAttachment(_ item: DocsInspectorAttachmentItem, document: VeritasDocument,
+                                  snapshot: TextBlockSnapshot) -> DocsInspectorAttachmentItem? {
+        guard snapshot.noteID == document.id else { return nil }
+        let matches = attachments(document: document, snapshot: snapshot).filter { $0.id == item.id }
+        guard matches.count == 1, let fresh = matches.first, fresh.kind == item.kind,
+              fresh.objectID == item.objectID, fresh.assetFilename == item.assetFilename,
+              fresh.url == item.url else { return nil }
+        if item.objectID == nil && item.title != fresh.title { return nil }
+        return fresh
     }
 
     struct FindResult: Sendable {

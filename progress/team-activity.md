@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.6 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+Codex on codex/craft-tables from 0c54db6. Live attachment checks and distinct inline link occurrences. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G01.5 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 Codex on codex/craft-tables from 4d9d66c. Recheck code, equation and private board matches on tap. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

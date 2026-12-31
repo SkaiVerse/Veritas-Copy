@@ -5,6 +5,27 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testInspectorLinkIdentitySurvivesBlockMoveAndRejectsRetargeting() throws {
+        let doc = VeritasDocument(layoutMode: .textDocument)
+        let target = TextBlock(), other = TextBlock()
+        func snapshot(_ prefix: String, url: String) -> TextBlockSnapshot {
+            let rich = NSMutableAttributedString(string: prefix + "same same")
+            for offset in [0, 5] {
+                rich.addAttribute(.link, value: url, range: NSRange(location: prefix.utf16.count + offset, length: 4))
+            }
+            return TextBlockSnapshot(noteID: doc.id, index: TextBlockIndex(rich.string, saved: [other, target]),
+                                     rich: rich, caret: 0)
+        }
+        let first = snapshot("A\n", url: "https://example.org")
+        let rows = DocsInspectorProjection.attachments(document: doc, snapshot: first)
+        XCTAssertEqual(Set(rows.map(\.id)).count, 2)
+        let second = try XCTUnwrap(rows.last)
+        let moved = snapshot("A long title 🌱\n", url: "https://example.org")
+        XCTAssertEqual(DocsInspectorProjection.currentAttachment(second, document: doc, snapshot: moved), second)
+        let changed = snapshot("A\n", url: "https://example.com")
+        XCTAssertNil(DocsInspectorProjection.currentAttachment(second, document: doc, snapshot: changed))
+    }
+
     func testFindSourceRefusesRevisedOrRetargetedBoardAndChangedEquation() throws {
         var doc = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Board\nEquation")
         let board = DocsPrivateBoard(title: "Board", payloadFilename: "one.json", searchableText: "needle")

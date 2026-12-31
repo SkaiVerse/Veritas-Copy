@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.6 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+V14 at 11 seconds and comparison 47. Equal inline links within one paragraph previously collapsed by a randomized hash. Identify each link by block and relative range, then verify URL and label. Re-resolve attachment objects against the current editor before opening. Moved objects use their current block. Report removed, ambiguous or unanchored targets.
+
 ## Docs G01.5 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 Comparison 55 and IX-26. Validate zero-length source hits against the displayed block and current query before navigation. Enforce owner, page, board identity, revision and payload checks in the inspector. Retain the existing private board isolation and Library index.

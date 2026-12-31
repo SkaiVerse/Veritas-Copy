@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_attachment_tap_uses_live_identity_and_distinct_inline_occurrences(self):
+        app = Path("App/Sources/Editor")
+        code = (app / "DocsInspectorModel.swift").read_text(encoding="utf-8")
+        self.assertNotIn("key.hashValue", code)
+        for token in ("range.location - snapshot.index.starts[row]", "fresh.url == item.url",
+                      "fresh.objectID == item.objectID", "matches.count == 1"):
+            self.assertIn(token, code)
+        sidebar = (app / "DocsInspectorSidebar.swift").read_text(encoding="utf-8")
+        method = sidebar[sidebar.index("private func activateAttachment"):sidebar.index("private func attachmentRow")]
+        self.assertLess(method.index("resolveAttachment(displayed)"), method.index("openLink(url)"))
+
     def test_g01_source_jumps_require_same_board_and_fresh_match(self):
         app = Path("App/Sources/Editor")
         code = (app / "DocsFind.swift").read_text(encoding="utf-8")
