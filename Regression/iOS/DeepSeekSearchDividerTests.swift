@@ -15,7 +15,15 @@ final class DeepSeekSearchDividerTests: XCTestCase {
         XCTAssertEqual(occurrence.resolve(doc.id, index: index, text: live as NSString),
                        NSRange(location: 0, length: 1))
         XCTAssertNil(occurrence.resolve(UUID(), index: index, text: live as NSString))
-        XCTAssertNil(occurrence.resolve(doc.id, index: index, text: "\u{FFFC}\nChanged" as NSString))
+        // Test mismatched storage length separately from changes to the target block.
+        let longerTail = "\u{FFFC}\nChanged"
+        XCTAssertNil(occurrence.resolve(doc.id, index: index, text: longerTail as NSString))
+        let refreshedIndex = TextBlockIndex(longerTail, saved: doc.textBlocks)
+        XCTAssertEqual(occurrence.resolve(doc.id, index: refreshedIndex, text: longerTail as NSString),
+                       NSRange(location: 0, length: 1))
+        let changed = "Changed\nTail"
+        let changedIndex = TextBlockIndex(changed, saved: doc.textBlocks)
+        XCTAssertNil(occurrence.resolve(doc.id, index: changedIndex, text: changed as NSString))
     }
 
     func testLiveAndSavedDividerOffsetsWithSurrogatePairAndStaleText() throws {

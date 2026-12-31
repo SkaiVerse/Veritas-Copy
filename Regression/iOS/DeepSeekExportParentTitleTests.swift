@@ -17,12 +17,14 @@ final class DeepSeekExportParentTitleTests: XCTestCase {
             return (title, parentTitle)
         }
         XCTAssertEqual(headers.map { $0.0 }, ["Child"])
-        XCTAssertEqual(headers.first?.1, "Parent")
+        let firstHeader = try XCTUnwrap(headers.first)
+        XCTAssertEqual(firstHeader.1, "Parent")
         options.showTitle = true
         let shown = source.fragments(options, includeSubpages: true).compactMap { fragment -> (String, String?)? in
             guard case .pageSectionHeader(_, let title, _, let parentTitle, _, _) = fragment else { return nil }
             return (title, parentTitle)
         }
-        XCTAssertEqual(shown.first?.1, "Handout")
+        let shownHeader = try XCTUnwrap(shown.first)
+        XCTAssertEqual(shownHeader.1, "Handout")
     }
 }

@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs IX-25 IX-29 IT-13 DS-07 CL-104 · 2027-01-01
+
+Local candidate codex/integration-75. Published Candidate05 ab8ae7d on codex/integration-74 for CircleCI 352. Independently reviewed the DeepSeek 8bbaaef Git delta. Separate stale storage length from an actual divider replacement and confirm a changed sibling with a refreshed index still resolves. Require both exported headers to exist, retaining neutral Parent when hidden and the real title only when shown. Removed a stale private file reference from a projection test comment. No production changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | IX-25 IX-29 IT-13 DS-07 CL-104 | python -B Regression/check.py and git diff --check | Passed | 420 portable tests. Full repeated 420 then stopped at missing Swift. |
+| Apple and hardware | IX-25 IX-29 IT-13 DS-07 CL-104 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run DeepSeekSearchDividerTests and DeepSeekExportParentTitleTests, including hidden title and changed sibling controls, in both simulator configurations. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs BM-16 BM-18 KA-06 · 2027-01-01
 
 Local candidate codex/integration-74. CircleCI 351 on 9cedd53 passed portable, package, table Debug and Release and XcodeGen steps. Simulator compilation stopped at DocsDirectBlocks.swift line 308 before tests or packaging. Reading computed self.index requires a fully initialized layout. Use the existing local snapshot index for the sole-photo subtree check. Retain row ownership, card exclusion, locks, zoom and drop geometry.

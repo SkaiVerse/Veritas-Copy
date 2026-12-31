@@ -29,7 +29,9 @@ class DeepSeekOutputAndSearchTests(unittest.TestCase):
         self.assertIn("parentTitle: child.title", export_plan)
         hosted = read("Regression/iOS/DeepSeekExportParentTitleTests.swift")
         self.assertIn("testHiddenScopeUsesNeutralParentAndVisibleScopeUsesRealTitle", hosted)
-        self.assertIn("XCTAssertEqual(headers.first?.1, \"Parent\")", hosted)
+        self.assertIn("let firstHeader = try XCTUnwrap(headers.first)", hosted)
+        self.assertIn("XCTAssertEqual(firstHeader.1, \"Parent\")", hosted)
+        self.assertIn("XCTAssertEqual(shownHeader.1, \"Handout\")", hosted)
 
     def test_content_search_divider_occurrence_normalizes_live_attachment_and_maps_range(self):
         source = read("App/Sources/Editor/DocsContentSearch.swift")
@@ -47,6 +49,9 @@ class DeepSeekOutputAndSearchTests(unittest.TestCase):
         self.assertIn("testDividerBlockHitResolvesToLiveAttachmentRange", hosted)
         self.assertIn("NSRange(location: 0, length: 1)", hosted)
         self.assertIn("\\u{FFFC}\\nTail", hosted)
+        self.assertIn("let changed = \"Changed\\nTail\"", hosted)
+        self.assertIn("XCTAssertNil(occurrence.resolve(doc.id, index: changedIndex", hosted)
+        self.assertIn("XCTAssertEqual(occurrence.resolve(doc.id, index: refreshedIndex", hosted)
 
     def test_html_metadata_entity_decoder_is_single_pass(self):
         source = read("Packages/VeritasKit/Sources/DocumentModel/DocsMediaAndLinks.swift")

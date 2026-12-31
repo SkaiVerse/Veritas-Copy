@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs IX-25 IX-29 IT-13 DS-07 CL-104 · 2027-01-01
+
+The earlier negative control could pass solely on a length mismatch. Retain that check and separately mutate the target block. Keep the hidden-title policy from IT-13. Native verification pending.
+
 ## Docs BM-16 BM-18 KA-06 · 2027-01-01
 
 Job 351 exited 65 before simulator execution. Added an initialization-order regression check. Windows cannot confirm compilation. The single approved run is consumed. No IPA.

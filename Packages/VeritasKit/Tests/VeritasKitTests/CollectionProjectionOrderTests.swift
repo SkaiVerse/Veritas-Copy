@@ -7,8 +7,8 @@ import XCTest
 /// A, B, C in stored order, B hidden, visible display order C then A, distinct
 /// per-view widths, a filter on hidden B, and a second peer view. Exercises both
 /// ungrouped and grouped evaluation. It asserts model projection and stored schema
-/// only; SwiftUI header/row/footer alignment and touch behavior require the P4
-/// physical steps (P4-PHYSICAL-STEPS.md) and are not claimed here.
+/// only; SwiftUI header/row/footer alignment and touch behavior require the
+/// physical P4 device steps and are not claimed here.
 final class CollectionProjectionOrderTests: XCTestCase {
     private struct Fixture {
         let item: VeritasCollection

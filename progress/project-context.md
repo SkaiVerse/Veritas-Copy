@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs IX-25 IX-29 IT-13 DS-07 CL-104 · 2027-01-01
+
+Published Candidate05 ab8ae7d on codex/integration-74 for CircleCI 352. Independently reviewed the DeepSeek 8bbaaef Git delta. Separate stale storage length from an actual divider replacement and confirm a changed sibling with a refreshed index still resolves. Require both exported headers to exist, retaining neutral Parent when hidden and the real title only when shown. Removed a stale private file reference from a projection test comment. No production changes.
+
 ## Docs BM-16 BM-18 KA-06 · 2027-01-01
 
 CircleCI 351 on 9cedd53 passed portable, package, table Debug and Release and XcodeGen steps. Simulator compilation stopped at DocsDirectBlocks.swift line 308 before tests or packaging. Reading computed self.index requires a fully initialized layout. Use the existing local snapshot index for the sole-photo subtree check. Retain row ownership, card exclusion, locks, zoom and drop geometry.
