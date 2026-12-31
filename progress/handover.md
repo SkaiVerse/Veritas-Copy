@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S03.2 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+codex/craft-tables after 2e20f4a4ab65883e72c592022de3c4aad957e7ed. Local-only instruction in effect. Windows Python 3.11. Comparison 132. Parse a bounded degree and radicand instead of treating the opening bracket as the square-root argument. Retain plain roots, original source, invalid-input errors and depth and size limits. Share the measured radical drawing path across block, preview and PDF.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-03 AC-05 AC-06 AC-18 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 329 tests. Package fixtures cover cube roots, compound degrees, missing bodies, broken brackets, unchanged ordinary roots and source recovery. Portable checks cover parser bounds and drawing. |
+| Local Apple suite | AC-03 AC-05 AC-06 AC-18 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-03 AC-05 AC-06 AC-18 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check radical alignment, menu scrolling and copy, undo, reopen and PDF on Apple. Next handle supported multiline and matrix environments. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S03.1 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 codex/craft-tables after b8802c71975d781daeb8713a5d8e07c710b4d7a7. Local-only instruction in effect. Windows Python 3.11. Comparison 132. Existing row layout advanced horizontally for each script. Opposite adjacent scripts now share one column in either order. Use measured heights for clearance around nested fractions. Retain the single-script path, bounds, source, PDF and fallback. No dependency or persistence change.

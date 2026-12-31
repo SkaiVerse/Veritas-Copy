@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S03.2 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+Comparison 132. Parse a bounded degree and radicand instead of treating the opening bracket as the square-root argument. Retain plain roots, original source, invalid-input errors and depth and size limits. Share the measured radical drawing path across block, preview and PDF.
+
 ## Docs S03.1 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 Comparison 132. Existing row layout advanced horizontally for each script. Opposite adjacent scripts now share one column in either order. Use measured heights for clearance around nested fractions. Retain the single-script path, bounds, source, PDF and fallback. No dependency or persistence change.

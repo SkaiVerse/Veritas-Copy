@@ -378,6 +378,7 @@ struct DocsEquationEditorSheet: View {
     private let snippets = [
         ("\\frac{a}{b}", "a/b"),
         ("\\sqrt{x}", "√x"),
+        ("\\sqrt[3]{x}", "∛x"),
         ("x^{2}", "x²"),
         ("a_{n}", "aₙ"),
         ("\\sum", "∑"),

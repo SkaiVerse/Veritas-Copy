@@ -123,6 +123,16 @@ enum TextContentRenderer {
                 color.setFill()
                 UIRectFill(CGRect(x: p.x + 2, y: y, width: width - 4, height: 1))
             }
+        case .indexedRoot(let degree, let body):
+            let index = typeset(degree, size: max(9, size * 0.52), color: color)
+            let radical = typeset(.root(body), size: size, color: color)
+            let offset = max(0, index.width - size * 0.23)
+            let rise = size * 0.5 + index.below
+            return Box(width: offset + radical.width, above: max(radical.above, rise + index.above),
+                       below: radical.below) { point in
+                index.draw(CGPoint(x: point.x, y: point.y - rise))
+                radical.draw(CGPoint(x: point.x + offset, y: point.y))
+            }
         case .root(let body):
             let box = typeset(body, size: size, color: color)
             let lead = size * 0.7

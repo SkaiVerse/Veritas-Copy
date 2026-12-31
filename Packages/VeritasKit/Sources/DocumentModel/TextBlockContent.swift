@@ -100,6 +100,7 @@ public enum TextBlockContent: Codable, Hashable, Sendable {
 public enum TextEquation {
     public indirect enum Node: Equatable, Sendable {
         case text(String), row([Node]), script(Node, Bool), fraction(Node, Node), root(Node)
+        case indexedRoot(Node, Node)
     }
     public enum Issue: LocalizedError {
         case unsupported, incomplete, limit
@@ -122,7 +123,7 @@ public enum TextEquation {
         let chars = Array(input)
         var cursor = 0
         func argument(_ depth: Int) throws -> Node {
-            while cursor < chars.count, chars[cursor] == " " { cursor += 1 }
+            while cursor < chars.count, chars[cursor].isWhitespace { cursor += 1 }
             guard depth < 16 else { throw Issue.limit }
             guard cursor < chars.count, chars[cursor] != "}" else { throw Issue.incomplete }
             let c = chars[cursor]
@@ -138,16 +139,26 @@ public enum TextEquation {
                 while cursor < chars.count, chars[cursor].isLetter { cursor += 1 }
                 let name = String(chars[start..<cursor])
                 if name == "frac" { return .fraction(try argument(depth + 1), try argument(depth + 1)) }
-                if name == "sqrt" { return .root(try argument(depth + 1)) }
+                if name == "sqrt" {
+                    while cursor < chars.count, chars[cursor].isWhitespace { cursor += 1 }
+                    if cursor < chars.count, chars[cursor] == "[" {
+                        cursor += 1
+                        let degree = try sequence(depth + 1, until: "]")
+                        guard cursor < chars.count, chars[cursor] == "]" else { throw Issue.incomplete }
+                        cursor += 1
+                        return .indexedRoot(degree, try argument(depth + 1))
+                    }
+                    return .root(try argument(depth + 1))
+                }
                 guard let value = symbols[name] else { throw Issue.unsupported }
                 return .text(value)
             case "^", "_": return .script(try argument(depth + 1), c == "^")
             default: return .text(String(c))
             }
         }
-        func sequence(_ depth: Int) throws -> Node {
+        func sequence(_ depth: Int, until terminator: Character = "}") throws -> Node {
             var nodes: [Node] = []
-            while cursor < chars.count && chars[cursor] != "}" {
+            while cursor < chars.count && chars[cursor] != terminator {
                 if chars[cursor].isWhitespace { cursor += 1; continue }
                 nodes.append(try argument(depth))
             }

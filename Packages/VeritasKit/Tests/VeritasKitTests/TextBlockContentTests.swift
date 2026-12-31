@@ -28,6 +28,17 @@ final class TextBlockContentTests: XCTestCase {
         XCTAssertEqual(snippet.source, source)
     }
 
+    func testIndexedRadicalConsumesDegreeAndBodyOrFailsWithoutDroppingSource() throws {
+        XCTAssertEqual(try TextEquation.parse(#"\sqrt[3]{x}"#),
+                       .row([.indexedRoot(.row([.text("3")]), .row([.text("x")]))]))
+        XCTAssertNoThrow(try TextEquation.parse(#"\sqrt[n+1]{\frac{1}{x}}"#))
+        XCTAssertEqual(try TextEquation.parse(#"\sqrt{x}"#), .row([.root(.row([.text("x")]))]))
+        for source in [#"\sqrt[]{x}"#, #"\sqrt[2"#, #"\sqrt[3]"#, #"\sqrt[2}]{x}"#] {
+            XCTAssertThrowsError(try TextEquation.parse(source))
+            XCTAssertEqual(TextBlockContent.equation(source).source, source)
+        }
+    }
+
     func testEquationGrammarAndFailureBoundaries() throws {
         XCTAssertEqual(try TextEquation.parse("x^2"), .row([.text("x"), .script(.text("2"), true)]))
         XCTAssertNoThrow(try TextEquation.parse(#"\frac{\sqrt{x_1}}{\pi^{2}}"#))

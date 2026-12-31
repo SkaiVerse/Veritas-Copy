@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s03_indexed_radicals_are_bounded_and_render_the_degree(self):
+        model = Path("Packages/VeritasKit/Sources/DocumentModel/TextBlockContent.swift").read_text(encoding="utf-8")
+        for token in ('sequence(depth + 1, until: "]")', "return .indexedRoot(degree, try argument(depth + 1))",
+                      "depth < 16", "input.utf16.count <= 1024", "throw Issue.incomplete"):
+            self.assertIn(token, model)
+        renderer = Path("App/Sources/Editor/TextContentRenderer.swift").read_text(encoding="utf-8")
+        for token in ("case .indexedRoot(let degree, let body)", "index.draw(", "radical.draw(", "rise + index.above"):
+            self.assertIn(token, renderer)
+
     def test_s03_opposite_equation_scripts_share_a_column_with_clearance(self):
         src = Path("App/Sources/Editor/TextContentRenderer.swift").read_text(encoding="utf-8")
         for token in ("upper != secondUpper", "max(top.width, bottom.width)", "top.below + bottom.above",
