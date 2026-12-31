@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_word_tables_and_navigation_use_scoped_ids(self):
+        src = Path("App/Sources/Editor/DocsWordDocument.swift").read_text(encoding="utf-8")
+        for token in ("<w:tblGrid>", "columns <= 63", "row.count == columns", "destinations.count == pageNumbers.count",
+                      "pageNumbers.updateValue", "destinations.insert(id).inserted", "url.user == nil, url.password == nil",
+                      '["https", "http"].contains(scheme)', "Self.escape(url.absoluteString)"):
+            self.assertIn(token, src)
+        self.assertNotIn("uuidString", src)
+
     def test_s04_word_package_uses_reader_and_known_parts(self):
         src = Path("App/Sources/Editor/DocsWordDocument.swift").read_text(encoding="utf-8")
         for token in ('"[Content_Types].xml"', '"_rels/.rels"', '"word/_rels/document.xml.rels"',

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.18 · IT-18 IT-14 IT-08 · 2026-12-31
+
+Comparison 137. Generate editable Word tables from rectangular cell text, with a repeating first row, explicit limits and independent table separation. Pair subpage bookmarks and returns using local ordinals. Reject missing targets and unsafe web links. No document IDs enter the package.
+
 ## Docs S04.17 · IT-18 IT-16 IT-14 IT-12 · 2026-12-31
 
 Comparison 137. Add a bounded document package with XML-safe runs, tabs, line and page breaks, margins, orientation and optional page numbering. Use the existing ZIP reader and independent import parser for readback. No UI exposure or external libraries in this part.

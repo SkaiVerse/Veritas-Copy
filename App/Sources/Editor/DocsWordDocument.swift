@@ -60,7 +60,71 @@ struct DocsWordDocument {
         try append("<w:p><w:pPr>" + lead + layout + outline + "</w:pPr>" + runs + "</w:p>")
     }
 
+    mutating func table(_ rows: [[String]]) throws {
+        guard let columns = rows.first?.count, columns > 0, columns <= 63,
+              rows.count <= 50000 / columns else { throw CollectionExportError.rendering }
+        let width = Int((options.pageSizePoints.width - 108) * 20) / columns
+        let borders = ["top", "left", "bottom", "right", "insideH", "insideV"].map {
+            #"<w:\#($0) w:val="single" w:sz="4" w:color="D3D9DF"/>"#
+        }.joined()
+        let col = #"<w:gridCol w:w="\#(width)"/>"#
+        var xml = #"<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>\#(borders)</w:tblBorders></w:tblPr>"#
+        xml += "<w:tblGrid>" + String(repeating: col, count: columns) + "</w:tblGrid>"
+        var budget = 16 * 1024 * 1024 - length
+        for (index, row) in rows.enumerated() {
+            try Task.checkCancellation()
+            guard row.count == columns else { throw CollectionExportError.rendering }
+            xml += index == 0 ? "<w:tr><w:trPr><w:tblHeader/></w:trPr>" : "<w:tr>"
+            for value in row {
+                guard value.utf8.count <= budget else { throw CollectionExportError.rendering }
+                let fill = index == 0 ? #"<w:shd w:fill="EFF2F5"/>"# : ""
+                let text = Self.run(value, properties: index == 0 ? "<w:b/>" : "")
+                let cell = #"<w:tc><w:tcPr><w:tcW w:w="\#(width)" w:type="dxa"/>\#(fill)</w:tcPr><w:p>\#(text)</w:p></w:tc>"#
+                budget -= cell.utf8.count
+                guard budget >= 0 else { throw CollectionExportError.rendering }
+                xml += cell
+            }
+            xml += "</w:tr>"
+        }
+        try append(xml + "</w:tbl>")
+        // Adjacent Word tables otherwise merge into one on edit.
+        try append(#"<w:p><w:pPr><w:spacing w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>"#)
+    }
+
+    private var pageNumbers = [UUID: Int]()
+    private var destinations = Set<UUID>()
+    private var linkCount = 0
+
+    mutating func pageCard(_ id: UUID, name: String, depth: Int) throws {
+        let n = pageNumbers.count + 1
+        guard pageNumbers.updateValue(n, forKey: id) == nil else { throw CollectionExportError.rendering }
+        let label = Self.run(name, properties: #"<w:color w:val="235C9F"/><w:u w:val="single"/>"#)
+        let card = #"<w:bookmarkStart w:id="\#(2*n)" w:name="Card\#(n)"/><w:hyperlink w:anchor="Page\#(n)">\#(label)</w:hyperlink><w:bookmarkEnd w:id="\#(2*n)"/>"#
+        try paragraph(card, depth: depth)
+    }
+
+    mutating func pageHeader(_ id: UUID, name: String, depth: Int, newPage: Bool) throws {
+        guard let n = pageNumbers[id], destinations.insert(id).inserted else { throw CollectionExportError.rendering }
+        if newPage { pageBreak() }
+        let title = Self.run(name, properties: #"<w:b/><w:sz w:val="32"/>"#)
+        let back = Self.run("  ↩", properties: #"<w:color w:val="235C9F"/>"#)
+        let header = #"<w:bookmarkStart w:id="\#(2*n+1)" w:name="Page\#(n)"/>\#(title)<w:bookmarkEnd w:id="\#(2*n+1)"/><w:hyperlink w:anchor="Card\#(n)">\#(back)</w:hyperlink>"#
+        try paragraph(header, depth: depth, heading: true)
+    }
+
+    mutating func link(_ title: String, url: URL) throws {
+        guard let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
+              url.host?.isEmpty == false, url.user == nil, url.password == nil,
+              url.absoluteString.utf8.count <= 8192, linkCount < 1000 else { throw DocsExportAssetError.unavailable }
+        linkCount += 1
+        let key = "link\(linkCount)"
+        relations += #"<Relationship Id="\#(key)" Type="\#(Self.r)/hyperlink" Target="\#(Self.escape(url.absoluteString))" TargetMode="External"/>"#
+        let label = Self.run(title + " — " + url.absoluteString, properties: #"<w:color w:val="235C9F"/><w:u w:val="single"/>"#)
+        try paragraph(#"<w:hyperlink r:id="\#(key)">\#(label)</w:hyperlink>"#)
+    }
+
     mutating func finish() throws -> (bytes: Data, preview: String) {
+        guard destinations.count == pageNumbers.count else { throw CollectionExportError.rendering }
         let page = options.pageSizePoints
         let direction = options.orientation == .landscape ? "landscape" : "portrait"
         let dimensions = #"<w:pgSz w:w="\#(Int((page.width * 20).rounded()))" w:h="\#(Int((page.height * 20).rounded()))" w:orient="\#(direction)"/>"#

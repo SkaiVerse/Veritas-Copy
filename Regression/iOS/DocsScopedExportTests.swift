@@ -7,6 +7,26 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testWordTablesBookmarksAndExternalLinkTargetsStayDistinct() throws {
+        var writer = DocsWordDocument(options: .init(showPageNumbers: false))
+        let id = UUID()
+        try writer.pageCard(id, name: "Child & More", depth: 0)
+        XCTAssertThrowsError(try writer.finish())
+        try writer.table([["Key", "Value"], ["A", "<1>"]])
+        try writer.pageHeader(id, name: "Child & More", depth: 1, newPage: true)
+        try writer.link("Read", url: try XCTUnwrap(URL(string: "https://example.org/?q=one&n=2")))
+        XCTAssertThrowsError(try writer.link("Bad", url: URL(fileURLWithPath: "/private")))
+        XCTAssertThrowsError(try writer.table([["A", "B"], ["C"]]))
+        let result = try writer.finish()
+        XCTAssertTrue(result.preview.contains("A\t<1>"))
+        let xml = String(decoding: result.bytes, as: UTF8.self)
+        for marker in ["<w:tblHeader/>", "w:anchor=\"Page1\"", "w:anchor=\"Card1\"", "q=one&amp;n=2", "TargetMode=\"External\""] {
+            XCTAssertTrue(xml.contains(marker))
+        }
+        XCTAssertFalse(xml.contains(id.uuidString))
+        XCTAssertFalse(xml.contains("footer1.xml"))
+    }
+
     func testWordPackageReadsBackTextAndDefersLeadingRepeatedAndFinalBreaks() throws {
         var writer = DocsWordDocument(options: .init(paperSize: .a4, orientation: .landscape))
         writer.pageBreak()

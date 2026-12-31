@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.18 · IT-18 IT-14 IT-08 · 2026-12-31
+
+Device verification remains open for S04.18. Next embed verified photos and sketches. Confirm Word and Pages navigation, merged adjacent grids, printed boundaries and links in external viewers.
+
 ## Docs S04.17 · IT-18 IT-16 IT-14 IT-12 · 2026-12-31
 
 Device verification remains open for S04.17. Next scoped tables and page links, verified drawings and review. Verify independent Word and Pages opening and pagination on Apple.

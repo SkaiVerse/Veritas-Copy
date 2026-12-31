@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.18 · IT-18 IT-14 IT-08 · 2026-12-31
+
+codex/craft-tables after 9d7dc28aa66b103004b9655ce0c3e71264122119. Local-only instruction in effect. Windows Python 3.11. Comparison 137. Generate editable Word tables from rectangular cell text, with a repeating first row, explicit limits and independent table separation. Pair subpage bookmarks and returns using local ordinals. Reject missing targets and unsafe web links. No document IDs enter the package.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-18 IT-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 356 tests. Hosted tests inspect table readback, malformed rows, incomplete page pairs, web targets, XML escaping and footer omission. |
+| Local Apple suite | IT-18 IT-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-18 IT-14 IT-08 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next embed verified photos and sketches. Confirm Word and Pages navigation, merged adjacent grids, printed boundaries and links in external viewers. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.17 · IT-18 IT-16 IT-14 IT-12 · 2026-12-31
 
 codex/craft-tables after 940ca6936a8d727c7cd10b3604a6526b0103400a. Local-only instruction in effect. Windows Python 3.11. Comparison 137. Add a bounded document package with XML-safe runs, tabs, line and page breaks, margins, orientation and optional page numbering. Use the existing ZIP reader and independent import parser for readback. No UI exposure or external libraries in this part.
