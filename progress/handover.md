@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.12 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
+
+codex/craft-tables after b5059985ae1acfb19c7ab78039ea80d63cdb3853. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Make destination search and owner-wide content search separate tabs. Keep four-finger entry, keyboard navigation, tag mode and the typed query. Read active unsaved owners and eligible closed Docs. Suppress cancelled or stale results. Revalidate owner, match and selected block before closing. Highlight an exact local paragraph range, route other stable blocks through the existing pane transaction and open owner-level matches at the Doc. Linked Collection record search remains in Find.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-25 IX-28 IX-29 IX-30 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 306 tests. Hosted tests reject a changed same-timestamp occurrence and a replaced block identity. Portable checks inspect query cancellation, mounted guard and activation order. |
+| Local Apple suite | IX-25 IX-28 IX-29 IX-30 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-25 IX-28 IX-29 IX-30 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next improve peer and closed-Doc occurrence highlighting, distinguish duplicate owner names and check addressable non-text results. Verify live focus, actual UI and both handwriting modes on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.11 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
 
 codex/craft-tables after 6645c484e0c1dea92ee60eabfef4ba7da37682b7. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Resolve the latest active summary per ID, accept unsaved live snapshots, skip a mounted owner without a usable snapshot and load other Docs off the UI thread. Reject mismatched IDs, private boards, record draft stores, deleted and non-Docs owners. Keep unrelated results, report incomplete owners and propagate cancellation. Rank title matches first.

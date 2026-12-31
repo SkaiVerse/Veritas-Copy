@@ -2801,7 +2801,39 @@ public struct TextDocumentEditorView: View {
             try checkFolderOperation(operation)
             try chooseQuickTarget(target)
             quickReturn = nil
+        }, contentOwners: { planningOwners }, chooseContent: { hit, query in
+            try checkFolderOperation(operation)
+            try openContentHit(hit, query: query)
+            quickReturn = nil
         })
+    }
+
+    private func openContentHit(_ hit: DocsContentSearch.Hit, query: DocsSearchQuery) throws {
+        guard let bridge = railBridge, blockJump == nil, railFolders.byID[hit.id] != nil,
+              let card = NoteCardSummary.latestByID(bridge.currentNotes)[hit.id],
+              card.isTextDocument, card.deletedAt == nil else { throw DocsNavigationError.changed }
+        let current: VeritasDocument
+        if let editor = bridge.session.editors.values.first(where: { $0.id == hit.id && !$0.lease.retired }) {
+            guard !editor.hasDraft, let live = editor.planningNote?() else { throw DocsNavigationError.pending }
+            current = live
+        } else {
+            guard hit.id != bridge.primary && hit.id != bridge.secondary else { throw DocsNavigationError.pending }
+            current = try store.loadDocument(id: hit.id)
+        }
+        try DocsContentSearch.validate(hit, query: query, current: current)
+        guard let block = hit.block else { try chooseQuickTarget(.root(hit.id)); return }
+        let address = TextBlockAddress(noteID: hit.id, blockID: block)
+        if hit.id == document.id, let relative = hit.relative {
+            guard let snapshot = textFlushBox.snapshot?(), snapshot.noteID == hit.id,
+                  let start = snapshot.index.location(of: block) else { throw DocsNavigationError.changed }
+            let highlight = NSRange(location: start + relative.location, length: relative.length)
+            guard NSMaxRange(highlight) <= snapshot.rich.length else { throw DocsNavigationError.changed }
+            revealBlock(block, fromInspector: true, highlightRange: highlight)
+            closeRail()
+            bridge.session.visited(.page(address))
+        } else {
+            try chooseQuickTarget(.page(address))
+        }
     }
 
     private func chooseQuickTarget(_ target: DocsQuickTarget) throws {

@@ -11,6 +11,9 @@ struct DocsQuickOpen: View {
     let seed: String
     let live: () -> [UUID: DocsQuickIndex]
     let choose: (DocsQuickTarget) throws -> Void
+    let contentOwners: () -> [UUID: VeritasDocument]
+    let chooseContent: (DocsContentSearch.Hit, DocsSearchQuery) throws -> Void
+    @State private var contentActive = false
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
     @State private var query = ""
@@ -29,6 +32,28 @@ struct DocsQuickOpen: View {
     @State private var failure: String?
 
     var body: some View {
+        VStack(spacing: 0) {
+            if tag == nil {
+                Picker("Search", selection: $contentActive) {
+                    Text("Quick Open").tag(false)
+                    Text("Search Docs").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding([.horizontal, .top])
+            }
+            if contentActive && tag == nil {
+                DocsContentBrowser(query: $query, cards: folders.docs, store: store,
+                                   mounted: Set([primary, secondary].compactMap { $0 }),
+                                   live: contentOwners, choose: chooseContent)
+            } else {
+                destinations
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .onAppear { if !seed.isEmpty && query.isEmpty { query = seed } }
+    }
+
+    private var destinations: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -88,8 +113,7 @@ struct DocsQuickOpen: View {
                 .onChange(of: includeChildren) { _, _ in filter(); proxy.scrollTo(0) }
             }
         }
-        .presentationDetents([.medium, .large])
-        .onAppear { if !seed.isEmpty && query.isEmpty { query = seed }; focused = true }
+        .onAppear { focused = true }
         .task(id: attempt) { await rebuild() }
     }
 
@@ -227,6 +251,146 @@ struct DocsQuickOpen: View {
         skipped = saved.skipped + active.values.reduce(0) { $0 + $1.skipped }
         loading = false
         filter(keepingSelection: true)
+    }
+}
+
+private struct DocsContentBrowser: View {
+    struct Request: Hashable {
+        let term: String
+        let retry: Int
+        let mounted: Set<UUID>
+        let cards: [NoteCardSummary]
+    }
+
+    @Binding var query: String
+    let cards: [NoteCardSummary]
+    let store: VeritasLibraryStore
+    let mounted: Set<UUID>
+    let live: () -> [UUID: VeritasDocument]
+    let choose: (DocsContentSearch.Hit, DocsSearchQuery) throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    @State private var completed: Request?
+    @State private var result = DocsContentSearch.Results()
+    @State private var selected = 0
+    @State private var retry = 0
+    @State private var problem: String?
+
+    private var request: Request {
+        Request(term: query.trimmingCharacters(in: .whitespacesAndNewlines),
+                retry: retry, mounted: mounted, cards: cards)
+    }
+
+    var body: some View {
+        let key = request
+        VStack(spacing: 0) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search document contents", text: $query)
+                    .focused($focused).autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .submitLabel(.go).onSubmit { open(selected) }
+                    .onKeyPress(.upArrow) { move(-1); return .handled }
+                    .onKeyPress(.downArrow) { move(1); return .handled }
+                    .onKeyPress(.escape) { dismiss(); return .handled }
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            .padding()
+            Divider()
+            if key.term.isEmpty {
+                Text("Search titles, blocks, tables and attachments across Docs. Use Find inside a Doc for linked Collection records.")
+                    .foregroundStyle(.secondary).padding()
+                Text(verbatim: "\"project plan\" -draft regex:202[0-9]").font(.callout.monospaced())
+            } else if completed != key {
+                ProgressView("Searching Docs").padding()
+            } else {
+                if let problem {
+                    Text(problem).font(.callout).foregroundStyle(.secondary).padding(.horizontal)
+                }
+                if result.skipped > 0 || problem != nil {
+                    Button(result.skipped > 0 ? "Couldn’t check \(result.skipped) Docs. Retry" : "Retry") { retry += 1 }
+                        .padding(8)
+                }
+                if result.hits.isEmpty && problem == nil {
+                    Text(result.skipped == 0 ? "No matching Docs" : "No matches in the checked Docs")
+                        .foregroundStyle(.secondary).padding()
+                }
+                hitList
+            }
+            Spacer(minLength: 0)
+        }
+        .onAppear { focused = true }
+        .task(id: key) { await search(key) }
+    }
+
+    private var hitList: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(result.hits.indices, id: \.self) { i in
+                        let hit = result.hits[i]
+                        Button { open(i) } label: {
+                            HStack {
+                                Image(systemName: "doc.text").foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(hit.title.isEmpty ? "Untitled" : hit.title).lineLimit(1)
+                                    Text(hit.preview).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                Spacer()
+                                if hit.count > 0 {
+                                    Text("\(hit.count)").monospacedDigit().foregroundStyle(.secondary)
+                                        .accessibilityLabel("\(hit.count) matching sources")
+                                }
+                            }
+                            .multilineTextAlignment(.leading).padding(10).contentShape(Rectangle())
+                            .background(selected == i ? Color.accentColor.opacity(0.13) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 9))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected == i ? .isSelected : [])
+                        .id(i)
+                    }
+                }
+                .padding(10)
+            }
+            .onChange(of: selected) { _, index in proxy.scrollTo(index) }
+        }
+    }
+
+    @MainActor private func search(_ key: Request) async {
+        guard !Task.isCancelled, key == request else { return }
+        selected = 0
+        completed = nil
+        result = .init()
+        problem = nil
+        guard !key.term.isEmpty else { return }
+        let search = DocsSearchQuery(key.term)
+        if let error = search.problem { problem = error; completed = key; return }
+        do {
+            let next = try await DocsContentSearch.read(key.cards, live: live(), mounted: key.mounted,
+                                                        query: search, store: store)
+            guard !Task.isCancelled, key == request else { return }
+            result = next
+        } catch {
+            guard !Task.isCancelled, key == request else { return }
+            problem = error.localizedDescription
+        }
+        completed = key
+    }
+
+    private func move(_ delta: Int) {
+        guard completed == request, !result.hits.isEmpty else { return }
+        selected = (selected + delta + result.hits.count) % result.hits.count
+    }
+
+    private func open(_ index: Int) {
+        guard completed == request, result.hits.indices.contains(index) else { return }
+        do {
+            try choose(result.hits[index], DocsSearchQuery(request.term))
+            dismiss()
+        } catch {
+            result = .init()
+            problem = error.localizedDescription
+        }
     }
 }
 

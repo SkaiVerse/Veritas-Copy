@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_content_browser_rechecks_the_request_and_destination(self):
+        editor = Path("App/Sources/Editor")
+        quick = (editor / "DocsQuickOpen.swift").read_text(encoding="utf-8")
+        browser = quick[quick.index("private struct DocsContentBrowser"):quick.index("struct DocsTagBar")]
+        for token in ("completed == request", "key == request", "!Task.isCancelled", "try await DocsContentSearch.read",
+                      "result.hits.indices.contains(index)", "try choose(result.hits[index]"):
+            self.assertIn(token, browser)
+        src = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        jump = src[src.index("private func openContentHit"):src.index("private func chooseQuickTarget")]
+        self.assertLess(jump.index("hit.id != bridge.primary"), jump.index("store.loadDocument"))
+        self.assertLess(jump.index("try DocsContentSearch.validate"), jump.index("try chooseQuickTarget"))
+        self.assertIn("start + relative.location", jump)
+
     def test_s02_content_search_prioritizes_live_owners_and_propagates_cancellation(self):
         src = Path("App/Sources/Editor/DocsContentSearch.swift").read_text(encoding="utf-8")
         part = src[src.index("static func scan("):src.index("static func match(")]

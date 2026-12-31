@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.12 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
+
+Comparison 48. Make destination search and owner-wide content search separate tabs. Keep four-finger entry, keyboard navigation, tag mode and the typed query. Read active unsaved owners and eligible closed Docs. Suppress cancelled or stale results. Revalidate owner, match and selected block before closing. Highlight an exact local paragraph range, route other stable blocks through the existing pane transaction and open owner-level matches at the Doc. Linked Collection record search remains in Find.
+
 ## Docs S02.11 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
 
 Comparison 48. Resolve the latest active summary per ID, accept unsaved live snapshots, skip a mounted owner without a usable snapshot and load other Docs off the UI thread. Reject mismatched IDs, private boards, record draft stores, deleted and non-Docs owners. Keep unrelated results, report incomplete owners and propagate cancellation. Rank title matches first.

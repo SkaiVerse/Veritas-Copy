@@ -73,6 +73,11 @@ enum DocsContentSearch {
         return result
     }
 
+    static func validate(_ hit: Hit, query: DocsSearchQuery, current: VeritasDocument) throws {
+        guard hit.id == current.id, hit.modified == current.modifiedAt,
+              try match(current, query: query) == hit else { throw DocsNavigationError.changed }
+    }
+
     static func match(_ note: VeritasDocument, query: DocsSearchQuery) throws -> Hit? {
         guard note.layoutMode == .textDocument, note.deletedAt == nil, note.isPrivateDocBoard != true,
               query.problem == nil, !query.terms.isEmpty else { return nil }
@@ -113,7 +118,7 @@ enum DocsContentSearch {
         let stable = index.blocks == note.textBlocks && Set(index.blocks.map(\.id)).count == index.blocks.count
         for (row, item) in index.blocks.enumerated() {
             let block = stable ? item.id : nil
-            let value = ns.substring(with: index.range(row)).trimmingCharacters(in: .newlines)
+            let value = ns.substring(with: TextBlockSnapshot.headingContent(index.range(row), in: ns))
             let key = "row-\(row)"
             guard try visit(value, key: key, block: block, body: true) else { return nil }
             if let content = item.content {
