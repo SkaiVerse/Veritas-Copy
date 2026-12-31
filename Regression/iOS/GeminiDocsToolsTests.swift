@@ -39,6 +39,7 @@ final class GeminiDocsToolsTests: XCTestCase {
         )
     }
 
+    @MainActor
     func testD02FormulaOperatorsErrorTransitionsAndTableFormatSwatchNames() {
         for symbol in ["+", "-", "*", "/", "(", ")", ":", ","] {
             let label = DocsFormulaHelp.operatorLabel(symbol)
