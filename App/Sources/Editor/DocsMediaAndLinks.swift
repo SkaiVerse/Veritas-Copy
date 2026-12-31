@@ -428,33 +428,19 @@ struct DocsImageViewerSheet: View {
                 Color.black.ignoresSafeArea()
                 GeometryReader { geo in
                     ScrollView([.horizontal, .vertical], showsIndicators: false) {
+                        // Clip 11 shows the full original on black. Fit and Fill
+                        // describe placement in the Doc, independent of viewer zoom.
                         ZStack {
-                            if fit == .fill {
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .scaledToFill()
-                            } else {
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .scaledToFit()
-                            }
+                            Image(uiImage: image).resizable().scaledToFit()
                             if let markupURL {
-                                DocsImageMarkupOverlay(
-                                    drawingURL: markupURL,
-                                    size: CGSize(
-                                        width: max(1, geo.size.width),
-                                        height: max(1, geo.size.height)
-                                    ),
-                                    canvasSize: markupCanvasSize,
-                                    isFill: fit == .fill
-                                )
+                                DocsImageMarkupOverlay(drawingURL: markupURL, size: geo.size,
+                                                       canvasSize: markupCanvasSize, isFill: false)
                             }
                         }
-                        .frame(
-                            width: max(1, geo.size.width * effectiveZoom),
-                            height: max(1, geo.size.height * effectiveZoom)
-                        )
-                        .clipped()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .scaleEffect(effectiveZoom)
+                        .frame(width: max(1, geo.size.width * effectiveZoom),
+                               height: max(1, geo.size.height * effectiveZoom))
                     }
                     .gesture(
                         MagnificationGesture()
@@ -489,6 +475,7 @@ struct DocsImageViewerSheet: View {
                                 }
                             } label: {
                                 Label(fit == .fit ? "Fit" : "Fill", systemImage: "aspectratio")
+                                .accessibilityLabel(fit == .fit ? "Image Fit in Doc: Fit" : "Image Fit in Doc: Fill")
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)

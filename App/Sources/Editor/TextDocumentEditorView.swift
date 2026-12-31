@@ -1755,10 +1755,10 @@ public struct TextDocumentEditorView: View {
                         image: uiImage,
                         markupURL: markupURL,
                         markupCanvasSize: markupCanvasSize,
-                        fit: liveTarget.displayFit ?? .fit,
+                        fit: liveTarget.displayFit ?? .fill,
                         size: liveTarget.displaySize ?? .auto,
                         caption: liveTarget.caption ?? "",
-                        readOnly: docViewMode.isReadOnly,
+                        readOnly: docViewMode.isReadOnly || liveTarget.isLocked,
                         setFit: { setImageDisplayFit(id: liveTarget.id, fit: $0) },
                         setSize: { setImageDisplaySize(id: liveTarget.id, size: $0) },
                         openMarkup: {
@@ -10683,9 +10683,9 @@ public struct TextDocumentEditorView: View {
     }
 
     private func setImageDisplayFit(id: UUID, fit: DocsImageFit) {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
-              let idx = document.images.firstIndex(where: { $0.id == id }) else { return }
-        guard document.images[idx].displayFit != fit else { return }
+        guard ownsActivePane, !docViewMode.isReadOnly, document.id == textDocSessionID,
+              let idx = document.images.firstIndex(where: { $0.id == id }),
+              !document.images[idx].isLocked, (document.images[idx].displayFit ?? .fill) != fit else { return }
         pushDocUndo()
         document.images[idx].displayFit = fit
         document.modifiedAt = Date()

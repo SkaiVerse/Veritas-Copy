@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.4 · BM-16 BM-20 DS-15 IX-19 · 2026-12-31
+
+codex/craft-tables after ba0230970d1dee36f1c5f32f79212633186123a0. Local-only instruction in effect. Windows Python 3.11. Clip 11 at 107, 114 and 124 seconds separates full-photo viewing from placement fit. The previous viewer enlarged only the photo frame and left markup at viewport size. Scale both together over black. Match the placement menu default of Fill, show the full original in the viewer and block edits on a locked target. Keep native drawing bytes and pinch and double-tap ranges unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-16 BM-20 DS-15 IX-19 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 230 tests. Portable transform, placement defaults and locked viewer checks added. |
+| Local Apple suite | BM-16 BM-20 DS-15 IX-19 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-16 BM-20 DS-15 IX-19 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare all four corners and saved marks at 1× through 4×, rotation, pan limits and viewer return on iPad. No visual pass claimed. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.3 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 codex/craft-tables after cffee3a428538562a64323996dcd0debba7229f2. Local-only instruction in effect. Windows Python 3.11. A Large photo still belonged to its prior trio, invalidating every slot. Reuse Separate for the chosen placement and update display size in one Doc history step. Keep IDs, row order, hidden and locked guards and the remaining pair. Auto does not silently rejoin.

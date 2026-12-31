@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.4 · BM-16 BM-20 DS-15 IX-19 · 2026-12-31
+
+Device verification remains open for G02.4. Compare all four corners and saved marks at 1× through 4×, rotation, pan limits and viewer return on iPad. No visual pass claimed.
+
 ## Docs G02.3 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 Device verification remains open for G02.3. Exercise the style panel and full-screen viewer, same-anchor ordering and PDF after partial row changes, Undo, Redo and reopen.

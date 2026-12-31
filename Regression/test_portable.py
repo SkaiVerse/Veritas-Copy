@@ -14,6 +14,20 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_viewer_zooms_image_and_markup_together_with_consistent_doc_fit(self):
+        editor = Path("App/Sources/Editor")
+        view = (editor / "DocsMediaAndLinks.swift").read_text(encoding="utf-8")
+        viewer = view[view.index("struct DocsImageViewerSheet"):]
+        stage = viewer[:viewer.index("MagnificationGesture()")]
+        self.assertIn("Image(uiImage: image).resizable().scaledToFit()", stage)
+        self.assertIn("canvasSize: markupCanvasSize, isFill: false", stage)
+        self.assertLess(stage.index("DocsImageMarkupOverlay"), stage.index(".scaleEffect(effectiveZoom)"))
+        self.assertNotIn("scaledToFill", stage)
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        for owner in ["liveTarget", "imgObj"]:
+            self.assertIn(f"fit: {owner}.displayFit ?? .fill", text)
+        self.assertIn("readOnly: docViewMode.isReadOnly || liveTarget.isLocked", text)
+
     def test_g02_large_image_separates_with_the_same_undo_as_size(self):
         editor = Path("App/Sources/Editor")
         view = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

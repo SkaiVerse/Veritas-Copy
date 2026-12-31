@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.4 · BM-16 BM-20 DS-15 IX-19 · 2026-12-31
+
+Clip 11 at 107, 114 and 124 seconds separates full-photo viewing from placement fit. The previous viewer enlarged only the photo frame and left markup at viewport size. Scale both together over black. Match the placement menu default of Fill, show the full original in the viewer and block edits on a locked target. Keep native drawing bytes and pinch and double-tap ranges unchanged.
+
 ## Docs G02.3 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 A Large photo still belonged to its prior trio, invalidating every slot. Reuse Separate for the chosen placement and update display size in one Doc history step. Keep IDs, row order, hidden and locked guards and the remaining pair. Auto does not silently rejoin.
