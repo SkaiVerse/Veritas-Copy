@@ -15517,7 +15517,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                                 updatedLine.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: bodySub)
                             }
                         }
-                        replaceWithUndo(in: tv, range: tappedLineRange, replacement: updatedLine)
+                        replaceWithUndo(in: tv, range: tappedLineRange, replacement: updatedLine, taskChecked: !checked)
                         return
                     }
                 }
@@ -16255,7 +16255,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
             lastEditEndLocation = range.location
         }
 
-        private func replaceWithUndo(in tv: UITextView, range: NSRange, replacement: NSAttributedString) {
+        private func replaceWithUndo(in tv: UITextView, range: NSRange, replacement: NSAttributedString,
+                                     taskChecked: Bool? = nil) {
             activeEditGroup = .none
             lastEditEndLocation = nil
             let safeLoc = max(0, min(range.location, tv.textStorage.length))
@@ -16266,6 +16267,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
             tv.textStorage.beginEditing()
             tv.textStorage.replaceCharacters(in: safeRange, with: replacement)
             tv.textStorage.endEditing()
+            if let taskChecked {
+                blockIndex.setTaskChecked(taskChecked, atLineStart: safeRange.location)
+            }
             isApplyingUndoRedo = false
             saveAttributedText(from: tv)
             recomputeHeightAndHeadings(for: tv)

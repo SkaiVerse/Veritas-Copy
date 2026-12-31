@@ -34,6 +34,18 @@ public struct TextBlockTask: Codable, Hashable, Sendable {
     }
 }
 
+/// The current checked event belongs to a block. Neither a deadline nor a file timestamp
+/// can supply a missing event. Whole seconds match the library's ISO 8601 encoder.
+public struct TextTaskCompletion: Identifiable, Codable, Hashable, Sendable {
+    public let id: UUID
+    public let date: Date
+
+    public init(at date: Date) {
+        id = UUID()
+        self.date = Date(timeIntervalSince1970: floor(date.timeIntervalSince1970))
+    }
+}
+
 public struct TextTaskRow: Identifiable, Sendable, Equatable {
     public let noteID: UUID
     public let noteTitle: String
@@ -48,6 +60,7 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
     public let ordinal: Int
     public let title: String
     public let completed: Bool
+    public let completion: TextTaskCompletion?
     public let details: TextBlockTask
     public let modified: Date
     public var id: String { noteID.uuidString + "/" + (blockID?.uuidString ?? String(ordinal)) }
@@ -95,7 +108,9 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
             }
             return Self(noteID: note.id, noteTitle: note.title, pageID: page.flatMap { saved?[$0].id },
                         ancestorTitles: titles, dailyDate: note.dailyDate, blockID: saved?[i].id, ordinal: i,
-                        title: title, completed: marker.completed, details: saved?[i].task ?? .init(), modified: note.modifiedAt)
+                        title: title, completed: marker.completed,
+                        completion: marker.completed ? saved?[i].taskCompletion : nil,
+                        details: saved?[i].task ?? .init(), modified: note.modifiedAt)
         }
     }
 
@@ -113,9 +128,28 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
         return TextBlockAddress(noteID: note.id, blockID: index.blocks[ordinal].id)
     }
 
+    public struct LogbookDay: Identifiable, Sendable {
+        public let id: Date?
+        public fileprivate(set) var rows: [TextTaskRow]
+    }
+
+    /// Input is the existing, query-filtered Logbook selection in newest-first order.
+    public static func logbookDays(_ selection: [Self], calendar: Calendar = .current) -> [LogbookDay] {
+        var result = [LogbookDay]()
+        for row in selection where row.completed {
+            let day = row.completion.map { calendar.startOfDay(for: $0.date) }
+            if result.isEmpty || result[result.count - 1].id != day {
+                result.append(LogbookDay(id: day, rows: []))
+            }
+            result[result.count - 1].rows.append(row)
+        }
+        return result
+    }
+
     public enum Filter: String, CaseIterable, Sendable {
         case open = "Open", today = "Today", onDate = "On Date", overdue = "Overdue", scheduled = "Scheduled"
         case reminders = "Reminders", completed = "Completed", all = "All"
+        case logbook = "Logbook"
         // 8P.7 / R11–R13: Separated planning predicates (legacy `.today` remains unchanged).
         case scheduledToday = "Scheduled Today", rollover = "Rollover", upcoming = "Upcoming"
         case dueOnly = "Due Only", reminderOnly = "Reminder Only"
@@ -134,7 +168,7 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
             guard query.isEmpty || row.title.localizedCaseInsensitiveContains(query) ||
                   row.origin.localizedCaseInsensitiveContains(query) else { return false }
             if filter == .all { return true }
-            if filter == .completed { return row.completed }
+            if filter == .completed || filter == .logbook { return row.completed }
             guard !row.completed else { return false }
             switch filter {
             case .today, .onDate:
@@ -170,6 +204,14 @@ public struct TextTaskRow: Identifiable, Sendable, Equatable {
             switch row.details.priority { case .high: return 0; case .normal: return 1; case .low: return 2 }
         }
         return matching.sorted { lhs, rhs in
+            if filter == .logbook {
+                switch (lhs.completion?.date, rhs.completion?.date) {
+                case let (a?, b?) where a != b: return a > b
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default: return lhs.id < rhs.id
+                }
+            }
             if order == .priority, rank(lhs) != rank(rhs) { return rank(lhs) < rank(rhs) }
             if date(lhs) != date(rhs) { return date(lhs) < date(rhs) }
             let comparison = lhs.noteTitle.localizedStandardCompare(rhs.noteTitle)

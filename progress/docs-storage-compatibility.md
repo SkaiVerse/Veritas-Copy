@@ -49,6 +49,11 @@ Run the S01 Collection methods with CollectionDocsRecordTests, CollectionStoreTe
 
 ## S01.3 · Tasks and reminders
 
+### TK-28 implementation update
+
+The approved baseline permits a new optional block event for the current checked state. Older checked rows have no known date. A development downgrade can lose the event on rewrite. No retrospective history is inferred. Verify both native restores, inline undo and task transfers before acceptance. This supersedes the earlier completion-write hold below.
+
+
 | Proposal | Writer decision | Release evidence required |
 |---|---|---|
 | 1 · Managed Inbox | Approved design, persistence blocked by S01.1. No registration in ordinary manifest or activity inferred from a name. | Stable owner registration bound to the library, missing-owner recovery, duplicate and foreign-owner rejection, history and asset protection in every transport. |

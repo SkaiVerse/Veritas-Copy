@@ -11,6 +11,8 @@ public struct TextBlock: Identifiable, Codable, Hashable, Sendable {
     /// Pages created inside tables remain reachable from Outline after unlinking.
     public var isCellPage: Bool? = nil
     public var task: TextBlockTask? = nil
+    /// Separate from editable scheduling details so retiming never recreates a completion.
+    public var taskCompletion: TextTaskCompletion? = nil
     public var content: TextBlockContent? = nil
     /// Backwards-compatible extended language/theme IDs (`Code-menu.csv`).
     /// Keeps `TextBlockContent.Language` at its original 6 cases so older builds decode cleanly.
@@ -160,13 +162,22 @@ public struct TextBlockIndex: Sendable {
         }
     }
 
+    /// Called by the live text editor after recording its pre-edit undo snapshot.
+    public mutating func setTaskChecked(_ checked: Bool, atLineStart offset: Int, now: Date = Date()) {
+        let i = index(at: offset)
+        guard starts[i] == offset else { return }
+        blocks[i].taskCompletion = checked ? TextTaskCompletion(at: now) : nil
+    }
+
     public mutating func removeDetachedTasks(in text: String) {
         let string = text as NSString
         guard string.length == length else { return }
-        for i in blocks.indices where blocks[i].task != nil {
+        for i in blocks.indices where blocks[i].task != nil || blocks[i].taskCompletion != nil {
             let prefix = NSRange(location: starts[i], length: min(2, range(i).length))
-            if TextBlockTask.completion(string.substring(with: prefix)) == nil,
-               TextBlockTask.checklist(string.substring(with: range(i))) == nil { blocks[i].task = nil }
+            let checked = TextBlockTask.completion(string.substring(with: prefix))
+                ?? TextBlockTask.checklist(string.substring(with: range(i)))?.completed
+            if checked == nil { blocks[i].task = nil }
+            if checked != true { blocks[i].taskCompletion = nil }
         }
     }
 

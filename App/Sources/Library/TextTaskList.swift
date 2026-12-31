@@ -90,7 +90,7 @@ struct TextTaskList: View {
                     }
                     collapsed.remove(target.id)
                     query = ""
-                    filter = row.completed ? .completed : .open
+                    if filter != .logbook { filter = row.completed ? .completed : .open }
                     moving = nil
                 }
             }
@@ -152,9 +152,9 @@ struct TextTaskList: View {
     private func results(now: Date) -> some View {
         let matches = TextTaskRow.select(rows, filter: filter, order: order, query: query, now: now, selectedDate: selectedDate)
         let completedCount = TextTaskRow.select(rows, filter: .completed, order: order, query: query, now: now, selectedDate: selectedDate).count
-        let groups = order == .note ? pins.ordered(DocsTaskGroup.grouped(matches),
+        let groups = order == .note && filter != .logbook ? pins.ordered(DocsTaskGroup.grouped(matches),
             includeEmptyFrom: query.isEmpty && (filter == .open || filter == .all) ? destinations : []) : []
-        let visible = matches.filter { order != .note || !collapsed.contains($0.noteID) }
+        let visible = matches.filter { filter == .logbook || order != .note || !collapsed.contains($0.noteID) }
         return List {
             taskFilters(completedCount: completedCount)
             if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
@@ -166,6 +166,10 @@ struct TextTaskList: View {
             } else if matches.isEmpty && groups.isEmpty {
                 ContentUnavailableView(DocsStrings.label("No matching tasks"), systemImage: "checklist",
                     description: Text(destinations.isEmpty ? "Create a document first." : "Use + to add a task to a document."))
+            } else if filter == .logbook {
+                ForEach(TextTaskRow.logbookDays(matches)) { day in
+                    logbookSection(day, now: now)
+                }
             } else if order == .note {
                 ForEach(groups) { group in
                     taskSection(group, now: now)
@@ -182,6 +186,22 @@ struct TextTaskList: View {
             if selecting { selectionBar(visible) }
         }
         .onChange(of: visible.map(\.id)) { _, ids in selection.formIntersection(ids) }
+    }
+
+    private func logbookSection(_ day: TextTaskRow.LogbookDay, now: Date) -> some View {
+        Section {
+            ForEach(day.rows) { row in taskRow(row, now: now) }
+        } header: {
+            HStack {
+                if let date = day.id {
+                    Text(date, format: .dateTime.weekday(.wide).month().day().year())
+                } else {
+                    Text(DocsStrings.label("Completion date unknown"))
+                }
+                Spacer()
+                Text(day.rows.count, format: .number).monospacedDigit()
+            }
+        }
     }
 
     private func selectRows(_ items: [TextTaskRow]) {
@@ -212,10 +232,11 @@ struct TextTaskList: View {
     private func setCompletion(_ completed: Bool, for items: [TextTaskRow]) {
         let byOwner = Dictionary(grouping: items, by: \.noteID)
         guard !byOwner.isEmpty else { return }
+        let now = Date()
         do {
             try update(Array(byOwner.keys)) { source in
                 guard let selected = byOwner[source.id] else { throw TextBlockError.stale }
-                return try TextTaskDraft.setting(completed, rows: selected, in: source)
+                return try TextTaskDraft.setting(completed, rows: selected, in: source, now: now)
             }
             selection.removeAll()
             selecting = false
@@ -234,7 +255,8 @@ struct TextTaskList: View {
                         scope(.upcoming, "Upcoming", "calendar")
                         scope(.all, "All Tasks", "checklist")
                         scope(.completed, "Completed", "checkmark.square", count: completedCount)
-                        if ![TextTaskRow.Filter.open, .scheduledToday, .upcoming, .all, .completed].contains(filter) {
+                        scope(.logbook, "Logbook", "book.closed")
+                        if ![TextTaskRow.Filter.open, .scheduledToday, .upcoming, .all, .completed, .logbook].contains(filter) {
                             scope(filter, filter.rawValue, "line.3.horizontal.decrease.circle")
                         }
                     }
@@ -265,13 +287,16 @@ struct TextTaskList: View {
                     Text(DocsStrings.label(option == .today ? "Any date today" : option.rawValue)).tag(option)
                 }
             }
-            Picker(DocsStrings.label("Sort by"), selection: $order) {
-                ForEach(TextTaskRow.Order.allCases, id: \.rawValue) { option in
-                    Text(DocsStrings.label(option == .note ? "Group by document" : option.rawValue)).tag(option)
+            if filter != .logbook {
+                Picker(DocsStrings.label("Sort by"), selection: $order) {
+                    ForEach(TextTaskRow.Order.allCases, id: \.rawValue) { option in
+                        Text(DocsStrings.label(option == .note ? "Group by document" : option.rawValue)).tag(option)
+                    }
                 }
             }
         } label: {
-            Label(DocsStrings.label(order == .note ? "By document" : order.rawValue), systemImage: "slider.horizontal.3")
+            let name = filter == .logbook ? "Logbook" : (order == .note ? "By document" : order.rawValue)
+            Label(DocsStrings.label(name), systemImage: "slider.horizontal.3")
                 .frame(minHeight: 44)
         }
         .accessibilityLabel(DocsStrings.label("Filter and sort tasks"))
@@ -454,7 +479,11 @@ struct TextTaskList: View {
 
     @ViewBuilder
     private func taskBadges(_ row: TextTaskRow, now: Date) -> some View {
-        if order != .note {
+        if filter == .logbook, let event = row.completion {
+            badge(event.date.formatted(date: .omitted, time: .shortened),
+                  icon: "checkmark.circle", name: DocsStrings.label("Completed"))
+        }
+        if filter == .logbook || order != .note {
             let source = row.origin + (row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document")
             badge(source, icon: "doc", name: "Origin")
         } else if !row.ancestorTitles.isEmpty {
@@ -587,7 +616,7 @@ struct TextTaskList: View {
         do {
             try update([row.noteID]) { try DocsTaskWorkspace.duplicate(row, in: $0) }
             // Copies have no schedule or alert, so a date filter can hide the new row.
-            if filter != .open && filter != .completed && filter != .all { filter = .all }
+            if filter != .open && filter != .completed && filter != .logbook && filter != .all { filter = .all }
         } catch {
             errorMessage = "Could not duplicate this task. " + error.localizedDescription
         }

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs TK-28 TK-08 TK-19 WD-04 BK-14 · 2026-12-31
+
+Check inline undo, transfer, backup, daylight-saving and old rows in the Apple builds. Calendar day display and production Inbox remain separate.
+
 ## Docs BM-18 BM-03 BM-04 BM-12 BM-19 DT-07 CL-108 · 2026-12-31
 
 Match P1 touch and animation on an optimized iPad in both directions, sparse gaps and rotation. All four reports stay open.

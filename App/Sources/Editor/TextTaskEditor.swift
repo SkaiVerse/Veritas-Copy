@@ -40,6 +40,11 @@ struct TextTaskDraft {
         var updated = note
         var blocks = index.blocks
         blocks[i].task = remove || details == TextBlockTask() ? nil : details
+        if remove || !completed {
+            blocks[i].taskCompletion = nil
+        } else if !wasCompleted {
+            blocks[i].taskCompletion = TextTaskCompletion(at: Date())
+        }
         updated.textBlocks = blocks
         let rich = NSMutableAttributedString(attributedString: snapshot.rich)
         let location = index.starts[i]
@@ -139,7 +144,8 @@ struct TextTaskDraft {
     /// Check all displayed identities before allocating legacy IDs or changing a single marker.
     /// Work from the end so every earlier UTF-16 range remains valid. Encode RTF once per owner.
     @MainActor
-    static func setting(_ completed: Bool, rows: [TextTaskRow], in source: VeritasDocument) throws -> VeritasDocument {
+    static func setting(_ completed: Bool, rows: [TextTaskRow], in source: VeritasDocument,
+                        now: Date = Date()) throws -> VeritasDocument {
         let current = try TextTaskRow.checkedRows(in: source)
         let byOrdinal = Dictionary(uniqueKeysWithValues: current.map { ($0.ordinal, $0) })
         guard !rows.isEmpty, Set(rows.map(\.id)).count == rows.count,
@@ -150,18 +156,20 @@ struct TextTaskDraft {
         let rich = NSMutableAttributedString(attributedString: snapshot.rich)
         let original = snapshot.rich.string as NSString
         var updated = source
-        updated.textBlocks = snapshot.index.blocks
+        var blocks = snapshot.index.blocks
         for row in rows.sorted(by: { $0.ordinal > $1.ordinal }) {
             guard snapshot.index.blocks.indices.contains(row.ordinal) else { throw TextBlockError.stale }
             let range = TextBlockSnapshot.headingContent(snapshot.index.range(row.ordinal), in: original)
             guard let prefix = TextBlockTask.checklist(original.substring(with: range)),
                   prefix.completed == row.completed else { throw TextBlockError.stale }
+            blocks[row.ordinal].taskCompletion = completed ? TextTaskCompletion(at: now) : nil
             let replaced = NSRange(location: range.location, length: prefix.prefix.utf16.count)
             replaceMarker(in: rich, note: &updated, replaced: replaced, lineLength: range.length,
                           marker: completed ? "☑ " : "○ ", indent: prefix.indent, appended: "",
                           completed: completed, wasCompleted: row.completed)
         }
-        guard TextBlockIndex(rich.string, saved: updated.textBlocks).blocks == snapshot.index.blocks else {
+        updated.textBlocks = blocks
+        guard TextBlockIndex(rich.string, saved: blocks).blocks == blocks else {
             throw TextBlockError.cannotSave
         }
         return try TextBlockRTF.saving(rich, into: updated)

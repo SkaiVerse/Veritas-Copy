@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs TK-28 TK-08 TK-19 WD-04 BK-14 · 2026-12-31
+
+Store a whole-second completion event on the checked block across inline taps and task edits. Clear it on reopening. Keep deadlines separate, and group legacy checked rows under unknown date.
+
 ## Docs BM-18 BM-03 BM-04 BM-12 BM-19 DT-07 CL-108 · 2026-12-31
 
 Use actual table viewport, Collection and photo frames while leaving text exclusions alone. Prevent empty anchors from stretching selection across sheets. Continue horizontal pulls into sparse vertical sweeps, reject stale layouts, expand and collapse fast feedback on the persistent stage.

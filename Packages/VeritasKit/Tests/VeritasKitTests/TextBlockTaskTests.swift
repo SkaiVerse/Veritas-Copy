@@ -2,6 +2,58 @@ import XCTest
 import DocumentModel
 
 final class TextBlockTaskTests: XCTestCase {
+    func testLogbookUsesActualCivilCompletionAndKeepsUnknownDatesLast() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let first = try XCTUnwrap(cal.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 1)))
+        let later = first.addingTimeInterval(3600)
+        let next = try XCTUnwrap(cal.date(byAdding: .day, value: 1, to: first))
+        var note = VeritasDocument(layoutMode: .textDocument,
+                                   richBodyPlainText: "☑ Before\n☑ Unknown\n☑ After\n☑ Tomorrow\n○ Pending")
+        var blocks = TextBlockIndex(note.richBodyPlainText).blocks
+        for i in blocks.indices { blocks[i].task = TextBlockTask(scheduled: next, due: next, reminder: first) }
+        blocks[0].taskCompletion = TextTaskCompletion(at: first)
+        blocks[2].taskCompletion = TextTaskCompletion(at: later)
+        blocks[3].taskCompletion = TextTaskCompletion(at: next)
+        blocks[4].taskCompletion = TextTaskCompletion(at: next)
+        note.textBlocks = blocks
+        let data = try JSONEncoder().encode(note)
+        let restored = try JSONDecoder().decode(VeritasDocument.self, from: data)
+        let rows = try TextTaskRow.checkedRows(in: restored)
+        XCTAssertNil(rows.last?.completion)
+        let sorted = TextTaskRow.select(rows, filter: .logbook, order: .due)
+        let days = TextTaskRow.logbookDays(sorted, calendar: cal)
+        XCTAssertEqual(days.map(\.id), [cal.startOfDay(for: next), cal.startOfDay(for: first), nil])
+        XCTAssertEqual(days.map { $0.rows.map(\.title) }, [["Tomorrow"], ["After", "Before"], ["Unknown"]])
+        XCTAssertEqual(sorted.first?.completion, blocks[3].taskCompletion)
+        XCTAssertNil(sorted.last?.completion)
+        XCTAssertEqual(TextTaskRow.select(rows, filter: .logbook, order: .priority, query: "After").count, 1)
+    }
+
+    func testInlineCompletionSnapshotsAndDetachedMarker() throws {
+        var index = TextBlockIndex("○ One\n○ Two")
+        let before = index
+        let instant = Date(timeIntervalSince1970: 1700000000.88)
+        index.setTaskChecked(true, atLineStart: index.starts[1], now: instant)
+        let checked = index
+        let event = try XCTUnwrap(checked.blocks[1].taskCompletion)
+        XCTAssertEqual(event.date.timeIntervalSince1970, 1700000000)
+        XCTAssertNil(before.blocks[1].taskCompletion)
+        XCTAssertNil(index.blocks[0].taskCompletion)
+        index.removeDetachedTasks(in: "○ One\n☑ Two")
+        XCTAssertEqual(index.blocks, checked.blocks)
+        index.setTaskChecked(false, atLineStart: index.starts[1])
+        XCTAssertEqual(index.blocks, before.blocks)
+        index = checked
+        index.removeDetachedTasks(in: "○ One\n○ Two")
+        XCTAssertEqual(index.blocks, before.blocks)
+        index = checked
+        index.removeDetachedTasks(in: "○ One\n- Two")
+        XCTAssertEqual(index.blocks, before.blocks)
+        index.setTaskChecked(true, atLineStart: index.starts[1], now: instant)
+        XCTAssertNotEqual(index.blocks[1].taskCompletion?.id, event.id)
+    }
+
     func testTaskOriginsFollowNestedPageAndExitSection() throws {
         var note = VeritasDocument(title: "Lab", layoutMode: .textDocument,
                                    richBodyPlainText: "🔬\r\nWeek 1\n○ Review\nWeek 2\n○ Review\n○ Review")

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs TK-28 TK-08 TK-19 WD-04 BK-14 · 2026-12-31
+
+Group completed tasks by actual completion day in Logbook. Integrated after 750cacf. No handwriting engine changes.
+
 ## Docs BM-18 BM-03 BM-04 BM-12 BM-19 DT-07 CL-108 · 2026-12-31
 
 Use rendered object bounds and track active swipe through release. Integrated after 23eb12a. No handwriting engine changes.

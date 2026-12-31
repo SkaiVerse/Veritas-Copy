@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs TK-28 TK-08 TK-19 WD-04 BK-14 · 2026-12-31
+
+codex/craft-tables after 750cacf6fc879968842f9abbe69ce63d0fb646f3. Store a whole-second completion event on the checked block across inline taps and task edits. Clear it on reopening. Keep deadlines separate, and group legacy checked rows under unknown date.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows isolated candidate | TK-28 TK-08 TK-19 WD-04 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 378 portable tests. Added two model tests and a hosted test for event identity, grouping and edit transitions. |
+| Apple | TK-28 TK-08 TK-19 WD-04 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable locally. Check the exact GitHub push run for package and simulator evidence. |
+| Device | TK-28 TK-08 TK-19 WD-04 BK-14 IN-11 KA-06 PF-30 | Check both panes, both handwriting modes and standalone layouts, portrait and landscape | Unverified | No attached physical iPad. Check inline undo, transfer, backup, daylight-saving and old rows in the Apple builds. Calendar day display and production Inbox remain separate. |
+
+Rollback only this change, retaining compatible readers and user data. Check dependencies before rollback. R8 awaits engineering gates.
+
 ### Docs BM-18 BM-03 BM-04 BM-12 BM-19 DT-07 CL-108 · 2026-12-31
 
 codex/craft-tables after 23eb12a158b4df39db209fc0a9ea63ef8a62e4e9. Use actual table viewport, Collection and photo frames while leaving text exclusions alone. Prevent empty anchors from stretching selection across sheets. Continue horizontal pulls into sparse vertical sweeps, reject stale layouts, expand and collapse fast feedback on the persistent stage.
