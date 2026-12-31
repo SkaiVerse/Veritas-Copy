@@ -1,6 +1,6 @@
 # Veritas Docs Planning, Inbox, Recurrence & Completion Contract
 
-F01 records the approved Inbox boundary. S01 compatibility and restore evidence remains required before F04 can enable writes. Existing checklist reads and explicit destinations continue unchanged.
+TK-29 update after the fresh-baseline approval. TK-27 storage and TK-28 dated completion now feed Tasks and Home Calendar. The private owner accepts indexed task paragraphs. Only a successful first capture or transfer allocates it. Links inside rich text can travel with the title. File-backed content, cancellation history, link redirection after moves and recurrence remain separate work. Home Calendar defaults to Inbox with explicit alternatives. Mounted Calendar and linked Daily rows open a preview to protect live editors. Verify the current writer and both restore routes on Apple before acceptance. Earlier design constraints follow for context.
 
 ## 1. Current Implemented Behavior & Protected Boundaries
 
@@ -60,7 +60,7 @@ F01 records the approved Inbox boundary. S01 compatibility and restore evidence 
 - Include the owner, role, task IDs, Logbook and attachments in full Veritas archives and Files backups. Exercise populated restore, deduplicated assets, legacy readers and writers and incompatible downgrades before enabling writes. Refuse ambiguous or missing registered owners and offer recovery. Never silently replace, merge, trash or recreate them.
 - This decision covers Inbox only. Collection record drafts are temporary editing stores and never own library planning data. Preserve existing explicit destinations and separate review of other persistence changes.
 
-The [S01 compatibility review](docs-storage-compatibility.md) keeps role, Logbook and series writes disabled. Optional fields alone fail the older writer requirement. Future proposals below are not authorization to write.
+The [S01 compatibility review](docs-storage-compatibility.md) originally held role, Logbook and series writes. The approved baseline supersedes the first two holds for task-only owners and current completion events. Optional fields alone fail the older writer requirement. Future proposals below are not authorization to write.
 
 ## 4. Proposed Optional Schema for Recurrence, Descriptions & Completion Log (`D03.4` — Not Enabled)
 

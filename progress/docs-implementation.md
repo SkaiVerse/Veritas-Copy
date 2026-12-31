@@ -28,8 +28,8 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | E04 | Views, fields and relations | E02 | CL-100 CL-102 CL-103 CL-105 CL-110 | Distinct live search counts and explicit calculation scope in both presentations |
 | F01 | One task identity across surfaces | A00 | TK-07 TK-10 TK-12 TK-21 IT-01 | Shared checklist projection, nested identity, alerts and unavailable states. Apple proof open |
 | F02 | Tasks workspace | F01 C01 | TK-08 TK-11 TK-19 TK-22 TK-23 | Grouped workspace, capture, dates, batch actions, moves and keys. Apple and S01/F04 proof open |
-| F03 | Calendar and Daily Notes | F02 | WD-04 WD-07 WD-09 WD-12 WD-14 TK-23 | Day cards, checked edits, date links, linked tasks, day return and date-range export. Inbox and historical completion gaps remain |
-| F04 | Inbox and richer task persistence | F01 S01 | TK-13 TK-16 TK-17 IT-02 IT-03 IT-04 WD-10 | Current completion events and Logbook integrated. Managed Inbox and restore verification pending |
+| F03 | Calendar and Daily Notes | F02 | WD-04 WD-07 WD-09 WD-12 WD-14 TK-23 | Day cards, checked edits, date links, linked tasks, day return and date-range export. Home Inbox capture and mounted previews integrated. Historical completion gaps remain |
+| F04 | Inbox and richer task persistence | F01 S01 | TK-13 TK-16 TK-17 IT-02 IT-03 IT-04 WD-10 | Task-only Inbox and Logbook integrated across Tasks and Home Calendar. Verify native restore and real device behavior. Other task metadata remains open |
 | G01 | Navigation and retrieval | A01 C01 | IX-11 IX-16 IX-19 IX-20 IX-21 IX-24 IX-25 IX-26 IX-27 | Show incoming paragraphs below the linked page |
 | G02 | Photos, files, playback and insertion recovery | B04 | BM-14 BM-16 BM-20 DI-07 DI-12 DI-14 DI-16 DI-20 DI-21 DI-22 | Keep photo markup open when the Doc write fails |
 | G03 | Board, sketch and audio continuity | E03 G02 | AC-07 AC-08 AC-09 AC-13 AC-15 AC-17 CL-112 CL-113 BK-14 | Boards, capture, playback and sketch changes. Q04 scopes offsets and highlights to the owner. Physical checks open |

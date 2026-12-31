@@ -116,6 +116,9 @@ public struct LibraryRootView: View {
     @State private var showTagManager = false
     @Binding private var pendingTaskJump: TextBlockJump?
     @State private var showTasks = false
+    // A provisional ID is view state only. No file is created by browsing Tasks.
+    @State private var provisionalInboxID = UUID()
+    private var taskInboxID: UUID { manifest.taskInbox?.owner.id ?? provisionalInboxID }
     @State private var showDailyNotes = false
     @State private var showCalendar = false
     @State private var showCollections = false
@@ -356,7 +359,7 @@ public struct LibraryRootView: View {
         }
         .sheet(isPresented: $showCalendar) { calendarSheetContent }
         .sheet(isPresented: $showTasks) {
-            TextTaskList(store: store, summaries: manifest.summaries, edit: editTaskSources) { note, jump in
+            TextTaskList(store: store, summaries: manifest.summaries, inboxID: taskInboxID, edit: editTaskSources) { note, jump in
                 showTasks = false
                 pendingSearchJump = nil
                 pendingTaskJump = jump
@@ -649,7 +652,7 @@ public struct LibraryRootView: View {
                 pendingTaskJump = TextBlockJump(address: jump)
                 activeDocument = note
             },
-            editOwners: editCalendarSources
+            editOwners: editCalendarSources, inboxID: taskInboxID
         )
         .tint(palette.accentBlue)
     }
@@ -2388,8 +2391,10 @@ public struct LibraryRootView: View {
             VeritasDocument(id: $0.id, title: $0.title, subjectId: resolvedTargetSubjectID(), layoutMode: .textDocument,
                             paperColor: palette.isDark ? .dark : .white, narrowMargins: manifest.settings.narrowMargins)
         }
+        let hidden = owners.contains(taskInboxID) ? taskInboxID : nil
+        var published: ManagedTaskInbox?
         let notes = try DocsTaskWorkspace.edit(owners: owners, cards: manifest.summaries, store: store,
-                                               creating: newDoc, apply: apply)
+                                               creating: newDoc, inboxID: hidden, didPublishInbox: { published = $0 }, apply: apply)
         var cards = manifest.summaries
         for note in notes {
             if let index = cards.firstIndex(where: { $0.id == note.id }) {
@@ -2399,11 +2404,15 @@ public struct LibraryRootView: View {
             }
         }
         manifest.summaries = cards
+        if let published {
+            manifest.taskInbox = published
+            TextTaskAlerts.shared.changedInbox(published)
+        }
         if newDoc != nil {
             ocrIndexer.updateActiveSummaries(cards)
             TextTaskAlerts.shared.refresh(store: store, summaries: cards, membershipOnly: true)
         }
-        for note in notes {
+        for note in notes where note.id != hidden {
             ocrIndexer.indexEntireDocument(note)
             TextTaskAlerts.shared.changed(note)
         }

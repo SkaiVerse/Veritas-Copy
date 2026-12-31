@@ -5,6 +5,42 @@ import DocumentModel
 
 @MainActor
 final class DocsTasksAndDailyTests: XCTestCase {
+    func testInboxDestinationPrecedesPinsAndDistinguishesOrdinaryNamesakes() throws {
+        let owner = UUID()
+        let inbox = DocsTaskListInbox(fallback: owner)
+        let ordinary = DocsTaskGroup(id: UUID(), title: "Inbox", day: nil, rows: [])
+        XCTAssertEqual(inbox.destination?.id, owner)
+        XCTAssertFalse(inbox.canOpenDocument(owner))
+        XCTAssertTrue(inbox.canOpenDocument(ordinary.id))
+        XCTAssertEqual(inbox.groups([ordinary], includeEmpty: true).map(\.id), [owner, ordinary.id])
+        XCTAssertEqual(inbox.groups([ordinary], includeEmpty: false).map(\.id), [ordinary.id])
+
+        var note = VeritasDocument(id: owner, title: "Inbox", layoutMode: .textDocument,
+                                   richBodyPlainText: "○ Collect")
+        note.textBlocks = [TextBlock()]
+        let rows = try TextTaskRow.checkedRows(in: note)
+        let groups = inbox.groups([ordinary] + DocsTaskGroup.grouped(rows), includeEmpty: false)
+        XCTAssertEqual(groups.map(\.id), [owner, ordinary.id])
+        XCTAssertEqual(groups.first?.rows.first?.title, "Collect")
+        XCTAssertEqual(groups.last?.rows.count, 0)
+    }
+
+    func testInboxDestinationSuppressesFallbackAfterReadFailureOrPublicCollision() {
+        let owner = UUID()
+        let provisional = UUID()
+        XCTAssertNil(DocsTaskListInbox().destination)
+        let loaded = DocsTaskListInbox(fallback: provisional, registered: owner)
+        XCTAssertEqual(loaded.destination?.id, owner)
+        XCTAssertFalse(loaded.unavailable)
+        for disabled in [DocsTaskListInbox(fallback: provisional, readFailed: true),
+                         DocsTaskListInbox(fallback: owner, ordinaryIDs: [owner]),
+                         DocsTaskListInbox(fallback: provisional, registered: owner, ordinaryIDs: [owner])] {
+            XCTAssertTrue(disabled.unavailable)
+            XCTAssertNil(disabled.destination)
+            XCTAssertTrue(disabled.groups([], includeEmpty: true).isEmpty)
+        }
+    }
+
     @MainActor
     func testDailyMoveGuardsPlacementsAndPreservesAnEmptyOwner() throws {
         let block = TextBlock()

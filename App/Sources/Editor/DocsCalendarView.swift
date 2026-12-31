@@ -23,6 +23,8 @@ struct DocsCalendarView: View {
     var capture: ((DocsCaptureTarget, DocsCapture, VeritasDocument?) throws -> Void)? = nil
     var live: [UUID: VeritasDocument] = [:]
     var editOwners: (@MainActor ([UUID], (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument])? = nil
+    var inboxID: UUID? = nil
+    @State private var inboxPreview: TextTaskRow?
     var pane: SplitPaneRole? = nil
     var exportOwners: (@MainActor () throws -> DocsDailyExport.Owners)? = nil
     @SceneStorage("docs.calendar.return.home") private var homeReturn = Data()
@@ -267,9 +269,12 @@ struct DocsCalendarView: View {
                 }
                 .environment(\.calendar, weekCalendar)
             }
+            .sheet(item: $inboxPreview) { InboxTaskPreview(row: $0) }
             .sheet(item: $editing) { session in
                 DocsTaskDetailsSheet(snapshot: session.snapshot, store: store, summaries: summaries,
-                                     ancestorPath: session.row.origin, canMoveToDaily: false, moveToDaily: nil) { draft, remove in
+                                     ancestorPath: session.row.origin, canMoveToDaily: false, moveToDaily: nil,
+                                         canConvertToText: session.row.noteID != scan.inboxID) { draft, remove in
+                        guard !remove || session.row.noteID != scan.inboxID else { throw TextBlockError.stale }
                     try updateOwners([session.row.noteID]) { source in
                         try session.applying(draft, remove: remove, to: source)
                     }
@@ -284,7 +289,7 @@ struct DocsCalendarView: View {
                     docs: draft.docs,
                     folders: folders,
                     defaultTemplateKey: template,
-                    initialDestination: draft.initialDestination
+                    initialDestination: draft.initialDestination, inboxID: inboxDestination
                 ) { destination, title, details, useBlank in
                     try await addTask(draft, destination: destination, title: title, details: details, useBlank: useBlank)
                 }
@@ -523,7 +528,7 @@ struct DocsCalendarView: View {
             day: day,
             dailyMatches: currentMatches,
             docs: currentDocs,
-            initialDestination: initial
+            initialDestination: inboxDestination.map(DocsDayTaskDestination.inbox) ?? initial
         )
     }
 
@@ -583,6 +588,13 @@ struct DocsCalendarView: View {
         }
     }
 
+    private var inboxDestination: UUID? {
+        guard canEditTasks, capture == nil, !scan.inboxUnavailable, let inboxID,
+              scan.inboxID == nil || scan.inboxID == inboxID,
+              !summaries.contains(where: { $0.id == inboxID }) else { return nil }
+        return inboxID
+    }
+
     private var canEditTasks: Bool { editOwners != nil && browseTask == nil && live.isEmpty }
 
     private var canScheduleDrag: Bool {
@@ -614,7 +626,15 @@ struct DocsCalendarView: View {
     private func editHere(_ row: TextTaskRow) {
         guard canEditTasks else { openTask(row); return }
         do {
-            let source = try store.loadDocument(id: row.noteID)
+            let source: VeritasDocument
+            if row.noteID == scan.inboxID {
+                guard let owner = try store.readTaskInbox()?.owner, owner.id == row.noteID else {
+                    throw TextBlockError.stale
+                }
+                source = owner
+            } else {
+                source = try store.loadDocument(id: row.noteID)
+            }
             editing = try DocsTaskSession(row: row, source: source)
         } catch { taskFailure = error.localizedDescription }
     }
@@ -640,7 +660,7 @@ struct DocsCalendarView: View {
                     Text(item.row.title)
                         .strikethrough(item.row.completed)
                         .foregroundStyle(item.row.completed ? .secondary : .primary)
-                    Text("Origin: \(item.row.origin)" + (item.row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
+                    Text(item.row.noteID == scan.inboxID ? DocsStrings.label("Inbox") : "Origin: \(item.row.origin)" + (item.row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Text(item.badges.joined(separator: " · "))
@@ -648,7 +668,7 @@ struct DocsCalendarView: View {
                         .foregroundStyle(item.row.completed ? .secondary : .primary)
                 }
             }
-            .accessibilityHint(canEditTasks ? "Edit without leaving Calendar" : "Show in Document")
+            .accessibilityHint(canEditTasks ? "Edit without leaving Calendar" : (item.row.noteID == scan.inboxID ? "Preview Inbox task" : "Show in Document"))
             .modifier(CalendarTaskLift(drag: canScheduleDrag && !item.row.completed
                                         ? CalendarDrag(id: item.id, generation: generation, origin: selectedDay) : nil))
             if !stack { Spacer(minLength: 0) }
@@ -660,11 +680,13 @@ struct DocsCalendarView: View {
                         }
                     }
                     .environment(\.calendar, weekCalendar)
-                    Button { openTask(item.row) } label: {
-                        Image(systemName: "arrow.up.right.square").frame(width: 44, height: 44)
+                    if item.row.noteID != scan.inboxID {
+                        Button { openTask(item.row) } label: {
+                            Image(systemName: "arrow.up.right.square").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Show in Document")
+                        .accessibilityHint(item.row.origin)
                     }
-                    .accessibilityLabel("Show in Document")
-                    .accessibilityHint(item.row.origin)
                 }
             }
         }
@@ -720,7 +742,7 @@ struct DocsCalendarView: View {
     ) async throws {
         guard writable, selectedDay == draft.day, composing?.id == draft.id,
               draft.day.date() != nil else { throw DocsPlanningError.changed }
-        let target = try DocsTaskDestinationResolver.validate(destination, day: draft.day, summaries: summaries)
+        let target = try DocsTaskDestinationResolver.validate(destination, day: draft.day, summaries: summaries, inboxID: inboxDestination)
         let source: VeritasDocument?
         if destination.requiresTemplateLookup {
             source = try await DocsDailyPlan.template(useBlank ? "" : template, store: store)
@@ -743,7 +765,7 @@ struct DocsCalendarView: View {
 
         guard browseTask == nil else { throw TextBlockError.stale }
         switch destination {
-        case .existingDoc(let id), .existingDaily(let id):
+        case .inbox(let id), .existingDoc(let id), .existingDaily(let id):
             let expectedDay: TextNoteDay? = destination == .existingDaily(id) ? draft.day : nil
             let updated = try updateOwners([id]) { note in
                 guard note.id == id, note.dailyDate == expectedDay else { throw DocsPlanningError.changed }
@@ -782,6 +804,10 @@ struct DocsCalendarView: View {
     }
 
     private func openTask(_ row: TextTaskRow) {
+        if row.noteID == scan.inboxID {
+            if canEditTasks { editHere(row) } else { inboxPreview = row }
+            return
+        }
         do {
             if let browseTask { try browseTask(row) }
             else {
@@ -967,6 +993,7 @@ private struct DocsCalendarTaskSheet: View {
     let docs: [NoteCardSummary]
     let folders: DocsFolders
     let defaultTemplateKey: String
+    let inboxID: UUID?
     let commit: (DocsDayTaskDestination, String, TextBlockTask, Bool) async throws -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -984,7 +1011,7 @@ private struct DocsCalendarTaskSheet: View {
         docs: [NoteCardSummary],
         folders: DocsFolders,
         defaultTemplateKey: String,
-        initialDestination: DocsDayTaskDestination?,
+        initialDestination: DocsDayTaskDestination?, inboxID: UUID? = nil,
         commit: @escaping (DocsDayTaskDestination, String, TextBlockTask, Bool) async throws -> Void
     ) {
         self.day = day
@@ -992,6 +1019,7 @@ private struct DocsCalendarTaskSheet: View {
         self.docs = docs
         self.folders = folders
         self.defaultTemplateKey = defaultTemplateKey
+        self.inboxID = inboxID
         self.commit = commit
         _selectedDestination = State(initialValue: initialDestination)
         _details = State(initialValue: TextBlockTask(scheduled: day.date()))
@@ -1003,6 +1031,10 @@ private struct DocsCalendarTaskSheet: View {
                 Section("Destination") {
                     Picker("Owner", selection: $selectedDestination) {
                         Text("Choose destination…").tag(nil as DocsDayTaskDestination?)
+                        if let inboxID {
+                            Label(DocsStrings.label("Inbox"), systemImage: "tray")
+                                .tag(Optional(DocsDayTaskDestination.inbox(inboxID)))
+                        }
                         ForEach(docs) { card in
                             Text("Doc · \(card.title) · \(folders.path(card)) · \(card.id.uuidString.prefix(6))")
                                 .tag(Optional(DocsDayTaskDestination.existingDoc(card.id)))
@@ -1079,6 +1111,8 @@ private struct DocsCalendarTaskSheet: View {
 
     private var destinationNote: String {
         switch selectedDestination {
+        case .inbox:
+            return "Saves in your private Tasks Inbox without creating a Daily Note."
         case .existingDoc:
             let schedule = details.scheduled.map { "Scheduled for \(TextNoteDay($0).key)." } ?? "No schedule."
             return "Saves in the chosen Document. \(schedule) No Daily Note is created."

@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## TK-29 · Stop after Inbox integration
+
+Finish the Inbox UI, commit and push on codex/craft-tables. Stop development there and prepare a private cross-tool handoff. Preserve both handwriting modes and limited CircleCI minutes. Future work requires an explicit continuation in the receiving workspace.
+
 ## Docs integration · DA-01 ST-07 PF-30 · 2026-12-31
 
 Owner approved all five decisions. Work in parallel with one integration lead, commit and push, conserve the limited CircleCI allowance, aim for a working candidate in 48 hours and proceed through R8 when prerequisites pass. Protect both handwriting modes.

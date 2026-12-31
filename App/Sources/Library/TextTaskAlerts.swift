@@ -12,6 +12,10 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
     @Published var tapped: String?
 
     private var activeIDs = Set<UUID>()
+    private var inboxID: UUID?
+    private var inboxGeneration = UUID()
+    // Do not prune pending or delivered notifications from a partial boot snapshot.
+    private var queueReady = false
     private var reminders = [UUID: [TextBlockReminder]]()
     private var edits = [UUID: [TextBlockReminder]]()
     private var scan: Task<Void, Never>?
@@ -28,9 +32,7 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
         }.map(\.id))
         guard ids == activeIDs else { return }
         revision = UUID()
-        reminders = result.remindersByOwner
-        skipped = result.failed
-        sync()
+        install(result, inboxGeneration: inboxGeneration)
     }
     private var syncing = false
     private var dirty = false
@@ -68,6 +70,9 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
             scan = nil
             reminders = [:]
             edits = [:]
+            inboxID = nil
+            inboxGeneration = UUID()
+            queueReady = false
             tapped = nil
             sync()
         }
@@ -78,11 +83,13 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
         let ids = Set(NoteCardSummary.latestByID(summaries).values.filter {
             $0.deletedAt == nil && $0.isTextDocument
         }.map(\.id))
-        if membershipOnly && ids == activeIDs { return }
+        if membershipOnly && (queueReady || scan != nil) && ids == activeIDs { return }
         revision = UUID()
         activeIDs = ids
         scan?.cancel()
         edits = edits.filter { ids.contains($0.key) }
+        let generation = inboxGeneration
+        queueReady = false
         scan = Task {
             let result: DocsTaskScan
             do {
@@ -90,17 +97,56 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
             } catch {
                 guard !Task.isCancelled else { return }
                 scan = nil
+                edits = [:]
                 status = "Could not refresh task alerts. Try again from Tasks."
                 return
             }
             guard !Task.isCancelled, enabled else { return }
-            reminders = result.remindersByOwner
-            reminders.merge(edits) { _, live in live }
-            edits = [:]
-            skipped = result.failed
             scan = nil
-            sync()
+            install(result, inboxGeneration: generation)
         }
+    }
+
+    private func install(_ result: DocsTaskScan, inboxGeneration started: UUID) {
+        guard !result.inboxUnavailable else {
+            edits = [:]
+            queueReady = false
+            status = "Inbox could not be read. Existing alerts were kept. Refresh Tasks to retry."
+            return
+        }
+        var next = result.remindersByOwner
+        if started == inboxGeneration {
+            inboxID = result.inboxID
+        } else {
+            // A confirmed Inbox replacement or deletion arrived while the worker was reading.
+            if let stale = result.inboxID { next[stale] = nil }
+            if let current = inboxID { next[current] = reminders[current] }
+        }
+        next.merge(edits.filter { activeIDs.contains($0.key) }) { _, live in live }
+        reminders = next
+        edits = [:]
+        skipped = result.failed
+        queueReady = true
+        sync()
+    }
+
+    // Call only after successful publication. A read error must never be passed as removal.
+    func changedInbox(_ verified: ManagedTaskInbox?) {
+        guard enabled else { return }
+        if let note = verified?.owner, activeIDs.contains(note.id) {
+            queueReady = false
+            revision = UUID()
+            status = "Inbox conflicts with a document. Refresh Tasks to retry."
+            return
+        }
+        inboxGeneration = UUID()
+        revision = UUID()
+        if let prior = inboxID { reminders[prior] = nil }
+        inboxID = verified?.owner.id
+        if let note = verified?.owner {
+            reminders[note.id] = TextTaskRow.rows(in: note).compactMap(TextBlockReminder.init)
+        }
+        if scan == nil && queueReady { sync() }
     }
 
     /// Called at the same commit boundaries as RTF, including undo and redo.
@@ -112,7 +158,7 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
         if scan != nil { edits[note.id] = current }
         guard reminders[note.id] != current else { return }
         reminders[note.id] = current
-        if scan == nil { sync() }
+        if scan == nil && queueReady { sync() }
     }
 
     // Serialize requests across suspension points. A completion or undo while
@@ -139,7 +185,7 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
         let desired = TextBlockReminder.pending(all, now: now)
         let pending = await center.pendingNotificationRequests()
         let delivered = await center.deliveredNotifications()
-        guard !dirty else { return }
+        guard !dirty, !enabled || queueReady else { return }
         let ids = pending.map(\.identifier)
         let obsolete = TextBlockReminder.obsolete(ids, keeping: desired)
         if !obsolete.isEmpty { center.removePendingNotificationRequests(withIdentifiers: obsolete) }
@@ -152,12 +198,13 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
         }
         var failures = 0
         for item in desired where !ids.contains(item.id) {
-            guard !dirty, enabled else { return }
+            guard !dirty, enabled, queueReady else { return }
             guard item.time > Date() else { continue }
             do { try await center.add(Self.request(item)) }
             catch { failures += 1 }
         }
         let confirmed = await center.pendingNotificationRequests()
+        guard !dirty, enabled, queueReady else { return }
         let queued = Set(confirmed.map(\.identifier))
         let count = desired.filter { queued.contains($0.id) }.count
         let future = all.filter { $0.time > now }.count

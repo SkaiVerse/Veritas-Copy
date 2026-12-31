@@ -160,6 +160,53 @@ final class DocsPlanningTests: XCTestCase {
     }
 
     @MainActor
+    func testFirstInboxSaveCalendarAndAtomicMoveUseOnlyOneManagedOwner() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        try store.saveManifest(.init())
+        let id = UUID()
+        let day = TextNoteDay(Date())
+        let target = DocsDayTaskDestination.inbox(id)
+        XCTAssertFalse(target.requiresTemplateLookup)
+        XCTAssertThrowsError(try DocsTaskDestinationResolver.validate(target, day: day, summaries: []))
+        XCTAssertEqual(try DocsTaskDestinationResolver.validate(target, day: day, summaries: [], inboxID: id), .doc(id, nil))
+        XCTAssertNil(try store.readTaskInbox())
+        var notified: ManagedTaskInbox?
+        XCTAssertThrowsError(try DocsTaskWorkspace.edit(owners: [id], cards: [], store: store,
+            inboxID: id, didPublishInbox: { notified = $0 }) { _ in throw TextBlockError.cannotSave })
+        XCTAssertNil(notified)
+        XCTAssertNil(try store.readTaskInbox())
+        _ = try DocsTaskWorkspace.edit(owners: [id], cards: [], store: store,
+            inboxID: id, didPublishInbox: { notified = $0 }) { source in
+            try DocsTaskMutation.appendTask(title: "Write", details: .init(scheduled: day.date()),
+                to: source, snapshot: DocsCapture.snapshot(source)).note
+        }
+        let inbox = try XCTUnwrap(store.readTaskInbox())
+        XCTAssertEqual(inbox.revision, notified?.revision)
+        XCTAssertTrue(try store.restoreSnapshot(for: []).manifest.summaries.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.noteURL(for: id).path))
+        let row = try XCTUnwrap(TextTaskRow.checkedRows(in: inbox.owner).first)
+        let doc = VeritasDocument(title: "Inbox", layoutMode: .textDocument)
+        let group = DocsTaskGroup(id: doc.id, title: doc.title, day: nil, rows: [])
+        var transfer = DocsTaskTransfer(row: row, destination: group, inboxID: id)
+        XCTAssertThrowsError(try DocsTaskWorkspace.edit(owners: [id, doc.id], cards: [], store: store,
+            creating: doc, inboxID: id) { source in
+            if source.id == doc.id { throw TextBlockError.cannotSave }
+            return try transfer.stage(source)
+        })
+        XCTAssertEqual(try store.readTaskInbox(), inbox)
+        _ = try DocsTaskWorkspace.edit(owners: [id, doc.id], cards: [], store: store,
+            creating: doc, inboxID: id) { try transfer.stage($0) }
+        let reopened = VeritasLibraryStore(rootDirectory: root)
+        let catalog = try reopened.restoreSnapshot(for: []).manifest
+        XCTAssertEqual(catalog.summaries.map(\.id), [doc.id])
+        XCTAssertEqual(catalog.taskInbox?.owner.id, id)
+        XCTAssertEqual(catalog.taskInbox?.owner.richBodyPlainText, "")
+        XCTAssertEqual(try reopened.loadDocument(id: doc.id).textBlocks?.first?.id, row.blockID)
+    }
+
+    @MainActor
     func testExplicitMoveToNewDocChecksBothDiskAndCatalog() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -184,6 +231,82 @@ final class DocsPlanningTests: XCTestCase {
         XCTAssertThrowsError(try store.taskEditSnapshot(for: ids, creating: newDoc.id))
         try store.saveManifest(.init(summaries: cards))
         XCTAssertThrowsError(try store.taskEditSnapshot(for: ids, creating: newDoc.id))
+    }
+
+    @MainActor
+    func testManagedInboxPrependsRichTaskAndRoundTripsWithoutMovingExistingAnchors() throws {
+        let title = "☑ Send 🧪"
+        var inbox = VeritasDocument(title: "Inbox", layoutMode: .textDocument, richBodyPlainText: title)
+        let date = Date(timeIntervalSince1970: 12345)
+        let event = TextTaskCompletion(at: date)
+        var task = TextBlock()
+        task.task = .init(priority: .high, scheduled: date, due: date, reminder: date)
+        task.taskCompletion = event
+        inbox.textBlocks = [task]
+        let rich = NSAttributedString(string: title, attributes: [.font: UIFont.boldSystemFont(ofSize: 18)])
+        inbox = try TextBlockRTF.saving(rich, into: inbox)
+        let row = try XCTUnwrap(TextTaskRow.checkedRows(in: inbox).first)
+        var doc = VeritasDocument(title: "Inbox", layoutMode: .textDocument, richBodyPlainText: "Page\nBody")
+        let original = [TextBlock(kind: .page), TextBlock(depth: 1)]
+        doc.textBlocks = original
+        doc.images = [.init(assetFilename: "image.png", rect: RectD(x: 0, y: 0, width: 100, height: 80),
+                            pageIndex: 0, textWrapMode: .breakText, placement: .anchored, anchorCharIndex: 0)]
+        doc.tables = [.init(rect: RectD(x: 0, y: 0, width: 300, height: 80),
+                            placement: .anchored, anchorCharIndex: 5)]
+        try doc.setCollectionReferences([.init(collectionID: UUID(), viewID: UUID(), placement: .init(.text(6)))])
+        let target = DocsTaskGroup(id: doc.id, title: doc.title, day: nil, rows: [])
+        var transfer = DocsTaskTransfer(row: row, destination: target, inboxID: inbox.id)
+        let emptied = try transfer.stage(inbox)
+        XCTAssertTrue(emptied.richBodyPlainText.isEmpty)
+        let result = try transfer.stage(doc)
+        XCTAssertEqual(result.richBodyPlainText, title + "\nPage\nBody")
+        XCTAssertEqual(result.textBlocks, [task] + original)
+        let offset = title.utf16.count + 1
+        XCTAssertEqual(result.images.first?.anchorCharIndex, offset)
+        XCTAssertEqual(result.tables.first?.anchorCharIndex, offset + 5)
+        XCTAssertEqual(result.collectionReferences.first?.position(in: result).textIndex, offset + 6)
+        let body = try DocsCapture.snapshot(result)
+        let font = try XCTUnwrap(body.rich.attribute(.font, at: 2, effectiveRange: nil) as? UIFont)
+        XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+        let arrived = try XCTUnwrap(TextTaskRow.checkedRows(in: result).first)
+        XCTAssertEqual(arrived.completion, event)
+        XCTAssertEqual(arrived.details, row.details)
+        XCTAssertNil(arrived.pageID)
+        let duplicate = try DocsTaskWorkspace.duplicate(arrived, in: result)
+        XCTAssertEqual(try TextTaskRow.checkedRows(in: duplicate).compactMap(\.completion), [event])
+
+        let destination = DocsTaskGroup(id: inbox.id, title: inbox.title, day: nil, rows: [])
+        var back = DocsTaskTransfer(row: arrived, destination: destination, inboxID: inbox.id)
+        let restored = try back.stage(result)
+        XCTAssertEqual(restored.textBlocks, original)
+        XCTAssertEqual(restored.images.first?.anchorCharIndex, 0)
+        XCTAssertEqual(restored.tables.first?.anchorCharIndex, 5)
+        XCTAssertEqual(restored.collectionReferences, doc.collectionReferences)
+        let returned = try back.stage(emptied)
+        XCTAssertEqual(returned.richBodyPlainText, title)
+        XCTAssertEqual(returned.textBlocks, [task])
+    }
+
+    @MainActor
+    func testMoveIntoPopulatedInboxRejectsCompletionCollisionAndPreservesRootTask() throws {
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Group\n☑ Review")
+        var task = TextBlock(depth: 1)
+        task.taskCompletion = TextTaskCompletion(at: Date())
+        note.textBlocks = [TextBlock(kind: .page), task]
+        let row = try XCTUnwrap(TextTaskRow.checkedRows(in: note).first)
+        var inbox = VeritasDocument(title: "Inbox", layoutMode: .textDocument, richBodyPlainText: "☑ Review")
+        var existing = TextBlock()
+        existing.taskCompletion = task.taskCompletion
+        inbox.textBlocks = [existing]
+        let target = DocsTaskGroup(id: inbox.id, title: inbox.title, day: nil, rows: [])
+        var transfer = DocsTaskTransfer(row: row, destination: target, inboxID: inbox.id)
+        _ = try transfer.stage(note)
+        XCTAssertThrowsError(try transfer.stage(inbox))
+        existing.taskCompletion = nil
+        inbox.textBlocks = [existing]
+        let result = try transfer.stage(inbox)
+        XCTAssertEqual(result.textBlocks, [existing, task.movedToDocumentRoot()])
+        XCTAssertEqual(result.richBodyPlainText, "☑ Review\n☑ Review")
     }
 
     @MainActor
@@ -461,6 +584,48 @@ final class DocsPlanningTests: XCTestCase {
         XCTAssertEqual(list.remindersByOwner, alerts.remindersByOwner)
         XCTAssertEqual(Set(alerts.remindersByOwner.keys), [note.id])
         XCTAssertNil(alerts.entries[plain.id])
+    }
+
+    // TK-10, TK-14, TK-15, TK-17, TK-27. No notifications or live Library writes.
+    func testManagedInboxScanDoesNotUseAnOrdinaryDocumentOrCachedRows() throws {
+        var hidden = VeritasDocument(title: "Inbox", layoutMode: .textDocument, richBodyPlainText: "○ Private")
+        hidden.textBlocks = TextBlockIndex(hidden.richBodyPlainText).blocks
+        hidden.textBlocks?[0].task = TextBlockTask(reminder: Date(timeIntervalSince1970: 2_000_000_000))
+        let inbox = try ManagedTaskInbox(owner: hidden)
+        let regular = VeritasDocument(title: "Inbox", layoutMode: .textDocument, richBodyPlainText: "○ Ordinary")
+        let cards = [NoteCardSummary(from: regular)]
+        let list = try DocsTaskScan.scan(cards, previous: .init(), live: [:], includeTitles: true,
+                                         readInbox: { inbox }) { id in
+            XCTAssertEqual(id, regular.id)
+            return regular
+        }
+        XCTAssertEqual(list.inboxID, hidden.id)
+        XCTAssertFalse(list.inboxUnavailable)
+        XCTAssertEqual(list.destinations.map(\.id), [regular.id])
+        XCTAssertEqual(Set(list.rows.map(\.noteID)), Set([regular.id, hidden.id]))
+        let alerts = try DocsTaskScan.scan([], previous: .init(), live: [:], remindersOnly: true,
+                                           readInbox: { inbox }) { _ in XCTFail(); return regular }
+        XCTAssertEqual(list.remindersByOwner, alerts.remindersByOwner)
+        XCTAssertEqual(alerts.remindersByOwner[hidden.id]?.first?.address.noteID, hidden.id)
+        hidden.richBodyPlainText = "☑ Private"
+        let latest = try ManagedTaskInbox(owner: hidden)
+        let updated = try DocsTaskScan.scan(cards, previous: list, live: [:],
+                                            readInbox: { latest }) { _ in XCTFail(); return regular }
+        XCTAssertTrue(updated.remindersByOwner.isEmpty)
+        XCTAssertEqual(updated.entries[hidden.id]?.rows.first?.completed, true)
+        let failed = try DocsTaskScan.scan(cards, previous: list, live: [:],
+                                           readInbox: { throw DocsPlanningError.changed }) { _ in XCTFail(); return regular }
+        XCTAssertNil(failed.inboxID)
+        XCTAssertTrue(failed.inboxUnavailable)
+        XCTAssertEqual(failed.failed, 1)
+        XCTAssertEqual(failed.rows.map(\.noteID), [regular.id])
+        let duplicate = try DocsTaskScan.scan([NoteCardSummary(from: hidden)], previous: list, live: [:],
+                                              readInbox: { latest }) { _ in XCTFail(); return hidden }
+        XCTAssertTrue(duplicate.inboxUnavailable)
+        XCTAssertEqual(duplicate.failed, 1)
+        XCTAssertTrue(duplicate.rows.isEmpty)
+        XCTAssertThrowsError(try DocsTaskScan.scan([], previous: list, live: [:],
+                                                   readInbox: { throw CancellationError() }) { _ in XCTFail(); return hidden })
     }
 
     func testTaskScanSeparatesMissingOwnerFromHealthyEmptyAndPartialResults() throws {

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs TK-29 TK-27 TK-28 TK-08 TK-10 TK-16 TK-17 TK-21 WD-04 BK-14 · 2026-12-31
+
+Connect private Inbox capture, editing, transfer and reminder routes. Integrated after c83b005. No handwriting engine changes.
+
 ## Docs AC-20 DS-19 ST-07 · 2026-12-31
 
 Correct TextKit glyph range label in inline formula rendering. Integrated after 930df2c. No handwriting engine changes.

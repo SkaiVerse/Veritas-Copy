@@ -1,9 +1,39 @@
 import SwiftUI
 import DocumentModel
 
+/// A private destination exists before the first capture, without allocating a
+/// document. A failed registration read must never become a new Inbox.
+struct DocsTaskListInbox {
+    let id: UUID?
+    let unavailable: Bool
+
+    init(fallback: UUID? = nil, registered: UUID? = nil, readFailed: Bool = false,
+         ordinaryIDs: Set<UUID> = []) {
+        let candidate = registered ?? fallback
+        let conflict = candidate.map { ordinaryIDs.contains($0) } ?? false
+        unavailable = readFailed || conflict
+        id = (readFailed || conflict) ? nil : candidate
+    }
+
+    var destination: DocsTaskGroup? {
+        id.map { DocsTaskGroup(id: $0, title: DocsStrings.label("Inbox"), day: nil, rows: [], isInbox: true) }
+    }
+
+    func groups(_ ordered: [DocsTaskGroup], includeEmpty: Bool) -> [DocsTaskGroup] {
+        guard let owner = destination else { return ordered }
+        let items = ordered.first { $0.id == owner.id }?.rows ?? []
+        guard includeEmpty || !items.isEmpty else { return ordered }
+        return [DocsTaskGroup(id: owner.id, title: owner.title, day: nil, rows: items, isInbox: true)] +
+            ordered.filter { $0.id != owner.id }
+    }
+
+    func canOpenDocument(_ owner: UUID) -> Bool { owner != id }
+}
+
 struct TextTaskList: View {
     let store: VeritasLibraryStore
     let summaries: [NoteCardSummary]
+    var inboxID: UUID? = nil
     let edit: @MainActor ([UUID], DocsTaskGroup?, (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument]
     let open: (VeritasDocument, TextBlockJump) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -20,6 +50,7 @@ struct TextTaskList: View {
     @State private var adding: DocsTaskGroup?
     @State private var composing = false
     @State private var destinations = [DocsTaskGroup]()
+    @State private var inbox = DocsTaskListInbox()
     @State private var createdDestination: TextTaskRow?
     @State private var selectedDate = Date()
     @State private var filter = TextTaskRow.Filter.open
@@ -61,7 +92,7 @@ struct TextTaskList: View {
                     .disabled(loading)
                     Button(DocsStrings.label("Add Task"), systemImage: "plus") {
                         guard canCompose else { return }
-                        adding = nil
+                        adding = inbox.destination
                         composing = true
                     }
                     .keyboardShortcut("t", modifiers: [.control, .command])
@@ -82,7 +113,7 @@ struct TextTaskList: View {
             }
             .sheet(item: $moving, onDismiss: resumeReminder) { row in
                 DocsTaskMoveSheet(row: row, destinations: destinations.filter { $0.id != row.noteID }) { target, createNew in
-                    var transfer = DocsTaskTransfer(row: row, destination: target)
+                    var transfer = DocsTaskTransfer(row: row, destination: target, inboxID: inbox.id)
                     if createNew {
                         try update([row.noteID, target.id], creating: target) { try transfer.stage($0) }
                     } else {
@@ -96,7 +127,10 @@ struct TextTaskList: View {
             }
             .sheet(item: $editing, onDismiss: resumeReminder) { session in
                 DocsTaskDetailsSheet(snapshot: session.snapshot, store: store, summaries: summaries,
-                                     ancestorPath: session.row.origin, canMoveToDaily: false, moveToDaily: nil) { draft, remove in
+                                     ancestorPath: inbox.canOpenDocument(session.row.noteID) ? session.row.origin : DocsStrings.label("Inbox"),
+                                     canMoveToDaily: false, moveToDaily: nil,
+                                     canConvertToText: inbox.canOpenDocument(session.row.noteID)) { draft, remove in
+                    guard !remove || inbox.canOpenDocument(session.row.noteID) else { throw TextBlockError.stale }
                     try update([session.row.noteID]) { source in
                         try session.applying(draft, remove: remove, to: source)
                     }
@@ -129,12 +163,19 @@ struct TextTaskList: View {
                     let result = try await DocsTaskScan.read(summaries, store: store, includeTitles: true)
                     guard !Task.isCancelled else { return }
                     alerts.accept(result, ticket: ticket, summaries: summaries)
+                    let owner = DocsTaskListInbox(fallback: inboxID, registered: result.inboxID,
+                                                  readFailed: result.inboxUnavailable,
+                                                  ordinaryIDs: Set(summaries.map(\.id)))
+                    inbox = owner
                     destinations = result.destinations
+                    if let destination = owner.destination { destinations.insert(destination, at: 0) }
+                    if owner.unavailable { errorMessage = DocsStrings.label("Inbox unavailable. Refresh to try again.") }
                     titles = result.titles
                     rows = result.rows
                     skipped = result.failed
                 } catch {
                     guard !Task.isCancelled else { return }
+                    inbox = DocsTaskListInbox()
                     destinations = []
                     titles.removeAll()
                     rows = []
@@ -152,8 +193,10 @@ struct TextTaskList: View {
     private func results(now: Date) -> some View {
         let matches = TextTaskRow.select(rows, filter: filter, order: order, query: query, now: now, selectedDate: selectedDate)
         let completedCount = TextTaskRow.select(rows, filter: .completed, order: order, query: query, now: now, selectedDate: selectedDate).count
-        let groups = order == .note && filter != .logbook ? pins.ordered(DocsTaskGroup.grouped(matches),
-            includeEmptyFrom: query.isEmpty && (filter == .open || filter == .all) ? destinations : []) : []
+        let showEmpty = query.isEmpty && (filter == .open || filter == .all)
+        let groups = order == .note && filter != .logbook ? inbox.groups(pins.ordered(DocsTaskGroup.grouped(matches),
+            includeEmptyFrom: query.isEmpty && (filter == .open || filter == .all) ? destinations : []),
+            includeEmpty: showEmpty) : []
         let visible = matches.filter { filter == .logbook || order != .note || !collapsed.contains($0.noteID) }
         return List {
             taskFilters(completedCount: completedCount)
@@ -357,7 +400,7 @@ struct TextTaskList: View {
                 }
             }
             Section("Pin a document") {
-                ForEach(destinations.filter { !pins.ids.contains($0.id) }) { group in
+                ForEach(destinations.filter { inbox.canOpenDocument($0.id) && !pins.ids.contains($0.id) }) { group in
                     Button { togglePin(group.id) } label: {
                         Label(label(group), systemImage: "pin")
                     }
@@ -391,7 +434,7 @@ struct TextTaskList: View {
                     if expanded { collapsed.insert(group.id) } else { collapsed.remove(group.id) }
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: group.day == nil ? "doc.text" : "calendar")
+                        Image(systemName: group.id == inbox.id ? "tray" : (group.day == nil ? "doc.text" : "calendar"))
                         Text(group.title).font(.headline)
                         if let day = group.day { Text(day.key).font(.caption).foregroundStyle(.secondary) }
                         Spacer(minLength: 4)
@@ -413,13 +456,15 @@ struct TextTaskList: View {
                         .buttonStyle(.borderless)
                         .frame(minHeight: 44)
                 } else {
-                    Button { togglePin(group.id) } label: {
-                        Image(systemName: pins.ids.contains(group.id) ? "pin.fill" : "pin")
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    if inbox.canOpenDocument(group.id) {
+                        Button { togglePin(group.id) } label: {
+                            Image(systemName: pins.ids.contains(group.id) ? "pin.fill" : "pin")
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(!pins.ids.contains(group.id) && pins.ids.count >= DocsTaskPins.limit)
+                        .accessibilityLabel((pins.ids.contains(group.id) ? "Unpin " : "Pin ") + group.title)
                     }
-                    .buttonStyle(.borderless)
-                    .disabled(!pins.ids.contains(group.id) && pins.ids.count >= DocsTaskPins.limit)
-                    .accessibilityLabel((pins.ids.contains(group.id) ? "Unpin " : "Pin ") + group.title)
                     Button { adding = group; composing = true } label: {
                         Image(systemName: "plus.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle())
                     }
@@ -484,8 +529,12 @@ struct TextTaskList: View {
                   icon: "checkmark.circle", name: DocsStrings.label("Completed"))
         }
         if filter == .logbook || order != .note {
-            let source = row.origin + (row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document")
-            badge(source, icon: "doc", name: "Origin")
+            if inbox.canOpenDocument(row.noteID) {
+                let source = row.origin + (row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document")
+                badge(source, icon: "doc", name: "Origin")
+            } else {
+                badge(DocsStrings.label("Inbox"), icon: "tray", name: "Origin")
+            }
         } else if !row.ancestorTitles.isEmpty {
             badge(row.ancestorTitles.joined(separator: " › "), icon: "doc", name: "Page")
         }
@@ -531,10 +580,12 @@ struct TextTaskList: View {
             .accessibilityValue(row.details.priority == .normal ? "Normal priority" : "")
             .accessibilityHint("Edit without leaving Tasks")
             .contextMenu {
-                Button("Move to Document…", systemImage: "folder") { moving = row }
+                Button(DocsStrings.label("Move Task"), systemImage: "folder") { moving = row }
                 Button("Duplicate Task", systemImage: "plus.square.on.square") { duplicate(row) }
-                Button("Edit in Document", systemImage: "doc.text") { follow(row, edit: true) }
-                Button("Show in Document", systemImage: "arrow.up.right.square") { follow(row, edit: false) }
+                if inbox.canOpenDocument(row.noteID) {
+                    Button("Edit in Document", systemImage: "doc.text") { follow(row, edit: true) }
+                    Button("Show in Document", systemImage: "arrow.up.right.square") { follow(row, edit: false) }
+                }
             }
             Button { timingID = row.id } label: {
                 Image(systemName: "calendar").frame(width: 44, height: 44)
@@ -552,11 +603,18 @@ struct TextTaskList: View {
                 }
                 .presentationCompactAdaptation(.sheet)
             }
-            Button { follow(row, edit: false) } label: {
-                Image(systemName: "arrow.up.right.square").frame(width: 44, height: 44)
+            if inbox.canOpenDocument(row.noteID) {
+                Button { follow(row, edit: false) } label: {
+                    Image(systemName: "arrow.up.right.square").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Show in Document")
+                .accessibilityHint("Navigate to the original task block without opening Task Details")
+            } else {
+                Button { moving = row } label: {
+                    Image(systemName: "folder").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(DocsStrings.label("Move Task"))
             }
-            .accessibilityLabel("Show in Document")
-            .accessibilityHint("Navigate to the original task block without opening Task Details")
         }
         .buttonStyle(.borderless)
     }
@@ -575,7 +633,7 @@ struct TextTaskList: View {
         }
         collapsed.remove(group.id)
         if reveal { createdDestination = created }
-        else if let created, TextTaskRow.select([created], filter: filter, order: order,
+        if (!reveal || group.id == inbox.id), let created, TextTaskRow.select([created], filter: filter, order: order,
                                                query: query, selectedDate: selectedDate).isEmpty {
             query = ""
             filter = .open
@@ -632,9 +690,20 @@ struct TextTaskList: View {
     }
 
     @MainActor
-    private func editHere(_ row: TextTaskRow) {
+    private func editHere(_ row: TextTaskRow, reminder: String? = nil) {
         do {
-            let source = try store.loadDocument(id: row.noteID)
+            let source: VeritasDocument
+            if inbox.canOpenDocument(row.noteID) {
+                source = try store.loadDocument(id: row.noteID)
+            } else {
+                guard let owner = try store.readTaskInbox()?.owner, owner.id == row.noteID else {
+                    throw TextBlockError.stale
+                }
+                source = owner
+            }
+            if let reminder, !TextTaskRow.rows(in: source).contains(where: { TextBlockReminder($0)?.id == reminder }) {
+                throw TextBlockError.stale
+            }
             editing = try DocsTaskSession(row: row, source: source)
             errorMessage = nil
         } catch {
@@ -657,6 +726,10 @@ struct TextTaskList: View {
     }
 
     private func follow(_ row: TextTaskRow, edit: Bool, reminder: String? = nil) {
+        guard inbox.canOpenDocument(row.noteID) else {
+            editHere(row, reminder: reminder)
+            return
+        }
         do {
             guard NoteCardSummary.latestByID(summaries)[row.noteID].map({ $0.deletedAt == nil }) == true
             else { throw TextBlockError.stale }
@@ -701,7 +774,7 @@ private struct DocsTaskMoveSheet: View {
                             DocsTaskDestinationSearch(destinations: destinations, owner: $target)
                         } label: {
                             if let target {
-                                Label(target.title, systemImage: target.day == nil ? "doc.text" : "calendar")
+                                Label(target.title, systemImage: target.icon)
                                 if let day = target.day { Text(day.key) }
                                 if destinations.filter({ $0.title == target.title }).count > 1 {
                                     Text(String(target.id.uuidString.prefix(6))).font(.caption.monospaced())
@@ -712,11 +785,13 @@ private struct DocsTaskMoveSheet: View {
                         }
                     }
                 } footer: {
-                    Text("The task keeps its dates and moves to the document root. Existing links to its old location may stop working.")
+                    Text(target?.isInbox == true && !createNew
+                        ? "The task keeps its dates and moves to your private Inbox. Existing links to its old location may stop working."
+                        : "The task keeps its dates and moves to the document root. Existing links to its old location may stop working.")
                 }
                 if let failure { Text(failure).foregroundStyle(.red) }
             }
-            .navigationTitle("Move Task")
+            .navigationTitle(DocsStrings.label("Move Task"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

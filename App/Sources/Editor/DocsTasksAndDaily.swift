@@ -177,7 +177,9 @@ enum DocsTaskMutation {
         return (updated, plainTitle, details, completed, extractedRich)
     }
 
-    /// Appends a rich paragraph or task line directly to a destination Daily Note (saved independently on disk).
+    enum MovePlacement { case first, last, inbox }
+
+    /// Keep ordinary moves at the end. A task filed from Inbox starts its destination Doc.
     @MainActor
     static func appendingMovedItem(
         title: String,
@@ -186,6 +188,7 @@ enum DocsTaskMutation {
         isTask: Bool,
         richContent: NSAttributedString? = nil,
         moving: TextBlock? = nil,
+        placement: MovePlacement = .last,
         to destination: VeritasDocument
     ) throws -> VeritasDocument {
         let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -194,12 +197,25 @@ enum DocsTaskMutation {
         }
         var updated = destination
         let snapshot = try DocsCapture.snapshot(destination)
-        let reusePlaceholder = destination.richBodyPlainText.isEmpty && destination.textBlocks?.isEmpty != false &&
+        let existingBlocks = snapshot.index.blocks
+        if let event = moving?.taskCompletion, existingBlocks.contains(where: { $0.taskCompletion?.id == event.id }) {
+            throw DocsPlanningError.inspectMove
+        }
+        // Removing the last Inbox task leaves an indexed empty paragraph. Reuse that slot
+        // without consuming a user-authored empty paragraph or a document anchor.
+        let emptyInbox = placement == .inbox && existingBlocks.count == 1 &&
+            existingBlocks[0].kind == .paragraph && existingBlocks[0].content == nil &&
+            existingBlocks[0].task == nil && existingBlocks[0].taskCompletion == nil &&
+            destination.docsFiles?.isEmpty != false && destination.docsLinkCards?.isEmpty != false &&
+            destination.docsSketches?.isEmpty != false
+        let reusePlaceholder = destination.richBodyPlainText.isEmpty &&
+            (destination.textBlocks?.isEmpty != false || emptyInbox) &&
             !destination.images.contains(where: { $0.isAnchored }) && !destination.tables.contains(where: { $0.isAnchored }) &&
             destination.collectionReferences.isEmpty
-        let existingBlocks = snapshot.index.blocks
-        let rich = NSMutableAttributedString(attributedString: snapshot.rich)
-        if !reusePlaceholder {
+        let prepend = placement == .first && !reusePlaceholder
+        let rich = NSMutableAttributedString()
+        if !prepend { rich.append(snapshot.rich) }
+        if !reusePlaceholder && !prepend {
             rich.append(NSAttributedString(string: "\n", attributes: [.font: UIFont.systemFont(ofSize: 15.5)]))
         }
         if let richContent, richContent.length > 0 {
@@ -232,6 +248,23 @@ enum DocsTaskMutation {
         newBlock.task = (isTask && taskDetails != nil && taskDetails != TextBlockTask()) ? taskDetails : nil
         if reusePlaceholder {
             nextBlocks = [newBlock]
+        } else if prepend {
+            rich.append(NSAttributedString(string: "\n", attributes: [.font: UIFont.systemFont(ofSize: 15.5)]))
+            let length = rich.length
+            rich.append(snapshot.rich)
+            nextBlocks.insert(newBlock, at: 0)
+            func shifted(_ n: Int) -> Int {
+                CollectionPlacement.shiftedTextIndex(n, replacing: NSRange(location: 0, length: 0), withLength: length)
+            }
+            for (i, image) in destination.images.enumerated() where image.isAnchored {
+                updated.images[i].anchorCharIndex = image.anchorCharIndex.map(shifted)
+            }
+            for (i, table) in destination.tables.enumerated() where table.isAnchored {
+                updated.tables[i].anchorCharIndex = table.anchorCharIndex.map(shifted)
+            }
+            updated.updateCollectionTextOffsets(Dictionary(uniqueKeysWithValues: destination.collectionReferences.map {
+                ($0.id, shifted($0.position(in: destination).textIndex))
+            }))
         } else {
             nextBlocks.append(newBlock)
         }
@@ -348,6 +381,31 @@ struct DocsDailyNoteHeaderBar: View {
     }
 }
 
+/// Mounted editor views have no Library mutation callback. Never open the
+/// managed owner as a Doc or write around a live pane.
+struct InboxTaskPreview: View {
+    let row: TextTaskRow
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Label(row.title, systemImage: row.completed ? "checkmark.square" : "square")
+                    if let date = row.details.scheduled { LabeledContent("Scheduled", value: date.formatted(date: .abbreviated, time: .omitted)) }
+                    if let date = row.details.due { LabeledContent("Deadline", value: date.formatted(date: .abbreviated, time: .shortened)) }
+                    if let date = row.details.reminder { LabeledContent("Reminder", value: date.formatted(date: .abbreviated, time: .shortened)) }
+                } footer: {
+                    Text("Open Tasks from the Library to edit this Inbox task.")
+                }
+            }
+            .navigationTitle(DocsStrings.label("Inbox"))
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
 /// Other owners remain navigation targets. Only the existing local card edits this Doc.
 struct DocsDailyLinkedTasks: View {
     let day: TextNoteDay
@@ -358,6 +416,7 @@ struct DocsDailyLinkedTasks: View {
     let snapshots: @MainActor () -> [UUID: VeritasDocument]
     let reveal: @MainActor (TextTaskRow) throws -> Void
     @State private var scan = DocsTaskScan()
+    @State private var inboxPreview: TextTaskRow?
     @State private var refresh = 0
     @State private var loading = true
     @State private var failure: String?
@@ -394,6 +453,7 @@ struct DocsDailyLinkedTasks: View {
             }
         }
         .task(id: request) { await reload(request) }
+        .sheet(item: $inboxPreview) { InboxTaskPreview(row: $0) }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             refresh += 1
         }
@@ -407,6 +467,7 @@ struct DocsDailyLinkedTasks: View {
         DisclosureGroup {
             ForEach(items) { item in
                 Button {
+                    if item.row.noteID == scan.inboxID { inboxPreview = item.row; return }
                     do { try reveal(item.row) }
                     catch { failure = error.localizedDescription }
                 } label: {
@@ -417,13 +478,13 @@ struct DocsDailyLinkedTasks: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Image(systemName: "arrow.up.right.square")
+                        Image(systemName: item.row.noteID == scan.inboxID ? "tray" : "arrow.up.right.square")
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint("Show in Document")
+                .accessibilityHint(item.row.noteID == scan.inboxID ? "Preview Inbox task" : "Show in Document")
             }
         } label: {
             Text("\(title) (\(items.count))").font(.subheadline.weight(.semibold))
@@ -741,6 +802,7 @@ struct DocsTaskDetailsSheet: View {
     let summaries: [NoteCardSummary]
     let ancestorPath: String
     let canMoveToDaily: Bool
+    let canConvertToText: Bool
     let moveToDaily: (() -> Void)?
     let commit: (TextTaskDraft, Bool) throws -> Void
 
@@ -756,6 +818,7 @@ struct DocsTaskDetailsSheet: View {
         ancestorPath: String,
         canMoveToDaily: Bool,
         moveToDaily: (() -> Void)?,
+        canConvertToText: Bool = true,
         commit: @escaping (TextTaskDraft, Bool) throws -> Void
     ) {
         let initial = TextTaskDraft(snapshot, recognizeLegacy: true)
@@ -765,6 +828,7 @@ struct DocsTaskDetailsSheet: View {
         self.summaries = summaries
         self.ancestorPath = ancestorPath
         self.canMoveToDaily = canMoveToDaily
+        self.canConvertToText = canConvertToText
         self.moveToDaily = moveToDaily
         self.commit = commit
     }
@@ -857,7 +921,7 @@ struct DocsTaskDetailsSheet: View {
                     }
                 }
 
-                if draft.existing {
+                if draft.existing && canConvertToText {
                     Section {
                         Button("Convert to Text", role: .destructive) { save(remove: true) }
                     }
@@ -955,7 +1019,7 @@ struct DocsTaskDestinationSearch: View {
                 dismiss()
             } label: {
                 HStack {
-                    Label(group.title, systemImage: group.day == nil ? "doc.text" : "calendar")
+                    Label(group.title, systemImage: group.icon)
                     Spacer()
                     if let day = group.day { Text(day.key).foregroundStyle(.secondary) }
                     if (duplicates[group.title]?.count ?? 0) > 1 {
@@ -1014,7 +1078,7 @@ struct DocsQuickTaskComposer: View {
                             DocsTaskDestinationSearch(destinations: destinations, owner: $owner)
                         } label: {
                             if let owner {
-                                Label(owner.title, systemImage: owner.day == nil ? "doc.text" : "calendar")
+                                Label(owner.title, systemImage: owner.icon)
                                 if let day = owner.day { Text(day.key).foregroundStyle(.secondary) }
                             } else {
                                 Label("Choose a document", systemImage: "folder")

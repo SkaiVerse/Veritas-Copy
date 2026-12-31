@@ -63,12 +63,14 @@ enum DocsDailyPlan {
 }
 
 enum DocsDayTaskDestination: Hashable, Identifiable {
+    case inbox(UUID)
     case existingDoc(UUID)
     case existingDaily(UUID)
     case newDaily(TextNoteDay)
 
     var id: String {
         switch self {
+        case .inbox(let id): return "inbox:\(id.uuidString)"
         case .existingDoc(let id): return "doc:\(id.uuidString)"
         case .existingDaily(let id): return "daily:\(id.uuidString)"
         case .newDaily(let day): return "new-daily:\(day.key)"
@@ -77,7 +79,7 @@ enum DocsDayTaskDestination: Hashable, Identifiable {
 
     var targetOwnerID: UUID? {
         switch self {
-        case .existingDoc(let id), .existingDaily(let id): return id
+        case .inbox(let id), .existingDoc(let id), .existingDaily(let id): return id
         case .newDaily: return nil
         }
     }
@@ -119,10 +121,13 @@ enum DocsTaskDestinationResolver {
     static func validate(
         _ destination: DocsDayTaskDestination,
         day: TextNoteDay,
-        summaries: [NoteCardSummary]
+        summaries: [NoteCardSummary], inboxID: UUID? = nil
     ) throws -> DocsCaptureTarget {
         let latest = NoteCardSummary.latestByID(summaries)
         switch destination {
+        case .inbox(let id):
+            guard id == inboxID, latest[id] == nil else { throw DocsPlanningError.changed }
+            return .doc(id, nil)
         case .existingDoc(let id):
             guard let card = latest[id], card.deletedAt == nil, card.isTextDocument, card.dailyDate == nil else {
                 throw DocsPlanningError.changed
@@ -335,12 +340,14 @@ extension TextBlockTask {
 struct DocsTaskTransfer {
     let row: TextTaskRow
     let destination: DocsTaskGroup
+    private let inboxID: UUID?
     private var block: TextBlock?
     private var rich: NSAttributedString?
 
-    init(row: TextTaskRow, destination: DocsTaskGroup) {
+    init(row: TextTaskRow, destination: DocsTaskGroup, inboxID: UUID? = nil) {
         self.row = row
         self.destination = destination
+        self.inboxID = inboxID
     }
 
     @MainActor
@@ -358,11 +365,19 @@ struct DocsTaskTransfer {
         guard note.id == destination.id, note.dailyDate == destination.day, let block, let rich else {
             throw DocsPlanningError.changed
         }
+        // Only use the confirmed private owner identity. A Doc can also be titled Inbox.
+        let placement: DocsTaskMutation.MovePlacement
+        if note.id == inboxID { placement = .inbox }
+        else if row.noteID == inboxID { placement = .first }
+        else { placement = .last }
         let result = try DocsTaskMutation.appendingMovedItem(title: row.title, taskDetails: row.details,
                                                             completed: row.completed, isTask: true,
-                                                            richContent: rich, moving: block, to: note)
+                                                            richContent: rich, moving: block,
+                                                            placement: placement, to: note)
         guard let moved = try TextTaskRow.checkedRows(in: result).first(where: { $0.blockID == block.id }),
-              moved.title == row.title, moved.completed == row.completed, moved.details == row.details else {
+              moved.title == row.title, moved.completed == row.completed, moved.details == row.details,
+              moved.completion == row.completion, moved.pageID == nil,
+              placement != .first || moved.ordinal == 0 else {
             throw TextBlockError.cannotSave
         }
         return result
@@ -374,15 +389,19 @@ struct DocsTaskTransfer {
 @MainActor
 enum DocsTaskWorkspace {
     static func edit(owners: [UUID], cards: [NoteCardSummary], store: VeritasLibraryStore,
-                     creating: VeritasDocument? = nil,
+                     creating: VeritasDocument? = nil, inboxID: UUID? = nil,
+                     didPublishInbox: (ManagedTaskInbox) -> Void = { _ in },
                      apply: (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument] {
-        let baseline = try store.taskEditSnapshot(for: owners, creating: creating?.id)
+        let baseline = try store.taskEditSnapshot(for: owners, creating: creating?.id, inboxID: inboxID)
         var catalog = baseline.manifest
         let displayed = Dictionary(grouping: cards, by: \.id)
         var edits = [UUID: VeritasDocument]()
         for id in owners {
             let source: VeritasDocument
-            if let creating, creating.id == id {
+            if id == inboxID {
+                guard displayed[id] == nil else { throw TextBlockError.stale }
+                source = catalog.taskInbox?.owner ?? VeritasDocument(id: id, title: "Inbox", layoutMode: .textDocument)
+            } else if let creating, creating.id == id {
                 guard displayed[id] == nil, creating.dailyDate == nil,
                       !creating.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     throw TextBlockError.stale
@@ -412,7 +431,13 @@ enum DocsTaskWorkspace {
                 throw TextBlockError.stale
             }
             changed.modifiedAt = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
-            if id == creating?.id {
+            if id == inboxID {
+                if let previous = catalog.taskInbox {
+                    catalog.taskInbox = try previous.replacing(with: changed)
+                } else {
+                    catalog.taskInbox = try ManagedTaskInbox(owner: changed)
+                }
+            } else if id == creating?.id {
                 guard try !TextTaskRow.checkedRows(in: changed).isEmpty else { throw TextBlockError.cannotSave }
                 catalog.summaries.insert(NoteCardSummary(from: changed), at: 0)
             } else if let index = catalog.summaries.firstIndex(where: { $0.id == id }) {
@@ -420,11 +445,20 @@ enum DocsTaskWorkspace {
             } else { throw TextBlockError.stale }
             edits[id] = changed
         }
+        try publishDocuments(owners.filter { $0 != inboxID }, store: store, catalog: catalog,
+                             baseline: baseline, edits: edits)
+        if let inbox = catalog.taskInbox, inbox.owner.id == inboxID { didPublishInbox(inbox) }
+        return owners.compactMap { edits[$0] }
+    }
+
+    private static func publishDocuments(_ owners: [UUID], store: VeritasLibraryStore,
+                                         catalog: VeritasLibraryStore.LibraryManifest,
+                                         baseline: VeritasLibraryStore.RestoreSnapshot,
+                                         edits: [UUID: VeritasDocument]) throws {
         try store.publishRestoredNotes(owners, manifest: catalog, expected: baseline) { id in
             guard let note = edits[id] else { throw TextBlockError.stale }
             return note
         }
-        return owners.compactMap { edits[$0] }
     }
 
     static func duplicate(_ row: TextTaskRow, in source: VeritasDocument) throws -> VeritasDocument {
@@ -443,7 +477,9 @@ enum DocsTaskWorkspace {
         let result = try TextBlockRTF.applying(plan, rich: body.rich, to: note, foreground: color)
         guard let copy = try TextTaskRow.checkedRows(in: result).first(where: { $0.blockID == plan.destinationID }),
               copy.blockID != address.blockID, copy.pageID == row.pageID, copy.details == TextBlockTask(),
-              copy.title == row.title, copy.completed == row.completed else { throw TextBlockError.cannotSave }
+              copy.title == row.title, copy.completed == row.completed, copy.completion == nil else {
+            throw TextBlockError.cannotSave
+        }
         return result
     }
 
@@ -518,6 +554,8 @@ struct DocsTaskGroup: Identifiable {
     let title: String
     let day: TextNoteDay?
     let rows: [TextTaskRow]
+    var isInbox = false
+    var icon: String { isInbox ? "tray" : (day == nil ? "doc.text" : "calendar") }
 
     static func grouped(_ matches: [TextTaskRow]) -> [Self] {
         let byID = Dictionary(grouping: matches, by: \.noteID)
@@ -617,12 +655,15 @@ struct DocsTaskScan {
     }
     var titles = [String: AttributedString]()
     var entries = [UUID: Entry]()
+    // Managed ownership is independent of the ordinary Library membership list.
+    private(set) var inboxID: UUID?
+    private(set) var inboxUnavailable = false
     var failed = 0
     var reads = 0
     var elapsed: TimeInterval = 0
 
     var destinations: [DocsTaskGroup] {
-        entries.values.map { entry in
+        entries.values.filter { $0.card.id != inboxID }.map { entry in
             let card = entry.card
             return DocsTaskGroup(id: card.id, title: card.title.isEmpty ? "Untitled" : card.title,
                                  day: card.dailyDate, rows: [])
@@ -645,7 +686,8 @@ struct DocsTaskScan {
         guard !store.isRecordDraft else { throw DocsPlanningError.changed }
         try Task.checkCancellation()
         let worker = Task.detached(priority: .userInitiated) {
-            try scan(cards, previous: previous, live: live, remindersOnly: remindersOnly, includeTitles: includeTitles) {
+            try scan(cards, previous: previous, live: live, remindersOnly: remindersOnly,
+                     includeTitles: includeTitles, readInbox: { try store.readTaskInbox() }) {
                 try store.loadDocument(id: $0)
             }
         }
@@ -655,12 +697,42 @@ struct DocsTaskScan {
 
     static func scan(_ cards: [NoteCardSummary], previous: Self, live: [UUID: VeritasDocument],
                      remindersOnly: Bool = false, includeTitles: Bool = false,
+                     readInbox: () throws -> ManagedTaskInbox? = { nil },
                      load: (UUID) throws -> VeritasDocument) throws -> Self {
         let started = ProcessInfo.processInfo.systemUptime
         var result = Self()
-        for card in NoteCardSummary.latestByID(cards).values where card.deletedAt == nil && card.isTextDocument {
+        let ordinary = NoteCardSummary.latestByID(cards)
+        try Task.checkCancellation()
+        // Never derive this owner from a title, a cache hit or a synthetic Library card.
+        // A failed read is distinct from a verified Library with no Inbox.
+        var reserved = previous.inboxID
+        do {
+            if let snapshot = try readInbox() {
+                let note = snapshot.owner
+                reserved = note.id
+                guard ordinary[note.id] == nil, live[note.id] == nil else { throw DocsPlanningError.changed }
+                let rows = try TextTaskRow.checkedRows(in: note)
+                result.inboxID = note.id
+                result.entries[note.id] = Entry(card: NoteCardSummary(from: note), rows: rows, mounted: false)
+                if includeTitles { result.titles = DocsTaskTitles.project(note, rows: rows) }
+            }
+        } catch is CancellationError { throw CancellationError() }
+        catch {
+            result.inboxUnavailable = true
+            result.failed += 1
+        }
+        try Task.checkCancellation()
+        for card in ordinary.values where card.deletedAt == nil && card.isTextDocument {
+            if card.id == reserved {
+                if !result.inboxUnavailable {
+                    result.inboxUnavailable = true
+                    result.failed += 1
+                }
+                continue
+            }
             try Task.checkCancellation()
-            if !includeTitles, let cached = previous.entries[card.id], cached.card == card, !cached.mounted, live[card.id] == nil {
+            if card.id != previous.inboxID, !includeTitles, let cached = previous.entries[card.id],
+               cached.card == card, !cached.mounted, live[card.id] == nil {
                 result.entries[card.id] = cached
                 continue
             }

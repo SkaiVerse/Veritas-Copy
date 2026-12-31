@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs TK-29 TK-27 TK-28 TK-08 TK-10 TK-16 TK-17 TK-21 WD-04 BK-14 · 2026-12-31
+
+Exercise TK-29 on iPad with both handwriting modes and confirm backup recovery. Rich attachments, cancellation history, links to moved tasks and recurrence remain open. Development stopped at the requested boundary.
+
 ## Docs AC-20 DS-19 ST-07 · 2026-12-31
 
 Verify simulator compilation, formula rendering and page cuts. No device pass inferred.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs TK-29 TK-27 TK-28 TK-08 TK-10 TK-16 TK-17 TK-21 WD-04 BK-14 · 2026-12-31
+
+codex/craft-tables after c83b005b5dedc21ef489099bd982e04c2f200a5f. Use the private owner in Tasks and Home Calendar. Verify identity and publish task moves with the ordinary documents in one journal. Keep hidden IDs out of Library, ordinary navigation and OCR. Protect mounted panes with read-only previews. Reconcile reminders only with verified snapshots. Earlier pushes include 930df2c storage and c83b005 TextKit correction. Stop after this integration and review the exact build before resuming.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows isolated candidate | TK-29 TK-27 TK-28 TK-08 TK-10 TK-16 TK-17 TK-21 WD-04 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 378 portable tests. Six hosted tests added for first save, move rollback, scan, group identity and rich transfers. Updated three interface strings in thirteen locales. |
+| Apple | TK-29 TK-27 TK-28 TK-08 TK-10 TK-16 TK-17 TK-21 WD-04 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable locally. Check the exact GitHub push run for package and simulator evidence. |
+| Device | TK-29 TK-27 TK-28 TK-08 TK-10 TK-16 TK-17 TK-21 WD-04 BK-14 IN-11 KA-06 PF-30 | Check both panes, both handwriting modes and standalone layouts, portrait and landscape | Unverified | No attached physical iPad. Exercise TK-29 on iPad with both handwriting modes and confirm backup recovery. Rich attachments, cancellation history, links to moved tasks and recurrence remain open. Development stopped at the requested boundary. |
+
+Rollback only this change, retaining compatible readers and user data. Check dependencies before rollback. R8 awaits engineering gates.
+
 ### Docs AC-20 DS-19 ST-07 · 2026-12-31
 
 codex/craft-tables after 930df2c251e76dcca1343debe082ad74259fd3d2. GitHub job 164004791572 on fd488c2 passed package and isolated table gates but stopped in simulator compilation at DocsPageFlow.swift lines 601, 611 and 612. Correct the characterRange argument label and give the attributed string dictionary an explicit type. Keep the reverse glyphRange conversion intact.
