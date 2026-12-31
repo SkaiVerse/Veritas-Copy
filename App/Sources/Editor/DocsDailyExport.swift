@@ -76,3 +76,54 @@ extension DocsDailyExport {
         return try Self.markdown(entry, source: source, includeSubpages: includeSubpages)
     }
 }
+
+extension DocsDailyExport {
+    struct Delivery: Identifiable {
+        let id = UUID()
+        fileprivate(set) var files = [URL]()
+
+        func discard() {
+            let manager = FileManager.default
+            let temp = manager.temporaryDirectory.standardizedFileURL
+            for file in files {
+                let folder = file.deletingLastPathComponent()
+                guard UUID(uuidString: folder.lastPathComponent) != nil,
+                      folder.deletingLastPathComponent().standardizedFileURL.path == temp.path else { continue }
+                try? manager.removeItem(at: folder)
+            }
+        }
+    }
+
+    /// The renderer is main-actor isolated. Yield between owners and discard
+    /// the entire selection if any file or exported value changes before handoff.
+    @MainActor
+    func stage(render: (Entry) throws -> Data) async throws -> Delivery {
+        guard !entries.isEmpty else { throw Failure.empty }
+        guard entries.count <= 366 else { throw Failure.size }
+        var result = Delivery()
+        var total = 0
+        do {
+            for entry in entries {
+                try Task.checkCancellation()
+                let data = try autoreleasepool { try render(entry) }
+                guard data.count <= 64 * 1024 * 1024 - total else { throw Failure.size }
+                total += data.count
+                let file = try DocsExportFiles.stage(data, filename: entry.filename)
+                result.files.append(file)
+                await Task.yield()
+            }
+            for (entry, file) in zip(entries, result.files) {
+                try Task.checkCancellation()
+                try autoreleasepool {
+                    let expected = try render(entry)
+                    guard try Data(contentsOf: file, options: .mappedIfSafe) == expected else { throw Failure.changed }
+                }
+            }
+            try Task.checkCancellation()
+            return result
+        } catch {
+            result.discard()
+            throw error
+        }
+    }
+}

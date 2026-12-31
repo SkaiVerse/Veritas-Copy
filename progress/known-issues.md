@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.3 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+Device verification remains open for S04.3. Next connect both pane snapshots and the Calendar form. Verify large-range responsiveness, cancellation, independent Markdown readback, share cleanup and Files on Apple.
+
 ## Docs S04.2 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 Device verification remains open for S04.2. Next stage checked files with cancellation and cleanup, then wire the calendar and both pane readers. Verify output in independent readers on Apple.

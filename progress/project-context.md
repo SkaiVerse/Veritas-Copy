@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.3 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+Comparison 37. Reuse checked temporary staging with a 366-file and 64 MiB batch budget. Yield between notes. Re-render the selected values for byte comparison before delivery. On cancellation, mismatch or read failure, discard only the private temporary UUID directories from this batch. No Files-provider writes or backup changes.
+
 ## Docs S04.2 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 Comparison 37. Resolve mounted Docs through a required live source and closed Docs through the checked folder reader. Verify owner identity, civil day, deletion and template status. Render independent UTF-8 Markdown with date frontmatter, explicit subpage scope, no Collection records and an 8 MiB per-note output cap.

@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_daily_staging_rechecks_all_bytes_before_handoff_and_limits_cleanup(self):
+        src = Path("App/Sources/Editor/DocsDailyExport.swift").read_text(encoding="utf-8")
+        for token in ("entries.count <= 366", "64 * 1024 * 1024 - total", "try Task.checkCancellation()",
+                      "DocsExportFiles.stage(data, filename: entry.filename)", "zip(entries, result.files)",
+                      "Data(contentsOf: file, options: .mappedIfSafe) == expected", "result.discard()",
+                      "UUID(uuidString: folder.lastPathComponent)", "standardizedFileURL.path == temp.path"):
+            self.assertIn(token, src)
+
     def test_s04_daily_markdown_checks_actual_owner_and_excludes_private_previews(self):
         src = Path("App/Sources/Editor/DocsDailyExport.swift").read_text(encoding="utf-8")
         for token in ("doc.id == entry.card.id", "doc.dailyDate == entry.day", "doc.deletedAt == nil",

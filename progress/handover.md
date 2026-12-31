@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.3 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
+
+codex/craft-tables after 25964462281f4170147d14717f2100c29f4b226e. Local-only instruction in effect. Windows Python 3.11. Comparison 37. Reuse checked temporary staging with a 366-file and 64 MiB batch budget. Yield between notes. Re-render the selected values for byte comparison before delivery. On cancellation, mismatch or read failure, discard only the private temporary UUID directories from this batch. No Files-provider writes or backup changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-17 WD-12 IT-08 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 341 tests. Hosted tests verify two independent same-day files, stale content rejection and scoped cleanup. Portable checks cover bounds, cancellation and delivery order. |
+| Local Apple suite | WD-17 WD-12 IT-08 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-17 WD-12 IT-08 IT-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next connect both pane snapshots and the Calendar form. Verify large-range responsiveness, cancellation, independent Markdown readback, share cleanup and Files on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.2 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 codex/craft-tables after 510bba65934c4ca970a5668d03cf6091f088d54e. Local-only instruction in effect. Windows Python 3.11. Comparison 37. Resolve mounted Docs through a required live source and closed Docs through the checked folder reader. Verify owner identity, civil day, deletion and template status. Render independent UTF-8 Markdown with date frontmatter, explicit subpage scope, no Collection records and an 8 MiB per-note output cap.

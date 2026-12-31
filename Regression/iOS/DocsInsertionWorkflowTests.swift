@@ -302,6 +302,34 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testDailyDeliveryChecksEveryByteAndRemovesOnlyStagedFiles() async throws {
+        let day = TextNoteDay(Date())
+        var a = VeritasDocument(layoutMode: .textDocument)
+        var b = VeritasDocument(layoutMode: .textDocument)
+        a.dailyDate = day
+        b.dailyDate = day
+        let cards = [NoteCardSummary(from: a), NoteCardSummary(from: b)]
+        let plan = try XCTUnwrap(DocsDailyExport(cards: cards, start: day, end: day))
+        let delivery = try await plan.stage { Data($0.filename.utf8) }
+        defer { delivery.discard() }
+        XCTAssertEqual(delivery.files.count, 2)
+        for file in delivery.files {
+            XCTAssertEqual(try Data(contentsOf: file), Data(file.lastPathComponent.utf8))
+        }
+        var calls = 0
+        do {
+            _ = try await plan.stage { item in
+                calls += 1
+                return calls > 2 ? Data("Changed".utf8) : Data(item.filename.utf8)
+            }
+            XCTFail("Delivery accepted changed content")
+        } catch DocsDailyExport.Failure.changed {}
+        XCTAssertTrue(delivery.files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+        delivery.discard()
+        XCTAssertTrue(delivery.files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+    }
+
+    @MainActor
     func testDailyMarkdownChecksTheOwnerAndDayAndIncludesIndependentMetadata() throws {
         let day = TextNoteDay(Date())
         var note = VeritasDocument(title: "Study", layoutMode: .textDocument, richBodyPlainText: "東京 café")
