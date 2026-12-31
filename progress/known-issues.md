@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.4 · WD-17 WD-12 IT-08 BM-08 · 2026-12-31
+
+Device verification remains open for S04.4. Next connect Calendar dates, subpage scope and explicit sharing. Verify both live owners, provider cancellation, keyboard focus and large ranges on Apple.
+
 ## Docs S04.3 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 Device verification remains open for S04.3. Next connect both pane snapshots and the Calendar form. Verify large-range responsiveness, cancellation, independent Markdown readback, share cleanup and Files on Apple.

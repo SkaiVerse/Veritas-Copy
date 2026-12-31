@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_daily_export_reads_one_current_editor_without_changing_pane_focus(self):
+        src = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        reader = src[src.index("dailyExport: { [weak box]"):src.index("quickIndex: { folder in liveQuickIndex")]
+        for token in ("!box.submitting", "box.pendingBody == nil", "!railHasDraft", "snapshot.noteID == root",
+                      "TextBlockRTF.prepare(snapshot.rich)", "DocsExportSource(document: document, snapshot: snapshot"):
+            self.assertIn(token, reader)
+        self.assertNotIn("flushForNavigation", reader)
+        for token in ("DocsDailyExport.Owners(mounted: folderMounts(bridge))", "editors.count == 1", "!editor.hasDraft",
+                      "let read = editor.dailyExport"):
+            self.assertIn(token, src)
+
     def test_s04_daily_staging_rechecks_all_bytes_before_handoff_and_limits_cleanup(self):
         src = Path("App/Sources/Editor/DocsDailyExport.swift").read_text(encoding="utf-8")
         for token in ("entries.count <= 366", "64 * 1024 * 1024 - total", "try Task.checkCancellation()",

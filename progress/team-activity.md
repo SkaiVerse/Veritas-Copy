@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.4 · WD-17 WD-12 IT-08 BM-08 · 2026-12-31
+
+Codex on codex/craft-tables from f5d7571. Read the correct live pane for Daily Notes export. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S04.3 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 Codex on codex/craft-tables from 2596446. Revalidate staged Daily Notes before sharing the range. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

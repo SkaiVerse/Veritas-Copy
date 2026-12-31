@@ -2495,6 +2495,16 @@ public struct TextDocumentEditorView: View {
                 note.textBlocks = snap.index.blocks
                 return note
             },
+            dailyExport: { [weak box] in
+                guard let box, !box.submitting, box.pendingBody == nil,
+                      !railHasDraft, recordSession == nil, document.id == root, textDocSessionID == root,
+                      let snapshot = box.snapshot?(), snapshot.noteID == root,
+                      TextBlockRTF.prepare(snapshot.rich).1.utf16.elementsEqual(document.richBodyPlainText.utf16),
+                      document.textBlocks == nil || document.textBlocks == snapshot.index.blocks,
+                      let source = DocsExportSource(document: document, snapshot: snapshot, route: DocsPageRoute())
+                else { throw DocsDailyExport.Failure.changed }
+                return source
+            },
             quickIndex: { folder in liveQuickIndex(folder: folder) },
             backlinks: { [weak box] destination, page in
                 guard let snap = box?.snapshot?(), snap.noteID == root, document.id == root,
@@ -3082,7 +3092,18 @@ public struct TextDocumentEditorView: View {
                                  guard blockJump == nil else { throw DocsNavigationError.pending }
                                  try checkFolderOperation(operation)
                                  try openPlannedTask(row)
-                             }, capture: calendarCapture(operation), live: planningOwners, pane: railBridge?.role)
+                             }, capture: calendarCapture(operation), live: planningOwners, pane: railBridge?.role,
+               exportOwners: {
+                   try checkFolderOperation(operation)
+                   guard let bridge = railBridge else { throw DocsDailyExport.Failure.changed }
+                   return DocsDailyExport.Owners(mounted: folderMounts(bridge)) { id in
+                       try checkFolderOperation(operation)
+                       let editors = bridge.session.editors.values.filter { !$0.lease.retired && $0.id == id }
+                       guard editors.count == 1, let editor = editors.first, !editor.hasDraft,
+                             let read = editor.dailyExport else { throw DocsDailyExport.Failure.changed }
+                       return try read()
+                   }
+               })
         case .quick:
             quickPalette(tag: nil, operation: operation)
         case .tag(let name) where DocsInlineTags.valid(name):

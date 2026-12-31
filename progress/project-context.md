@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.4 · WD-17 WD-12 IT-08 BM-08 · 2026-12-31
+
+Comparison 37. Register an optional read-only snapshot on each existing Doc editor. Resolve the selected owner through the current Calendar operation and reject duplicate, draft, retired, missing, uncommitted or marked-text owners. Match visible rich text with the saved plain projection. Keep tasks, navigation and peer focus independent.
+
 ## Docs S04.3 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 Comparison 37. Reuse checked temporary staging with a 366-file and 64 MiB batch budget. Yield between notes. Re-render the selected values for byte comparison before delivery. On cancellation, mismatch or read failure, discard only the private temporary UUID directories from this batch. No Files-provider writes or backup changes.

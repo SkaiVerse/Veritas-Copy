@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.4 · WD-17 WD-12 IT-08 BM-08 · 2026-12-31
+
+codex/craft-tables after f5d75717f4f7c13e74e54a289c00f3b3b738db74. Local-only instruction in effect. Windows Python 3.11. Comparison 37. Register an optional read-only snapshot on each existing Doc editor. Resolve the selected owner through the current Calendar operation and reject duplicate, draft, retired, missing, uncommitted or marked-text owners. Match visible rich text with the saved plain projection. Keep tasks, navigation and peer focus independent.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-17 WD-12 IT-08 BM-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 342 tests. Hosted fixture verifies no disk fallback for an unavailable mounted owner and no disk write during a live read. Portable checks cover operation and editor gates. |
+| Local Apple suite | WD-17 WD-12 IT-08 BM-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-17 WD-12 IT-08 BM-08 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next connect Calendar dates, subpage scope and explicit sharing. Verify both live owners, provider cancellation, keyboard focus and large ranges on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.3 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 codex/craft-tables after 25964462281f4170147d14717f2100c29f4b226e. Local-only instruction in effect. Windows Python 3.11. Comparison 37. Reuse checked temporary staging with a 366-file and 64 MiB batch budget. Yield between notes. Re-render the selected values for byte comparison before delivery. On cancellation, mismatch or read failure, discard only the private temporary UUID directories from this batch. No Files-provider writes or backup changes.

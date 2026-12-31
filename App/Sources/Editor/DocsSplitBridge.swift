@@ -11,6 +11,7 @@ final class DocsRailSession {
         let location: @MainActor () -> (path: [UUID], revision: Int, edit: Int)
         var prepareTask: (@MainActor (TextTaskRow) throws -> () -> Void)? = nil
         var planningNote: (@MainActor () -> VeritasDocument?)? = nil
+        var dailyExport: (@MainActor () throws -> DocsExportSource)? = nil
         var quickIndex: (@MainActor (String) -> DocsQuickIndex)? = nil
         var backlinks: (@MainActor (UUID, UUID?) -> [TextBlockBacklink]?)? = nil
         var prepareTag: (@MainActor (DocsTagLocation) throws -> () -> Void)? = nil

@@ -24,6 +24,7 @@ struct DocsCalendarView: View {
     var live: [UUID: VeritasDocument] = [:]
     var editOwners: (@MainActor ([UUID], (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument])? = nil
     var pane: SplitPaneRole? = nil
+    var exportOwners: (@MainActor () throws -> DocsDailyExport.Owners)? = nil
     @SceneStorage("docs.calendar.return.home") private var homeReturn = Data()
     @SceneStorage("docs.calendar.return.primary") private var primaryReturn = Data()
     @SceneStorage("docs.calendar.return.secondary") private var secondaryReturn = Data()

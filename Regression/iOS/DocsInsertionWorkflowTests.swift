@@ -302,6 +302,31 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testDailyExportNeverFallsBackToDiskForUnavailableLiveOwner() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = VeritasLibraryStore(rootDirectory: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let day = TextNoteDay(Date())
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Disk")
+        note.dailyDate = day
+        let card = NoteCardSummary(from: note)
+        try store.saveDocument(note)
+        try store.saveManifest(.init(summaries: [card]))
+        let plan = try XCTUnwrap(DocsDailyExport(cards: [card], start: day, end: day))
+        let entry = try XCTUnwrap(plan.entries.first)
+        let unavailable = DocsDailyExport.Owners(mounted: [note.id]) { _ in throw DocsDailyExport.Failure.changed }
+        XCTAssertThrowsError(try plan.read(entry, store: store, owners: unavailable, includeSubpages: false))
+        note.richBodyPlainText = "Mounted"
+        let current = DocsDailyExport.Owners(mounted: [note.id]) { id in
+            XCTAssertEqual(id, note.id)
+            return try XCTUnwrap(DocsExportSource(document: note, snapshot: try DocsCapture.snapshot(note), route: DocsPageRoute()))
+        }
+        let data = try plan.read(entry, store: store, owners: current, includeSubpages: false)
+        XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("Mounted"))
+        XCTAssertEqual(try store.loadDocument(id: note.id).richBodyPlainText, "Disk")
+    }
+
+    @MainActor
     func testDailyDeliveryChecksEveryByteAndRemovesOnlyStagedFiles() async throws {
         let day = TextNoteDay(Date())
         var a = VeritasDocument(layoutMode: .textDocument)
