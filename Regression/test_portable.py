@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_parent_tags_keep_exact_occurrence_routes(self):
+        app = Path("App/Sources/Editor")
+        index = (app / "DocsQuickIndex.swift").read_text(encoding="utf-8")
+        branch = index[index.index("struct DocsTagBranch"):index.index("/// Derived solely from active Docs")]
+        for token in ('parent + "/"', "location.key == parent || location.key.hasPrefix(prefix)", "hits.append(row)",
+                      "if includeChildren", "prefix(depth + 1)"):
+            self.assertIn(token, branch)
+        self.assertNotIn("DocsTagLocation(", branch)
+        quick = (app / "DocsQuickOpen.swift").read_text(encoding="utf-8")
+        for token in ("DocsTagBranch(currentTag", "tagPath.append(branch.name)", "tagPath.removeLast()", "try choose(row.target)"):
+            self.assertIn(token, quick)
+
     def test_g01_outline_rejects_stale_offset_and_closes_only_on_success(self):
         code = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         route = code[code.index("jumpToHeading: { item in"):code.index("jumpToBlock: { id, editTask in")]

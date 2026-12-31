@@ -61,6 +61,41 @@ struct DocsQuickRow: Identifiable {
     }
 }
 
+/// A slash marks a hierarchy boundary. Preserve each original occurrence as the target.
+struct DocsTagBranch {
+    struct Child: Identifiable {
+        let id: String
+        let name: String
+        var count: Int
+    }
+
+    let matches: [DocsQuickRow]
+    let children: [Child]
+
+    init(_ name: String, rows: [DocsQuickRow], query: String, includeChildren: Bool) {
+        let parent = DocsTagToken.normalize(name)
+        let prefix = parent + "/"
+        let depth = parent.split(separator: "/").count
+        var hits: [DocsQuickRow] = []
+        var branches: [String: Child] = [:]
+        for row in rows {
+            guard case .tag(let location) = row.target,
+                  location.key == parent || location.key.hasPrefix(prefix),
+                  query.isEmpty || row.matches(query) else { continue }
+            if location.key == parent {
+                hits.append(row)
+            } else {
+                let path = row.title.dropFirst().split(separator: "/").prefix(depth + 1).joined(separator: "/")
+                let key = DocsTagToken.normalize(path)
+                branches[key, default: Child(id: key, name: path, count: 0)].count += 1
+                if includeChildren { hits.append(row) }
+            }
+        }
+        matches = hits
+        children = branches.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
 /// Derived solely from active Docs. No global search rows, ink tags or writes.
 struct DocsQuickIndex {
     var rows: [DocsQuickRow] = []

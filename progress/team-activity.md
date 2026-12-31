@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.3 · IX-19 IX-20 IX-21 IX-22 IX-23 IX-25 · 2026-12-31
+
+Codex on codex/craft-tables from 85a0137. Parent tag browsing with exact occurrence destinations. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G01.2 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 Codex on codex/craft-tables from 5d68fd8. Outline follows a surviving heading identity only. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

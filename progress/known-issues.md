@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.3 · IX-19 IX-20 IX-21 IX-22 IX-23 IX-25 · 2026-12-31
+
+Device verification remains open for G01.3. Compare tag hierarchy with the reference on iPad. Verify arrow navigation, swap, two Docs, simultaneous panes and Reading. Next confirm related Quick Open scopes.
+
 ## Docs G01.2 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 Device verification remains open for G01.2. Check soft lines, stale heading tap during composition, renamed page, cell pages, fold state, Back and two rail closes on iPad.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.3 · IX-19 IX-20 IX-21 IX-22 IX-23 IX-25 · 2026-12-31
+
+Comparison 50. Aggregate direct slash-delimited subtag counts in pinned and opened tag views. Navigate child branches and Back, preserve exact-only filtering, and keep the original owner, block and ordinal per occurrence. No Library tag writes or global index changes.
+
 ## Docs G01.2 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 V09 51–59 seconds and IX-26. Outline previously scrolled to the old character offset when a heading no longer existed. Current heading producers supply the committed block UUID. Resolve its current kind and refuse deleted or demoted rows. Only close an overlay after the intended jump is accepted. Classic toolbar unaffected.

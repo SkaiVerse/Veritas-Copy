@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.3 · IX-19 IX-20 IX-21 IX-22 IX-23 IX-25 · 2026-12-31
+
+codex/craft-tables after 85a013731b8950f16a377a0851dbbffc610cc9e8. Local-only instruction in effect. Windows Python 3.11. Comparison 50. Aggregate direct slash-delimited subtag counts in pinned and opened tag views. Navigate child branches and Back, preserve exact-only filtering, and keep the original owner, block and ordinal per occurrence. No Library tag writes or global index changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-19 IX-20 IX-21 IX-22 IX-23 IX-25 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 209 tests. Added scope and target checks plus hosted case folding, repeated tags, sibling prefixes, Unicode and depth tests. |
+| Local Apple suite | IX-19 IX-20 IX-21 IX-22 IX-23 IX-25 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-19 IX-20 IX-21 IX-22 IX-23 IX-25 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare tag hierarchy with the reference on iPad. Verify arrow navigation, swap, two Docs, simultaneous panes and Reading. Next confirm related Quick Open scopes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.2 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
 
 codex/craft-tables after 5d68fd804ec5b7a625bfe42a98ea0d0e31da3da4. Local-only instruction in effect. Windows Python 3.11. V09 51–59 seconds and IX-26. Outline previously scrolled to the old character offset when a heading no longer existed. Current heading producers supply the committed block UUID. Resolve its current kind and refuse deleted or demoted rows. Only close an overlay after the intended jump is accepted. Classic toolbar unaffected.

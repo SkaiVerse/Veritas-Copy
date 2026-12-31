@@ -20,13 +20,17 @@ struct DocsQuickOpen: View {
     @State private var loading = true
     @State private var skipped = 0
     @State private var attempt = 0
+    @State private var branches = [DocsTagBranch.Child]()
+    @State private var tagPath = [String]()
+    @State private var includeChildren = true
+    private var currentTag: String? { tagPath.last ?? tag }
     @State private var failure: String?
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField(tag.map { "Search #\($0)" } ?? "Quick Open", text: $query)
+                TextField(currentTag.map { "Search #\($0)" } ?? "Quick Open", text: $query)
                     .focused($focused).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .submitLabel(.go).onSubmit { confirmCurrent() }
                     .onKeyPress(.upArrow) { move(-1); return .handled }
@@ -37,12 +41,13 @@ struct DocsQuickOpen: View {
             }
             .padding()
             Divider()
+            if let currentTag { tagControls(currentTag) }
             if let failure { Text(failure).font(.callout).foregroundStyle(.red).padding(8) }
             if skipped > 0 { Button("Couldn’t read \(skipped) Docs. Retry") { attempt += 1 }.padding(8) }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 3) {
-                        Text(tag.map { "#\($0)" } ?? (query.isEmpty ? "Recent" : "Destinations"))
+                        Text(currentTag.map { "#\($0) · \(results.count)" } ?? (query.isEmpty ? "Recent" : "Destinations"))
                             .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                             .padding(.horizontal, 10)
                         if results.isEmpty && !loading {
@@ -60,11 +65,37 @@ struct DocsQuickOpen: View {
                 }
                 .onChange(of: selected) { _, index in proxy.scrollTo(index) }
                 .onChange(of: query) { _, _ in filter(); proxy.scrollTo(0) }
+                .onChange(of: tagPath) { _, _ in filter(); proxy.scrollTo(0) }
+                .onChange(of: includeChildren) { _, _ in filter(); proxy.scrollTo(0) }
             }
         }
         .presentationDetents([.medium, .large])
         .onAppear { if !seed.isEmpty && query.isEmpty { query = seed }; focused = true }
         .task(id: attempt) { await rebuild() }
+    }
+
+    @ViewBuilder private func tagControls(_ current: String) -> some View {
+        if !branches.isEmpty || !tagPath.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if !tagPath.isEmpty {
+                        Button("Back", systemImage: "chevron.left") { tagPath.removeLast() }
+                    }
+                    if !branches.isEmpty {
+                        Toggle("Include subtags", isOn: $includeChildren).toggleStyle(.button)
+                        ForEach(branches) { branch in
+                            Button("#\(branch.name) · \(branch.count)") { tagPath.append(branch.name) }
+                        }
+                    }
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .font(.subheadline)
+                .padding(.horizontal)
+                .padding(.vertical, 6)
+            }
+            .accessibilityLabel("Subtags of #\(current)")
+        }
     }
 
     private func label(_ row: DocsQuickRow, active: Bool) -> some View {
@@ -123,13 +154,12 @@ struct DocsQuickOpen: View {
             for row in rows where known.contains(row.target) { lookup[row.target] = row }
             let hits = recent.compactMap { lookup[$0] }
             results = Array((hits + roots.filter { !known.contains($0.target) }).prefix(12))
+        } else if let currentTag {
+            let branch = DocsTagBranch(currentTag, rows: rows, query: term, includeChildren: includeChildren)
+            branches = branch.children
+            results = branch.matches
         } else {
-            results = rows.filter { row in
-                if let tag {
-                    guard case .tag(let location) = row.target, location.key == DocsTagToken.normalize(tag) else { return false }
-                }
-                return row.matches(term)
-            }
+            results = rows.filter { $0.matches(term) }
         }
         selected = previous.flatMap { target in results.firstIndex { $0.target == target } } ?? 0
     }
