@@ -352,10 +352,14 @@ struct DocsDirectLayout: Identifiable {
         }
         guard lo > 0 else { return hitOrder.first }
         let above = hitOrder[lo - 1]
-        // Equal Y values belong to a photo pair. Use the touched lane.
-        if lo >= 2 {
-            let peer = hitOrder[lo - 2]
-            if rows[peer].rect.minY == rows[above].rect.minY, rows[peer].rect.contains(point) { return peer }
+        // The upper bound points past the entire horizontal row. Inspect every
+        // sibling at that top, including the first lane of a three-photo row.
+        var cursor = lo
+        while cursor > 0 {
+            cursor -= 1
+            let peer = hitOrder[cursor]
+            guard rows[peer].rect.minY == rows[above].rect.minY else { break }
+            if rows[peer].rect.contains(point) { return peer }
         }
         if lo == hitOrder.count || point.y - rows[above].rect.maxY <= rows[hitOrder[lo]].rect.minY - point.y {
             return above

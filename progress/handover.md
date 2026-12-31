@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.7 · BM-03 BM-14 BM-16 BM-18 BM-20 IX-19 · 2026-12-31
+
+codex/craft-tables after 2e862c6bb46f8422555788d8e76898dbfbafb548. Local-only instruction in effect. Windows Python 3.11. Direct layout searched only the last two equal-top rectangles, so a first-lane tap in a trio could miss. Preserve binary lookup and resolve every sibling at that same top before nearest-row fallback. No recognizer or model changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-03 BM-14 BM-16 BM-18 BM-20 IX-19 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 233 tests. Added portable bounded lookup and hosted tap, selection, sweep and gutter checks for all three lanes. |
+| Local Apple suite | BM-03 BM-14 BM-16 BM-18 BM-20 IX-19 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-03 BM-14 BM-16 BM-18 BM-20 IX-19 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise first-lane taps and holds, swap, zoom, wrapped captions and continuous selection in both orientations. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.6 · BM-16 BM-20 DS-15 IX-19 BK-14 · 2026-12-31
 
 codex/craft-tables after 15da76bafb2c6c0d3faf7f9da430e098934d20da. Local-only instruction in effect. Windows Python 3.11. An unreadable referenced drawing silently opened blank and a failed asset import dismissed the sheet. Require a decodable referenced drawing, check active owner and original photo and markup before saving, propagate storage failures to the sheet, keep the draft available for retry and avoid an identical-asset undo step. Preserve explicit Clear and the ordinary deferred document save path.

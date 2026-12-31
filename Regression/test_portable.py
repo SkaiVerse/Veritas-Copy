@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_direct_hit_checks_each_sibling_of_a_three_photo_row(self):
+        view = Path("App/Sources/Editor/DocsDirectBlocks.swift").read_text(encoding="utf-8")
+        hit = view[view.index("private func nearest("):view.index("func hit(_ point:")]
+        self.assertIn("while lo < hi", hit)
+        self.assertIn("while cursor > 0", hit)
+        self.assertIn("guard rows[peer].rect.minY == rows[above].rect.minY else { break }", hit)
+        self.assertIn("if rows[peer].rect.contains(point) { return peer }", hit)
+
     def test_g02_markup_failure_keeps_the_draft_and_never_overwrites_missing_data(self):
         editor = Path("App/Sources/Editor")
         media = (editor / "DocsMediaAndLinks.swift").read_text(encoding="utf-8")

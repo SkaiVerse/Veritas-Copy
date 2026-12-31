@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.7 · BM-03 BM-14 BM-16 BM-18 BM-20 IX-19 · 2026-12-31
+
+Direct layout searched only the last two equal-top rectangles, so a first-lane tap in a trio could miss. Preserve binary lookup and resolve every sibling at that same top before nearest-row fallback. No recognizer or model changes.
+
 ## Docs G02.6 · BM-16 BM-20 DS-15 IX-19 BK-14 · 2026-12-31
 
 An unreadable referenced drawing silently opened blank and a failed asset import dismissed the sheet. Require a decodable referenced drawing, check active owner and original photo and markup before saving, propagate storage failures to the sheet, keep the draft available for retry and avoid an identical-asset undo step. Preserve explicit Clear and the ordinary deferred document save path.

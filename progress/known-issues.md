@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.7 · BM-03 BM-14 BM-16 BM-18 BM-20 IX-19 · 2026-12-31
+
+Device verification remains open for G02.7. Exercise first-lane taps and holds, swap, zoom, wrapped captions and continuous selection in both orientations.
+
 ## Docs G02.6 · BM-16 BM-20 DS-15 IX-19 BK-14 · 2026-12-31
 
 Device verification remains open for G02.6. Verify low disk, retry, corrupted assets, Clear, undo, backup and relaunch with Pencil. This guards asset import, not later asynchronous note-write failure.

@@ -4,6 +4,34 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    @MainActor func testDirectTouchFindsAllThreeLanesAtTheSameTop() throws {
+        var note = VeritasDocument(title: "Trio", layoutMode: .textDocument, richBodyPlainText: "Photos")
+        note.textBlocks = [TextBlock()]
+        note.images = [photo(0), photo(0), photo(0)]
+        let group = UUID()
+        for i in note.images.indices { note.images[i].groupID = group }
+        let snapshot = try DocsCapture.snapshot(note)
+        let session = DocsBlockSession(snapshot, note: note, revision: 1, offset: 0)
+        let slots = DocsPhotoRows(note.images, width: 504, captions: [:]).slots
+        let placements = try note.images.map { image -> TextDocAnchoredObject in
+            let slot = try XCTUnwrap(slots[image.id])
+            return TextDocAnchoredObject(id: image.id, charIndex: 0, height: slot.height, gap: 8,
+                                         rowLeader: slot.leader, horizontalFrame: slot.frame)
+        }
+        let tops = Dictionary(uniqueKeysWithValues: note.images.map { ($0.id, CGFloat(44)) })
+        let layout = try DocsDirectLayout(session: session, note: note,
+            text: [CGRect(x: 0, y: 0, width: 504, height: 22)], placements: placements, tops: tops, zoom: 1)
+        for image in note.images {
+            let frame = try XCTUnwrap(slots[image.id]).frame
+            let point = CGPoint(x: frame.midX, y: 44 + frame.midY)
+            let hit = try XCTUnwrap(layout.hit(point))
+            XCTAssertEqual(layout.rows[hit].id, image.id)
+            XCTAssertEqual(layout.selectionHit(point), hit)
+            XCTAssertEqual(layout.sweepRow(at: point), hit)
+            XCTAssertNil(layout.hit(CGPoint(x: frame.maxX + 4, y: point.y)))
+        }
+    }
+
     @MainActor func testMarkupStartsBlankOnlyForUnmarkedPhotos() {
         XCTAssertNotNil(DocsImageMarkupSheet.initialDrawing(reference: nil, data: nil))
         XCTAssertNil(DocsImageMarkupSheet.initialDrawing(reference: "a.pkdrawing", data: nil))
