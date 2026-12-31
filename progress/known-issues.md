@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Q01.1 · BM-03 BM-04 BM-12 BM-18 BM-19 · 2026-12-31
+
+Q01.1 remains unverified on Apple. Device still needed for P1 left and right pull, deselection, frame fit, scrolling and release. Compare soft and physical input, both Split panes and native caret behavior before closing the report.
+
 ## Docs S05.1 · KA-08 IT-01 TK-18 · 2026-12-31
 
 S05.1 remains unverified on Apple. Deployment and permission denial checks require separately approved adapters and a paired installation. Next Q01 interaction review. See [service decisions](docs-service-decisions.md).

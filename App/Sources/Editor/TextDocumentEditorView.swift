@@ -14429,20 +14429,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     swipeDirect = (layout, startIndex, [layout.initial])
                 }
                 guard var active = swipeDirect else { return }
-                let loc = pan.location(in: tv)
-                let stagePoint = CGPoint(x: max(0, loc.x), y: loc.y - tv.contentOffset.y)
-                if let hitRow = active.layout.sweepRow(at: stagePoint) {
-                    let next: Set<UUID>
-                    if hitRow == active.startIndex && !engaged {
-                        next = []
-                    } else {
-                        next = active.layout.sweep([], from: active.startIndex, through: hitRow)
-                    }
-                    if next != active.current {
-                        active.current = next
-                        swipeDirect = active
-                        parent.updateDirectSelection(next)
-                    }
+                let next = active.layout.entrySelection(from: active.startIndex, at: pan.location(in: tv),
+                                                        offsetY: tv.contentOffset.y, engaged: engaged,
+                                                        previous: active.current)
+                if next != active.current {
+                    active.current = next
+                    swipeDirect = active
+                    parent.updateDirectSelection(next)
                 }
             case .ended:
                 defer {
@@ -14455,11 +14448,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                         swipeStart.map { parent.isCurrent($0.note, $0.revision) } == true
                     let delta = pullOrigin.delta(pan.translation(in: tv))
                     let engaged = pullTracking.update(delta, zoom: parent.swipeZoom)
-                    // A final reversal may arrive only with the lift. Do not
-                    // discard a vertical sweep spanning other rows.
-                    let initial = active.layout.initial
-                    let singleRow = active.current.isEmpty || active.current == [initial]
-                    let finalIDs: Set<UUID> = singleRow ? (engaged ? [initial] : []) : active.current
+                    let finalIDs = active.layout.entrySelection(from: active.startIndex, at: pan.location(in: tv),
+                                                               offsetY: tv.contentOffset.y, engaged: engaged,
+                                                               previous: active.current)
                     parent.finishDirectSwipe(finalIDs, valid && !finalIDs.isEmpty)
                     return
                 }

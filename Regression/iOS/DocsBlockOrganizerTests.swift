@@ -804,6 +804,21 @@ final class DocsBlockOrganizerTests: XCTestCase {
             XCTAssertEqual(layout.pull(range, at: 1, translation: .zero), range)
             XCTAssertTrue(layout.pull([ids[0]], at: 0, translation: delta).isEmpty)
         }
+        // The final touch moves to another row without a changed callback.
+        for x: CGFloat in [-24, 120] {
+            let last = layout.entrySelection(from: 0, at: CGPoint(x: x, y: 111), offsetY: 16,
+                                             engaged: false, previous: [ids[0]])
+            XCTAssertEqual(last, range)
+            let returned = CGPoint(x: x, y: 29)
+            XCTAssertEqual(layout.entrySelection(from: 0, at: returned, offsetY: 16,
+                                                  engaged: true, previous: last), [ids[0]])
+            XCTAssertTrue(layout.entrySelection(from: 0, at: returned, offsetY: 16,
+                                                 engaged: false, previous: last).isEmpty)
+            XCTAssertEqual(layout.entrySelection(from: 2, at: returned, offsetY: 16,
+                                                  engaged: false, previous: [ids[2]]), range)
+        }
+        XCTAssertEqual(layout.entrySelection(from: 0, at: CGPoint(x: 700, y: 800), offsetY: 16,
+                                              engaged: false, previous: range), range)
         XCTAssertEqual(sparse, [ids[0], ids[2]])
         XCTAssertEqual(layout.pick(sparse).count, 2)
         XCTAssertTrue(layout.sweep([ids[0]], from: 0, through: 0).isEmpty)

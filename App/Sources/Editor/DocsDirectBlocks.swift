@@ -398,6 +398,23 @@ struct DocsDirectLayout: Identifiable {
         return i
     }
 
+    /// UIKit can coalesce the last movement into the lift. Use the same
+    /// stage coordinates and gap handling for the final and intermediate hits.
+    func entrySelection(from start: Int, at location: CGPoint, offsetY: CGFloat,
+                        engaged: Bool, previous: Set<UUID>) -> Set<UUID> {
+        guard rows.indices.contains(start) else { return [] }
+        let point = CGPoint(x: max(0, location.x), y: location.y - offsetY)
+        if let end = sweepRow(at: point) {
+            if end == start && !engaged { return [] }
+            return sweep([], from: start, through: end)
+        }
+        // Outside the final visible band, retain the last valid sweep.
+        if previous.isEmpty || previous == [rows[start].id] {
+            return engaged ? [rows[start].id] : []
+        }
+        return previous
+    }
+
     func drop(_ point: CGPoint, pick: Pick) -> Drop? {
         guard pick.count > 0, !blocked(pick), !rows.isEmpty,
               zoom.isFinite, zoom > 0, point.x >= 0 else { return nil }

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Q01.1 · BM-03 BM-04 BM-12 BM-18 BM-19 · 2026-12-31
+
+codex/craft-tables after b78cd6f46c37fd1a766ac965d60f5405d7efa083. Local only. Windows Python 3.11. Comparisons 61–62. Reopened BM-18 by source inspection. The last changed event could precede a row crossing or reversal delivered only at lift. The old lift recalculated horizontal intent but reused stale multi-row membership. Use the same stage conversion, gaps and sweep in both paths. Preserve the last valid range off-row and retain current lease checks and cancellation. No threshold or caret indentation changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-03 BM-04 BM-12 BM-18 BM-19 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 369 tests. Extended the existing hosted sweep fixture for both signs, final crossing, upward return, reversal, nonzero offset and outside lift. Portable routing checks are separate from physical results. |
+| Local Apple suite | BM-03 BM-04 BM-12 BM-18 BM-19 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-03 BM-04 BM-12 BM-18 BM-19 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Device still needed for P1 left and right pull, deselection, frame fit, scrolling and release. Compare soft and physical input, both Split panes and native caret behavior before closing the report. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs S05.1 · KA-08 IT-01 TK-18 · 2026-12-31
 
 codex/craft-tables after 3c07f72bf568f98b919e4e59b027be6222de9283. Local only. Windows Python 3.11. S05. Inspected targets, entitlements, plist, launch, Settings and Calendar. Documented provider decisions for 24, 32, 33, 54, 146, 147 and 150. Preserve internal links under 53. Leave 148, 149 and 158–176 outside scope. No integration enabled.

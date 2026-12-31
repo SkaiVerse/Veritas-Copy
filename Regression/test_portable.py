@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_q01_first_pull_recomputes_sweep_from_lift_coordinates(self):
+        src = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        pan = src.split("@objc func swipeBlock(", 1)[1].split("shouldBeRequiredToFailBy", 1)[0]
+        self.assertEqual(pan.count("active.layout.entrySelection(from: active.startIndex, at: pan.location(in: tv)"), 2)
+        self.assertEqual(pan.count("offsetY: tv.contentOffset.y, engaged: engaged"), 2)
+        end = pan.split("case .ended:", 1)[1]
+        self.assertLess(end.index("parent.directSelectionID() == active.layout.id"), end.index("let finalIDs ="))
+        self.assertLess(end.index("let finalIDs ="), end.index("parent.finishDirectSwipe(finalIDs"))
+        layout = Path("App/Sources/Editor/DocsDirectBlocks.swift").read_text(encoding="utf-8")
+        self.assertIn("if end == start && !engaged { return [] }", layout)
+        self.assertIn("let end = sweepRow(at: point)", layout)
+
     def test_s05_offline_candidate_has_no_unapproved_service_registration(self):
         import plistlib
         info = plistlib.loads(Path("App/Info.plist").read_bytes())

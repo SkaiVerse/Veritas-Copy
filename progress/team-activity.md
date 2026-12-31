@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Q01.1 · BM-03 BM-04 BM-12 BM-18 BM-19 · 2026-12-31
+
+Codex on codex/craft-tables from b78cd6f. Use final finger position for the first swipe and sweep. No changes to either handwriting mode.
+
 ## Docs S05.1 · KA-08 IT-01 TK-18 · 2026-12-31
 
 Codex on codex/craft-tables from 3c07f72. Record seven service gates and preserve existing local routes. No changes to either handwriting mode.
