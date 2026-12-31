@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.15 · DI-12 DI-14 IX-19 UN-01 · 2026-12-31
+
+The previous ID-only request could outlive page navigation and clear a newer request. Track each explicit reload with the existing media ticket, cancel changed cards and retired scopes, revalidate owner, pane, route, edit, revision and exact card before edits and errors. Only the current token can clear its loading state.
+
 ## Docs G02.14 · DI-12 DI-14 IX-19 · 2026-12-31
 
 V45 reload. The old 256 KiB prefix ran after buffering the whole response. Stream a bounded prefix with cancellation and an eight second resource timeout in an ephemeral session. Reject empty, non-success and unsupported media responses before changing a card. Keep explicit-only retrieval, original URL and offline fallback.

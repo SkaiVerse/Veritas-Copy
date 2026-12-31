@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.15 · DI-12 DI-14 IX-19 UN-01 · 2026-12-31
+
+codex/craft-tables after 202ecbc793ff0082824eda0590780e4bdfa1f223. Local-only instruction in effect. Windows Python 3.11. The previous ID-only request could outlive page navigation and clear a newer request. Track each explicit reload with the existing media ticket, cancel changed cards and retired scopes, revalidate owner, pane, route, edit, revision and exact card before edits and errors. Only the current token can clear its loading state.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-12 DI-14 IX-19 UN-01 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 241 tests. Added portable cancellation, ticket and mutation ordering guards. |
+| Local Apple suite | DI-12 DI-14 IX-19 UN-01 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-12 DI-14 IX-19 UN-01 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise rapid reload, cancelled connection, switch and return, undo deletion and same-title links in both panes. Verify retry and no stale error presentation. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.14 · DI-12 DI-14 IX-19 · 2026-12-31
 
 codex/craft-tables after 4fbbafdb9f390e39e771825aac90aef3359b648a. Local-only instruction in effect. Windows Python 3.11. V45 reload. The old 256 KiB prefix ran after buffering the whole response. Stream a bounded prefix with cancellation and an eight second resource timeout in an ephemeral session. Reject empty, non-success and unsupported media responses before changing a card. Keep explicit-only retrieval, original URL and offline fallback.

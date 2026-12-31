@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.15 · DI-12 DI-14 IX-19 UN-01 · 2026-12-31
+
+Codex on codex/craft-tables from 202ecbc. Cancel stale link refreshes and isolate retries by pane and card. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.14 · DI-12 DI-14 IX-19 · 2026-12-31
 
 Codex on codex/craft-tables from 4fbbafd. Limit explicit link refresh while reading the response. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

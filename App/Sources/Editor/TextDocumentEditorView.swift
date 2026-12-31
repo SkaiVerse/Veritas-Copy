@@ -590,7 +590,7 @@ public struct TextDocumentEditorView: View {
     @State private var renameFileDraft = ""
     @State private var fileAvailabilityRetryNonce = 0
     @State private var audioSnapshotBeforeQuickLook: DocsPreviewAudio?
-    @State private var reloadingLinkCardIDs = Set<UUID>()
+    @State private var linkReloads: [UUID: (ticket: DocsMediaTicket, card: DocsRichLinkCard, task: Task<Void, Never>)] = [:]
     @DocsPresentationState private var exportSource: DocsExportSource?
     @State private var sketchTicket: DocsMediaTicket?
     @DocsPresentationState private var editingSketch: DocsSketchObject?
@@ -2088,7 +2088,14 @@ public struct TextDocumentEditorView: View {
                 exportSource = nil
             }
         }
+        .onChange(of: document.docsLinkCards) { _, cards in
+            for (id, request) in linkReloads where cards?.contains(request.card) != true {
+                request.task.cancel()
+                linkReloads.removeValue(forKey: id)
+            }
+        }
         .onChange(of: route.path) { _, path in
+            cancelLinkReloads()
             cellTitleRequest = nil
             closeDirect()
             closeInsert()
@@ -2254,6 +2261,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func editorDidDisappear() {
+        cancelLinkReloads()
         cellTitleRequest = nil
         recordSession?.cancelCaptureRequest()
         recordSession?.flush = nil
@@ -2289,6 +2297,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func resetForDocumentChange() {
+        cancelLinkReloads()
         cellTitleRequest = nil
         invalidateFile()
         taskCompletionNotice = nil
@@ -10598,7 +10607,7 @@ public struct TextDocumentEditorView: View {
                     assetDirectory: assetDirectory,
                     palette: palette,
                     readOnly: docViewMode.isReadOnly,
-                    isReloading: reloadingLinkCardIDs.contains(card.id),
+                    isReloading: linkReloads[card.id] != nil,
                     openURL: { url in UIApplication.shared.open(url) },
                     setStyle: { style in setLinkCardStyle(id: card.id, style: style) },
                     reloadInfo: { reloadLinkCardMetadata(id: card.id) },
@@ -11128,45 +11137,43 @@ public struct TextDocumentEditorView: View {
         onSaveDocument(document)
     }
 
+    private func cancelLinkReloads() {
+        for request in linkReloads.values { request.task.cancel() }
+        linkReloads.removeAll()
+    }
+
     private func reloadLinkCardMetadata(id: UUID) {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
-              let card = document.docsLinkCards?.first(where: { $0.id == id }),
+        guard ownsActivePane, !classicToolbars, !docViewMode.isReadOnly, document.id == textDocSessionID,
+              linkReloads[id] == nil, let card = document.docsLinkCards?.first(where: { $0.id == id }),
               let url = card.validURL else { return }
-        let expectedNoteID = document.id
-        let expectedRevision = externalDocumentUndoNonce
-        let expectedPath = route.path
-        guard reloadingLinkCardIDs.insert(id).inserted else { return }
-        Task {
+        let ticket = mediaTicket(nil)
+        let task = Task { @MainActor in
             defer {
-                Task { @MainActor in
-                    reloadingLinkCardIDs.remove(id)
-                }
+                if linkReloads[id]?.ticket.id == ticket.id { linkReloads.removeValue(forKey: id) }
             }
             do {
                 let meta = try await DocsMetadataFetcher.fetch(url: url)
-                await MainActor.run {
-                    // Discard stale metadata arriving after note switch or card deletion.
-                    guard document.id == expectedNoteID,
-                          document.id == textDocSessionID,
-                          expectedRevision == externalDocumentUndoNonce, expectedPath == route.path,
-                          !classicToolbars, !docViewMode.isReadOnly,
-                          var list = document.docsLinkCards,
-                          let idx = list.firstIndex(of: card) else { return }
-                    pushDocUndo()
-                    list[idx].title = meta.title
-                    list[idx].snippet = meta.snippet
-                    list[idx].lastFetchedAt = Date()
-                    document.docsLinkCards = list
-                    document.modifiedAt = Date()
-                    onSaveDocument(document)
-                }
+                guard !Task.isCancelled, ownsActivePane, !classicToolbars, !docViewMode.isReadOnly,
+                      document.id == textDocSessionID,
+                      ticket.accepts(presentation: linkReloads[id]?.ticket.id, operation: nil, owner: document.id,
+                                     origin: insertionOrigin, revision: externalDocumentUndoNonce),
+                      var list = document.docsLinkCards, let idx = list.firstIndex(of: card) else { return }
+                pushDocUndo()
+                list[idx].title = meta.title
+                list[idx].snippet = meta.snippet
+                list[idx].lastFetchedAt = Date()
+                document.docsLinkCards = list
+                document.modifiedAt = Date()
+                onSaveDocument(document)
             } catch {
-                await MainActor.run {
-                    guard document.id == expectedNoteID else { return }
-                    showToast("Offline or unreachable. Original link kept.")
-                }
+                guard !Task.isCancelled, ownsActivePane,
+                      ticket.accepts(presentation: linkReloads[id]?.ticket.id, operation: nil, owner: document.id,
+                                     origin: insertionOrigin, revision: externalDocumentUndoNonce),
+                      document.docsLinkCards?.contains(card) == true else { return }
+                showToast("Couldn’t refresh link information. Original link kept.")
             }
         }
+        linkReloads[id] = (ticket, card, task)
     }
 
     private func turnLinkCardIntoText(id: UUID) {

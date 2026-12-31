@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.15 · DI-12 DI-14 IX-19 UN-01 · 2026-12-31
+
+Device verification remains open for G02.15. Exercise rapid reload, cancelled connection, switch and return, undo deletion and same-title links in both panes. Verify retry and no stale error presentation.
+
 ## Docs G02.14 · DI-12 DI-14 IX-19 · 2026-12-31
 
 Device verification remains open for G02.14. Verify network cancellation, redirect behavior, offline preservation and resource use under actual iPad connectivity.

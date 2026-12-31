@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_link_reload_owns_one_cancellable_request_per_card_and_editor(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        reload = source[source.index("private func cancelLinkReloads"):source.index("private func turnLinkCardIntoText")]
+        self.assertEqual(reload.count("ticket.accepts(presentation: linkReloads[id]?.ticket.id"), 2)
+        self.assertIn("if linkReloads[id]?.ticket.id == ticket.id", reload)
+        self.assertLess(reload.index("list.firstIndex(of: card)"), reload.index("pushDocUndo()"))
+        self.assertIn("!Task.isCancelled, ownsActivePane", reload)
+        self.assertIn("cards?.contains(request.card) != true", source)
+        self.assertGreaterEqual(source.count("cancelLinkReloads()"), 4)
+
     def test_g02_link_reload_limits_the_stream_before_collecting_the_response(self):
         text = Path("App/Sources/Editor/DocsMediaAndLinks.swift").read_text(encoding="utf-8")
         fetch = text[text.index("enum DocsMetadataFetcher"):text.index("struct DocsImageStylePopover")]
