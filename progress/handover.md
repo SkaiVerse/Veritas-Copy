@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.3 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
+
+codex/craft-tables after dcdaaf0fc0cdbb3bb540e09b164829ae144df2ad. Local-only instruction in effect. Windows Python 3.11. V49 at 12 seconds shows separate Task and Daily Note actions on a neighbouring date. Pass the chosen day through task defaults and note requests. Resolve restored owners individually. Capture blank versus default at invocation, clear the checkbox on day change and recheck ownership before and after asynchronous template reads.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 185 tests. Added portable request and lookup ordering checks. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next handle calendar preferences. Verify restored duplicates, inactive panes, missing templates and rapid date changes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F03.2 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
 
 codex/craft-tables after 45a01597978f0cbbac3f9fae9b47a9e11ea4fd2c. Local-only instruction in effect. Windows Python 3.11. V49 at 4 and 12 seconds and V50 at 10 seconds show an expanded day alongside adjacent previews. Calendar now displays the week, active tasks with source labels, independent Add Task and Create Daily Note, duplicate owner choice and lightweight adjacent summaries. Keep picker, previous and next day, Today, partial reads, blank template override and both completion lists. Compact panes and accessibility type stack the date and contents.

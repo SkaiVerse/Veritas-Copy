@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F03.3 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
+
+Device verification remains open for F03.3. Next handle calendar preferences. Verify restored duplicates, inactive panes, missing templates and rapid date changes.
+
 ## Docs F03.2 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
 
 Device verification remains open for F03.2. Next provide day menus and preferences. Compare matched heights, date selection, keyboard, large text and day-level return on iPad.

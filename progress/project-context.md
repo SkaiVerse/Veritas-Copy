@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.3 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
+
+V49 at 12 seconds shows separate Task and Daily Note actions on a neighbouring date. Pass the chosen day through task defaults and note requests. Resolve restored owners individually. Capture blank versus default at invocation, clear the checkbox on day change and recheck ownership before and after asynchronous template reads.
+
 ## Docs F03.2 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
 
 V49 at 4 and 12 seconds and V50 at 10 seconds show an expanded day alongside adjacent previews. Calendar now displays the week, active tasks with source labels, independent Add Task and Create Daily Note, duplicate owner choice and lightweight adjacent summaries. Keep picker, previous and next day, Today, partial reads, blank template override and both completion lists. Compact panes and accessibility type stack the date and contents.

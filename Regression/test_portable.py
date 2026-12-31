@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_day_menu_freezes_target_before_lookup(self):
+        code = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
+        for token in ("request = .open(card.id, day)", "startTask(for: day)", "let currentMatches = index.entries[day]",
+                      "request = .create(day, template:", "case .create(let day, let key)", "guard selectedDay == day, writable"):
+            self.assertIn(token, code)
+        menu = code[code.index("private func dayMenu("):code.index("private func startTask(")]
+        self.assertIn("if writable", menu)
+        self.assertIn('Button("Create Blank Daily Note"', menu)
+        self.assertNotIn("DailyNoteWorkflow.make(", menu)
+        action = code[code.index("case .create(let day, let key)"):code.index("private func addTask(")]
+        self.assertLess(action.index("DocsDailyPlan.choice"), action.index("DocsDailyPlan.template"))
+        self.assertEqual(action.count("DocsDailyPlan.choice"), 2)
+
     def test_f03_calendar_cards_browse_without_creating(self):
         source = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
         cards = source[source.index("private var dayCards"):source.index("private func selectedContent")]

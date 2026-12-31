@@ -43,7 +43,8 @@ struct DocsCalendarView: View {
         let initialDestination: DocsDayTaskDestination?
     }
     private enum Request: Equatable {
-        case open(UUID), create
+        case open(UUID, TextNoteDay)
+        case create(TextNoteDay, template: String)
     }
     private struct Revision: Equatable {
         let cards: [NoteCardSummary]
@@ -109,6 +110,7 @@ struct DocsCalendarView: View {
             .onChange(of: selectedDay) { _, _ in
                 notice = nil
                 failure = nil
+                blank = false
                 showCompletedOnDay = false
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -122,7 +124,7 @@ struct DocsCalendarView: View {
             .task(id: request) {
                 guard let request else { return }
                 defer { self.request = nil }
-                do { try await handle(request, day: selectedDay) }
+                do { try await handle(request) }
                 catch is CancellationError {}
                 catch { failure = error.localizedDescription }
             }
@@ -217,6 +219,7 @@ struct DocsCalendarView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Select \(day.key), \(notes.count) notes, \(tasks.count) open tasks, \(finished) completed")
             }
+            dayMenu(day, notes: notes)
         }
         .padding(active ? 10 : 4)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -239,18 +242,18 @@ struct DocsCalendarView: View {
                 }
             }
             if writable {
-                Button("Add Task for \(selectedDay.key)", systemImage: "checklist") { startTask() }
+                Button("Add Task for \(selectedDay.key)", systemImage: "checklist") { startTask(for: selectedDay) }
                     .accessibilityHint("Choose an existing document to schedule without creating a Daily Note.")
             }
             if matches.count > 1 { Text("Multiple notes for this day. Choose one.").foregroundStyle(.secondary) }
             ForEach(matches) { card in
-                Button { request = .open(card.id) } label: {
+                Button { request = .open(card.id, selectedDay) } label: {
                     Label(DocsDailyPlan.label(card, folders: folders), systemImage: "doc.text")
                 }
             }
             if writable && matches.isEmpty {
                 if !template.isEmpty { Toggle("Use blank instead of default", isOn: $blank) }
-                Button("Create Daily Note", systemImage: "plus.circle") { request = .create }
+                Button("Create Daily Note", systemImage: "plus.circle") { request = .create(selectedDay, template: blank ? "" : template) }
             } else if !writable && matches.isEmpty {
                 Text("No Daily Note for this day.").foregroundStyle(.secondary)
             }
@@ -259,17 +262,59 @@ struct DocsCalendarView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func startTask() {
+    private func dayMenu(_ day: TextNoteDay, notes: [NoteCardSummary]) -> some View {
+        Menu {
+            Button("Show Day", systemImage: "calendar") { selectedDay = day }
+            if writable {
+                Button("Add Task", systemImage: "checklist") { startTask(for: day) }
+            }
+            if notes.isEmpty {
+                if writable {
+                    Button("Create Daily Note", systemImage: "doc.badge.plus") {
+                        selectedDay = day
+                        request = .create(day, template: template)
+                    }
+                    if !template.isEmpty {
+                        Button("Create Blank Daily Note", systemImage: "doc") {
+                            selectedDay = day
+                            request = .create(day, template: "")
+                        }
+                    }
+                }
+            } else {
+                Section("Daily Notes") {
+                    ForEach(notes) { card in
+                        Button {
+                            selectedDay = day
+                            request = .open(card.id, day)
+                        } label: {
+                            Label(DocsDailyPlan.label(card, folders: folders), systemImage: "doc.text")
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.subheadline.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Actions for \(day.key)")
+    }
+
+    private func startTask(for day: TextNoteDay) {
+        guard writable, day.date() != nil else { return }
+        selectedDay = day
         failure = nil
         notice = nil
-        let currentMatches = matches
+        let currentMatches = index.entries[day] ?? []
         let currentDocs = nonDailyDocs
         let initial = DocsTaskDestinationResolver.defaultDestination(
             dailyMatches: currentMatches,
             docs: currentDocs
         )
         composing = Composer(
-            day: selectedDay,
+            day: day,
             dailyMatches: currentMatches,
             docs: currentDocs,
             initialDestination: initial
@@ -364,20 +409,22 @@ struct DocsCalendarView: View {
         if generation == token { isLoadingTasks = false }
     }
 
-    @MainActor private func handle(_ action: Request, day: TextNoteDay) async throws {
+    @MainActor private func handle(_ action: Request) async throws {
         failure = nil
-        let key = blank ? "" : template
         switch action {
-        case .open(let id):
+        case .open(let id, let day):
+            guard selectedDay == day else { throw DocsPlanningError.changed }
             let note = try await DailyNoteWorkflow.load(id, day: day, store: store)
             try Task.checkCancellation()
             guard selectedDay == day, index.accepts(note, creating: false) else { throw DocsPlanningError.changed }
             try openDaily(note, false)
             dismiss()
-        case .create:
-            guard writable else { throw TextBlockError.stale }
+        case .create(let day, let key):
+            guard writable, selectedDay == day, day.date() != nil else { throw TextBlockError.stale }
+            _ = try DocsDailyPlan.choice(day, id: nil, in: index)
             let source = try await DocsDailyPlan.template(key, store: store)
             try Task.checkCancellation()
+            guard selectedDay == day, writable else { throw DocsPlanningError.changed }
             _ = try DocsDailyPlan.choice(day, id: nil, in: index)
             let note = try DailyNoteWorkflow.make(day: day, subject: subject, paper: paper, narrow: narrow, template: source)
             try openDaily(note, true)
