@@ -4,6 +4,13 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    @MainActor func testMarkupStartsBlankOnlyForUnmarkedPhotos() {
+        XCTAssertNotNil(DocsImageMarkupSheet.initialDrawing(reference: nil, data: nil))
+        XCTAssertNil(DocsImageMarkupSheet.initialDrawing(reference: "a.pkdrawing", data: nil))
+        XCTAssertNil(DocsImageMarkupSheet.initialDrawing(reference: "a.pkdrawing", data: Data()))
+        XCTAssertNil(DocsImageMarkupSheet.initialDrawing(reference: "a.pkdrawing", data: Data("bad".utf8)))
+    }
+
     func testViewerFollowupRequiresTheSameOwnerPaneAndPhotoBytes() throws {
         var note = VeritasDocument(title: "Photos", layoutMode: .textDocument)
         let target = photo(0)

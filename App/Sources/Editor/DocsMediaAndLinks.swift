@@ -241,8 +241,8 @@ struct DocsImageMarkupOverlay: View {
 /// Stores markup separately as a SHA-256 `pkdrawing` asset; the original photo is never modified.
 struct DocsImageMarkupSheet: View {
     let baseImage: UIImage
-    let existingDrawingData: Data?
-    let onSave: (Data?, CGSize?) -> Void
+    let onSave: (Data?, CGSize?) throws -> Void
+    @State private var saveError: String?
     @Environment(\.dismiss) private var dismiss
 
     @State private var drawing: PKDrawing
@@ -251,11 +251,15 @@ struct DocsImageMarkupSheet: View {
     @State private var clearTrigger = 0
     @State private var lastCanvasSize: CGSize = .zero
 
-    init(baseImage: UIImage, existingDrawingData: Data?, onSave: @escaping (Data?, CGSize?) -> Void) {
+    static func initialDrawing(reference: String?, data: Data?) -> PKDrawing? {
+        guard reference != nil else { return PKDrawing() }
+        guard let data, !data.isEmpty else { return nil }
+        return try? PKDrawing(data: data)
+    }
+
+    init(baseImage: UIImage, initial: PKDrawing, onSave: @escaping (Data?, CGSize?) throws -> Void) {
         self.baseImage = baseImage
-        self.existingDrawingData = existingDrawingData
         self.onSave = onSave
-        let initial = existingDrawingData.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
         _drawing = State(initialValue: initial)
     }
 
@@ -285,6 +289,11 @@ struct DocsImageMarkupSheet: View {
                 .onChange(of: fitted) { _, next in lastCanvasSize = next }
             }
             .navigationTitle("Markup Photo")
+            .alert("Couldn’t save markup", isPresented: Binding(
+                get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+            )) { Button("OK") { saveError = nil } } message: {
+                Text(saveError ?? "Your drawing is still open. Try saving again.")
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
@@ -311,13 +320,19 @@ struct DocsImageMarkupSheet: View {
                         .accessibilityLabel("Clear markup")
                     }
                     Button {
-                        if drawing.strokes.isEmpty {
-                            onSave(nil, nil)
-                        } else {
-                            let validSize = (lastCanvasSize.width > 1 && lastCanvasSize.height > 1) ? lastCanvasSize : nil
-                            onSave(drawing.dataRepresentation(), validSize)
+                        do {
+                            if drawing.strokes.isEmpty {
+                                try onSave(nil, nil)
+                            } else {
+                                guard lastCanvasSize.width > 1, lastCanvasSize.height > 1 else {
+                                    throw TextBlockError.cannotSave
+                                }
+                                try onSave(drawing.dataRepresentation(), lastCanvasSize)
+                            }
+                            dismiss()
+                        } catch {
+                            saveError = error.localizedDescription
                         }
-                        dismiss()
                     } label: {
                         Image(systemName: "checkmark")
                             .fontWeight(.bold)

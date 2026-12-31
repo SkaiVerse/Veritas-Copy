@@ -1719,12 +1719,20 @@ public struct TextDocumentEditorView: View {
                     let mURL = PDFAndExportManager.resolveAssetURL(filename: name, assetDirectory: assetDirectory)
                     return try? Data(contentsOf: mURL)
                 }
-                if let uiImage = PDFAndExportManager.cachedDownsampledImage(at: imgURL, maxPixelEdge: 2048.0) {
-                    DocsImageMarkupSheet(baseImage: uiImage, existingDrawingData: existingData) { newData, canvasSize in
-                        saveImageMarkup(imageID: target.id, data: newData, canvasSize: canvasSize)
+                if !target.isLocked,
+                   let initial = DocsImageMarkupSheet.initialDrawing(reference: target.markupFilename, data: existingData),
+                   let uiImage = PDFAndExportManager.cachedDownsampledImage(at: imgURL, maxPixelEdge: 2048.0) {
+                    DocsImageMarkupSheet(baseImage: uiImage, initial: initial) { newData, canvasSize in
+                        try saveImageMarkup(target, data: newData, canvasSize: canvasSize)
                     }
                 } else {
-                    ContentUnavailableView("Image Unavailable", systemImage: "photo.badge.exclamationmark")
+                    NavigationStack {
+                        ContentUnavailableView("Photo or Markup Unavailable", systemImage: "photo.badge.exclamationmark",
+                            description: Text("The photo may be locked or an asset could not be read. Nothing was changed."))
+                            .toolbar { ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { markupImageTarget = nil }
+                            } }
+                    }
                 }
             }
             .sheet(item: $quickLookTarget, onDismiss: finishQuickLookDismissal) { file in
@@ -10721,31 +10729,32 @@ public struct TextDocumentEditorView: View {
         onSaveDocument(document)
     }
 
-    private func saveImageMarkup(imageID: UUID, data: Data?, canvasSize: CGSize?) {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
-              let idx = document.images.firstIndex(where: { $0.id == imageID }) else { return }
-        do {
-            let filename: String?
-            if let data, !data.isEmpty {
-                filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
-            } else {
-                filename = nil
-            }
-            pushDocUndo()
-            document.images[idx].markupFilename = filename
-            if filename != nil, let canvasSize, canvasSize.width > 1, canvasSize.height > 1 {
-                document.images[idx].markupCanvasWidth = Double(canvasSize.width)
-                document.images[idx].markupCanvasHeight = Double(canvasSize.height)
-            } else {
-                document.images[idx].markupCanvasWidth = nil
-                document.images[idx].markupCanvasHeight = nil
-            }
-            document.modifiedAt = Date()
-            onSaveDocument(document)
-            showToast(filename == nil ? "Markup cleared" : "Markup saved")
-        } catch {
-            showToast("Could not save markup: \(error.localizedDescription)")
+    private func saveImageMarkup(_ target: VeritasImageObject, data: Data?, canvasSize: CGSize?) throws {
+        guard ownsActivePane, !docViewMode.isReadOnly, document.id == textDocSessionID,
+              markupImageTarget?.id == target.id,
+              let idx = document.images.firstIndex(where: { $0.id == target.id }),
+              !document.images[idx].isLocked, document.images[idx].assetFilename == target.assetFilename,
+              document.images[idx].markupFilename == target.markupFilename else { throw TextBlockError.stale }
+        if let data, data.isEmpty { throw TextBlockError.cannotSave }
+        let filename: String?
+        if let data, !data.isEmpty {
+            filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
+        } else {
+            filename = nil
         }
+        guard filename != target.markupFilename else { return }
+        pushDocUndo()
+        document.images[idx].markupFilename = filename
+        if filename != nil, let canvasSize, canvasSize.width > 1, canvasSize.height > 1 {
+            document.images[idx].markupCanvasWidth = Double(canvasSize.width)
+            document.images[idx].markupCanvasHeight = Double(canvasSize.height)
+        } else {
+            document.images[idx].markupCanvasWidth = nil
+            document.images[idx].markupCanvasHeight = nil
+        }
+        document.modifiedAt = Date()
+        onSaveDocument(document)
+        showToast(filename == nil ? "Markup cleared" : "Markup saved")
     }
 
     private func updateImageCaption(imageID: UUID, caption: String) {

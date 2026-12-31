@@ -14,6 +14,21 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_markup_failure_keeps_the_draft_and_never_overwrites_missing_data(self):
+        editor = Path("App/Sources/Editor")
+        media = (editor / "DocsMediaAndLinks.swift").read_text(encoding="utf-8")
+        sheet = media[media.index("struct DocsImageMarkupSheet"):media.index("private struct DocsMarkupCanvas")]
+        self.assertNotIn("?? PKDrawing()", sheet)
+        self.assertIn("guard reference != nil else { return PKDrawing() }", sheet)
+        commit = sheet[sheet.index("try onSave(nil, nil)"):]
+        self.assertLess(commit.index("try onSave(drawing.dataRepresentation()"), commit.index("dismiss()"))
+        self.assertIn("saveError = error.localizedDescription", commit)
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        save = text[text.index("private func saveImageMarkup"):text.index("private func updateImageCaption")]
+        self.assertIn("markupFilename == target.markupFilename", save)
+        self.assertLess(save.index("importDeduplicatedAssetDataOrThrow"), save.index("pushDocUndo()"))
+        self.assertNotIn("catch", save)
+
     def test_g02_viewer_handoff_waits_for_actual_dismissal(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         view = source[source.index(".fullScreenCover(item: $viewerImageTarget"):source.index('.alert("Rename File"')]

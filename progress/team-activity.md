@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.6 · BM-16 BM-20 DS-15 IX-19 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from 15da76b. Keep failed photo markup drafts open and protect unreadable drawings. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.5 · BM-16 BM-20 DS-15 IX-19 DI-14 · 2026-12-31
 
 Codex on codex/craft-tables from 5e200b3. Present photo editors only after full-screen dismissal. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

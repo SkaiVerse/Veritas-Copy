@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.6 · BM-16 BM-20 DS-15 IX-19 BK-14 · 2026-12-31
+
+An unreadable referenced drawing silently opened blank and a failed asset import dismissed the sheet. Require a decodable referenced drawing, check active owner and original photo and markup before saving, propagate storage failures to the sheet, keep the draft available for retry and avoid an identical-asset undo step. Preserve explicit Clear and the ordinary deferred document save path.
+
 ## Docs G02.5 · BM-16 BM-20 DS-15 IX-19 DI-14 · 2026-12-31
 
 A one-turn dispatch can present Caption or Markup over the outgoing viewer. Carry the requested action to onDismiss, consume once and check mount, pane, owner, route, edit, lock, asset and existing markup or caption. Never resurrect a removed target in the viewer. Clear pending presentations on Doc changes.

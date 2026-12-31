@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.6 · BM-16 BM-20 DS-15 IX-19 BK-14 · 2026-12-31
+
+codex/craft-tables after 15da76bafb2c6c0d3faf7f9da430e098934d20da. Local-only instruction in effect. Windows Python 3.11. An unreadable referenced drawing silently opened blank and a failed asset import dismissed the sheet. Require a decodable referenced drawing, check active owner and original photo and markup before saving, propagate storage failures to the sheet, keep the draft available for retry and avoid an identical-asset undo step. Preserve explicit Clear and the ordinary deferred document save path.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-16 BM-20 DS-15 IX-19 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 232 tests. Added portable failure and ordering checks and hosted missing, empty, corrupt and never-marked cases. |
+| Local Apple suite | BM-16 BM-20 DS-15 IX-19 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-16 BM-20 DS-15 IX-19 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify low disk, retry, corrupted assets, Clear, undo, backup and relaunch with Pencil. This guards asset import, not later asynchronous note-write failure. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.5 · BM-16 BM-20 DS-15 IX-19 DI-14 · 2026-12-31
 
 codex/craft-tables after 5e200b3c415dc9ffbb836ccb21ea859dcd70c818. Local-only instruction in effect. Windows Python 3.11. A one-turn dispatch can present Caption or Markup over the outgoing viewer. Carry the requested action to onDismiss, consume once and check mount, pane, owner, route, edit, lock, asset and existing markup or caption. Never resurrect a removed target in the viewer. Clear pending presentations on Doc changes.
