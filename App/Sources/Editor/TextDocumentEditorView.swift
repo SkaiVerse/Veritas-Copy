@@ -612,7 +612,7 @@ public struct TextDocumentEditorView: View {
     @DocsPresentationState private var stagedMarkdownImport: DocsMarkdownReview?
     @State private var collectionHistory: CollectionEditingSession?
     @DocsPresentationState private var recordDestination: DocsRecordDestination?
-    @State private var lastRecord: (placement: UUID, record: UUID, origin: DocsRecordOrigin?)?
+    @State private var lastRecord: (placement: UUID, record: UUID, origin: DocsRecordOrigin?, message: String?)?
     @State private var recordReturn: DocsRecordReturn?
     @State private var selectedTableID: UUID?
     @DocsPresentationState private var formulaDraft: TableFormulaDraft?
@@ -4289,25 +4289,25 @@ public struct TextDocumentEditorView: View {
                        lastRecord?.record == origin.recordID, document.collectionReferences.contains(target.link),
                        origin.isSecondaryPane == isSplitSecondary {
                         recordReturn = DocsRecordReturn(origin: origin)
-                    } else if target.origin == nil, address == nil, let saved = lastRecord,
+                    } else if address == nil, let saved = lastRecord, target.origin == nil || saved.message != nil,
                               saved.placement == target.link.id, document.collectionReferences.contains(target.link) {
-                        // Add and Duplicate select once without replaying view or scroll state.
+                        // A saved notice clears selection without replaying view or scroll state.
                         let origin = DocsRecordOrigin(placementID: target.link.id, viewID: target.link.viewID,
                                                       recordID: saved.record, groupOccurrence: nil, rowIndex: nil,
                                                       horizontalOffset: 0, searchQuery: "", isSearching: false,
                                                       collapsedGroups: [], isSecondaryPane: isSplitSecondary)
-                        recordReturn = DocsRecordReturn(origin: origin, selectionOnly: true)
+                        recordReturn = DocsRecordReturn(origin: origin, selectionOnly: true, message: saved.message)
                     } else { recordReturn = nil }
                     lastRecord = nil
                     withAnimation(recordMotion) { recordDestination = nil }
                     if let address { openBlock?(address) }
                 }, saved: { id, message, destination in
                     guard recordDestination?.route.id == target.route.id else { return }
-                    lastRecord = message == nil ? (target.link.id, id, destination) : nil
+                    lastRecord = (target.link.id, id, message == nil ? destination : nil, message)
                     if let message { showToast(message) }
                 }, openedVisible: { id in
                     guard recordDestination?.route.id == target.route.id else { return }
-                    lastRecord = (target.link.id, id, target.origin)
+                    lastRecord = (target.link.id, id, target.origin, nil)
                 }, canSave: {
                     recordDestination?.route.id == target.route.id && !docViewMode.isReadOnly &&
                         document.id == textDocSessionID && document.collectionReferences.contains(target.link) &&

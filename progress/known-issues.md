@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs CL-99 CL-109 IX-25 KA-06 · 2027-01-01
+
+The inline host lost the banner on close and kept an invisible record selected. Verify the banner and selected state after actual reload on device.
+
 ## Docs CL-91 CL-94 CL-109 IX-25 · 2027-01-01
 
 A Find hit missing from the visible order previously produced Reopen and an invisible selection. Check hidden records stay outside normal row navigation and do not alter filters.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs CL-99 CL-109 IX-25 KA-06 · 2027-01-01
+
+Route saved and deleted feedback through the same placement, view and pane token as selection. Clear hidden selection, retain filters and scroll offsets, and consume each result once. Reuse the outcome handler across sheets and expanded views.
+
 ## Docs CL-91 CL-94 CL-109 IX-25 · 2027-01-01
 
 Permit a hidden Find hit to open only by exact record ID in the same collection revision and saved view. Use single-record navigation and disclose hidden membership. Confirm visibility before restoring selection.

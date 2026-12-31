@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs CL-99 CL-109 IX-25 KA-06 · 2027-01-01
+
+Local candidate codex/integration-72. Route saved and deleted feedback through the same placement, view and pane token as selection. Clear hidden selection, retain filters and scroll offsets, and consume each result once. Reuse the outcome handler across sheets and expanded views.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | CL-99 CL-109 IX-25 KA-06 | python -B Regression/check.py and git diff --check | Passed | 402 portable tests. Full repeated 402 then stopped at missing Swift. |
+| Apple and hardware | CL-99 CL-109 IX-25 KA-06 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run CodexRecordOutcomeTests, P4/P5, a filtered save, record deletion, new row, duplicate, nested return and two-Doc Split. Confirm one revision per edit. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs CL-91 CL-94 CL-109 IX-25 · 2027-01-01
 
 Local candidate codex/integration-72. Permit a hidden Find hit to open only by exact record ID in the same collection revision and saved view. Use single-record navigation and disclose hidden membership. Confirm visibility before restoring selection.

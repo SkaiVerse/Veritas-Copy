@@ -46,16 +46,38 @@ struct DocsCollectionUIState: Equatable {
         lastRecordOrigin = nil
     }
 
+    mutating func applySavedOutcome(_ id: UUID, message: String?, destination: DocsRecordOrigin?) {
+        clearRecordSelection()
+        returnBanner = message
+        guard message == nil else { return }
+        activeRecordID = id
+        lastRecordOrigin = destination
+    }
+
+    func canReturn(_ request: DocsRecordReturn, to projection: DocsCollectionInlineProjection) -> Bool {
+        // Deleted records can still deliver a notice, but never own a selection.
+        if request.message != nil { return true }
+        let prior = request.origin
+        guard projection.item.records.contains(where: { $0.id == prior.recordID }) else { return false }
+        guard request.selectionOnly else { return true }
+        let source = DocsRecordOrigin(placementID: prior.placementID, viewID: prior.viewID,
+                                      recordID: prior.recordID, groupOccurrence: nil, rowIndex: nil,
+                                      horizontalOffset: horizontalOffset, searchQuery: searchQuery,
+                                      isSearching: isSearching, collapsedGroups: collapsedGroups,
+                                      isSecondaryPane: prior.isSecondaryPane, rowOrder: rowOrder)
+        return source.destination(for: source.recordID, in: projection) != nil
+    }
+
     mutating func restore(_ request: DocsRecordReturn, placement: UUID, view: UUID, secondary: Bool) {
         let origin = request.origin
         let entry = origin.entry
         guard entry.sourceCollectionLinkID == placement, entry.sourceViewID == view,
               origin.isSecondaryPane == secondary, origin.horizontalOffset.isFinite, request.claim(.state) else { return }
-        if request.selectionOnly {
-            clearRecordSelection()
-            activeRecordID = entry.destinationID
+        if request.selectionOnly || request.message != nil {
+            applySavedOutcome(origin.recordID, message: request.message, destination: nil)
             return
         }
+        returnBanner = nil
         searchQuery = origin.searchQuery
         isSearching = origin.isSearching
         collapsedGroups = origin.collapsedGroups
@@ -331,13 +353,15 @@ final class DocsRecordReturn: Equatable {
     private var delivered = Set<Part>()
 
     let selectionOnly: Bool
-    init(origin: DocsRecordOrigin, selectionOnly: Bool = false) {
+    let message: String?
+    init(origin: DocsRecordOrigin, selectionOnly: Bool = false, message: String? = nil) {
+        self.message = message
         self.origin = origin
         self.selectionOnly = selectionOnly
     }
     static func == (lhs: DocsRecordReturn, rhs: DocsRecordReturn) -> Bool { lhs === rhs }
     func ownsRowScroll(for id: UUID) -> Bool {
-        !selectionOnly && origin.recordID == id && origin.rowKey != nil
+        message == nil && !selectionOnly && origin.recordID == id && origin.rowKey != nil
     }
     func claim(_ part: Part) -> Bool { delivered.insert(part).inserted }
 }

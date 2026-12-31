@@ -205,7 +205,8 @@ struct DocsCollectionCard: View {
             guard let request = recordReturn, token == request.id else { return }
             defer { consumeReturn?(request.id) }
             guard !readOnly, case let .available(projection) = activeState,
-                  projection.item.records.contains(where: { $0.id == request.origin.recordID }) else { return }
+                  projection.item.id == link.collectionID, projection.view.id == link.viewID,
+                  uiState.canReturn(request, to: projection) else { return }
             uiState.restore(request, placement: link.id, view: link.viewID, secondary: isSecondaryPane)
         }
         .onChange(of: activeMeasuredHeight, initial: true) { _, next in
@@ -234,9 +235,7 @@ struct DocsCollectionCard: View {
             DocsCollectionTool(link: link, route: target, context: context, history: $history,
                                origin: uiState.lastRecordOrigin,
                                saved: { id, message, destination in
-                                   uiState.lastRecordOrigin = destination
-                                   uiState.activeRecordID = message == nil ? id : nil
-                                   uiState.returnBanner = message
+                                   uiState.applySavedOutcome(id, message: message, destination: destination)
                                })
                 .tint(palette.accentBlue).preferredColorScheme(palette.isDark ? .dark : .light)
         }
@@ -1253,9 +1252,7 @@ struct DocsCollectionExpanded: View {
             DocsCollectionTool(link: link, route: target, context: context, history: $history,
                                origin: uiState.lastRecordOrigin,
                                saved: { id, message, destination in
-                                   uiState.lastRecordOrigin = destination
-                                   uiState.activeRecordID = message == nil ? id : nil
-                                   uiState.returnBanner = message
+                                   uiState.applySavedOutcome(id, message: message, destination: destination)
                                })
                 .tint(palette.accentBlue).preferredColorScheme(palette.isDark ? .dark : .light)
         }

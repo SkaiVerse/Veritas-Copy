@@ -660,6 +660,8 @@ IT-10 reopened for [Build 325](docs-q9.md#build-325). The renderer annotation al
 
 ## Incident history
 
+**CL-99 CL-109 IX-25 KA-06** — The inline host lost the banner on close and kept an invisible record selected. Verify the banner and selected state after actual reload on device. Route saved and deleted feedback through the same placement, view and pane token as selection. Clear hidden selection, retain filters and scroll offsets, and consume each result once. Reuse the outcome handler across sheets and expanded views.
+
 **CL-91 CL-94 CL-109 IX-25** — A Find hit missing from the visible order previously produced Reopen and an invisible selection. Check hidden records stay outside normal row navigation and do not alter filters. Permit a hidden Find hit to open only by exact record ID in the same collection revision and saved view. Use single-record navigation and disclose hidden membership. Confirm visibility before restoring selection.
 
 **TK-10 TK-12 TK-17 TK-27** — Partial scans could discard alerts for temporarily unreadable notes. Verify delivery after recovery, opt-out and the 48-item cap on an isolated device. Track unreadable owners separately. Reserve actual pending slots and protect delivered alerts even on a cold start. Live edits, successful reads, owner removal and explicit opt-out supersede protection. Retain the Inbox guard.
