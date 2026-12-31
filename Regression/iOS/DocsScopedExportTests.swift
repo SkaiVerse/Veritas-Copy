@@ -7,6 +7,32 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testManageCollectionPreviewRejectsMissingAndDuplicatePlacements() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = VeritasLibraryStore(rootDirectory: root)
+        let item = try await library.collections.create(VeritasCollection(name: "List"))
+        let good = CollectionReference(collectionID: item.id, viewID: item.views[0].id, placement: .init(.text(0)))
+        let missing = CollectionReference(collectionID: item.id, viewID: UUID(), placement: .init(.text(0)))
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Sample")
+        try note.setCollectionReferences([good, missing])
+        do {
+            _ = try await CollectionExportRenderer.noteData(note, links: [good, missing], store: library,
+                                                           matchTheme: false, format: .markdown)
+            XCTFail("A missing view must not produce a partial file")
+        } catch CollectionExportError.unavailable {}
+        do {
+            _ = try await CollectionExportRenderer.noteData(note, links: [good, good], store: library,
+                                                           matchTheme: false, format: .markdown)
+            XCTFail("A duplicate placement must not repeat output")
+        } catch CollectionPlacementError.stale {}
+        let first = try CollectionPreview.sample(item, view: item.views[0], forExport: true)
+        let updated = try await library.collections.save(item)
+        let second = try CollectionPreview.sample(updated, view: updated.views[0], forExport: true)
+        XCTAssertEqual(first.rows, second.rows)
+        XCTAssertNotEqual(first, second)
+    }
+
     func testSavedViewOutputRejectsStaleAndUnrelatedSnapshots() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

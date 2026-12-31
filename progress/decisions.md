@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## G05.6 · Collection preview delivery · 2026-12-31
+
+Apply CL-86 to explicit Export Note with Previews. Keep the unavailable status visible in Manage Collections and stop file generation if any chosen view is missing. Preserve independent repeated placements with distinct IDs. Require the same active note and saved view revisions at delivery.
+
 ## G04.11 · Slash code commands · 2026-12-31
 
 Clip 10 at 8 seconds lists Code and Insert Code Block. Use those names. Retain the R2 exact /code block command first for Return and touch order. Keep /mono, /code snippet and standalone backtick behavior. Add /inline code, /code block and /insert code block aliases.

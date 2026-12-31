@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_manage_preview_rechecks_saved_revisions_and_live_owner(self):
+        root = Path("App/Sources")
+        renderer = (root / "DocumentIO/CollectionExportRenderer.swift").read_text(encoding="utf-8")
+        block = renderer[renderer.index("static func noteData"):renderer.index("static func insertingPreviews")]
+        self.assertEqual(block.count("CollectionPreview.load(keys,"), 2)
+        self.assertLess(block.index("sample.exportRevision != nil"), block.index("let rendered:"))
+        self.assertLess(block.index("guard latest == previews"), block.index("return rendered"))
+        sheet = (root / "Library/CollectionExportSheet.swift").read_text(encoding="utf-8")
+        self.assertEqual(sheet.count("guard noteIsCurrent(note)"), 2)
+        self.assertIn("hasOriginal && note == captured", (root / "Editor/CollectionPlacementSheet.swift").read_text(encoding="utf-8"))
+
     def test_g05_collection_delivery_revalidates_render_and_generation(self):
         renderer = Path("App/Sources/DocumentIO/CollectionExportRenderer.swift").read_text(encoding="utf-8")
         checked = renderer[renderer.index("static func checkedData"):renderer.index("static func data(")]

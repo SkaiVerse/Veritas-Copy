@@ -33,6 +33,7 @@ struct CollectionExportSheet: View {
         case note(VeritasDocument, [CollectionReference], VeritasLibraryStore, Bool)
     }
     let source: Source
+    var noteIsCurrent: (VeritasDocument) -> Bool = { _ in false }
     @Environment(\.dismiss) private var dismiss
     @State private var complete = false
     @State private var format = CollectionExportRenderer.Format.pdf
@@ -73,7 +74,7 @@ struct CollectionExportSheet: View {
                     }
                 case .note(_, let links, _, _):
                     Section("Shared data") {
-                        Text("Include \(links.count) placement previews in this note export? Each excerpt can reveal values from up to three visible fields. Unavailable views show their status.")
+                        Text("Include \(links.count) placement previews in this note export? Each excerpt can reveal values from up to three visible fields. Missing or changed previews stop the export.")
                         Text("Ordinary note exports exclude these previews.")
                     }
                 }
@@ -113,7 +114,9 @@ struct CollectionExportSheet: View {
                         data = try await CollectionExportRenderer.checkedData(item: item, view: view,
                                                                            complete: complete, format: format, store: store)
                 case .note(let note, let links, let store, let theme):
-                        data = try await CollectionExportRenderer.noteData(note, links: links, store: store, matchTheme: theme, format: format)
+                        guard noteIsCurrent(note) else { throw CollectionPlacementError.stale }
+                    data = try await CollectionExportRenderer.noteData(note, links: links, store: store, matchTheme: theme, format: format)
+                    guard noteIsCurrent(note) else { throw CollectionPlacementError.stale }
                     }
                     try Task.checkCancellation()
                     guard generation == ticket else { return }

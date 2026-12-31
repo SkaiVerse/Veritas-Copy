@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.6 · CL-85 CL-86 IT-05 IT-09 IT-11 · 2026-12-31
+
+codex/craft-tables after d8331340334752cbdb52773c61ead87e814cb20d. Local-only instruction in effect. Windows Python 3.11. Manage Collections could deliver status text as an excerpt or outdated values after a concurrent write. Keep status in the manager and stop incomplete file generation. Check unique placements, current note binding and bounded preview values with their revisions before handoff. Keep standard export and backup unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-85 CL-86 IT-05 IT-09 IT-11 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 283 tests. Hosted missing view, duplicate placement and same rows with new revision. Portable revalidation and binding coverage. |
+| Local Apple suite | CL-85 CL-86 IT-05 IT-09 IT-11 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-85 CL-86 IT-05 IT-09 IT-11 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise a removed or changed view during rendering, individual and all placements and both handwriting modes. Next check malformed anchors and missing pages. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.5 · CL-82 CL-83 CL-84 CL-86 IT-11 IT-13 · 2026-12-31
 
 codex/craft-tables after 969c9a34d508bf4ed447a89f7a75a0e8f2e15ecf. Local-only instruction in effect. Windows Python 3.11. Replace the one-time revision check with full equality against the stored item before and after rendering. Require the captured saved view and keep editable JSON complete-only. A generation ID prevents a canceled render from presenting Files or clearing another request. Clarify saved lanes and transient search in disclosure.

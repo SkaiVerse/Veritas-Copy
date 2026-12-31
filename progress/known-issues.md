@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.6 · CL-85 CL-86 IT-05 IT-09 IT-11 · 2026-12-31
+
+Device verification remains open for G05.6. Exercise a removed or changed view during rendering, individual and all placements and both handwriting modes. Next check malformed anchors and missing pages.
+
 ## Docs G05.5 · CL-82 CL-83 CL-84 CL-86 IT-11 IT-13 · 2026-12-31
 
 Device verification remains open for G05.5. Verify cancellation and change the Collection during a long PDF or JSON render in both panes. Next guard opt-in Manage Collections exports.

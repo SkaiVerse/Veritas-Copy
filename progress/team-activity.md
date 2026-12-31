@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G05.6 · CL-85 CL-86 IT-05 IT-09 IT-11 · 2026-12-31
+
+Codex on codex/craft-tables from d833134. Require complete current placements for opt-in note exports. Shared Manage Collections export only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G05.5 · CL-82 CL-83 CL-84 CL-86 IT-11 IT-13 · 2026-12-31
 
 Codex on codex/craft-tables from 969c9a3. Reject obsolete or cancelled Collection output before Files handoff. Shared Collection export only. No ink engine, canvas, persistence or peer routing edits.

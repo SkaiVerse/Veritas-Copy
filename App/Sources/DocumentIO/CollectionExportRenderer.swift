@@ -76,25 +76,26 @@ enum CollectionExportRenderer {
     /// note and the standard export, archive and backup paths remain unchanged.
     static func noteData(_ source: VeritasDocument, links: [CollectionReference], store: VeritasLibraryStore,
                          matchTheme: Bool, format: Format) async throws -> Data {
-        guard !links.isEmpty, links.allSatisfy({ source.collectionReferences.contains($0) }) else {
+        guard !links.isEmpty, Set(links.map(\.id)).count == links.count,
+              links.allSatisfy({ source.collectionReferences.contains($0) }) else {
             throw CollectionPlacementError.stale
         }
-        let previews = try await CollectionPreview.load(Set(links.map(CollectionPreview.Key.init)),
-                                                         from: store.collections, forExport: true)
+        let keys = Set(links.map(CollectionPreview.Key.init))
+        let previews = try await CollectionPreview.load(keys, from: store.collections, forExport: true)
         var copy = source
         var insertions = [(Int, String)]()
         for link in links {
             try Task.checkCancellation()
             let placement = link.position(in: source)
             guard let preview = previews[.init(link)] else { throw CollectionExportError.unavailable }
-            var lines = [preview.title]
-            if case .available(let sample) = preview {
-                lines[0] += " · \(sample.count) records"
-                if !sample.headings.isEmpty { lines.append(sample.headings.joined(separator: " | ")) }
-                for (i, row) in sample.rows.enumerated() {
-                    let label = sample.columns.indices.contains(i) ? sample.columns[i] + " · " : ""
-                    lines.append(label + row.joined(separator: " | "))
-                }
+            guard case .available(let sample) = preview, sample.exportRevision != nil else {
+                throw CollectionExportError.unavailable
+            }
+            var lines = [preview.title + " · \(sample.count) records"]
+            if !sample.headings.isEmpty { lines.append(sample.headings.joined(separator: " | ")) }
+            for (i, row) in sample.rows.enumerated() {
+                let label = sample.columns.indices.contains(i) ? sample.columns[i] + " · " : ""
+                lines.append(label + row.joined(separator: " | "))
             }
             if source.layoutMode == .textDocument {
                 let safe = format == .markdown ? lines.map(CollectionExport.escapeMarkdown) : lines
@@ -128,6 +129,9 @@ enum CollectionExportRenderer {
         }
         try Task.checkCancellation()
         guard let rendered, !rendered.isEmpty else { throw CollectionExportError.rendering }
+        let latest = try await CollectionPreview.load(keys, from: store.collections, forExport: true)
+        try Task.checkCancellation()
+        guard latest == previews else { throw CollectionPlacementError.stale }
         return rendered
     }
 

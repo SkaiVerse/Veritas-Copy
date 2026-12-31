@@ -196,7 +196,9 @@ struct CollectionPlacementSheet: View {
             .navigationTitle("Collections in this note")
             .task(id: request.id) { await reloadPending() }
             .sheet(isPresented: $exporting) {
-                CollectionExportSheet(source: .note(note, links, store, matchTheme))
+                CollectionExportSheet(source: .note(note, links, store, matchTheme), noteIsCurrent: { captured in
+                    exporting && request.noteID == note.id && hasOriginal && note == captured
+                })
             }
             .navigationDestination(item: $editing) { link in
                 if note.collectionReferences.contains(link) {

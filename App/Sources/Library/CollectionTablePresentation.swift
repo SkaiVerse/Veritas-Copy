@@ -667,6 +667,7 @@ enum CollectionPreview: Equatable, Sendable {
         let rows: [[String]]
         let columns: [String]
         var docs: DocsCollectionTargets? = nil
+        var exportRevision: UUID? = nil
     }
 
     case available(Sample)
@@ -752,6 +753,7 @@ enum CollectionPreview: Equatable, Sendable {
         }
         var sample = Sample(name: short(item.name), viewName: short(view.name), layout: view.layout, count: visibleCount,
                       headings: fields.map { short($0.name) }, rows: rows, columns: columns)
+        if forExport { sample.exportRevision = item.revision }
         if docs && !forExport { sample.docs = DocsCollectionTargets(item, view, result) }
         return sample
     }

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.6 · CL-85 CL-86 IT-05 IT-09 IT-11 · 2026-12-31
+
+Manage Collections could deliver status text as an excerpt or outdated values after a concurrent write. Keep status in the manager and stop incomplete file generation. Check unique placements, current note binding and bounded preview values with their revisions before handoff. Keep standard export and backup unchanged.
+
 ## Docs G05.5 · CL-82 CL-83 CL-84 CL-86 IT-11 IT-13 · 2026-12-31
 
 Replace the one-time revision check with full equality against the stored item before and after rendering. Require the captured saved view and keep editable JSON complete-only. A generation ID prevents a canceled render from presenting Files or clearing another request. Clarify saved lanes and transient search in disclosure.
