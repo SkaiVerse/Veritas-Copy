@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.20 · IT-18 IT-14 IT-08 CL-82 · 2026-12-31
+
+Codex on codex/craft-tables from 6ed8aea. Project reviewed Doc fragments into Word without expanding scope. Docs scope only. No ink engine, canvas, persisted format or peer routing edits.
+
 ## Docs S04.19 · IT-18 IT-14 AC-10 · 2026-12-31
 
 Codex on codex/craft-tables from 3f47206. Embed bounded inline Word images with per-placement readback. Docs scope only. No ink engine, canvas, persisted format or peer routing edits.

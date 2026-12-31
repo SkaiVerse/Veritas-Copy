@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.20 · IT-18 IT-14 IT-08 CL-82 · 2026-12-31
+
+Comparison 137. Project scoped runs and section headings, editable cell text, explicit saved-view previews, verified flattened images and sketches, visible captions and web cards. Equations and code retain source. Use file and board labels only. Fail on unavailable previews or media. No import or delivery changes.
+
 ## Docs S04.19 · IT-18 IT-14 AC-10 · 2026-12-31
 
 Comparison 137. Repaint flattened images into PNG with ordinal internal names, constrain dimensions to page and media budget and require exact readback for each placement. No source filenames, editable layers or image metadata copied.

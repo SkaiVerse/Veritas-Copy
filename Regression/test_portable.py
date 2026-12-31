@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_word_writer_projects_only_approved_fragments(self):
+        src = Path("App/Sources/Editor/DocsWordDocument.swift").read_text(encoding="utf-8").split("extension DocsExportPayload")[1]
+        for token in ("source.emphasis(", "selectionOnly: options.scope == .selection", "Self.printFragments(fragments)",
+                      "options.includeCollectionPreviews, let view = previews[link.id]", "[view.headings] + view.records",
+                      "Self.photo(photo, directory: directory)", "Self.sketchImage(sketch, directory: directory)",
+                      "try writer.link(card.displayTitle", "guard let url = card.validURL"):
+            self.assertIn(token, src)
+        for token in ("richBodyPlainText", "source.document.", ".assetFilename", ".payloadFilename", "link.collectionID"):
+            self.assertNotIn(token, src)
+
     def test_s04_word_pictures_use_internal_ids_and_verify_image_payloads(self):
         import xml.etree.ElementTree as tree
         src = Path("App/Sources/Editor/DocsWordDocument.swift").read_text(encoding="utf-8")

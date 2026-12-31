@@ -7,6 +7,24 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testWordProjectionUsesVisibleFieldsAndExcludesSiblingAndPrivateContent() throws {
+        let (source, link, projection) = try fixture()
+        let options = DocsExportOptions(scope: .activePage, showTitle: false, includeCollectionPreviews: true)
+        let payload = DocsExportPayload(source: source, options: options, includeSubpages: false, previews: [link.id: projection])
+        var word = try payload.wordDocument(directory: FileManager.default.temporaryDirectory)
+        let result = try word.finish()
+        let package = String(decoding: result.bytes, as: UTF8.self)
+        XCTAssertTrue(result.preview.contains("Alpha"))
+        XCTAssertTrue(result.preview.contains("Public <Item>"))
+        XCTAssertTrue(package.contains("<w:b/>"))
+        for value in ["Nested", "Handbook", "FORBIDDEN-B", "SECRET-FIELD", "SECRET-VALUE", "SECRET-BODY",
+                      "FILTERED", "private.pdf", link.collectionID.uuidString] {
+            XCTAssertFalse(package.contains(value))
+        }
+        let missing = DocsExportPayload(source: source, options: options, includeSubpages: false, previews: [:])
+        XCTAssertThrowsError(try missing.wordDocument(directory: FileManager.default.temporaryDirectory))
+    }
+
     func testWordPicturesRoundTripWithUniquePlacementIDs() throws {
         let image = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 12)).image { ctx in
             UIColor.blue.setFill()

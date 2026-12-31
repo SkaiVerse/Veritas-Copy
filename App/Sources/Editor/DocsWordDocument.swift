@@ -217,3 +217,80 @@ struct DocsWordDocument {
         return Output(bytes: bytes, preview: decoded.plainText, pictures: decoded.images.map(\.data))
     }
 }
+
+extension DocsExportPayload {
+    /// Use the same whitelisted runs as print and HTML. Only an explicit
+    /// web card can produce an external relationship.
+    private func wordRuns(_ text: String, id: UUID?, done: Bool, heading: Bool) -> String {
+        let face = UIFont.systemFont(ofSize: 14)
+        let line = NSMutableAttributedString(string: text, attributes: [.font: face])
+        source.emphasis(for: id, text: text, onto: line, base: face, selectionOnly: options.scope == .selection)
+        let value = text as NSString
+        var result = ""
+        line.enumerateAttributes(in: NSRange(location: 0, length: line.length)) { attributes, range, _ in
+            let traits = (attributes[.font] as? UIFont)?.fontDescriptor.symbolicTraits ?? []
+            var properties = ""
+            if traits.contains(.traitMonoSpace) {
+                properties += #"<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>"#
+            }
+            if traits.contains(.traitBold) || heading { properties += "<w:b/>" }
+            if traits.contains(.traitItalic) { properties += "<w:i/>" }
+            if done || attributes[.strikethroughStyle] != nil { properties += "<w:strike/>" }
+            if heading { properties += #"<w:sz w:val="30"/>"# }
+            if attributes[.underlineStyle] != nil { properties += #"<w:u w:val="single"/>"# }
+            result += DocsWordDocument.run(value.substring(with: range), properties: properties)
+        }
+        return result
+    }
+
+    func wordDocument(directory: URL) throws -> DocsWordDocument {
+        var writer = DocsWordDocument(options: options)
+        if options.showTitle {
+            try writer.paragraph(DocsWordDocument.run(title, properties: #"<w:b/><w:sz w:val="40"/>"#), heading: true)
+        }
+        for part in Self.printFragments(fragments) {
+            try Task.checkCancellation()
+            switch part {
+            case .line(let text, let id, let done, let depth):
+                let section = id.flatMap { source.rows[$0] }.map { source.snapshot.index.blocks[$0].kind == .section } ?? false
+                try writer.paragraph(wordRuns(text, id: id, done: done, heading: section), depth: depth, heading: section)
+            case .pageBreak: writer.pageBreak()
+            case .pageCard(let id, let name, let depth):
+                try writer.pageCard(id, name: name, depth: depth)
+            case .pageSectionHeader(let id, let name, _, _, let depth, let newPage):
+                try writer.pageHeader(id, name: name, depth: depth, newPage: newPage)
+            case .table(let grid):
+                guard grid.columns > 0, grid.columns <= 63, grid.rows > 0,
+                      grid.rows <= 50000 / grid.columns else { throw CollectionExportError.rendering }
+                let rows = (0..<grid.rows).map { row in
+                    (0..<grid.columns).map { grid.cell(row: row, col: $0).text }
+                }
+                try writer.table(rows)
+            case .collection(let link, _):
+                guard options.includeCollectionPreviews, let view = previews[link.id] else {
+                    throw DocsExportAssetError.unavailable
+                }
+                try writer.paragraph(DocsWordDocument.run(view.label, properties: "<w:b/>"), heading: true)
+                try writer.table([view.headings] + view.records)
+            case .image(let photo):
+                try autoreleasepool { try writer.picture(Self.photo(photo, directory: directory)) }
+                if let caption = photo.caption, !caption.isEmpty {
+                    try writer.paragraph(DocsWordDocument.run(caption, properties: "<w:i/>"))
+                }
+            case .sketch(let sketch):
+                try autoreleasepool { try writer.picture(Self.sketchImage(sketch, directory: directory)) }
+                if !sketch.title.isEmpty { try writer.paragraph(DocsWordDocument.run(sketch.title)) }
+            case .linkCard(let card):
+                guard let url = card.validURL else { throw DocsExportAssetError.unavailable }
+                try writer.link(card.displayTitle, url: url)
+            case .file(let file):
+                try writer.paragraph(DocsWordDocument.run("File: " + file.displayName))
+            case .codeBlock(_, let code), .equationBlock(let code):
+                try writer.paragraph(DocsWordDocument.run(code, properties: #"<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>"#))
+            case .whiteboardBadge(let name, _):
+                try writer.paragraph(DocsWordDocument.run("Whiteboard: " + name))
+            }
+        }
+        return writer
+    }
+}

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.20 · IT-18 IT-14 IT-08 CL-82 · 2026-12-31
+
+codex/craft-tables after 6ed8aeabc7f36d7cc8760ac73ea45b5fd09bac9f. Local-only instruction in effect. Windows Python 3.11. Comparison 137. Project scoped runs and section headings, editable cell text, explicit saved-view previews, verified flattened images and sketches, visible captions and web cards. Equations and code retain source. Use file and board labels only. Fail on unavailable previews or media. No import or delivery changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-18 IT-14 IT-08 CL-82 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 358 tests. Added scoped Word readback and package privacy assertions for a filtered child, hidden properties, siblings, original asset path and missing projection. |
+| Local Apple suite | IT-18 IT-14 IT-08 CL-82 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-18 IT-14 IT-08 CL-82 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next expose Word in the format picker with in-memory readback review and existing final delivery guards. Confirm formatting and native open in Word and Pages. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.19 · IT-18 IT-14 AC-10 · 2026-12-31
 
 codex/craft-tables after 3f4720649ec9ef7cd2399a1589b1cc4ce5e4c409. Local-only instruction in effect. Windows Python 3.11. Comparison 137. Repaint flattened images into PNG with ordinal internal names, constrain dimensions to page and media budget and require exact readback for each placement. No source filenames, editable layers or image metadata copied.
