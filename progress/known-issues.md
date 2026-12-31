@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.8 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Device verification remains open for G02.8. Compare travelling divider, commit, cancellation, live lift appearance and separation onto an independent line in both panes.
+
 ## Docs G02.7 · BM-03 BM-14 BM-16 BM-18 BM-20 IX-19 · 2026-12-31
 
 Device verification remains open for G02.7. Exercise first-lane taps and holds, swap, zoom, wrapped captions and continuous selection in both orientations.

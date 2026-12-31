@@ -169,6 +169,7 @@ struct DocsDirectLayout: Identifiable {
     let session: DocsBlockSession
     let rows: [Row]
     private let hitOrder: [Int]
+    private let visiblePlacements: Set<UUID>
     let outlined: Set<UUID>
     let locked: IndexSet
     let flow: DocsPageFlow
@@ -206,6 +207,7 @@ struct DocsDirectLayout: Identifiable {
         let cards = Dictionary(grouping: placements.filter { $0.charIndex < 0 }, by: { $0.mediaOwner ?? $0.id })
         var list = [Row]()
         let grids = Set(tables.map(\.id))
+        var placed = Set<UUID>()
         var outlines = Set<UUID>()
         var blocked = IndexSet()
         var start = source.blocks[session.initial].id
@@ -225,6 +227,7 @@ struct DocsDirectLayout: Identifiable {
             var extra = [Row]()
             for item in items where !flow.previews.contains(i) {
                 guard let top = tops[item.id], top.isFinite else { throw TextBlockError.stale }
+                placed.insert(item.id)
                 if locks.contains(item.id) { blocked.insert(i) }
                 if grids.contains(item.id) { outlines.insert(sole ? block.id : item.id) }
                 let box = item.horizontalFrame?.offsetBy(dx: 0, dy: top) ??
@@ -240,6 +243,7 @@ struct DocsDirectLayout: Identifiable {
         rows = list
         hitOrder = list.indices.sorted { list[$0].rect.minY < list[$1].rect.minY }
         outlined = outlines
+        visiblePlacements = placed
         locked = blocked
         guard let first = list.first else { throw TextBlockError.invalidSelection }
         initial = list.contains(where: { $0.id == start }) ? start : first.id
@@ -405,18 +409,14 @@ struct DocsDirectLayout: Identifiable {
               point.x >= rect.minX, point.x <= rect.maxX,
               !pick.contains(row), !pick.covered.contains(i), !locked.contains(i),
               point.y >= rect.minY - 16 / zoom, point.y <= rect.maxY + 16 / zoom else { return nil }
-        // Offer a vertical photo-beside target only for a single unlocked, ungrouped
+        // Offer a vertical photo-beside target only for a single unlocked
         // anchored image dragged over the outer 22% edges of a different eligible image.
         if pick.roots.isEmpty, pick.objects.count == 1,
-           let dragged = images.first(where: { $0.id == pick.objects[0].id && $0.isAnchored && !$0.isLocked && $0.groupID == nil }),
+           let dragged = images.first(where: { $0.id == pick.objects[0].id && $0.isAnchored && !$0.isLocked }),
            point.y >= rect.minY, point.y <= rect.maxY {
             let targetImg: VeritasImageObject? = {
                 func acceptsTarget(_ candidate: VeritasImageObject) -> Bool {
-                    guard candidate.id != dragged.id, candidate.isAnchored, !candidate.isLocked else { return false }
-                    guard let gid = candidate.groupID else { return true }
-                    let members = images.filter { $0.groupID == gid }
-                    return members.count < DocsPhotoRows.maxItemsPerRow &&
-                        members.allSatisfy { $0.isAnchored && !$0.isLocked }
+                    DocsPhotoRows.canPair(dragged, beside: candidate, images: images, visible: visiblePlacements)
                 }
                 if row.object {
                     return images.first { $0.id == row.id && acceptsTarget($0) }

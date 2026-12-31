@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.8 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Codex on codex/craft-tables from 109e96e. Allow direct photo reordering and transfers between rows. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.7 · BM-03 BM-14 BM-16 BM-18 BM-20 IX-19 · 2026-12-31
 
 Codex on codex/craft-tables from 2e862c6. Resolve taps and sweeps across every lane of a three-photo row. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

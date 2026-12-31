@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.8 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Clip 11 at 56 and 85 seconds. The edge indicator and commit rejected every grouped source. Share visible, unlocked, same-anchor member and capacity checks. Reorder the involved slots only or separate and join a new pair or trio in the existing single history action. Keep intervening objects, IDs, original bytes and no-op drops unchanged.
+
 ## Docs G02.7 · BM-03 BM-14 BM-16 BM-18 BM-20 IX-19 · 2026-12-31
 
 Direct layout searched only the last two equal-top rectangles, so a first-lane tap in a trio could miss. Preserve binary lookup and resolve every sibling at that same top before nearest-row fallback. No recognizer or model changes.

@@ -330,23 +330,47 @@ struct DocsPhotoRows {
         return updated
     }
 
-    /// Pair an unlocked, ungrouped anchored image directly onto the leading or
-    /// trailing side of another unlocked anchored image (or into an existing 2-photo row).
+    /// Shared by the drag indicator and commit. Validate both rows without
+    /// mutating the document or manufacturing group IDs during tracking.
+    static func canPair(_ a: VeritasImageObject, beside b: VeritasImageObject,
+                        images: [VeritasImageObject], visible: Set<UUID>) -> Bool {
+        func eligible(_ photo: VeritasImageObject) -> Bool {
+            photo.isAnchored && photo.anchorCharIndex != nil && !photo.isLocked && visible.contains(photo.id)
+        }
+        guard a.id != b.id, eligible(a), eligible(b) else { return false }
+        func permits(_ photo: VeritasImageObject, adding: Bool) -> Bool {
+            guard let group = photo.groupID else { return true }
+            let members = images.filter { $0.groupID == group }
+            return members.count + (adding ? 1 : 0) <= maxItemsPerRow && members.allSatisfy {
+                eligible($0) && $0.anchorCharIndex == photo.anchorCharIndex && $0.displaySize != .large
+            }
+        }
+        return permits(a, adding: false) && (a.groupID == b.groupID || permits(b, adding: true))
+    }
+
     static func pair(dragged: UUID, beside target: UUID, trailing: Bool,
                      images: [VeritasImageObject], visible: Set<UUID>) -> [VeritasImageObject]? {
-        guard dragged != target, visible.contains(dragged), visible.contains(target),
-              let d = images.firstIndex(where: { $0.id == dragged }),
+        guard let d = images.firstIndex(where: { $0.id == dragged }),
               let t = images.firstIndex(where: { $0.id == target }) else { return nil }
         let a = images[d], b = images[t]
-        guard a.isAnchored, b.isAnchored, !a.isLocked, !b.isLocked,
-              a.groupID == nil,
-              b.anchorCharIndex != nil else { return nil }
-        if let existingGroup = b.groupID {
-            let members = images.filter { $0.groupID == existingGroup }
-            guard members.count < maxItemsPerRow,
-                  members.allSatisfy({ $0.isAnchored && !$0.isLocked && visible.contains($0.id) }) else { return nil }
-        }
+        guard canPair(a, beside: b, images: images, visible: visible) else { return nil }
         var updated = images
+        if let source = a.groupID {
+            if source == b.groupID {
+                let members = images.indices.filter { images[$0].groupID == source }
+                guard let from = members.firstIndex(of: d), let to = members.firstIndex(of: t) else { return nil }
+                let destination = to + (trailing ? 1 : 0) - (from < to ? 1 : 0)
+                guard destination != from else { return nil }
+                // Only exchange the member slots. Preserve intervening independent photos.
+                var ordered = members.map { images[$0] }
+                let moved = ordered.remove(at: from)
+                ordered.insert(moved, at: destination)
+                for (index, item) in zip(members, ordered) { updated[index] = item }
+                return updated
+            }
+            guard let separated = edit(.separate, id: dragged, images: images, visible: visible) else { return nil }
+            updated = separated
+        }
         let group = b.groupID ?? UUID()
         updated[d].anchorCharIndex = b.anchorCharIndex
         updated[d].groupID = group

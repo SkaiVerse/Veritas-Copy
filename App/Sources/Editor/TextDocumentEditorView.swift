@@ -4912,9 +4912,8 @@ public struct TextDocumentEditorView: View {
             closeDirect()
             return
         }
-        let visible = Set(document.images.filter { $0.isAnchored && !hiddenObjects.contains($0.id) }.map(\.id))
         guard let paired = DocsPhotoRows.pair(dragged: draggedID, beside: targetID, trailing: trailing,
-                                              images: document.images, visible: visible) else {
+                                              images: document.images, visible: visiblePhotoIDs) else {
             closeDirect()
             return
         }

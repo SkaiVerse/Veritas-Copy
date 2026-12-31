@@ -4,6 +4,30 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    func testGroupedDragReordersAndReflowsWithoutCrossingProtectedPeers() throws {
+        var photos = (0..<5).map { photo($0 < 2 ? 1 : 2) }
+        DocsPhotoRows.pairBatch(&photos, startingAt: 0)
+        // Start with two distinct anchors and explicit groups.
+        let a = UUID(), b = UUID()
+        for i in photos.indices { photos[i].groupID = i < 2 ? a : b }
+        let ids = photos.map(\.id)
+        let all = Set(ids)
+        func move(_ from: Int, _ to: Int, _ trailing: Bool) -> [VeritasImageObject]? {
+            DocsPhotoRows.pair(dragged: ids[from], beside: ids[to], trailing: trailing, images: photos, visible: all)
+        }
+        XCTAssertNil(move(1, 0, true))
+        XCTAssertEqual(move(1, 0, false)?.map(\.id), [ids[1], ids[0], ids[2], ids[3], ids[4]])
+        XCTAssertEqual(move(2, 4, true)?.map(\.id), [ids[0], ids[1], ids[3], ids[4], ids[2]])
+        let result = try XCTUnwrap(move(3, 0, true))
+        XCTAssertEqual(result.map(\.id), [ids[0], ids[3], ids[1], ids[2], ids[4]])
+        XCTAssertEqual(result.compactMap(\.groupID), [a, a, a, b, b])
+        XCTAssertEqual(result.compactMap(\.anchorCharIndex), [1, 1, 1, 2, 2])
+        XCTAssertNil(move(0, 3, true))
+        XCTAssertFalse(DocsPhotoRows.canPair(photos[3], beside: photos[1], images: photos, visible: all.subtracting([ids[2]])))
+        photos[2].isLocked = true
+        XCTAssertNil(move(3, 1, true))
+    }
+
     @MainActor func testDirectTouchFindsAllThreeLanesAtTheSameTop() throws {
         var note = VeritasDocument(title: "Trio", layoutMode: .textDocument, richBodyPlainText: "Photos")
         note.textBlocks = [TextBlock()]

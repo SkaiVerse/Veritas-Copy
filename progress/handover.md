@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.8 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+codex/craft-tables after 109e96e47bab3941c8d274c7bebe9d1c4b15230d. Local-only instruction in effect. Windows Python 3.11. Clip 11 at 56 and 85 seconds. The edge indicator and commit rejected every grouped source. Share visible, unlocked, same-anchor member and capacity checks. Reorder the involved slots only or separate and join a new pair or trio in the existing single history action. Keep intervening objects, IDs, original bytes and no-op drops unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 234 tests. Added portable shared eligibility and hosted reversal, trio reorder, transfer, anchor, no-op, locked peer and overflow cases. |
+| Local Apple suite | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare travelling divider, commit, cancellation, live lift appearance and separation onto an independent line in both panes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.7 · BM-03 BM-14 BM-16 BM-18 BM-20 IX-19 · 2026-12-31
 
 codex/craft-tables after 2e862c6bb46f8422555788d8e76898dbfbafb548. Local-only instruction in effect. Windows Python 3.11. Direct layout searched only the last two equal-top rectangles, so a first-lane tap in a trio could miss. Preserve binary lookup and resolve every sibling at that same top before nearest-row fallback. No recognizer or model changes.
