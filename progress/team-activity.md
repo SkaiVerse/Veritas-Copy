@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.14 · IX-25 IX-28 IX-30 · 2026-12-31
+
+Codex on codex/craft-tables from 70dc08d. Distinguish same-title Docs and bind taps to the displayed owner. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.13 · IX-25 IX-26 IX-30 · 2026-12-31
 
 Codex on codex/craft-tables from a1a3761. Preserve the exact Search Docs occurrence in peer and closed Docs. Docs scope only. Scoped changes to ephemeral Docs jump delivery. No ink engine, canvas or persistence edits.

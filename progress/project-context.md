@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.14 · IX-25 IX-28 IX-30 · 2026-12-31
+
+Comparison 48. Show folder paths, reuse Quick Open identity suffixes for identical names under the same path and avoid repeating a matching title as the excerpt. Hold the exact displayed hit during taps. An older row action cannot open a replacement at the same list index.
+
 ## Docs S02.13 · IX-25 IX-26 IX-30 · 2026-12-31
 
 Comparison 48 and Clip 12. Carry the expected body paragraph and relative match only during the synchronous checked navigation call. Bind it to the exact jump address, rebase in receiving TextKit storage after divider restoration and reject changed text, a different owner or a newer composition. Existing ordinary and tag jumps retain their original behavior.

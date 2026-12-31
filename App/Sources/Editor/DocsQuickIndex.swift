@@ -252,6 +252,19 @@ struct DocsQuickIndex {
         }
     }
 
+    static func contentLocations(_ hits: [DocsContentSearch.Hit], folders: DocsFolders) -> [UUID: String] {
+        let rows = hits.compactMap { hit -> DocsQuickRow? in
+            guard let card = folders.byID[hit.id] else { return nil }
+            return DocsQuickRow(target: .root(hit.id), title: hit.title.isEmpty ? "Untitled" : hit.title,
+                                path: folders.path(card), kind: "Doc")
+        }
+        var labels = [UUID: String]()
+        for row in distinguish(rows) {
+            if let id = row.root { labels[id] = row.path }
+        }
+        return labels
+    }
+
     static func distinguish(_ rows: [DocsQuickRow]) -> [DocsQuickRow] {
         let groups = Dictionary(grouping: rows.indices) { i in [rows[i].kind, rows[i].path, rows[i].title] }
         var result = rows

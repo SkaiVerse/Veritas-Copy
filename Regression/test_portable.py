@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_content_results_bind_both_the_label_and_tap_to_the_owner(self):
+        editor = Path("App/Sources/Editor")
+        source = (editor / "DocsQuickOpen.swift").read_text(encoding="utf-8")
+        for token in ("DocsQuickIndex.contentLocations(next.hits", "locations[hit.id]", "open(i, displayed: hit)",
+                      "displayed == nil || displayed == result.hits[index]"):
+            self.assertIn(token, source)
+        index = (editor / "DocsQuickIndex.swift").read_text(encoding="utf-8")
+        labels = index[index.index("static func contentLocations"):index.index("static func distinguish")]
+        self.assertIn("folders.path(card)", labels)
+        self.assertIn("for row in distinguish(rows)", labels)
+
     def test_s02_occurrences_are_scoped_to_one_block_jump_and_resolved_in_live_storage(self):
         editor = Path("App/Sources/Editor")
         text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

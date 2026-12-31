@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.14 · IX-25 IX-28 IX-30 · 2026-12-31
+
+Device verification remains open for S02.14. Next check more secondary sources and linked Collection scope. On iPad test narrow panes, long folder paths, VoiceOver, rapid result refresh, keyboard and both handwriting modes.
+
 ## Docs S02.13 · IX-25 IX-26 IX-30 · 2026-12-31
 
 Device verification remains open for S02.13. Next disambiguate equal-title results and address secondary sources. Verify current, peer and closed destinations, focus, return and both handwriting modes on iPad.

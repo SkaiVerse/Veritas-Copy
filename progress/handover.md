@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.14 · IX-25 IX-28 IX-30 · 2026-12-31
+
+codex/craft-tables after 70dc08de0808a7e432934b4c4ea00418c0d88847. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Show folder paths, reuse Quick Open identity suffixes for identical names under the same path and avoid repeating a matching title as the excerpt. Hold the exact displayed hit during taps. An older row action cannot open a replacement at the same list index.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-25 IX-28 IX-30 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 308 tests. Hosted duplicate-owner fixture and portable checks cover folder labeling and action identity. |
+| Local Apple suite | IX-25 IX-28 IX-30 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-25 IX-28 IX-30 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next check more secondary sources and linked Collection scope. On iPad test narrow panes, long folder paths, VoiceOver, rapid result refresh, keyboard and both handwriting modes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.13 · IX-25 IX-26 IX-30 · 2026-12-31
 
 codex/craft-tables after a1a376183a459142094f00bf69c20588e5853f52. Local-only instruction in effect. Windows Python 3.11. Comparison 48 and Clip 12. Carry the expected body paragraph and relative match only during the synchronous checked navigation call. Bind it to the exact jump address, rebase in receiving TextKit storage after divider restoration and reject changed text, a different owner or a newer composition. Existing ordinary and tag jumps retain their original behavior.

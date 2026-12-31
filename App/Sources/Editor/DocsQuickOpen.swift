@@ -42,7 +42,7 @@ struct DocsQuickOpen: View {
                 .padding([.horizontal, .top])
             }
             if contentActive && tag == nil {
-                DocsContentBrowser(query: $query, cards: folders.docs, store: store,
+                DocsContentBrowser(query: $query, folders: folders, store: store,
                                    mounted: Set([primary, secondary].compactMap { $0 }),
                                    live: contentOwners, choose: chooseContent)
             } else {
@@ -263,7 +263,7 @@ private struct DocsContentBrowser: View {
     }
 
     @Binding var query: String
-    let cards: [NoteCardSummary]
+    let folders: DocsFolders
     let store: VeritasLibraryStore
     let mounted: Set<UUID>
     let live: () -> [UUID: VeritasDocument]
@@ -272,13 +272,14 @@ private struct DocsContentBrowser: View {
     @FocusState private var focused: Bool
     @State private var completed: Request?
     @State private var result = DocsContentSearch.Results()
+    @State private var locations = [UUID: String]()
     @State private var selected = 0
     @State private var retry = 0
     @State private var problem: String?
 
     private var request: Request {
         Request(term: query.trimmingCharacters(in: .whitespacesAndNewlines),
-                retry: retry, mounted: mounted, cards: cards)
+                retry: retry, mounted: mounted, cards: folders.docs)
     }
 
     var body: some View {
@@ -328,12 +329,18 @@ private struct DocsContentBrowser: View {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     ForEach(result.hits.indices, id: \.self) { i in
                         let hit = result.hits[i]
-                        Button { open(i) } label: {
+                        Button { open(i, displayed: hit) } label: {
                             HStack {
                                 Image(systemName: "doc.text").foregroundStyle(.secondary)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(hit.title.isEmpty ? "Untitled" : hit.title).lineLimit(1)
-                                    Text(hit.preview).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                                    if !hit.titleMatch && !hit.preview.isEmpty {
+                                        Text(hit.preview).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                                    }
+                                    if let path = locations[hit.id] {
+                                        Text(path).font(.caption).foregroundStyle(.secondary)
+                                            .lineLimit(1).truncationMode(.middle)
+                                    }
                                 }
                                 Spacer()
                                 if hit.count > 0 {
@@ -369,6 +376,7 @@ private struct DocsContentBrowser: View {
             let next = try await DocsContentSearch.read(key.cards, live: live(), mounted: key.mounted,
                                                         query: search, store: store)
             guard !Task.isCancelled, key == request else { return }
+            locations = DocsQuickIndex.contentLocations(next.hits, folders: folders)
             result = next
         } catch {
             guard !Task.isCancelled, key == request else { return }
@@ -382,8 +390,9 @@ private struct DocsContentBrowser: View {
         selected = (selected + delta + result.hits.count) % result.hits.count
     }
 
-    private func open(_ index: Int) {
-        guard completed == request, result.hits.indices.contains(index) else { return }
+    private func open(_ index: Int, displayed: DocsContentSearch.Hit? = nil) {
+        guard completed == request, result.hits.indices.contains(index),
+              displayed == nil || displayed == result.hits[index] else { return }
         do {
             try choose(result.hits[index], DocsSearchQuery(request.term))
             dismiss()
