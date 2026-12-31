@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G05.9 · AC-11 IT-08 IT-12 IT-14 ST-05 · 2026-12-31
+
+Codex on codex/craft-tables from 62d026b. Keep inline code distinct in Markdown and HTML exports. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G05.8 · AC-11 IT-05 IT-08 IT-14 ST-05 · 2026-12-31
 
 Codex on codex/craft-tables from 4cdbd62. Preserve fixed-width source styling in scoped rich output. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.9 · AC-11 IT-08 IT-12 IT-14 ST-05 · 2026-12-31
+
+Device verification remains open for G05.9. Verify actual files and Markdown clients. Multiline inline code falls back to escaped text. Next check import warnings and original files.
+
 ## Docs G05.8 · AC-11 IT-05 IT-08 IT-14 ST-05 · 2026-12-31
 
 Device verification remains open for G05.8. Inspect actual RTF fonts and printed glyphs, page count and mixed-script text. Next inspect Markdown and HTML spans.

@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_inline_markup_uses_scoped_emphasis_and_safe_delimiters(self):
+        view = Path("App/Sources/Editor/DocsExportPayload.swift").read_text(encoding="utf-8")
+        block = view[view.index("private func inlineText"):view.index("func text(_ style:")]
+        self.assertIn("source.emphasis(for: id", block)
+        self.assertIn("DocsExportBuilder.escapeHTML(text)", block)
+        self.assertIn("count: longest + 1", block)
+        self.assertIn("guard style != .plain", block)
+        self.assertNotIn("attrs[.link]", block)
+        self.assertIn("style: style, skip: 2", view)
+
     def test_g05_scoped_print_and_rtf_keep_code_without_transferring_attributes(self):
         root = Path("App/Sources/Editor")
         source = (root / "DocsExportSource.swift").read_text(encoding="utf-8")

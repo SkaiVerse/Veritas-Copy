@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.9 · AC-11 IT-08 IT-12 IT-14 ST-05 · 2026-12-31
+
+Use the same scoped emphasis projection as print. Escape HTML before wrapping portable styles. Delimit single-line Markdown code with a backtick run longer than the selected content, padding the edges where necessary. Keep plain text literal, omit attributed destinations and preserve task prefixes.
+
 ## Docs G05.8 · AC-11 IT-05 IT-08 IT-14 ST-05 · 2026-12-31
 
 The reviewed PDF and RTF projection kept emphasis but stripped inline code width. Rebuild monospaced runs from the permitted font traits, respecting the selected UTF-16 slice. Preserve bold and italic without copying link destinations or foreign attributes. Give RTF code and TeX blocks a fixed-width font.

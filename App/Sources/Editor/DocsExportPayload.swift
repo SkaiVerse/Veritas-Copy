@@ -120,6 +120,47 @@ struct DocsExportPayload {
 
     enum Style { case plain, markdown, html }
 
+    /// Build inline markup only from the same visible runs allowed into print.
+    /// No original attachments, link targets or arbitrary document attributes.
+    private func inlineText(_ value: String, id: UUID?, style: Style, skip: Int = 0) -> String {
+        guard style != .plain else { return value }
+        let face = UIFont.systemFont(ofSize: 14)
+        let line = NSMutableAttributedString(string: value, attributes: [.font: face])
+        source.emphasis(for: id, text: value, onto: line, base: face, selectionOnly: options.scope == .selection)
+        let ns = value as NSString
+        guard line.length > skip else { return "" }
+        var result = ""
+        line.enumerateAttributes(in: NSRange(location: skip, length: line.length - skip)) { attrs, range, _ in
+            let text = ns.substring(with: range)
+            let traits = (attrs[.font] as? UIFont)?.fontDescriptor.symbolicTraits ?? []
+            let struck = attrs[.strikethroughStyle] != nil
+            let mono = traits.contains(.traitMonoSpace)
+            if style == .html {
+                var run = DocsExportBuilder.escapeHTML(text)
+                if mono { run = "<code>" + run + "</code>" }
+                if traits.contains(.traitBold) { run = "<strong>" + run + "</strong>" }
+                if traits.contains(.traitItalic) { run = "<em>" + run + "</em>" }
+                if struck { run = "<s>" + run + "</s>" }
+                if attrs[.underlineStyle] != nil { run = "<u>" + run + "</u>" }
+                result += run
+            } else if mono && !text.contains(where: { $0.isNewline }) {
+                var longest = 0, ticks = 0
+                for byte in text.utf8 {
+                    ticks = byte == 96 ? ticks + 1 : 0
+                    longest = max(longest, ticks)
+                }
+                let fence = String(repeating: "\u{60}", count: longest + 1)
+                let pad = text.hasPrefix("\u{60}") || text.hasSuffix("\u{60}") ||
+                    (text.hasPrefix(" ") && text.hasSuffix(" ") && text.contains(where: { $0 != " " }))
+                let edge = pad ? " " : ""
+                result += fence + edge + text + edge + fence
+            } else {
+                result += CollectionExport.escapeMarkdown(text)
+            }
+        }
+        return result
+    }
+
     func text(_ style: Style, assets: [UUID: String] = [:]) -> String {
         let html = style == .html, md = style == .markdown
         func escape(_ value: String) -> String {
@@ -183,11 +224,13 @@ struct DocsExportPayload {
         var anchors = [UUID: Int]()
         for fragment in fragments {
             switch fragment {
-            case .line(let value, _, let done, _):
+            case .line(let value, let id, let done, _):
                 if md && (value.hasPrefix("○ ") || done) {
-                    paragraph((done ? "- [x] " : "- [ ] ") + escape(String(value.dropFirst(2))))
-                } else if html && done { paragraph("<s>\(escape(value))</s>") }
-                else { paragraph(escape(value)) }
+                    paragraph((done ? "- [x] " : "- [ ] ") + inlineText(value, id: id, style: style, skip: 2))
+                } else {
+                    let line = inlineText(value, id: id, style: style)
+                    paragraph(html && done ? "<s>\(line)</s>" : line)
+                }
             case .pageBreak: lines.append(html ? "<hr class=\"break\">" : (md ? "<!-- pagebreak -->" : "\u{000C}"))
             case .pageCard(let id, let name, _):
                 let n = anchors.count + 1

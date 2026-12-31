@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.9 · AC-11 IT-08 IT-12 IT-14 ST-05 · 2026-12-31
+
+codex/craft-tables after 62d026b0b6067f5f94e78307a4c4fc5228b932b0. Local-only instruction in effect. Windows Python 3.11. Use the same scoped emphasis projection as print. Escape HTML before wrapping portable styles. Delimit single-line Markdown code with a backtick run longer than the selected content, padding the edges where necessary. Keep plain text literal, omit attributed destinations and preserve task prefixes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-11 IT-08 IT-12 IT-14 ST-05 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 286 tests. Hosted Unicode, embedded tag, backticks, hidden URL and adjacent text tests plus portable scope and escaping checks. |
+| Local Apple suite | AC-11 IT-08 IT-12 IT-14 ST-05 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-11 IT-08 IT-12 IT-14 ST-05 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify actual files and Markdown clients. Multiline inline code falls back to escaped text. Next check import warnings and original files. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.8 · AC-11 IT-05 IT-08 IT-14 ST-05 · 2026-12-31
 
 codex/craft-tables after 4cdbd620ae5630b633f7eac980c9c20cfe132d40. Local-only instruction in effect. Windows Python 3.11. The reviewed PDF and RTF projection kept emphasis but stripped inline code width. Rebuild monospaced runs from the permitted font traits, respecting the selected UTF-16 slice. Preserve bold and italic without copying link destinations or foreign attributes. Give RTF code and TeX blocks a fixed-width font.

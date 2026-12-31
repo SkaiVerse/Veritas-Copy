@@ -7,6 +7,30 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testScopedInlineMarkupEscapesTagsAndKeepsLiteralBackticks() throws {
+        let code = "\u{60}<tag>😀\u{60}"
+        let body = "SECRET " + code + " HIDDEN"
+        let range = (body as NSString).range(of: code)
+        let rich = NSMutableAttributedString(string: body)
+        rich.addAttributes([.font: DocsInlineCode.font(from: .boldSystemFont(ofSize: 16)),
+                            .link: "https://private.invalid"], range: range)
+        let note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: body)
+        let snap = TextBlockSnapshot(noteID: note.id, index: TextBlockIndex(body), rich: rich, caret: 0)
+        let selected = try XCTUnwrap(DocsExportSource(document: note, snapshot: snap, route: DocsPageRoute(), range: range))
+        let payload = DocsExportPayload(source: selected, options: .init(scope: .selection, showTitle: false),
+                                        includeSubpages: false, previews: [:])
+        let html = payload.text(.html)
+        XCTAssertTrue(html.contains("<strong><code>\u{60}&lt;tag&gt;😀\u{60}</code></strong>"))
+        XCTAssertFalse(html.contains("<tag>"))
+        let md = payload.text(.markdown)
+        XCTAssertTrue(md.contains("\u{60}\u{60} " + code + " \u{60}\u{60}"))
+        XCTAssertEqual(payload.text(.plain), code)
+        for privateValue in ["SECRET", "HIDDEN", "private.invalid"] {
+            XCTAssertFalse(html.contains(privateValue))
+            XCTAssertFalse(md.contains(privateValue))
+        }
+    }
+
     func testInlineCodeSelectionPreservesFontWithoutCopyingLinksOrNeighbors() throws {
         let body = "LEFT let x RIGHT"
         let rich = NSMutableAttributedString(string: body)
