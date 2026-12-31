@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F03.4 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
+
+Codex on codex/craft-tables from 365f235. Per-window day filters and first weekday. Docs Calendar presentation only. No ink engine, canvas or document format changes.
+
 ## Docs F03.3 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
 
 Codex on codex/craft-tables from dcdaaf0. Day menus with explicit date and template choices. Docs Calendar presentation only. No ink engine, canvas or document format changes.

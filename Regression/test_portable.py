@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_calendar_visibility_is_presentation_only(self):
+        code = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
+        menu = code[code.index("private var displayMenu"):code.index("var body: some View")]
+        for token in ("$showTasks", "$showNotes", "$showFinished", "$weekStart", "System Default"):
+            self.assertIn(token, menu)
+        for token in ("request =", "store.", "selectedDay =", "openDaily("):
+            self.assertNotIn(token, menu)
+        for token in ("calendar: weekCalendar", r".environment(\.calendar, weekCalendar)", "showNotes ? notes",
+                      "showTasks ? tasks", "if showFinished { completedWork }", "dayMenu(day, notes: notes)"):
+            self.assertIn(token, code)
+
     def test_f03_day_menu_freezes_target_before_lookup(self):
         code = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
         for token in ("request = .open(card.id, day)", "startTask(for: day)", "let currentMatches = index.entries[day]",

@@ -4,6 +4,21 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    func testCalendarStartPreferenceKeepsSystemZoneAndRestoresDefault() throws {
+        var system = Calendar(identifier: .gregorian)
+        system.timeZone = try XCTUnwrap(TimeZone(identifier: "Pacific/Kiritimati"))
+        system.firstWeekday = 1
+        for weekday in [0, -1, 8] {
+            XCTAssertEqual(DocsCalendarWeek.calendar(startingOn: weekday, system: system), system)
+        }
+        for weekday in 1...7 {
+            let calendar = DocsCalendarWeek.calendar(startingOn: weekday, system: system)
+            XCTAssertEqual(calendar.timeZone, system.timeZone)
+            XCTAssertEqual(calendar.firstWeekday, weekday)
+        }
+        XCTAssertEqual(system.firstWeekday, 1)
+    }
+
     func testWeekHandlesSkippedDayAndCountsByCivilOwnerOnce() throws {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = try XCTUnwrap(TimeZone(identifier: "Pacific/Apia"))

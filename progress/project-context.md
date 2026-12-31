@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.4 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
+
+Comparison 31. Calendar Display controls tasks, completed work and notes independently. Keep each day menu available with filters off. Apply one weekday preference to both the week and date picker without changing the system time zone. No provider access.
+
 ## Docs F03.3 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
 
 V49 at 12 seconds shows separate Task and Daily Note actions on a neighbouring date. Pass the chosen day through task defaults and note requests. Resolve restored owners individually. Capture blank versus default at invocation, clear the checkbox on day change and recheck ownership before and after asynchronous template reads.

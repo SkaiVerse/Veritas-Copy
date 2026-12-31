@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.4 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
+
+codex/craft-tables after 365f2356bb142d8096db1d1f6b74ba5ee43d461a. Local-only instruction in effect. Windows Python 3.11. Comparison 31. Calendar Display controls tasks, completed work and notes independently. Keep each day menu available with filters off. Apply one weekday preference to both the week and date picker without changing the system time zone. No provider access.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 186 tests. Added menu checks and hosted weekday and zone tests. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check all eight visibility combinations, two windows, system locale changes and date picker week starts on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F03.3 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
 
 codex/craft-tables after dcdaaf0fc0cdbb3bb540e09b164829ae144df2ad. Local-only instruction in effect. Windows Python 3.11. V49 at 12 seconds shows separate Task and Daily Note actions on a neighbouring date. Pass the chosen day through task defaults and note requests. Resolve restored owners individually. Capture blank versus default at invocation, clear the checkbox on day change and recheck ownership before and after asynchronous template reads.

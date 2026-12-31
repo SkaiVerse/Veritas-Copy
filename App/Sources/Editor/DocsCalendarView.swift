@@ -22,6 +22,10 @@ struct DocsCalendarView: View {
     @Environment(\.docsFolderSource) private var folderSource
     @Environment(\.dismiss) private var dismiss
     @AppStorage(DocsDailyPlan.preference) private var template = ""
+    @SceneStorage("docs.calendar.start") private var weekStart = 0
+    @SceneStorage("docs.calendar.tasks") private var showTasks = true
+    @SceneStorage("docs.calendar.notes") private var showNotes = true
+    @SceneStorage("docs.calendar.finished") private var showFinished = true
     @State private var selectedDay = TextNoteDay(Date())
     @State private var scan = DocsTaskScan()
     @State private var generation = UUID()
@@ -61,6 +65,25 @@ struct DocsCalendarView: View {
     private var matches: [NoteCardSummary] { index.entries[selectedDay] ?? [] }
     private var nonDailyDocs: [NoteCardSummary] { DocsTaskDestinationResolver.availableDocs(in: summaries) }
     private var writable: Bool { browseTask == nil || capture != nil }
+    private var weekCalendar: Calendar { DocsCalendarWeek.calendar(startingOn: weekStart) }
+
+    private var displayMenu: some View {
+        Menu {
+            Section("Show on Day Cards") {
+                Toggle("Tasks", isOn: $showTasks)
+                Toggle("Daily Notes", isOn: $showNotes)
+                Toggle("Completed Tasks", isOn: $showFinished)
+            }
+            Picker("Start Week On", selection: $weekStart) {
+                Text("System Default").tag(0)
+                let names = weekCalendar.standaloneWeekdaySymbols
+                ForEach(names.indices, id: \.self) { i in Text(names[i]).tag(i + 1) }
+            }
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+        }
+        .accessibilityLabel("Calendar Display")
+    }
 
     var body: some View {
         NavigationStack {
@@ -74,6 +97,7 @@ struct DocsCalendarView: View {
                         ),
                         displayedComponents: .date
                     )
+                    .environment(\.calendar, weekCalendar)
                     HStack {
                         Button("Previous Day", systemImage: "chevron.left") {
                             if let prev = selectedDay.adding(days: -1) { selectedDay = prev }
@@ -94,7 +118,10 @@ struct DocsCalendarView: View {
                 }
 
                 dayCards
-                completedWork
+                if !showTasks && showFinished && scan.failed > 0 {
+                    Button("Partial results · \(scan.failed) unreadable Docs · Retry") { refresh += 1 }
+                }
+                if showFinished { completedWork }
                 if let notice {
                     Section { Text(notice).foregroundStyle(.secondary).font(.caption) }
                 }
@@ -105,7 +132,10 @@ struct DocsCalendarView: View {
             .disabled(request != nil)
             .navigationTitle("Calendar")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) { displayMenu }
+            }
             .task(id: revision) { await reload() }
             .onChange(of: selectedDay) { _, _ in
                 notice = nil
@@ -148,7 +178,7 @@ struct DocsCalendarView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var dayCards: some View {
-        let week = DocsCalendarWeek(containing: selectedDay, rows: scan.rows)
+        let week = DocsCalendarWeek(containing: selectedDay, rows: scan.rows, calendar: weekCalendar)
         let daily = index.entries
         return Section {
             if week.days.isEmpty {
@@ -168,6 +198,10 @@ struct DocsCalendarView: View {
     private func dayCard(_ day: TextNoteDay, tasks: [TextTaskRow], finished: Int,
                          notes: [NoteCardSummary]) -> some View {
         let active = day == selectedDay
+        let previewNotes = showNotes ? notes : []
+        let previewTasks = showTasks ? tasks : []
+        let counts = [showTasks ? "\(tasks.count) open" : nil, showFinished ? "\(finished) completed" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
         let vertical = typeSize.isAccessibilitySize || widthClass == .compact
         let layout = vertical ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                               : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
@@ -196,18 +230,18 @@ struct DocsCalendarView: View {
             .accessibilityAddTraits(active ? .isSelected : [])
             if active {
                 selectedContent(tasks)
-            } else {
+            } else if !previewNotes.isEmpty || !previewTasks.isEmpty || (showFinished && finished > 0) {
                 Button { selectedDay = day } label: {
                     VStack(alignment: .leading, spacing: 6) {
-                        if !notes.isEmpty {
+                        if !previewNotes.isEmpty {
                             Label(notes.count == 1 ? (notes.first?.title ?? "Daily Note") : "\(notes.count) Daily Notes",
                                   systemImage: "doc.text")
                         }
-                        if let task = tasks.min(by: { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) {
+                        if let task = previewTasks.min(by: { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) {
                             Label(task.title, systemImage: "square")
                         }
-                        if !isLoadingTasks && (!tasks.isEmpty || finished > 0) {
-                            Text("\(tasks.count) open · \(finished) completed").font(.caption)
+                        if !isLoadingTasks && (!previewTasks.isEmpty || (showFinished && finished > 0)) {
+                            Text(counts).font(.caption)
                         }
                     }
                     .lineLimit(2)
@@ -217,7 +251,9 @@ struct DocsCalendarView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Select \(day.key), \(notes.count) notes, \(tasks.count) open tasks, \(finished) completed")
+                .accessibilityLabel("Select \(day.key)" + (showNotes ? ", \(notes.count) notes" : "") + (counts.isEmpty ? "" : ", " + counts))
+            } else if !vertical {
+                Spacer(minLength: 0)
             }
             dayMenu(day, notes: notes)
         }
@@ -229,33 +265,40 @@ struct DocsCalendarView: View {
 
     private func selectedContent(_ tasks: [TextTaskRow]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            if isLoadingTasks { ProgressView() }
-            else {
-                if scan.failed > 0 {
-                    Button("Partial results · \(scan.failed) unreadable Docs · Retry") { refresh += 1 }
+            if showTasks {
+                if isLoadingTasks { ProgressView() }
+                else {
+                    if scan.failed > 0 {
+                        Button("Partial results · \(scan.failed) unreadable Docs · Retry") { refresh += 1 }
+                    }
+                    if tasks.isEmpty && scan.failed == 0 {
+                        Text("No open tasks found for this day.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    ForEach(DocsPlannedTask.ordered(on: selectedDay, rows: tasks)) { item in
+                        plannedTaskButton(item)
+                    }
                 }
-                if tasks.isEmpty && scan.failed == 0 {
-                    Text("No open tasks found for this day.").font(.footnote).foregroundStyle(.secondary)
-                }
-                ForEach(DocsPlannedTask.ordered(on: selectedDay, rows: tasks)) { item in
-                    plannedTaskButton(item)
-                }
-            }
-            if writable {
-                Button("Add Task for \(selectedDay.key)", systemImage: "checklist") { startTask(for: selectedDay) }
-                    .accessibilityHint("Choose an existing document to schedule without creating a Daily Note.")
-            }
-            if matches.count > 1 { Text("Multiple notes for this day. Choose one.").foregroundStyle(.secondary) }
-            ForEach(matches) { card in
-                Button { request = .open(card.id, selectedDay) } label: {
-                    Label(DocsDailyPlan.label(card, folders: folders), systemImage: "doc.text")
+                if writable {
+                    Button("Add Task for \(selectedDay.key)", systemImage: "checklist") { startTask(for: selectedDay) }
+                        .accessibilityHint("Choose an existing document to schedule without creating a Daily Note.")
                 }
             }
-            if writable && matches.isEmpty {
-                if !template.isEmpty { Toggle("Use blank instead of default", isOn: $blank) }
-                Button("Create Daily Note", systemImage: "plus.circle") { request = .create(selectedDay, template: blank ? "" : template) }
-            } else if !writable && matches.isEmpty {
-                Text("No Daily Note for this day.").foregroundStyle(.secondary)
+            if showNotes {
+                if matches.count > 1 { Text("Multiple notes for this day. Choose one.").foregroundStyle(.secondary) }
+                ForEach(matches) { card in
+                    Button { request = .open(card.id, selectedDay) } label: {
+                        Label(DocsDailyPlan.label(card, folders: folders), systemImage: "doc.text")
+                    }
+                }
+                if writable && matches.isEmpty {
+                    if !template.isEmpty { Toggle("Use blank instead of default", isOn: $blank) }
+                    Button("Create Daily Note", systemImage: "plus.circle") { request = .create(selectedDay, template: blank ? "" : template) }
+                } else if !writable && matches.isEmpty {
+                    Text("No Daily Note for this day.").foregroundStyle(.secondary)
+                }
+            }
+            if !showNotes && !showTasks {
+                Text("Use the day menu for actions.").font(.footnote).foregroundStyle(.secondary)
             }
         }
         .buttonStyle(.borderless)

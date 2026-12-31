@@ -238,6 +238,13 @@ struct DocsCalendarWeek {
     private(set) var pending = [TextNoteDay: [TextTaskRow]]()
     private(set) var completed = [TextNoteDay: [TextTaskRow]]()
 
+    static func calendar(startingOn weekday: Int, system: Calendar = .current) -> Calendar {
+        guard (1...7).contains(weekday) else { return system }
+        var result = system
+        result.firstWeekday = weekday
+        return result
+    }
+
     init(containing day: TextNoteDay, rows: [TextTaskRow], calendar: Calendar = .current) {
         let zone = calendar.timeZone
         guard let anchor = day.date(in: zone),
