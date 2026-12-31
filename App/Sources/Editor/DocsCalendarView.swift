@@ -1,5 +1,7 @@
 import SwiftUI
 import ImageIO
+import CoreTransferable
+import UniformTypeIdentifiers
 import DocumentModel
 
 /// Offline-first Home Calendar navigator for Docs (8P.7 / R11–R13 / A01 / A04).
@@ -41,6 +43,8 @@ struct DocsCalendarView: View {
     @State private var composing: Composer?
     @State private var editing: DocsTaskSession?
     @State private var review: DayReview?
+    @State private var targetedDay: TextNoteDay?
+    @State private var dropped: CalendarDrop?
 
     private struct DayReview: Identifiable {
         let id = UUID()
@@ -227,6 +231,14 @@ struct DocsCalendarView: View {
                 catch is CancellationError {}
                 catch { failure = error.localizedDescription }
             }
+            .alert("Reschedule Task?", isPresented: Binding(
+                get: { dropped != nil }, set: { if !$0 { dropped = nil } }
+            ), presenting: dropped) { proposal in
+                Button("Schedule") { confirmDrop(proposal) }
+                Button("Cancel", role: .cancel) {}
+            } message: { proposal in
+                Text("Schedule “\(proposal.row.title)” for \(proposal.target.key)? The original note, deadline and reminder stay in place.")
+            }
             .sheet(item: $review) { session in
                 CalendarReviewSheet(day: session.day, tasks: session.tasks) { rows, target in
                     guard selectedDay == session.day, review?.id == session.id, !rows.isEmpty,
@@ -285,6 +297,24 @@ struct DocsCalendarView: View {
                 let tasks = week.pending[day] ?? []
                 let notes = daily[day] ?? []
                 dayCard(day, tasks: tasks, finished: week.completed[day]?.count ?? 0, notes: notes)
+                    .overlay {
+                        if targetedDay == day {
+                            RoundedRectangle(cornerRadius: 17).stroke(Color.accentColor, lineWidth: 2)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .dropDestination(for: CalendarDrag.self) { items, _ in
+                        targetedDay = nil
+                        guard canScheduleDrag, items.count == 1, let item = items.first,
+                              item.generation == generation, item.origin == selectedDay,
+                              day != item.origin, day.date() != nil,
+                              let row = scan.rows.first(where: { $0.id == item.id && !$0.completed }) else { return false }
+                        dropped = CalendarDrop(row: row, target: day, drag: item)
+                        return true
+                    } isTargeted: { active in
+                        if active && canScheduleDrag && day != selectedDay { targetedDay = day }
+                        else if targetedDay == day { targetedDay = nil }
+                    }
                     .id(day)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
@@ -545,6 +575,24 @@ struct DocsCalendarView: View {
 
     private var canEditTasks: Bool { editOwners != nil && browseTask == nil && live.isEmpty }
 
+    private var canScheduleDrag: Bool {
+        canEditTasks && showTasks && !isLoadingTasks && scan.failed == 0 && request == nil &&
+            review == nil && editing == nil && composing == nil
+    }
+
+    @MainActor
+    private func confirmDrop(_ proposal: CalendarDrop) {
+        do {
+            guard canScheduleDrag, proposal.drag.generation == generation,
+                  proposal.drag.origin == selectedDay, proposal.target.date() != nil,
+                  proposal.drag.id == proposal.row.id else { throw DocsPlanningError.changed }
+            try updateOwners([proposal.row.noteID]) { source in
+                try DocsTaskWorkspace.reschedule([proposal.row], to: proposal.target, in: source)
+            }
+            selectedDay = proposal.target
+        } catch { taskFailure = error.localizedDescription }
+    }
+
     @MainActor
     private func toggle(_ row: TextTaskRow) {
         do {
@@ -591,6 +639,8 @@ struct DocsCalendarView: View {
                 }
             }
             .accessibilityHint(canEditTasks ? "Edit without leaving Calendar" : "Show in Document")
+            .modifier(CalendarTaskLift(drag: canScheduleDrag && !item.row.completed
+                                        ? CalendarDrag(id: item.id, generation: generation, origin: selectedDay) : nil))
             if !stack { Spacer(minLength: 0) }
             if canEditTasks {
                 HStack(spacing: 2) {
@@ -735,6 +785,31 @@ struct DocsCalendarView: View {
             }
             rememberAndDismiss()
         } catch { taskFailure = error.localizedDescription }
+    }
+}
+
+private struct CalendarDrag: Codable, Transferable {
+    let id: String
+    let generation: UUID
+    let origin: TextNoteDay
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: UTType(exportedAs: "com.veritas.notes.calendar-task", conformingTo: .data))
+            .visibility(.ownProcess)
+    }
+}
+
+private struct CalendarDrop {
+    let row: TextTaskRow
+    let target: TextNoteDay
+    let drag: CalendarDrag
+}
+
+private struct CalendarTaskLift: ViewModifier {
+    let drag: CalendarDrag?
+    @ViewBuilder func body(content: Content) -> some View {
+        if let drag { content.draggable(drag) }
+        else { content }
     }
 }
 

@@ -14,6 +14,20 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_calendar_drag_is_local_and_needs_explicit_confirmation(self):
+        view = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
+        drag = view[view.index("private struct CalendarDrag"):view.index("private struct CalendarDrop")]
+        self.assertIn(".visibility(.ownProcess)", drag)
+        self.assertNotIn("title", drag)
+        drop = view[view.index(".dropDestination(for: CalendarDrag"):view.index(".id(day)")]
+        for token in ("items.count == 1", "item.generation == generation", "item.origin == selectedDay",
+                      "!$0.completed", "dropped = CalendarDrop"):
+            self.assertIn(token, drop)
+        self.assertNotIn("updateOwners", drop)
+        confirm = view[view.index("private func confirmDrop"):view.index("private func toggle(")]
+        self.assertLess(confirm.index("proposal.drag.generation == generation"), confirm.index("try updateOwners"))
+        self.assertLess(confirm.index("try updateOwners"), confirm.index("selectedDay = proposal.target"))
+
     def test_f03_date_picker_preserves_classic_and_uses_the_same_day_url(self):
         app = Path("App/Sources/Editor")
         picker = (app / "DocsInsertPicker.swift").read_text(encoding="utf-8")

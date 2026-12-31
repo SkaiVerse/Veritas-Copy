@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.16 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
+
+Comparison 29. Use the Collection board pattern for a process-local Calendar drag. Transfer only identity, originating date and scan generation. Offer a highlighted target and confirmation. Recheck the generation, exact source and destination before the checked schedule operation. The date button remains available independently.
+
 ## Docs F03.15 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-13 · 2026-12-31
 
 Comparison 70. Add Date & Time and /time to the modern chooser. Optionally include the selected local time in the visible text. The existing day link keeps its civil date. Preserve Today, Classic insertion and archived URLs.

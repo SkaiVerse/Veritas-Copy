@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.16 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
+
+codex/craft-tables after c23c7d04854ef4c6a05a93e75f0666feecf3bd17. Local-only instruction in effect. Windows Python 3.11. Comparison 29. Use the Collection board pattern for a process-local Calendar drag. Transfer only identity, originating date and scan generation. Offer a highlighted target and confirmation. Recheck the generation, exact source and destination before the checked schedule operation. The date button remains available independently.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 198 tests. Added payload, generation, completion exclusion and commit ordering checks. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Physical proof needed for List drop delivery, scrolling, drag cancellation, confirmation, VoiceOver, stale drop and split windows. Compare against the day picker route. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F03.15 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-13 · 2026-12-31
 
 codex/craft-tables after d937981210f9f2759e7f59ce07f530e803a7ac32. Local-only instruction in effect. Windows Python 3.11. Comparison 70. Add Date & Time and /time to the modern chooser. Optionally include the selected local time in the visible text. The existing day link keeps its civil date. Preserve Today, Classic insertion and archived URLs.
