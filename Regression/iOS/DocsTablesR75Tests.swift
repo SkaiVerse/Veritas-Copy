@@ -26,8 +26,13 @@ final class DocsTablesR75Tests: XCTestCase {
                 if element.pointee.type == .moveToPoint { starts.append(element.pointee.points[0]) }
             }
             XCTAssertEqual(starts.count, row == 0 ? 6 : 5)
-            XCTAssertEqual(starts.suffix(4).map { $0.x },
-                           [0.25, layout.columns.edge(1), layout.columns.edge(2), layout.width - 0.25])
+            // SwiftUI.Path can store a coordinate as Float before exposing it
+            // through CGPath. Accept only the original or its exact Float round trip.
+            let expected: [CGFloat] = [0.25, layout.columns.edge(1), layout.columns.edge(2), layout.width - 0.25]
+            for (point, edge) in zip(starts.suffix(4), expected) {
+                XCTAssertTrue(point.x == edge || point.x == CGFloat(Float(edge)),
+                              "Unexpected rule at \(point.x), expected \(edge) in row \(row)")
+            }
             XCTAssertEqual(starts.first?.y ?? -1, row == 0 ? 0.25 : (row == 1 ? 40 : 39.75))
         }
     }

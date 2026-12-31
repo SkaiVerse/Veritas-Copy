@@ -90,7 +90,8 @@ final class DocsRowsAndMediaTests: XCTestCase {
 
     func testFileProbeReturnsOnlyVerifiedOrdinaryAssetsAndRetriesAtTheCurrentLocation() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let legacy = root.appendingPathComponent("Doc", isDirectory: true)
+        let shared = root.appendingPathComponent("Assets", isDirectory: true)
+        let legacy = shared.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let fm = FileManager.default
         try fm.createDirectory(at: legacy, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
@@ -103,11 +104,13 @@ final class DocsRowsAndMediaTests: XCTestCase {
         XCTAssertEqual(check("memo.txt", attempt: 1).inspect().1, .loaded)
         XCTAssertNotEqual(file, check("memo.txt", attempt: 1))
         XCTAssertNil(check("../memo.txt").inspect().0)
-        XCTAssertNil(check("Doc").inspect().0)
-        try fm.createSymbolicLink(at: root.appendingPathComponent("alias.txt"),
+        XCTAssertNil(check(legacy.lastPathComponent).inspect().0)
+        try Data("outside".utf8).write(to: root.appendingPathComponent("outside.txt"))
+        XCTAssertEqual(check("outside.txt").inspect().1, .missing)
+        try fm.createSymbolicLink(at: shared.appendingPathComponent("alias.txt"),
                                   withDestinationURL: legacy.appendingPathComponent("memo.txt"))
         XCTAssertNil(check("alias.txt").inspect().0)
-        try Data().write(to: root.appendingPathComponent("empty.txt"))
+        try Data().write(to: shared.appendingPathComponent("empty.txt"))
         XCTAssertEqual(check("empty.txt").inspect().1, .unreadable)
         XCTAssertNil(check("empty.txt").inspect().0)
     }

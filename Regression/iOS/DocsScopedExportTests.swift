@@ -315,10 +315,21 @@ final class DocsScopedExportTests: XCTestCase {
             XCTFail("A duplicate placement must not repeat output")
         } catch CollectionPlacementError.stale {}
         let first = try CollectionPreview.sample(item, view: item.views[0], forExport: true)
-        let updated = try await library.collections.save(item)
+        let unchanged = try await library.collections.save(item)
+        XCTAssertEqual(unchanged.revision, item.revision)
+        XCTAssertEqual(try CollectionPreview.sample(unchanged, view: unchanged.views[0], forExport: true), first)
+
+        // An edit outside the exported view changes its source revision but none of its pixels.
+        var edited = unchanged
+        edited.views.append(CollectionSavedView(name: "Peer"))
+        let updated = try await library.collections.save(edited)
+        XCTAssertNotEqual(unchanged.revision, updated.revision)
         let second = try CollectionPreview.sample(updated, view: updated.views[0], forExport: true)
         XCTAssertEqual(first.rows, second.rows)
         XCTAssertNotEqual(first, second)
+        var expected = first
+        expected.exportRevision = updated.revision
+        XCTAssertEqual(second, expected)
     }
 
     func testSavedViewOutputRejectsStaleAndUnrelatedSnapshots() async throws {
@@ -1278,7 +1289,7 @@ final class DocsScopedExportTests: XCTestCase {
     func testPhase10VerifiedArchiveRecoversAndKeepsEqualTitlePriorCopy() async throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let dir = root.appendingPathComponent("note")
+        let dir = root.appendingPathComponent("Assets", isDirectory: true)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
         let (source, _, _) = try fixture()
@@ -1294,9 +1305,11 @@ final class DocsScopedExportTests: XCTestCase {
         defer { try? fm.removeItem(at: first.deletingLastPathComponent()) }
         let prior = try Data(contentsOf: first)
         // Keep the conflicting global and legacy files inside our disposable root.
-        let nested = dir.appendingPathComponent("legacy")
+        let nested = dir.appendingPathComponent(doc.id.uuidString, isDirectory: true)
         try fm.createDirectory(at: nested, withIntermediateDirectories: false)
         try Data("BAD".utf8).write(to: nested.appendingPathComponent("a.pdf"))
+        XCTAssertEqual(DocsExportFiles.localAsset("private.pdf", directory: nested)?.standardizedFileURL,
+                       dir.appendingPathComponent("private.pdf").standardizedFileURL)
         do {
             _ = try await DocsExportArchive.prepare(doc, directory: nested)
             XCTFail("Conflicting roots were accepted")

@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs DI-16 BK-15 CL-86 IT-05 DT-25 · 2026-12-31
+
+codex/craft-tables after 1d7b514. CircleCI 349 on dbaf62e, Xcode 26.6 Debug simulator. Four methods assumed unrestricted parent lookup, revision changes on identical writes or exact Double precision in SwiftUI.Path. Use a disposable Assets/<UUID> root with an unrelated outside file and conflicting shadow bytes. Assert no-op equality then change a peer view, isolating the export revision. Check each rule at the exact layout value or its exact Float round trip, preserving count, order and Y checks.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | DI-16 BK-15 CL-86 IT-05 DT-25 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 379 portable tests. The full command repeated these and stopped at missing swift. |
+| Apple and iPad | DI-16 BK-15 CL-86 IT-05 DT-25 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Check the corrected cases in Debug and Release, then single and both Split panes, Classic, Pages and Infinite handwriting on iPad. |
+
+Only test fixtures change. Recheck symlinks, truncation, prior-copy safety, stale revisions and visible rule alignment on Apple. Local only. Roll back by reverting this change independently, retaining newer handover entries.
+
 ### Docs IT-18 IT-14 · 2026-12-31
 
 codex/craft-tables after 42b3733. CircleCI 349 on dbaf62e, Xcode 26.6 Debug simulator. Six Word readback methods reported missing word/document.xml. A rooted OPC PartName bypassed the exact ZIP lookup. Resolve one unique declared member relative to the package root and derive its own relationship filename. Leave the generic ZIP lookup and legacy content-type fallback intact. Add stored ZIP fixtures for images, custom names, nested decoys, invalid paths and case ambiguity.
