@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F03.9 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
+
+Device verification remains open for F03.9. Check Cancel, save, stale title retry, links, large text layout, editor dismissal and exact source highlight.
+
 ## Docs F03.8 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
 
 Device verification remains open for F03.8. Check both completed disclosures after a write, reminder cancellation, narrow layouts, Dynamic Type and failed write recovery.

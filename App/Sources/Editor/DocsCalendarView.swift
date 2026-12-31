@@ -33,6 +33,7 @@ struct DocsCalendarView: View {
     @State private var refresh = 0
     @State private var isLoadingTasks = true
     @State private var composing: Composer?
+    @State private var editing: DocsTaskSession?
     @State private var showCompletedOnDay = false
     @State private var showAllCompleted = false
     @State private var blank = false
@@ -167,6 +168,16 @@ struct DocsCalendarView: View {
                 do { try await handle(request) }
                 catch is CancellationError {}
                 catch { failure = error.localizedDescription }
+            }
+            .sheet(item: $editing) { session in
+                DocsTaskDetailsSheet(snapshot: session.snapshot, store: store, summaries: summaries,
+                                     ancestorPath: session.row.origin, canMoveToDaily: false, moveToDaily: nil) { draft, remove in
+                    try updateOwners([session.row.noteID]) { source in
+                        try session.applying(draft, remove: remove, to: source)
+                    }
+                    editing = nil
+                }
+                .interactiveDismissDisabled()
             }
             .sheet(item: $composing) { draft in
                 DocsCalendarTaskSheet(
@@ -445,8 +456,20 @@ struct DocsCalendarView: View {
         } catch { taskFailure = error.localizedDescription }
     }
 
+    @MainActor
+    private func editHere(_ row: TextTaskRow) {
+        guard canEditTasks else { openTask(row); return }
+        do {
+            let source = try store.loadDocument(id: row.noteID)
+            editing = try DocsTaskSession(row: row, source: source)
+        } catch { taskFailure = error.localizedDescription }
+    }
+
     private func plannedTaskButton(_ item: DocsPlannedTask) -> some View {
-        HStack(alignment: .top, spacing: 6) {
+        let stack = typeSize.isAccessibilitySize || widthClass == .compact
+        let layout = stack ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                           : AnyLayout(HStackLayout(alignment: .top, spacing: 6))
+        return layout {
             if canEditTasks {
                 Button { toggle(item.row) } label: {
                     Image(systemName: item.row.completed ? "checkmark.square.fill" : "square")
@@ -458,7 +481,7 @@ struct DocsCalendarView: View {
                 .accessibilityLabel((item.row.completed ? "Reopen " : "Complete ") + item.row.title)
                 .accessibilityHint(item.row.origin)
             }
-            Button { openTask(item.row) } label: {
+            Button { editHere(item.row) } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.row.title)
                         .strikethrough(item.row.completed)
@@ -471,15 +494,22 @@ struct DocsCalendarView: View {
                         .foregroundStyle(item.row.completed ? .secondary : .primary)
                 }
             }
-            .accessibilityHint("Show in Document")
-            Spacer(minLength: 0)
+            .accessibilityHint(canEditTasks ? "Edit without leaving Calendar" : "Show in Document")
+            if !stack { Spacer(minLength: 0) }
             if canEditTasks {
-                CalendarTaskDateButton(row: item.row) { details in
-                    try updateOwners([item.row.noteID]) { source in
-                        try DocsTaskWorkspace.retime(item.row, details: details, in: source)
+                HStack(spacing: 2) {
+                    CalendarTaskDateButton(row: item.row) { details in
+                        try updateOwners([item.row.noteID]) { source in
+                            try DocsTaskWorkspace.retime(item.row, details: details, in: source)
+                        }
                     }
+                    .environment(\.calendar, weekCalendar)
+                    Button { openTask(item.row) } label: {
+                        Image(systemName: "arrow.up.right.square").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Show in Document")
+                    .accessibilityHint(item.row.origin)
                 }
-                .environment(\.calendar, weekCalendar)
             }
         }
         .buttonStyle(.borderless)

@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_task_editor_is_local_to_calendar_and_rechecks_source(self):
+        view = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
+        form = view[view.index(".sheet(item: $editing)"):view.index(".sheet(item: $composing)")]
+        for token in ("DocsTaskDetailsSheet", "try updateOwners([session.row.noteID])", ".interactiveDismissDisabled()"):
+            self.assertIn(token, form)
+        self.assertLess(form.index("try session.applying"), form.index("editing = nil"))
+        for token in ("guard canEditTasks else { openTask(row)", "Button { editHere(item.row) }",
+                      "Button { openTask(item.row) }", "editing = try DocsTaskSession(row: row"):
+            self.assertIn(token, view)
+
     def test_f03_home_calendar_toggle_is_separate_from_source_navigation(self):
         code = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
         row = code[code.index("private var canEditTasks"):code.index("private func reload()")]

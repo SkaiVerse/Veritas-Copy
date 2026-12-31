@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.9 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
+
+Comparison 29. Home Calendar title taps open the existing Task Details form. Commit against the current task and clear the sheet only after success. Keep a separate Show in Document arrow, preserve sidebar live navigation and stack controls at accessibility sizes and compact widths.
+
 ## Docs F03.8 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
 
 Comparison 35. Home Calendar checkboxes apply the verified owner operation from Tasks to a single open or completed row. Use a separate 44-point target, keep source navigation independent and surface stale edits with refresh. No completion date inferred.
