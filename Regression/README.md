@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## AC-19 · Inline formula source
+
+On iPad compare [Craft inline notation](https://support.craft.do/en/write-and-edit/math-formulas) with explicit Formula and normal typing. Select the entire expression including delimiters. Try older single-dollar input, new double-dollar input, mixed scripts, tags before and after, a link, a currency pair and an incomplete expression. Confirm clipboard, caret, IME, original spelling, PDF, RTF, Markdown, restore and older client readability. Separately inspect baseline and inline layout. A preview in a sheet does not establish inline rendering.
+
 ## AC-18 · Offline formula coverage
 
 Use [Craft formula examples](https://support.craft.do/en/write-and-edit/math-formulas) in light and dark, large text, narrow panes, keyboard and Pencil. Compare both script orders, tall fractions, roots, matrices, malformed rows, excess columns, oversized source and invalid commands. Check baseline, gap, clipping and reading order. Compare the block, preview and PDF. Verify exact original source through Markdown, backup and older readers. Keep unsupported notation editable. Never treat a parser test as visual proof.

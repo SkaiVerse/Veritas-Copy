@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S03.6 · AC-19 AC-03 BL-10 BM-09 · 2026-12-31
+
+Device verification remains open for S03.6. Next protect adjacent tags and literal inputs. Actual inline rendering and baseline proof remain open. Verify Apple selection, IME, PDF, export, undo, reopen and old readers.
+
 ## Docs S03.5 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 Device verification remains open for S03.5. Verify PDF and source roundtrip, baseline clipping, misaligned conditions and light and dark contrast on iPad. Next inspect inline formula source and display compatibility.

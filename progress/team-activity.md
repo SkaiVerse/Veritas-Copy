@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S03.6 · AC-19 AC-03 BL-10 BM-09 · 2026-12-31
+
+Codex on codex/craft-tables from 3dc0de5. Preserve inline formula delimiters when reopening selected TeX. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S03.5 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 Codex on codex/craft-tables from 455bee5. Render piecewise functions with bounded literal condition text. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

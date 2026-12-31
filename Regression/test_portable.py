@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s03_formula_sheet_preserves_source_delimiters(self):
+        src = Path("App/Sources/Editor/DocsStylePanel.swift").read_text(encoding="utf-8")
+        helper = src[src.index("struct DocsInlineFormula"):src.index("struct DocsInlineSheet")]
+        self.assertLess(helper.index('hasPrefix("$$")'), helper.index('hasPrefix("$")'))
+        for token in ("dropFirst(2).dropLast(2)", "return delimiter + input + delimiter",
+                      "input.first?.isWhitespace == false", "TextEquation.parse(input)", '!input.contains("$")'):
+            self.assertIn(token, helper)
+        self.assertIn("input = formula.source", src)
+        self.assertIn("if let replacement = formula.replacement(input)", src)
+
     def test_s03_piecewise_support_is_literal_and_single_sided(self):
         model = Path("Packages/VeritasKit/Sources/DocumentModel/TextBlockContent.swift").read_text(encoding="utf-8")
         for token in ("kind == .cases && cells.count != 2", 'if name == "text"', "!chars[cursor].isNewline",

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S03.6 · AC-19 AC-03 BL-10 BM-09 · 2026-12-31
+
+Comparisons 69 and 131. The explicit formula sheet previously stripped one delimiter on each side even for double-dollar notation. Match complete double pairs first. Keep an existing single pair, use double delimiters for new expressions and reject embedded delimiters and malformed arguments. Store only ordinary editable text. No persistent baseline or attachment.
+
 ## Docs S03.5 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 Comparison 132. Support two nonempty columns in cases with a single brace and left alignment. Preserve whitespace and multilingual characters in literal text commands. Reject nested formatting, escaped commands and multiline literal arguments. Add Cases and Matrix snippets. No new storage or runtime dependency.

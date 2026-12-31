@@ -626,6 +626,33 @@ final class DocsRecentMentionCache {
     }
 }
 
+/// Delimiters stay ordinary text, with no attachment or parallel formula store.
+/// Preserve legacy single-dollar selections when explicitly editing a formula.
+struct DocsInlineFormula {
+    let delimiter: String
+    let source: String
+
+    init(selection: String) {
+        if selection.count >= 4, selection.hasPrefix("$$"), selection.hasSuffix("$$") {
+            delimiter = "$$"
+            source = String(selection.dropFirst(2).dropLast(2))
+        } else if selection.count >= 2, selection.hasPrefix("$"), selection.hasSuffix("$") {
+            delimiter = "$"
+            source = String(selection.dropFirst().dropLast())
+        } else {
+            delimiter = "$$"
+            source = selection
+        }
+    }
+
+    func replacement(_ input: String) -> String? {
+        guard !input.isEmpty, !input.contains("$"), input.rangeOfCharacter(from: .newlines) == nil,
+              delimiter == "$" || (input.first?.isWhitespace == false && input.last?.isWhitespace == false),
+              (try? TextEquation.parse(input)) != nil else { return nil }
+        return delimiter + input + delimiter
+    }
+}
+
 struct DocsInlineSheet: View {
     let request: DocsInlineRequest
     let dark: Bool
@@ -633,6 +660,8 @@ struct DocsInlineSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var input = ""
     @State private var error: String?
+
+    private var formula: DocsInlineFormula { DocsInlineFormula(selection: request.text) }
 
     private func mentionRow(index i: Int, snapshot: TextBlockSnapshot) -> some View {
         let block = snapshot.index.blocks[i]
@@ -676,7 +705,11 @@ struct DocsInlineSheet: View {
                                 ScrollView(.horizontal) { Image(uiImage: preview) }
                             } else { Text("Check the expression").foregroundStyle(.secondary) }
                         }
-                        Text("Insert editable TeX between dollar signs.").font(.footnote)
+                        Text("Editable TeX · \(formula.delimiter)x^2\(formula.delimiter)").font(.footnote)
+                        if !input.isEmpty && formula.replacement(input) == nil {
+                            Text("Use one expression without delimiters or outer spaces.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                 } else {
                     let snapshot = request.target.source
@@ -707,15 +740,16 @@ struct DocsInlineSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 if request.mode == .formula {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Insert") { submit(.insertText("$" + input + "$")) }
-                            .disabled(input.isEmpty || input.rangeOfCharacter(from: .newlines) != nil || (try? TextEquation.parse(input)) == nil)
+                        Button("Insert") {
+                            if let replacement = formula.replacement(input) { submit(.insertText(replacement)) }
+                        }
+                        .disabled(formula.replacement(input) == nil)
                     }
                 }
             }
             .onAppear {
                 if request.mode == .formula {
-                    let text = request.text
-                    input = text.count > 1 && text.first == "$" && text.last == "$" ? String(text.dropFirst().dropLast()) : text
+                    input = formula.source
                 }
             }
             .alert("Can’t apply", isPresented: Binding(get: { error != nil }, set: { _ in error = nil })) {

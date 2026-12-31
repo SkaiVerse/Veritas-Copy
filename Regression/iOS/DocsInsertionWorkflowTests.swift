@@ -302,6 +302,20 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testInlineFormulaEditingPreservesBothDelimiterWidths() {
+        let modern = DocsInlineFormula(selection: "$$x^2$$")
+        XCTAssertEqual(modern.source, "x^2")
+        XCTAssertEqual(modern.replacement("y_i"), "$$y_i$$")
+        XCTAssertEqual(DocsInlineFormula(selection: "x").replacement("x"), "$$x$$")
+        let legacy = DocsInlineFormula(selection: "$x$")
+        XCTAssertEqual(legacy.source, "x")
+        XCTAssertEqual(legacy.replacement("x_2"), "$x_2$")
+        for value in [" x", "x ", "", "x\n2", "x_", "$x$", "a$$b", "x\u{2028}y"] {
+            XCTAssertNil(modern.replacement(value))
+        }
+    }
+
+    @MainActor
     func testMatrixPreviewMeasuresRowsBeforeDrawing() throws {
         let small = try TextContentRenderer.equation(#"\begin{matrix}a&b\end{matrix}"#, dark: false)
         let large = try TextContentRenderer.equation(#"\begin{bmatrix}a&b\\c&\frac{1}{2}\end{bmatrix}"#, dark: true)
