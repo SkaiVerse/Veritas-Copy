@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_selected_breaks_keep_their_own_label_before_the_cut(self):
+        source = Path("App/Sources/Editor/DocsExportSource.swift").read_text(encoding="utf-8")
+        block = source[source.index("case .pageBreak:"):source.index("case .whiteboard(")]
+        keys = ["if !text.isEmpty", "selected.append(.line(text: text, blockID: block.id",
+                "selected.append(.pageBreak(blockID: block.id))"]
+        order = [block.index(k) for k in keys]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("for row in flow.visible", source)
+
     def test_g04_full_screen_fixture_uses_the_owning_test_window(self):
         tests = Path("Regression/iOS/DocsInsertionWorkflowTests.swift").read_text(encoding="utf-8")
         self.assertIn("weak var presentationWindow: UIWindow?", tests)

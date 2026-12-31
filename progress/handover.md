@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.1 · AC-11 IT-05 IT-08 IT-11 IT-14 · 2026-12-31
+
+codex/craft-tables after e9385649917be5c5b86321ab402f93b6e1c3a41e. Local-only instruction in effect. Windows Python 3.11. Comparisons 138 and 143. The whole Doc path emitted a label before a hard break, while a disjoint selection dropped it. Emit a nonempty label once within the covered visible row. Retain empty-break coalescing, text-range isolation and exclusion of unselected siblings.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-11 IT-05 IT-08 IT-11 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 278 tests. Hosted disjoint label, excluded paragraph and three-page fixture across output types. Portable emission order check. |
+| Local Apple suite | AC-11 IT-05 IT-08 IT-11 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-11 IT-05 IT-08 IT-11 IT-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Run hosted PDFKit and RTF, print both page sizes and orientations, verify actual exported files and hidden tokens. Next check shortcut selection scope. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G04.12 · AC-01 AC-02 AC-03 AC-06 AC-16 · 2026-12-31
 
 codex/craft-tables after df5826464b02f2696d036d0f3b8d041fe0a7a350. Local-only instruction in effect. Windows Python 3.11. Keep a weak reference to the test window before presenting. UIKit may detach the underlying Doc from that window while the full-screen editor is up. Exercise both source types against the owning window and assert the presented dimensions, input, committed body and independent peer. Production UI unchanged.

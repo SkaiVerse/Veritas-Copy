@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.1 · AC-11 IT-05 IT-08 IT-11 IT-14 · 2026-12-31
+
+Device verification remains open for G05.1. Run hosted PDFKit and RTF, print both page sizes and orientations, verify actual exported files and hidden tokens. Next check shortcut selection scope.
+
 ## Docs G04.12 · AC-01 AC-02 AC-03 AC-06 AC-16 · 2026-12-31
 
 Device verification remains open for G04.12. Run the hosted workflow on Apple. Exact timings, input, large code, glyph alignment and unknown ID reopens remain open. Continue with G05 output scope.

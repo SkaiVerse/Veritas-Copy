@@ -7,6 +7,35 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testSelectedBreakLabelsSurviveWithoutAdjacentExcludedParagraphs() throws {
+        let body = "HIDDEN\nFIRST\nOMIT\nSECOND\n\nLAST"
+        let blocks = [TextBlock(), TextBlock(content: .pageBreak), TextBlock(),
+                      TextBlock(content: .pageBreak), TextBlock(content: .pageBreak), TextBlock()]
+        var note = VeritasDocument(title: "HIDDEN", layoutMode: .textDocument, richBodyPlainText: body)
+        note.textBlocks = blocks
+        let snapshot = TextBlockSnapshot(noteID: note.id, index: TextBlockIndex(body, saved: blocks),
+                                         rich: NSAttributedString(string: body), caret: 0)
+        var pick = DocsDirectLayout.Pick()
+        pick.covered = IndexSet([1, 3, 4, 5])
+        let source = try XCTUnwrap(DocsExportSource(document: note, snapshot: snapshot, route: DocsPageRoute(), pick: pick))
+        var options = DocsExportOptions(scope: .selection)
+        options.showTitle = false
+        let payload = DocsExportPayload(source: source, options: options, includeSubpages: false, previews: [:])
+        let pdf = try XCTUnwrap(PDFDocument(data: payload.pdf(directory: FileManager.default.temporaryDirectory)))
+        XCTAssertEqual(pdf.pageCount, 3)
+        for (index, label) in ["FIRST", "SECOND", "LAST"].enumerated() {
+            XCTAssertTrue(try XCTUnwrap(pdf.page(at: index)?.string).contains(label))
+        }
+        for output in [payload.text(.markdown), payload.text(.html), payload.text(.plain),
+                       payload.richText().string, try XCTUnwrap(pdf.string)] {
+            for label in ["FIRST", "SECOND", "LAST"] {
+                XCTAssertEqual(output.components(separatedBy: label).count, 2)
+            }
+            XCTAssertFalse(output.contains("HIDDEN"))
+            XCTAssertFalse(output.contains("OMIT"))
+        }
+    }
+
     func testSharedBackupRejectsIncompletePrivateBoardReferences() async throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

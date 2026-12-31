@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.1 · AC-11 IT-05 IT-08 IT-11 IT-14 · 2026-12-31
+
+Comparisons 138 and 143. The whole Doc path emitted a label before a hard break, while a disjoint selection dropped it. Emit a nonempty label once within the covered visible row. Retain empty-break coalescing, text-range isolation and exclusion of unselected siblings.
+
 ## Docs G04.12 · AC-01 AC-02 AC-03 AC-06 AC-16 · 2026-12-31
 
 Keep a weak reference to the test window before presenting. UIKit may detach the underlying Doc from that window while the full-screen editor is up. Exercise both source types against the owning window and assert the presented dimensions, input, committed body and independent peer. Production UI unchanged.

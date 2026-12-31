@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G05.1 · AC-11 IT-05 IT-08 IT-11 IT-14 · 2026-12-31
+
+Codex on codex/craft-tables from e938564. Carry selected page break labels into every reviewed output. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G04.12 · AC-01 AC-02 AC-03 AC-06 AC-16 · 2026-12-31
 
 Codex on codex/craft-tables from df58264. Check code and equation presentation against the mounted window. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -120,7 +120,11 @@ struct DocsExportSource: Identifiable {
                         let label = DocsCodeLanguage.resolved(id: block.codeLanguageID, fallback: language).displayName
                         selected.append(.codeBlock(language: label, source: source))
                     case .equation(let source): selected.append(.equationBlock(source: source))
-                    case .pageBreak: selected.append(.pageBreak(blockID: block.id))
+                    case .pageBreak:
+                        if !text.isEmpty {
+                            selected.append(.line(text: text, blockID: block.id, isDone: text.hasPrefix("☑ "), depth: 0))
+                        }
+                        selected.append(.pageBreak(blockID: block.id))
                     case .whiteboard(let id): selected.append(.whiteboardBadge(title: text, targetID: id))
                     case nil: selected.append(.line(text: text, blockID: block.id, isDone: text.hasPrefix("☑ "), depth: 0))
                     }
