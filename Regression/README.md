@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## CL-115 · Individual record Markdown
+
+Read properties independently as the JSON flow sequence under the YAML properties key. Preserve order, repeated names, Unicode, newlines and literal scalar types. Compare saved view versus explicit Complete with CL-82 and CL-83 fixtures. Verify record counts, hidden lanes, files, relation scope, cancellation, stale revision, provider failure and cleanup. Never include staged private drafts.
+
 ## WD-17 · Daily Notes date range
 
 Prepare two different Docs on leap day, another after a spring DST transition, an empty day and a trashed revision. Exercise same-day, reversed and empty ranges. Check sorted filenames, Unicode, restored duplicate identities and which subpages are included. Compare raw Markdown independently. Check a pending save, missing file, stale mounted editor, changed destination, cancellation, share cleanup and both split roles. Confirm the Calendar created no notes. Verify Files, backup mirrors, handwriting and other panes are unchanged.

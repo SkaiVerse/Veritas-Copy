@@ -2,6 +2,33 @@ import XCTest
 import DocumentModel
 
 final class CollectionExportTests: XCTestCase {
+    func testIndividualRecordFilesKeepFrontmatterScopedAndRoundTripLiteralValues() throws {
+        let field = CollectionField(name: "Name: title", kind: .text)
+        let hidden = CollectionField(name: "Private", kind: .text)
+        var config = CollectionViewConfiguration()
+        config.presentation.hidden = [hidden.id]
+        let view = CollectionSavedView(configuration: config)
+        let value = "Δ: \"text\"\r\n---\n中文\u{2028}end"
+        let item = VeritasCollection(name: "List", fields: [field, hidden], records: (0..<2).map { _ in
+            CollectionRecord(values: [field.id: .text(value), hidden.id: .text("private-value")], pageText: "private-body")
+        }, views: [view])
+        let output = try CollectionExport(item, scope: .view(view.id))
+        let files = try output.markdownRecords(includeProperties: true)
+        XCTAssertEqual(files.map(\.filename), ["Record-0001.md", "Record-0002.md"])
+        let first = String(decoding: try XCTUnwrap(files.first).data, as: UTF8.self)
+        XCTAssertFalse(first.contains("private-"))
+        let line = first.components(separatedBy: "\n")[1]
+        XCTAssertTrue(line.hasPrefix("properties: "))
+        let properties = try JSONDecoder().decode([[String: String]].self, from: Data(line.dropFirst(12).utf8))
+        XCTAssertEqual(properties, [["name": field.name, "value": value]])
+        let noHeader = try output.markdownRecords(includeProperties: false)
+        XCTAssertTrue(String(decoding: try XCTUnwrap(noHeader.first).data, as: UTF8.self).hasPrefix("# "))
+        let all = try CollectionExport(item, scope: .complete).markdownRecords(includeProperties: true)
+        let full = String(decoding: try XCTUnwrap(all.first).data, as: UTF8.self)
+        XCTAssertTrue(full.contains("private-value"))
+        XCTAssertTrue(full.contains("private-body"))
+    }
+
     func testKanbanExportAppliesHiddenAndUnassignedLanesBeforeDeduplication() throws {
         let hidden = CollectionChoice(name: "A"), open = CollectionChoice(name: "B")
         let tags = CollectionField(name: "Tags", kind: .multipleChoice, choices: [hidden, open])

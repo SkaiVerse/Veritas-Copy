@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.6 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
+
+Device verification remains open for S04.6. Next recheck the saved Collection around rendering and verified temporary staging. Attachments remain outside this text-only option. Verify Files, cancellation and independent import on Apple.
+
 ## Docs S04.5 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 Device verification remains open for S04.5. Verify file order, cancellation and actual Files-provider behavior, memory, interaction and live Split owners on Apple. Next review remaining S04 format and storage gates.

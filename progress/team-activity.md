@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.6 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
+
+Codex on codex/craft-tables from 66b1948. Build one scoped Markdown file per Collection record. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S04.5 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 Codex on codex/craft-tables from 8a73546. Share a reviewed Daily Notes date range from Calendar. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

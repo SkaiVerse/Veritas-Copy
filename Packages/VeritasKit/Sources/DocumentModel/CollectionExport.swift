@@ -20,6 +20,7 @@ public struct CollectionExport: Sendable {
     public let headings: [String]
     public let rows: [[String]]
     private let numeric: Set<Int>
+    private let includesRecordBody: Bool
 
     public init(_ item: VeritasCollection, scope: Scope) throws {
         guard item.deletedAt == nil else { throw CollectionExportError.unavailable }
@@ -49,6 +50,7 @@ public struct CollectionExport: Sendable {
             title = item.name
             includeBody = true
         }
+        includesRecordBody = includeBody
         headings = fields.map(\.name) + (includeBody ? ["Record page"] : [])
         numeric = Set(fields.indices.filter { fields[$0].kind == .number })
         let labels = Dictionary(uniqueKeysWithValues: fields.flatMap(\.choices).map { ($0.id, $0.name) })
@@ -128,6 +130,52 @@ public struct CollectionExport: Sendable {
             result += line(row)
         }
         return Data(result.utf8)
+    }
+
+    public struct MarkdownRecord: Sendable {
+        public let filename: String
+        public let data: Data
+    }
+
+    /// Use only the rows already projected for this export. An ordered list of
+    /// name/value pairs keeps repeated field names distinct and never treats
+    /// strings such as dates, numbers, YAML markers or newlines as instructions.
+    public func markdownRecords(includeProperties: Bool) throws -> [MarkdownRecord] {
+        guard !rows.isEmpty, rows.count <= 1000 else { throw CollectionExportError.rendering }
+        let count = headings.count - (includesRecordBody ? 1 : 0)
+        guard count > 0 else { throw CollectionExportError.noFields }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var total = 0
+        return try rows.enumerated().map { offset, row in
+            try Task.checkCancellation()
+            guard row.count == headings.count else { throw CollectionExportError.rendering }
+            let values = zip(headings.prefix(count), row.prefix(count))
+            var text = ""
+            if includeProperties {
+                let fields = values.map { ["name": $0.0, "value": $0.1] }
+                let json = String(decoding: try encoder.encode(fields), as: UTF8.self)
+                    .replacingOccurrences(of: "\u{0085}", with: "\\u0085")
+                    .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+                    .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
+                text = "---\nproperties: " + json + "\n---\n\n"
+            }
+            let heading = row[0].isEmpty ? "Record \(offset + 1)" : row[0]
+            text += "# " + Self.escapeMarkdown(heading) + "\n"
+            if !includeProperties {
+                for (name, value) in values {
+                    text += "\n**" + Self.escapeMarkdown(name) + "** " + Self.escapeMarkdown(value) + "\n"
+                }
+            }
+            if includesRecordBody, let body = row.last, !body.isEmpty { text += "\n" + body + "\n" }
+            let data = Data(text.utf8)
+            guard data.count <= 8 * 1024 * 1024, data.count <= 64 * 1024 * 1024 - total else {
+                throw CollectionExportError.rendering
+            }
+            total += data.count
+            let filename = String(format: "Record-%04d.md", offset + 1)
+            return MarkdownRecord(filename: filename, data: data)
+        }
     }
 
     public func readableText() throws -> String {

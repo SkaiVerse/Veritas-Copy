@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.6 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
+
+Comparison 140. Reuse the existing saved-view and complete projections. Emit stable ordinal filenames and optional YAML frontmatter with ordered JSON-quoted property pairs. Exclude record bodies in saved-view scope. Explicit Complete keeps existing field and body disclosures. No asset lookup, relationship traversal or draft reads. Limit to 1000 files, 8 MiB each and 64 MiB total.
+
 ## Docs S04.5 · WD-17 WD-12 IT-08 IT-14 · 2026-12-31
 
 Comparison 37. Open Export Daily Notes from the Calendar display menu. Start on the selected date, list exact Markdown filenames, disclose title, date and attachment scope, and default subpages off. Only Share initiates staging. Cancel or stale requests discard the batch. Reuse the existing activity sheet for the Library and Docs Calendar.

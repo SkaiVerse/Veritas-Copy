@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_individual_record_files_use_only_scoped_rows(self):
+        src = Path("Packages/VeritasKit/Sources/DocumentModel/CollectionExport.swift").read_text(encoding="utf-8")
+        stage = src[src.index("public func markdownRecords"):src.index("public func readableText")]
+        for token in ("rows.enumerated()", "row.prefix(count)", "if includesRecordBody", "encoder.encode(fields)",
+                      "Record-%04d.md", "64 * 1024 * 1024 - total", "try Task.checkCancellation()"):
+            self.assertIn(token, stage)
+        self.assertNotIn("item.records", stage)
+
     def test_s04_calendar_share_is_explicit_cancellable_and_private_by_default(self):
         folder = Path("App/Sources/Editor")
         code = (folder / "DocsCalendarView.swift").read_text(encoding="utf-8")
