@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.15 · IX-25 IX-30 IT-09 · 2026-12-31
+
+Device verification remains open for S02.15. Next connect the projection to the cancellable owner scan and revalidate revisions on opening. Test filters, hidden lanes and both handwriting modes on device.
+
 ## Docs S02.14 · IX-25 IX-28 IX-30 · 2026-12-31
 
 Device verification remains open for S02.14. Next check more secondary sources and linked Collection scope. On iPad test narrow panes, long folder paths, VoiceOver, rapid result refresh, keyboard and both handwriting modes.

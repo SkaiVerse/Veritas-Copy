@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_search_collects_only_visible_saved_view_values(self):
+        src = Path("App/Sources/Editor/DocsContentSearch.swift").read_text(encoding="utf-8")
+        view = src[src.index("struct ViewFields"):src.index("struct Results")]
+        for token in ("item.id == link.collectionID", "item.deletedAt == nil", "try item.validate()",
+                      "CollectionViewEvaluator.evaluate(item, view: view)", "result.visibleGroups(in: view)",
+                      "for field in result.fields", "field.display(record.values[field.id])", "revision = item.revision"):
+            self.assertIn(token, view)
+        self.assertNotIn("record.pageText", view)
+        self.assertNotIn("record.values.values", view)
+
     def test_s02_content_results_bind_both_the_label_and_tap_to_the_owner(self):
         editor = Path("App/Sources/Editor")
         source = (editor / "DocsQuickOpen.swift").read_text(encoding="utf-8")

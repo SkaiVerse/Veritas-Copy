@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.15 · IX-25 IX-30 IT-09 · 2026-12-31
+
+codex/craft-tables after 8c514504bf2e4fa32acab36d75b80032ef3c28c8. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Use only the Collection and saved view referenced by a placement. Validate identity, deletion, schema, filters, visible columns and visible board groups. Include all visible rows within an explicit work bound. Exclude record bodies, relation traversal, hidden fields and filtered lanes. Carry placement identity and revision for revalidation. No writer changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-25 IX-30 IT-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 309 tests. Hosted tests check a later row beyond the preview cap, private field and body exclusion, filters and missing view rejection. Portable checks cover saved-view projection. |
+| Local Apple suite | IX-25 IX-30 IT-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-25 IX-30 IT-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next connect the projection to the cancellable owner scan and revalidate revisions on opening. Test filters, hidden lanes and both handwriting modes on device. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.14 · IX-25 IX-28 IX-30 · 2026-12-31
 
 codex/craft-tables after 70dc08de0808a7e432934b4c4ea00418c0d88847. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Show folder paths, reuse Quick Open identity suffixes for identical names under the same path and avoid repeating a matching title as the excerpt. Hold the exact displayed hit during taps. An older row action cannot open a replacement at the same list index.

@@ -48,6 +48,50 @@ enum DocsContentSearch {
         }
     }
 
+    /// Only placements in this Doc, and only fields and rows visible through
+    /// the referenced saved view. Never dereference relations or record pages.
+    struct ViewFields: Sendable {
+        let placement: CollectionReference
+        let revision: UUID
+        let values: [String]
+
+        init(_ link: CollectionReference, item: VeritasCollection) throws {
+            try Task.checkCancellation()
+            guard item.id == link.collectionID, item.deletedAt == nil,
+                  var view = item.views.first(where: { $0.id == link.viewID }) else {
+                throw DocsNavigationError.unavailable
+            }
+            try item.validate()
+            view.configuration.summaries = []
+            let result = try CollectionViewEvaluator.evaluate(item, view: view)
+            var text = [String]()
+            var remaining = 1_048_576
+            func append(_ value: String) throws {
+                guard !value.isEmpty else { return }
+                let units = value.utf16.count
+                guard units <= remaining else { throw DocsSearchPattern.Failure.tooMuchWork }
+                remaining -= units
+                text.append(value)
+            }
+            try append(item.name)
+            try append(view.name)
+            for field in result.fields { try append(field.name) }
+            var seen = Set<UUID>()
+            for group in result.visibleGroups(in: view) {
+                for row in group.rows where seen.insert(row.id).inserted {
+                    try Task.checkCancellation()
+                    let record = item.records[row.index]
+                    for field in result.fields {
+                        if let value = field.display(record.values[field.id]) { try append(value) }
+                    }
+                }
+            }
+            placement = link
+            revision = item.revision
+            values = text
+        }
+    }
+
     struct Results: Sendable {
         var hits = [Hit]()
         var skipped = 0

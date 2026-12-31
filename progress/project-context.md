@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.15 · IX-25 IX-30 IT-09 · 2026-12-31
+
+Comparison 48. Use only the Collection and saved view referenced by a placement. Validate identity, deletion, schema, filters, visible columns and visible board groups. Include all visible rows within an explicit work bound. Exclude record bodies, relation traversal, hidden fields and filtered lanes. Carry placement identity and revision for revalidation. No writer changes.
+
 ## Docs S02.14 · IX-25 IX-28 IX-30 · 2026-12-31
 
 Comparison 48. Show folder paths, reuse Quick Open identity suffixes for identical names under the same path and avoid repeating a matching title as the excerpt. Hold the exact displayed hit during taps. An older row action cannot open a replacement at the same list index.
