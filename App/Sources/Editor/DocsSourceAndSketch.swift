@@ -379,6 +379,7 @@ struct DocsEquationEditorSheet: View {
         ("\\frac{a}{b}", "a/b"),
         ("\\sqrt{x}", "√x"),
         ("\\sqrt[3]{x}", "∛x"),
+        ("\\begin{aligned}x &= a+b \\\\ &= c\\end{aligned}", "Align"),
         ("x^{2}", "x²"),
         ("a_{n}", "aₙ"),
         ("\\sum", "∑"),

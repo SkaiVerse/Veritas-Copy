@@ -101,6 +101,10 @@ public enum TextEquation {
     public enum Grid: String, Sendable {
         case matrix, pmatrix, bmatrix, vmatrix
         case doubleBars = "Vmatrix"
+        case aligned
+        case unnumbered = "align*"
+
+        public var alignsPairs: Bool { self == .aligned || self == .unnumbered }
     }
 
     public indirect enum Node: Equatable, Sendable {
@@ -146,12 +150,14 @@ public enum TextEquation {
                 let finish = chars[cursor...].starts(with: end)
                 let newRow = chars[cursor...].starts(with: ["\\", "\\"])
                 if finish || newRow || chars[cursor] == "&" {
-                    guard !content.isEmpty else { throw Issue.incomplete }
+                    let omittedLeft = kind.alignsPairs && chars[cursor] == "&" && cells.isEmpty
+                    guard !content.isEmpty || omittedLeft else { throw Issue.incomplete }
                     guard cells.count < 12 else { throw Issue.limit }
                     cells.append(.row(content))
                     content = []
                     if finish || newRow {
                         guard rows.count < 12 else { throw Issue.limit }
+                        if kind.alignsPairs && cells.count != 2 { throw Issue.incomplete }
                         if let first = rows.first, first.count != cells.count { throw Issue.incomplete }
                         rows.append(cells)
                         cells = []

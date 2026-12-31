@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S03.4 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+codex/craft-tables after 9e3efb027357630ab00328eb190cb1695bed2213. Local-only instruction in effect. Windows Python 3.11. Comparison 132. Support aligned and align* rows with exactly one alignment mark per row. Permit a missing first expression before the mark. Use a shared right and left alignment axis without matrix borders. Retain malformed matrix rejection and existing bounds. Add a selectable Align snippet.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-03 AC-05 AC-06 AC-18 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 331 tests. Package tests cover continuation lines and invalid column counts. Portable checks distinguish matrices from aligned rows. |
+| Local Apple suite | AC-03 AC-05 AC-06 AC-18 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-03 AC-05 AC-06 AC-18 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next add piecewise cases and literal text. Verify baseline, relation alignment, editing, dark mode, oversized fallback and PDF on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S03.3 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 codex/craft-tables after 433724f2f022945106b29e26a2c83eea49ef8d8e. Local-only instruction in effect. Windows Python 3.11. Comparison 132. Parse matching matrix, pmatrix, bmatrix, vmatrix and Vmatrix environments. Limit both axes to 12, retain depth and input limits and reject missing cells and mismatched widths. Measure cells, column widths and row baselines before drawing. Preserve source-only storage and the existing image envelope.

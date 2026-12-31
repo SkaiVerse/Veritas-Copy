@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S03.4 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+Codex on codex/craft-tables from 9e3efb0. Align multiline equations at one shared relation column. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S03.3 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 Codex on codex/craft-tables from 433724f. Measure bounded matrix rows and render offline delimiters. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

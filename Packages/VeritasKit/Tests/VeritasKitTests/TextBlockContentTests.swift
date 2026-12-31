@@ -56,6 +56,21 @@ final class TextBlockContentTests: XCTestCase {
         }
     }
 
+    func testAlignedEquationsAllowOnlyLeadingOmittedExpressions() throws {
+        for kind in ["aligned", "align*"] {
+            let source = "\\begin{\(kind)}\n z &= a+b \\\\\n &= c \n\\end{\(kind)}"
+            guard case .row(let nodes) = try TextEquation.parse(source),
+                  case .grid(let style, let rows)? = nodes.first else { return XCTFail(source) }
+            XCTAssertTrue(style.alignsPairs)
+            XCTAssertEqual(rows.count, 2)
+            XCTAssertEqual(rows.last?.first, .row([]))
+        }
+        for source in [#"\begin{matrix}&a\end{matrix}"#, #"\begin{aligned}a&\end{aligned}"#,
+                       #"\begin{align*}a&b&c\end{align*}"#, #"\begin{aligned}a\end{aligned}"#] {
+            XCTAssertThrowsError(try TextEquation.parse(source))
+        }
+    }
+
     func testEquationGrammarAndFailureBoundaries() throws {
         XCTAssertEqual(try TextEquation.parse("x^2"), .row([.text("x"), .script(.text("2"), true)]))
         XCTAssertNoThrow(try TextEquation.parse(#"\frac{\sqrt{x_1}}{\pi^{2}}"#))

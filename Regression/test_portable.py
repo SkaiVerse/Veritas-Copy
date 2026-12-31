@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s03_equation_alignment_keeps_empty_left_sides_out_of_matrices(self):
+        model = Path("Packages/VeritasKit/Sources/DocumentModel/TextBlockContent.swift").read_text(encoding="utf-8")
+        for token in ('case unnumbered = "align*"', 'kind.alignsPairs && chars[cursor] == "&" && cells.isEmpty',
+                      "kind.alignsPairs && cells.count != 2"):
+            self.assertIn(token, model)
+        renderer = Path("App/Sources/Editor/TextContentRenderer.swift").read_text(encoding="utf-8")
+        self.assertIn("kind.alignsPairs ? (j == 0 ? remaining : 0)", renderer)
+        self.assertIn("guard kind != .matrix, !kind.alignsPairs", renderer)
+
     def test_s03_bounded_grids_match_environment_and_measure_row_baselines(self):
         model = Path("Packages/VeritasKit/Sources/DocumentModel/TextBlockContent.swift").read_text(encoding="utf-8")
         for token in ("Grid(rawValue:", "chars[cursor...].starts(with: end)", "cells.count < 12", "rows.count < 12",

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S03.4 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+Device verification remains open for S03.4. Next add piecewise cases and literal text. Verify baseline, relation alignment, editing, dark mode, oversized fallback and PDF on Apple.
+
 ## Docs S03.3 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 Device verification remains open for S03.3. Check brackets, fractions, nested and oversized formulas, dark mode, reflow and PDF on iPad. Next address aligned lines and cases.

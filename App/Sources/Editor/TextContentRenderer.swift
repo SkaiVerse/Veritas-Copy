@@ -163,9 +163,9 @@ enum TextContentRenderer {
         let widths = (0..<columns).map { column in boxes.map { $0[column].width }.max() ?? 0 }
         let ascents = boxes.map { $0.map(\.above).max() ?? 0 }
         let descents = boxes.map { $0.map(\.below).max() ?? 0 }
-        let gap = size * 0.55
+        let gap = size * (kind.alignsPairs ? 0.15 : 0.55)
         let rowGap = size * 0.25
-        let border = kind == .matrix ? 0 : size * 0.5
+        let border: CGFloat = (kind == .matrix || kind.alignsPairs) ? 0 : size * 0.5
         let width = widths.reduce(0, +) + CGFloat(max(0, columns - 1)) * gap + 2 * border
         let height = ascents.reduce(0, +) + descents.reduce(0, +) + CGFloat(max(0, rows.count - 1)) * rowGap
         let above = height / 2 + size * 0.22
@@ -176,12 +176,14 @@ enum TextContentRenderer {
                 var x = origin.x + border
                 for j in boxes[i].indices {
                     let box = boxes[i][j]
-                    box.draw(CGPoint(x: x + (widths[j] - box.width) / 2, y: y + ascents[i]))
+                    let remaining = widths[j] - box.width
+                    let offset = kind.alignsPairs ? (j == 0 ? remaining : 0) : remaining / 2
+                    box.draw(CGPoint(x: x + offset, y: y + ascents[i]))
                     x += widths[j] + gap
                 }
                 y += ascents[i] + descents[i] + rowGap
             }
-            guard kind != .matrix else { return }
+            guard kind != .matrix, !kind.alignsPairs else { return }
             let path = UIBezierPath()
             for direction: CGFloat in [1, -1] {
                 let edge = direction > 0 ? origin.x : origin.x + width
@@ -205,7 +207,7 @@ enum TextContentRenderer {
                         path.move(to: point(0.65, 0))
                         path.addLine(to: point(0.65, height))
                     }
-                case .matrix: break
+                case .matrix, .aligned, .unnumbered: break
                 }
             }
             color.setStroke()
