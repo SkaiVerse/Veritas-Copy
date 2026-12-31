@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.5 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+Comparison 55 and IX-26. Validate zero-length source hits against the displayed block and current query before navigation. Enforce owner, page, board identity, revision and payload checks in the inspector. Retain the existing private board isolation and Library index.
+
 ## Docs G01.4 · IX-11 IX-16 IX-19 IX-20 IX-21 IX-25 · 2026-12-31
 
 Comparisons 43–46. Search Docs Home, All Docs, Starred, Recently Closed and New Tab by name and aliases. Home returns to the top of the Docs rail. Starred opens the favorites subset even if the rail section is hidden. Dispatch after validating the initiating pane. No shared Library navigation or creation.

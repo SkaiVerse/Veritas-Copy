@@ -2959,6 +2959,7 @@ public struct TextDocumentEditorView: View {
     private func railInspector(docked: Bool) -> some View {
         let cellList: [DocsCellPages.Entry] = cellPages?.entries ?? []
         let displayed = textFlushBox.snapshot?()
+        let displayedBoards = document.docsPrivateBoards ?? []
         return DocsInspectorSidebar(
             document: document,
             snapshot: displayed,
@@ -2999,6 +3000,14 @@ public struct TextDocumentEditorView: View {
                         restoredFind = nil
                         activeSearchMatch = index
                         applyActiveSearchMatch(matches, navigate: false)
+                    }
+                } else {
+                    guard let displayed,
+                          findOptions.acceptsSource(id, from: displayed, boards: displayedBoards,
+                                                    current: snapshot, document: document, query: searchQuery,
+                                                    page: openedPage) else {
+                        showToast("The source changed. Choose a current result.")
+                        return
                     }
                 }
                 if !docked { closeRail() }

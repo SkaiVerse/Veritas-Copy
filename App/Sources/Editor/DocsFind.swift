@@ -81,6 +81,28 @@ struct DocsFindOptions: Hashable, Sendable {
         return result
     }
 
+    /// Source results are block destinations, not text ranges in the body.
+    func acceptsSource(_ block: UUID, from previous: TextBlockSnapshot, boards: [DocsPrivateBoard],
+                       current: TextBlockSnapshot, document: VeritasDocument, query: String, page: UUID?) -> Bool {
+        guard previous.noteID == document.id, current.noteID == document.id,
+              let old = previous.index.blocks.first(where: { $0.id == block }),
+              let row = current.index.blocks.firstIndex(where: { $0.id == block }),
+              rows(in: current.index, page: page)?.contains(row) != false,
+              let content = current.index.blocks[row].content, content == old.content else { return false }
+        if case .whiteboard(let id) = content {
+            let freshBoard = DocsPrivateBoardRules.entry(for: id, in: document)
+            guard let shown = boards.first(where: { $0.id == id }) else {
+                return freshBoard == nil && contains(query, in: content.source)
+            }
+            guard let fresh = freshBoard, fresh.isSupportedSchema, fresh.revision == shown.revision,
+                  fresh.payloadFilename == shown.payloadFilename else { return false }
+            if contains(query, in: content.source) { return true }
+            guard let text = fresh.searchableText else { return false }
+            return contains(query, in: text)
+        }
+        return contains(query, in: content.source)
+    }
+
     func contains(_ query: String, in text: String) -> Bool {
         !ranges(in: text, query: query, limit: 1).isEmpty
     }

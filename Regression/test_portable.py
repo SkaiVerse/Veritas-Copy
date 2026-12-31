@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_source_jumps_require_same_board_and_fresh_match(self):
+        app = Path("App/Sources/Editor")
+        code = (app / "DocsFind.swift").read_text(encoding="utf-8")
+        for token in ("content == old.content", "fresh.revision == shown.revision",
+                      "fresh.payloadFilename == shown.payloadFilename", "contains(query, in: text)"):
+            self.assertIn(token, code)
+        editor = (app / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        jump = editor[editor.index("activateMatch: { id, requested"):editor.index("showTitle: {", editor.index("activateMatch: { id, requested"))]
+        self.assertLess(jump.index("findOptions.acceptsSource"), jump.index("closeRail()"))
+
     def test_g01_workspace_views_consume_the_existing_checked_sheet_route(self):
         app = Path("App/Sources/Editor")
         code = (app / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

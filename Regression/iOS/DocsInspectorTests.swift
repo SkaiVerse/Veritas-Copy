@@ -5,6 +5,30 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testFindSourceRefusesRevisedOrRetargetedBoardAndChangedEquation() throws {
+        var doc = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Board\nEquation")
+        let board = DocsPrivateBoard(title: "Board", payloadFilename: "one.json", searchableText: "needle")
+        doc.docsPrivateBoards = [board]
+        var block = TextBlock(), equation = TextBlock()
+        block.content = .whiteboard(board.id)
+        equation.content = .equation("needle + 1")
+        let original = makeSnapshot(text: doc.richBodyPlainText, blocks: [block, equation], noteID: doc.id)
+        func accepts(_ id: UUID) -> Bool {
+            let current = makeSnapshot(text: doc.richBodyPlainText, blocks: [block, equation], noteID: doc.id)
+            return DocsFindOptions().acceptsSource(id, from: original, boards: [board], current: current,
+                                                   document: doc, query: "needle", page: nil)
+        }
+        XCTAssertTrue(accepts(block.id))
+        XCTAssertTrue(accepts(equation.id))
+        doc.docsPrivateBoards?[0].revision += 1
+        XCTAssertFalse(accepts(block.id))
+        doc.docsPrivateBoards = [board]
+        block.content = .whiteboard(UUID())
+        XCTAssertFalse(accepts(block.id))
+        equation.content = .equation("needle + 2")
+        XCTAssertFalse(accepts(equation.id))
+    }
+
     func testOutlineFollowsSurvivingIdentityAndRejectsOldOffsets() throws {
         let section = TextBlock(kind: .section)
         let other = TextBlock(kind: .section)

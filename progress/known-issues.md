@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.5 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+Device verification remains open for G01.5. Test repeated board text and a changed private payload in both panes. Confirm the correct parent Doc and no standalone board exposure.
+
 ## Docs G01.4 · IX-11 IX-16 IX-19 IX-20 IX-21 IX-25 · 2026-12-31
 
 Device verification remains open for G01.4. Check four fingers, Command O, Return, Escape, hidden sections and both panes. New Tab opens a chooser. Home remains inside Docs.

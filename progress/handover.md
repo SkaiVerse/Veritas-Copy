@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.5 · IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 · 2026-12-31
+
+codex/craft-tables after 4d9d66ca694ef78da9caa605b63da85f47a3e648. Local-only instruction in effect. Windows Python 3.11. Comparison 55 and IX-26. Validate zero-length source hits against the displayed block and current query before navigation. Enforce owner, page, board identity, revision and payload checks in the inspector. Retain the existing private board isolation and Library index.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 211 tests. Added source routing checks and hosted revised board, retargeted board and edited equation coverage. |
+| Local Apple suite | IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-11 IX-16 IX-19 IX-24 IX-25 IX-26 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Test repeated board text and a changed private payload in both panes. Confirm the correct parent Doc and no standalone board exposure. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.4 · IX-11 IX-16 IX-19 IX-20 IX-21 IX-25 · 2026-12-31
 
 codex/craft-tables after 93f037e72cafc0e5769b0bc8de6ba2baf8c1bafe. Local-only instruction in effect. Windows Python 3.11. Comparisons 43–46. Search Docs Home, All Docs, Starred, Recently Closed and New Tab by name and aliases. Home returns to the top of the Docs rail. Starred opens the favorites subset even if the rail section is hidden. Dispatch after validating the initiating pane. No shared Library navigation or creation.
