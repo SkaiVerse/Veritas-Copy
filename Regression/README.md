@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## Q03 · Matched comparison records
+
+Run `python3 Regression/docs_comparisons.py /private/plan FULL_SHA` against a private plan copy. The command checks 176 IDs, 21 explicit exclusions and four P1 report rows. Its exit code describes the ledger structure only. Review each matched pair at the same viewport and appearance before assigning a result. Record the press, movement, reversal, lift, next action and persisted result separately. Include both swipe directions, return to empty and sparse sweep. Capture VoiceOver, Reduce Motion, large text, keyboard, pointer, portrait and landscape in single and both Split panes. Record version, OS, device, application build, SHA and first mismatch. Keep all recordings private.
+
 ## IT-21 · Disposable version recovery
 
 Run the disposable version fixture in DocsScopedExportTests. Check wrong owner and injected budget failure before a successful scratch readback. Actual full-volume errors, retention, deletion, background interruption, cold start, old clients and asset preservation across backup and restore need separate proof before enabling any history writer.

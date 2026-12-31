@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Q03.1 · BM-03 BM-04 BM-12 BM-18 KA-01 KA-04 KA-06 KA-08 KA-09 · 2026-12-31
+
+Q03. Reconciled the private comparison and decision records against 3987d89. Of 176 comparisons, 155 lack matched proof and 21 are outside this delivery. Zero matched. All four P1 traces remain open. The 59 source identities and selected frames do not prove replay or gesture parity. Added a read-only validator with no private data in Git.
+
 ## Docs Q02.1 · IT-19 PF-30 KA-07 ST-07 · 2026-12-31
 
 Q02 discovered that the isolated table and Collection suite staged MarkdownImporterTests without its new TextBundleReview dependency. Include the real source and verify its staged bytes. Inspected both CI workflows and tool availability. Python 3.11.9 on Windows. No swift, swiftc, xcodegen, xcrun or xcodebuild. No CI triggered.

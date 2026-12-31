@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Q03.1 · BM-03 BM-04 BM-12 BM-18 KA-01 KA-04 KA-06 KA-08 KA-09 · 2026-12-31
+
+Q03.1 remains unverified on Apple. Run Regression/docs_comparisons.py with the private folder and full SHA. Require real recordings and native input for interaction and appearance. Next Q04 recovery, handwriting and stress.
+
 ## Docs Q02.1 · IT-19 PF-30 KA-07 ST-07 · 2026-12-31
 
 Q02.1 remains unverified on Apple. Run --full on macOS, swift test --package-path Packages/VeritasKit -c release -Xswiftc -enable-testing and python3 Regression/table_tests.py -c debug and -c release -Xswiftc -enable-testing. Record versions, exact SHA, both simulator results and job IDs. Hold packaging.

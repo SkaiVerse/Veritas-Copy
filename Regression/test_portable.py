@@ -14,6 +14,43 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_q03_comparison_ledger_rejects_missing_and_stale_owner_proof(self):
+        import csv
+        import docs_comparisons
+        sha = "a" * 40
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def write(name, rows):
+                with (root / name).open("w", newline="", encoding="utf-8") as f:
+                    writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+                    writer.writeheader()
+                    writer.writerows(rows)
+            sample = []
+            for i in range(1, 177):
+                excluded = i in (148, 149) or i >= 158
+                sample.append({"ID": str(i), "Owner": "Review", "Next action": "Check",
+                               "Candidate result": "Not applicable" if excluded else "Unverified",
+                               "Scope decision": "Outside scope" if excluded else "Review",
+                               "Proof": "fixture", "Build and SHA": sha, "Blocker": "No device"})
+            traces = [{"ID": str(i), "Fixture": "P1", "Comparison": "61" if i < 3 else "62",
+                       "Result": "Unverified", "Blocker": "No device", "SHA": ""} for i in range(1, 5)]
+            write("Evidence.csv", traces)
+            write("Comparisons.csv", sample)
+            self.assertEqual(docs_comparisons.inspect(root, sha)["Unverified"], 155)
+            for index in (60, 61):
+                sample[index].update({"Candidate result": "Passed", "Blocker": ""})
+                write("Comparisons.csv", sample)
+                with self.assertRaisesRegex(ValueError, "open P1"):
+                    docs_comparisons.inspect(root, sha)
+                sample[index].update({"Candidate result": "Unverified", "Blocker": "No device"})
+            sample[0].update({"Candidate result": "Passed", "Blocker": "", "Build and SHA": "b" * 40})
+            write("Comparisons.csv", sample)
+            with self.assertRaisesRegex(ValueError, "requested revision"):
+                docs_comparisons.inspect(root, sha)
+            write("Comparisons.csv", sample[1:] + [sample[-1]])
+            with self.assertRaisesRegex(ValueError, "duplicate IDs"):
+                docs_comparisons.inspect(root, sha)
+
     def test_q02_standalone_table_matrix_includes_bundle_and_both_configurations(self):
         runner = Path("Regression/table_tests.py").read_text(encoding="utf-8")
         group = runner.split('("Sources/FileParsers", [', 1)[1].split("])", 1)[0]

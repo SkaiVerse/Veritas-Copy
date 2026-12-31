@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Q03.1 · BM-03 BM-04 BM-12 BM-18 KA-01 KA-04 KA-06 KA-08 KA-09 · 2026-12-31
+
+Codex on codex/craft-tables from 3987d89. Reconcile all comparison IDs and keep unsupported parity claims open. No changes to either handwriting mode.
+
 ## Docs Q02.1 · IT-19 PF-30 KA-07 ST-07 · 2026-12-31
 
 Codex on codex/craft-tables from caa6052. Include the TextBundle reader in the standalone test package. No changes to either handwriting mode.

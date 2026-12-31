@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Q03.1 · BM-03 BM-04 BM-12 BM-18 KA-01 KA-04 KA-06 KA-08 KA-09 · 2026-12-31
+
+codex/craft-tables after 3987d891b7e4218605ab644b242bfb8fa7077534. Local only. Windows Python 3.11. Q03. Reconciled the private comparison and decision records against 3987d89. Of 176 comparisons, 155 lack matched proof and 21 are outside this delivery. Zero matched. All four P1 traces remain open. The 59 source identities and selected frames do not prove replay or gesture parity. Added a read-only validator with no private data in Git.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-03 BM-04 BM-12 BM-18 KA-01 KA-04 KA-06 KA-08 KA-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 371 tests. Synthetic ledger checks cover missing IDs, duplicate IDs, stale proof and incomplete owner traces. |
+| Local Apple suite | BM-03 BM-04 BM-12 BM-18 KA-01 KA-04 KA-06 KA-08 KA-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-03 BM-04 BM-12 BM-18 KA-01 KA-04 KA-06 KA-08 KA-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Run Regression/docs_comparisons.py with the private folder and full SHA. Require real recordings and native input for interaction and appearance. Next Q04 recovery, handwriting and stress. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs Q02.1 · IT-19 PF-30 KA-07 ST-07 · 2026-12-31
 
 codex/craft-tables after caa60524dafbb0282a80d95dccc20c35d24a1861. Local only. Windows Python 3.11. Q02 discovered that the isolated table and Collection suite staged MarkdownImporterTests without its new TextBundleReview dependency. Include the real source and verify its staged bytes. Inspected both CI workflows and tool availability. Python 3.11.9 on Windows. No swift, swiftc, xcodegen, xcrun or xcodebuild. No CI triggered.
