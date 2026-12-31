@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G04.2 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+Comparison 129 and Clip 10 at 18 and 370 seconds. Reuse one content builder for each route and one insertion dismissal path. Limit full screen to modern code and equations. Preserve Classic, Whiteboard Options, all other pickers, the original request and checked Save or Cancel. Split the presentation expressions to limit generic depth per AC-06.
+
 ## Docs G04.1 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Comparison 129. Matched all 37 language and 19 theme labels and positions against the reference list. Clip 10 at 113, 135, 186, 214 and 225 seconds shows a bounded menu with a single check and theme samples. Use the existing palette for each letter, follow the selection on reopen and keep the original custom option available. Isolate fixed appearance from Auto. No changes to source or storage.

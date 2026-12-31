@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g04_full_screen_editors_share_insertion_and_dismissal_ownership(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn(".fullScreenCover(item: advancedPresentation(fullScreen: true))", source)
+        self.assertIn(".fullScreenCover(isPresented: pickerPresentation(fullScreen: true)", source)
+        self.assertEqual(source.count("onDismiss: dismissedInsertPicker"), 2)
+        modal = source[source.index("private var insertPickerContent"):source.index("private var editorWithBlocks")]
+        inline = source[source.index("private func inlineTitle"):source.index("private func parentPosition")]
+        for presentation in (modal, inline):
+            self.assertEqual(presentation.count("insertionObserver?.presented(picker)"), 1)
+        self.assertEqual(source.count("insertionObserver?.presented(picker)"), 2)
+        dismissal = source[source.index("private func dismissedInsertPicker"):source.index("private var insertPickerContent")]
+        self.assertLess(dismissal.index("request.id == dismissed"), dismissal.index("restoreCancelledSlash"))
+
     def test_g04_code_menu_matches_every_reference_label_and_preserves_source(self):
         import re
         model = Path("Packages/VeritasKit/Sources/DocumentModel/DocsCodeCatalog.swift").read_text(encoding="utf-8")

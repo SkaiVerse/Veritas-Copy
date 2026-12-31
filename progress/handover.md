@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G04.2 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+codex/craft-tables after ce79962d3a5a0375269167cccf6f23630857804d. Local-only instruction in effect. Windows Python 3.11. Comparison 129 and Clip 10 at 18 and 370 seconds. Reuse one content builder for each route and one insertion dismissal path. Limit full screen to modern code and equations. Preserve Classic, Whiteboard Options, all other pickers, the original request and checked Save or Cancel. Split the presentation expressions to limit generic depth per AC-06.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-01 AC-02 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 267 tests. Hosted catalogue and reopen route matrix and portable single dismissal-owner checks. The first test counted the existing inline title presenter with the modal presenter. Assert one callback on each and exactly two overall. |
+| Local Apple suite | AC-01 AC-02 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-01 AC-02 AC-06 AC-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise cancellation, failed save, keyboard and source return in both panes, Collection pages, portrait and landscape. Check Debug and Release type checking and stack depth. Next address source focus. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G04.1 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 codex/craft-tables after 486375d75be0d460b3ca12228a558910098511f4. Local-only instruction in effect. Windows Python 3.11. Comparison 129. Matched all 37 language and 19 theme labels and positions against the reference list. Clip 10 at 113, 135, 186, 214 and 225 seconds shows a bounded menu with a single check and theme samples. Use the existing palette for each letter, follow the selection on reopen and keep the original custom option available. Isolate fixed appearance from Auto. No changes to source or storage.

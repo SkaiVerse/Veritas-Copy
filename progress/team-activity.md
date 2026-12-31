@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G04.2 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+Codex on codex/craft-tables from ce79962. Present modern code and equations full screen on insertion and reopen. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G04.1 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Codex on codex/craft-tables from 486375d. Show ordered language and syntax choices with palette swatches. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

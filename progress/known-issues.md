@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G04.2 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+Device verification remains open for G04.2. Exercise cancellation, failed save, keyboard and source return in both panes, Collection pages, portrait and landscape. Check Debug and Release type checking and stack depth. Next address source focus.
+
 ## Docs G04.1 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Device verification remains open for G04.1. Check keyboard and caret stability, menu opening position, VoiceOver, narrow panes, source and theme round trips. Continue to editor presentation.

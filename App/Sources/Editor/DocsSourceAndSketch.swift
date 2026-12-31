@@ -5,6 +5,20 @@ import DocumentModel
 
 // MARK: - M6a: Craft V46 Line-Numbered Code Editor & Equation Editor (Modern Docs, D04.1-D04.3)
 
+enum DocsSourcePresentation {
+    static func fullScreen(_ kind: TextDocSlashOption.Kind, classic: Bool) -> Bool {
+        !classic && (kind == .code || kind == .equation)
+    }
+
+    static func fullScreen(content: TextBlockContent, classic: Bool) -> Bool {
+        switch content {
+        case .code: return fullScreen(.code, classic: classic)
+        case .equation: return fullScreen(.equation, classic: classic)
+        default: return false
+        }
+    }
+}
+
 private struct DocsSyntaxPicker: View {
     let themes: Bool
     let dark: Bool

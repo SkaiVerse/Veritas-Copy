@@ -5,6 +5,19 @@ import DocumentModel
 
 @MainActor
 final class DocsSourceAndSketchHostedTests: XCTestCase {
+    func testSourcePresentationUsesTheSameRuleForNewAndExistingBlocks() {
+        for classic in [true, false] {
+            for kind in TextDocSlashOption.Kind.allCases {
+                XCTAssertEqual(DocsSourcePresentation.fullScreen(kind, classic: classic),
+                               !classic && (kind == .code || kind == .equation))
+            }
+            XCTAssertEqual(DocsSourcePresentation.fullScreen(content: .code(.swift, "let a = 3"), classic: classic), !classic)
+            XCTAssertEqual(DocsSourcePresentation.fullScreen(content: .equation("x"), classic: classic), !classic)
+            XCTAssertFalse(DocsSourcePresentation.fullScreen(content: .whiteboard(UUID()), classic: classic))
+            XCTAssertFalse(DocsSourcePresentation.fullScreen(content: .pageBreak, classic: classic))
+        }
+    }
+
     func testSyntaxOptionsPreserveOrderAndPreviewEveryLightAndDarkPalette() {
         for dark in [true, false] {
             let themes = DocsSyntaxOption.list(themes: true, dark: dark, original: nil)

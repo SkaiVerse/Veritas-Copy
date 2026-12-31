@@ -1481,44 +1481,110 @@ public struct TextDocumentEditorView: View {
         }, replace: replaceWithCollection))
     }
 
+    private func advancedPresentation(fullScreen: Bool) -> Binding<AdvancedTextRequest?> {
+        let expected = advancedTarget?.id
+        return Binding(get: {
+            guard let request = advancedTarget, request.id == expected,
+                  DocsSourcePresentation.fullScreen(content: request.content, classic: classicToolbars) == fullScreen
+            else { return nil }
+            return request
+        }, set: { value in
+            guard value == nil, let request = advancedTarget, request.id == expected,
+                  DocsSourcePresentation.fullScreen(content: request.content, classic: classicToolbars) == fullScreen
+            else { return }
+            advancedTarget = nil
+        })
+    }
+
+    @ViewBuilder private func advancedEditor(_ request: AdvancedTextRequest) -> some View {
+        if case .whiteboard(let id) = request.content {
+            TextBoardPicker(summaries: textSummaries, store: store, existing: request.existing == nil ? nil : id) { board, title in
+                try embedBoard(board, title: title, request: request)
+            }
+            .tint(palette.accentBlue)
+        } else if classicToolbars {
+            AdvancedTextSheet(request: request, readOnly: docViewMode.isReadOnly) { content in
+                try commitAdvancedContent(content, request: request)
+            }
+            .tint(palette.accentBlue)
+        } else if case .code = request.content {
+            DocsCodeEditorSheet(
+                request: request,
+                readOnly: docViewMode.isReadOnly,
+                commit: { content in
+                    try commitAdvancedContent(content, request: request)
+                },
+                onSaveWithMetadata: { content, langID, themeID in
+                    try commitAdvancedContent(
+                        content,
+                        request: request,
+                        codeLanguageID: langID,
+                        codeThemeID: themeID,
+                        updateCodeMetadata: true
+                    )
+                }
+            )
+            .tint(palette.accentBlue)
+        } else {
+            DocsEquationEditorSheet(request: request, readOnly: docViewMode.isReadOnly) { content in
+                try commitAdvancedContent(content, request: request)
+            }
+            .tint(palette.accentBlue)
+        }
+    }
+
+    private func pickerPresentation(fullScreen: Bool) -> Binding<Bool> {
+        let expected = insertRequest?.id
+        return Binding(get: {
+            guard showingInsertPicker, let request = insertRequest, request.id == expected else { return false }
+            return DocsSourcePresentation.fullScreen(request.option.kind, classic: classicToolbars) == fullScreen
+        }, set: { visible in
+            guard !visible, let request = insertRequest, request.id == expected,
+                  DocsSourcePresentation.fullScreen(request.option.kind, classic: classicToolbars) == fullScreen
+            else { return }
+            showingInsertPicker = false
+        })
+    }
+
+    private func dismissedInsertPicker() {
+        let dismissed = presentedInsertionID
+        presentedInsertionID = nil
+        if let request = insertRequest, request.id == dismissed {
+            insertRequest = nil
+            restoreCancelledSlash(request.insertion)
+        }
+        insertionObserver?.dismissed()
+    }
+
+    @ViewBuilder private var insertPickerContent: some View {
+        if let request = insertRequest {
+            let picker = DocsInsertPicker(request: request, store: store, summaries: textSummaries,
+                                          designated: document.isContentTemplate == true, timedDates: !classicToolbars,
+                                          placed: Set(document.collectionReferences.map(\.id)),
+                                          checkCollection: {
+                                              guard insertRequest?.id == request.id, showingInsertPicker else {
+                                                  throw TextBlockError.stale
+                                              }
+                                              try validateInsertion(request.insertion)
+                                          },
+                                          commit: { try finishInsertion($0, request: request) },
+                                          report: showToast, cancel: {
+                                              guard insertRequest?.id == request.id else { return }
+                                              showingInsertPicker = false
+                                          })
+            picker.onAppear { insertionObserver?.presented(picker) }
+                .tint(palette.accentBlue)
+        }
+    }
+
     private var editorWithBlocks: some View {
         LazyTypeErasedNode { editorWithTables }
-        .sheet(item: $advancedTarget) { request in
-            if case .whiteboard(let id) = request.content {
-                TextBoardPicker(summaries: textSummaries, store: store, existing: request.existing == nil ? nil : id) { board, title in
-                    try embedBoard(board, title: title, request: request)
-                }
-                .tint(palette.accentBlue)
-            } else if classicToolbars {
-                AdvancedTextSheet(request: request, readOnly: docViewMode.isReadOnly) { content in
-                    try commitAdvancedContent(content, request: request)
-                }
-                .tint(palette.accentBlue)
-            } else if case .code = request.content {
-                DocsCodeEditorSheet(
-                    request: request,
-                    readOnly: docViewMode.isReadOnly,
-                    commit: { content in
-                        try commitAdvancedContent(content, request: request)
-                    },
-                    onSaveWithMetadata: { content, langID, themeID in
-                        try commitAdvancedContent(
-                            content,
-                            request: request,
-                            codeLanguageID: langID,
-                            codeThemeID: themeID,
-                            updateCodeMetadata: true
-                        )
-                    }
-                )
-                .tint(palette.accentBlue)
-            } else {
-                DocsEquationEditorSheet(request: request, readOnly: docViewMode.isReadOnly) { content in
-                    try commitAdvancedContent(content, request: request)
-                }
-                .tint(palette.accentBlue)
+            .sheet(item: advancedPresentation(fullScreen: false)) { request in
+                advancedEditor(request)
             }
-        }
+            .fullScreenCover(item: advancedPresentation(fullScreen: true)) { request in
+                advancedEditor(request)
+            }
         .sheet(item: $inlineRequest) { request in
             DocsInlineSheet(request: request, dark: isPaperDark) { command in
                 guard inlineRequest?.id == request.id, ownsActivePane, !classicToolbars,
@@ -1933,33 +1999,11 @@ public struct TextDocumentEditorView: View {
             CollectionPlacementSheet(request: request, note: $document, store: store,
                                      palette: palette, matchTheme: settings.contentMatchesTheme, commit: commitCollection)
         }
-        .sheet(isPresented: $showingInsertPicker, onDismiss: {
-            let dismissed = presentedInsertionID
-            presentedInsertionID = nil
-            if let request = insertRequest, request.id == dismissed {
-                insertRequest = nil
-                restoreCancelledSlash(request.insertion)
-            }
-            insertionObserver?.dismissed()
-        }) {
-            if let request = insertRequest {
-                let picker = DocsInsertPicker(request: request, store: store, summaries: textSummaries,
-                                              designated: document.isContentTemplate == true, timedDates: !classicToolbars,
-                                              placed: Set(document.collectionReferences.map(\.id)),
-                                              checkCollection: {
-                                                  guard insertRequest?.id == request.id, showingInsertPicker else {
-                                                      throw TextBlockError.stale
-                                                  }
-                                                  try validateInsertion(request.insertion)
-                                              },
-                                              commit: { try finishInsertion($0, request: request) },
-                                              report: showToast, cancel: {
-                                                  guard insertRequest?.id == request.id else { return }
-                                                  showingInsertPicker = false
-                                              })
-                picker.onAppear { insertionObserver?.presented(picker) }
-                    .tint(palette.accentBlue)
-            }
+        .sheet(isPresented: pickerPresentation(fullScreen: false), onDismiss: dismissedInsertPicker) {
+            insertPickerContent
+        }
+        .fullScreenCover(isPresented: pickerPresentation(fullScreen: true), onDismiss: dismissedInsertPicker) {
+            insertPickerContent
         }
         .sheet(isPresented: $showAddLinkSheet, onDismiss: {
             if let target = insertLinkTarget {
