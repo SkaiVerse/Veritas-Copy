@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G05.2 · IT-08 IT-09 IT-11 IT-13 · 2026-12-31
+
+Codex on codex/craft-tables from 5ee1061. Keep block selections scoped across export shortcuts. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G05.1 · AC-11 IT-05 IT-08 IT-11 IT-14 · 2026-12-31
 
 Codex on codex/craft-tables from e938564. Carry selected page break labels into every reviewed output. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

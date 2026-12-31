@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.2 · IT-08 IT-09 IT-11 IT-13 · 2026-12-31
+
+Device verification remains open for G05.2. Exercise both panes, disjoint rows, changed routes, stale taps and all shortcuts including explicit full backup dismissal. Next verify Collection preview consent.
+
 ## Docs G05.1 · AC-11 IT-05 IT-08 IT-11 IT-14 · 2026-12-31
 
 Device verification remains open for G05.1. Run hosted PDFKit and RTF, print both page sizes and orientations, verify actual exported files and hidden tokens. Next check shortcut selection scope.

@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_direct_selection_takes_priority_over_the_hidden_text_caret(self):
+        view = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        export = view[view.index("private func reviewDocsExport"):view.index("private var exportItems")]
+        steps = ["if directLayout != nil || !directSelection.isEmpty", "DocsExportSource.selectedBlocks(",
+                 "closeDirect()", "exportSource = source", "return\n        }", "textFlushBox.currentSelection?()"]
+        positions = []
+        for step in steps:
+            positions.append(export.index(step, positions[-1] if positions else 0))
+        bar = view[view.index("private func directBar"):view.index("private func selectedDirectBlockLines")]
+        self.assertIn("reviewDocsExport()", bar)
+        self.assertIn("ids == directSelection", bar)
+        self.assertIn("directLayout?.id == layout.id", bar)
+
     def test_g05_selected_breaks_keep_their_own_label_before_the_cut(self):
         source = Path("App/Sources/Editor/DocsExportSource.swift").read_text(encoding="utf-8")
         block = source[source.index("case .pageBreak:"):source.index("case .whiteboard(")]

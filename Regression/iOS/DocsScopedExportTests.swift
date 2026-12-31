@@ -7,6 +7,35 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testDirectExportShortcutsKeepOnlyTheSelectedRowsAndRejectStaleIDs() throws {
+        let body = "RED1\nOMIT2\nBLUE3"
+        let blocks = [TextBlock(), TextBlock(), TextBlock()]
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: body)
+        note.textBlocks = blocks
+        let index = TextBlockIndex(body, saved: blocks)
+        let snapshot = TextBlockSnapshot(noteID: note.id, index: index, rich: NSAttributedString(string: body), caret: 0)
+        let session = DocsBlockSession(snapshot, note: note, revision: 7, offset: 0)
+        let frames = blocks.indices.map { CGRect(x: 0, y: CGFloat($0 * 44), width: 200, height: 44) }
+        let layout = try DocsDirectLayout(session: session, note: note, text: frames, placements: [], tops: [:], zoom: 1)
+        let origin = DocsInsertionOrigin(mount: UUID(), route: DocsPageRoute(), edit: 3, secondary: true)
+        let ids: Set<UUID> = [blocks[0].id, blocks[2].id]
+        func source(_ selected: Set<UUID>, _ format: DocsExportFormat, _ live: TextBlockSnapshot) -> DocsExportSource? {
+            DocsExportSource.selectedBlocks(selected, layout: layout, document: note, live: live,
+                                            origin: origin, revision: 7, format: format, reviewBackup: false)
+        }
+        for format in DocsExportFormat.allCases {
+            let current = try XCTUnwrap(source(ids, format, snapshot))
+            XCTAssertEqual(current.initialFormat, format)
+            XCTAssertEqual(current.initialScope, .selection)
+            XCTAssertEqual(current.selection.count, 2)
+            XCTAssertNil(source(ids.union([UUID()]), format, snapshot))
+            XCTAssertNil(source([], format, snapshot))
+        }
+        let changed = TextBlockSnapshot(noteID: note.id, index: index,
+                                        rich: NSAttributedString(string: "PINK\nOMIT2\nBLUE3"), caret: 0)
+        XCTAssertNil(source(ids, .pdf, changed))
+    }
+
     func testSelectedBreakLabelsSurviveWithoutAdjacentExcludedParagraphs() throws {
         let body = "HIDDEN\nFIRST\nOMIT\nSECOND\n\nLAST"
         let blocks = [TextBlock(), TextBlock(content: .pageBreak), TextBlock(),

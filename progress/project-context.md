@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.2 · IT-08 IT-09 IT-11 IT-13 · 2026-12-31
+
+The block bar captured disjoint rows, while general shortcuts consulted the underlying text selection. Use a single entry. Give active block selection precedence, verify every visible ID, route, revision, live rich body and ownership and reject stale or partial captures before closing selection. Never widen a failed capture. Keep explicit full backup confirmation.
+
 ## Docs G05.1 · AC-11 IT-05 IT-08 IT-11 IT-14 · 2026-12-31
 
 Comparisons 138 and 143. The whole Doc path emitted a label before a hard break, while a disjoint selection dropped it. Emit a nonempty label once within the covered visible row. Retain empty-break coalescing, text-range isolation and exclusion of unselected siblings.

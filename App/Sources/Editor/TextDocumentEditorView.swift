@@ -5073,16 +5073,11 @@ public struct TextDocumentEditorView: View {
                 showToast(error.localizedDescription)
             }
         }, exportSelection: {
-            guard ownsActivePane, !ids.isEmpty, ids == directSelection, directLayout?.id == layout.id,
-                  layout.accepts(document, revision: externalDocumentUndoNonce),
-                  let source = DocsExportSource(document: document, snapshot: layout.session.snapshot,
-                                                route: route, pick: pick, origin: insertionOrigin,
-                                                revision: externalDocumentUndoNonce) else {
+            guard ids == directSelection, directLayout?.id == layout.id else {
                 showToast("Select the blocks again before exporting.")
                 return
             }
-            closeDirect()
-            exportSource = source
+            reviewDocsExport()
         })
     }
 
@@ -5885,7 +5880,24 @@ public struct TextDocumentEditorView: View {
 
     private func reviewDocsExport(_ format: DocsExportFormat = .pdf, backup: Bool = false) {
         guard ownsActivePane, !railHasDraft, textFlushBox.pendingBody == nil, document.id == textDocSessionID,
-              let selected = textFlushBox.currentSelection?(), textFlushBox.flushForNavigation?() == true,
+              exportSource == nil, !directLift else {
+            showToast("Finish editing before opening Export.")
+            return
+        }
+        if directLayout != nil || !directSelection.isEmpty {
+            guard let layout = directLayout, let live = textFlushBox.snapshot?(),
+                  let source = DocsExportSource.selectedBlocks(directSelection, layout: layout, document: document,
+                                                              live: live, origin: insertionOrigin,
+                                                              revision: externalDocumentUndoNonce,
+                                                              format: format, reviewBackup: backup) else {
+                showToast("Select the blocks again before exporting.")
+                return
+            }
+            closeDirect()
+            exportSource = source
+            return
+        }
+        guard let selected = textFlushBox.currentSelection?(), textFlushBox.flushForNavigation?() == true,
               selected == textFlushBox.currentSelection?(), let snapshot = textFlushBox.snapshot?(),
               let source = DocsExportSource(document: document, snapshot: snapshot, route: route,
                                             range: selected, origin: insertionOrigin,

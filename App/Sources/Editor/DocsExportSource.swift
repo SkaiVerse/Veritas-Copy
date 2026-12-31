@@ -29,6 +29,21 @@ struct DocsExportSource: Identifiable {
         return source
     }
 
+    static func selectedBlocks(_ ids: Set<UUID>, layout: DocsDirectLayout, document: VeritasDocument,
+                               live: TextBlockSnapshot, origin: DocsInsertionOrigin, revision: Int,
+                               format: DocsExportFormat, reviewBackup: Bool) -> Self? {
+        let captured = layout.session.snapshot
+        guard !ids.isEmpty, layout.route == origin.route,
+              layout.accepts(document, revision: revision),
+              live.noteID == captured.noteID, live.index.blocks == captured.index.blocks,
+              live.rich.isEqual(to: captured.rich),
+              ids.isSubset(of: Set(layout.rows.map(\.id))) else { return nil }
+        let pick = layout.pick(ids)
+        guard pick.count > 0 else { return nil }
+        return Self(document: document, snapshot: live, route: origin.route, pick: pick,
+                    origin: origin, revision: revision, initialFormat: format, reviewBackup: reviewBackup)
+    }
+
     /// Check the entire saved value at delivery, including edits within one timestamp.
     func validateFolderDelivery(mounted: Set<UUID>, store: VeritasLibraryStore) throws {
         guard let folderCard else { return }

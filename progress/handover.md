@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.2 · IT-08 IT-09 IT-11 IT-13 · 2026-12-31
+
+codex/craft-tables after 5ee1061133f275794bfe9b3da3c7050b884014de. Local-only instruction in effect. Windows Python 3.11. The block bar captured disjoint rows, while general shortcuts consulted the underlying text selection. Use a single entry. Give active block selection precedence, verify every visible ID, route, revision, live rich body and ownership and reject stale or partial captures before closing selection. Never widen a failed capture. Keep explicit full backup confirmation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-08 IT-09 IT-11 IT-13 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 279 tests. Hosted all-format selected block and stale ID fixtures plus portable scope priority and bar callback checks. |
+| Local Apple suite | IT-08 IT-09 IT-11 IT-13 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-08 IT-09 IT-11 IT-13 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise both panes, disjoint rows, changed routes, stale taps and all shortcuts including explicit full backup dismissal. Next verify Collection preview consent. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.1 · AC-11 IT-05 IT-08 IT-11 IT-14 · 2026-12-31
 
 codex/craft-tables after e9385649917be5c5b86321ab402f93b6e1c3a41e. Local-only instruction in effect. Windows Python 3.11. Comparisons 138 and 143. The whole Doc path emitted a label before a hard break, while a disjoint selection dropped it. Emit a nonempty label once within the covered visible row. Retain empty-break coalescing, text-range isolation and exclusion of unselected siblings.
