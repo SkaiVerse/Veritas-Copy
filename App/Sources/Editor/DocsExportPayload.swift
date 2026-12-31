@@ -130,6 +130,21 @@ struct DocsExportPayload {
         let ns = value as NSString
         guard line.length > skip else { return "" }
         var result = ""
+        var pending = ""
+        func finishCode() {
+            guard !pending.isEmpty else { return }
+            var longest = 0, ticks = 0
+            for byte in pending.utf8 {
+                ticks = byte == 96 ? ticks + 1 : 0
+                longest = max(longest, ticks)
+            }
+            let fence = String(repeating: "\u{60}", count: longest + 1)
+            let pad = pending.hasPrefix("\u{60}") || pending.hasSuffix("\u{60}") ||
+                (pending.hasPrefix(" ") && pending.hasSuffix(" ") && pending.contains(where: { $0 != " " }))
+            let edge = pad ? " " : ""
+            result += fence + edge + pending + edge + fence
+            pending = ""
+        }
         line.enumerateAttributes(in: NSRange(location: skip, length: line.length - skip)) { attrs, range, _ in
             let text = ns.substring(with: range)
             let traits = (attrs[.font] as? UIFont)?.fontDescriptor.symbolicTraits ?? []
@@ -144,20 +159,13 @@ struct DocsExportPayload {
                 if attrs[.underlineStyle] != nil { run = "<u>" + run + "</u>" }
                 result += run
             } else if mono && !text.contains(where: { $0.isNewline }) {
-                var longest = 0, ticks = 0
-                for byte in text.utf8 {
-                    ticks = byte == 96 ? ticks + 1 : 0
-                    longest = max(longest, ticks)
-                }
-                let fence = String(repeating: "\u{60}", count: longest + 1)
-                let pad = text.hasPrefix("\u{60}") || text.hasSuffix("\u{60}") ||
-                    (text.hasPrefix(" ") && text.hasSuffix(" ") && text.contains(where: { $0 != " " }))
-                let edge = pad ? " " : ""
-                result += fence + edge + text + edge + fence
+                pending += text
             } else {
+                finishCode()
                 result += CollectionExport.escapeMarkdown(text)
             }
         }
+        finishCode()
         return result
     }
 

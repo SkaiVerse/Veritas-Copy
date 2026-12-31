@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.10 · AC-01 AC-11 IT-12 ST-05 · 2026-12-31
+
+The reader closed a span at the first backtick, even with longer delimiters. Use a cancellable width index and consume matching runs once. Preserve all-space spans and backslashes. Coalesce adjacent code font runs before export and apply the existing literal code face at import. Block fences and offline policy unchanged.
+
 ## Docs G05.9 · AC-11 IT-08 IT-12 IT-14 ST-05 · 2026-12-31
 
 Use the same scoped emphasis projection as print. Escape HTML before wrapping portable styles. Delimit single-line Markdown code with a backtick run longer than the selected content, padding the edges where necessary. Keep plain text literal, omit attributed destinations and preserve task prefixes.

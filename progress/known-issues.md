@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.10 · AC-01 AC-11 IT-12 ST-05 · 2026-12-31
+
+Device verification remains open for G05.10. Run FileParsers and Apple fixtures with actual files. Verify long lines, typing, Undo and cancellation. Next check staged warnings and page break import.
+
 ## Docs G05.9 · AC-11 IT-08 IT-12 IT-14 ST-05 · 2026-12-31
 
 Device verification remains open for G05.9. Verify actual files and Markdown clients. Multiline inline code falls back to escaped text. Next check import warnings and original files.

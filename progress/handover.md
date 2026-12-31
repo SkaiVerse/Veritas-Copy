@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.10 · AC-01 AC-11 IT-12 ST-05 · 2026-12-31
+
+codex/craft-tables after bc0d2fc0c9494e9dac69004827004eebf2157833. Local-only instruction in effect. Windows Python 3.11. The reader closed a span at the first backtick, even with longer delimiters. Use a cancellable width index and consume matching runs once. Preserve all-space spans and backslashes. Coalesce adjacent code font runs before export and apply the existing literal code face at import. Block fences and offline policy unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-01 AC-11 IT-12 ST-05 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 287 tests. Package fixtures for widths one through four, Unicode, whitespace, backslashes and incomplete spans. Portable reader and writer wiring checks. |
+| Local Apple suite | AC-01 AC-11 IT-12 ST-05 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-01 AC-11 IT-12 ST-05 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Run FileParsers and Apple fixtures with actual files. Verify long lines, typing, Undo and cancellation. Next check staged warnings and page break import. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.9 · AC-11 IT-08 IT-12 IT-14 ST-05 · 2026-12-31
 
 codex/craft-tables after 62d026b0b6067f5f94e78307a4c4fc5228b932b0. Local-only instruction in effect. Windows Python 3.11. Use the same scoped emphasis projection as print. Escape HTML before wrapping portable styles. Delimit single-line Markdown code with a backtick run longer than the selected content, padding the edges where necessary. Keep plain text literal, omit attributed destinations and preserve task prefixes.

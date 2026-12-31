@@ -102,7 +102,7 @@ enum DocsMarkdownImportBridge {
                 if baseBold || run.bold { traits.insert(.traitBold) }
                 if italicPrefix || run.italic { traits.insert(.traitItalic) }
                 let baseFont: UIFont = run.code
-                    ? UIFont.monospacedSystemFont(ofSize: max(12.5, size - 1), weight: .regular)
+                    ? DocsInlineCode.font(from: UIFont.systemFont(ofSize: max(12.5, size - 1)))
                     : UIFont.systemFont(ofSize: size)
                 let font: UIFont
                 if !run.code, !traits.isEmpty, let desc = baseFont.fontDescriptor.withSymbolicTraits(traits) {

@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_markdown_roundtrip_uses_equal_width_code_delimiters(self):
+        parser = Path("Packages/VeritasKit/Sources/FileParsers/MarkdownImporter.swift").read_text(encoding="utf-8")
+        self.assertIn("lastTick[end - offset] = offset", parser)
+        self.assertIn("if after - close == width", parser)
+        self.assertIn("body.dropFirst().dropLast()", parser)
+        self.assertIn("buffer.append(contentsOf: chars[i..<start])", parser)
+        bridge = Path("App/Sources/DocumentIO/DocsMarkdownImportBridge.swift").read_text(encoding="utf-8")
+        self.assertIn("DocsInlineCode.font(from:", bridge)
+        view = Path("App/Sources/Editor/DocsExportPayload.swift").read_text(encoding="utf-8")
+        self.assertIn("pending += text", view)
+
     def test_g05_inline_markup_uses_scoped_emphasis_and_safe_delimiters(self):
         view = Path("App/Sources/Editor/DocsExportPayload.swift").read_text(encoding="utf-8")
         block = view[view.index("private func inlineText"):view.index("func text(_ style:")]

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G05.10 · AC-01 AC-11 IT-12 ST-05 · 2026-12-31
+
+Codex on codex/craft-tables from bc0d2fc. Round-trip inline Markdown containing literal backticks. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G05.9 · AC-11 IT-08 IT-12 IT-14 ST-05 · 2026-12-31
 
 Codex on codex/craft-tables from 62d026b. Keep inline code distinct in Markdown and HTML exports. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

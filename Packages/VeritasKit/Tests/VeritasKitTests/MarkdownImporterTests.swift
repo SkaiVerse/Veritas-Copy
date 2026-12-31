@@ -2,6 +2,25 @@ import XCTest
 @testable import FileParsers
 
 final class MarkdownImporterTests: XCTestCase {
+    func testVariableInlineCodeFencesRoundTripLiteralSource() throws {
+        let tick = "\u{60}"
+        for width in 1...4 {
+            let fence = String(repeating: tick, count: width)
+            let inner = String(repeating: tick, count: width - 1)
+            for source in ["🙂", "  x  ", "   ", "a" + inner + "b", inner + "x" + inner, "tail\\"] {
+                let pad = source.hasPrefix(tick) || source.hasSuffix(tick) ||
+                    (source.hasPrefix(" ") && source.hasSuffix(" ") && source.contains("x"))
+                let space = pad ? " " : ""
+                let raw = "a " + fence + space + source + space + fence + " z"
+                XCTAssertEqual(try MarkdownImporter.parse(data: Data(raw.utf8)).blocks, [
+                    .paragraph(runs: [.init(text: "a "), .init(text: source, code: true), .init(text: " z")])
+                ])
+            }
+        }
+        let raw = "a " + tick + tick + " unclosed"
+        XCTAssertEqual(try MarkdownImporter.parse(data: Data(raw.utf8)).blocks, [.paragraph(runs: [.init(text: raw)])])
+    }
+
     func testUnmatchedDelimitersKeepUnicodeAndRejectExcessConstruction() throws {
         let raw = String(repeating: "[", count: 65_536) + "🙂 ] literal"
         XCTAssertEqual(try MarkdownImporter.parse(data: Data(raw.utf8)).blocks, [.paragraph(runs: [.init(text: raw)])])

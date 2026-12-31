@@ -485,6 +485,28 @@ public enum MarkdownImporter {
         }
         // Each delimiter's queries advance monotonically. Cache the next unescaped
         // match, including exhaustion, so unmatched openers never rescan a suffix.
+        var lastTick = [Int: Int]()
+        func tickEnd(_ start: Int) throws -> Int {
+            var end = start
+            while end < chars.count, chars[end] == "\u{60}" {
+                if end.isMultiple(of: 1024) { try Task.checkCancellation() }
+                end += 1
+            }
+            return end
+        }
+        // Only look ahead when a matching delimiter is known to exist.
+        // Successful searches consume their entire range. Storage scales
+        // with the number of distinct widths, not the number of ticks.
+        if input.utf8.contains(96) {
+            var offset = 0
+            while offset < chars.count {
+                if offset.isMultiple(of: 1024) { try Task.checkCancellation() }
+                guard chars[offset] == "\u{60}" else { offset += 1; continue }
+                let end = try tickEnd(offset)
+                lastTick[end - offset] = offset
+                offset = end
+            }
+        }
         var singles = [Character: Int]()
         var pairs = [Character: Int]()
         func closing(_ target: Character, from start: Int, pair: Bool = false) throws -> Int? {
@@ -551,11 +573,33 @@ public enum MarkdownImporter {
                 continue
             }
 
-            // Inline code span `` `code` ``.
-            if ch == "`", let close = try closing("`", from: i + 1) {
-                flush()
-                runs.append(.init(text: String(chars[(i + 1)..<close]), code: true))
-                i = close + 1
+            // Only equal-width backtick runs close a code span. Within code, a
+            // backslash is source, not an escape for the closing delimiter.
+            if ch == "\u{60}" {
+                let start = try tickEnd(i)
+                let width = start - i
+                if let last = lastTick[width], last >= start {
+                    var close = start
+                    while close <= last {
+                        if close.isMultiple(of: 1024) { try Task.checkCancellation() }
+                        guard chars[close] == "\u{60}" else { close += 1; continue }
+                        let after = try tickEnd(close)
+                        if after - close == width { break }
+                        close = after
+                    }
+                    if close <= last {
+                        flush()
+                        var body = chars[start..<close]
+                        if body.first == " ", body.last == " ", body.contains(where: { $0 != " " }) {
+                            body = body.dropFirst().dropLast()
+                        }
+                        runs.append(.init(text: String(body), code: true))
+                        i = close + width
+                        continue
+                    }
+                }
+                buffer.append(contentsOf: chars[i..<start])
+                i = start
                 continue
             }
 
