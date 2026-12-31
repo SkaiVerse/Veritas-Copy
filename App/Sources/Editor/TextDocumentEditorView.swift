@@ -3878,7 +3878,9 @@ public struct TextDocumentEditorView: View {
                    paperBackground: DocsPageLayout.effectivePaperUIColor(paper: activePaperColor, style: activePageStyle),
                    pairPhoto: { layout, dragged, target, trailing in
                     pairDirectPhoto(layout, draggedID: dragged, targetID: target, trailing: trailing)
-                })
+                }, mergeAction: { layout, ids in
+                                      directMerge(layout, ids: ids, selection: directRange(layout, pick: layout.pick(ids)))
+                                  })
                 .frame(width: effectiveColumnWidth, height: stageHeight)
                 .allowsHitTesting(directLayout != nil)
                 .zIndex(100)

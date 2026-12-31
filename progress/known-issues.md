@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.27 · BM-23 BM-03 BM-04 BM-08 BL-10 · 2026-12-31
+
+Device verification remains open for S02.27. Device proof remains open for secondary click versus long press, slash, selection geometry, RTF and anchor persistence, cancel and undo. Next comparison 66, cross-document movement.
+
 ## Docs S02.26 · BM-23 BM-15 BM-08 BL-10 · 2026-12-31
 
 Device verification remains open for S02.26. Next connect trackpad secondary click on the selected surface. Check shortcut routing, popover dismissal and both panes with a physical keyboard.

@@ -543,6 +543,7 @@ struct DocsDirectSurface: UIViewRepresentable {
     let cancelPickup: () -> Void
     var paperBackground: UIColor = .systemBackground
     var pairPhoto: ((DocsDirectLayout, UUID, UUID, Bool) -> Void)? = nil
+    var mergeAction: ((DocsDirectLayout, Set<UUID>) -> (() -> Void)?)? = nil
 
     func makeUIView(context: Context) -> Host { Host(self) }
     func updateUIView(_ view: Host, context: Context) { view.update(self) }
@@ -649,7 +650,8 @@ struct DocsDirectSurface: UIViewRepresentable {
         }
     }
 
-    final class Surface: UIView, UIGestureRecognizerDelegate {
+    final class Surface: UIView, UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate {
+        private lazy var blockMenu = UIEditMenuInteraction(delegate: self)
         var input: DocsDirectSurface
         private let tint = UIColor(red: 0.16, green: 0.75, blue: 1, alpha: 1)
         private let highlights = CAShapeLayer()
@@ -753,6 +755,11 @@ struct DocsDirectSurface: UIViewRepresentable {
                 addGestureRecognizer(recognizer)
             }
             addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap(_:))))
+            let secondary = UITapGestureRecognizer(target: self, action: #selector(openBlockMenu(_:)))
+            secondary.buttonMaskRequired = .secondary
+            secondary.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+            addGestureRecognizer(secondary)
+            addInteraction(blockMenu)
             NotificationCenter.default.addObserver(
                 self, selector: #selector(appWillResignActive),
                 name: UIApplication.willResignActiveNotification, object: nil
@@ -811,6 +818,29 @@ struct DocsDirectSurface: UIViewRepresentable {
             // Visual transition intervals only (R5381 observed ~167–183 ms entry, ~117–133 ms exit).
             reveal.duration = exiting ? 0.12 : 0.16
             for layer in [dots, highlights, borders] { layer.add(reveal, forKey: "selection") }
+        }
+
+        @objc private func openBlockMenu(_ gesture: UITapGestureRecognizer) {
+            guard gesture.state == .ended, window != nil, !active, input.layout?.id == model.id else { return }
+            let point = gesture.location(in: self)
+            guard let row = model.selectionHit(point), model.pick(input.selection).contains(model.rows[row]) else { return }
+            blockMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
+        }
+
+        func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                                 suggestedActions: [UIMenuElement]) -> UIMenu? {
+            let ids = input.selection
+            let pick = model.pick(ids)
+            guard !active, input.layout?.id == model.id, !model.blocked(pick),
+                  let row = model.selectionHit(configuration.sourcePoint), pick.contains(model.rows[row]),
+                  let merge = input.mergeAction?(model, ids) else { return nil }
+            let action = UIAction(title: "Merge Into One Block", image: UIImage(systemName: "text.alignleft")) {
+                [weak self] _ in
+                guard let self, self.window != nil, !self.active, self.input.selection == ids,
+                      self.input.layout?.id == self.model.id else { return }
+                merge()
+            }
+            return UIMenu(children: [action])
         }
 
         @objc private func tap(_ gesture: UITapGestureRecognizer) {

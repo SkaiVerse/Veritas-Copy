@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.27 · BM-23 BM-03 BM-04 BM-08 BL-10 · 2026-12-31
+
+codex/craft-tables after dbd50b2902fafd7d49446922882e1c5660ec8277. Local-only instruction in effect. Windows Python 3.11. Comparison 65. Scope the UIKit secondary click recognizer to indirect pointer input on the modern direct selection surface. Recheck hit, layout, locks, selected identities and active gesture before dispatch. Keep primary tap, sweep, pull, hold and native editing separate.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-23 BM-03 BM-04 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 321 tests. Portable checks cover pointer input mask, selected hit, stale action and retained primary tap. |
+| Local Apple suite | BM-23 BM-03 BM-04 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-23 BM-03 BM-04 BM-08 BL-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Device proof remains open for secondary click versus long press, slash, selection geometry, RTF and anchor persistence, cancel and undo. Next comparison 66, cross-document movement. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.26 · BM-23 BM-15 BM-08 BL-10 · 2026-12-31
 
 codex/craft-tables after 4f190b13caf65382e33f105030132c158bad45fb. Local-only instruction in effect. Windows Python 3.11. Comparison 65. A keyboard slash opens an explicit selection command on the active direct bar for mergeable rows. Return accepts, Escape cancels. Remove the shortcut while editing a group title or showing page and delete prompts. Selection changes dismiss it. Ordinary text input and existing slash insertion stay independent.

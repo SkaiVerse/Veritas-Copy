@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.27 · BM-23 BM-03 BM-04 BM-08 BL-10 · 2026-12-31
+
+Comparison 65. Scope the UIKit secondary click recognizer to indirect pointer input on the modern direct selection surface. Recheck hit, layout, locks, selected identities and active gesture before dispatch. Keep primary tap, sweep, pull, hold and native editing separate.
+
 ## Docs S02.26 · BM-23 BM-15 BM-08 BL-10 · 2026-12-31
 
 Comparison 65. A keyboard slash opens an explicit selection command on the active direct bar for mergeable rows. Return accepts, Escape cancels. Remove the shortcut while editing a group title or showing page and delete prompts. Selection changes dismiss it. Ordinary text input and existing slash insertion stay independent.

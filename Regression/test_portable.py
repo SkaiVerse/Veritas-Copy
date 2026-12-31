@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_pointer_merge_is_secondary_only_and_rechecks_selected_hit(self):
+        code = Path("App/Sources/Editor/DocsDirectBlocks.swift").read_text(encoding="utf-8")
+        for token in ("secondary.buttonMaskRequired = .secondary", "UITouch.TouchType.indirectPointer.rawValue",
+                      "model.selectionHit(configuration.sourcePoint)", "pick.contains(model.rows[row])",
+                      "let merge = input.mergeAction?(model, ids)", "self.input.selection == ids",
+                      "self.input.layout?.id == self.model.id", "return UIMenu(children: [action])"):
+            self.assertIn(token, code)
+        self.assertIn("action: #selector(tap(_:))", code)
+
     def test_s02_slash_merge_requires_direct_selection_and_explicit_choice(self):
         folder = Path("App/Sources/Editor")
         code = (folder / "DocsDirectBlocks.swift").read_text(encoding="utf-8")
