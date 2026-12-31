@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_markup_rejects_invalid_size_and_waits_for_the_note_save(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        save = source[source.index("private func saveImageMarkup"):source.index("private func updateImageCaption")]
+        order = ["markupImageTarget == target", "flushForNavigation", "DocsPhotoRows.editableIndex",
+                 "canvasSize.width.isFinite", "importDeduplicatedAssetDataOrThrow", "guard filename !=",
+                 "var updated = document", "try persistInsertion(updated)", "pushDocUndo(alreadyFlushed: true)",
+                 "document = updated", "onSaveDocument(updated)", "showToast("]
+        offsets = [save.index(step) for step in order]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertNotIn("document.images[idx].markupFilename = filename", save)
+
     def test_g02_markup_retains_the_authored_canvas_and_transforms_only_the_view(self):
         editor = Path("App/Sources/Editor")
         media = (editor / "DocsMediaAndLinks.swift").read_text(encoding="utf-8")
@@ -184,7 +195,8 @@ class EvidenceTests(unittest.TestCase):
         text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
         save = text[text.index("private func saveImageMarkup"):text.index("private func updateImageCaption")]
         self.assertIn("markupFilename == target.markupFilename", save)
-        self.assertLess(save.index("importDeduplicatedAssetDataOrThrow"), save.index("pushDocUndo()"))
+        self.assertLess(save.index("importDeduplicatedAssetDataOrThrow"), save.index("try persistInsertion(updated)"))
+        self.assertLess(save.index("try persistInsertion(updated)"), save.index("pushDocUndo(alreadyFlushed: true)"))
         self.assertNotIn("catch", save)
 
     def test_g02_viewer_handoff_waits_for_actual_dismissal(self):

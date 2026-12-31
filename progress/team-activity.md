@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.23 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
+
+Codex on codex/craft-tables from 6294ca0. Keep photo markup open when the Doc write fails. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.22 · DS-15 BM-20 IX-19 KA-06 · 2026-12-31
 
 Codex on codex/craft-tables from 67ac5d1. Retain authored photo markup coordinates across rotation and reopen. Docs scope only. Only the Docs photo markup view changes. No standalone handwriting or peer routing edits.

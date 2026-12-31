@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.23 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
+
+DS-15. Asset import alone cannot establish that the note references the drawing. Flush, validate the photo and dimensions and use the throwing save before undo and publication, including Clear. Leave record durability with the existing parent draft. Propagate failure to the open sheet for retry.
+
 ## Docs G02.22 · DS-15 BM-20 IX-19 KA-06 · 2026-12-31
 
 Comparison 118 and V37. The sheet previously replaced the authored size with the latest fit without moving the strokes. Restore stored dimensions or keep the first valid fit for new and legacy unsized drawings. Scale only the displayed photo markup surface. No drawing transforms, canvas replacement, standalone ink or archive change.

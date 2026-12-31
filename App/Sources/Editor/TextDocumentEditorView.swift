@@ -10851,29 +10851,34 @@ public struct TextDocumentEditorView: View {
 
     private func saveImageMarkup(_ target: VeritasImageObject, data: Data?, canvasSize: CGSize?) throws {
         guard ownsActivePane, !docViewMode.isReadOnly, document.id == textDocSessionID,
-              markupImageTarget?.id == target.id,
-              let idx = document.images.firstIndex(where: { $0.id == target.id }),
+              markupImageTarget == target, !classicToolbars, !textFlushBox.submitting,
+              textFlushBox.flushForNavigation?() == true, !hiddenObjects.contains(target.id),
+              let idx = DocsPhotoRows.editableIndex(of: target, in: document.images),
               !document.images[idx].isLocked, document.images[idx].assetFilename == target.assetFilename,
               document.images[idx].markupFilename == target.markupFilename else { throw TextBlockError.stale }
-        if let data, data.isEmpty { throw TextBlockError.cannotSave }
         let filename: String?
-        if let data, !data.isEmpty {
+        if let data {
+            guard !data.isEmpty, let canvasSize, canvasSize.width.isFinite, canvasSize.height.isFinite,
+                  canvasSize.width > 1, canvasSize.height > 1 else { throw TextBlockError.cannotSave }
             filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
         } else {
             filename = nil
         }
         guard filename != target.markupFilename else { return }
-        pushDocUndo()
-        document.images[idx].markupFilename = filename
+        var updated = document
+        updated.images[idx].markupFilename = filename
         if filename != nil, let canvasSize, canvasSize.width > 1, canvasSize.height > 1 {
-            document.images[idx].markupCanvasWidth = Double(canvasSize.width)
-            document.images[idx].markupCanvasHeight = Double(canvasSize.height)
+            updated.images[idx].markupCanvasWidth = Double(canvasSize.width)
+            updated.images[idx].markupCanvasHeight = Double(canvasSize.height)
         } else {
-            document.images[idx].markupCanvasWidth = nil
-            document.images[idx].markupCanvasHeight = nil
+            updated.images[idx].markupCanvasWidth = nil
+            updated.images[idx].markupCanvasHeight = nil
         }
-        document.modifiedAt = Date()
-        onSaveDocument(document)
+        updated.modifiedAt = Date()
+        try persistInsertion(updated)
+        pushDocUndo(alreadyFlushed: true)
+        document = updated
+        onSaveDocument(updated)
         showToast(filename == nil ? "Markup cleared" : "Markup saved")
     }
 

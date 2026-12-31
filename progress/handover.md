@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.23 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
+
+codex/craft-tables after 6294ca02fce3e9f03fa533530ae6eb19d125d9c8. Local-only instruction in effect. Windows Python 3.11. DS-15. Asset import alone cannot establish that the note references the drawing. Flush, validate the photo and dimensions and use the throwing save before undo and publication, including Clear. Leave record durability with the existing parent draft. Propagate failure to the open sheet for retry.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DS-15 BM-20 DI-14 IX-19 UN-01 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 249 tests. Extended the existing asset-before-history test for the already-flushed overload and required the intervening save. Added publication and geometry guards. |
+| Local Apple suite | DS-15 BM-20 DI-14 IX-19 UN-01 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DS-15 BM-20 DI-14 IX-19 UN-01 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise disk failure, Clear and retry, nested cancel and record save. Pending G02 device tests also include permission prompts, live drag redistribution, keyboard recovery, playback, reflow and visual comparison. Next G03 board entry. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.22 · DS-15 BM-20 IX-19 KA-06 · 2026-12-31
 
 codex/craft-tables after 67ac5d108fbed5f2c0a90da84240d4febf85ab91. Local-only instruction in effect. Windows Python 3.11. Comparison 118 and V37. The sheet previously replaced the authored size with the latest fit without moving the strokes. Restore stored dimensions or keep the first valid fit for new and legacy unsized drawings. Scale only the displayed photo markup surface. No drawing transforms, canvas replacement, standalone ink or archive change.

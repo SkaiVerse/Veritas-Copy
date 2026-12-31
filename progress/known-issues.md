@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.23 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
+
+Device verification remains open for G02.23. Exercise disk failure, Clear and retry, nested cancel and record save. Pending G02 device tests also include permission prompts, live drag redistribution, keyboard recovery, playback, reflow and visual comparison. Next G03 board entry.
+
 ## Docs G02.22 · DS-15 BM-20 IX-19 KA-06 · 2026-12-31
 
 Device verification remains open for G02.22. Check corner strokes, Pencil and finger positions, clear, undo and reopening across rotation and resizing on iPad. Existing unsized markup has no original size to recover. Check write failure next.
