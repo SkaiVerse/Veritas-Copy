@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.29 · IT-21 BK-15 BK-14 IT-15 UN-01 · 2026-12-31
+
+S04.29 remains unverified on Apple. History browsing, durable retention, real storage exhaustion, asset lifecycle and downgrade compatibility remain open. TextBundle and migration publication need a separate Library change. Next S05 provider decisions.
+
 ## Docs S04.28 · IT-20 IT-19 IT-15 BK-14 · 2026-12-31
 
 S04.28 remains unverified on Apple. Source-specific adapters, durable receipts, transaction recovery and shared importer approval remain open. Next assess version recovery to a disposable copy.

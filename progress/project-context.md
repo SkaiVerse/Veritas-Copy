@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.29 · IT-21 BK-15 BK-14 IT-15 UN-01 · 2026-12-31
+
+Comparison 154. Add an isolated recovery test for a checked v2 archive and two same-owner revisions. Attempt a mismatched owner and injected low budget before scratch restoration and compare the live note and both audio blobs. No production history writer, automatic backup, retention or restore action. S04 outputs 37, 137, 140, 144 and 156 have first passes. The remaining three are gated.
+
 ## Docs S04.28 · IT-20 IT-19 IT-15 BK-14 · 2026-12-31
 
 Comparison 136. Accept supplied Markdown and TextBundle members for in-memory review. Return one outcome per source and distinct outcomes for ambiguous identities, failed inputs and verified retries. Bind retry keys to source, destination and ordered member bytes. No live import, provider, ID persistence or cross-tool workspace reconstruction.

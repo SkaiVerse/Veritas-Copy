@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_version_recovery_fixture_is_disposable_and_compares_live_bytes(self):
+        src = Path("Regression/iOS/DocsScopedExportTests.swift").read_text(encoding="utf-8")
+        rehearsal = src.split("private func rehearseVersion")[1].split("func testOlderDocVersion")[0]
+        for token in ("note.id == owner", "recordDraftDirectory: root", "data.count <= remaining",
+                      "installed == name", "scratch.loadDocument(id: owner)", "DocsExportArchive.inventory(copy)"):
+            self.assertIn(token, rehearsal)
+        self.assertNotIn("publishRestoredNotes", rehearsal)
+        self.assertIn("XCTAssertEqual(try Data(contentsOf: file), baseline)", src)
+
     def test_s04_migration_review_requires_destination_and_preserves_partial_failures(self):
         src = Path("App/Sources/DocumentIO/DocsMigrationReview.swift").read_text(encoding="utf-8")
         for token in ("$0.destination == destination", "counts[source.id]?.count == 1", "include(Data(file.path.utf8))",

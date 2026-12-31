@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.29 · IT-21 BK-15 BK-14 IT-15 UN-01 · 2026-12-31
+
+codex/craft-tables after a3eff6348f1ad284d94a6522d11e154710391dfa. Local only. Windows Python 3.11. Comparison 154. Add an isolated recovery test for a checked v2 archive and two same-owner revisions. Attempt a mismatched owner and injected low budget before scratch restoration and compare the live note and both audio blobs. No production history writer, automatic backup, retention or restore action. S04 outputs 37, 137, 140, 144 and 156 have first passes. The remaining three are gated.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-21 BK-15 BK-14 IT-15 UN-01 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 367 tests. IT-21 inspects scratch boundaries portably. The hosted test is unexecuted. Budget injection does not establish a genuine device low-space result. |
+| Local Apple suite | IT-21 BK-15 BK-14 IT-15 UN-01 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-21 BK-15 BK-14 IT-15 UN-01 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+History browsing, durable retention, real storage exhaustion, asset lifecycle and downgrade compatibility remain open. TextBundle and migration publication need a separate Library change. Next S05 provider decisions. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs S04.28 · IT-20 IT-19 IT-15 BK-14 · 2026-12-31
 
 codex/craft-tables after eb858a1cd333cc8459f0320ff7e7b65190623f77. Local only. Windows Python 3.11. Comparison 136. Accept supplied Markdown and TextBundle members for in-memory review. Return one outcome per source and distinct outcomes for ambiguous identities, failed inputs and verified retries. Bind retry keys to source, destination and ordered member bytes. No live import, provider, ID persistence or cross-tool workspace reconstruction.

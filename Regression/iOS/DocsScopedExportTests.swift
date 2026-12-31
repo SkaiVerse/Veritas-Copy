@@ -7,6 +7,75 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    /// A history implementation must first survive a disposable restoration
+    /// without changing a byte in the current Library or retaining a live URL.
+    private func rehearseVersion(_ bytes: Data, owner: UUID, budget: Int) throws -> String {
+        guard bytes.count <= budget else { throw CocoaError(.fileWriteOutOfSpace) }
+        try DocsExportArchive.checkVersion(bytes)
+        let restored = try PDFAndExportManager.importVeritasArchive(from: bytes)
+        let note = restored.document
+        guard note.id == owner, note.layoutMode == .textDocument, note.deletedAt == nil,
+              note.isContentTemplate != true, note.isPrivateDocBoard != true,
+              Set(try DocsExportArchive.inventory(note).keys) == Set(restored.assets.keys)
+        else { throw DocsExportArchive.Failure.document }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let scratch = VeritasLibraryStore(recordDraftDirectory: root)
+        var remaining = budget - bytes.count
+        for (name, data) in restored.assets {
+            guard data.count <= remaining else { throw CocoaError(.fileWriteOutOfSpace) }
+            remaining -= data.count
+            let installed = try scratch.importDeduplicatedAssetDataOrThrow(data, fileExtension: (name as NSString).pathExtension)
+            guard installed == name else { throw DocsExportArchive.Failure.readBack }
+        }
+        for board in note.docsPrivateBoards ?? [] {
+            let raw = try XCTUnwrap(restored.assets[board.payloadFilename])
+            try DocsExportArchive.checkBoard(board, bytes: raw, verifiedAssets: restored.assets)
+        }
+        try scratch.saveDocument(note)
+        let copy = try scratch.loadDocument(id: owner)
+        XCTAssertEqual(copy, note)
+        let checked = try DocsExportArchive.inventory(copy)
+        for name in checked.keys {
+            let asset = try XCTUnwrap(DocsExportFiles.localAsset(name, directory: scratch.assetsDirectory))
+            XCTAssertEqual(try Data(contentsOf: asset), restored.assets[name])
+        }
+        return copy.richBodyPlainText
+    }
+
+    func testOlderDocVersionRestoresOnlyToADisposableLibraryAndPreservesCurrentAudio() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let oldAudio = Data([1, 4, 6])
+        let name = try store.importDeduplicatedAssetDataOrThrow(oldAudio, fileExtension: "m4a")
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Saved earlier")
+        note.audioTracks = [.init(filename: name)]
+        try store.saveDocument(note)
+        let directory = store.assetsDirectory.appendingPathComponent(note.id.uuidString)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        let archive = try await DocsExportArchive.prepare(note, directory: directory)
+        defer { try? fm.removeItem(at: archive.deletingLastPathComponent()) }
+        let bytes = try Data(contentsOf: archive)
+        let currentAudio = Data([8, 2, 5])
+        let latest = try store.importDeduplicatedAssetDataOrThrow(currentAudio, fileExtension: "m4a")
+        note.richBodyPlainText = "Current"
+        note.audioTracks = [.init(filename: latest)]
+        try store.saveDocument(note)
+        let file = store.noteURL(for: note.id)
+        let baseline = try Data(contentsOf: file)
+        XCTAssertThrowsError(try rehearseVersion(bytes, owner: UUID(), budget: Int.max))
+        XCTAssertThrowsError(try rehearseVersion(bytes, owner: note.id, budget: bytes.count)) { error in
+            XCTAssertEqual((error as NSError).code, CocoaError.fileWriteOutOfSpace.rawValue)
+        }
+        XCTAssertEqual(try rehearseVersion(bytes, owner: note.id, budget: Int.max), "Saved earlier")
+        XCTAssertEqual(try Data(contentsOf: file), baseline)
+        XCTAssertEqual(try Data(contentsOf: store.assetsDirectory.appendingPathComponent(latest)), currentAudio)
+        XCTAssertEqual(try Data(contentsOf: store.assetsDirectory.appendingPathComponent(name)), oldAudio)
+        XCTAssertEqual(try store.loadDocument(id: note.id).richBodyPlainText, "Current")
+    }
+
     func testMigrationPreviewKeepsPerItemFailuresAndChecksVerifiedRetries() async throws {
         typealias Review = DocsMigrationReview
         let dest = UUID()

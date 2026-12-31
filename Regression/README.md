@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## IT-21 · Disposable version recovery
+
+Run the disposable version fixture in DocsScopedExportTests. Check wrong owner and injected budget failure before a successful scratch readback. Actual full-volume errors, retention, deletion, background interruption, cold start, old clients and asset preservation across backup and restore need separate proof before enabling any history writer.
+
 ## IT-20 · Migration review
 
 Inspect DocsMigrationReview using disposable data only. Repeat with duplicate source IDs, reordered package members, a changed body and an unrelated destination. Before enabling migration require a verified durable receipt tied to destination readback, conflict handling, source-specific conversion, interrupted writes and rollback without touching the source.

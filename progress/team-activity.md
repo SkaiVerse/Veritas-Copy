@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.29 · IT-21 BK-15 BK-14 IT-15 UN-01 · 2026-12-31
+
+Codex on codex/craft-tables from a3eff63. Rehearse version recovery in a disposable Library before enabling history. No changes to either handwriting mode.
+
 ## Docs S04.28 · IT-20 IT-19 IT-15 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from eb858a1. Review mixed migration inputs and identify changed retries before publication. No changes to either handwriting mode.
