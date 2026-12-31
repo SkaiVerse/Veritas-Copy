@@ -153,52 +153,37 @@ struct DocsPhotoRows {
                 guard image.caption?.isEmpty == false else { return 0 }
                 return captions[image.id] ?? 28
             }
-            if row.count == 2 {
-                let first = row[0], second = row[1]
-                let lane = (width - gap) / 2
-                func frame(_ image: VeritasImageObject, center: CGFloat) -> CGRect {
-                    let original = max(90, CGFloat(image.rect.width))
-                    let w = min(lane, original)
-                    let h = max(70, CGFloat(image.rect.height) * w / original)
-                    return CGRect(x: center - w / 2, y: 0, width: w, height: h)
-                }
-                let a = frame(first, center: lane / 2)
-                let b = frame(second, center: width - lane / 2)
-                let height = max(a.height + caption(first), b.height + caption(second))
-                result[first.id] = Slot(frame: a, leader: nil, height: height)
-                result[second.id] = Slot(frame: b, leader: first.id, height: height)
-            } else {
-                // D01.2 / Clip-11: Three-photo row shares available width proportionally
-                // to aspect ratio so all three frames align cleanly across the row and
-                // never exceed `width` even for extreme panorama/portrait mixes.
-                let usableWidth = max(180, width - gap * CGFloat(row.count - 1))
-                let aspects = row.map { max(0.35, min(3.5, CGFloat($0.rect.width) / max(1, CGFloat($0.rect.height)))) }
-                let aspectSum = max(0.5, aspects.reduce(0, +))
-                // Reserve every undersized lane before distributing the rest.
-                var remaining = usableWidth
-                var weight = aspectSum
-                var widths = Array(repeating: CGFloat(44), count: aspects.count)
-                for i in aspects.indices.sorted(by: { aspects[$0] < aspects[$1] }) {
-                    widths[i] = max(44, remaining * aspects[i] / weight)
-                    remaining -= widths[i]
-                    weight -= aspects[i]
-                }
-                let commonHeight = max(70, min(260, usableWidth / aspectSum))
-                var cursorX: CGFloat = 0
-                let frames: [CGRect] = widths.map { w in
-                    let f = CGRect(x: cursorX, y: 0, width: w, height: commonHeight)
-                    cursorX += w + gap
-                    return f
-                }
-                let rowHeight = zip(row, frames).map { $0.1.height + caption($0.0) }.max() ?? commonHeight
-                let leaderID = row[0].id
-                for idx in row.indices {
-                    result[row[idx].id] = Slot(
-                        frame: frames[idx],
-                        leader: idx == 0 ? nil : leaderID,
-                        height: rowHeight
-                    )
-                }
+            // Clip 11: pairs and trios share both edges and one baseline.
+            // Retain the minimum interactive width for very narrow photos.
+            let usableWidth = max(180, width - gap * CGFloat(row.count - 1))
+            let aspects = row.map { max(0.35, min(3.5, CGFloat($0.rect.width) / max(1, CGFloat($0.rect.height)))) }
+            let aspectSum = max(0.5, aspects.reduce(0, +))
+            // Reserve every undersized lane before distributing the rest.
+            var remaining = usableWidth
+            var weight = aspectSum
+            var widths = Array(repeating: CGFloat(44), count: aspects.count)
+            for i in aspects.indices.sorted(by: { aspects[$0] < aspects[$1] }) {
+                widths[i] = max(44, remaining * aspects[i] / weight)
+                remaining -= widths[i]
+                weight -= aspects[i]
+            }
+            // Keep an existing pair's saved height ceiling when expanding its lanes.
+            let limit = row.count == 2 ? CGFloat(max(row[0].rect.height, row[1].rect.height)) : 260
+            let commonHeight = max(70, min(limit, usableWidth / aspectSum))
+            var cursorX: CGFloat = 0
+            let frames: [CGRect] = widths.map { w in
+                let f = CGRect(x: cursorX, y: 0, width: w, height: commonHeight)
+                cursorX += w + gap
+                return f
+            }
+            let rowHeight = zip(row, frames).map { $0.1.height + caption($0.0) }.max() ?? commonHeight
+            let leaderID = row[0].id
+            for idx in row.indices {
+                result[row[idx].id] = Slot(
+                    frame: frames[idx],
+                    leader: idx == 0 ? nil : leaderID,
+                    height: rowHeight
+                )
             }
         }
         slots = result

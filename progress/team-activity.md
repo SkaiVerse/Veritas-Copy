@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.2 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Codex on codex/craft-tables from 009b549. Align mixed photo pairs with the same aspect-based layout as trios. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.1 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 Codex on codex/craft-tables from 0bb9659. Group five mixed photos in picker order as two then three. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

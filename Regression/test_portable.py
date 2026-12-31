@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_pairs_and_trios_share_column_geometry(self):
+        source = Path("App/Sources/Editor/DocsPhotoRows.swift").read_text(encoding="utf-8")
+        projection = source[source.index("init(_ images:"):source.index("static func pairBatch")]
+        self.assertIn("guard width >= 300", projection)
+        self.assertNotIn("let lane = (width - gap) / 2", projection)
+        self.assertIn("remaining * aspects[i] / weight", projection)
+        self.assertIn("height: commonHeight", projection)
+        self.assertIn("height + caption($0.0)", projection)
+
     def test_g02_five_photos_group_in_the_modern_batch_only(self):
         editor = Path("App/Sources/Editor")
         view = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

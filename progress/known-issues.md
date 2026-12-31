@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.2 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Device verification remains open for G02.2. Compare crop and Fit behavior with the paired video and printed output. Verify actual narrow gutter, handle accessibility and caption overflow on device.
+
 ## Docs G02.1 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 Device verification remains open for G02.1. Compare live grouping, captions, PDF, constrained widths, delayed picker failure and one-step Undo. Next check pair sizing and drag reflow.

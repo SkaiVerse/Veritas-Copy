@@ -4,6 +4,29 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    func testMixedPairSharesEdgesAndBaselineThroughReversal() throws {
+        var photos = [photo(0, height: 120), photo(0, height: 360)]
+        let group = UUID()
+        photos[0].groupID = group
+        photos[1].groupID = group
+        photos[1].caption = "Tall"
+        let portrait = photos[1].id
+        for width: CGFloat in [300, 504, 748] {
+            for pair in [photos, Array(photos.reversed())] {
+                let row = DocsPhotoRows(pair, width: width, captions: [portrait: 72])
+                let first = try XCTUnwrap(row.slots[pair[0].id])
+                let last = try XCTUnwrap(row.slots[pair[1].id])
+                XCTAssertEqual(first.frame.minX, 0, accuracy: 0.001)
+                XCTAssertEqual(last.frame.maxX, width, accuracy: 0.001)
+                XCTAssertEqual(last.frame.minX - first.frame.maxX, 12, accuracy: 0.001)
+                XCTAssertEqual(first.frame.height, last.frame.height)
+                XCTAssertEqual(first.height, last.frame.height + 72, accuracy: 0.001)
+                XCTAssertEqual(last.leader, pair[0].id)
+                XCTAssertEqual(first.frame.width > last.frame.width, pair[1].id == portrait)
+            }
+        }
+    }
+
     func testFiveMixedPhotosKeepPickerOrderAsTwoThenThreeWithoutTouchingEarlierImages() throws {
         for count in 5...17 {
             var photos = [photo(3)] + (0..<count).map { photo(3, height: [100.0, 320.0, 200.0][$0 % 3]) }

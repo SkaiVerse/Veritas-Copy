@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.2 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+codex/craft-tables after 009b54902f960d8553553663273d4ef0f6ada0c0. Local-only instruction in effect. Windows Python 3.11. Clip 11 at 29 and 85 seconds. Equal lanes with independent heights left blank space around mixed pairs. Allocate the existing usable width by bounded aspect ratios, align the shared baseline, preserve pair height ceiling, minimum lane, caption reservation, twelve point tested gap, narrow stacking and the same geometry in PDF. No model or asset changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 228 tests. Added portable projection checks and hosted portrait and landscape reversal, edge and caption fixtures at three widths. |
+| Local Apple suite | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare crop and Fit behavior with the paired video and printed output. Verify actual narrow gutter, handle accessibility and caption overflow on device. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.1 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 codex/craft-tables after 0bb96595372e16ec7adc9aa7c76801b1cafca74f. Local-only instruction in effect. Windows Python 3.11. Clip 11 at 29 and 39 seconds shows two rows. The previous similarity-only pairing could leave one or more singles. Group eligible five-plus modern inserts at one anchor into pairs and trios without rewriting assets or existing IDs. Preserve smaller similar pairs, earlier photos, locks, large size, narrow stacking and the original single insertion transaction.
