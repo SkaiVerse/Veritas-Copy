@@ -5,6 +5,98 @@ import DocumentModel
 
 // MARK: - M6a: Craft V46 Line-Numbered Code Editor & Equation Editor (Modern Docs, D04.1-D04.3)
 
+private struct DocsSyntaxPicker: View {
+    let themes: Bool
+    let dark: Bool
+    let original: String?
+    @Binding var selection: String
+    @State private var presented = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var options: [DocsSyntaxOption] {
+        DocsSyntaxOption.list(themes: themes, dark: dark, original: original)
+    }
+
+    var body: some View {
+        Button { presented = true } label: {
+            Image(systemName: themes ? "paintbrush" : "chevron.left.forwardslash.chevron.right")
+        }
+        .accessibilityLabel(themes ? "Choose syntax theme" : "Choose language")
+        .accessibilityValue(Text(options.first(where: { $0.id == selection })?.name ?? selection))
+        .popover(isPresented: $presented) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(options) { item in
+                            Button {
+                                selection = item.id
+                                presented = false
+                            } label: {
+                                HStack(spacing: 9) {
+                                    Group {
+                                        if item.id == selection {
+                                            Image(systemName: "checkmark").font(.callout.bold())
+                                        } else {
+                                            Color.clear
+                                        }
+                                    }
+                                    .frame(width: 16, height: 16)
+                                    .accessibilityHidden(true)
+                                    if let palette = item.palette {
+                                        Text("A")
+                                            .font(.system(.caption, design: .monospaced).bold())
+                                            .foregroundStyle(Color(uiColor: TextContentRenderer.uiColor(palette.keyword)))
+                                            .frame(width: 27, height: 27)
+                                            .background(Color(uiColor: TextContentRenderer.uiColor(palette.background)), in: Circle())
+                                            .overlay(Circle().stroke(.secondary.opacity(0.3), lineWidth: 0.5))
+                                            .accessibilityHidden(true)
+                                    }
+                                    Text(item.name).font(.body).multilineTextAlignment(.leading)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 5)
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(item.id == selection ? .isSelected : [])
+                            .id(item.id)
+                        }
+                    }
+                }
+                .scrollIndicators(.visible)
+                .onAppear { proxy.scrollTo(selection, anchor: .center) }
+            }
+            .frame(width: typeSize.isAccessibilitySize ? 300 : 252, height: 308)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+}
+
+struct DocsSyntaxOption: Identifiable {
+    let id: String
+    let name: String
+    let palette: DocsCodePalette?
+
+    static func list(themes: Bool, dark: Bool, original: String?) -> [Self] {
+        if themes {
+            let theme = DocsCodeTheme.resolved(id: original)
+            var choices = DocsCodeTheme.all.map { Self(id: $0.id, name: $0.displayName, palette: $0.palette(dark: dark)) }
+            if theme.isUnknown {
+                choices.insert(Self(id: theme.id, name: theme.displayName + " (Custom)", palette: theme.palette(dark: dark)), at: 0)
+            }
+            return choices
+        }
+        let language = DocsCodeLanguage.resolved(id: original, fallback: .plain)
+        var choices = DocsCodeLanguage.all.map { Self(id: $0.id, name: $0.displayName, palette: nil) }
+        if language.isUnknown {
+            choices.insert(Self(id: language.id, name: language.displayName + " (Custom)", palette: nil), at: 0)
+        }
+        return choices
+    }
+}
+
 struct DocsCodeEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
@@ -164,56 +256,12 @@ struct DocsCodeEditorSheet: View {
                     }
                     .accessibilityLabel(showPreview ? "Edit source" : "Preview highlighted code")
 
-                    // Independent syntax theme menu (19 exact Code-menu.csv choices + unknown ID retention).
-                    Menu {
-                        if resolvedTheme.isUnknown {
-                            Button {
-                                themeID = resolvedTheme.id
-                            } label: {
-                                Label("\(resolvedTheme.displayName) (Custom)", systemImage: "checkmark")
-                            }
-                            Divider()
-                        }
-                        ForEach(DocsCodeTheme.all) { theme in
-                            Button {
-                                themeID = theme.id
-                            } label: {
-                                Label(
-                                    theme.displayName,
-                                    systemImage: resolvedTheme.id == theme.id
-                                        ? "checkmark"
-                                        : (theme.isDarkHint == false ? "sun.max" : (theme.isDarkHint == true ? "moon.fill" : "circle.lefthalf.filled"))
-                                )
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "paintbrush")
-                    }
-                    .disabled(readOnly)
-                    .accessibilityLabel("Choose syntax theme")
-
-                    // Independent language menu (37 exact Code-menu.csv choices + unknown ID retention).
-                    Menu {
-                        if resolvedLanguage.isUnknown {
-                            Button {
-                                languageID = resolvedLanguage.id
-                            } label: {
-                                Label("\(resolvedLanguage.displayName) (Custom)", systemImage: "checkmark")
-                            }
-                            Divider()
-                        }
-                        ForEach(DocsCodeLanguage.all) { lang in
-                            Button {
-                                languageID = lang.id
-                            } label: {
-                                Label(lang.displayName, systemImage: resolvedLanguage.id == lang.id ? "checkmark" : "chevron.left.forwardslash.chevron.right")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "chevron.left.forwardslash.chevron.right")
-                    }
-                    .disabled(readOnly)
-                    .accessibilityLabel("Choose language")
+                    DocsSyntaxPicker(themes: true, dark: scheme == .dark,
+                                     original: request.codeThemeID, selection: $themeID)
+                        .disabled(readOnly)
+                    DocsSyntaxPicker(themes: false, dark: scheme == .dark,
+                                     original: request.codeLanguageID, selection: $languageID)
+                        .disabled(readOnly)
 
                     Button {
                         UIPasteboard.general.string = source
@@ -238,7 +286,7 @@ struct DocsCodeEditorSheet: View {
                 }
             }
         }
-        .preferredColorScheme(codePalette.isDark ? .dark : .light)
+        .environment(\.colorScheme, codePalette.isDark ? .dark : .light)
         .onChange(of: source) { _, _ in copied = false }
         .onChange(of: languageID) { _, _ in copied = false }
     }

@@ -5,6 +5,30 @@ import DocumentModel
 
 @MainActor
 final class DocsSourceAndSketchHostedTests: XCTestCase {
+    func testSyntaxOptionsPreserveOrderAndPreviewEveryLightAndDarkPalette() {
+        for dark in [true, false] {
+            let themes = DocsSyntaxOption.list(themes: true, dark: dark, original: nil)
+            let languages = DocsSyntaxOption.list(themes: false, dark: dark, original: nil)
+            XCTAssertEqual(themes.count, 19)
+            XCTAssertEqual(languages.count, 37)
+            XCTAssertEqual(themes.map(\.name), DocsCodeTheme.all.map(\.displayName))
+            XCTAssertEqual(languages.map(\.name), DocsCodeLanguage.all.map(\.displayName))
+            for (theme, choice) in zip(DocsCodeTheme.all, themes) {
+                XCTAssertEqual(theme.id, choice.id)
+                XCTAssertEqual(theme.palette(dark: dark), choice.palette)
+            }
+            for (language, choice) in zip(DocsCodeLanguage.all, languages) {
+                XCTAssertEqual(language.id, choice.id)
+                XCTAssertNil(choice.palette)
+            }
+            for isTheme in [false, true] {
+                let custom = DocsSyntaxOption.list(themes: isTheme, dark: dark, original: "Café / custom")
+                XCTAssertEqual(custom.first?.id, "Café / custom")
+                XCTAssertEqual(Set(custom.map(\.id)).count, isTheme ? 20 : 38)
+            }
+        }
+    }
+
     func testBuiltInTemplatesProduceIndependentBlockIDsAcrossTwoInsertions() {
         let first = TextTemplatePreset.revision.document
         let second = TextTemplatePreset.revision.document

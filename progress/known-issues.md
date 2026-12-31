@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G04.1 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+Device verification remains open for G04.1. Check keyboard and caret stability, menu opening position, VoiceOver, narrow panes, source and theme round trips. Continue to editor presentation.
+
 ## Docs G03.16 · AC-13 DI-14 DI-16 CL-112 UN-01 · 2026-12-31
 
 Device verification remains open for G03.16. G03 first pass. Device, Apple, interruption, storage and native handwriting checks remain open. G04 code, notation and math follows using Clip 10.

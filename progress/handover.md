@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G04.1 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+codex/craft-tables after 486375d75be0d460b3ca12228a558910098511f4. Local-only instruction in effect. Windows Python 3.11. Comparison 129. Matched all 37 language and 19 theme labels and positions against the reference list. Clip 10 at 113, 135, 186, 214 and 225 seconds shows a bounded menu with a single check and theme samples. Use the existing palette for each letter, follow the selection on reopen and keep the original custom option available. Isolate fixed appearance from Auto. No changes to source or storage.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-01 AC-02 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 266 tests. Portable exact label sequence and hosted matrix for every option in light and dark, including unknown IDs. |
+| Local Apple suite | AC-01 AC-02 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-01 AC-02 AC-06 AC-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check keyboard and caret stability, menu opening position, VoiceOver, narrow panes, source and theme round trips. Continue to editor presentation. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.16 · AC-13 DI-14 DI-16 CL-112 UN-01 · 2026-12-31
 
 codex/craft-tables after b1a5bdfeb74b493d786d50685c0777aba0fb3770. Local-only instruction in effect. Windows Python 3.11. Comparison 128. Flush the body and revalidate unique unchanged Sketch identity after typing and before edit or removal. Require a visible placement and a successful parent save or owned record draft before removing it from the live Doc and publishing history. Keep drawing bytes available for undo.

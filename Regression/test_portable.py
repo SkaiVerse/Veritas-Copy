@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g04_code_menu_matches_every_reference_label_and_preserves_source(self):
+        import re
+        model = Path("Packages/VeritasKit/Sources/DocumentModel/DocsCodeCatalog.swift").read_text(encoding="utf-8")
+        expected = ("Plain text|Ada|Bash|C++|C#|CSS|Dart|Dockerfile|Go|Groovy|Haskell|HTML|Java|JavaScript|JSON|Julia|Kotlin|Lua|Markdown|Matlab|Objective-C|Perl|PHP|Prolog|Python|R|Ruby|Rust|Scala|Shell|SQL|Swift|TypeScript|Visual Basic.NET|XML|Yaml|Other|"
+                    "Auto|Atom One|Aura|BBEdit|Darcula|Dracula|GitHub Dark|GitHub Light|Gruvbox Dark|Gruvbox Light|Material Dark|Material Light|Noctis Lilac|Nord|Sublime|Tokyo Night|Tokyo Night Day|Tokyo Night Storm|VS Code Dark")
+        self.assertEqual(re.findall(r'\.init\(id: "[^"]+", displayName: "([^"]+)"', model), expected.split("|"))
+        view = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        menu = view[view.index("struct DocsSyntaxPicker"):view.index("struct DocsCodeEditorSheet")]
+        self.assertIn("proxy.scrollTo(selection, anchor: .center)", menu)
+        self.assertIn("palette.keyword", menu)
+        self.assertNotIn("source =", menu)
+
     def test_g03_sketch_changes_require_live_ownership_and_durable_removal(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         save = source[source.index("private func saveSketch"):source.index("private func removeSketch")]
