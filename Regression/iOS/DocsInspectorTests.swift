@@ -6,6 +6,23 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testFolderPullRespectsAxisReversalAndRightToLeftLayout() {
+        var vertical = DocsFolderPull()
+        vertical.track(CGSize(width: -4, height: 24), rtl: false, open: false, width: 132)
+        vertical.track(CGSize(width: -180, height: 40), rtl: false, open: false, width: 132)
+        XCTAssertEqual(vertical.distance, 0)
+        for rtl in [false, true] {
+            let sign: CGFloat = rtl ? 1 : -1
+            var pull = DocsFolderPull()
+            pull.track(CGSize(width: sign * 57, height: 3), rtl: rtl, open: false, width: 132)
+            XCTAssertEqual(pull.distance, 57)
+            pull.track(CGSize(width: sign * 240, height: 3), rtl: rtl, open: false, width: 132)
+            XCTAssertEqual(pull.distance, 132)
+            pull.track(CGSize(width: -sign * 80, height: 3), rtl: rtl, open: true, width: 132)
+            XCTAssertEqual(pull.distance, 52)
+        }
+    }
+
     func testSidebarExportRechecksSameSecondBodyChangesBeforeDelivery() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

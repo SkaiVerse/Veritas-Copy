@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.18 · IX-11 IX-12 IX-13 IX-14 IX-19 IX-27 KA-08 · 2026-12-31
+
+Codex on codex/craft-tables from 0ebd6da. Reveal sidebar actions by horizontal pull without executing on release. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G01.17 · IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from 3411527. Open the correct export review from sidebar rows. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

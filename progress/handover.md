@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.18 · IX-11 IX-12 IX-13 IX-14 IX-19 IX-27 KA-08 · 2026-12-31
+
+codex/craft-tables after 0ebd6da1e8fafb76e654f76b95c464b037ddee9e. Local-only instruction in effect. Windows Python 3.11. Comparison 42. Folder, tab and Starred rows expose one trailing action tray with 44 point targets. Share the same commands with context menus and VoiceOver. Lock the initial axis, cap and reverse translation, mirror the drag in RTL and disable the settling animation under Reduce Motion. Long pulls only expose actions. Keep scroll position, pane gestures and current Trash restrictions.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-11 IX-12 IX-13 IX-14 IX-19 IX-27 KA-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 224 tests. Added portable gesture boundaries and hosted axis, reversal, saturation and RTL checks. |
+| Local Apple suite | IX-11 IX-12 IX-13 IX-14 IX-19 IX-27 KA-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-11 IX-12 IX-13 IX-14 IX-19 IX-27 KA-08 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify vertical scrolling, finger following, cancellation, RTL, VoiceOver, full swipe, focus and Trash confirmation on hardware. Width and motion are provisional. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.17 · IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 · 2026-12-31
 
 codex/craft-tables after 3411527d70b376fe9338a44e526bef6c413cce4a. Local-only instruction in effect. Windows Python 3.11. Sidebar Share opens the current pane review for an active Doc, respecting page and selection. Closed Docs use their own frozen body and legacy asset directory and must remain closed and unchanged through delivery. Never shares immediately, loads a peer from disk or replaces the current pane.

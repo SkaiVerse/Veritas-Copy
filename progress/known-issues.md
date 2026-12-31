@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.18 · IX-11 IX-12 IX-13 IX-14 IX-19 IX-27 KA-08 · 2026-12-31
+
+Device verification remains open for G01.18. Verify vertical scrolling, finger following, cancellation, RTL, VoiceOver, full swipe, focus and Trash confirmation on hardware. Width and motion are provisional.
+
 ## Docs G01.17 · IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 · 2026-12-31
 
 Device verification remains open for G01.17. Test same-name documents with different legacy paths, mounted transitions, print, cancel and Share via menu and swipe.

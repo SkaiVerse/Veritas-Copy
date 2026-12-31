@@ -42,6 +42,7 @@ struct DocsFolderBrowser: View {
     var change: ((NoteCardSummary, DocsFolderChange) -> Void)? = nil
     var share: ((NoteCardSummary) -> Void)? = nil
     @State private var pendingTrash: NoteCardSummary?
+    @State private var exposedRow: String?
 
     private var target: DocsFolders.Row? {
         let location = state.selected ?? folders.byID[current].map { folders.location($0) } ?? .unfiled
@@ -89,7 +90,7 @@ struct DocsFolderBrowser: View {
 
     private func tab(_ note: NoteCardSummary) -> some View {
         HStack(spacing: 0) {
-            document(note, subtitle: note.id == current ? child : nil)
+            document(note, subtitle: note.id == current ? child : nil, section: "tab")
             Button { close(note.id) } label: {
                 Image(systemName: "xmark").font(.caption).frame(width: 44, height: 44).contentShape(Rectangle())
             }
@@ -112,7 +113,7 @@ struct DocsFolderBrowser: View {
         case .starred:
             if folders.favorites.isEmpty { hint("No starred Docs") }
             ForEach(folders.favorites) { note in
-                document(note, subtitle: folders.path(note)).id("star-\(note.id)")
+                document(note, subtitle: folders.path(note), section: "star").id("star-\(note.id)")
             }
         case .folders:
             hint("Doc counts include subfolders")
@@ -120,7 +121,7 @@ struct DocsFolderBrowser: View {
                 folder(row).id("folder-\(row.id)")
                 if state.expanded.contains(row.id) {
                     ForEach(folders.contents(row.id)) { note in
-                        document(note, subtitle: nil).padding(.leading, CGFloat(min(4, row.depth + 1)) * 12)
+                        document(note, subtitle: nil, section: "folder").padding(.leading, CGFloat(min(4, row.depth + 1)) * 12)
                             .id("doc-\(note.id)")
                     }
                     if row.count == 0 && !row.hasChildren { hint("No Docs") }
@@ -202,8 +203,14 @@ struct DocsFolderBrowser: View {
         }
     }
 
-    private func document(_ note: NoteCardSummary, subtitle: String?) -> some View {
-        Button { open(note.id) } label: {
+    private func document(_ note: NoteCardSummary, subtitle: String?, section: String) -> some View {
+        let key = "\(section)-\(note.id)"
+        let canEdit = writable && change != nil && note.id != peer
+        let canShare = share != nil && note.id != peer
+        let count = (canShare ? 1 : 0) + (canEdit ? (note.id == current ? 1 : 2) : 0)
+        return Button {
+            if exposedRow != nil { exposedRow = nil } else { open(note.id) }
+        } label: {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(note.title.isEmpty ? "Untitled" : note.title).lineLimit(1)
@@ -215,16 +222,29 @@ struct DocsFolderBrowser: View {
         }
         .accessibilityHint(folders.path(note))
         .accessibilityAddTraits(note.id == current ? .isSelected : [])
-        .contextMenu {
-            if let share, note.id != peer {
-                Button("Share…", systemImage: "square.and.arrow.up") { share(note) }
+        .contextMenu { rowCommands(note) }
+        .accessibilityActions { rowCommands(note) }
+        .modifier(DocsFolderSwipe(key: key, exposed: $exposedRow, count: count) {
+            rowCommands(note)
+        })
+    }
+
+    @ViewBuilder private func rowCommands(_ note: NoteCardSummary) -> some View {
+        if let share, note.id != peer {
+            Button("Share…", systemImage: "square.and.arrow.up") {
+                exposedRow = nil
+                share(note)
             }
-            if writable, change != nil, note.id != peer {
-                Button(note.isFavorite ? "Unstar" : "Star", systemImage: note.isFavorite ? "star.slash" : "star") {
-                    change?(note, .favorite(!note.isFavorite))
-                }
-                if note.id != current {
-                    Button("Move to Trash", systemImage: "trash", role: .destructive) { pendingTrash = note }
+        }
+        if writable, change != nil, note.id != peer {
+            Button(note.isFavorite ? "Unstar" : "Star", systemImage: note.isFavorite ? "star.slash" : "star") {
+                exposedRow = nil
+                change?(note, .favorite(!note.isFavorite))
+            }
+            if note.id != current {
+                Button("Move to Trash", systemImage: "trash", role: .destructive) {
+                    exposedRow = nil
+                    pendingTrash = note
                 }
             }
         }
@@ -245,5 +265,78 @@ struct DocsFolderBrowser: View {
 
     private func hint(_ text: String) -> some View {
         Text(text).font(.caption).foregroundStyle(palette.secondaryText).padding(.horizontal, 8).padding(.vertical, 4)
+    }
+}
+
+/// Lock the initial axis. A vertical scroll cannot turn into a row action.
+struct DocsFolderPull {
+    private(set) var horizontal: Bool?
+    private(set) var distance: CGFloat = 0
+
+    mutating func track(_ translation: CGSize, rtl: Bool, open: Bool, width: CGFloat) {
+        if horizontal == nil { horizontal = abs(translation.width) > abs(translation.height) }
+        let initial = open ? width : 0
+        let delta = rtl ? translation.width : -translation.width
+        distance = horizontal == true ? min(width, max(0, initial + delta)) : initial
+    }
+}
+
+private struct DocsFolderSwipe<Commands: View>: ViewModifier {
+    let key: String
+    @Binding var exposed: String?
+    let count: Int
+    @ViewBuilder let commands: () -> Commands
+    @GestureState private var pull = DocsFolderPull()
+    @Environment(\.layoutDirection) private var direction
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    private var open: Bool { exposed == key }
+    private var width: CGFloat { CGFloat(count) * 44 }
+    private var distance: CGFloat {
+        pull.horizontal == true ? pull.distance : (open ? width : 0)
+    }
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if count == 0 {
+            content
+        } else {
+            content
+                .offset(x: direction == .rightToLeft ? distance : -distance)
+                .overlay(alignment: .trailing) {
+                    if distance > 0 {
+                        HStack(spacing: 0) { commands() }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(DocsFolderActionStyle())
+                            .frame(width: width)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9))
+                            .frame(width: distance, alignment: .leading)
+                            .clipped()
+                            .allowsHitTesting(open && pull.horizontal == nil)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .clipped()
+                .contentShape(Rectangle())
+                .animation(reduce || pull.horizontal != nil ? nil : .easeOut(duration: 0.18), value: distance)
+                .simultaneousGesture(DragGesture(minimumDistance: 14, coordinateSpace: .global)
+                    .updating($pull) { value, state, _ in
+                        state.track(value.translation, rtl: direction == .rightToLeft, open: open, width: width)
+                    }
+                    .onEnded { _ in
+                        guard pull.horizontal == true else { return }
+                        exposed = pull.distance >= width / 2 ? key : nil
+                    })
+                .onDisappear { if open { exposed = nil } }
+        }
+    }
+}
+
+private struct DocsFolderActionStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(configuration.role == .destructive ? Color.red : Color.accentColor)
+            .frame(width: 44, height: 44)
+            .background(configuration.isPressed ? Color.primary.opacity(0.12) : .clear, in: Circle())
+            .contentShape(Rectangle())
     }
 }

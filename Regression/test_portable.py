@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_swipe_tray_reuses_commands_and_never_commits_on_drag(self):
+        source = Path("App/Sources/Editor/DocsFolderBrowser.swift").read_text(encoding="utf-8")
+        self.assertEqual(source.count("rowCommands(note)"), 3)
+        self.assertIn(".accessibilityActions", source)
+        self.assertIn(".contextMenu", source)
+        self.assertIn(".simultaneousGesture(DragGesture", source)
+        swipe = source[source.index("private struct DocsFolderSwipe"):]
+        self.assertIn("guard pull.horizontal == true", swipe)
+        self.assertIn("pull.distance >= width / 2 ? key : nil", swipe)
+        self.assertNotIn("pendingTrash", swipe)
+        self.assertNotIn("change?(", swipe)
+
     def test_g01_sidebar_share_reviews_the_exact_owner_and_asset_root(self):
         editor = Path("App/Sources/Editor")
         source = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
