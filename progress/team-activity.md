@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G04.11 · AC-01 DI-03 DI-17 AC-16 · 2026-12-31
+
+Codex on codex/craft-tables from 2e6351e. Distinguish Code and Insert Code Block without changing Return. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G04.10 · AC-01 AC-16 DI-17 · 2026-12-31
 
 Codex on codex/craft-tables from 8e68bad. Treat inline code as a literal typing span across modern controls. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

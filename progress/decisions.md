@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## G04.11 · Slash code commands · 2026-12-31
+
+Clip 10 at 8 seconds lists Code and Insert Code Block. Use those names. Retain the R2 exact /code block command first for Return and touch order. Keep /mono, /code snippet and standalone backtick behavior. Add /inline code, /code block and /insert code block aliases.
+
 ## G04.4 · Indentation · 2026-12-31
 
 Clip 10 does not establish tab width. Use literal tabs for code indentation and remove one tab or up to four leading spaces for Shift-Tab. Leave Return, paste, marked input, equations and inline code alone.

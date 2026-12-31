@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G04.11 · AC-01 DI-03 DI-17 AC-16 · 2026-12-31
+
+Device verification remains open for G04.11. Check touch, keyboard, menu order and active destination at both iPad widths. Next adjust the hosted full-screen presentation fixture.
+
 ## Docs G04.10 · AC-01 AC-16 DI-17 · 2026-12-31
 
 Device verification remains open for G04.10. Verify RTF, paste, typing after slash deletion, multi-run selection, VoiceOver, appearance, undo and export. Next compare command names and ordering.

@@ -5,6 +5,19 @@ import DocumentModel
 
 @MainActor
 final class DocsSourceAndSketchHostedTests: XCTestCase {
+    func testSourceCommandLabelsStaySeparateFromExactReturnRouting() throws {
+        let choices = TextDocSlashOption.filtered(query: "/code").map(\.modernSourceLabel)
+        XCTAssertEqual(choices.first?.kind, .code)
+        XCTAssertEqual(choices.first?.title, "Insert Code Block")
+        XCTAssertEqual(choices.first { $0.kind == .monospaced }?.title, "Code")
+        for phrase in ["/inline code", "/code block", "/insert code block"] {
+            let query = phrase as NSString
+            XCTAssertNotNil(TextDocSlashState.detect(query, selection: NSRange(location: query.length, length: 0)))
+            XCTAssertEqual(TextDocSlashOption.filtered(query: phrase).first?.kind,
+                           phrase == "/inline code" ? .monospaced : .code)
+        }
+    }
+
     func testInlineCodeProtectsLiteralInputWithoutChangingOrdinaryTypography() throws {
         let option = try XCTUnwrap(TextDocSlashOption.filtered(query: "/mono").first)
         guard case .format(.toggleInlineCode) = option.editorRoute(modern: true),

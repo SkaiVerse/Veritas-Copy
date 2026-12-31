@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g04_label_code_commands_only_after_matching(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        options = source[source.index("private var availableCommands:"):source.index("private var insertOptions:")]
+        self.assertLess(options.index("TextDocSlashOption.filtered"), options.index("classicToolbars ? options : options.map"))
+        self.assertIn("modernSourceLabel", options)
+        commands = Path("App/Sources/Editor/DocsInsert.swift").read_text(encoding="utf-8")
+        self.assertIn('case .code: label = "Insert Code Block"', commands)
+        self.assertIn('case .monospaced: label = "Code"', commands)
+
     def test_g04_inline_code_uses_a_literal_span_in_every_modern_entry(self):
         root = Path("App/Sources/Editor")
         view = (root / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

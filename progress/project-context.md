@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G04.11 · AC-01 DI-03 DI-17 AC-16 · 2026-12-31
+
+Clip 10 at 8 seconds identifies both slash choices. Use the recorded labels after matching and expose the typed phrases. Preserve the R2 exact /code block priority above the inline action, a deliberate ordering difference. Keep original Classic labels.
+
 ## Docs G04.10 · AC-01 AC-16 DI-17 · 2026-12-31
 
 The panel and shortcut bar set ordinary Mono, backticks used a system face, and the insertion command could style a whole paragraph. Use the existing literal Menlo convention in all modern entries. Preserve emphasis, size, attachments, selection, and ordinary Mono. Toggle back to the body face. Keep Classic and the full code block route distinct.

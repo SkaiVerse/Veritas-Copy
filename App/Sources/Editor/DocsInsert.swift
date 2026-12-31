@@ -90,8 +90,21 @@ public struct TextDocSlashOption: Identifiable {
         TextDocSlashOption(id: "group", kind: .group, title: "Group", subtitle: "Create a named section with a child", badge: "rectangle.3.group", section: "Actions", keywords: "group")
     ]
 
+    var modernSourceLabel: Self {
+        let label: String
+        switch kind {
+        case .code: label = "Insert Code Block"
+        case .monospaced: label = "Code"
+        default: return self
+        }
+        return Self(id: id, kind: kind, title: label, subtitle: subtitle, badge: badge,
+                    section: section, keywords: keywords, dimensions: dimensions)
+    }
+
     private var layoutAliases: [String] {
         switch kind {
+        case .monospaced: return ["inline code"]
+        case .code: return ["insert code block", "code block"]
         case .widePage: return ["page width", "page wide"]
         case .collection: return ["co", "table collection", "collection table"]
         case .gallery: return ["gallery collection", "collection gallery"]

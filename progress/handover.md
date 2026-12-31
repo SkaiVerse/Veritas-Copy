@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G04.11 · AC-01 DI-03 DI-17 AC-16 · 2026-12-31
+
+codex/craft-tables after 2e6351eed1f9810fd50e56ac9652f77d4b98e86e. Local-only instruction in effect. Windows Python 3.11. Clip 10 at 8 seconds identifies both slash choices. Use the recorded labels after matching and expose the typed phrases. Preserve the R2 exact /code block priority above the inline action, a deliberate ordering difference. Keep original Classic labels.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-01 DI-03 DI-17 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 276 tests. Hosted slash phrase and priority test plus portable label and routing checks. |
+| Local Apple suite | AC-01 DI-03 DI-17 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-01 DI-03 DI-17 AC-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check touch, keyboard, menu order and active destination at both iPad widths. Next adjust the hosted full-screen presentation fixture. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G04.10 · AC-01 AC-16 DI-17 · 2026-12-31
 
 codex/craft-tables after 8e68bad5f0ddb5db1278de378a424a228918cf94. Local-only instruction in effect. Windows Python 3.11. The panel and shortcut bar set ordinary Mono, backticks used a system face, and the insertion command could style a whole paragraph. Use the existing literal Menlo convention in all modern entries. Preserve emphasis, size, attachments, selection, and ordinary Mono. Toggle back to the body face. Keep Classic and the full code block route distinct.

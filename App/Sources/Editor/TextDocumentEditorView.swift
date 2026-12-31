@@ -9633,7 +9633,7 @@ public struct TextDocumentEditorView: View {
                     subtitle: "Change the record cover", badge: "photo", section: "Insert & Tools", keywords: "cover"))
             }
         }
-        return options
+        return classicToolbars ? options : options.map(\.modernSourceLabel)
     }
 
     private var insertOptions: [TextDocSlashOption] { insertNavigation.results(in: availableCommands, query: currentInsertQuery) }
