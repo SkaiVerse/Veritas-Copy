@@ -21,6 +21,22 @@ enum CollectionExportRenderer {
         return records
     }
 
+    static func recordFiles(item: VeritasCollection, view: CollectionSavedView, complete: Bool,
+                            includeProperties: Bool, store: CollectionStore) async throws -> DocsDailyExport.Delivery {
+        let records = try await checkedRecords(item: item, view: view, complete: complete,
+                                               includeProperties: includeProperties, store: store)
+        var batch = DocsDailyExport.Delivery()
+        do {
+            for record in records { try batch.append(record) }
+            guard try await store.load(id: item.id) == item else { throw CollectionStoreError.staleRevision(item.id) }
+            try Task.checkCancellation()
+            return batch
+        } catch {
+            batch.discard()
+            throw error
+        }
+    }
+
     static func checkedData(item: VeritasCollection, view: CollectionSavedView, complete: Bool,
                             format: Format, store: CollectionStore) async throws -> Data {
         try Task.checkCancellation()

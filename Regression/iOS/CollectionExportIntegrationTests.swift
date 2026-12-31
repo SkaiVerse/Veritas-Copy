@@ -4,6 +4,25 @@ import DocumentModel
 @testable import Veritas
 
 final class CollectionExportIntegrationTests: XCTestCase {
+    func testMarkdownBatchIsIndependentReadableAndScopedToItsStagingDirectories() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let library = VeritasLibraryStore(rootDirectory: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let field = CollectionField(name: "Title", kind: .text)
+        let records = ["One", "Two"].map { CollectionRecord(values: [field.id: .text($0)], pageText: "Hidden") }
+        let saved = try await library.collections.create(VeritasCollection(name: "Test", fields: [field], records: records))
+        let batch = try await CollectionExportRenderer.recordFiles(item: saved, view: saved.views[0], complete: false,
+                                                                    includeProperties: true, store: library.collections)
+        defer { batch.discard() }
+        XCTAssertEqual(batch.files.map(\.lastPathComponent), ["Record-0001.md", "Record-0002.md"])
+        let texts = try batch.files.map { try String(contentsOf: $0, encoding: .utf8) }
+        XCTAssertTrue(texts.allSatisfy { $0.hasPrefix("---\nproperties: ") && !$0.contains("Hidden") })
+        batch.discard()
+        XCTAssertTrue(batch.files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+        let reopened = try await library.collections.load(id: saved.id)
+        XCTAssertEqual(saved, reopened)
+    }
+
     func testIndividualMarkdownRequiresAPublicAndCurrentCollection() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.8 · CL-115 CL-82 CL-83 CL-86 WD-17 · 2026-12-31
+
+Device verification remains open for S04.8. Next add explicit file-per-record and properties controls, leaving the existing single-file choice and defaults in place. Verify Apple share and provider behavior.
+
 ## Docs S04.7 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
 
 Device verification remains open for S04.7. Next stage the batch for explicit sharing and check the revision again before delivery. Verify actual Files cancellation and both handwriting modes on Apple.

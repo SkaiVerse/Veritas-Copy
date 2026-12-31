@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.8 · CL-115 CL-82 CL-83 CL-86 WD-17 · 2026-12-31
+
+codex/craft-tables after b3028c4bc1fcf912049593621d72a4f0ef53de36. Local-only instruction in effect. Windows Python 3.11. Comparison 140. Reuse the temporary file writer and scoped cleanup from Daily Notes. Verify every output byte, stop on cancellation and reject a changed Collection after all files are staged. Discard the batch on failure. No duplication of file-writing logic or model changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-115 CL-82 CL-83 CL-86 WD-17 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 346 tests. Hosted fixture reads every temporary Markdown file, checks privacy and cleanup and reopens the source. Portable checks cover verification order and cancellation. |
+| Local Apple suite | CL-115 CL-82 CL-83 CL-86 WD-17 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-115 CL-82 CL-83 CL-86 WD-17 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next add explicit file-per-record and properties controls, leaving the existing single-file choice and defaults in place. Verify Apple share and provider behavior. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.7 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
 
 codex/craft-tables after a8aa3d609b7aa7667c281962d4c315521d7b0b25. Local-only instruction in effect. Windows Python 3.11. Comparison 140. Carry the existing library record-draft indicator into its CollectionStore handle in memory only. No Codable, on-disk or write behavior changes. Check public provenance, selected view and matching saved value before projection. Re-read after rendering and reject changes or cancellation.

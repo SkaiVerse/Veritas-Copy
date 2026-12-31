@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.8 · CL-115 CL-82 CL-83 CL-86 WD-17 · 2026-12-31
+
+Comparison 140. Reuse the temporary file writer and scoped cleanup from Daily Notes. Verify every output byte, stop on cancellation and reject a changed Collection after all files are staged. Discard the batch on failure. No duplication of file-writing logic or model changes.
+
 ## Docs S04.7 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
 
 Comparison 140. Carry the existing library record-draft indicator into its CollectionStore handle in memory only. No Codable, on-disk or write behavior changes. Check public provenance, selected view and matching saved value before projection. Re-read after rendering and reject changes or cancellation.

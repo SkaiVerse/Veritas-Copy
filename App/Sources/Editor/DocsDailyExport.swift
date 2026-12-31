@@ -82,6 +82,11 @@ extension DocsDailyExport {
         let id = UUID()
         fileprivate(set) var files = [URL]()
 
+        mutating func append(_ record: CollectionExport.MarkdownRecord) throws {
+            try Task.checkCancellation()
+            files.append(try DocsExportFiles.stage(record.data, filename: record.filename))
+        }
+
         func discard() {
             let manager = FileManager.default
             let temp = manager.temporaryDirectory.standardizedFileURL

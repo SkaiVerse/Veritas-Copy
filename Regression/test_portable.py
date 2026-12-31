@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_collection_staging_rechecks_saved_value_and_discards_partial_files(self):
+        src = Path("App/Sources/DocumentIO/CollectionExportRenderer.swift").read_text(encoding="utf-8")
+        batch = src[src.index("static func recordFiles"):src.index("static func checkedData")]
+        for token in ("try await checkedRecords", "try batch.append(record)", "try Task.checkCancellation()", "batch.discard()"):
+            self.assertIn(token, batch)
+        self.assertLess(batch.index("try batch.append(record)"), batch.index("store.load(id: item.id) == item"))
+        self.assertLess(batch.index("store.load(id: item.id) == item"), batch.index("return batch"))
+
     def test_s04_record_markdown_requires_public_store_and_revision_on_both_sides(self):
         model = Path("Packages/VeritasKit/Sources/DocumentModel")
         self.assertIn("CollectionStore(libraryRoot: base, isRecordDraft: isRecordDraft)",
