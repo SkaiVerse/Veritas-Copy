@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.1 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+codex/craft-tables after fd8816aa7788ba82619b5b770fdfe6256ae71526. Local-only instruction in effect. Windows Python 3.11. Comparison 125. Clip 11 shows immediate insertion with the parent still visible. Use the checked block and manifest insertion for the primary command in modern Docs and nested records. Retain the form for named or linked boards as a separate command and leave Classic on its picker. No changes to board payloads.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 250 tests. Hosted command and menu tests plus portable insertion-path checks. |
+| Local Apple suite | AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify first tap, undo, permission and storage failure, record dismissal, nested navigation and explicit links. Next check the empty board appearance and the inline slash shown after Above. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.23 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
 
 codex/craft-tables after 6294ca02fce3e9f03fa533530ae6eb19d125d9c8. Local-only instruction in effect. Windows Python 3.11. DS-15. Asset import alone cannot establish that the note references the drawing. Flush, validate the photo and dimensions and use the throwing save before undo and publication, including Clear. Leave record durability with the existing parent draft. Propagate failure to the open sheet for retry.

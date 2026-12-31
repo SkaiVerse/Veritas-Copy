@@ -9546,7 +9546,8 @@ public struct TextDocumentEditorView: View {
                                     excerpt: VeritasEditorClipboard.shared.linkedExcerptPayload != nil,
                                     manage: insertMenu != nil && !document.collectionReferences.isEmpty,
                                     recording: audioManager.isRecording, timedDates: !classicToolbars,
-            camera: !classicToolbars && !audioManager.isRecording && UIImagePickerController.isSourceTypeAvailable(.camera))
+            camera: !classicToolbars && !audioManager.isRecording && UIImagePickerController.isSourceTypeAvailable(.camera),
+            directBoards: !classicToolbars)
         if recordSession != nil {
             options.removeAll { $0.kind == .excerpt }
             let query = currentInsertQuery.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -9847,7 +9848,7 @@ public struct TextDocumentEditorView: View {
                 chooseRecordCover?()
                 return
             }
-            let route = option.route
+            let route = option.editorRoute(modern: !classicToolbars)
             closeInsert()
             onOrganizeBlocks()
             switch route {

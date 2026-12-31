@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.1 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+Comparison 125. Clip 11 shows immediate insertion with the parent still visible. Use the checked block and manifest insertion for the primary command in modern Docs and nested records. Retain the form for named or linked boards as a separate command and leave Classic on its picker. No changes to board payloads.
+
 ## Docs G02.23 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
 
 DS-15. Asset import alone cannot establish that the note references the drawing. Flush, validate the photo and dimensions and use the throwing save before undo and publication, including Clear. Leave record durability with the existing parent draft. Propagate failure to the open sheet for retry.

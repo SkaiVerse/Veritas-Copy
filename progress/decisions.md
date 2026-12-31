@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## G03.1 · Board insertion · 2026-12-31
+
+Clip 11 at 222–229 seconds. Whiteboard in modern Docs inserts one private board titled Whiteboard. Open it explicitly. Keep the named creation and Library picker on Whiteboard Options and the Classic picker. Preserve R4 parent ownership, source order, native editor and two handwriting modes.
+
 ## G02.19 · Attachment appearance · 2026-12-31
 
 Use a per-pane, per-attachment display choice for the open document. V12 supports a row and tile. Wide is adapted from the Web reference. Sizes are provisional pending device comparison. No change to file schemas, export or shared backups.

@@ -26,6 +26,9 @@ public struct TextDocSlashOption: Identifiable {
     public let keywords: String
     var dimensions: TableDimensions? = nil
 
+    static let boardOptions = Self(id: "board-options", kind: .whiteboard, title: "Whiteboard Options",
+        subtitle: "Name a new board or link an existing one", badge: "rectangle.stack.badge.plus",
+        section: "Structure & content", keywords: "whiteboard board link existing embed drawing")
     static let cameraPhoto = Self(id: "camera-photo", kind: .image, title: "Camera",
         subtitle: "Take a photo for this Doc", badge: "camera", section: "Insert & Tools", keywords: "camera photo capture")
 
@@ -119,7 +122,8 @@ public struct TextDocSlashOption: Identifiable {
     }
 
     static func filtered(query: String, scan: Bool = true, excerpt: Bool = true,
-                         manage: Bool = true, recording: Bool = false, timedDates: Bool = false, camera: Bool = false) -> [Self] {
+                         manage: Bool = true, recording: Bool = false, timedDates: Bool = false, camera: Bool = false,
+                         directBoards: Bool = false) -> [Self] {
         var q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if q.hasPrefix("/") { q.removeFirst() }
         if let size = TableDimensions(query: q) {
@@ -129,7 +133,15 @@ public struct TextDocSlashOption: Identifiable {
                          section: "Insert & Tools", keywords: q, dimensions: size)]
         }
         var tiers = Array(repeating: [Self](), count: Match.allCases.count)
-        for var item in camera ? allOptions + [cameraPhoto] : allOptions {
+        var catalogue = allOptions
+        if camera { catalogue.append(cameraPhoto) }
+        if directBoards { catalogue.append(boardOptions) }
+        for var item in catalogue {
+            if directBoards && item.id == "whiteboard" {
+                item = Self(id: item.id, kind: item.kind, title: item.title,
+                            subtitle: "Insert a private board here", badge: item.badge,
+                            section: item.section, keywords: item.keywords)
+            }
             if (item.kind == .scan && !scan) || (item.kind == .excerpt && !excerpt) ||
                 (item.kind == .manage && !manage) { continue }
             if timedDates && item.kind == .date {
@@ -174,6 +186,13 @@ public struct TextDocSlashOption: Identifiable {
 
     // All entry points resolve the same leaf, including the dimensions in
     // the preview. Never reinterpret search after closing the menu.
+    func editorRoute(modern: Bool) -> Route {
+        if modern && kind == .whiteboard && id == "whiteboard" {
+            return .insert(.board(nil, "Whiteboard"))
+        }
+        return route
+    }
+
     var route: Route {
         switch kind {
         case .text: return .format(.applyBlockStyle(.body))
@@ -265,7 +284,7 @@ extension TextDocSlashState {
         let query = String(prefix[prefix.index(after: slash)...])
         guard !query.contains("/"), !query.contains("\\"), !query.contains("\t") else { return nil }
         if query.rangeOfCharacter(from: .whitespacesAndNewlines) != nil {
-            guard TextDocSlashOption.allOptions.contains(where: { $0.acceptsPhrase(query.lowercased()) })
+            guard (TextDocSlashOption.allOptions + [.boardOptions]).contains(where: { $0.acceptsPhrase(query.lowercased()) })
             else { return nil }
         }
         return Self(slashLocation: end - query.utf16.count - 1, matchLength: query.utf16.count + 1,
@@ -673,7 +692,7 @@ struct DocsPlusButton: UIViewRepresentable {
         typealias Kind = TextDocSlashOption.Kind
         func actions(_ choices: [(Kind, String, String)]) -> [UIMenuElement] {
             choices.compactMap { kind, title, symbol in
-                guard let option = options.first(where: { $0.kind == kind && $0.id != "record-cover" && $0.id != TextDocSlashOption.cameraPhoto.id }) else { return nil }
+                guard let option = options.first(where: { $0.kind == kind && $0.id != "record-cover" && $0.id != TextDocSlashOption.cameraPhoto.id && $0.id != TextDocSlashOption.boardOptions.id }) else { return nil }
                 return UIAction(title: title, image: UIImage(systemName: symbol)) { _ in perform(.command(option)) }
             }
         }
@@ -699,6 +718,11 @@ struct DocsPlusButton: UIViewRepresentable {
         more += actions([(.table, "Table", "tablecells"), (.code, "Code Block", "chevron.left.forwardslash.chevron.right"),
                          (.equation, "Formula", "function"), (.sketch, "Sketch", "scribble"),
                          (.whiteboard, "Whiteboard", "rectangle.and.pencil.and.ellipsis")])
+        if let option = options.first(where: { $0.id == TextDocSlashOption.boardOptions.id }) {
+            more.append(UIAction(title: option.title, image: UIImage(systemName: option.badge)) { _ in
+                perform(.command(option))
+            })
+        }
         more.append(UIAction(title: "Quick Insert", image: UIImage(systemName: "rectangle.grid.1x2")) { _ in
             perform(.browse(expanded: false))
         })

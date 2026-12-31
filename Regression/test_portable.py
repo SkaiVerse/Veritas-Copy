@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_modern_board_uses_the_checked_parent_insertion_and_keeps_linking(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("directBoards: !classicToolbars", source)
+        self.assertIn("option.editorRoute(modern: !classicToolbars)", source)
+        body = source[source.index("case .board(let id, let title):"):source.index("case .task(let draft, let remove):")]
+        for token in ["DocsPrivateBoardStore.stageNew", "try addCard(.whiteboard(entry.id))",
+                      "updated.docsPrivateBoards =", "board.isPrivateDocBoard != true"]:
+            self.assertIn(token, body)
+        self.assertNotIn("openBoard?(", body)
+
     def test_g02_markup_rejects_invalid_size_and_waits_for_the_note_save(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         save = source[source.index("private func saveImageMarkup"):source.index("private func updateImageCaption")]

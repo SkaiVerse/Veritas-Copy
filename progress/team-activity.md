@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G03.1 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+Codex on codex/craft-tables from fd8816a. Insert private boards directly and preserve explicit board options. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.23 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
 
 Codex on codex/craft-tables from 6294ca0. Keep photo markup open when the Doc write fails. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

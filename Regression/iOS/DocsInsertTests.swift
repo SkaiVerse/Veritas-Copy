@@ -5,6 +5,23 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsInsertTests: XCTestCase {
+    @MainActor func testModernBoardInsertsDirectlyAndRetainsNamedCreationAndLinking() throws {
+        let matches = TextDocSlashOption.filtered(query: "/whiteboard", directBoards: true)
+        XCTAssertEqual(matches.map(\.id), ["whiteboard", "board-options"])
+        let primary = try XCTUnwrap(matches.first)
+        guard case .insert(.board(let id, let title)) = primary.editorRoute(modern: true) else {
+            return XCTFail("Whiteboard should insert a new private block")
+        }
+        XCTAssertNil(id)
+        XCTAssertEqual(title, "Whiteboard")
+        guard case .picker = primary.editorRoute(modern: false),
+              case .picker = matches[1].editorRoute(modern: true) else { return XCTFail("Lost board picker") }
+        let menu = DocsPlusButton.items(TextDocSlashOption.filtered(query: "", directBoards: true)) { _ in }
+        let more = try XCTUnwrap(menu.first as? UIMenu)
+        XCTAssertEqual(more.children.map(\.title).filter { $0.hasPrefix("Whiteboard") },
+                       ["Whiteboard", "Whiteboard Options"])
+    }
+
     @MainActor func testLiveTextHasItsOwnActionOnlyWhenSupported() throws {
         let options = TextDocSlashOption.filtered(query: "", camera: true)
         var captures = 0

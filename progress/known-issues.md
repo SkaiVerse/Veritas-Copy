@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G03.1 · AC-07 AC-08 AC-09 AC-15 CL-112 BK-14 DI-14 · 2026-12-31
+
+Device verification remains open for G03.1. Verify first tap, undo, permission and storage failure, record dismissal, nested navigation and explicit links. Next check the empty board appearance and the inline slash shown after Above.
+
 ## Docs G02.23 · DS-15 BM-20 DI-14 IX-19 UN-01 · 2026-12-31
 
 Device verification remains open for G02.23. Exercise disk failure, Clear and retry, nested cancel and record save. Pending G02 device tests also include permission prompts, live drag redistribution, keyboard recovery, playback, reflow and visual comparison. Next G03 board entry.
