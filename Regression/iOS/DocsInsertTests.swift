@@ -5,6 +5,20 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsInsertTests: XCTestCase {
+    @MainActor func testLiveTextHasItsOwnActionOnlyWhenSupported() throws {
+        let options = TextDocSlashOption.filtered(query: "", camera: true)
+        var captures = 0
+        let menu = DocsPlusButton.items(options, liveText: true) { choice in
+            if case .liveText = choice { captures += 1 }
+        }
+        XCTAssertEqual(menu.map(\.title), ["More", "Camera", "Live Text", "File", "Scan", "Gallery"])
+        XCTAssertEqual(captures, 0)
+        let button = UIButton(type: .system)
+        button.addAction(try XCTUnwrap(menu[2] as? UIAction), for: .touchUpInside)
+        button.sendActions(for: .touchUpInside)
+        XCTAssertEqual(captures, 1)
+    }
+
     @MainActor func testCameraAvailabilityKeepsGalleryAndScanDistinct() throws {
         let options = TextDocSlashOption.filtered(query: "", camera: true)
         var selected = [String]()

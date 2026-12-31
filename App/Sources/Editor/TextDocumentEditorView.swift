@@ -6318,7 +6318,8 @@ public struct TextDocumentEditorView: View {
                     DocsPlusButton(tint: UIColor(palette.accentBlue), capture: {
                         guard ownsActivePane, !insertVisible else { return nil }
                         return try? captureInsertion(nil)
-                    }, choices: { availableCommands }, select: choosePlus)
+                    }, choices: { availableCommands }, select: choosePlus,
+                    canCaptureText: { liveTextBody(for: $0) != nil })
                     .frame(width: 44, height: 44)
                     .help("Insert")
                 }
@@ -9703,6 +9704,14 @@ public struct TextDocumentEditorView: View {
         _ = resumeBody(body, at: original.selection)
     }
 
+    private func liveTextBody(for target: DocsInsertion) -> UITextView? {
+        guard !classicToolbars, !audioManager.isRecording, canInsert, target.boundary == nil,
+              target.selection.length == 0, let body = textFlushBox.activeView, canResumeBody(body),
+              body.canPerformAction(#selector(UIResponder.captureTextFromCamera(_:)), withSender: nil)
+        else { return nil }
+        return body
+    }
+
     private func choosePlus(_ target: DocsInsertion, _ selection: DocsPlusButton.Selection) {
         guard ownsActivePane, !insertVisible, insertRequest == nil, presentedInsertionID == nil,
               pendingMediaRequest == nil, insertLinkTarget == nil, styleTarget == nil,
@@ -9712,6 +9721,14 @@ public struct TextDocumentEditorView: View {
             return
         }
         switch selection {
+        case .liveText:
+            // UIKit owns composition and commits to the existing body through UITextInput.
+            guard let body = liveTextBody(for: target), resumeBody(body, at: target.selection),
+                  (try? validateInsertion(target)) != nil, liveTextBody(for: target) === body else {
+                showToast("Place the cursor in editable text and try again.")
+                return
+            }
+            body.captureTextFromCamera(nil)
         case .browse(let expanded):
             openInsert(expanded: expanded, captured: target)
         case .separator(let rule):

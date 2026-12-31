@@ -624,12 +624,13 @@ enum DocsInsertLayout {
 @MainActor
 struct DocsPlusButton: UIViewRepresentable {
     enum Selection {
-        case command(TextDocSlashOption), separator(DocsRule), browse(expanded: Bool)
+        case command(TextDocSlashOption), separator(DocsRule), browse(expanded: Bool), liveText
     }
     let tint: UIColor
     let capture: () -> DocsInsertion?
     let choices: () -> [TextDocSlashOption]
     let select: (DocsInsertion, Selection) -> Void
+    var canCaptureText: (DocsInsertion) -> Bool = { _ in false }
 
     @MainActor final class Coordinator {
         var button: DocsPlusButton
@@ -639,7 +640,7 @@ struct DocsPlusButton: UIViewRepresentable {
             guard let target = button.capture() else {
                 return [UIAction(title: "Finish editing to insert", attributes: .disabled) { _ in }]
             }
-            return DocsPlusButton.items(button.choices()) { [weak self] selection in
+            return DocsPlusButton.items(button.choices(), liveText: button.canCaptureText(target)) { [weak self] selection in
                 self?.button.select(target, selection)
             }
         }
@@ -667,7 +668,8 @@ struct DocsPlusButton: UIViewRepresentable {
         view.tintColor = tint
     }
 
-    static func items(_ options: [TextDocSlashOption], perform: @escaping (Selection) -> Void) -> [UIMenuElement] {
+    static func items(_ options: [TextDocSlashOption], liveText: Bool = false,
+                      perform: @escaping (Selection) -> Void) -> [UIMenuElement] {
         typealias Kind = TextDocSlashOption.Kind
         func actions(_ choices: [(Kind, String, String)]) -> [UIMenuElement] {
             choices.compactMap { kind, title, symbol in
@@ -709,6 +711,11 @@ struct DocsPlusButton: UIViewRepresentable {
         if let capture = options.first(where: { $0.id == TextDocSlashOption.cameraPhoto.id }) {
             top.append(UIAction(title: capture.title, image: UIImage(systemName: capture.badge)) { _ in
                 perform(.command(capture))
+            })
+        }
+        if liveText {
+            top.append(UIAction(title: "Live Text", image: UIImage(systemName: "text.viewfinder")) { _ in
+                perform(.liveText)
             })
         }
         return top + media

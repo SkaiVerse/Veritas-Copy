@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.17 · DI-01 DI-07 DI-14 DI-21 IX-19 · 2026-12-31
+
+Codex on codex/craft-tables from 5f58e19. Offer Live Text at a supported body caret. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.16 · DI-01 DI-07 DI-14 DI-20 BM-20 IX-19 · 2026-12-31
 
 Codex on codex/craft-tables from 693d5f1. Add direct Camera capture to modern Docs insertion. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

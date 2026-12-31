@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.17 · DI-01 DI-07 DI-14 DI-21 IX-19 · 2026-12-31
+
+Comparison 59. Use the native UIKit Live Text responder action only for a supported editable body caret. Check recording, marked input, object boundary, owner, snapshot and responder again before starting. Preserve native composition, history, Camera, Scan and Gallery.
+
 ## Docs G02.16 · DI-01 DI-07 DI-14 DI-20 BM-20 IX-19 · 2026-12-31
 
 Comparison 59. Offer Camera separately from Gallery and Scan on supported hardware outside recording. Ask only after explicit selection. Route the single result through the checked image insertion and existing downsampling, history and asset ownership. Invalidate delegates on teardown and keep permission denial and failed insertion cancellable. Update the usage description.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.17 · DI-01 DI-07 DI-14 DI-21 IX-19 · 2026-12-31
+
+Device verification remains open for G02.17. Verify availability, cancellation, Unicode insertion and undo on real iPads in both panes and Collection pages. Review attachment actions next.
+
 ## Docs G02.16 · DI-01 DI-07 DI-14 DI-20 BM-20 IX-19 · 2026-12-31
 
 Device verification remains open for G02.16. Verify iPad camera permission, orientation, capture limits, cancellation, storage failure and undo in both panes and nested record pages. Live Text follows.

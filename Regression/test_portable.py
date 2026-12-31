@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_live_text_revalidates_the_body_after_resuming(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        live = source[source.index("private func liveTextBody"):source.index("case .browse(let expanded):", source.index("private func liveTextBody"))]
+        for check in ["!audioManager.isRecording", "target.boundary == nil", "target.selection.length == 0",
+                      "canResumeBody(body)", "body.canPerformAction(#selector(UIResponder.captureTextFromCamera(_:))",
+                      "liveTextBody(for: target) === body"]:
+            self.assertIn(check, live)
+        self.assertLess(live.index("resumeBody(body"), live.rindex("validateInsertion(target)"))
+        self.assertLess(live.rindex("validateInsertion(target)"), live.index("body.captureTextFromCamera(nil)"))
+        self.assertNotIn("UIPasteboard", live)
+
     def test_g02_camera_is_explicit_and_uses_the_checked_image_insertion_path(self):
         editor = Path("App/Sources/Editor")
         text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

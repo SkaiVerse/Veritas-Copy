@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## DI-21 · Live Text
+
+On capable and unsupported iPads compare the + menu at a plain caret, a text range, during marked composition and beside a photo. Repeat while recording, in Reading and in both panes with a nested record. Test switching pane with a menu open. Capture disposable Unicode text, cancel, retry, insert, undo, redo and reopen. Verify caret location and unchanged camera roll, clipboard and peer history.
+
 ## DI-20 · Capture a photo
 
 Use physical iPad hardware and a disposable test image. Compare Camera, Scan and Gallery. Verify no request until Camera is chosen. Test denied permission, unavailable camera, interruption, recording in progress, swipe dismissal, retry and stale pane. Confirm orientation, one history step, 2048 pixel asset bound, private record ownership, backup and no Photos library write. Run BM-20, DI-07, DI-14 and IX-19.

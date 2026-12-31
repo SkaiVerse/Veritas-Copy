@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.17 · DI-01 DI-07 DI-14 DI-21 IX-19 · 2026-12-31
+
+codex/craft-tables after 5f58e19a3a81967f4ad66502004926428ecb4fbe. Local-only instruction in effect. Windows Python 3.11. Comparison 59. Use the native UIKit Live Text responder action only for a supported editable body caret. Check recording, marked input, object boundary, owner, snapshot and responder again before starting. Preserve native composition, history, Camera, Scan and Gallery.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-01 DI-07 DI-14 DI-21 IX-19 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 243 tests. Added hosted menu dispatch and portable responder checks. |
+| Local Apple suite | DI-01 DI-07 DI-14 DI-21 IX-19 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-01 DI-07 DI-14 DI-21 IX-19 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify availability, cancellation, Unicode insertion and undo on real iPads in both panes and Collection pages. Review attachment actions next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.16 · DI-01 DI-07 DI-14 DI-20 BM-20 IX-19 · 2026-12-31
 
 codex/craft-tables after 693d5f186615785e7d9621dca80e22bf1f7deeef. Local-only instruction in effect. Windows Python 3.11. Comparison 59. Offer Camera separately from Gallery and Scan on supported hardware outside recording. Ask only after explicit selection. Route the single result through the checked image insertion and existing downsampling, history and asset ownership. Invalidate delegates on teardown and keep permission denial and failed insertion cancellable. Update the usage description.
