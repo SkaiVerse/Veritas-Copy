@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_body_emoji_requires_live_plaintext_and_explicit_completion(self):
+        src = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        section = src[src.index("private func emojiToken"):src.index("private var mention: DocsMentionQuery")]
+        for token in ("parent.projectsPages", "parent.mayRevealTyping()", "marked: tv.markedTextRange != nil",
+                      "canEditVisibleSelection(token.range)", "run[.link]", ".traitMonoSpace", "bodyEdit == menu.edit",
+                      "emojiToken(in: tv) == menu.token", "menu.choices.contains", "editOccurrences(in: tv"):
+            self.assertIn(token, section)
+        self.assertIn("if let glyph = menu.highlighted", section)
+        self.assertIn("DocsEmojiStrip(menu: emoji)", src)
+        self.assertNotIn("saveDocument(", section)
+
     def test_s02_emoji_shorthand_uses_local_catalogue_and_complete_boundaries(self):
         code = Path("App/Sources/Editor/DocsEmoji.swift").read_text(encoding="utf-8")
         for token in ("DocsCardEmoji.catalogue", "exact + prefix + other", "guard !marked, selection.length == 0",

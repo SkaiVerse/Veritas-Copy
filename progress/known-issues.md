@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.18 · BM-22 BM-15 IX-23 BL-10 · 2026-12-31
+
+Device verification remains open for S02.18. Next cover title entry and verify real keyboard behavior, IME, nested record pages and both handwriting modes.
+
 ## Docs S02.17 · BM-22 BM-15 IX-23 · 2026-12-31
 
 Device verification remains open for S02.17. Next connect body completion to native edit and undo, then integrate title input. Exact vendor alias coverage and physical keyboard behavior are unverified.

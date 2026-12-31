@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.18 · BM-22 BM-15 IX-23 BL-10 · 2026-12-31
+
+Comparison 71. Use the existing inline suggestion position and keyboard command priority. Re-evaluate only bounded typed tokens. Exclude composition, links, code fonts, object content, anchors and hidden rows. Verify pane, owner, generation, caret, route, edit and token on choice. Escape leaves text as entered. Use one existing attributed edit for history and caret, preserving ordinary Return until highlighted. No new recognizer or storage.
+
 ## Docs S02.17 · BM-22 BM-15 IX-23 · 2026-12-31
 
 Comparison 71, BM-22 and the [Craft emoji guide](https://support.craft.do/en/write-and-edit/formatting/emoji). Use an explicit colon-code token bounded to 64 ASCII code units, grapheme-safe selection checks, standard aliases and local Unicode names from the existing card catalogue. Prefer exact and prefix choices. No replacement on typed delimiters. Keep the system keyboard and card picker unchanged.

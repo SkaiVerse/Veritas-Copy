@@ -563,6 +563,7 @@ public struct TextDocumentEditorView: View {
     @State private var folderSheet: DocsFolderSheet?
     @State private var quickReturn: (selection: NSRange, keyboard: Bool)?
     @State private var quickView: DocsQuickView?
+    @State private var emojiEdit: DocsEmojiMenu?
     @State private var mentionEdit: DocsMentionQuery?
     @State private var tagEdit: DocsTagEdit?
     @State private var swapTag: DocsTagEdit?
@@ -1241,6 +1242,17 @@ public struct TextDocumentEditorView: View {
                                 _ = (textFlushBox.activeView as? WordUndoTextView)?.finishMention?(mention.id, nil)
                                 mentionEdit = nil
                             })
+                        }
+                    } else if let emoji = emojiEdit, emoji.owner == document.id,
+                              emoji.revision == externalDocumentUndoNonce, emoji.route == route,
+                              ownsActivePane, canInsert, !classicToolbars, !insertVisible,
+                              selectedTableID == nil, selectedImageID == nil, bodyFocused {
+                        LazyTypeErasedNode {
+                            DocsEmojiStrip(menu: emoji) { glyph in
+                                guard ownsActivePane, emojiEdit?.id == emoji.id,
+                                      let body = textFlushBox.activeView as? WordUndoTextView else { return }
+                                body.finishEmoji?(emoji.id, glyph)
+                            }
                         }
                     } else if let edit = tagEdit, !classicToolbars, !insertVisible, directLayout == nil,
                               blockSession == nil, selectedTableID == nil, editingTableCell == nil,
@@ -2094,6 +2106,7 @@ public struct TextDocumentEditorView: View {
             showCalculator = false
             calculatorInsertion = nil
             mentionEdit = nil
+            emojiEdit = nil
             tagEdit = nil
             registerRailEditor()
             closeFormula()
@@ -2123,6 +2136,7 @@ public struct TextDocumentEditorView: View {
             if focus != railBridge?.role {
                 cellTitleRequest = nil
                 mentionEdit = nil
+                emojiEdit = nil
                 tagEdit = nil
                 textFlushBox.keyboardReturn = nil
                 textFlushBox.literalSlash = nil
@@ -2154,6 +2168,7 @@ public struct TextDocumentEditorView: View {
             if let reveal = insertionReveal, reveal.origin.route.path != path { cancelReveal(reveal) }
             if let origin = folderOrigin, origin.path != path { folderOrigin = nil }
             mentionEdit = nil
+            emojiEdit = nil
             tagEdit = nil
             guard !classicToolbars, let owner = textDocSessionID, owner == document.id else { return }
             updateTabs { $0.remember(owner, path: path) }
@@ -2191,6 +2206,7 @@ public struct TextDocumentEditorView: View {
                 stopBreakMotion()
             }
             mentionEdit = nil
+            emojiEdit = nil
             tagEdit = nil
             swapTag = nil
             setGridMode(.normal)
@@ -2358,6 +2374,7 @@ public struct TextDocumentEditorView: View {
         sketchTicket = nil
         exportSource = nil
         mentionEdit = nil
+        emojiEdit = nil
         tagEdit = nil
         swapTag = nil
         tagNames.removeAll()
@@ -2993,6 +3010,7 @@ public struct TextDocumentEditorView: View {
                 quickReturn = (body.selectedRange, body.isFirstResponder)
             }
             mentionEdit = nil
+            emojiEdit = nil
             tagEdit = nil
             refreshRailNotes(preparingQuick: true)
         case .calendar:
@@ -3649,6 +3667,9 @@ public struct TextDocumentEditorView: View {
                 activeQuickPane: { railBridge?.focus() == railBridge?.role },
                 onQuickOpen: { presentFolder(.quick) },
                 onQuickEntry: { presentFolder(.entry) },
+                onEmoji: { menu in
+                    if menu == nil || (ownsActivePane && !classicToolbars && !insertVisible) { emojiEdit = menu }
+                },
                 onMention: { edit in
                     if edit == nil || (ownsActivePane && !classicToolbars && !insertVisible) { mentionEdit = edit }
                 },
@@ -12133,6 +12154,7 @@ final class WordUndoTextView: UITextView {
     var onShortcut: ((TextNoteShortcut) -> Void)?
     var onQuickOpen: (() -> Void)?
     var onQuickEntry: (() -> Void)?
+    var finishEmoji: ((UUID, String?) -> Void)?
     var finishMention: ((UUID, UUID?) -> Bool)?
     var mentionKeys: (() -> (canConfirm: Bool, handle: (String) -> Void)?)?
     var replaceTag: ((DocsTagEdit, String) -> Bool)?
@@ -12641,6 +12663,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let activeQuickPane: () -> Bool
     let onQuickOpen: () -> Void
     let onQuickEntry: () -> Void
+    let onEmoji: (DocsEmojiMenu?) -> Void
     let onMention: (DocsMentionQuery?) -> Void
     let onTag: (DocsTagEdit?) -> Void
     let hasOppositeSplitPane: Bool
@@ -12805,11 +12828,22 @@ private struct TextDocRichTextView: UIViewRepresentable {
         undo2.require(toFail: quick)
         redo3.require(toFail: quick)
         tv.mentionKeys = { [weak coordinator = context.coordinator, weak tv] in
-            guard let coordinator, let tv, let menu = coordinator.currentMention(in: tv) else { return nil }
+            guard let coordinator, let tv else { return nil }
+            if let emoji = coordinator.currentEmoji(in: tv) {
+                return (emoji.highlighted != nil, { [weak coordinator, weak tv] input in
+                    guard let coordinator, let tv else { return }
+                    coordinator.emojiKey(input, id: emoji.id, in: tv)
+                })
+            }
+            guard let menu = coordinator.currentMention(in: tv) else { return nil }
             return (menu.highlighted != nil, { [weak coordinator, weak tv] input in
                 guard let coordinator, let tv else { return }
                 coordinator.mentionKey(input, id: menu.id, in: tv)
             })
+        }
+        tv.finishEmoji = { [weak coordinator = context.coordinator, weak tv] id, glyph in
+            guard let coordinator, let tv else { return }
+            coordinator.finishEmoji(id, glyph: glyph, in: tv)
         }
         tv.finishMention = { [weak coordinator = context.coordinator, weak tv] id, destination in
             guard let coordinator, let tv else { return false }
@@ -14236,6 +14270,83 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         weak var quickTap: DocsQuickTap?
         private let tagDecoration = DocsTagDecoration()
+        private var emoji: DocsEmojiMenu?
+        private var emojiTyping = false
+
+        private func endEmoji() {
+            emojiTyping = false
+            guard emoji != nil else { return }
+            emoji = nil
+            parent.onEmoji(nil)
+        }
+
+        private func emojiToken(in tv: UITextView) -> DocsEmoji.Token? {
+            guard parent.projectsPages, !parent.isReadOnly, !parent.isSlashMenuOpen,
+                  !isApplyingUndoRedo, !loadingText, mention == nil, tv.isEditable, tv.isFirstResponder,
+                  parent.mayRevealTyping(), ownsLayout(tv, parent.noteID, parent.externalDocumentUndoNonce, parent.route),
+                  let token = DocsEmoji.token(tv.textStorage.string as NSString, selection: tv.selectedRange,
+                                              marked: tv.markedTextRange != nil),
+                  canEditVisibleSelection(token.range),
+                  blockIndex.blocks[blockIndex.index(at: token.range.location)].content == nil,
+                  !(pendingOffsets ?? parent.collectionOffsets).values.contains(where: { NSLocationInRange($0, token.range) })
+            else { return nil }
+            var valid = true
+            tv.textStorage.enumerateAttributes(in: token.range) { run, _, stop in
+                if run[.link] != nil || run[.attachment] != nil ||
+                    (run[.font] as? UIFont)?.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) == true {
+                    valid = false
+                    stop.pointee = true
+                }
+            }
+            return valid ? token : nil
+        }
+
+        private func updateEmoji(in tv: UITextView) {
+            guard emojiTyping else { endEmoji(); return }
+            emojiTyping = false
+            guard let token = emojiToken(in: tv) else { endEmoji(); return }
+            let choices = DocsEmoji.choices(token.key)
+            guard !choices.isEmpty else { endEmoji(); return }
+            let menu = DocsEmojiMenu(owner: parent.noteID, revision: parent.externalDocumentUndoNonce,
+                                     route: parent.route, edit: bodyEdit, token: token, choices: choices)
+            emoji = menu
+            parent.onEmoji(menu)
+        }
+
+        func currentEmoji(in tv: UITextView) -> DocsEmojiMenu? {
+            guard let menu = emoji, ownsLayout(tv, menu.owner, menu.revision, menu.route),
+                  bodyEdit == menu.edit, emojiToken(in: tv) == menu.token else { return nil }
+            return menu
+        }
+
+        func emojiKey(_ input: String, id: UUID, in tv: UITextView) {
+            guard var menu = currentEmoji(in: tv), menu.id == id else { return }
+            switch input {
+            case UIKeyCommand.inputEscape: endEmoji()
+            case "\r":
+                if let glyph = menu.highlighted { finishEmoji(id, glyph: glyph, in: tv) }
+            case UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow:
+                menu.move(input == UIKeyCommand.inputDownArrow ? 1 : -1)
+                emoji = menu
+                parent.onEmoji(menu)
+            default: break
+            }
+        }
+
+        func finishEmoji(_ id: UUID, glyph: String?, in tv: UITextView) {
+            guard emoji?.id == id else { return }
+            guard let glyph, let menu = currentEmoji(in: tv),
+                  menu.choices.contains(where: { $0.glyph == glyph }) else { endEmoji(); return }
+            endEmoji()
+            let range = menu.token.range
+            let attrs = tv.textStorage.attributes(at: range.location, effectiveRange: nil)
+            let value = NSAttributedString(string: glyph, attributes: attrs)
+            editOccurrences(in: tv, edits: [(range, value)],
+                            selection: NSRange(location: range.location + value.length, length: 0))
+            syncStyleSnapshot(from: tv)
+            updateCursorAndSlashMenu(in: tv)
+        }
+
         private var mention: DocsMentionQuery?
         private var mentionStart: Int?
 
@@ -14400,6 +14511,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 return
             }
             endMention()
+            endEmoji()
             isLocallyEditing = false
             parent.bodyFocused = false
             parent.slashState = nil
@@ -14416,6 +14528,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
         func textViewDidChangeSelection(_ textView: UITextView) {
             guard owns(textView, parent.noteID, parent.externalDocumentUndoNonce) else { return }
             if writing != nil && currentBoundary() == nil { clearBoundary() }
+            if let active = emoji {
+                DispatchQueue.main.async { [weak self, weak textView] in
+                    guard let self, let textView, self.emoji?.id == active.id else { return }
+                    if self.currentEmoji(in: textView) == nil { self.endEmoji() }
+                }
+            }
             if let current = mention {
                 DispatchQueue.main.async { [weak self, weak textView] in
                     guard let self, let textView, self.mention?.id == current.id,
@@ -14569,6 +14687,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             (textView.layoutManager as? DocsFlowManager)?.endFold()
             observe(.changed, textView)
             updateMention(textView)
+            updateEmoji(in: textView)
             if let before = installedBody, !loadingText, !isApplyingUndoRedo, !parent.isReadOnly,
                before.string != textView.textStorage.string {
                 // The model still contains the installed IDs and anchors. The
@@ -14709,6 +14828,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         private func allowChange(_ textView: UITextView, range: NSRange, text: String, typing: Bool) -> Bool {
+            emojiTyping = false
             mentionStart = nil
             if mention != nil && (!typing || textView.markedTextRange != nil || text.utf16.count > 2 ||
                 text.contains(where: { $0.isNewline })) { endMention() }
@@ -14996,6 +15116,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                !isCaretStrictlyInsideLink(in: textView, at: range.location) {
                 mentionStart = DocsMentionQuery.trigger(text: ns, caret: range.location, typed: text)
             }
+            emojiTyping = typing && parent.projectsPages && !parent.isReadOnly && !parent.isSlashMenuOpen &&
+                textView.markedTextRange == nil && textView.selectedRange.length == 0 &&
+                (text.isEmpty || (text.utf16.count == 1 && !text.contains(where: { $0.isNewline })))
             if allowShortcut,
                let shortcut = DocsTypedBlock(index: blockIndex, text: ns, caret: range.location, typed: text) {
                 pendingTypedBlock = (shortcut, parent.noteID, parent.externalDocumentUndoNonce, parent.route)
@@ -15750,6 +15873,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         func performUndo(on tv: UITextView) {
             guard let prev = undoStack.popLast() else { return }
             endMention()
+            endEmoji()
             let current = captureUndoSnapshot(for: tv)
             redoStack.append(current)
             trimUndoHistory(&redoStack) { $0.estimatedBytes }
@@ -15758,6 +15882,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         func performRedo(on tv: UITextView) {
             guard let next = redoStack.popLast() else { return }
+            endEmoji()
             let current = captureUndoSnapshot(for: tv)
             undoStack.append(current)
             trimTextUndo()

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.18 · BM-22 BM-15 IX-23 BL-10 · 2026-12-31
+
+Codex on codex/craft-tables from 9b8cbb0. Scrollable emoji suggestions and explicit insertion in the rich body. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.17 · BM-22 BM-15 IX-23 · 2026-12-31
 
 Codex on codex/craft-tables from 1304865. Emoji shorthand parser and local choices. Editor connection pending. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

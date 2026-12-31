@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.18 · BM-22 BM-15 IX-23 BL-10 · 2026-12-31
+
+codex/craft-tables after 9b8cbb075a5ebc0a533732e373ea50f729c11603. Local-only instruction in effect. Windows Python 3.11. Comparison 71. Use the existing inline suggestion position and keyboard command priority. Re-evaluate only bounded typed tokens. Exclude composition, links, code fonts, object content, anchors and hidden rows. Verify pane, owner, generation, caret, route, edit and token on choice. Escape leaves text as entered. Use one existing attributed edit for history and caret, preserving ordinary Return until highlighted. No new recognizer or storage.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-22 BM-15 IX-23 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 312 tests. Hosted primary and secondary fixture types, selects, reopens, undoes and cancels. Portable checks inspect activation and stale-action guards. |
+| Local Apple suite | BM-22 BM-15 IX-23 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-22 BM-15 IX-23 BL-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next cover title entry and verify real keyboard behavior, IME, nested record pages and both handwriting modes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.17 · BM-22 BM-15 IX-23 · 2026-12-31
 
 codex/craft-tables after 1304865d67b41896f89ae3c875e84aba1acf73df. Local-only instruction in effect. Windows Python 3.11. Comparison 71, BM-22 and the [Craft emoji guide](https://support.craft.do/en/write-and-edit/formatting/emoji). Use an explicit colon-code token bounded to 64 ASCII code units, grapheme-safe selection checks, standard aliases and local Unicode names from the existing card catalogue. Prefer exact and prefix choices. No replacement on typed delimiters. Keep the system keyboard and card picker unchanged.

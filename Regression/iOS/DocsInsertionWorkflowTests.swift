@@ -302,6 +302,35 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testBodyEmojiExplicitChoiceAndHardwareUndoInBothPanes() async throws {
+        for secondary in [false, true] {
+            var note = VeritasDocument(title: "Emoji", layoutMode: .textDocument, richBodyPlainText: "😀 ")
+            note.textBlocks = [TextBlock()]
+            try await mounted(note, secondary: secondary) { run, body in
+                XCTAssertTrue(body.becomeFirstResponder())
+                body.selectedRange = NSRange(location: 3, length: 0)
+                for char in ":smile" { body.insertText(String(char)) }
+                XCTAssertEqual(body.mentionKeys?()?.canConfirm, false)
+                try key(UIKeyCommand.inputDownArrow, in: body)
+                XCTAssertEqual(body.mentionKeys?()?.canConfirm, true)
+                let start = run.events.count
+                try key("\r", in: body)
+                try await run.waitFor(["saved"], since: start)
+                XCTAssertEqual(try decoded(run.reopen()), "😀 😄")
+                XCTAssertEqual(body.selectedRange, NSRange(location: 5, length: 0))
+                let undo = run.events.count
+                try key("z", in: body, modifiers: .command)
+                try await run.waitFor(["saved"], since: undo)
+                XCTAssertEqual(body.textStorage.string, "😀 :smile")
+                body.insertText(":")
+                try key(UIKeyCommand.inputEscape, in: body)
+                XCTAssertNil(body.mentionKeys?())
+                XCTAssertEqual(body.textStorage.string, "😀 :smile:")
+            }
+        }
+    }
+
+    @MainActor
     func testEmojiCodesRespectBoundariesAndPreferExactAliases() throws {
         func token(_ text: String) -> DocsEmoji.Token? {
             DocsEmoji.token(text as NSString, selection: NSRange(location: text.utf16.count, length: 0), marked: false)

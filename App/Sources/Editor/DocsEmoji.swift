@@ -87,3 +87,73 @@ enum DocsEmoji {
         return Token(range: range, raw: text.substring(with: range), key: code)
     }
 }
+
+struct DocsEmojiMenu: Identifiable {
+    let id = UUID()
+    let owner: UUID
+    let revision: Int
+    let route: DocsPageRoute
+    let edit: Int
+    let token: DocsEmoji.Token
+    let choices: [DocsEmoji.Choice]
+    var selected: Int? = nil
+
+    var highlighted: String? {
+        guard let selected, choices.indices.contains(selected) else { return nil }
+        return choices[selected].glyph
+    }
+
+    mutating func move(_ delta: Int) {
+        guard !choices.isEmpty else { return }
+        let start = selected ?? (delta > 0 ? -1 : 0)
+        selected = (start + delta + choices.count) % choices.count
+    }
+}
+
+struct DocsEmojiStrip: View {
+    let menu: DocsEmojiMenu
+    let choose: (String?) -> Void
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 54
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 4) {
+                        ForEach(menu.choices) { item in
+                            let selected = menu.highlighted == item.glyph
+                            Button { choose(item.glyph) } label: {
+                                HStack(spacing: 6) {
+                                    Text(item.glyph).font(.title2)
+                                    Text(verbatim: ":" + item.code + ":").font(.caption).lineLimit(1)
+                                }
+                                .padding(.horizontal, 10).frame(minHeight: 44)
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                                .overlay {
+                                    if selected { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 2) }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .id(item.id)
+                        }
+                    }
+                }
+                .onChange(of: menu.highlighted) { _, item in
+                    if let item { proxy.scrollTo(item, anchor: .center) }
+                }
+            }
+            .frame(height: height)
+            .id(menu.id)
+            Button { choose(nil) } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Close emoji suggestions")
+        }
+        .padding(.leading, 12).padding(.vertical, 6)
+        .frame(maxWidth: 760)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .accessibilityAction(.escape) { choose(nil) }
+    }
+}
