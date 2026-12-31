@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S03.8 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
+
+Comparisons 69 and 131. Identify whole double-dollar expressions in visible ordinary paragraphs using exact UTF-16 ranges. Leave selections, active editing, links, attachments, code, escaped delimiters, ordinary currency, environments and long inputs literal. No attachments or attribute mutation.
+
 ## Docs S03.7 · AC-19 IX-24 BM-09 · 2026-12-31
 
 Comparisons 69 and 131. Exclude paired inline math before legacy single-dollar runs when collecting tags. Allow tags after an inline expression at line start. Preserve existing multiline fence exclusion and UTF-16 locations. No index schema change.

@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s03_inline_math_candidates_are_bounded_visible_and_editable(self):
+        src = Path("App/Sources/Editor/DocsInlineMath.swift").read_text(encoding="utf-8")
+        for token in ("rich.length == index.length", "span.length <= 4096", "source.utf16.count <= 256",
+                      "candidates.count == 24", "NSIntersectionRange(visible, range) == range",
+                      "selection.location < NSMaxRange(range)", "attrs[.link]", "attrs[.attachment]",
+                      ".traitMonoSpace", "block.content == nil"):
+            self.assertIn(token, src)
+        self.assertNotIn("replaceCharacters", src)
+
     def test_s03_tags_exclude_double_dollar_content_without_hiding_adjacent_prose(self):
         src = Path("App/Sources/Editor/DocsInlineTags.swift").read_text(encoding="utf-8")
         self.assertIn(r"\$\$[^$\r\n]*\$\$|\$[^$\r\n]*\$", src)

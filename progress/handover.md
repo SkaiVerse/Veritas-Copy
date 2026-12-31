@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S03.8 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
+
+codex/craft-tables after acc99e72a0628699d9344f8e31bfbbda71b9edf3. Local-only instruction in effect. Windows Python 3.11. Comparisons 69 and 131. Identify whole double-dollar expressions in visible ordinary paragraphs using exact UTF-16 ranges. Leave selections, active editing, links, attachments, code, escaped delimiters, ordinary currency, environments and long inputs literal. No attachments or attribute mutation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-19 AC-03 BM-09 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 335 tests. Hosted fixture covers emoji-adjacent formulas, caret entry and exit, selection, currency, links, escape and code. Portable checks cover cost and scope. |
+| Local Apple suite | AC-19 AC-03 BM-09 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-19 AC-03 BM-09 BL-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Connect the bounded display projection only when glyphs fit their existing line. Verify editing, wrapping, accessibility, copy, search, screen rotation and undo on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S03.7 · AC-19 IX-24 BM-09 · 2026-12-31
 
 codex/craft-tables after f618d98c58326f574d089bac98fd35665aa783df. Local-only instruction in effect. Windows Python 3.11. Comparisons 69 and 131. Exclude paired inline math before legacy single-dollar runs when collecting tags. Allow tags after an inline expression at line start. Preserve existing multiline fence exclusion and UTF-16 locations. No index schema change.

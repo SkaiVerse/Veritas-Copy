@@ -302,6 +302,26 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testInlineMathUsesExactUTF16RangesAndRevealsSourceForEditing() throws {
+        let text = "😀 $$x_i^2$$ $$y$$ $5 $10\n$$ bad$$\n\u{60}$$code$$\u{60}\n\\$$escaped$$\n$$z$$"
+        let rich = NSMutableAttributedString(string: text)
+        let index = TextBlockIndex(text)
+        let first = (text as NSString).range(of: "$$x_i^2$$")
+        rich.addAttribute(.link, value: "https://example.org", range: (text as NSString).range(of: "$$y$$"))
+        rich.addAttribute(.font, value: UIFont.monospacedSystemFont(ofSize: 14, weight: .regular),
+                          range: (text as NSString).range(of: "$$z$$"))
+        func find(_ selection: NSRange?) -> [DocsInlineMath] {
+            DocsInlineMath.candidates(rich, index: index, visible: NSRange(location: 0, length: rich.length),
+                                      selection: selection)
+        }
+        XCTAssertEqual(find(nil).map(\.range), [first])
+        XCTAssertEqual(find(NSRange(location: NSMaxRange(first), length: 0)).first?.source, "x_i^2")
+        XCTAssertTrue(find(NSRange(location: first.location + 2, length: 0)).isEmpty)
+        XCTAssertTrue(find(first).isEmpty)
+        XCTAssertEqual(rich.string, text)
+    }
+
+    @MainActor
     func testFormulaTagExclusionStopsAtTheClosingPair() {
         let text = "$$x_1 + #hidden$$ #shown\n#first $$#inside$$ #last\n$$\n#block\n$$\n$#old$ #after"
         let tokens = DocsInlineTags.scan(text, index: TextBlockIndex(text))

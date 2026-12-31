@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S03.8 · AC-19 AC-03 BM-09 BL-10 · 2026-12-31
+
+Device verification remains open for S03.8. Connect the bounded display projection only when glyphs fit their existing line. Verify editing, wrapping, accessibility, copy, search, screen rotation and undo on iPad.
+
 ## Docs S03.7 · AC-19 IX-24 BM-09 · 2026-12-31
 
 Device verification remains open for S03.7. Next review source-preserving render options and the offline diagram boundary. Check live tag navigation, caret, restore and Reading on Apple.
