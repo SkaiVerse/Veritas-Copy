@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_content_search_is_owner_scoped_and_read_only(self):
+        code = Path("App/Sources/Editor/DocsContentSearch.swift").read_text(encoding="utf-8")
+        for token in ("note.layoutMode == .textDocument", "note.deletedAt == nil", "note.isPrivateDocBoard != true",
+                      "guard positive.contains(i)", "guard found == positive", "try Task.checkCancellation()",
+                      "visit(content.source", "visit(cell.text", "visit(file.displayName", "board.isSupportedSchema"):
+            self.assertIn(token, code)
+        self.assertNotIn("saveDocument(", code)
+        self.assertNotIn("VisionOCRIndexer", code)
+
     def test_s02_table_failures_cannot_publish_or_replace_partial_results(self):
         editor = Path("App/Sources/Editor")
         text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

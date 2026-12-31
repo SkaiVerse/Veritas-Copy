@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.10 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
+
+codex/craft-tables after 991a90ea158cbee4b2bc083f7c3c0fb60affac4c. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Quick Open destinations cannot answer an owner-wide query. Add a separate read-only matcher for one Doc, including title, rich body lines, tasks, content sources, supported embedded board metadata, cells and media labels. Keep phrases within a field, require positive terms anywhere in one owner and reject late exclusions. Count distinct matching sources and capture a stable relative body occurrence. No OCR, shared index or persistence edits.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-25 IX-28 IX-29 IX-30 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 304 tests. IX-30 added. Hosted fixture spans an emoji paragraph, code, table and a late attachment exclusion. It rejects deleted, private and handwriting owners. |
+| Local Apple suite | IX-25 IX-28 IX-29 IX-30 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-25 IX-28 IX-29 IX-30 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next connect live and saved owners with cancellation, result presentation and safe route revalidation. Linked Collection fields remain a separate search concern. Verify both handwriting modes and Split View on iPad. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.9 · IX-24 IX-29 TB-21 · 2026-12-31
 
 codex/craft-tables after c6e606e6d0f5e4832e1a41ea180978e85d881af9. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Enforce an aggregate pattern budget for raw and formatted cells in scope. If a later cell fails, discard the combined navigation list and disable both replacement commands instead of reassigning the selected match. Expose a table-specific problem in the inspector. Keep ordinary literal and Classic paths.

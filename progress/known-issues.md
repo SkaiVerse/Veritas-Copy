@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.10 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
+
+Device verification remains open for S02.10. Next connect live and saved owners with cancellation, result presentation and safe route revalidation. Linked Collection fields remain a separate search concern. Verify both handwriting modes and Split View on iPad.
+
 ## Docs S02.9 · IX-24 IX-29 TB-21 · 2026-12-31
 
 Device verification remains open for S02.9. Next reconcile comparison 48 against cross-document search and preserve offline boundaries. Exercise dense tables, formulas, scope changes, retry and split focus on iPad.

@@ -39,7 +39,7 @@ enum DocsQuickTarget: Hashable {
 }
 
 /// Parsed once per filter. Do not pass Docs syntax into the shared handwriting index.
-struct DocsSearchQuery {
+struct DocsSearchQuery: Sendable {
     private(set) var terms = [String]()
     private var excluded = Set<Int>()
     private var patterns = [Int: DocsSearchPattern]()
@@ -92,6 +92,13 @@ struct DocsSearchQuery {
             terms.append(term)
             rest = rest[end...]
         }
+    }
+
+    var included: Set<Int> { Set(terms.indices).subtracting(excluded) }
+    func firstMatch(_ index: Int, in text: String) throws -> NSRange? {
+        if let pattern = patterns[index] { return try pattern.ranges(in: text, limit: 1).first }
+        guard let range = text.range(of: terms[index], options: .caseInsensitive, locale: .current) else { return nil }
+        return NSRange(range, in: text)
     }
 
     func matches(_ row: DocsQuickRow) -> Bool {

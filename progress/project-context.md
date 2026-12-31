@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.10 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
+
+Comparison 48. Quick Open destinations cannot answer an owner-wide query. Add a separate read-only matcher for one Doc, including title, rich body lines, tasks, content sources, supported embedded board metadata, cells and media labels. Keep phrases within a field, require positive terms anywhere in one owner and reject late exclusions. Count distinct matching sources and capture a stable relative body occurrence. No OCR, shared index or persistence edits.
+
 ## Docs S02.9 · IX-24 IX-29 TB-21 · 2026-12-31
 
 Comparison 48. Enforce an aggregate pattern budget for raw and formatted cells in scope. If a later cell fails, discard the combined navigation list and disable both replacement commands instead of reassigning the selected match. Expose a table-specific problem in the inspector. Keep ordinary literal and Classic paths.
