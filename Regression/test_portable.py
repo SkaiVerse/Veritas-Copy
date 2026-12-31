@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_closed_doc_actions_publish_before_ui_and_index_updates(self):
+        source = Path("App/Sources/Editor/DocsFolders.swift").read_text(encoding="utf-8")
+        change = source[source.index("enum DocsFolderChange"):source.index("typealias DocsFolderPublisher")]
+        for part in ["!mounted.contains(card.id)", "taskEditSnapshot", "firstIndex(of: expected)",
+                     "NoteCardSummary(from: note) == expected", "manifest: catalog, expected: snapshot"]:
+            self.assertIn(part, change)
+        self.assertNotIn("try?", change)
+        app = Path("App/VeritasApp.swift").read_text(encoding="utf-8")
+        publish = app[app.index("private func publishFolderChange"):app.index("private func syncSummary")]
+        self.assertLess(publish.index("try change.publish"), publish.index("manifest.summaries[index] = updated"))
+        self.assertLess(publish.index("try change.publish"), publish.index("ocrIndexer.removeNoteIndex"))
+        self.assertIn("backupManager.scheduleAutoSync", publish)
+
     def test_g01_quick_open_excludes_unregistered_pane_docs_from_disk_reads(self):
         editor = Path("App/Sources/Editor")
         source = (editor / "DocsQuickOpen.swift").read_text(encoding="utf-8")

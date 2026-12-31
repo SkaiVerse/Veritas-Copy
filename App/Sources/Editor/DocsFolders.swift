@@ -18,6 +18,55 @@ extension EnvironmentValues {
     }
 }
 
+/// Explicit sidebar actions on a closed Doc. Never replace a mounted editor's
+/// draft with the saved file. Keep the note and its summary in one publication.
+enum DocsFolderChange {
+    case favorite(Bool)
+    case trash
+
+    func publish(_ card: NoteCardSummary, mounted: Set<UUID>, store: VeritasLibraryStore,
+                 now: Date = Date()) throws -> NoteCardSummary {
+        guard card.isTextDocument, !card.isWhiteboard, card.deletedAt == nil,
+              !mounted.contains(card.id) else { throw DocsNavigationError.changed }
+        let snapshot = try store.taskEditSnapshot(for: [card.id])
+        var catalog = snapshot.manifest
+        var expected = card
+        // The existing manifest and note encoders use whole-second ISO dates.
+        expected.createdAt = Date(timeIntervalSince1970: floor(card.createdAt.timeIntervalSince1970))
+        expected.modifiedAt = Date(timeIntervalSince1970: floor(card.modifiedAt.timeIntervalSince1970))
+        guard let index = catalog.summaries.firstIndex(of: expected) else { throw DocsNavigationError.changed }
+        var note = try store.loadDocument(id: card.id)
+        guard NoteCardSummary(from: note) == expected, note.layoutMode == .textDocument,
+              note.isPrivateDocBoard != true else { throw DocsNavigationError.changed }
+        var updated = card
+        switch self {
+        case .favorite(let enabled):
+            guard card.isFavorite != enabled else { throw DocsNavigationError.changed }
+            note.isFavorite = enabled
+            updated.isFavorite = enabled
+        case .trash:
+            let date = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970))
+            note.deletedAt = date
+            updated.deletedAt = date
+        }
+        catalog.summaries[index] = NoteCardSummary(from: note)
+        try store.publishRestoredNotes([card.id], manifest: catalog, expected: snapshot) { _ in note }
+        return updated
+    }
+}
+
+typealias DocsFolderPublisher = @MainActor (NoteCardSummary, DocsFolderChange, Set<UUID>) throws -> Void
+private struct DocsFolderPublisherKey: EnvironmentKey {
+    static let defaultValue: DocsFolderPublisher? = nil
+}
+
+extension EnvironmentValues {
+    var docsFolderPublisher: DocsFolderPublisher? {
+        get { self[DocsFolderPublisherKey.self] }
+        set { self[DocsFolderPublisherKey.self] = newValue }
+    }
+}
+
 struct DocsFolders {
     enum Location: Hashable {
         case unfiled, unresolved, divider(UUID), subject(UUID)

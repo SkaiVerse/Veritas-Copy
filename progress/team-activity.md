@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.13 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from 8655d7e. Guard closed Doc metadata actions before exposing the row controls. Docs scope only. Uses existing note publication and app summary observers. No ink, canvas, schema or routing changes.
+
 ## Docs G01.12 · IX-16 IX-19 IX-20 IX-21 · 2026-12-31
 
 Codex on codex/craft-tables from 6d47c4f. Exclude mounted Docs from saved Quick Open scans during pane changes. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

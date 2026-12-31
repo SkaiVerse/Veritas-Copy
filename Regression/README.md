@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## IX-27 · Sidebar document actions
+
+Use a disposable Library. Compare the folder, Starred and tab rows in narrow and docked panes. Verify swipe cancellation, vertical scroll, menu and VoiceOver alternatives. Compare note, asset and catalog contents before and after each action. Test duplicate titles and a save in progress, unmount and remount a peer while confirming Trash, relaunch, check task alerts and OCR, then restore from Trash. Run IX-13 through IX-16, IX-19 and BK-14 alongside this case.
+
 ## TK-27 · Managed Inbox ownership
 
 Use isolated candidate records in DocsStorageCompatibilityTests. Do not enable a live writer without IT-15. Test empty, valid, wrong library, missing, ambiguous, publicly indexed, trashed, Daily Note and unstable task IDs. Verify an ordinary Doc named Inbox remains independent. A failed ownership check must never auto-create, overwrite, delete or merge.

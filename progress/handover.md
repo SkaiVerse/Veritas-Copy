@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.13 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
+
+codex/craft-tables after 8655d7ef546afe6e60bd6e7d72e0f4bccb04b443. Local-only instruction in effect. Windows Python 3.11. Comparison 42. Prepare explicit Star and recoverable Trash for closed Docs via existing revision-checked publication. Require a unique active matching summary and matching saved Doc, exclude mounted owners, apply only the changed card in memory after success, prune trashed OCR and schedule backup. Existing summary observers reconcile alerts. No UI action yet, new storage fields or Library behavior changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 219 tests. Added IX-27, portable publication ordering and hosted disposable mixed-mode, stale card and trash cases. |
+| Local Apple suite | IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Connect sidebar controls and test failed publication, recovery, OCR, task alerts, backup and both mounted panes on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.12 · IX-16 IX-19 IX-20 IX-21 · 2026-12-31
 
 codex/craft-tables after 6d47c4fbc43f89cad5282da41199757dd2ad3382. Local-only instruction in effect. Windows Python 3.11. A missing live provider removed the mounted ID from the saved scan exclusion set. Include each active Doc from the pane ticket even while its editor is registering, report a skipped owner and allow Retry. Retain valid live rows, ordinary root navigation and saved reads for other Docs.

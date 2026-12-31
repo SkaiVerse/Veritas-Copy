@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.13 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
+
+Device verification remains open for G01.13. Connect sidebar controls and test failed publication, recovery, OCR, task alerts, backup and both mounted panes on Apple.
+
 ## Docs G01.12 · IX-16 IX-19 IX-20 IX-21 · 2026-12-31
 
 Device verification remains open for G01.12. Check handoff under Quick Open and staggered four-finger entry beside both handwriting modes. Confirm no stale page or tag routes.

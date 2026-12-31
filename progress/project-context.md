@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.13 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
+
+Comparison 42. Prepare explicit Star and recoverable Trash for closed Docs via existing revision-checked publication. Require a unique active matching summary and matching saved Doc, exclude mounted owners, apply only the changed card in memory after success, prune trashed OCR and schedule backup. Existing summary observers reconcile alerts. No UI action yet, new storage fields or Library behavior changes.
+
 ## Docs G01.12 · IX-16 IX-19 IX-20 IX-21 · 2026-12-31
 
 A missing live provider removed the mounted ID from the saved scan exclusion set. Include each active Doc from the pane ticket even while its editor is registering, report a skipped owner and allow Retry. Retain valid live rows, ordinary root navigation and saved reads for other Docs.

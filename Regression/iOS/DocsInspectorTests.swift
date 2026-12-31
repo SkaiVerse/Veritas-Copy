@@ -6,6 +6,30 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testFolderActionsRejectMountedAndChangedDocsBeforeAtomicMetadataUpdate() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        let doc = VeritasDocument(title: "Same", layoutMode: .textDocument, richBodyPlainText: "Original")
+        let ink = VeritasDocument(title: "Same", layoutMode: .whiteboard)
+        let card = NoteCardSummary(from: doc), peer = NoteCardSummary(from: ink)
+        try store.saveDocument(doc)
+        try store.saveDocument(ink)
+        try store.saveManifest(.init(summaries: [card, peer]))
+        XCTAssertThrowsError(try DocsFolderChange.trash.publish(peer, mounted: [], store: store))
+        XCTAssertThrowsError(try DocsFolderChange.trash.publish(card, mounted: [doc.id], store: store))
+        let star = try DocsFolderChange.favorite(true).publish(card, mounted: [ink.id], store: store)
+        XCTAssertTrue(try store.loadDocument(id: doc.id).isFavorite)
+        XCTAssertThrowsError(try DocsFolderChange.trash.publish(card, mounted: [], store: store))
+        let removed = try DocsFolderChange.trash.publish(star, mounted: [], store: store)
+        let reopened = try store.loadDocument(id: doc.id)
+        XCTAssertNotNil(removed.deletedAt)
+        XCTAssertEqual(reopened.deletedAt, removed.deletedAt)
+        XCTAssertEqual(reopened.richBodyPlainText, "Original")
+        XCTAssertNil(try store.loadDocument(id: ink.id).deletedAt)
+        XCTAssertThrowsError(try store.taskEditSnapshot(for: [doc.id]))
+    }
+
     func testRecordSnippetFindsFullBodyAndRespectsPropertyOrder() throws {
         let a = CollectionField(name: "Details", kind: .text)
         let b = CollectionField(name: "Link", kind: .url)

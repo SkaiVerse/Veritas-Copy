@@ -91,6 +91,7 @@ public struct VeritasApp: App {
                         initialSearchJump: pendingSearchJump
                     )
                     .environment(\.docsFolderSource, DocsFolderSource(dividers: manifest.dividers, subjects: manifest.subjects))
+                    .environment(\.docsFolderPublisher, publishFolderChange)
                     .environmentObject(backupManager)
                     .transition(.opacity)
                 } else {
@@ -268,6 +269,19 @@ public struct VeritasApp: App {
             )
             backupManager.scheduleAutoSync(store: store, delay: 25.0)
         }
+    }
+
+    @MainActor private func publishFolderChange(_ card: NoteCardSummary, _ change: DocsFolderChange,
+                                               _ mounted: Set<UUID>) throws {
+        guard isEditingNote, editorDocument.id != card.id,
+              let index = manifest.summaries.firstIndex(of: card),
+              manifest.summaries.filter({ $0.id == card.id }).count == 1 else {
+            throw DocsNavigationError.changed
+        }
+        let updated = try change.publish(card, mounted: mounted, store: store)
+        manifest.summaries[index] = updated
+        if updated.deletedAt != nil { ocrIndexer.removeNoteIndex(noteID: card.id) }
+        backupManager.scheduleAutoSync(store: store, delay: 2.0)
     }
 
     private func syncSummary(for doc: VeritasDocument) {
