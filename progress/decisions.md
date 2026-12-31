@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## G02.1 · Five-photo grouping · 2026-12-31
+
+Comparison 117, Clip 11 at 29 seconds. An eligible modern Docs batch of five uses two then three. For six and above prefer full trios with a final pair, two pairs or pair then trio as needed. Longer arrangements are a Veritas choice. Keep the small-batch similarity rule, existing group IDs, explicit large photos and separate anchors.
+
 ## F02.16 task label hierarchy · 2026-12-31
 
 Use the compact V50 title and adjacent context pattern. Show high and low priority inline. Normal remains the default in Details and is spoken by VoiceOver. Keep exact deadline and reminder times in the row. Preserve accessible action targets and allow labels to stack.

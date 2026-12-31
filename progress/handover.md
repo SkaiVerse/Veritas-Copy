@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.1 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+codex/craft-tables after 0bb96595372e16ec7adc9aa7c76801b1cafca74f. Local-only instruction in effect. Windows Python 3.11. Clip 11 at 29 and 39 seconds shows two rows. The previous similarity-only pairing could leave one or more singles. Group eligible five-plus modern inserts at one anchor into pairs and trios without rewriting assets or existing IDs. Preserve smaller similar pairs, earlier photos, locks, large size, narrow stacking and the original single insertion transaction.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 227 tests. Added portable modern-only checks and hosted 5 through 17 photos, mixed heights, order, protected items and Codable round trips. |
+| Local Apple suite | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare live grouping, captions, PDF, constrained widths, delayed picker failure and one-step Undo. Next check pair sizing and drag reflow. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.20 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
 
 codex/craft-tables after a226829becffa2867e1f2082deac4ffeab525498. Local-only instruction in effect. Windows Python 3.11. Comparison 51. The existing page footer required a separate sheet for every link. Show up to three source paths and excerpts below page content, retain Show All search and add Refresh for a partial or changed result. Scope the lazy footer by Doc and page, scan on appearance or explicit refresh, validate again on tap and reuse the existing pane navigation. No repeated per-keystroke scan.

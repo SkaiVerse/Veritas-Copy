@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_five_photos_group_in_the_modern_batch_only(self):
+        editor = Path("App/Sources/Editor")
+        view = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("if !classicToolbars, request.option.kind == .image, count > 1", view)
+        self.assertIn("DocsPhotoRows.pairBatch(&updated.images, startingAt: start)", view)
+        source = (editor / "DocsPhotoRows.swift").read_text(encoding="utf-8")
+        batch = source[source.index("static func pairBatch"):source.index("enum Action")]
+        for part in ["guard images.indices.contains(start)", "batch.count >= 5", "$0.anchorCharIndex == anchor",
+                     "!$0.isLocked", "remaining == 5", "images[index].groupID = group", "1.25 * h"]:
+            self.assertIn(part, batch)
+
     def test_g01_backlink_preview_is_bounded_and_revalidates_page_and_owner(self):
         editor = Path("App/Sources/Editor")
         view = (editor / "TextBlockBacklinks.swift").read_text(encoding="utf-8")

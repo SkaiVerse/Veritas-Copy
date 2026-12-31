@@ -206,12 +206,31 @@ struct DocsPhotoRows {
 
     /// Automatic pairing is confined to a single explicit multi-photo insert.
     static func pairBatch(_ images: inout [VeritasImageObject], startingAt start: Int) {
+        guard images.indices.contains(start) else { return }
+        let batch = images[start...]
+        // Clip 11: keep selection order. Five become a pair and a trio,
+        // and longer batches use full rows without a final orphan.
+        if batch.count >= 5, let anchor = batch.first?.anchorCharIndex,
+           batch.allSatisfy({ $0.isAnchored && !$0.isLocked && $0.groupID == nil &&
+               $0.displaySize != .large && $0.anchorCharIndex == anchor &&
+               $0.rect.width > 0 && $0.rect.height > 0 }) {
+            var cursor = start
+            while cursor < images.count {
+                let remaining = images.count - cursor
+                let size = (remaining == 5 || remaining == 4 || remaining == 2) ? 2 : maxItemsPerRow
+                let group = UUID()
+                for index in cursor..<(cursor + size) { images[index].groupID = group }
+                cursor += size
+            }
+            return
+        }
         var i = start
-        while i >= 0 && i + 1 < images.count {
+        while i + 1 < images.count {
             let a = images[i], b = images[i + 1]
             let h = min(a.rect.height, b.rect.height)
             guard a.isAnchored, b.isAnchored, !a.isLocked, !b.isLocked,
-                  a.groupID == nil, b.groupID == nil, a.anchorCharIndex == b.anchorCharIndex,
+                  a.displaySize != .large, b.displaySize != .large,
+                  a.groupID == nil, b.groupID == nil, a.anchorCharIndex != nil, a.anchorCharIndex == b.anchorCharIndex,
                   h > 0, max(a.rect.height, b.rect.height) <= 1.25 * h else { i += 1; continue }
             let id = UUID()
             images[i].groupID = id

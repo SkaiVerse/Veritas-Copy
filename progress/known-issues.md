@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.1 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Device verification remains open for G02.1. Compare live grouping, captions, PDF, constrained widths, delayed picker failure and one-step Undo. Next check pair sizing and drag reflow.
+
 ## Docs G01.20 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
 
 Device verification remains open for G01.20. Check lazy loading, large library cost, updated sources after Refresh, same-page reveal, split focus and Back on iPad. Preview is a snapshot until refreshed.

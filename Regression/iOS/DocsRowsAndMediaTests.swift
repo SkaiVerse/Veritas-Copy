@@ -4,6 +4,31 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    func testFiveMixedPhotosKeepPickerOrderAsTwoThenThreeWithoutTouchingEarlierImages() throws {
+        for count in 5...17 {
+            var photos = [photo(3)] + (0..<count).map { photo(3, height: [100.0, 320.0, 200.0][$0 % 3]) }
+            let ids = photos.map(\.id)
+            DocsPhotoRows.pairBatch(&photos, startingAt: 1)
+            XCTAssertNil(photos[0].groupID)
+            XCTAssertEqual(photos.map(\.id), ids)
+            let batch = photos.dropFirst()
+            let groups = try batch.map { try XCTUnwrap($0.groupID) }
+            let sizes = Dictionary(grouping: groups, by: { $0 }).values.map(\.count)
+            XCTAssertTrue(sizes.allSatisfy { (2...3).contains($0) })
+            if count == 5 {
+                XCTAssertNotEqual(groups[1], groups[2])
+                XCTAssertEqual(groups, [groups[0], groups[0], groups[2], groups[2], groups[2]])
+            }
+            let restored = try JSONDecoder().decode([VeritasImageObject].self, from: JSONEncoder().encode(photos))
+            XCTAssertEqual(restored.map(\.groupID), photos.map(\.groupID))
+        }
+        var protected = [photo(2), photo(3), photo(3), photo(3), photo(3)]
+        protected[2].isLocked = true
+        protected[4].displaySize = .large
+        DocsPhotoRows.pairBatch(&protected, startingAt: 0)
+        XCTAssertTrue(protected.allSatisfy { $0.groupID == nil })
+    }
+
     @MainActor func testCoverOnlyConsumesMatchingFinalLineFromSlash() {
         XCTAssertEqual(DocsRecordPage.coverCommand(in: "Body\n/"), "/")
         XCTAssertNil(DocsRecordPage.coverCommand(in: "Path /cover"))

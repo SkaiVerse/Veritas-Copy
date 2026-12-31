@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.1 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Clip 11 at 29 and 39 seconds shows two rows. The previous similarity-only pairing could leave one or more singles. Group eligible five-plus modern inserts at one anchor into pairs and trios without rewriting assets or existing IDs. Preserve smaller similar pairs, earlier photos, locks, large size, narrow stacking and the original single insertion transaction.
+
 ## Docs G01.20 · IX-07 IX-16 IX-17 IX-19 IX-25 BL-16 · 2026-12-31
 
 Comparison 51. The existing page footer required a separate sheet for every link. Show up to three source paths and excerpts below page content, retain Show All search and add Refresh for a partial or changed result. Scope the lazy footer by Doc and page, scan on appearance or explicit refresh, validate again on tap and reuse the existing pane navigation. No repeated per-keystroke scan.

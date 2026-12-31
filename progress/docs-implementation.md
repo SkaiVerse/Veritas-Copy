@@ -31,7 +31,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | F03 | Calendar and Daily Notes | F02 | WD-04 WD-07 WD-09 WD-12 WD-14 TK-23 | Calendar and Daily Notes implemented in part. S01 compatibility next. Apple proof open |
 | F04 | Inbox and richer task persistence | F01 S01 | TK-13 TK-16 TK-17 IT-02 IT-03 IT-04 WD-10 | Candidate owner and restore checks. Live Inbox and new schema writes blocked |
 | G01 | Navigation and retrieval | A01 C01 | IX-11 IX-16 IX-19 IX-20 IX-21 IX-24 IX-25 IX-26 IX-27 | Show incoming paragraphs below the linked page |
-| G02 | Photos, files, playback and insertion recovery | B04 | BM-14 BM-16 BM-20 DI-07 DI-12 DI-14 DI-16 | Queued |
+| G02 | Photos, files, playback and insertion recovery | B04 | BM-14 BM-16 BM-20 DI-07 DI-12 DI-14 DI-16 | Group five mixed photos in picker order as two then three |
 | G03 | Board, sketch and audio continuity | E03 G02 | AC-07 AC-08 AC-09 AC-15 CL-112 CL-113 BK-14 | Queued |
 | G04 | Code, inline notation and math | C01 | AC-01 AC-02 AC-03 AC-06 AC-16 | Queued |
 | G05 | Import, export and print fidelity | B06 D03 E03 G02 | AC-11 IT-05 IT-08 IT-09 IT-11 IT-12 IT-13 IT-14 | Queued |
