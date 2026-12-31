@@ -14,6 +14,24 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s05_offline_candidate_has_no_unapproved_service_registration(self):
+        import plistlib
+        info = plistlib.loads(Path("App/Info.plist").read_bytes())
+        rights = plistlib.loads(Path("App/Veritas.entitlements").read_bytes())
+        self.assertFalse({"CFBundleURLTypes", "NSExtension", "NSRemindersUsageDescription",
+                          "NSRemindersFullAccessUsageDescription", "NSCalendarsFullAccessUsageDescription",
+                          "NSCalendarsWriteOnlyAccessUsageDescription", "NSCalendarsUsageDescription",
+                          "NSLocationWhenInUseUsageDescription"} & set(info))
+        self.assertFalse({"com.apple.security.application-groups", "com.apple.developer.siri",
+                          "com.apple.developer.associated-domains", "com.apple.developer.icloud-services"} & set(rights))
+        project = Path("project.yml").read_text(encoding="utf-8")
+        self.assertNotIn("type: app-extension", project)
+        self.assertTrue(info.get("LSSupportsOpeningDocumentsInPlace"))
+        self.assertTrue(info.get("UIFileSharingEnabled"))
+        surface = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
+        self.assertNotIn("import EventKit", surface)
+        self.assertNotIn("EKEventStore(", surface)
+
     def test_s04_version_recovery_fixture_is_disposable_and_compares_live_bytes(self):
         src = Path("Regression/iOS/DocsScopedExportTests.swift").read_text(encoding="utf-8")
         rehearsal = src.split("private func rehearseVersion")[1].split("func testOlderDocVersion")[0]

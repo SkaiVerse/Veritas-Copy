@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs S05 · OS and provider decisions · 2026-12-31
+
+Preserve local links and the existing offline editor. Keep seven optional integrations off until each has explicit approval and installation proof. Keep 21 excluded comparisons outside the current delivery. See [service decisions](docs-service-decisions.md).
+
 ## Docs S04.21 · Word interchange · IT-18
 
 The approved nine-phase plan names offline DOCX writing under S04. This supersedes the older unavailable-format disclosure for this scoped writer only. It uses no additional dependency, import route, persistent model change or service. External viewer verification is still required.

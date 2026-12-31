@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S05.1 · KA-08 IT-01 TK-18 · 2026-12-31
+
+S05.1 remains unverified on Apple. Deployment and permission denial checks require separately approved adapters and a paired installation. Next Q01 interaction review. See [service decisions](docs-service-decisions.md).
+
 ## Docs S04.29 · IT-21 BK-15 BK-14 IT-15 UN-01 · 2026-12-31
 
 S04.29 remains unverified on Apple. History browsing, durable retention, real storage exhaustion, asset lifecycle and downgrade compatibility remain open. TextBundle and migration publication need a separate Library change. Next S05 provider decisions.

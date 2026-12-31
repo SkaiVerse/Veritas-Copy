@@ -2,7 +2,7 @@
 
 Nine phases and 37 orders. A is baseline, B editor, C design, D tables, E Collections, F planning, G navigation and media, S storage and extensions, Q verification. Complete one part at a time. Respect prerequisites even when they cross phases. Use [handover](handover.md) for exact evidence and [permanent cases](regression-tests.md) for procedures. Each commit needs a scoped rollback. CI, physical comparisons and release approval are separate.
 
-See the [storage compatibility register](docs-storage-compatibility.md) for per-feature writer decisions.
+See the [storage compatibility register](docs-storage-compatibility.md) for per-feature writer decisions. See [service decisions](docs-service-decisions.md) for the OS and provider gates.
 
 The ordered register below includes seed cases. Retain independent Split panes, both handwriting modes, legacy documents, offline privacy and recovery. Four fingers open Quick Open. Keep two-finger Undo and three-finger Redo, three Gallery sizes, draggable tools and quiet table coordinates. Inbox uses a managed system document protected in full backups. No R8 or external services. Check progress at 48 hours and continue until all agreed changes pass. Any missing proof stays open.
 
@@ -39,7 +39,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | S02 | Advanced editing and search | B04 G01 | IX-24 IX-25 IX-28 IX-29 IX-30 BM-01 BM-15 BM-22 BM-23 BM-24 BL-10 | Recheck direct block selections before cross-document moves |
 | S03 | Additional renderers | G04 | AC-03 AC-05 AC-16 AC-18 AC-19 AC-20 IT-12 | Exercise a bounded vector diagram and PDF readback outside the app |
 | S04 | New interchange and history | G05 S01 | IT-03 IT-08 IT-12 IT-14 BK-14 WD-17 CL-115 CL-116 IT-16 IT-17 IT-18 IT-19 IT-20 IT-21 | Rehearse version recovery in a disposable Library before enabling history |
-| S05 | OS and service decisions | A00 | KA-08 IT-01 TK-18 | Queued |
+| S05 | OS and service decisions | A00 | KA-08 IT-01 TK-18 | Record seven service gates and preserve existing local routes |
 | Q01 | Interaction review | A01 B02 | BM-18 BM-19 DS-19 CL-104 | Queued |
 | Q02 | Apple build and automation | A00 | PF-30 KA-07 ST-07 | Queued |
 | Q03 | Matched visual and input proof | Q01 Q02 | KA-01 KA-04 KA-06 KA-08 KA-09 | Queued |

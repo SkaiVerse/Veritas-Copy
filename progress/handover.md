@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S05.1 · KA-08 IT-01 TK-18 · 2026-12-31
+
+codex/craft-tables after 3c07f72bf568f98b919e4e59b027be6222de9283. Local only. Windows Python 3.11. S05. Inspected targets, entitlements, plist, launch, Settings and Calendar. Documented provider decisions for 24, 32, 33, 54, 146, 147 and 150. Preserve internal links under 53. Leave 148, 149 and 158–176 outside scope. No integration enabled.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | KA-08 IT-01 TK-18 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 368 tests. Parsed both plists and checked target definitions, Files settings and the local Calendar dependency boundary. |
+| Local Apple suite | KA-08 IT-01 TK-18 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | KA-08 IT-01 TK-18 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Deployment and permission denial checks require separately approved adapters and a paired installation. Next Q01 interaction review. See [service decisions](docs-service-decisions.md). Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs S04.29 · IT-21 BK-15 BK-14 IT-15 UN-01 · 2026-12-31
 
 codex/craft-tables after a3eff6348f1ad284d94a6522d11e154710391dfa. Local only. Windows Python 3.11. Comparison 154. Add an isolated recovery test for a checked v2 archive and two same-owner revisions. Attempt a mismatched owner and injected low budget before scratch restoration and compare the live note and both audio blobs. No production history writer, automatic backup, retention or restore action. S04 outputs 37, 137, 140, 144 and 156 have first passes. The remaining three are gated.

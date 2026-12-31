@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S05.1 · KA-08 IT-01 TK-18 · 2026-12-31
+
+Codex on codex/craft-tables from 3c07f72. Record seven service gates and preserve existing local routes. No changes to either handwriting mode.
+
 ## Docs S04.29 · IT-21 BK-15 BK-14 IT-15 UN-01 · 2026-12-31
 
 Codex on codex/craft-tables from a3eff63. Rehearse version recovery in a disposable Library before enabling history. No changes to either handwriting mode.

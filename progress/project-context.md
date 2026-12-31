@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S05.1 · KA-08 IT-01 TK-18 · 2026-12-31
+
+S05. Inspected targets, entitlements, plist, launch, Settings and Calendar. Documented provider decisions for 24, 32, 33, 54, 146, 147 and 150. Preserve internal links under 53. Leave 148, 149 and 158–176 outside scope. No integration enabled.
+
 ## Docs S04.29 · IT-21 BK-15 BK-14 IT-15 UN-01 · 2026-12-31
 
 Comparison 154. Add an isolated recovery test for a checked v2 archive and two same-owner revisions. Attempt a mismatched owner and injected low budget before scratch restoration and compare the live note and both audio blobs. No production history writer, automatic backup, retention or restore action. S04 outputs 37, 137, 140, 144 and 156 have first passes. The remaining three are gated.
