@@ -14,6 +14,12 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s03_tags_exclude_double_dollar_content_without_hiding_adjacent_prose(self):
+        src = Path("App/Sources/Editor/DocsInlineTags.swift").read_text(encoding="utf-8")
+        self.assertIn(r"\$\$[^$\r\n]*\$\$|\$[^$\r\n]*\$", src)
+        self.assertIn('if !closed || marker != "$$" { continue }', src)
+        self.assertIn("if !closed { fence = marker }", src)
+
     def test_s03_formula_sheet_preserves_source_delimiters(self):
         src = Path("App/Sources/Editor/DocsStylePanel.swift").read_text(encoding="utf-8")
         helper = src[src.index("struct DocsInlineFormula"):src.index("struct DocsInlineSheet")]

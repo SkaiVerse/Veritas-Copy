@@ -302,6 +302,16 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testFormulaTagExclusionStopsAtTheClosingPair() {
+        let text = "$$x_1 + #hidden$$ #shown\n#first $$#inside$$ #last\n$$\n#block\n$$\n$#old$ #after"
+        let tokens = DocsInlineTags.scan(text, index: TextBlockIndex(text))
+        XCTAssertEqual(tokens.map(\.key), ["shown", "first", "last", "after"])
+        for token in tokens {
+            XCTAssertEqual((text as NSString).substring(with: token.range), "#" + token.name)
+        }
+    }
+
+    @MainActor
     func testInlineFormulaEditingPreservesBothDelimiterWidths() {
         let modern = DocsInlineFormula(selection: "$$x^2$$")
         XCTAssertEqual(modern.source, "x^2")

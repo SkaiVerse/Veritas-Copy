@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S03.7 · AC-19 IX-24 BM-09 · 2026-12-31
+
+Device verification remains open for S03.7. Next review source-preserving render options and the offline diagram boundary. Check live tag navigation, caret, restore and Reading on Apple.
+
 ## Docs S03.6 · AC-19 AC-03 BL-10 BM-09 · 2026-12-31
 
 Device verification remains open for S03.6. Next protect adjacent tags and literal inputs. Actual inline rendering and baseline proof remain open. Verify Apple selection, IME, PDF, export, undo, reopen and old readers.

@@ -27,7 +27,7 @@ enum DocsInlineTags {
     private static let token = try! NSRegularExpression(
         pattern: #"(?<![\p{L}\p{N}\p{M}_/#\\@&=%?])"# + "#(" + namePattern + ")?")
     private static let excluded = try! NSRegularExpression(
-        pattern: #"(?i)(?:\b[a-z][a-z0-9+.-]*://|\bwww\.)\S+|\x60[^\x60\r\n]*(?:\x60|$)|\$[^$\r\n]*\$|\]\([^\r\n)]*\)"#)
+        pattern: #"(?i)(?:\b[a-z][a-z0-9+.-]*://|\bwww\.)\S+|\x60[^\x60\r\n]*(?:\x60|$)|\$\$[^$\r\n]*\$\$|\$[^$\r\n]*\$|\]\([^\r\n)]*\)"#)
     private static let markers = try! NSRegularExpression(pattern: #"#|~~~|\$\$|\x60{3}"#)
     private static let validName = try! NSRegularExpression(pattern: "^" + namePattern + "\\z")
 
@@ -58,8 +58,11 @@ enum DocsInlineTags {
                 continue
             }
             if let marker = ["\u{60}\u{60}\u{60}", "~~~", "$$"].first(where: { trimmed.hasPrefix($0) }) {
-                if !String(trimmed.dropFirst(marker.count)).contains(marker) { fence = marker }
-                continue
+                let closed = String(trimmed.dropFirst(marker.count)).contains(marker)
+                if !closed { fence = marker }
+                // A closed inline formula at the beginning of a sentence
+                // must not hide tags that follow its closing delimiter.
+                if !closed || marker != "$$" { continue }
             }
             guard line.contains("#"), !trimmed.hasPrefix("=") else { continue }
             let local = NSRange(location: 0, length: line.utf16.count)

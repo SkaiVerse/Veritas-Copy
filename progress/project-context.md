@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S03.7 · AC-19 IX-24 BM-09 · 2026-12-31
+
+Comparisons 69 and 131. Exclude paired inline math before legacy single-dollar runs when collecting tags. Allow tags after an inline expression at line start. Preserve existing multiline fence exclusion and UTF-16 locations. No index schema change.
+
 ## Docs S03.6 · AC-19 AC-03 BL-10 BM-09 · 2026-12-31
 
 Comparisons 69 and 131. The explicit formula sheet previously stripped one delimiter on each side even for double-dollar notation. Match complete double pairs first. Keep an existing single pair, use double delimiters for new expressions and reject embedded delimiters and malformed arguments. Store only ordinary editable text. No persistent baseline or attachment.

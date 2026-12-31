@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S03.7 · AC-19 IX-24 BM-09 · 2026-12-31
+
+codex/craft-tables after f618d98c58326f574d089bac98fd35665aa783df. Local-only instruction in effect. Windows Python 3.11. Comparisons 69 and 131. Exclude paired inline math before legacy single-dollar runs when collecting tags. Allow tags after an inline expression at line start. Preserve existing multiline fence exclusion and UTF-16 locations. No index schema change.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-19 IX-24 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 334 tests. Hosted fixture covers inline and leading expressions, adjacent tags, old single delimiters, fenced blocks and exact tag offsets. Portable checks cover exclusion precedence. |
+| Local Apple suite | AC-19 IX-24 BM-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-19 IX-24 BM-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next review source-preserving render options and the offline diagram boundary. Check live tag navigation, caret, restore and Reading on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S03.6 · AC-19 AC-03 BL-10 BM-09 · 2026-12-31
 
 codex/craft-tables after 3dc0de5b54ee07c9cb6327c81665747ada87076d. Local-only instruction in effect. Windows Python 3.11. Comparisons 69 and 131. The explicit formula sheet previously stripped one delimiter on each side even for double-dollar notation. Match complete double pairs first. Keep an existing single pair, use double delimiters for new expressions and reject embedded delimiters and malformed arguments. Store only ordinary editable text. No persistent baseline or attachment.

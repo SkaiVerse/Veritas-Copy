@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S03.7 · AC-19 IX-24 BM-09 · 2026-12-31
+
+Codex on codex/craft-tables from f618d98. Keep adjacent tags searchable around double-dollar expressions. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S03.6 · AC-19 AC-03 BL-10 BM-09 · 2026-12-31
 
 Codex on codex/craft-tables from 3dc0de5. Preserve inline formula delimiters when reopening selected TeX. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
