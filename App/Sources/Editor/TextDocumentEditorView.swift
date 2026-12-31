@@ -7027,6 +7027,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func searchReplaceCurrent() {
+        guard classicToolbars || !findOptions.regularExpression else { return }
         guard !docViewMode.isReadOnly, textFlushBox.activeView?.markedTextRange == nil else { return }
         let matches = combinedSearchMatches
         guard !matches.isEmpty else { return }
@@ -7041,6 +7042,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func searchReplaceAll() {
+        guard classicToolbars || !findOptions.regularExpression else { return }
         guard !docViewMode.isReadOnly, textFlushBox.activeView?.markedTextRange == nil else { return }
         guard !combinedSearchMatches.isEmpty else { return }
         // Body replacement runs through the rich-text coordinator (single text-undo step).

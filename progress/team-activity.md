@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.5 · IX-24 IX-25 IX-29 · 2026-12-31
+
+Codex on codex/craft-tables from d02d6c9. Explicit pattern mode in document Find. Pattern editing pending. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.4 · IX-24 IX-25 IX-28 IX-29 · 2026-12-31
 
 Codex on codex/craft-tables from ee80131. Combine regex: patterns, phrases and exclusions in Docs destinations. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -498,8 +498,14 @@ struct DocsInspectorSidebar: View {
                     .foregroundStyle(palette.primaryText)
                 Spacer()
                 Menu {
+                    Picker("Search mode", selection: $options.regularExpression) {
+                        Text("Text").tag(false)
+                        Text("Regular Expression").tag(true)
+                    }
+                    Divider()
                     Toggle("Match Case", isOn: $options.matchCase)
                     Toggle("Match Accents", isOn: $options.matchAccents)
+                        .disabled(options.regularExpression)
                     Toggle("Whole Words", isOn: $options.wholeWords)
                     Divider()
                     Button("Search Backlinks", systemImage: "link", action: backlinkSearch)
@@ -507,11 +513,11 @@ struct DocsInspectorSidebar: View {
                         .disabled(!libraryAvailable)
                 } label: {
                     Image(systemName: "line.3.horizontal.decrease.circle")
-                        .foregroundStyle(options.matchCase || options.matchAccents || options.wholeWords
+                        .foregroundStyle(options.regularExpression || options.matchCase || options.matchAccents || options.wholeWords
                                          ? palette.accentBlue : palette.secondaryText)
                 }
                 .accessibilityLabel("Match options, Backlinks and Library Quick Open")
-                if !readOnly {
+                if !readOnly && !options.regularExpression {
                     Button {
                         memory.showReplace.toggle()
                     } label: {
@@ -569,7 +575,14 @@ struct DocsInspectorSidebar: View {
             .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .padding(.horizontal, 12)
 
-            if memory.showReplace && !readOnly {
+            if options.regularExpression {
+                Text(result.patternProblem ?? "Regular Expression · Matches accents · Try task-[0-9]+")
+                    .font(.caption)
+                    .foregroundStyle(result.patternProblem == nil ? palette.secondaryText : palette.accentBlue)
+                    .padding(.horizontal, 12)
+            }
+
+            if memory.showReplace && !readOnly && !options.regularExpression {
                 VStack(spacing: 6) {
                     TextField("Replace with…", text: $replaceQuery)
                         .textFieldStyle(.roundedBorder)
@@ -618,6 +631,8 @@ struct DocsInspectorSidebar: View {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     if searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         emptyCopy("Whole Doc includes child pages. Search text, code, math, attachments and records. Use the filter menu for backlinks or Library Quick Open.")
+                    } else if result.patternProblem != nil {
+                        emptyCopy("Edit the pattern or choose Text in match options.")
                     } else if result.hits.isEmpty {
                         emptyCopy("No matching paragraphs or attachments.")
                     } else {
@@ -645,7 +660,7 @@ struct DocsInspectorSidebar: View {
                             .padding(.top, 8)
                         }
                     }
-                    if !document.collectionReferences.isEmpty, !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if result.patternProblem == nil, !document.collectionReferences.isEmpty, !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         sectionLabel("COLLECTION RECORDS")
                             .padding(.top, 8)
                         DocsFindRecords(store: store, document: document, snapshot: snapshot, page: page,

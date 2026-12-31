@@ -1,6 +1,30 @@
 import Foundation
 import DocumentModel
 
+/// Reuse immutable compiled expressions across cells and snippets. Never cache
+/// document text, matches, owners or navigation destinations here.
+private final class DocsFindPattern {
+    private static let recent: NSCache<NSString, DocsFindPattern> = {
+        let cache = NSCache<NSString, DocsFindPattern>()
+        cache.countLimit = 8
+        return cache
+    }()
+    private let value: Result<DocsSearchPattern, Error>
+
+    private init(_ query: String, matchCase: Bool) {
+        value = Result { try DocsSearchPattern(query, matchCase: matchCase) }
+    }
+
+    static func compile(_ query: String, matchCase: Bool) throws -> DocsSearchPattern {
+        guard query.utf16.prefix(129).count <= 128 else { throw DocsSearchPattern.Failure.tooLong }
+        let key = ((matchCase ? "C" : "i") + query) as NSString
+        if let stored = recent.object(forKey: key) { return try stored.value.get() }
+        let stored = DocsFindPattern(query, matchCase: matchCase)
+        recent.setObject(stored, forKey: key)
+        return try stored.value.get()
+    }
+}
+
 /// Shared by the inspector, temporary highlights, navigation and replacement.
 /// Row ownership is computed once per index, even for thousands of repeated hits.
 struct DocsFindOptions: Hashable, Sendable {
@@ -8,6 +32,7 @@ struct DocsFindOptions: Hashable, Sendable {
     var matchCase = false
     var matchAccents = false
     var wholeWords = false
+    var regularExpression = false
 
     func rows(in index: TextBlockIndex, page: UUID?) -> Set<Int>? {
         guard pageOnly else { return nil }
@@ -23,6 +48,11 @@ struct DocsFindOptions: Hashable, Sendable {
 
     func ranges(in text: String, query: String, limit: Int = .max,
                 index: TextBlockIndex? = nil, page: UUID? = nil) -> [NSRange] {
+        (try? checkedRanges(in: text, query: query, limit: limit, index: index, page: page)) ?? []
+    }
+
+    func checkedRanges(in text: String, query: String, limit: Int = .max,
+                       index: TextBlockIndex? = nil, page: UUID? = nil) throws -> [NSRange] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty, limit > 0 else { return [] }
         let source = text as NSString
@@ -36,6 +66,16 @@ struct DocsFindOptions: Hashable, Sendable {
             return cluster == "_" || cluster.first?.isLetter == true || cluster.first?.isNumber == true
         }
         var hits = [NSRange]()
+        if regularExpression {
+            let pattern = try DocsFindPattern.compile(needle, matchCase: matchCase)
+            for range in try pattern.ranges(in: text) {
+                if wholeWords && (word(at: range.location - 1) || word(at: NSMaxRange(range))) { continue }
+                if let allowed, let index, !DocsLists.rows(index, range).allSatisfy(allowed.contains) { continue }
+                hits.append(range)
+                if hits.count == limit { break }
+            }
+            return hits
+        }
         var start = 0
         while start < source.length && hits.count < limit {
             let range = source.range(of: needle, options: flags,

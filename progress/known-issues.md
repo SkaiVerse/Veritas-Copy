@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.5 · IX-24 IX-25 IX-29 · 2026-12-31
+
+Device verification remains open for S02.5. Next validate pattern edits against exact live ranges and protected structures. Measure large table and record scans. Pattern syntax is bounded and accent-sensitive. Actual rendered results and both handwriting modes still need Apple hardware.
+
 ## Docs S02.4 · IX-24 IX-25 IX-28 IX-29 · 2026-12-31
 
 Device verification remains open for S02.4. Next integrate explicit regular expression mode in Find. Quick Open currently searches destinations and aliases only. Verify keyboard examples and large indexes on iPad.

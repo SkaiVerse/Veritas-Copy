@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.5 · IX-24 IX-25 IX-29 · 2026-12-31
+
+codex/craft-tables after d02d6c937a1791e0a1a3eb5a062d2abd2de54846. Local-only instruction in effect. Windows Python 3.11. Comparison 48 and Clip 12. Keep Text as the default. Add Regular Expression to the Find menu with case, whole words, exact accents and current page constraints. Reuse the existing ranges for highlights, activation, table and secondary results. Bound the in-memory compiled pattern cache to eight. Show body errors and prevent pattern edits until replacement validation is in place.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-24 IX-25 IX-29 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 299 tests. Hosted tests exercise emoji offsets, case and whole-word filtering, sibling isolation, default literal mode and malformed pattern errors. Portable checks cover shared filtering and error routing. |
+| Local Apple suite | IX-24 IX-25 IX-29 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-24 IX-25 IX-29 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next validate pattern edits against exact live ranges and protected structures. Measure large table and record scans. Pattern syntax is bounded and accent-sensitive. Actual rendered results and both handwriting modes still need Apple hardware. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.4 · IX-24 IX-25 IX-28 IX-29 · 2026-12-31
 
 codex/craft-tables after ee801312e72bbc944729d3530d8c7bdbdd56cc9f. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Compile unquoted regex: terms once, including exclusions. Match fields independently. A malformed or interrupted scan clears tag branches and results, including when the failing term is negative. Preserve quoted operators as literals. Add searchable syntax examples and a destination-wide deadline.

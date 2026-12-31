@@ -14,6 +14,20 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_find_modes_share_page_and_whole_word_guards(self):
+        root = Path("App/Sources/Editor")
+        src = (root / "DocsFind.swift").read_text(encoding="utf-8")
+        self.assertIn("var regularExpression = false", src)
+        pattern = src[src.index("if regularExpression {"):src.index("var start = 0")]
+        for token in ("DocsFindPattern.compile", "try pattern.ranges", "if wholeWords", "allowed.contains"):
+            self.assertIn(token, pattern)
+        model = (root / "DocsInspectorModel.swift").read_text(encoding="utf-8")
+        self.assertIn("try options.checkedRanges", model)
+        self.assertIn("patternProblem: error.localizedDescription", model)
+        rail = (root / "DocsInspectorSidebar.swift").read_text(encoding="utf-8")
+        self.assertIn('Text("Regular Expression").tag(true)', rail)
+        self.assertIn("result.patternProblem == nil, !document.collectionReferences", rail)
+
     def test_s02_pattern_failures_clear_quick_results_including_exclusions(self):
         editor = Path("App/Sources/Editor")
         index = (editor / "DocsQuickIndex.swift").read_text(encoding="utf-8")

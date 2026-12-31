@@ -453,6 +453,7 @@ enum DocsInspectorProjection {
         let hits: [DocsInspectorFindHit]
         let isTruncated: Bool
         let limit: Int
+        var patternProblem: String? = nil
     }
 
     static let defaultBodyFindLimit = 250
@@ -495,8 +496,14 @@ enum DocsInspectorProjection {
             return ([docTitle] + names).joined(separator: " \u{203A} ")
         }
         var hits = [DocsInspectorFindHit]()
-        let ranges = options.ranges(in: raw, query: trimmed, limit: safeLimit == Int.max ? safeLimit : safeLimit + 1,
-                                    index: index, page: page)
+        let ranges: [NSRange]
+        do {
+            ranges = try options.checkedRanges(in: raw, query: trimmed,
+                                               limit: safeLimit == Int.max ? safeLimit : safeLimit + 1,
+                                               index: index, page: page)
+        } catch {
+            return FindResult(hits: [], isTruncated: false, limit: safeLimit, patternProblem: error.localizedDescription)
+        }
         var previousRow: Int?
         var label = "", breadcrumb = ""
         let limitedRanges = Array(ranges.prefix(safeLimit))

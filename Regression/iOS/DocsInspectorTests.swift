@@ -6,6 +6,31 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testRegularExpressionFindIsExplicitScopedAndPreservesLiteralMode() throws {
+        let page = TextBlock(kind: .page)
+        let sibling = TextBlock(kind: .page)
+        let text = "One\n😀 task-4 TASK-52 task-3x\nTwo\ntask-99"
+        let rows = [page, TextBlock(depth: 1), sibling, TextBlock(depth: 1)]
+        let index = TextBlockIndex(text, saved: rows)
+        let query = "task-[0-9]+"
+        var options = DocsFindOptions()
+        XCTAssertTrue(options.ranges(in: text, query: query).isEmpty)
+        options.regularExpression = true
+        options.pageOnly = true
+        options.wholeWords = true
+        let hits = try options.checkedRanges(in: text, query: query, index: index, page: page.id)
+        XCTAssertEqual(hits.map { (text as NSString).substring(with: $0) }, ["task-4", "TASK-52"])
+        options.matchCase = true
+        XCTAssertEqual(options.ranges(in: text, query: query, index: index, page: page.id), [NSRange(location: 7, length: 6)])
+        XCTAssertThrowsError(try options.checkedRanges(in: text, query: "(a+)+"))
+        XCTAssertTrue(options.ranges(in: text, query: "(a+)+").isEmpty)
+        let doc = VeritasDocument(title: "Project", layoutMode: .textDocument, richBodyPlainText: text)
+        let result = DocsInspectorProjection.findWithLimit(query: "(", document: doc, snapshot: nil,
+                                                           attachments: [], limit: 1, options: options)
+        XCTAssertNotNil(result.patternProblem)
+        XCTAssertTrue(result.hits.isEmpty)
+    }
+
     func testBacklinksPreferUnsavedAttributedBodyAndNeverFallbackForMissingOwner() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
