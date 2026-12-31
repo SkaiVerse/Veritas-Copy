@@ -7,6 +7,24 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testNotePreviewPlacementCannotDriftToAnotherCoordinateSpace() throws {
+        let note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "😀x")
+        let legacy = CollectionReference(collectionID: UUID(), viewID: UUID())
+        XCTAssertEqual(try CollectionExportRenderer.checkedPlacement(legacy, in: note).anchor, .text(0))
+        let canvas = CollectionReference(collectionID: UUID(), viewID: UUID(), placement: .init(.canvas(Vec2(1, 1))))
+        XCTAssertThrowsError(try CollectionExportRenderer.checkedPlacement(canvas, in: note))
+        let pages = VeritasDocument(layoutMode: .singlePage)
+        XCTAssertThrowsError(try CollectionExportRenderer.checkedPlacement(canvas, in: pages))
+        let missing = CollectionReference(collectionID: UUID(), viewID: UUID(), placement: .init(.page(UUID(), Vec2(1, 1))))
+        XCTAssertThrowsError(try CollectionExportRenderer.checkedPlacement(missing, in: pages))
+        for position in [-1, 1, 4] {
+            XCTAssertThrowsError(try CollectionExportRenderer.insertingPreviews([(position, "a")], into: note))
+        }
+        let copy = try CollectionExportRenderer.insertingPreviews([(2, "A"), (2, "B"), (3, "C")], into: note)
+        XCTAssertEqual(copy.richBodyPlainText, "😀ABxC")
+        XCTAssertEqual(note.richBodyPlainText, "😀x")
+    }
+
     func testManageCollectionPreviewRejectsMissingAndDuplicatePlacements() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

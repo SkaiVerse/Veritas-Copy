@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G05.7 · CL-85 CL-86 IT-05 IT-08 · 2026-12-31
+
+Codex on codex/craft-tables from 443473d. Prevent note previews from moving to the wrong page or text offset. Shared preview export only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G05.6 · CL-85 CL-86 IT-05 IT-09 IT-11 · 2026-12-31
 
 Codex on codex/craft-tables from d833134. Require complete current placements for opt-in note exports. Shared Manage Collections export only. No ink engine, canvas, persistence or peer routing edits.

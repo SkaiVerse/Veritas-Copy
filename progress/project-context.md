@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.7 · CL-85 CL-86 IT-05 IT-08 · 2026-12-31
+
+The position helper returned zero for nontext anchors and the text exporter clamped invalid offsets. Check layout and page identity before preview reads. Validate all UTF-16 offsets against the original TextKit body after restoring dividers, before any insertion. Keep valid legacy default positions and stable same-offset order.
+
 ## Docs G05.6 · CL-85 CL-86 IT-05 IT-09 IT-11 · 2026-12-31
 
 Manage Collections could deliver status text as an excerpt or outdated values after a concurrent write. Keep status in the manager and stop incomplete file generation. Check unique placements, current note binding and bounded preview values with their revisions before handoff. Keep standard export and backup unchanged.

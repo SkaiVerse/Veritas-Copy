@@ -72,6 +72,23 @@ enum CollectionExportRenderer {
         return data
     }
 
+    static func checkedPlacement(_ link: CollectionReference, in note: VeritasDocument) throws -> CollectionPlacement {
+        let placement = link.position(in: note)
+        switch (note.layoutMode, placement.anchor) {
+        case (.textDocument, .text(let offset)) where offset >= 0:
+            return placement
+        case (.whiteboard, .canvas(let center)) where center.x.isFinite && center.y.isFinite:
+            return placement
+        case (.singlePage, .page(let id, let center)), (.seamless, .page(let id, let center)):
+            guard center.x.isFinite, center.y.isFinite, note.pages.contains(where: { $0.id == id }) else {
+                throw CollectionExportError.missingPage
+            }
+            return placement
+        default:
+            throw CollectionExportError.missingPage
+        }
+    }
+
     /// Used only for an explicit export from Manage Collections. The caller's
     /// note and the standard export, archive and backup paths remain unchanged.
     static func noteData(_ source: VeritasDocument, links: [CollectionReference], store: VeritasLibraryStore,
@@ -80,13 +97,13 @@ enum CollectionExportRenderer {
               links.allSatisfy({ source.collectionReferences.contains($0) }) else {
             throw CollectionPlacementError.stale
         }
+        let placements = try links.map { try checkedPlacement($0, in: source) }
         let keys = Set(links.map(CollectionPreview.Key.init))
         let previews = try await CollectionPreview.load(keys, from: store.collections, forExport: true)
         var copy = source
         var insertions = [(Int, String)]()
-        for link in links {
+        for (link, placement) in zip(links, placements) {
             try Task.checkCancellation()
-            let placement = link.position(in: source)
             guard let preview = previews[.init(link)] else { throw CollectionExportError.unavailable }
             guard case .available(let sample) = preview, sample.exportRevision != nil else {
                 throw CollectionExportError.unavailable
@@ -146,13 +163,20 @@ enum CollectionExportRenderer {
         } else {
             body = NSMutableAttributedString(string: source.richBodyPlainText)
         }
+        // Validate all positions against the original live string. A later insertion
+        // must never make an invalid offset appear valid.
+        let original = body.string as NSString
+        for (offset, _) in insertions {
+            guard (0...original.length).contains(offset),
+                  offset == original.length || original.rangeOfComposedCharacterSequence(at: offset).location == offset
+            else { throw CollectionPlacementError.stale }
+        }
         var copy = source
         var structure = source.textBlocks.map { TextBlockIndex(body.string, saved: $0) }
         guard structure?.blocks == source.textBlocks else { throw CollectionExportError.rendering }
         for (index, text) in insertions.reversed().sorted(by: { $0.0 > $1.0 }) {
             try Task.checkCancellation()
-            let offset = min(max(0, index), body.length)
-            let position = offset == body.length ? offset : (body.string as NSString).rangeOfComposedCharacterSequence(at: offset).location
+            let position = index
             let range = NSRange(location: position, length: 0)
             structure?.replace(range, with: text)
             func shift(_ offset: Int) -> Int {

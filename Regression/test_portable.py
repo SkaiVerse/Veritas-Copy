@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_preview_positions_are_validated_before_sampling_or_insertion(self):
+        source = Path("App/Sources/DocumentIO/CollectionExportRenderer.swift").read_text(encoding="utf-8")
+        self.assertLess(source.index("try checkedPlacement($0"), source.index("CollectionPreview.load(keys"))
+        self.assertIn("zip(links, placements)", source)
+        insert = source[source.index("static func insertingPreviews"):]
+        self.assertLess(insert.index("original.rangeOfComposedCharacterSequence"), insert.index("insertions.reversed()"))
+        self.assertNotIn("min(max(0, index)", insert)
+
     def test_g05_manage_preview_rechecks_saved_revisions_and_live_owner(self):
         root = Path("App/Sources")
         renderer = (root / "DocumentIO/CollectionExportRenderer.swift").read_text(encoding="utf-8")

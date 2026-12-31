@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.7 · CL-85 CL-86 IT-05 IT-08 · 2026-12-31
+
+Device verification remains open for G05.7. Run on Apple with restored dividers and older notes. Exercise Pages, Single Page and Infinite Canvas placement export without editing ink. Next check text formatting in scoped output.
+
 ## Docs G05.6 · CL-85 CL-86 IT-05 IT-09 IT-11 · 2026-12-31
 
 Device verification remains open for G05.6. Exercise a removed or changed view during rendering, individual and all placements and both handwriting modes. Next check malformed anchors and missing pages.

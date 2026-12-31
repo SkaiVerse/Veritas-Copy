@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.7 · CL-85 CL-86 IT-05 IT-08 · 2026-12-31
+
+codex/craft-tables after 443473d4abe9087444b2ecc9ad532a6ab7090d85. Local-only instruction in effect. Windows Python 3.11. The position helper returned zero for nontext anchors and the text exporter clamped invalid offsets. Check layout and page identity before preview reads. Validate all UTF-16 offsets against the original TextKit body after restoring dividers, before any insertion. Keep valid legacy default positions and stable same-offset order.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-85 CL-86 IT-05 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 284 tests. Hosted wrong layout, deleted sheet, invalid emoji offset and repeated positions with portable guard ordering. |
+| Local Apple suite | CL-85 CL-86 IT-05 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-85 CL-86 IT-05 IT-08 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Run on Apple with restored dividers and older notes. Exercise Pages, Single Page and Infinite Canvas placement export without editing ink. Next check text formatting in scoped output. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.6 · CL-85 CL-86 IT-05 IT-09 IT-11 · 2026-12-31
 
 codex/craft-tables after d8331340334752cbdb52773c61ead87e814cb20d. Local-only instruction in effect. Windows Python 3.11. Manage Collections could deliver status text as an excerpt or outdated values after a concurrent write. Keep status in the manager and stop incomplete file generation. Check unique placements, current note binding and bounded preview values with their revisions before handoff. Keep standard export and backup unchanged.
