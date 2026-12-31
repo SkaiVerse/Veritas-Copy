@@ -83,6 +83,7 @@ public extension VeritasTableObject {
             && hasHeaderRow == other.hasHeaderRow && hasHeaderColumn == other.hasHeaderColumn
             && columnWidths == other.columnWidths && bandColor == other.bandColor && headerColor == other.headerColor
             && borderColor == other.borderColor && borderWidth == other.borderWidth
+            && docsColumnIDs == other.docsColumnIDs && docsColumnSummaries == other.docsColumnSummaries
             && cells == other.cells
     }
 

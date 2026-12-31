@@ -190,11 +190,13 @@ public struct CollectionEditingSession: Sendable {
                     throw CollectionValidationError.duplicateID(field.id)
                 }
             }
+            // Apply the record first so removing a choice used only by this record
+            // succeeds in the same page edit; the final save validates the whole item.
+            try apply(isNew ? .addRecord(record) : .changeRecord(record))
             for field in item.fields where !ids.contains(field.id) { try apply(.deleteField(field.id)) }
             for field in fields where original[field.id] != field {
                 try apply(original[field.id] == nil ? .addField(field) : .changeField(field))
             }
-            try apply(isNew ? .addRecord(record) : .changeRecord(record))
         case .addRecord(let record):
             item.records.append(record)
         case .changeRecord(let record):

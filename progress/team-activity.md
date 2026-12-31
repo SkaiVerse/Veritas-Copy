@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs IT-08 IT-14 DT-24 DT-25 CL-109 CL-102 IX-24 BL-10 · 2027-01-01
+
+Isolated integration candidate only. Reviewed seven DeepSeek changes through 69dc4259. Preserve table metadata in edit guards, validate final Collection choices and count only current live placements. Respect matching inline code fences in tags. Limit sketch warnings to text formats. Preserve inline Markdown emphasis with edge spaces outside delimiters and escape UTF-16 controls including both Unicode separators. Retain older owner, title and URL protections. No canvas edits.
+
 ## Docs PF-31 PF-11 PF-30 · 2027-01-01
 
 Isolated integration candidate only. Build 353 at 0b2167a passed 369 package tests and all 824 Debug and 824 Release simulator methods, including the previous six failures. Its arm64 IPA declared [1, 2] despite the project default. Set the iPad family explicitly at the application and test target level. Verify the generated Release plist in local --full and both CI packaging jobs. The old IPA is unchanged.

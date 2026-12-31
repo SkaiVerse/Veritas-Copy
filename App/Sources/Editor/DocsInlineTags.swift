@@ -27,12 +27,40 @@ enum DocsInlineTags {
     private static let token = try! NSRegularExpression(
         pattern: #"(?<![\p{L}\p{N}\p{M}_/#\\@&=%?])"# + "#(" + namePattern + ")?")
     private static let excluded = try! NSRegularExpression(
-        pattern: #"(?i)(?:\b[a-z][a-z0-9+.-]*://|\bwww\.)\S+|\x60[^\x60\r\n]*(?:\x60|$)|\$\$[^$\r\n]*\$\$|\$[^$\r\n]*\$|\]\([^\r\n)]*\)"#)
+        pattern: #"(?i)(?:\b[a-z][a-z0-9+.-]*://|\bwww\.)\S+|\$\$[^$\r\n]*\$\$|\$[^$\r\n]*\$|\]\([^\r\n)]*\)"#)
     private static let markers = try! NSRegularExpression(pattern: #"#|~~~|\$\$|\x60{3}"#)
     private static let validName = try! NSRegularExpression(pattern: "^" + namePattern + "\\z")
 
     static func valid(_ name: String) -> Bool {
         validName.firstMatch(in: name, range: NSRange(location: 0, length: name.utf16.count)) != nil
+    }
+
+    /// Match equal-length backtick runs so double/triple code spans hide their
+    /// whole contents, including literal shorter backtick runs inside them.
+    private static func inlineCodeRanges(in line: String) -> [NSRange] {
+        let units = Array(line.utf16)
+        var ranges = [NSRange]()
+        var i = 0
+        while i < units.count {
+            guard units[i] == 96 else { i += 1; continue }
+            var run = 0
+            while i + run < units.count && units[i + run] == 96 { run += 1 }
+            var j = i + run
+            var close: Int?
+            while j < units.count {
+                if units[j] == 10 || units[j] == 13 { break }
+                if units[j] == 96 {
+                    var next = 0
+                    while j + next < units.count && units[j + next] == 96 { next += 1 }
+                    if next == run { close = j + next; break }
+                    j += next
+                } else { j += 1 }
+            }
+            let end = close ?? j
+            if end > i { ranges.append(NSRange(location: i, length: end - i)) }
+            i = max(i + 1, end)
+        }
+        return ranges
     }
 
     static func scan(_ text: String, index: TextBlockIndex, rich: NSAttributedString? = nil,
@@ -66,7 +94,7 @@ enum DocsInlineTags {
             }
             guard line.contains("#"), !trimmed.hasPrefix("=") else { continue }
             let local = NSRange(location: 0, length: line.utf16.count)
-            let skips = excluded.matches(in: line, range: local).map(\.range)
+            let skips = excluded.matches(in: line, range: local).map(\.range) + inlineCodeRanges(in: line)
             var counts = [String: Int]()
             for hit in token.matches(in: line, range: local) {
                 let start = range.location + hit.range.location

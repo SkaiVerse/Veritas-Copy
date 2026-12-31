@@ -1,5 +1,37 @@
 # Veritas known issues
 
+## Docs IT-08 IT-14 DT-24 DT-25 CL-109 CL-102 IX-24 BL-10 · 2027-01-01
+
+Prior inline formatting could render literal delimiters. Merging the worker scanner alone lost separator protection. Check mixed formatting and emoji frontmatter on Apple.
+
+## Docs S02 S03 IX-24 IX-25 BL-10 ST-07 · 2027-01-01
+
+The DeepSeek branch parses equal-length backtick code spans for inline tag exclusions. Apple hosted/device tag decoration and completion checks remain unverified on Windows.
+
+## Docs E03 E04 CL-102 CL-103 ST-07 · 2027-01-01
+
+The DeepSeek branch deduplicates manifest summaries via `latestByID` in `DocsViewReferenceInspector`. Apple hosted/device execution and merged-manifest UI counts remain unverified on Windows.
+
+## Docs G05 IT-14 S04 ST-07 · 2027-01-01
+
+The DeepSeek branch emits portable Markdown emphasis markers for scoped bold/italic/strike/underline and code spans. Apple hosted execution and independent Markdown renderer checks remain unverified on Windows.
+
+## Docs E03 E04 CL-109 CL-101 ST-07 · 2027-01-01
+
+The DeepSeek branch applies `.docsPage` record before field changes so a record can clear a choice in the same save that removes the option; other-record use still blocks. Apple package/hosted execution and device record/undo checks remain unverified on Windows.
+
+## Docs G05 S04 IT-14 ST-07 · 2027-01-01
+
+`yamlQuoted` uses a UTF-16 unit scanner preserving surrogate pairs; Apple execution remains unverified on Windows.
+
+## Docs D02 D01 DT-24 DT-25 ST-07 · 2027-01-01
+
+The DeepSeek branch includes docsColumnIDs/docsColumnSummaries in `hasSameGrid` so stale table sheets cannot overwrite newer column metadata via `applyGrid`. Apple package/hosted execution and device sheet/undo checks remain unverified on Windows.
+
+## Docs G05 IT-08 IT-14 S04 ST-07 · 2027-01-01
+
+The DeepSeek branch limits the sketch omission warning to Markdown/HTML/RTF/Plain Text; Word/PDF/PNG embed sketches. Apple package/hosted execution and device disclosure checks remain unverified on Windows.
+
 ## Docs PF-31 PF-11 PF-30 · 2027-01-01
 
 PF-31 remains open until an actual rebuilt app and IPA report [2]. The prior project-only setting did not override the generated target default. Test the gate with XML and binary plists and the original IPA metadata.

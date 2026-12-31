@@ -136,6 +136,10 @@ struct DocsExportPayload {
         guard line.length > skip else { return "" }
         var result = ""
         var pending = ""
+        var pendingBold = false
+        var pendingItalic = false
+        var pendingStruck = false
+        var pendingUnderline = false
         func finishCode() {
             guard !pending.isEmpty else { return }
             var longest = 0, ticks = 0
@@ -147,27 +151,61 @@ struct DocsExportPayload {
             let pad = pending.hasPrefix("\u{60}") || pending.hasSuffix("\u{60}") ||
                 (pending.hasPrefix(" ") && pending.hasSuffix(" ") && pending.contains(where: { $0 != " " }))
             let edge = pad ? " " : ""
-            result += fence + edge + pending + edge + fence
+            var span = fence + edge + pending + edge + fence
+            if pendingBold { span = "**" + span + "**" }
+            if pendingItalic { span = "*" + span + "*" }
+            if pendingStruck { span = "~~" + span + "~~" }
+            if pendingUnderline { span = "<u>" + span + "</u>" }
+            result += span
             pending = ""
+            pendingBold = false
+            pendingItalic = false
+            pendingStruck = false
+            pendingUnderline = false
         }
         line.enumerateAttributes(in: NSRange(location: skip, length: line.length - skip)) { attrs, range, _ in
             let text = ns.substring(with: range)
             let traits = (attrs[.font] as? UIFont)?.fontDescriptor.symbolicTraits ?? []
             let struck = attrs[.strikethroughStyle] != nil
             let mono = traits.contains(.traitMonoSpace)
+            let bold = traits.contains(.traitBold)
+            let italic = traits.contains(.traitItalic)
+            let underlined = attrs[.underlineStyle] != nil
             if style == .html {
                 var run = DocsExportBuilder.escapeHTML(text)
                 if mono { run = "<code>" + run + "</code>" }
-                if traits.contains(.traitBold) { run = "<strong>" + run + "</strong>" }
-                if traits.contains(.traitItalic) { run = "<em>" + run + "</em>" }
+                if bold { run = "<strong>" + run + "</strong>" }
+                if italic { run = "<em>" + run + "</em>" }
                 if struck { run = "<s>" + run + "</s>" }
-                if attrs[.underlineStyle] != nil { run = "<u>" + run + "</u>" }
+                if underlined { run = "<u>" + run + "</u>" }
                 result += run
             } else if mono && !text.contains(where: { $0.isNewline }) {
+                if !pending.isEmpty && (pendingBold != bold || pendingItalic != italic ||
+                    pendingStruck != struck || pendingUnderline != underlined) {
+                    finishCode()
+                }
+                pendingBold = bold
+                pendingItalic = italic
+                pendingStruck = struck
+                pendingUnderline = underlined
                 pending += text
             } else {
                 finishCode()
-                result += CollectionExport.escapeMarkdown(text)
+                // Markdown delimiters alongside whitespace can print literally.
+                guard bold || italic || struck || underlined,
+                      let start = text.firstIndex(where: { !$0.isWhitespace }),
+                      let end = text.lastIndex(where: { !$0.isWhitespace }) else {
+                    result += CollectionExport.escapeMarkdown(text)
+                    return
+                }
+                result += CollectionExport.escapeMarkdown(String(text[..<start]))
+                var run = CollectionExport.escapeMarkdown(String(text[start...end]))
+                if bold { run = "**" + run + "**" }
+                if italic { run = "*" + run + "*" }
+                if struck { run = "~~" + run + "~~" }
+                if underlined { run = "<u>" + run + "</u>" }
+                result += run
+                result += CollectionExport.escapeMarkdown(String(text[text.index(after: end)...]))
             }
         }
         finishCode()

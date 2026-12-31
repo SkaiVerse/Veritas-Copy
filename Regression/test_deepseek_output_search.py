@@ -93,5 +93,27 @@ class DeepSeekOutputAndSearchTests(unittest.TestCase):
         self.assertIn("where card.validURL != nil", search)
 
 
+    def test_markdown_inline_text_preserves_scoped_emphasis(self):
+        payload = read("App/Sources/Editor/DocsExportPayload.swift")
+        inline = payload.split("private func inlineText", 1)[1].split("func text(_ style:", 1)[0]
+        self.assertIn('if bold { run = "**" + run + "**" }', inline)
+        self.assertIn('if italic { run = "*" + run + "*" }', inline)
+        self.assertIn('if struck { run = "~~" + run + "~~" }', inline)
+        self.assertIn('if pendingBold { span = "**" + span + "**" }', inline)
+        self.assertIn("finishCode()", inline)
+        hosted = read("Regression/iOS/DeepSeekExportEmphasisTests.swift")
+        self.assertIn("testMarkdownPreservesScopedInlineEmphasis", hosted)
+        self.assertIn('markdown.contains("**bold**")', hosted)
+
+    def test_inline_tag_exclusions_use_equal_length_backtick_runs(self):
+        source = read("App/Sources/Editor/DocsInlineTags.swift")
+        self.assertIn("private static func inlineCodeRanges(in line: String) -> [NSRange]", source)
+        self.assertIn("if next == run { close = j + next; break }", source)
+        self.assertIn("let skips = excluded.matches(in: line, range: local).map(\\.range) + inlineCodeRanges(in: line)", source)
+        self.assertNotIn(r"\x60[^\x60\r\n]*(?:\x60|$)", source)
+        self.assertIn(r"\$\$[^$\r\n]*\$\$|\$[^$\r\n]*\$", source)
+        hosted = read("Regression/iOS/DeepSeekInlineTagCodeSpanTests.swift")
+        self.assertIn("testMultiBacktickCodeSpanHidesTagsAndKeepsAdjacentTags", hosted)
+
 if __name__ == "__main__":
     unittest.main()

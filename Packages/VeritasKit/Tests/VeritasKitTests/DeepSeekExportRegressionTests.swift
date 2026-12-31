@@ -63,7 +63,27 @@ final class DeepSeekExportRegressionTests: XCTestCase {
                                                              document: doc, options: options)
         XCTAssertTrue(controlMarkdown.contains("title: \"Line1\\nLine2\\t\\\"q\\\"\""))
         XCTAssertFalse(controlMarkdown.components(separatedBy: "\n").contains { $0.hasPrefix("Line2") })
+        let separators = DocsExportBuilder.buildMarkdown(title: "📚\u{2028}a\u{2029}b", body: "",
+                                                           document: doc, options: options)
+        XCTAssertTrue(separators.contains("title: \"📚\\u2028a\\u2029b\""))
         let plain = DocsExportBuilder.buildMarkdown(title: "Roadmap", body: "", document: doc, options: options)
         XCTAssertTrue(plain.contains("title: \"Roadmap\""))
+    }
+
+    func testSketchOmissionWarningOnlyAppliesToTextFormats() {
+        var doc = VeritasDocument(title: "Sketches", layoutMode: .textDocument)
+        doc.docsSketches = [DocsSketchObject(title: "Arch", drawingFilename: "arch.pkdrawing")]
+        for format in [DocsExportFormat.pdf, .image, .word] {
+            let warnings = DocsExportBuilder.omissionWarnings(
+                for: doc, options: DocsExportOptions(scope: .wholeDocument, format: format))
+            XCTAssertFalse(warnings.contains { $0.localizedCaseInsensitiveContains("sketch") },
+                           "\(format.rawValue) embeds sketches and must not warn")
+        }
+        for format in [DocsExportFormat.markdown, .html, .rtf, .plainText] {
+            let warnings = DocsExportBuilder.omissionWarnings(
+                for: doc, options: DocsExportOptions(scope: .wholeDocument, format: format))
+            XCTAssertTrue(warnings.contains { $0.localizedCaseInsensitiveContains("sketch") },
+                          "\(format.rawValue) omits sketches and must disclose")
+        }
     }
 }

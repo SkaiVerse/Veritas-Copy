@@ -142,7 +142,7 @@ enum DocsViewReferenceInspector {
         var placements = 0
         var notes = 0
         var unreadable = 0
-        for summary in manifest.summaries where summary.deletedAt == nil {
+        for summary in NoteCardSummary.latestByID(manifest.summaries).values where summary.deletedAt == nil {
             guard let doc = try? store.loadDocument(id: summary.id) else {
                 unreadable += 1
                 continue

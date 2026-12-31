@@ -322,23 +322,22 @@ public enum DocsExportBuilder {
     }
 
     private static func yamlQuoted(_ value: String) -> String {
-        var result = "\""
-        for scalar in value.unicodeScalars {
-            switch scalar.value {
-            case 0x22: result += "\\\""
-            case 0x5C: result += "\\\\"
-            case 0x0A: result += "\\n"
-            case 0x0D: result += "\\r"
-            case 0x09: result += "\\t"
+        var output = [UInt16]()
+        func add(_ string: String) { output.append(contentsOf: string.utf16) }
+        for unit in value.utf16 {
+            switch unit {
+            case 0x22: add("\\\"")
+            case 0x5C: add("\\\\")
+            case 0x0A: add("\\n")
+            case 0x0D: add("\\r")
+            case 0x09: add("\\t")
             case 0x00...0x1F, 0x7F...0x9F, 0x2028, 0x2029:
-                let hex = String(scalar.value, radix: 16, uppercase: true)
-                result += "\\u" + String(repeating: "0", count: max(0, 4 - hex.count)) + hex
-            default:
-                result += String(decoding: [scalar.value], as: UTF32.self)
+                let hex = String(unit, radix: 16, uppercase: true)
+                add("\\u" + String(repeating: "0", count: max(0, 4 - hex.count)) + hex)
+            default: output.append(unit)
             }
         }
-        result += "\""
-        return result
+        return "\"" + String(decoding: output, as: UTF16.self) + "\""
     }
 
     public static func buildMarkdown(
@@ -562,8 +561,9 @@ public enum DocsExportBuilder {
         if let files = document.docsFiles, !files.isEmpty, options.format != .pdf {
             warnings.append("\(files.count) attached file\(files.count == 1 ? "" : "s") listed by name only; original binaries stay in Veritas.")
         }
-        if let sketches = document.docsSketches, !sketches.isEmpty, options.format != .pdf {
-            warnings.append("\(sketches.count) sketch\(sketches.count == 1 ? "" : "es") omitted from non-PDF formats.")
+        let sketchesOmitted = [DocsExportFormat.markdown, .html, .rtf, .plainText].contains(options.format)
+        if let sketches = document.docsSketches, !sketches.isEmpty, sketchesOmitted {
+            warnings.append("\(sketches.count) sketch\(sketches.count == 1 ? "" : "es") omitted from text formats.")
         }
         return warnings
     }

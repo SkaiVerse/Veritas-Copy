@@ -1,5 +1,37 @@
 # Veritas project context
 
+## Docs IT-08 IT-14 DT-24 DT-25 CL-109 CL-102 IX-24 BL-10 · 2027-01-01
+
+Reviewed seven DeepSeek changes through 69dc4259. Preserve table metadata in edit guards, validate final Collection choices and count only current live placements. Respect matching inline code fences in tags. Limit sketch warnings to text formats. Preserve inline Markdown emphasis with edge spaces outside delimiters and escape UTF-16 controls including both Unicode separators. Retain older owner, title and URL protections. No canvas edits.
+
+## Docs S02 S03 IX-24 IX-25 BL-10 ST-07 · 2027-01-01
+
+`DocsInlineTags.scan` excludes equal-length backtick code spans via `inlineCodeRanges` instead of a single-backtick regex, so double/triple spans hide tags even with literal backticks inside; URL/math/link exclusions and fence handling remain. Hosted `DeepSeekInlineTagCodeSpanTests` and portable guard added; Apple execution remains open.
+
+## Docs E03 E04 CL-102 CL-103 ST-07 · 2027-01-01
+
+`DocsViewReferenceInspector.inspect` now reads latest summaries per ID (`NoteCardSummary.latestByID`) before skipping deleted/loading notes, preventing duplicate/stale revisions from inflating placement counts or reporting false unreadable notes. Hosted `DeepSeekCollectionInspectorTests` covers both cases. Apple execution remains open.
+
+## Docs G05 IT-14 S04 ST-07 · 2027-01-01
+
+`DocsExportPayload.inlineText` applies Markdown emphasis markers (`**`, `*`, `~~`, `<u>`) to normal and grouped code runs using the same scoped font/strike/underline projection as HTML, preserving safe backtick fences and escaping. Hosted `DeepSeekExportEmphasisTests` and portable guard added; Apple execution remains open.
+
+## Docs E03 E04 CL-109 CL-101 ST-07 · 2027-01-01
+
+`CollectionEditingSession.apply(.docsPage)` now updates the edited record before field schema changes; removing an option cleared in the same record save succeeds, while `store.save` validation still rejects options used by any other record. Package `DeepSeekCollectionEditingTests` covers success/readback and other-record refusal. Apple execution remains open.
+
+## Docs G05 S04 IT-14 ST-07 · 2027-01-01
+
+`DocsExportBuilder.yamlQuoted` scans UTF-16 units to escape YAML-special/control characters while preserving surrogate pairs; Apple execution remains open.
+
+## Docs D02 D01 DT-24 DT-25 ST-07 · 2027-01-01
+
+`VeritasTableObject.hasSameGrid(as:)` now compares `docsColumnIDs` and `docsColumnSummaries` in addition to grid/style/cells, matching fields overwritten by `applyGrid(from:)`. Package `DeepSeekTableGridTests` covers summary/ID/clear changes and identity; Apple execution remains open.
+
+## Docs G05 IT-08 IT-14 S04 ST-07 · 2027-01-01
+
+`DocsExportBuilder.omissionWarnings` emits the sketch-omission warning only for Markdown/HTML/RTF/Plain Text, where sketches are flattened to labels; Word embeds sketch pictures and PDF/PNG render them. Package `DeepSeekExportRegressionTests` covers both sides; Apple execution remains open.
+
 ## Docs PF-31 PF-11 PF-30 · 2027-01-01
 
 Build 353 at 0b2167a passed 369 package tests and all 824 Debug and 824 Release simulator methods, including the previous six failures. Its arm64 IPA declared [1, 2] despite the project default. Set the iPad family explicitly at the application and test target level. Verify the generated Release plist in local --full and both CI packaging jobs. The old IPA is unchanged.

@@ -2,6 +2,94 @@
 
 ## Resume here
 
+### Docs IT-08 IT-14 DT-24 DT-25 CL-109 CL-102 IX-24 BL-10 · 2027-01-01
+
+Local candidate codex/integration-76. Reviewed seven DeepSeek changes through 69dc4259. Preserve table metadata in edit guards, validate final Collection choices and count only current live placements. Respect matching inline code fences in tags. Limit sketch warnings to text formats. Preserve inline Markdown emphasis with edge spaces outside delimiters and escape UTF-16 controls including both Unicode separators. Retain older owner, title and URL protections. No canvas edits.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | IT-08 IT-14 DT-24 DT-25 CL-109 CL-102 IX-24 BL-10 | python -B Regression/check.py and git diff --check | Passed | 429 portable tests. Full repeated 429 then stopped at missing Swift. |
+| Apple and hardware | IT-08 IT-14 DT-24 DT-25 CL-109 CL-102 IX-24 BL-10 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Exercise the new package and hosted cases, then verify formatted export, tag visibility, stale table edits and Collection deletion warnings. Revert only this local change if the test regresses. No worker checkout changes.
+
+### Docs S02 S03 IX-24 IX-25 BL-10 ST-07 · 2027-01-01
+
+deepseek/docs-72 after 3afc940aa15ae4f771f40e21580c4b8448fd7ccb. `DocsInlineTags.excluded` modeled inline code as single backticks, so a valid CommonMark double-backtick span containing a literal backtick (e.g. `` `` #tag ` `` ``) was matched piecewise and exposed `#tag` as a live tag. Replace the regex code alternative with an equal-length backtick-run scanner (`inlineCodeRanges`) added to skip ranges; URL/math/link exclusions and fence handling unchanged. Added hosted `DeepSeekInlineTagCodeSpanTests` and portable guard (double-backtick hidden tag + adjacent visible tag, single, unclosed).
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | S02 S03 IX-24 IX-25 BL-10 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 388 portable tests (one new guard); hosted inventory includes DeepSeekInlineTagCodeSpanTests. Swift unavailable locally. |
+| Apple and iPad | S02 S03 IX-24 IX-25 BL-10 ST-07 | Hosted DocsQuickOpenTests/DocsNavigationR71Tests/DeepSeekInlineTagCodeSpanTests in Debug/Release, then device | Unverified | Check single/double/triple/unclosed code spans, inline math/links/URLs, adjacent tags, editor decoration/completion hit, both panes and Dynamic Type. |
+
+Inline tag exclusion scanner fix only in `DocsInlineTags.swift` plus tests; no index/storage/schema/backup/handwriting/shared Split View change. Roll back this commit independently; preserve newer work and user data.
+
+### Docs E03 E04 CL-102 CL-103 ST-07 · 2027-01-01
+
+deepseek/docs-72 after db714c0e6547cd385a1f98b2bac65788cab90691. `DocsViewReferenceInspector.inspect` iterated raw `manifest.summaries`, so duplicate revisions of one note ID in a merged Files manifest double-counted placements/notes, and a stale active summary whose latest revision was deleted could be counted as active or unreadable. Iterate `NoteCardSummary.latestByID(manifest.summaries).values` before filtering deleted/loading. Added hosted `DeepSeekCollectionInspectorTests.testInspectorCountsOnlyLatestRevisionPerNote` (duplicate active -> 1/1; stale active + deleted latest -> 0/0; no unreadable).
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | E03 E04 CL-102 CL-103 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 387 portable tests; hosted test discovery confirmed. Swift unavailable locally. |
+| Apple and iPad | E03 E04 CL-102 CL-103 ST-07 | Hosted `DeepSeekCollectionInspectorTests`/DocsCollectionInlineTests in Debug/Release, then device | Unverified | Exercise duplicate/stale/trashed manifest entries and view-delete confirmation counts in both panes; verify no false unreadable or inflated placement warnings. |
+
+View-reference inspector latest-revision fix only in `DocsCollectionInlineStore.swift` plus test; no schema/storage/backup/handwriting/shared Split View change. Roll back this commit independently; preserve newer work and user data.
+
+### Docs G05 IT-14 S04 ST-07 · 2027-01-01
+
+deepseek/docs-72 after 34c626ca1864a6f355e65c3b6963f80af0190c9e. `DocsExportPayload.inlineText` applied scoped emphasis only in the HTML branch; Markdown emitted plain escaped text for bold/italic/strikethrough/underline runs (and code spans lost their emphasis). Apply portable Markdown markers (`**bold**`, `*italic*`, `~~strike~~`, `<u>` matching HTML nesting) to normal runs and to grouped code spans while preserving safe backtick fences/padding and escaped text. Added hosted `DeepSeekExportEmphasisTests.testMarkdownPreservesScopedInlineEmphasis` and portable guard; existing HTML/code-span behavior preserved.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | G05 IT-14 S04 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 387 portable tests (one new guard); hosted inventory includes DeepSeekExportEmphasisTests. Swift unavailable locally. |
+| Apple and iPad | G05 IT-14 S04 ST-07 | Hosted `DeepSeekExportEmphasisTests`/DocsScopedExportTests in Debug/Release, then independent Markdown renderer/device | Unverified | Export bold/italic/strike/underline/code runs in Markdown/HTML/PDF/Word, verify nesting, escaping, literal backticks, task prefixes, selected scope, both panes and independent readers. |
+
+Inline Markdown emphasis fix only in `DocsExportPayload.swift` plus tests; no storage/schema/backup/handwriting/shared Split View change. Roll back this commit independently; preserve newer work and user data.
+
+### Docs E03 E04 CL-109 CL-101 ST-07 · 2027-01-01
+
+deepseek/docs-72 after fd84886cc65edab4ce0e0ee7d3db07971541d8fa. `CollectionEditingSession.apply(.docsPage)` applied field changes before the edited record, so removing a single/multiple-choice option that was used only by the record being edited threw `CollectionEditError.optionInUse` even when the same save cleared/changed that value. Apply the record change first, then field deletes/changes, keeping whole-item validation at `store.save` (which rejects choices still used by any other record). Added package test `DeepSeekCollectionEditingTests.testDocsPageEditCanRemoveChoiceUsedOnlyByEditedRecord` with other-record negative control and disk readback.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | E03 E04 CL-109 CL-101 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 386 portable tests; package test source only. Swift unavailable locally. |
+| Apple and iPad | E03 E04 CL-109 CL-101 ST-07 | Package `DeepSeekCollectionEditingTests`/CollectionEditingTests, hosted DocsCollectionsR76Tests, then device | Unverified | Open record page, remove an option used only by that record and save; verify success/reopen; remove an option used by another record and verify refusal with both records unchanged; test multiple-choice, add/delete fields in one save, undo and both panes. |
+
+Record edit ordering fix only in `CollectionEditing.swift` plus test; no schema/storage/backup/handwriting/shared Split View change. Roll back this commit independently; preserve newer work and user data.
+
+### Docs G05 S04 IT-14 ST-07 · 2027-01-01
+
+deepseek/docs-72 after 49ef4835a89833d9fe696cb4abaf82c2fef52561. Follow-up to the Markdown frontmatter escaping fix: `yamlQuoted` now scans UTF-16 units directly and escapes quote/backslash/newline/CR/tab/control units, preserving surrogate pairs without Unicode scalar conversion helpers. Behavior unchanged; package `DeepSeekExportRegressionTests` still covers path/control/normal titles.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | G05 S04 IT-14 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 386 portable tests; Swift unavailable locally. |
+| Apple and iPad | G05 S04 IT-14 ST-07 | Package `DeepSeekExportRegressionTests`, independent YAML parser | Unverified | Re-run frontmatter title escaping and emoji/title round-trip on Apple. |
+
+Implementation-detail follow-up only in `DocsExport.swift`; rollback this commit independently.
+
+### Docs D02 D01 DT-24 DT-25 ST-07 · 2027-01-01
+
+deepseek/docs-72 after 130ed51907830a649a39060472c7bc798b0f96af. `VeritasTableObject.hasSameGrid(as:)` omitted `docsColumnIDs` and `docsColumnSummaries`, although `applyGrid(from:)` overwrites both from the supplied grid. A stale formatting sheet could pass the same-grid guard and overwrite newer column IDs/summaries from another pane or undo. Include both optional column metadata fields in `hasSameGrid` and add package test `DeepSeekTableGridTests.testHasSameGridDetectsColumnMetadataOverwrittenByApplyGrid` (summary change, ID order change, cleared metadata, identity control).
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | D02 D01 DT-24 DT-25 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 386 portable tests; package test source only. Swift unavailable locally. |
+| Apple and iPad | D02 D01 DT-24 DT-25 ST-07 | Package `DeepSeekTableGridTests`/TableLayoutTests, hosted DocsTablesR75Tests, then device | Unverified | Change column summary/IDs while a formatting sheet is open, then commit stale sheet; must reject without overwriting newer metadata. Verify normal formatting, undo/redo, column move/delete, reopen and both panes. |
+
+Table same-grid guard fix only in `TableNumberFormat.swift` plus test; no storage/schema/backup/handwriting/shared Split View change. Roll back this commit independently; preserve newer work and user data.
+
+### Docs G05 IT-08 IT-14 S04 ST-07 · 2027-01-01
+
+deepseek/docs-72 after 38abf14b0e4795457b3c1f516886e934ca88a47b. `DocsExportBuilder.omissionWarnings` reported sketches omitted for every format except PDF, but Word embeds sketches as pictures and PDF/PNG render them via the sheet renderer; only Markdown/HTML/RTF/Plain Text omit sketch visuals. Restrict the warning to those text formats and word it truthfully. Added package test `DeepSeekExportRegressionTests.testSketchOmissionWarningOnlyAppliesToTextFormats` covering PDF/image/Word negative and four text-format positives.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | G05 IT-08 IT-14 S04 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 386 portable tests; package test source only. Swift unavailable locally. |
+| Apple and iPad | G05 IT-08 IT-14 S04 ST-07 | Package `DeepSeekExportRegressionTests`/DocsExportTests, then device | Unverified | Verify Word/PDF/PNG export with sketches and review disclosure has no false sketch warning; text formats still disclose omission; inspect Word/Pages output and both panes. |
+
+Warning-condition fix only in `DocsExport.swift` plus test; no renderer/storage/schema/backup/handwriting/shared Split View change. Roll back this commit independently; preserve newer work and user data.
+
 ### Docs PF-31 PF-11 PF-30 · 2027-01-01
 
 Local candidate codex/integration-76. Build 353 at 0b2167a passed 369 package tests and all 824 Debug and 824 Release simulator methods, including the previous six failures. Its arm64 IPA declared [1, 2] despite the project default. Set the iPad family explicitly at the application and test target level. Verify the generated Release plist in local --full and both CI packaging jobs. The old IPA is unchanged.
