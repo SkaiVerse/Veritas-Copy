@@ -14,6 +14,19 @@ struct DocsGridLayout {
         if classic { return max(72, count * 44) }
         return Double(rail) + count * 40
     }
+
+    static func formulaReferenceAccessibilityLabel(cell: TableAddress, role: String, value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "\(cell.name), \(role), empty" : "\(cell.name), \(role), \(trimmed)"
+    }
+
+    static func summaryAccessibilityLabel(columnIndex: Int, operation: String?, formatted: String?) -> String {
+        let name = String(TableAddress(0, columnIndex).name.dropLast())
+        if let operation, let formatted, !formatted.isEmpty {
+            return "Column \(name), \(operation) \(formatted)"
+        }
+        return "Column \(name), No summary"
+    }
     func startingFrame(top: CGFloat, heightLimit: CGFloat) -> CGRect {
         CGRect(x: 0, y: top, width: totalWidth, height: min(totalHeight, heightLimit))
     }
@@ -543,13 +556,15 @@ struct DocsTableGrid: View {
     @ViewBuilder private func cellActions(visible: CGRect) -> some View {
         if let scope = current, enabled, draft == nil,
            let box = layout.menuBox(scope, visible: visible) ?? (showingMenu ? layout.box(scope) : nil) {
+            let buttonWidth = min(36, max(26, box.width))
+            let buttonHeight = min(44, max(28, box.height - 4))
             Button { showingMenu = true } label: {
                 Image(systemName: "ellipsis").rotationEffect(.degrees(90))
                     .font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
-                    .frame(width: 26, height: min(34, box.height - 8)).contentShape(Rectangle())
+                    .frame(width: buttonWidth, height: buttonHeight).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Cell actions, \(scope.docsLabel)")
                 .popover(isPresented: $showingMenu) { menu().presentationCompactAdaptation(.popover) }
-                .position(x: box.maxX - 14, y: box.minY + min(20, box.height / 2))
+                .position(x: box.maxX - buttonWidth / 2, y: box.minY + min(22, box.height / 2))
                 .transition(.scale.combined(with: .opacity))
         }
     }
@@ -628,6 +643,12 @@ struct DocsTableGrid: View {
                 .padding(.horizontal, 6)
                 .frame(width: layout.columns.width(c), height: DocsGridLayout.footerHeight)
                 .overlay(alignment: .trailing) { Divider().opacity(0.45) }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(DocsGridLayout.summaryAccessibilityLabel(
+                    columnIndex: c,
+                    operation: result?.operation.label,
+                    formatted: result?.formatted
+                ))
             }
         }
         .background(railBackground)
@@ -730,6 +751,7 @@ struct DocsTableGrid: View {
 /// Reference controls share the live grid's content coordinates, scroll marker
 /// and visible row window. The cell views underneath remain mounted.
 private struct DocsFormulaSurface: View {
+    @Environment(\.locale) private var locale
     @ObservedObject var session: DocsFormulaSession
     let layout: DocsGridLayout
     let rows: [Int]
@@ -788,13 +810,14 @@ private struct DocsFormulaSurface: View {
 
     @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
 
-    private func reference(_ cell: TableAddress, grouped: Bool, dependencies: Set<TableAddress>) -> some View {
+    private func reference(_ cell: TableAddress, grouped: Bool, dependencies: Set<TableAddress>, preview: DocsFormulaPreview?) -> some View {
         let destination = cell == session.draft.address
         let selected = session.buffer.pick?.contains(cell) == true
         let dependency = dependencies.contains(cell)
         let tint: Color = destination ? .cyan : selected ? .purple : .green
         let label = destination ? "ƒx" : selected ? cell.name : dependency ? "↳" + cell.name : ""
         let role = destination ? "destination" : selected ? "selected reference" : dependency ? "dependency" : "reference"
+        let displayValue = session.referenceValue(cell, current: preview)
         return Button { session.select(cell) } label: {
             ZStack(alignment: .topTrailing) {
                 Rectangle().fill(Color.clear).contentShape(Rectangle())
@@ -816,14 +839,19 @@ private struct DocsFormulaSurface: View {
         .anchorPreference(key: DocsFormulaAnchor.self, value: .bounds) { anchor in
             destination ? [session.draft.id: anchor] : [:]
         }
-        .accessibilityLabel(cell.name + ", " + role)
+        .accessibilityLabel(DocsGridLayout.formulaReferenceAccessibilityLabel(
+            cell: cell,
+            role: role,
+            value: displayValue
+        ))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .animation(reduce || session.dragging ? nil : .easeOut(duration: 0.14), value: label)
     }
 
     var body: some View {
         let box = layout.formulaBox(session.buffer.pick, in: session.draft.table)
-        let dependencies = session.dependencies
+        let preview = session.currentPreview(locale: locale)
+        let dependencies = preview?.calculation.references(at: session.draft.address) ?? []
         ZStack(alignment: .topLeading) {
             if let box {
                 RoundedRectangle(cornerRadius: 3)
@@ -836,7 +864,7 @@ private struct DocsFormulaSurface: View {
             ForEach(rows, id: \.self) { r in
                 HStack(spacing: 0) {
                     ForEach(0..<session.draft.table.columns, id: \.self) { c in
-                        reference(TableAddress(r, c), grouped: box != nil, dependencies: dependencies)
+                        reference(TableAddress(r, c), grouped: box != nil, dependencies: dependencies, preview: preview)
                     }
                 }
                 .position(x: layout.width / 2, y: layout.edges[r] + layout.rowHeight(r) / 2)

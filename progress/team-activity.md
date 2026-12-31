@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs DT-03 DT-04 DT-25 DT-26 DS-02 DS-08 KA-06 · 2027-01-01
+
+Isolated integration candidate only. Reviewed Gemini C01 D01 D02 through a6df84f. Use one source, completion, address and locale match for the grid and formula editor. Speak the active source while waiting and retry error announcements when composition or dragging ends.
+
 ## Docs BK-16 IX-02 IX-04 TK-27 ST-07 · 2027-01-01
 
 Codex isolated candidate only. Independent recovery review covers Vision, store, SQL and rebuild UI. No real library, CI or writer checkout involved.

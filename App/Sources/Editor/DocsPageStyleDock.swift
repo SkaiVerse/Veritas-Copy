@@ -85,17 +85,9 @@ struct DocsPageStyleDock: View {
                 .accessibilityLabel("Move page style panel")
                 .accessibilityAction(named: Text("Reset position")) { position = .zero }
 
-            Group {
-                switch mode {
-                case .bento: bentoFace
-                case .textColor: textColorFace
-                case .backdrop: backdropFace
-                case .cover: coverFace
-                case .font: fontFace
-                case .separators: separatorsFace
-                case .documentColor: documentColorFace
-                case .layout: layoutFace
-                }
+            ViewThatFits(in: .vertical) {
+                modeFace.fixedSize(horizontal: false, vertical: true)
+                ScrollView { modeFace }
             }
             .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.97)))
 
@@ -124,6 +116,19 @@ struct DocsPageStyleDock: View {
         }
         .task(id: coverPicker?.id) { await loadPhoto($coverPicker, cover: true) }
         .task(id: backdropPicker?.id) { await loadPhoto($backdropPicker, cover: false) }
+    }
+
+    @ViewBuilder private var modeFace: some View {
+        switch mode {
+        case .bento: bentoFace
+        case .textColor: textColorFace
+        case .backdrop: backdropFace
+        case .cover: coverFace
+        case .font: fontFace
+        case .separators: separatorsFace
+        case .documentColor: documentColorFace
+        case .layout: layoutFace
+        }
     }
 
     private func switchMode(_ next: Mode) {
@@ -301,6 +306,7 @@ struct DocsPageStyleDock: View {
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.primary.opacity(0.12)))
                 }
                 .accessibilityLabel("Document Color")
+                .accessibilityValue(isLowContrast ? "Low contrast warning" : "")
             }
         }
         .buttonStyle(.plain)
@@ -359,7 +365,7 @@ struct DocsPageStyleDock: View {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
-                        .frame(width: 30, height: 30)
+                        .frame(width: 44, height: 44)
                         .contentShape(Circle())
                 }
                 .accessibilityLabel("Reset \(title)")
@@ -368,7 +374,7 @@ struct DocsPageStyleDock: View {
                 Image(systemName: "xmark.circle.fill")
                     .font(.title3)
                     .foregroundStyle(.secondary)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             .accessibilityLabel("Back to Page Style")
@@ -410,6 +416,8 @@ struct DocsPageStyleDock: View {
                         }
                         .frame(width: 36, height: 36)
                         .overlay(Circle().stroke(selected ? accent : Color.primary.opacity(0.18), lineWidth: selected ? 2.5 : 1))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(label)
@@ -423,7 +431,7 @@ struct DocsPageStyleDock: View {
                     }
                 ), supportsOpacity: false)
                 .labelsHidden()
-                .frame(width: 36, height: 36)
+                .frame(minWidth: 44, minHeight: 44)
             }
             .padding(.horizontal, 14)
 
@@ -439,7 +447,10 @@ struct DocsPageStyleDock: View {
     // MARK: - Backdrop Sub-panel (V07 0:45)
 
     private var backdropFace: some View {
-        let solidHexes = ["#E5E7EB", "#FDE68A", "#BFDBFE", "#BBF7D0", "#FBCFE8", "#1F2937"]
+        let solidOptions: [(String, String)] = [
+            ("Light Gray", "#E5E7EB"), ("Soft Yellow", "#FDE68A"), ("Sky Blue", "#BFDBFE"),
+            ("Mint Green", "#BBF7D0"), ("Soft Pink", "#FBCFE8"), ("Charcoal", "#1F2937")
+        ]
         let gradients: [(String, String, String)] = [
             ("Sunset", "#FFD2B8", "#F7A6B2"),
             ("Ocean", "#A7E0F5", "#7BAAF7"),
@@ -474,7 +485,7 @@ struct DocsPageStyleDock: View {
 
             if kind == .solid {
                 HStack(spacing: 8) {
-                    ForEach(solidHexes, id: \.self) { hex in
+                    ForEach(solidOptions, id: \.1) { name, hex in
                         Button {
                             draft.style.backdropKind = .solid
                             draft.style.backdropPrimaryHex = hex
@@ -487,9 +498,12 @@ struct DocsPageStyleDock: View {
                                 .overlay(RoundedRectangle(cornerRadius: 8)
                                     .stroke(draft.style.backdropPrimaryHex == hex ? accent : Color.primary.opacity(0.14),
                                             lineWidth: draft.style.backdropPrimaryHex == hex ? 2.5 : 1))
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Solid backdrop \(hex)")
+                        .accessibilityLabel("\(name) solid backdrop")
+                        .accessibilityAddTraits(draft.style.backdropPrimaryHex == hex ? .isSelected : [])
                     }
                 }
                 .padding(.horizontal, 14)
@@ -522,7 +536,7 @@ struct DocsPageStyleDock: View {
                     PhotosPicker(selection: selection($backdropPicker), matching: .images) {
                         Label(loadingBackdrop ? "Loading…" : "Photo Library", systemImage: "photo.on.rectangle")
                             .font(.subheadline.weight(.medium))
-                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .background(tileFill, in: RoundedRectangle(cornerRadius: 10))
                     }
                     .disabled(loadingBackdrop)
@@ -536,7 +550,7 @@ struct DocsPageStyleDock: View {
                             draft.style.presetID = nil
                         } label: {
                             Image(systemName: "trash")
-                                .frame(width: 40, height: 40)
+                                .frame(width: 44, height: 44)
                                 .background(tileFill, in: RoundedRectangle(cornerRadius: 10))
                         }
                         .accessibilityLabel("Remove backdrop image")
@@ -579,7 +593,7 @@ struct DocsPageStyleDock: View {
         } label: {
             Image(systemName: icon)
                 .font(.body.weight(.medium))
-                .frame(maxWidth: .infinity, minHeight: 36)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(active ? (colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.12)) : .clear,
                             in: RoundedRectangle(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(active ? accent : .clear, lineWidth: 1.5))
@@ -596,7 +610,7 @@ struct DocsPageStyleDock: View {
         } label: {
             Text(title)
                 .font(.subheadline.weight(.medium))
-                .frame(maxWidth: .infinity, minHeight: 34)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(active ? accent.opacity(0.22) : tileFill, in: Capsule())
                 .overlay(Capsule().stroke(active ? accent : .clear, lineWidth: 1.5))
         }
@@ -621,7 +635,7 @@ struct DocsPageStyleDock: View {
                     Label(loadingCover ? "Preparing photo…" : (hasCover ? "Change Cover" : "Choose from Photos"),
                           systemImage: "photo.on.rectangle")
                         .font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(tileFill, in: RoundedRectangle(cornerRadius: 10))
                 }
                 .disabled(loadingCover)
@@ -782,6 +796,8 @@ struct DocsPageStyleDock: View {
                             .frame(width: 36, height: 36)
                             .overlay(Circle().stroke(selected ? accent : Color.primary.opacity(0.18),
                                                      lineWidth: selected ? 2.5 : 1))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(name)
@@ -799,7 +815,7 @@ struct DocsPageStyleDock: View {
                     }
                 ), supportsOpacity: false)
                 .labelsHidden()
-                .frame(width: 36, height: 36)
+                .frame(minWidth: 44, minHeight: 44)
             }
             .padding(.horizontal, 14)
 
@@ -847,8 +863,9 @@ struct DocsPageStyleDock: View {
                 Label("Layout", systemImage: "rectangle.leadingthird.inset.filled")
                     .font(.caption.weight(.medium))
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .frame(minHeight: 44)
                     .background(mode == .layout ? accent.opacity(0.20) : tileFill, in: Capsule())
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Layout options")
@@ -861,6 +878,8 @@ struct DocsPageStyleDock: View {
             }
             .font(.caption.weight(.medium))
             .foregroundStyle(.secondary)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
             .buttonStyle(.plain)
 
             Spacer()
@@ -868,6 +887,8 @@ struct DocsPageStyleDock: View {
             Button("Cancel", action: cancel)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
                 .buttonStyle(.plain)
 
             Button {
@@ -882,8 +903,9 @@ struct DocsPageStyleDock: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.black)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 7)
+                    .frame(minHeight: 44)
                     .background(accent, in: Capsule())
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .disabled(loadingCover || loadingBackdrop)

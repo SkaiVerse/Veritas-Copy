@@ -111,12 +111,12 @@ struct DocsTableFormat: View {
                         case .cell, .header: exit()
                         default: page = .cell
                         }
-                    } label: { Image(systemName: "chevron.backward").frame(width: 30, height: 40) }
+                    } label: { Image(systemName: "chevron.backward").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                     .accessibilityLabel("Back")
                 }
                 Text(page.rawValue).font(.headline)
                 Spacer()
-                Button { exit() } label: { Image(systemName: "xmark.circle.fill").frame(width: 36, height: 40) }
+                Button { exit() } label: { Image(systemName: "xmark.circle.fill").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                     .accessibilityLabel("Close")
             }
             Divider()
@@ -142,7 +142,7 @@ struct DocsTableFormat: View {
                     apply(draft)
                     UIAccessibility.post(notification: .announcement, argument: "Applied to " + range.docsLabel)
                 }.buttonStyle(.borderedProminent).disabled(!dirty || !current)
-            }.frame(minHeight: 42)
+            }.frame(minHeight: 44)
         }
         .padding(.horizontal, 14).padding(.vertical, 7).font(.subheadline)
         .modifier(DocsToolSurface())
@@ -222,6 +222,10 @@ struct DocsTableFormat: View {
             Rectangle().strokeBorder(draft.hasCustomBorder ? display(draft.borderColor) : DocsGridLayout.ruleColor(darkPaper: darkPaper),
                                      lineWidth: draft.hasCustomBorder ? CGFloat(draft.borderWidth) * 0.7 : DocsGridLayout.ruleWidth)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? "\(address.name), empty"
+                            : "\(address.name), \(text)")
     }
 
     private func link(_ name: String, _ target: Page, value: String = "") -> some View {
@@ -291,7 +295,7 @@ struct DocsTableFormat: View {
     private func option(_ title: String, _ icon: String, _ active: Bool, _ mixed: Bool,
                         action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).frame(maxWidth: .infinity, minHeight: 40)
+            Image(systemName: icon).frame(maxWidth: .infinity, minHeight: 44)
                 .background(active ? Color.cyan.opacity(0.2) : Color.secondary.opacity(0.1))
                 .overlay(alignment: .bottom) { if mixed { Capsule().fill(Color.cyan).frame(width: 10, height: 2) } }
         }.buttonStyle(.plain)
@@ -312,7 +316,7 @@ struct DocsTableFormat: View {
                 Text(title)
                 Spacer()
                 if selected { Image(systemName: "checkmark") }
-            }.frame(minHeight: 40).contentShape(Rectangle())
+            }.frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -400,7 +404,7 @@ struct DocsTableFormat: View {
             colorRow(.tint)
             colorRow(.border)
             Stepper("Grid Weight · \(draft.borderWidth.formatted()) pt", value: $draft.borderWidth, in: 1...4, step: 0.25)
-            Button("Reset Table Appearance") { draft.resetTableAppearance() }.frame(minHeight: 40)
+            Button("Reset Table Appearance") { draft.resetTableAppearance() }.frame(minHeight: 44)
             if draft.columns > 1 { widths }
             link("Cell Formatting", .cell)
         }
@@ -417,8 +421,8 @@ struct DocsTableFormat: View {
             Stepper("Width · \(Double(width).formatted(.number.precision(.fractionLength(1)))) pt",
                     onIncrement: { draft.resizeDivider(divider, by: sign) },
                     onDecrement: { draft.resizeDivider(divider, by: -sign) })
-            Button("Reset Column Size") { draft.resetColumnWidth(column) }.frame(minHeight: 38)
-            Button("Equalize All Columns") { draft.equalizeColumns() }.frame(minHeight: 38)
+            Button("Reset Column Size") { draft.resetColumnWidth(column) }.frame(minHeight: 44)
+            Button("Equalize All Columns") { draft.equalizeColumns() }.frame(minHeight: 44)
         }
     }
 
@@ -445,7 +449,7 @@ struct DocsTableFormat: View {
                     .overlay(RoundedRectangle(cornerRadius: target == .ink ? 12 : 6)
                         .stroke(AngularGradient(colors: [.red, .yellow, .green, .blue, .purple, .red], center: .center), lineWidth: 2))
                     .frame(width: 22, height: 22)
-            }.frame(minHeight: 36).contentShape(Rectangle())
+            }.frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 
@@ -459,12 +463,41 @@ struct DocsTableFormat: View {
         }
     }
 
-    private static let swatches = [
+    static let swatches = [
         "353638", "57585B", "858689", "E45BF6", "459BFA", "09C7DF",
         "929396", "BDBEC0", "F2F2F4", "F3C9FB", "BAD9FE", "96F1FB",
         "30D9C0", "48DB9D", "FFE576", "FFC623", "FF5259", "FF90C4",
         "B5F6EC", "BDF9DF", "FFF69B", "FFF0BD", "FFDADC"
     ]
+
+    static func swatchName(_ hex: String) -> String {
+        switch hex.uppercased() {
+        case "353638": return "Charcoal"
+        case "57585B": return "Graphite"
+        case "858689": return "Slate Gray"
+        case "E45BF6": return "Magenta"
+        case "459BFA": return "Sky Blue"
+        case "09C7DF": return "Cyan"
+        case "929396": return "Medium Gray"
+        case "BDBEC0": return "Silver Gray"
+        case "F2F2F4": return "Light Gray"
+        case "F3C9FB": return "Light Lavender"
+        case "BAD9FE": return "Light Blue"
+        case "96F1FB": return "Light Cyan"
+        case "30D9C0": return "Teal"
+        case "48DB9D": return "Mint Green"
+        case "FFE576": return "Warm Yellow"
+        case "FFC623": return "Amber"
+        case "FF5259": return "Coral Red"
+        case "FF90C4": return "Rose Pink"
+        case "B5F6EC": return "Pale Teal"
+        case "BDF9DF": return "Pale Mint"
+        case "FFF69B": return "Pale Yellow"
+        case "FFF0BD": return "Cream"
+        case "FFDADC": return "Blush Pink"
+        default: return "Color \(hex)"
+        }
+    }
 
     private var palette: some View {
         let target = page
@@ -476,18 +509,20 @@ struct DocsTableFormat: View {
                     let color = ColorRGBA(hex: "#" + hex, alpha: target == .band ? 0.25 : 1)
                     Button { paint(color, target: target); page = previous } label: {
                         RoundedRectangle(cornerRadius: target == .ink ? 20 : 8)
-                            .fill(display(color)).frame(height: 38)
+                            .fill(display(color)).frame(minHeight: 44)
                             .overlay {
                                 if selected == [color] { Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, .black) }
                             }
-                    }.accessibilityLabel(target.rawValue + " #" + hex)
+                    }
+                    .accessibilityLabel("\(target.rawValue), \(Self.swatchName(hex))")
+                    .accessibilityAddTraits(selected == [color] ? .isSelected : [])
                 }
                 ColorPicker("Custom Color", selection: Binding(get: { Color(rgba: currentColor) }, set: { value in
                     var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
                     if UIColor(value).getRed(&r, green: &g, blue: &b, alpha: &a) {
                         paint(ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a)), target: target)
                     }
-                })).labelsHidden()
+                })).labelsHidden().frame(minWidth: 44, minHeight: 44)
             }.buttonStyle(.plain)
             Button("Automatic") { paint(nil, target: target); page = previous }.frame(minHeight: 44)
         }

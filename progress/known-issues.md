@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs DT-03 DT-04 DT-25 DT-26 DS-02 DS-08 KA-06 · 2027-01-01
+
+Old previews could speak stale results or the original plain destination. Confirm VoiceOver after an edit, cancellation, composition and locale change on device.
+
 ## Docs BK-16 IX-02 IX-04 TK-27 ST-07 · 2027-01-01
 
 Windows exercised rollback of the extracted SQL on disposable tables. Run isolated hosted reconciliation, blocked recovery, real FTS5 and editor searches on Apple. Test private boards and both drawing modes after the one-time typed refresh. The subsequent OCR repopulation is incremental, so interrupted rebuilds may still need a retry.

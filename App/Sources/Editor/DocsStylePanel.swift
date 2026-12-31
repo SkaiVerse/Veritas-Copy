@@ -215,14 +215,19 @@ struct DocsStylePanel: View {
     private func palette(_ size: CGSize) -> some View {
         let width = DocsStyleScope.toolsWidth(pane: size.width, symbols: face == .type ? 8 : 6,
                                              accessibility: typeSize.isAccessibilitySize)
+        let panelInnerWidth = max(0, min(464, size.width - 16) - 24)
+        let showsScroll = typeSize.isAccessibilitySize || width > panelInnerWidth + 1
         return VStack(spacing: 4) {
             HStack(spacing: 6) {
                 if face != .main {
-                    Button("Back", systemImage: "chevron.left", action: back).font(.caption)
+                    Button("Back", systemImage: "chevron.left", action: back)
+                        .font(.caption)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 Spacer()
                 Capsule().fill(.secondary.opacity(0.45)).frame(width: 40, height: 5)
-                    .frame(width: 84, height: 36).contentShape(Rectangle())
+                    .frame(width: 84, height: 44).contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
                         .updating($drag) { value, state, _ in state = value.translation }
                         .onEnded { value in
@@ -237,8 +242,8 @@ struct DocsStylePanel: View {
                     .accessibilityLabel("Close Style")
             }
             ViewThatFits(in: .vertical) {
-                tools(width: width).fixedSize(horizontal: false, vertical: true)
-                ScrollView { tools(width: width) }
+                tools(width: width, showsIndicators: showsScroll).fixedSize(horizontal: false, vertical: true)
+                ScrollView { tools(width: width, showsIndicators: showsScroll) }
             }
         }
         .buttonStyle(.plain)
@@ -249,8 +254,8 @@ struct DocsStylePanel: View {
         .accessibilityAction(.escape) { back() }
     }
 
-    private func tools(width: CGFloat) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+    private func tools(width: CGFloat, showsIndicators: Bool) -> some View {
+        ScrollView(.horizontal, showsIndicators: showsIndicators) {
             VStack(spacing: 6) {
                 switch face {
                 case .main: primary
@@ -265,7 +270,8 @@ struct DocsStylePanel: View {
 
     private func tile(_ name: String, _ icon: String = "", active: Bool = false,
                       action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        let voLabel = name.hasPrefix("│ ") ? String(name.dropFirst(2)) : name
+        return Button(action: action) {
             Group {
                 if icon.isEmpty { Text(name).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.65) }
                 else { Image(systemName: icon).font(.body) }
@@ -274,9 +280,9 @@ struct DocsStylePanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(DocsToolKey(selected: active && !state.mixed))
-        .accessibilityLabel(name)
+        .accessibilityLabel(voLabel)
         .accessibilityAddTraits(active && !state.mixed ? .isSelected : [])
-        .help(name)
+        .help(voLabel)
     }
 
     @ViewBuilder private var primary: some View {
@@ -315,7 +321,10 @@ struct DocsStylePanel: View {
                                         lineWidth: 3).frame(width: 31, height: 31)
                     }
                     .frame(width: 54, height: 46)
-            }.accessibilityLabel("Color")
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Color")
+            .accessibilityValue(state.mixed ? "Mixed" : (fill ? "Background" : "Text"))
             tile("More…", action: more)
             tile("Font and alignment", "ellipsis") { face = .type }.frame(width: 54)
         }
@@ -335,14 +344,19 @@ struct DocsStylePanel: View {
         }
         HStack(spacing: 5) {
             ForEach(["System", "Serif", "Mono", "Round"], id: \.self) { name in
+                let active = !state.mixed && state.fontFamily == name
                 Button { command(.setFontFamily(name)) } label: {
                     VStack(spacing: 4) {
                         Text(name == "Mono" ? "00" : (name == "System" ? "Aa" : String(name.prefix(1)) + name.prefix(1).lowercased()))
                             .font(.system(size: 20, weight: .medium, design: design(name)))
                         Text(name).font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, minHeight: 72)
-                    .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
+                    .background(active ? Color.accentColor.opacity(0.16) : .primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(active ? Color.accentColor : .clear, lineWidth: 1.5))
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(name)
+                .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
         HStack {
@@ -422,8 +436,11 @@ struct DocsStylePanel: View {
             }
             if let warning { Text(warning).font(.caption) }
             Spacer()
-            Button("Apply Custom") { apply(custom) }.font(.callout.bold())
-        }.frame(minHeight: 38)
+            Button("Apply Custom") { apply(custom) }
+                .font(.callout.bold())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }.frame(minHeight: 44)
     }
 }
 
@@ -702,7 +719,10 @@ struct DocsInlineSheet: View {
                         Section("Formula") { TextField("TeX", text: $input).font(.body.monospaced()).autocorrectionDisabled() }
                         Section("Preview") {
                             if let preview = try? TextContentRenderer.equation(input, dark: dark), !input.isEmpty {
-                                ScrollView(.horizontal) { Image(uiImage: preview) }
+                                ScrollView(.horizontal) {
+                                    Image(uiImage: preview)
+                                        .accessibilityLabel("Equation preview")
+                                }
                             } else { Text("Check the expression").foregroundStyle(.secondary) }
                         }
                         Text("Editable TeX · \(formula.delimiter)x^2\(formula.delimiter)").font(.footnote)

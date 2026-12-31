@@ -660,6 +660,8 @@ IT-10 reopened for [Build 325](docs-q9.md#build-325). The renderer annotation al
 
 ## Incident history
 
+**DT-03 DT-04 DT-25 DT-26 DS-02 DS-08 KA-06** — Old previews could speak stale results or the original plain destination. Confirm VoiceOver after an edit, cancellation, composition and locale change on device. Reviewed Gemini C01 D01 D02 through a6df84f. Use one source, completion, address and locale match for the grid and formula editor. Speak the active source while waiting and retry error announcements when composition or dragging ends.
+
 **BK-16 IX-02 IX-04** — Candidate 02. Reproduce with wrong-file Docs text beside valid B, stale v4 no-board typed signature, unavailable directory and an aborted indexed_page_state deletion. Old clear lost search rows while preserving the stamp. Validate recovery and deliberate deletion separately. Test CodexIndexRecoveryTests and test_codex_index_recovery.py. Do not use a live library.
 
 **BM-03 BM-04 BM-12 BM-18 BM-19** — Candidate 02. A threshold crossed only on lift used just the first row. Anchor updates could replace the gesture owner mid-pull. Try a sparse fast flick both ways across wrapped and indented rows, hold through anchor changes, interrupt, switch pane, retry. Expect final endpoint coverage, one reflow on release, no stale selection. Exercise CodexSwipeContinuityTests, GeminiP1GeometryTests and P1 on hardware.

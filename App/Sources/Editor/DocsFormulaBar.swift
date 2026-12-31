@@ -63,6 +63,19 @@ final class DocsFormulaSession: ObservableObject {
         buffer.select(cell, dragStart: start)
     }
 
+    func currentPreview(locale: Locale) -> DocsFormulaPreview? {
+        guard !retired, let preview, preview.address == draft.address,
+              preview.locale == locale, preview.source == buffer.source,
+              preview.completion == nil || preview.completion == buffer.closedCandidate else { return nil }
+        return preview
+    }
+
+    func referenceValue(_ address: TableAddress, current: DocsFormulaPreview?) -> String {
+        if let current { return current.calculation.display(at: address) }
+        if address == draft.address { return buffer.source }
+        return draft.table.cell(row: address.row, col: address.col).text
+    }
+
     var dependencies: Set<TableAddress> {
         guard let preview, preview.source == buffer.source else { return [] }
         return preview.calculation.references(at: draft.address)
@@ -280,6 +293,26 @@ enum DocsFormulaHelp {
         default: return ""
         }
     }
+
+    static func operatorLabel(_ symbol: String) -> String {
+        switch symbol {
+        case "+": return "Add"
+        case "-": return "Subtract"
+        case "*": return "Multiply"
+        case "/": return "Divide"
+        case "(": return "Open parenthesis"
+        case ")": return "Close parenthesis"
+        case ":": return "Range colon"
+        case ",": return "Argument comma"
+        default: return symbol
+        }
+    }
+
+    static func errorAnnouncement(previous: TableFormulaError?, current: TableFormulaError?,
+                                  composing: Bool, dragging: Bool) -> String? {
+        guard !composing, !dragging, let current, current != previous else { return nil }
+        return "\(current.rawValue), \(current.explanation)"
+    }
 }
 
 enum DocsFormulaPlacement {
@@ -324,6 +357,7 @@ struct DocsFormulaBar: View {
     @State private var fallback = false
     @State private var discard = false
     @State private var submitted = false
+    @State private var announcedError: TableFormulaError?
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var highlighted: String?
     @ScaledMetric(relativeTo: .body) private var fieldHeight: CGFloat = 40
@@ -342,10 +376,23 @@ struct DocsFormulaBar: View {
     private var draft: TableFormulaDraft { session.draft }
     private var buffer: DocsFormulaBuffer { session.buffer }
     private var latest: DocsFormulaPreview? {
-        guard let preview = session.preview, preview.locale == locale, preview.source == buffer.source,
-              preview.completion == nil || preview.completion == buffer.closedCandidate else { return nil }
-        return preview
+        session.currentPreview(locale: locale)
     }
+    private func announceErrorIfReady() {
+        guard current, !submitted, let result = latest else { return }
+        if let announcement = DocsFormulaHelp.errorAnnouncement(
+            previous: announcedError,
+            current: result.error,
+            composing: session.composing,
+            dragging: session.dragging
+        ) {
+            announcedError = result.error
+            UIAccessibility.post(notification: .announcement, argument: announcement)
+        } else if result.error == nil {
+            announcedError = nil
+        }
+    }
+
     private var canApply: Bool {
         current && !session.composing && !session.dragging && !submitted && latest != nil && latest?.error == nil
     }
@@ -484,12 +531,13 @@ struct DocsFormulaBar: View {
     }
 
     private var operatorStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal, showsIndicators: typeSize.isAccessibilitySize) {
             HStack(spacing: 5) {
                 ForEach(["+", "-", "*", "/", "(", ")", ":", ","], id: \.self) { symbol in
                     Button { session.buffer.insert(symbol) } label: {
                         Text(symbol).font(.body.weight(.medium)).frame(width: 44, height: 44)
                     }
+                    .accessibilityLabel(DocsFormulaHelp.operatorLabel(symbol))
                 }
                 more
             }
@@ -536,11 +584,16 @@ struct DocsFormulaBar: View {
     private var feedback: some View {
         HStack(spacing: 4) {
             if draft.cell.spreadsheetFormula != nil {
-                Image(systemName: "exclamationmark.triangle").accessibilityLabel("Imported formula")
+                Image(systemName: "exclamationmark.triangle")
+                    .accessibilityLabel("Imported formula")
+                    .accessibilityHint("Applying replaces the original Excel expression and its cached result.")
             }
             status.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Button { UIPasteboard.general.string = buffer.source } label: {
+            Button {
+                UIPasteboard.general.string = buffer.source
+                UIAccessibility.post(notification: .announcement, argument: "Copied formula source")
+            } label: {
                 Image(systemName: "doc.on.doc").frame(width: 44, height: 44)
             }.accessibilityLabel("Copy formula source")
         }
@@ -633,6 +686,12 @@ struct DocsFormulaBar: View {
         .modifier(DocsToolSurface())
         .padding(5)
         .onChange(of: current, initial: true) { _, valid in if !valid { session.retired = true } }
+        .onChange(of: latest?.error?.rawValue) { _, _ in
+            announceErrorIfReady()
+        }
+        .onChange(of: session.composing || session.dragging) { _, busy in
+            if !busy { announceErrorIfReady() }
+        }
         .task(id: request) {
             guard !request.dragging else { return }
             let previous = session.preview?.calculation, snapshot = draft
