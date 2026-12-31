@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_content_search_prioritizes_live_owners_and_propagates_cancellation(self):
+        src = Path("App/Sources/Editor/DocsContentSearch.swift").read_text(encoding="utf-8")
+        part = src[src.index("static func scan("):src.index("static func match(")]
+        self.assertLess(part.index("live[card.id]"), part.index("!mounted.contains(card.id)"))
+        self.assertLess(part.index("!mounted.contains(card.id)"), part.index("owner = try load(card.id)"))
+        for token in ("NoteCardSummary.latestByID", "owner.id == card.id", "throw CancellationError()", "return lhs.titleMatch"):
+            self.assertIn(token, part)
+        self.assertIn("guard !store.isRecordDraft", src)
+        self.assertIn("onCancel: { worker.cancel() }", src)
+
     def test_s02_content_search_is_owner_scoped_and_read_only(self):
         code = Path("App/Sources/Editor/DocsContentSearch.swift").read_text(encoding="utf-8")
         for token in ("note.layoutMode == .textDocument", "note.deletedAt == nil", "note.isPrivateDocBoard != true",

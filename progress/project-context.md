@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.11 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
+
+Comparison 48. Resolve the latest active summary per ID, accept unsaved live snapshots, skip a mounted owner without a usable snapshot and load other Docs off the UI thread. Reject mismatched IDs, private boards, record draft stores, deleted and non-Docs owners. Keep unrelated results, report incomplete owners and propagate cancellation. Rank title matches first.
+
 ## Docs S02.10 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
 
 Comparison 48. Quick Open destinations cannot answer an owner-wide query. Add a separate read-only matcher for one Doc, including title, rich body lines, tasks, content sources, supported embedded board metadata, cells and media labels. Keep phrases within a field, require positive terms anywhere in one owner and reject late exclusions. Count distinct matching sources and capture a stable relative body occurrence. No OCR, shared index or persistence edits.

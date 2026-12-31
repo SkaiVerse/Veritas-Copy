@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.11 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
+
+codex/craft-tables after 6645c484e0c1dea92ee60eabfef4ba7da37682b7. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Resolve the latest active summary per ID, accept unsaved live snapshots, skip a mounted owner without a usable snapshot and load other Docs off the UI thread. Reject mismatched IDs, private boards, record draft stores, deleted and non-Docs owners. Keep unrelated results, report incomplete owners and propagate cancellation. Rank title matches first.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-25 IX-28 IX-29 IX-30 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 305 tests. Hosted tests simulate a newer live left body, missing right snapshot, closed title, newer deletion and cancellation. Portable checks cover read order and fallback refusal. |
+| Local Apple suite | IX-25 IX-28 IX-29 IX-30 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-25 IX-28 IX-29 IX-30 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next present the separate Search Docs results and recheck the selected hit before navigation. Validate simultaneous typing and interrupted searches on device. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.10 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
 
 codex/craft-tables after 991a90ea158cbee4b2bc083f7c3c0fb60affac4c. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Quick Open destinations cannot answer an owner-wide query. Add a separate read-only matcher for one Doc, including title, rich body lines, tasks, content sources, supported embedded board metadata, cells and media labels. Keep phrases within a field, require positive terms anywhere in one owner and reject late exclusions. Count distinct matching sources and capture a stable relative body occurrence. No OCR, shared index or persistence edits.

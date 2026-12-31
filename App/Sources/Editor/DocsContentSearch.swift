@@ -15,6 +15,64 @@ enum DocsContentSearch {
         let titleMatch: Bool
     }
 
+    struct Results: Sendable {
+        var hits = [Hit]()
+        var skipped = 0
+    }
+
+    static func read(_ cards: [NoteCardSummary], live: [UUID: VeritasDocument],
+                     mounted: Set<UUID>, query: DocsSearchQuery, store: VeritasLibraryStore) async throws -> Results {
+        guard !store.isRecordDraft else { throw DocsNavigationError.unavailable }
+        try Task.checkCancellation()
+        let worker = Task.detached(priority: .userInitiated) {
+            try scan(cards, live: live, mounted: mounted, query: query) {
+                try store.loadDocument(id: $0)
+            }
+        }
+        return try await withTaskCancellationHandler(operation: { try await worker.value },
+                                                      onCancel: { worker.cancel() })
+    }
+
+    static func scan(_ cards: [NoteCardSummary], live: [UUID: VeritasDocument],
+                     mounted: Set<UUID>, query: DocsSearchQuery,
+                     load: (UUID) throws -> VeritasDocument) throws -> Results {
+        guard query.problem == nil, !query.terms.isEmpty else { throw DocsSearchPattern.Failure.invalid }
+        let eligible = NoteCardSummary.latestByID(cards)
+        var result = Results()
+        for card in eligible.values where card.isTextDocument && !card.isWhiteboard && card.deletedAt == nil {
+            try Task.checkCancellation()
+            do {
+                let hit = try autoreleasepool { () throws -> Hit? in
+                    let owner: VeritasDocument
+                    if let active = live[card.id] {
+                        owner = active
+                    } else {
+                        // The editor can be mounting, composing, or between panes.
+                        // Do not substitute an older saved body during that window.
+                        guard !mounted.contains(card.id) else { throw DocsNavigationError.pending }
+                        owner = try load(card.id)
+                    }
+                    guard owner.id == card.id, owner.deletedAt == nil, owner.layoutMode == .textDocument,
+                          owner.isPrivateDocBoard != true else { throw DocsNavigationError.unavailable }
+                    return try match(owner, query: query)
+                }
+                if let hit { result.hits.append(hit) }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                result.skipped += 1
+            }
+        }
+        try Task.checkCancellation()
+        result.hits.sort { lhs, rhs in
+            if lhs.titleMatch != rhs.titleMatch { return lhs.titleMatch }
+            if lhs.modified != rhs.modified { return lhs.modified > rhs.modified }
+            let order = lhs.title.localizedStandardCompare(rhs.title)
+            return order == .orderedSame ? lhs.id.uuidString < rhs.id.uuidString : order == .orderedAscending
+        }
+        return result
+    }
+
     static func match(_ note: VeritasDocument, query: DocsSearchQuery) throws -> Hit? {
         guard note.layoutMode == .textDocument, note.deletedAt == nil, note.isPrivateDocBoard != true,
               query.problem == nil, !query.terms.isEmpty else { return nil }

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.11 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
+
+Device verification remains open for S02.11. Next present the separate Search Docs results and recheck the selected hit before navigation. Validate simultaneous typing and interrupted searches on device.
+
 ## Docs S02.10 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
 
 Device verification remains open for S02.10. Next connect live and saved owners with cancellation, result presentation and safe route revalidation. Linked Collection fields remain a separate search concern. Verify both handwriting modes and Split View on iPad.

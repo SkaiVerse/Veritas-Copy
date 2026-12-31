@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.11 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
+
+Codex on codex/craft-tables from 6645c48. Search live and closed Docs without stale pane fallbacks. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.10 · IX-25 IX-28 IX-29 IX-30 · 2026-12-31
 
 Codex on codex/craft-tables from 991a90e. Match mixed terms across fields of one eligible Doc. Browser integration pending. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
