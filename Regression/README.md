@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## IT-18 · Word export
+
+Use DocsScopedExportTests and open the same file independently in Word and Pages. Check Unicode, XML punctuation, empty runs, tabs, bold, table rows, heading levels, breaks before and after tables, repeated images and unique relationships. Test Letter and A4 both ways and with numbering toggled. Inspect every XML and media member in a scoped copy for secrets and hidden siblings. Abort on missing images and changed ownership. Compare share bytes to preview and check cleanup on cancel.
+
 ## IT-17 · Local Library usage
 
 Compare saved content byte lengths on a disposable copy with a known set of shared files. Include repeated references, two extensions, Collection-embedded media, a missing target, draft workspace, unreadable, oversized and linked files, trash and both handwriting modes. Cancel then refresh. Inspect read-only operation offline without a backup provider. Confirm large text and VoiceOver labels. Compare note and attachment bytes before and after.

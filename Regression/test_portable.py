@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_word_package_uses_reader_and_known_parts(self):
+        src = Path("App/Sources/Editor/DocsWordDocument.swift").read_text(encoding="utf-8")
+        for token in ('"[Content_Types].xml"', '"_rels/.rels"', '"word/_rels/document.xml.rels"',
+                      '"word/document.xml"', "try DocsOutputArchive.encode(parts)", "try DOCXParser.parse(bytes)",
+                      "pendingBreak = !body.isEmpty", "options.pageSizePoints", "options.showPageNumbers"):
+            self.assertIn(token, src)
+        self.assertNotIn("docProps/", src)
+
     def test_s04_local_usage_is_explicit_partial_and_provider_independent(self):
         library = Path("App/Sources/Library")
         settings = (library / "SettingsSheetView.swift").read_text(encoding="utf-8")

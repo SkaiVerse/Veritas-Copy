@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.17 · IT-18 IT-16 IT-14 IT-12 · 2026-12-31
+
+Device verification remains open for S04.17. Next scoped tables and page links, verified drawings and review. Verify independent Word and Pages opening and pagination on Apple.
+
 ## Docs S04.16 · IT-17 BK-14 PF-30 · 2026-12-31
 
 Device verification remains open for S04.16. Compare independent file sizes, offline refresh, large libraries and accessibility on device. Saved figures can change during a scan. Next Word export.

@@ -7,6 +7,23 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testWordPackageReadsBackTextAndDefersLeadingRepeatedAndFinalBreaks() throws {
+        var writer = DocsWordDocument(options: .init(paperSize: .a4, orientation: .landscape))
+        writer.pageBreak()
+        try writer.paragraph(DocsWordDocument.run("A & B <α>"), heading: true)
+        writer.pageBreak()
+        writer.pageBreak()
+        try writer.paragraph(DocsWordDocument.run("Next\tcell\n終"))
+        writer.pageBreak()
+        let result = try writer.finish()
+        let archive = String(decoding: result.bytes, as: UTF8.self)
+        XCTAssertEqual(result.preview, "A & B <α>\nNext\tcell\n終")
+        XCTAssertEqual(archive.components(separatedBy: "w:type=\"page\"").count, 2)
+        XCTAssertTrue(archive.contains("w:orient=\"landscape\""))
+        XCTAssertTrue(archive.contains("w:footerReference"))
+        XCTAssertFalse(archive.contains("docProps"))
+    }
+
     func testDirectAssetRootCannotExportLibraryFilesOrFollowLinkedNoteDirectories() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.17 · IT-18 IT-16 IT-14 IT-12 · 2026-12-31
+
+Comparison 137. Add a bounded document package with XML-safe runs, tabs, line and page breaks, margins, orientation and optional page numbering. Use the existing ZIP reader and independent import parser for readback. No UI exposure or external libraries in this part.
+
 ## Docs S04.16 · IT-17 BK-14 PF-30 · 2026-12-31
 
 Comparison 156. Open Settings, Connected Services, Storage & Cleanup, Library Usage. Show local saved sizes and distinct files separately from active counts and repeated references. Disclose exclusions and incomplete scans. Refresh explicitly and reject stale responses. Keep the current provider dashboard and cleanup actions unchanged.

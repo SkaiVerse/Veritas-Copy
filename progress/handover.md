@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.17 · IT-18 IT-16 IT-14 IT-12 · 2026-12-31
+
+codex/craft-tables after 940ca6936a8d727c7cd10b3604a6526b0103400a. Local-only instruction in effect. Windows Python 3.11. Comparison 137. Add a bounded document package with XML-safe runs, tabs, line and page breaks, margins, orientation and optional page numbering. Use the existing ZIP reader and independent import parser for readback. No UI exposure or external libraries in this part.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-18 IT-16 IT-14 IT-12 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 355 tests. Registered IT-18. Hosted test checks punctuation, Unicode, break boundaries, A4 landscape, footer and absent metadata. |
+| Local Apple suite | IT-18 IT-16 IT-14 IT-12 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-18 IT-16 IT-14 IT-12 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next scoped tables and page links, verified drawings and review. Verify independent Word and Pages opening and pagination on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.16 · IT-17 BK-14 PF-30 · 2026-12-31
 
 codex/craft-tables after da85afb40f5477277ae3894ff2331ecfb85b4396. Local-only instruction in effect. Windows Python 3.11. Comparison 156. Open Settings, Connected Services, Storage & Cleanup, Library Usage. Show local saved sizes and distinct files separately from active counts and repeated references. Disclose exclusions and incomplete scans. Refresh explicitly and reject stale responses. Keep the current provider dashboard and cleanup actions unchanged.
