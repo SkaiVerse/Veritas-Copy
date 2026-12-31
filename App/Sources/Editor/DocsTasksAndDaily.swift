@@ -348,6 +348,123 @@ struct DocsDailyNoteHeaderBar: View {
     }
 }
 
+/// Other owners remain navigation targets. Only the existing local card edits this Doc.
+struct DocsDailyLinkedTasks: View {
+    let day: TextNoteDay
+    let owner: UUID
+    let store: VeritasLibraryStore
+    let summaries: [NoteCardSummary]
+    let mounted: [NoteCardSummary]
+    let snapshots: @MainActor () -> [UUID: VeritasDocument]
+    let reveal: @MainActor (TextTaskRow) throws -> Void
+    @State private var scan = DocsTaskScan()
+    @State private var refresh = 0
+    @State private var loading = true
+    @State private var failure: String?
+    @State private var unavailable = 0
+    @State private var planned = [DocsPlannedTask]()
+    @State private var earlier = [DocsPlannedTask]()
+    @State private var done = [DocsPlannedTask]()
+
+    private struct Revision: Equatable {
+        let day: TextNoteDay
+        let owner: UUID
+        let cards: [NoteCardSummary]
+        let mounted: [NoteCardSummary]
+        let refresh: Int
+    }
+
+    private var revision: Revision {
+        Revision(day: day, owner: owner, cards: summaries.filter { $0.id != owner && $0.isTextDocument },
+                 mounted: mounted.filter { $0.id != owner && $0.isTextDocument }, refresh: refresh)
+    }
+
+    var body: some View {
+        let request = revision
+        return VStack(alignment: .leading, spacing: 6) {
+            if let failure { Text(failure).font(.footnote).foregroundStyle(.red) }
+            if !loading && (scan.failed + unavailable > 0 || failure != nil) {
+                Button("Some tasks unavailable · Retry") { scan = DocsTaskScan(); refresh += 1 }
+                    .font(.footnote)
+            }
+            if !loading {
+                if !planned.isEmpty { group("From other documents", items: planned) }
+                if !earlier.isEmpty { group("Earlier unfinished tasks", items: earlier) }
+                if !done.isEmpty { group("Completed in other documents", items: done) }
+            }
+        }
+        .task(id: request) { await reload(request) }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            refresh += 1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            scan = DocsTaskScan()
+            refresh += 1
+        }
+    }
+
+    private func group(_ title: String, items: [DocsPlannedTask]) -> some View {
+        DisclosureGroup {
+            ForEach(items) { item in
+                Button {
+                    do { try reveal(item.row) }
+                    catch { failure = error.localizedDescription }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(item.row.title).strikethrough(item.row.completed).lineLimit(2)
+                            Text(item.row.origin + " · " + item.badges.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "arrow.up.right.square")
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Show in Document")
+            }
+        } label: {
+            Text("\(title) (\(items.count))").font(.subheadline.weight(.semibold))
+        }
+    }
+
+    @MainActor private func reload(_ request: Revision) async {
+        loading = true
+        failure = nil
+        let live = request.mounted.isEmpty ? [:] : snapshots()
+        var cards = NoteCardSummary.latestByID(request.cards)
+        var missing = 0
+        for card in request.mounted where cards[card.id]?.deletedAt == nil {
+            guard let source = live[card.id] else {
+                cards.removeValue(forKey: card.id)
+                missing += 1
+                continue
+            }
+            cards[card.id] = NoteCardSummary(from: source)
+        }
+        do {
+            let result = try await DocsTaskScan.read(Array(cards.values), store: store, previous: scan, live: live)
+            guard !Task.isCancelled else { return }
+            scan = result
+            unavailable = missing
+            let rows = result.rows.filter { $0.noteID != owner }
+            planned = DocsPlannedTask.ordered(on: day, rows: rows)
+            earlier = DocsPlannedTask.carried(to: day, rows: rows)
+            done = DocsPlannedTask.completed(on: day, rows: rows)
+        } catch {
+            guard !Task.isCancelled else { return }
+            scan = DocsTaskScan()
+            planned = []
+            earlier = []
+            done = []
+            failure = error.localizedDescription
+        }
+        loading = false
+    }
+}
+
 // MARK: - Craft V50 Inline Daily Tasks Summary Card
 
 struct DocsDailyTasksCard: View {

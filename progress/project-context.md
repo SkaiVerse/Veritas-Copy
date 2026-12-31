@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.17 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-11 TK-19 · 2026-12-31
+
+Comparisons 34–35. Keep editable tasks in the Daily Note card. Show other Docs in separate expandable groups for planned work, rollover on Today and completed schedules. Use mounted snapshots and omit a missing live peer instead of reading its saved copy. Route source jumps through the existing pane coordinator.
+
 ## Docs F03.16 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
 
 Comparison 29. Use the Collection board pattern for a process-local Calendar drag. Transfer only identity, originating date and scan generation. Offer a highlighted target and confirmation. Recheck the generation, exact source and destination before the checked schedule operation. The date button remains available independently.

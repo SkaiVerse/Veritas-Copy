@@ -14,6 +14,22 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_daily_external_projection_uses_live_sources_and_never_edits_them(self):
+        app = Path("App/Sources/Editor")
+        code = (app / "DocsTasksAndDaily.swift").read_text(encoding="utf-8")
+        linked = code[code.index("struct DocsDailyLinkedTasks"):code.index("struct DocsDailyTasksCard")]
+        for token in ("$0.id != owner", "cards.removeValue(forKey: card.id)", "DocsTaskScan.read(",
+                      "DocsPlannedTask.ordered", "DocsPlannedTask.carried", "DocsPlannedTask.completed",
+                      "guard !Task.isCancelled", "try reveal(item.row)"):
+            self.assertIn(token, linked)
+        for token in ("saveDocument", "editOwners", "TaskWorkspace.toggle"):
+            self.assertNotIn(token, linked)
+        editor = (app / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        call = editor[editor.index("DocsDailyLinkedTasks("):editor.index("private var titleField:")]
+        for token in ("snapshots: { planningOwners }", "!bridge.lease.retired", "refreshRailNotes(preparingQuick: true)",
+                      "try openPlannedTask(row)"):
+            self.assertIn(token, call)
+
     def test_f03_calendar_drag_is_local_and_needs_explicit_confirmation(self):
         view = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
         drag = view[view.index("private struct CalendarDrag"):view.index("private struct CalendarDrop")]

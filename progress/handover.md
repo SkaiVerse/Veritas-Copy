@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.17 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-11 TK-19 · 2026-12-31
+
+codex/craft-tables after 0d976440fec7bb0ee8ae2db952eac45a63fc7cc4. Local-only instruction in effect. Windows Python 3.11. Comparisons 34–35. Keep editable tasks in the Daily Note card. Show other Docs in separate expandable groups for planned work, rollover on Today and completed schedules. Use mounted snapshots and omit a missing live peer instead of reading its saved copy. Route source jumps through the existing pane coordinator.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-11 TK-19 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 199 tests. Added live precedence, no-write and editor jump checks. Existing hosted grouped date, rollover and mounted scan fixtures apply. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-11 TK-19 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-11 TK-19 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check live peer edits, timing of refresh, large library cost, nested jumps, cancellation, accessibility and handoff. No external owner edits in the inline card. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F03.16 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
 
 codex/craft-tables after c23c7d04854ef4c6a05a93e75f0666feecf3bd17. Local-only instruction in effect. Windows Python 3.11. Comparison 29. Use the Collection board pattern for a process-local Calendar drag. Transfer only identity, originating date and scan generation. Offer a highlighted target and confirmation. Recheck the generation, exact source and destination before the checked schedule operation. The date button remains available independently.

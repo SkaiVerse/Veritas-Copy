@@ -7266,6 +7266,18 @@ public struct TextDocumentEditorView: View {
                     editTask: { id in presentTask(for: id) }
                 )
                 .padding(.top, 6)
+                if let day = document.dailyDate, let bridge = railBridge, recordSession == nil,
+                   !store.isRecordDraft && document.isContentTemplate != true {
+                    DocsDailyLinkedTasks(day: day, owner: document.id, store: store, summaries: textSummaries,
+                                         mounted: bridge.currentNotes, snapshots: { planningOwners }) { row in
+                        guard !bridge.lease.retired, !railHasDraft, document.id == textDocSessionID,
+                              document.dailyDate == day, row.noteID != document.id else {
+                            throw DocsNavigationError.pending
+                        }
+                        refreshRailNotes(preparingQuick: true)
+                        try openPlannedTask(row)
+                    }
+                }
             }
         }
     }
