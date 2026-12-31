@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.11 · IT-12 AC-11 ST-05 · 2026-12-31
+
+Device verification remains open for G05.11. Run Markdown staging and reopen on Apple, including cancellation. Next check the explicit Markdown page break marker.
+
 ## Docs G05.10 · AC-01 AC-11 IT-12 ST-05 · 2026-12-31
 
 Device verification remains open for G05.10. Run FileParsers and Apple fixtures with actual files. Verify long lines, typing, Undo and cancellation. Next check staged warnings and page break import.

@@ -4,6 +4,20 @@ import FileParsers
 @testable import Veritas
 
 final class DocsSourceAndMathR79Tests: XCTestCase {
+    @MainActor
+    func testMarkdownMetadataKeepsFollowingTaskAndEquationOnTheirRows() async throws {
+        let raw = "---\ntitle: 😀\n\n---\n- [ ] Act\n$$\nx^2\n$$"
+        let parsed = try MarkdownImporter.parse(data: Data(raw.utf8))
+        let doc = try await DocsMarkdownImportBridge.buildDocument(from: parsed, fallbackTitle: "Import",
+                                                                    dark: false, width: 540)
+        let blocks = try XCTUnwrap(doc.textBlocks)
+        XCTAssertEqual(blocks.count, 6)
+        XCTAssertEqual(TextBlockIndex(doc.richBodyPlainText, saved: blocks).blocks, blocks)
+        XCTAssertTrue(doc.richBodyPlainText.hasPrefix("---\ntitle: 😀\n\n---\n"))
+        XCTAssertNotNil(blocks.dropFirst(4).first?.task)
+        XCTAssertEqual(blocks.last?.content, .equation("x^2"))
+    }
+
     func testCompositionLineMapAndVisibleFragments() async throws {
         let source = "let 字 = 0\r\n" + String(repeating: "a", count: 70_000) + "\n"
         let marked = try await DocsCodeScan.scan(source, language: "swift", tokenize: false)

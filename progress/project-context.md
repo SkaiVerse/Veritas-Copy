@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.11 · IT-12 AC-11 ST-05 · 2026-12-31
+
+YAML frontmatter was staged as a single multiline paragraph. TextBlockIndex counts its physical lines, which could misalign subsequent task and source identities. Keep each metadata row literal including internal blanks, retain the warning, apply both construction budgets and support cancellation.
+
 ## Docs G05.10 · AC-01 AC-11 IT-12 ST-05 · 2026-12-31
 
 The reader closed a span at the first backtick, even with longer delimiters. Use a cancellable width index and consume matching runs once. Preserve all-space spans and backslashes. Coalesce adjacent code font runs before export and apply the existing literal code face at import. Block fences and offline policy unchanged.

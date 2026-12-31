@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_frontmatter_is_bounded_and_keeps_one_block_per_line(self):
+        source = Path("Packages/VeritasKit/Sources/FileParsers/MarkdownImporter.swift").read_text(encoding="utf-8")
+        section = source[source.index("if lines.first =="):source.index("while i < lines.count")]
+        self.assertIn("closeIdx < maxBlocks, closeIdx < runBudget", section)
+        self.assertIn("for row in 0...closeIdx", section)
+        self.assertIn("text: lines[row], code: true", section)
+        self.assertIn("runBudget -= 1", section)
+        self.assertNotIn(".joined(", section)
+
     def test_g05_markdown_roundtrip_uses_equal_width_code_delimiters(self):
         parser = Path("Packages/VeritasKit/Sources/FileParsers/MarkdownImporter.swift").read_text(encoding="utf-8")
         self.assertIn("lastTick[end - offset] = offset", parser)

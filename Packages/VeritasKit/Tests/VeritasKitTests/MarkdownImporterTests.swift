@@ -2,6 +2,17 @@ import XCTest
 @testable import FileParsers
 
 final class MarkdownImporterTests: XCTestCase {
+    func testFrontmatterKeepsLiteralRowsAndRespectsTheBlockLimit() throws {
+        let rows = ["---", "title: 😀", "", "tags: [A, B]", "---"]
+        let source = rows.joined(separator: "\r\n") + "\r\nBody"
+        let parsed = try MarkdownImporter.parse(data: Data(source.utf8))
+        let metadata: [ParsedMarkdownDocument.Block] = rows.map { .paragraph(runs: [.init(text: $0, code: true)]) }
+        XCTAssertEqual(parsed.blocks, metadata + [.paragraph(runs: [.init(text: "Body")])])
+        XCTAssertEqual(parsed.warnings.count, 1)
+        let long = "---\n" + String(repeating: "x\n", count: MarkdownImporter.maxBlocks) + "---"
+        XCTAssertThrowsError(try MarkdownImporter.parse(data: Data(long.utf8)))
+    }
+
     func testVariableInlineCodeFencesRoundTripLiteralSource() throws {
         let tick = "\u{60}"
         for width in 1...4 {

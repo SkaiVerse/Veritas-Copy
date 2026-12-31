@@ -161,8 +161,14 @@ public enum MarkdownImporter {
 
         // Preserve leading YAML frontmatter literally with a concise warning.
         if lines.first == "---", let closeIdx = lines.dropFirst().firstIndex(of: "---") {
-            let fmLines = lines[0...closeIdx].joined(separator: "\n")
-            blocks.append(.paragraph(runs: [.init(text: fmLines, code: true)]))
+            // Keep literal metadata aligned with TextBlockIndex. A single
+            // multiline paragraph would shift every task and source block.
+            guard closeIdx < maxBlocks, closeIdx < runBudget else { throw Limit.structure }
+            for row in 0...closeIdx {
+                if row.isMultiple(of: 256) { try Task.checkCancellation() }
+                blocks.append(.paragraph(runs: [.init(text: lines[row], code: true)]))
+                runBudget -= 1
+            }
             warn("YAML frontmatter was kept as literal text.")
             i = closeIdx + 1
         }
