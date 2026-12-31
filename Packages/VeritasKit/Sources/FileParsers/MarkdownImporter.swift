@@ -39,6 +39,7 @@ public struct ParsedMarkdownDocument: Equatable, Sendable {
         case equationBlock(source: String, unclosed: Bool)
         case table(headers: [String], rows: [[String]])
         case divider
+        case pageBreak
     }
 
     public var title: String?
@@ -56,6 +57,9 @@ public struct ParsedMarkdownDocument: Equatable, Sendable {
     }
     public var equationBlockCount: Int {
         blocks.reduce(0) { if case .equationBlock = $1 { return $0 + 1 }; return $0 }
+    }
+    public var pageBreakCount: Int {
+        blocks.reduce(0) { if case .pageBreak = $1 { return $0 + 1 }; return $0 }
     }
     public var tableCount: Int {
         blocks.reduce(0) { if case .table = $1 { return $0 + 1 }; return $0 }
@@ -247,6 +251,14 @@ public enum MarkdownImporter {
                     warn("An unclosed equation block ($$) was preserved to the end of the file.")
                 }
                 blocks.append(.equationBlock(source: eqLines.joined(separator: "\n"), unclosed: !closed))
+                continue
+            }
+
+            // Exact standalone marker emitted by Veritas. Code and math
+            // consume their own bodies before reaching this branch.
+            if line == "<!-- pagebreak -->" {
+                blocks.append(.pageBreak)
+                i += 1
                 continue
             }
 

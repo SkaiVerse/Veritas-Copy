@@ -2,6 +2,18 @@ import XCTest
 @testable import FileParsers
 
 final class MarkdownImporterTests: XCTestCase {
+    func testStandaloneBreakIsDistinctFromLiteralMarkup() throws {
+        let marker = "<!-- pagebreak -->"
+        let raw = [marker, "prefix " + marker, "~~~txt", marker, "~~~", "$$", marker, "$$",
+                   "<!-- pagebreak other -->", marker].joined(separator: "\n")
+        let parsed = try MarkdownImporter.parse(data: Data(raw.utf8))
+        XCTAssertEqual(parsed.pageBreakCount, 2)
+        XCTAssertEqual(parsed.blocks.first, .pageBreak)
+        XCTAssertEqual(parsed.blocks.last, .pageBreak)
+        XCTAssertTrue(parsed.blocks.contains(.codeBlock(languageID: "txt", source: marker, unclosed: false)))
+        XCTAssertTrue(parsed.blocks.contains(.equationBlock(source: marker, unclosed: false)))
+    }
+
     func testFrontmatterKeepsLiteralRowsAndRespectsTheBlockLimit() throws {
         let rows = ["---", "title: 😀", "", "tags: [A, B]", "---"]
         let source = rows.joined(separator: "\r\n") + "\r\nBody"

@@ -34,7 +34,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | G02 | Photos, files, playback and insertion recovery | B04 | BM-14 BM-16 BM-20 DI-07 DI-12 DI-14 DI-16 DI-20 DI-21 DI-22 | Keep photo markup open when the Doc write fails |
 | G03 | Board, sketch and audio continuity | E03 G02 | AC-07 AC-08 AC-09 AC-13 AC-15 AC-17 CL-112 CL-113 BK-14 | Check Sketch edits and save before removing a placement |
 | G04 | Code, inline notation and math | C01 | AC-01 AC-02 AC-03 AC-06 AC-16 | Check code and equation presentation against the mounted window |
-| G05 | Import, export and print fidelity | B06 D03 E03 G02 | AC-11 IT-05 IT-08 IT-09 IT-11 IT-12 IT-13 IT-14 | Keep Markdown metadata aligned with following tasks and source |
+| G05 | Import, export and print fidelity | B06 D03 E03 G02 | AC-11 IT-05 IT-08 IT-09 IT-11 IT-12 IT-13 IT-14 | Restore explicit page breaks on Markdown reimport |
 | S01 | Compatibility before new writes | A00 F01 | IT-03 IT-04 CL-109 BK-14 IN-11 | Storage decisions recorded. Old build and actual restore proof pending |
 | S02 | Advanced editing and search | B04 G01 | IX-24 IX-25 BM-01 BM-15 BL-10 | Queued |
 | S03 | Additional renderers | G04 | AC-03 AC-05 AC-16 IT-12 | Queued |

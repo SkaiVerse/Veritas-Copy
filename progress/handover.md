@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.12 · AC-11 IT-05 IT-12 IT-14 · 2026-12-31
+
+codex/craft-tables after cab94f47045fae59a520366f1d1ae0b7a82ba19e. Local-only instruction in effect. Windows Python 3.11. R6 emits an unambiguous standalone marker. Parse that exact line outside code, math and literal metadata, show the count at review and stage one empty native break block for each occurrence. Leave other markup literal. Rendering retains its existing blank sheet rules.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-11 IT-05 IT-12 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 289 tests. Package literal context checks, hosted code and trailing break round trip and portable reader/writer marker comparison. |
+| Local Apple suite | AC-11 IT-05 IT-12 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-11 IT-05 IT-12 IT-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify Pages, printing, cancellation and Undo after import. Next inspect file staging and malformed input handling. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.11 · IT-12 AC-11 ST-05 · 2026-12-31
 
 codex/craft-tables after f99d34d05c2dfb13184997718f36211ce9d75c01. Local-only instruction in effect. Windows Python 3.11. YAML frontmatter was staged as a single multiline paragraph. TextBlockIndex counts its physical lines, which could misalign subsequent task and source identities. Keep each metadata row literal including internal blanks, retain the warning, apply both construction budgets and support cancellation.

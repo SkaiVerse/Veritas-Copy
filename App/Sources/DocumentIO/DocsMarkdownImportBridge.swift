@@ -198,6 +198,9 @@ enum DocsMarkdownImportBridge {
                 tables.append(table)
                 appendLine(NSMutableAttributedString(string: "", attributes: [.font: UIFont.systemFont(ofSize: 15.5)]), block: TextBlock())
 
+            case .pageBreak:
+                appendLine(NSMutableAttributedString(string: ""), block: TextBlock(content: .pageBreak))
+
             case .divider:
                 let attr = NSMutableAttributedString(
                     string: DocsRule.regular.token,
@@ -305,6 +308,9 @@ struct DocsMarkdownImportSheet: View {
                     LabeledContent("Code blocks", value: "\(staged.parsed.codeBlockCount)")
                     LabeledContent("Equations", value: "\(staged.parsed.equationBlockCount)")
                     LabeledContent("Tables", value: "\(staged.parsed.tableCount)")
+                    if staged.parsed.pageBreakCount > 0 {
+                        LabeledContent("Page breaks", value: "\(staged.parsed.pageBreakCount)")
+                    }
                 }
 
                 if !staged.warnings.isEmpty {

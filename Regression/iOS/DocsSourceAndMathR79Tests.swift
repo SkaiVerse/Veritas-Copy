@@ -5,6 +5,22 @@ import FileParsers
 
 final class DocsSourceAndMathR79Tests: XCTestCase {
     @MainActor
+    func testMarkdownRoundTripRestoresOnlyStandalonePageBreaks() async throws {
+        let marker = TextBlockContent.pageBreak.markdown
+        let code = TextBlockContent.code(.plain, marker)
+        let raw = ["First", marker, marker, code.markdown, "Last", marker].joined(separator: "\n\n")
+        let parsed = try MarkdownImporter.parse(data: Data(raw.utf8))
+        XCTAssertEqual(parsed.pageBreakCount, 3)
+        let doc = try await DocsMarkdownImportBridge.buildDocument(from: parsed, fallbackTitle: "Review",
+                                                                    dark: false, width: 540)
+        let blocks = try XCTUnwrap(doc.textBlocks)
+        XCTAssertEqual(blocks.compactMap(\.content), [.pageBreak, .pageBreak, code, .pageBreak])
+        XCTAssertEqual(TextBlockIndex(doc.richBodyPlainText, saved: blocks).blocks, blocks)
+        XCTAssertFalse(doc.richBodyPlainText.contains(marker))
+        XCTAssertTrue(doc.richBodyPlainText.hasSuffix("Last\n"))
+    }
+
+    @MainActor
     func testMarkdownMetadataKeepsFollowingTaskAndEquationOnTheirRows() async throws {
         let raw = "---\ntitle: 😀\n\n---\n- [ ] Act\n$$\nx^2\n$$"
         let parsed = try MarkdownImporter.parse(data: Data(raw.utf8))

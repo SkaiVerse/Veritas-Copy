@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.12 · AC-11 IT-05 IT-12 IT-14 · 2026-12-31
+
+R6 emits an unambiguous standalone marker. Parse that exact line outside code, math and literal metadata, show the count at review and stage one empty native break block for each occurrence. Leave other markup literal. Rendering retains its existing blank sheet rules.
+
 ## Docs G05.11 · IT-12 AC-11 ST-05 · 2026-12-31
 
 YAML frontmatter was staged as a single multiline paragraph. TextBlockIndex counts its physical lines, which could misalign subsequent task and source identities. Keep each metadata row literal including internal blanks, retain the warning, apply both construction budgets and support cancellation.

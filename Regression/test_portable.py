@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_standalone_markdown_break_matches_the_exporter(self):
+        parser = Path("Packages/VeritasKit/Sources/FileParsers/MarkdownImporter.swift").read_text(encoding="utf-8")
+        marker = "<!-- pagebreak -->"
+        self.assertIn('if line == "' + marker + '"', parser)
+        self.assertLess(parser.index("if let fence = openingFence"), parser.index("blocks.append(.pageBreak)"))
+        self.assertIn(marker, Path("App/Sources/Editor/DocsExportPayload.swift").read_text(encoding="utf-8"))
+        bridge = Path("App/Sources/DocumentIO/DocsMarkdownImportBridge.swift").read_text(encoding="utf-8")
+        self.assertIn("block: TextBlock(content: .pageBreak)", bridge)
+        self.assertIn("staged.parsed.pageBreakCount", bridge)
+
     def test_g05_frontmatter_is_bounded_and_keeps_one_block_per_line(self):
         source = Path("Packages/VeritasKit/Sources/FileParsers/MarkdownImporter.swift").read_text(encoding="utf-8")
         section = source[source.index("if lines.first =="):source.index("while i < lines.count")]
