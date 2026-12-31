@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G01.12 · IX-16 IX-19 IX-20 IX-21 · 2026-12-31
+
+codex/craft-tables after 6d47c4fbc43f89cad5282da41199757dd2ad3382. Local-only instruction in effect. Windows Python 3.11. A missing live provider removed the mounted ID from the saved scan exclusion set. Include each active Doc from the pane ticket even while its editor is registering, report a skipped owner and allow Retry. Retain valid live rows, ordinary root navigation and saved reads for other Docs.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-16 IX-19 IX-20 IX-21 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 218 tests. Portable exclusion ordering and hosted both-pane transition, retry and absent peer fixtures added. |
+| Local Apple suite | IX-16 IX-19 IX-20 IX-21 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-16 IX-19 IX-20 IX-21 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check handoff under Quick Open and staggered four-finger entry beside both handwriting modes. Confirm no stale page or tag routes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G01.11 · IX-16 IX-24 IX-25 · 2026-12-31
 
 codex/craft-tables after 88449d95793b3074323a7aa1e040bdba85537f8a. Local-only instruction in effect. Windows Python 3.11. Find previously showed only a truncated record title for a page, text or URL match. Reuse composed-character context and current highlight options, prefer page text then saved field order with stable fallback for unmapped fields. Preserve one destination per matching record per placement.

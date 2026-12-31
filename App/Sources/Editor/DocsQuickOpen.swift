@@ -169,7 +169,7 @@ struct DocsQuickOpen: View {
         skipped = 0
         failure = nil
         var initial = DocsQuickIndex.destinations(folders, today: TextNoteDay(Date()))
-        let active = live()
+        let active = DocsQuickIndex.mounted(live(), panes: [primary, secondary], docs: folders.docs)
         for note in folders.docs {
             if let index = active[note.id] { initial.append(contentsOf: index.rows) }
         }

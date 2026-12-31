@@ -208,6 +208,18 @@ struct DocsQuickIndex {
         return list
     }
 
+    /// During a pane handoff the Doc can be mounted before its editor registers.
+    /// Keep those IDs in the exclusion set so Retry never exposes older saved tags.
+    static func mounted(_ live: [UUID: Self], panes: [UUID?], docs: [NoteCardSummary]) -> [UUID: Self] {
+        var result = live
+        let mounted = Set(panes.compactMap { $0 })
+        for card in docs where card.isTextDocument && card.deletedAt == nil &&
+            mounted.contains(card.id) && result[card.id] == nil {
+            result[card.id] = Self(skipped: 1)
+        }
+        return result
+    }
+
     static func build(cards: [NoteCardSummary], paths: [UUID: String], store: VeritasLibraryStore,
                       excluding live: Set<UUID>) async -> Self {
         let worker = Task.detached(priority: .userInitiated) {

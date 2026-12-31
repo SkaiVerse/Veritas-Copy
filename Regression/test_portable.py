@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_quick_open_excludes_unregistered_pane_docs_from_disk_reads(self):
+        editor = Path("App/Sources/Editor")
+        source = (editor / "DocsQuickOpen.swift").read_text(encoding="utf-8")
+        self.assertLess(source.index("DocsQuickIndex.mounted(live(), panes: [primary, secondary]"),
+                        source.index("excluding: Set(active.keys)"))
+        index = (editor / "DocsQuickIndex.swift").read_text(encoding="utf-8")
+        self.assertIn("mounted.contains(card.id) && result[card.id] == nil", index)
+        self.assertIn("result[card.id] = Self(skipped: 1)", index)
+        self.assertIn("!live.contains(card.id)", index)
+
     def test_g01_record_snippet_reuses_find_options(self):
         source = Path("App/Sources/Editor/DocsFindRecords.swift").read_text(encoding="utf-8")
         for part in ["options.ranges(in: text, query: query, limit: 1)", "DocsInspectorProjection.occurrenceSnippet(",

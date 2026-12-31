@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.12 · IX-16 IX-19 IX-20 IX-21 · 2026-12-31
+
+Codex on codex/craft-tables from 6d47c4f. Exclude mounted Docs from saved Quick Open scans during pane changes. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G01.11 · IX-16 IX-24 IX-25 · 2026-12-31
 
 Codex on codex/craft-tables from 88449d9. Show the matching record excerpt below its destination. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

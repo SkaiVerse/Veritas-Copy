@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.12 · IX-16 IX-19 IX-20 IX-21 · 2026-12-31
+
+Device verification remains open for G01.12. Check handoff under Quick Open and staggered four-finger entry beside both handwriting modes. Confirm no stale page or tag routes.
+
 ## Docs G01.11 · IX-16 IX-24 IX-25 · 2026-12-31
 
 Device verification remains open for G01.11. Review narrow rail truncation, color and large Collection scan costs on device.

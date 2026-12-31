@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.12 · IX-16 IX-19 IX-20 IX-21 · 2026-12-31
+
+A missing live provider removed the mounted ID from the saved scan exclusion set. Include each active Doc from the pane ticket even while its editor is registering, report a skipped owner and allow Retry. Retain valid live rows, ordinary root navigation and saved reads for other Docs.
+
 ## Docs G01.11 · IX-16 IX-24 IX-25 · 2026-12-31
 
 Find previously showed only a truncated record title for a page, text or URL match. Reuse composed-character context and current highlight options, prefer page text then saved field order with stable fallback for unmapped fields. Preserve one destination per matching record per placement.
