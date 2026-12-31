@@ -4,6 +4,21 @@ import FileParsers
 @testable import Veritas
 
 final class DocsSourceAndMathR79Tests: XCTestCase {
+    func testMarkdownProviderShortReadsStopAtTheByteLimit() throws {
+        var data = Data(repeating: 65, count: MarkdownImporter.maxFileBytes - 2)
+        var requests = [Int]()
+        try DocsMarkdownImportBridge.readLimited(into: &data) { count in
+            requests.append(count)
+            return requests.count <= 2 ? Data([66]) : nil
+        }
+        XCTAssertEqual(requests, [3, 2, 1])
+        XCTAssertEqual(data.count, MarkdownImporter.maxFileBytes)
+        XCTAssertThrowsError(try DocsMarkdownImportBridge.readLimited(into: &data) { _ in Data([67]) }) { error in
+            guard case MarkdownImporter.Limit.file = error else { return XCTFail("Expected file size error") }
+        }
+        XCTAssertEqual(data.count, MarkdownImporter.maxFileBytes)
+    }
+
     @MainActor
     func testMarkdownRoundTripRestoresOnlyStandalonePageBreaks() async throws {
         let marker = TextBlockContent.pageBreak.markdown

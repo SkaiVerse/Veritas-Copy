@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.13 · IT-12 ST-05 · 2026-12-31
+
+codex/craft-tables after dff83ec56351799b13493b2fc8a7b4f38e9f1ead. Local-only instruction in effect. Windows Python 3.11. Use only local picker URLs. Preserve the early size rejection and independently enforce 8 MiB during cancellable short reads, including an EOF probe. Propagate cancellation and the existing file-size guidance. Preserve security-scoped access and the isolated Markdown flow.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-12 ST-05 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 290 tests. Hosted short reads at the byte limit and one-byte overflow. Portable guard order and error checks. |
+| Local Apple suite | IT-12 ST-05 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-12 ST-05 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise actual Files providers and cancellation. Next check attachment integrity in TextBundle and image output. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.12 · AC-11 IT-05 IT-12 IT-14 · 2026-12-31
 
 codex/craft-tables after cab94f47045fae59a520366f1d1ae0b7a82ba19e. Local-only instruction in effect. Windows Python 3.11. R6 emits an unambiguous standalone marker. Parse that exact line outside code, math and literal metadata, show the count at review and stage one empty native break block for each occurrence. Leave other markup literal. Rendering retains its existing blank sheet rules.

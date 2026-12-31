@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.13 · IT-12 ST-05 · 2026-12-31
+
+Use only local picker URLs. Preserve the early size rejection and independently enforce 8 MiB during cancellable short reads, including an EOF probe. Propagate cancellation and the existing file-size guidance. Preserve security-scoped access and the isolated Markdown flow.
+
 ## Docs G05.12 · AC-11 IT-05 IT-12 IT-14 · 2026-12-31
 
 R6 emits an unambiguous standalone marker. Parse that exact line outside code, math and literal metadata, show the count at review and stage one empty native break block for each occurrence. Leave other markup literal. Rendering retains its existing blank sheet rules.

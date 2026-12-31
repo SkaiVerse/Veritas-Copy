@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_markdown_provider_reads_are_bounded_offline_and_cancellable(self):
+        source = Path("App/Sources/DocumentIO/DocsMarkdownImportBridge.swift").read_text(encoding="utf-8")
+        reader = source[source.index("nonisolated static func readSource"):source.index("static func stage(")]
+        self.assertLess(reader.index("guard url.isFileURL"), reader.index("FileHandle(forReadingFrom:"))
+        self.assertNotIn("Data(contentsOf:", reader)
+        self.assertIn("min(256 * 1024, remaining + 1)", reader)
+        self.assertLess(reader.index("guard chunk.count <= remaining"), reader.index("data.append(chunk)"))
+        self.assertIn("catch is CancellationError", reader)
+        self.assertIn("catch let limit as MarkdownImporter.Limit", reader)
+
     def test_g05_standalone_markdown_break_matches_the_exporter(self):
         parser = Path("Packages/VeritasKit/Sources/FileParsers/MarkdownImporter.swift").read_text(encoding="utf-8")
         marker = "<!-- pagebreak -->"

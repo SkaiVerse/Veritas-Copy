@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.13 · IT-12 ST-05 · 2026-12-31
+
+Device verification remains open for G05.13. Exercise actual Files providers and cancellation. Next check attachment integrity in TextBundle and image output.
+
 ## Docs G05.12 · AC-11 IT-05 IT-12 IT-14 · 2026-12-31
 
 Device verification remains open for G05.12. Verify Pages, printing, cancellation and Undo after import. Next inspect file staging and malformed input handling.

@@ -31,6 +31,7 @@ struct StagedMarkdownImport: Identifiable {
 enum DocsMarkdownImportBridge {
     nonisolated static func readSource(from url: URL) async throws -> ParsedMarkdownDocument {
         try Task.checkCancellation()
+        guard url.isFileURL else { throw FileParseError.unsupportedFormat("remote Markdown") }
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         let ext = url.pathExtension
@@ -39,14 +40,33 @@ enum DocsMarkdownImportBridge {
         }
         if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
            size > MarkdownImporter.maxFileBytes { throw MarkdownImporter.Limit.file }
-        let data: Data
+        var data = Data()
         do {
-            data = try Data(contentsOf: url, options: [.mappedIfSafe])
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            try readLimited(into: &data) { try handle.read(upToCount: $0) }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let limit as MarkdownImporter.Limit {
+            throw limit
         } catch {
             throw FileParseError.corruptFile(url.lastPathComponent)
         }
         let fallbackTitle = url.deletingPathExtension().lastPathComponent
         return try MarkdownImporter.parse(data: data, fallbackTitle: fallbackTitle)
+    }
+
+    /// File size metadata can be missing or stale. Probe one byte past
+    /// the capacity without retaining it, even when the provider short-reads.
+    nonisolated static func readLimited(into data: inout Data, read: (Int) throws -> Data?) throws {
+        while true {
+            try Task.checkCancellation()
+            let remaining = MarkdownImporter.maxFileBytes - data.count
+            guard remaining >= 0 else { throw MarkdownImporter.Limit.file }
+            guard let chunk = try read(min(256 * 1024, remaining + 1)), !chunk.isEmpty else { return }
+            guard chunk.count <= remaining else { throw MarkdownImporter.Limit.file }
+            data.append(chunk)
+        }
     }
 
     static func stage(_ parsed: ParsedMarkdownDocument, from url: URL, dark: Bool, width: CGFloat) async throws -> StagedMarkdownImport {
