@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.12 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 · 2026-12-31
+
+codex/craft-tables after 7df76cd589c2438147ae38b4e087b59edf572dc2. Local-only instruction in effect. Windows Python 3.11. Comparison 38. Capture just the selected civil day after successful navigation. Home and both editor roles have independent scene slots. Consume once, scroll to the day card and retain skipped-day warnings. Ordinary Done stays a fresh open. No note creation, pane swaps or focus override on restore.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 194 tests. Added scope, consume-once, scroll destination and no-create checks. Initial display-menu check included the new date restore method. Separated the menu and kept date navigation visible while scrolling, then reran. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Confirm exact source highlight, return card and keyboard on iPad. Check long lists and both orientations. Restores a card anchor rather than a pixel offset inside a long card. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F03.11 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-26 · 2026-12-31
 
 codex/craft-tables after 7ca30bc3a1c5dc86582602c4300957ed7d2594a3. Local-only instruction in effect. Windows Python 3.11. Comparison 30. Add explicit Schedule to the same day review. Require a chosen valid date. Validate all source rows and change only schedule metadata per selected block in the shared transaction. Preserve legacy prefixes, RTF and the other dates.

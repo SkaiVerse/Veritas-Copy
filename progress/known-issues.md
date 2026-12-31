@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F03.12 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 · 2026-12-31
+
+Device verification remains open for F03.12. Confirm exact source highlight, return card and keyboard on iPad. Check long lists and both orientations. Restores a card anchor rather than a pixel offset inside a long card.
+
 ## Docs F03.11 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-26 · 2026-12-31
 
 Device verification remains open for F03.11. Check device time zone changes, stale owner, independent reminders and deadlines, and calendar destination after save.

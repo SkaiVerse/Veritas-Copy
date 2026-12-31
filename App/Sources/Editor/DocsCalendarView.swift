@@ -20,6 +20,11 @@ struct DocsCalendarView: View {
     var capture: ((DocsCaptureTarget, DocsCapture, VeritasDocument?) throws -> Void)? = nil
     var live: [UUID: VeritasDocument] = [:]
     var editOwners: (@MainActor ([UUID], (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument])? = nil
+    var pane: SplitPaneRole? = nil
+    @SceneStorage("docs.calendar.return.home") private var homeReturn = Data()
+    @SceneStorage("docs.calendar.return.primary") private var primaryReturn = Data()
+    @SceneStorage("docs.calendar.return.secondary") private var secondaryReturn = Data()
+    @State private var didRestore = false
     @Environment(\.docsFolderSource) private var folderSource
     @Environment(\.dismiss) private var dismiss
     @AppStorage(DocsDailyPlan.preference) private var template = ""
@@ -77,6 +82,91 @@ struct DocsCalendarView: View {
     private var writable: Bool { (browseTask == nil && editOwners != nil) || capture != nil }
     private var weekCalendar: Calendar { DocsCalendarWeek.calendar(startingOn: weekStart) }
 
+    private var returnDay: Binding<Data> {
+        switch pane {
+        case .primary: return $primaryReturn
+        case .secondary: return $secondaryReturn
+        case nil: return $homeReturn
+        }
+    }
+
+    private func rememberAndDismiss() {
+        returnDay.wrappedValue = (try? JSONEncoder().encode(selectedDay)) ?? Data()
+        dismiss()
+    }
+
+    private func restoreDay() {
+        guard !didRestore else { return }
+        didRestore = true
+        let data = returnDay.wrappedValue
+        guard !data.isEmpty else { return }
+        returnDay.wrappedValue = Data()
+        guard let day = try? JSONDecoder().decode(TextNoteDay.self, from: data) else { return }
+        // Keep a now-skipped civil date unresolved until the user chooses another.
+        selectedDay = day
+    }
+
+    private var dateControls: some View {
+        VStack(spacing: 8) {
+            DatePicker(
+                "Selected Day",
+                selection: Binding(
+                    get: { selectedDate },
+                    set: { selectedDay = TextNoteDay($0) }
+                ),
+                displayedComponents: .date
+            )
+            .environment(\.calendar, weekCalendar)
+            HStack {
+                Button("Previous Day", systemImage: "chevron.left") {
+                    if let prev = selectedDay.adding(days: -1) { selectedDay = prev }
+                }
+                .labelStyle(.iconOnly)
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityLabel("Previous civil day")
+                Spacer()
+                Button(selectedDay == today ? "Today (active)" : "Today") {
+                    selectedDay = today
+                }
+                .fontWeight(selectedDay == today ? .semibold : .regular)
+                Spacer()
+                Button("Next Day", systemImage: "chevron.right") {
+                    if let next = selectedDay.adding(days: 1) { selectedDay = next }
+                }
+                .labelStyle(.iconOnly)
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityLabel("Next civil day")
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+        .background(.bar)
+    }
+
+    private var calendarList: some View {
+        ScrollViewReader { proxy in
+            List {
+                dayCards
+                if !showTasks && showFinished && scan.failed > 0 {
+                    Button("Partial results · \(scan.failed) unreadable Docs · Retry") { refresh += 1 }
+                }
+                if showFinished { completedWork }
+                if let notice {
+                    Section { Text(notice).foregroundStyle(.secondary).font(.caption) }
+                }
+                if let failure {
+                    Section { Text(failure).foregroundStyle(.red).font(.caption) }
+                }
+            }
+            .onAppear { restoreDay() }
+            .onChange(of: selectedDay, initial: true) { _, day in
+                guard day.date() != nil else { return }
+                proxy.scrollTo(day, anchor: .top)
+            }
+        }
+    }
+
     private var displayMenu: some View {
         Menu {
             Section("Show on Day Cards") {
@@ -97,48 +187,8 @@ struct DocsCalendarView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    DatePicker(
-                        "Selected Day",
-                        selection: Binding(
-                            get: { selectedDate },
-                            set: { selectedDay = TextNoteDay($0) }
-                        ),
-                        displayedComponents: .date
-                    )
-                    .environment(\.calendar, weekCalendar)
-                    HStack {
-                        Button("Previous Day", systemImage: "chevron.left") {
-                            if let prev = selectedDay.adding(days: -1) { selectedDay = prev }
-                        }
-                        .accessibilityLabel("Previous civil day")
-                        Spacer()
-                        Button(selectedDay == today ? "Today (active)" : "Today") {
-                            selectedDay = today
-                        }
-                        .fontWeight(selectedDay == today ? .semibold : .regular)
-                        Spacer()
-                        Button("Next Day", systemImage: "chevron.right") {
-                            if let next = selectedDay.adding(days: 1) { selectedDay = next }
-                        }
-                        .accessibilityLabel("Next civil day")
-                    }
-                    .buttonStyle(.borderless)
-                }
-
-                dayCards
-                if !showTasks && showFinished && scan.failed > 0 {
-                    Button("Partial results · \(scan.failed) unreadable Docs · Retry") { refresh += 1 }
-                }
-                if showFinished { completedWork }
-                if let notice {
-                    Section { Text(notice).foregroundStyle(.secondary).font(.caption) }
-                }
-                if let failure {
-                    Section { Text(failure).foregroundStyle(.red).font(.caption) }
-                }
-            }
+            calendarList
+            .safeAreaInset(edge: .top, spacing: 0) { dateControls }
             .disabled(request != nil)
             .navigationTitle("Calendar")
             .navigationBarTitleDisplayMode(.inline)
@@ -234,6 +284,7 @@ struct DocsCalendarView: View {
                 let tasks = week.pending[day] ?? []
                 let notes = daily[day] ?? []
                 dayCard(day, tasks: tasks, finished: week.completed[day]?.count ?? 0, notes: notes)
+                    .id(day)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
                     .listRowBackground(Color.clear)
@@ -571,7 +622,7 @@ struct DocsCalendarView: View {
             try Task.checkCancellation()
             guard selectedDay == day, index.accepts(note, creating: false) else { throw DocsPlanningError.changed }
             try openDaily(note, false)
-            dismiss()
+            rememberAndDismiss()
         case .create(let day, let key):
             guard writable, selectedDay == day, day.date() != nil else { throw TextBlockError.stale }
             _ = try DocsDailyPlan.choice(day, id: nil, in: index)
@@ -581,7 +632,7 @@ struct DocsCalendarView: View {
             _ = try DocsDailyPlan.choice(day, id: nil, in: index)
             let note = try DailyNoteWorkflow.make(day: day, subject: subject, paper: paper, narrow: narrow, template: source)
             try openDaily(note, true)
-            dismiss()
+            rememberAndDismiss()
         }
     }
 
@@ -611,7 +662,7 @@ struct DocsCalendarView: View {
 
         if let capture {
             try capture(target, payload, source)
-            dismiss()
+            rememberAndDismiss()
             return
         }
 
@@ -626,7 +677,7 @@ struct DocsCalendarView: View {
             if let note = updated.first {
                 if expectedDay != nil {
                     // The task is already durable. Do not let a failed navigation offer a second Save.
-                    do { try openDaily(note, false); dismiss() }
+                    do { try openDaily(note, false); rememberAndDismiss() }
                     catch { failure = "Task saved. Could not open its Daily Note. " + error.localizedDescription }
                 } else {
                     notice = "Scheduled in \(note.title.isEmpty ? "Document" : note.title) without creating a Daily Note."
@@ -637,7 +688,7 @@ struct DocsCalendarView: View {
             let result = try payload.append(to: note, snapshot: DocsCapture.snapshot(note), page: nil)
             try openDaily(result.note, true)
             TextTaskAlerts.shared.changed(result.note)
-            dismiss()
+            rememberAndDismiss()
         }
     }
 
@@ -665,7 +716,7 @@ struct DocsCalendarView: View {
                 if before != doc.textBlocks { try store.saveDocument(doc) }
                 openTaskSource(doc, address)
             }
-            dismiss()
+            rememberAndDismiss()
         } catch { failure = error.localizedDescription }
     }
 }

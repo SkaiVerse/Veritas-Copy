@@ -14,6 +14,20 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_calendar_restores_only_its_source_pane_and_does_not_recreate_notes(self):
+        app = Path("App/Sources/Editor")
+        code = (app / "DocsCalendarView.swift").read_text(encoding="utf-8")
+        self.assertIn("live: planningOwners, pane: railBridge?.role", (app / "TextDocumentEditorView.swift").read_text(encoding="utf-8"))
+        for token in ("case nil: return $homeReturn", "case .primary: return $primaryReturn",
+                      "case .secondary: return $secondaryReturn", "proxy.scrollTo(day", ".id(day)"):
+            self.assertIn(token, code)
+        restore = code[code.index("private func restoreDay"):code.index("private var calendarList")]
+        self.assertLess(restore.index("returnDay.wrappedValue = Data()"), restore.index("selectedDay = day"))
+        for token in ("store.", "request =", "DailyNoteWorkflow"):
+            self.assertNotIn(token, restore)
+        jump = code[code.index("private func openTask("):code.index("private struct CalendarReviewSheet")]
+        self.assertLess(jump.index("openTaskSource(doc, address)"), jump.index("rememberAndDismiss()"))
+
     def test_f03_day_reschedule_changes_only_validated_schedule_metadata(self):
         app = Path("App/Sources/Editor")
         code = (app / "DocsPlanning.swift").read_text(encoding="utf-8")

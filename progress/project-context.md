@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.12 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 · 2026-12-31
+
+Comparison 38. Capture just the selected civil day after successful navigation. Home and both editor roles have independent scene slots. Consume once, scroll to the day card and retain skipped-day warnings. Ordinary Done stays a fresh open. No note creation, pane swaps or focus override on restore.
+
 ## Docs F03.11 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-26 · 2026-12-31
 
 Comparison 30. Add explicit Schedule to the same day review. Require a chosen valid date. Validate all source rows and change only schedule metadata per selected block in the shared transaction. Preserve legacy prefixes, RTF and the other dates.

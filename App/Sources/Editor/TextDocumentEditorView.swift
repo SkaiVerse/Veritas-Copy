@@ -2833,7 +2833,7 @@ public struct TextDocumentEditorView: View {
                                  guard blockJump == nil else { throw DocsNavigationError.pending }
                                  try checkFolderOperation(operation)
                                  try openPlannedTask(row)
-                             }, capture: calendarCapture(operation), live: planningOwners)
+                             }, capture: calendarCapture(operation), live: planningOwners, pane: railBridge?.role)
         case .quick:
             quickPalette(tag: nil, operation: operation)
         case .tag(let name) where DocsInlineTags.valid(name):
