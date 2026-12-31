@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.7 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
+
+Device verification remains open for S04.7. Next stage the batch for explicit sharing and check the revision again before delivery. Verify actual Files cancellation and both handwriting modes on Apple.
+
 ## Docs S04.6 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
 
 Device verification remains open for S04.6. Next recheck the saved Collection around rendering and verified temporary staging. Attachments remain outside this text-only option. Verify Files, cancellation and independent import on Apple.

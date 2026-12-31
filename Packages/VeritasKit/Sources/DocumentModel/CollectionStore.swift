@@ -47,11 +47,15 @@ public struct CollectionStore: Sendable {
     private let marker = WriteMarker()
     public var lastWrittenRevision: UUID? { marker.get() }
 
+    /// In-memory provenance only. An unsaved record workspace must not
+    /// masquerade as a saved Collection when exporting individual files.
+    public let isRecordDraft: Bool
     private let directory: URL
     private let writeAtomically: @Sendable (Data, URL) throws -> Void
 
-    init(libraryRoot: URL,
+    init(libraryRoot: URL, isRecordDraft: Bool = false,
          writeAtomically: @escaping @Sendable (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }) {
+        self.isRecordDraft = isRecordDraft
         directory = libraryRoot.appendingPathComponent("Collections", isDirectory: true)
         self.writeAtomically = writeAtomically
     }

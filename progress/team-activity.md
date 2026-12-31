@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.7 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
+
+Codex on codex/craft-tables from a8aa3d6. Reject draft and stale owners in individual record export. Docs scope only. CollectionStore receives an in-memory owner flag. No persistence format, canvas or peer routing edits.
+
 ## Docs S04.6 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
 
 Codex on codex/craft-tables from 66b1948. Build one scoped Markdown file per Collection record. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

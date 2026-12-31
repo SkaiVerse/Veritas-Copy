@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.7 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
+
+Comparison 140. Carry the existing library record-draft indicator into its CollectionStore handle in memory only. No Codable, on-disk or write behavior changes. Check public provenance, selected view and matching saved value before projection. Re-read after rendering and reject changes or cancellation.
+
 ## Docs S04.6 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
 
 Comparison 140. Reuse the existing saved-view and complete projections. Emit stable ordinal filenames and optional YAML frontmatter with ordered JSON-quoted property pairs. Exclude record bodies in saved-view scope. Explicit Complete keeps existing field and body disclosures. No asset lookup, relationship traversal or draft reads. Limit to 1000 files, 8 MiB each and 64 MiB total.

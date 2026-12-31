@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.7 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
+
+codex/craft-tables after a8aa3d609b7aa7667c281962d4c315521d7b0b25. Local-only instruction in effect. Windows Python 3.11. Comparison 140. Carry the existing library record-draft indicator into its CollectionStore handle in memory only. No Codable, on-disk or write behavior changes. Check public provenance, selected view and matching saved value before projection. Re-read after rendering and reject changes or cancellation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-115 CL-82 CL-83 CL-86 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 345 tests. Hosted fixture exercises public, draft and stale revisions. Portable checks enforce ownership and read order. |
+| Local Apple suite | CL-115 CL-82 CL-83 CL-86 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-115 CL-82 CL-83 CL-86 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next stage the batch for explicit sharing and check the revision again before delivery. Verify actual Files cancellation and both handwriting modes on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.6 · CL-115 CL-82 CL-83 CL-86 · 2026-12-31
 
 codex/craft-tables after 66b19482b026ba691870b420e688f908bc0f204a. Local-only instruction in effect. Windows Python 3.11. Comparison 140. Reuse the existing saved-view and complete projections. Emit stable ordinal filenames and optional YAML frontmatter with ordered JSON-quoted property pairs. Exclude record bodies in saved-view scope. Explicit Complete keeps existing field and body disclosures. No asset lookup, relationship traversal or draft reads. Limit to 1000 files, 8 MiB each and 64 MiB total.

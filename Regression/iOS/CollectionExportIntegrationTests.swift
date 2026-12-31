@@ -4,6 +4,37 @@ import DocumentModel
 @testable import Veritas
 
 final class CollectionExportIntegrationTests: XCTestCase {
+    func testIndividualMarkdownRequiresAPublicAndCurrentCollection() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = VeritasLibraryStore(rootDirectory: root)
+        let draft = VeritasLibraryStore(recordDraftDirectory: root.appendingPathComponent("Draft"))
+        let field = CollectionField(name: "Topic", kind: .text)
+        let value = CollectionRecord(values: [field.id: .text("Visible")], pageText: "Private")
+        let input = VeritasCollection(name: "Items", fields: [field], records: [value])
+        let item = try await library.collections.create(input)
+        let copy = try await draft.collections.create(input)
+        func render(_ item: VeritasCollection, store: CollectionStore) async throws -> [CollectionExport.MarkdownRecord] {
+            try await CollectionExportRenderer.checkedRecords(item: item, view: item.views[0], complete: false,
+                                                              includeProperties: true, store: store)
+        }
+        let records = try await render(item, store: library.collections)
+        let text = String(decoding: try XCTUnwrap(records.first).data, as: UTF8.self)
+        XCTAssertTrue(text.contains("Visible"))
+        XCTAssertFalse(text.contains("Private"))
+        do {
+            _ = try await render(copy, store: draft.collections)
+            XCTFail("Private record workspace produced files")
+        } catch CollectionExportError.unavailable {}
+        var changed = item
+        changed.name = "Updated"
+        _ = try await library.collections.save(changed)
+        do {
+            _ = try await render(item, store: library.collections)
+            XCTFail("Stale export was accepted")
+        } catch CollectionStoreError.staleRevision(_) {}
+    }
+
     func testLongPDFAndExplicitTextPreviewOnly() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

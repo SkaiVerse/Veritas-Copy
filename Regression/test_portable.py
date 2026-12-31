@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_record_markdown_requires_public_store_and_revision_on_both_sides(self):
+        model = Path("Packages/VeritasKit/Sources/DocumentModel")
+        self.assertIn("CollectionStore(libraryRoot: base, isRecordDraft: isRecordDraft)",
+                      (model / "VeritasLibraryStore.swift").read_text(encoding="utf-8"))
+        renderer = Path("App/Sources/DocumentIO/CollectionExportRenderer.swift").read_text(encoding="utf-8")
+        body = renderer[renderer.index("static func checkedRecords"):renderer.index("static func checkedData")]
+        self.assertIn("guard !store.isRecordDraft, item.views.contains(view)", body)
+        self.assertLess(body.index("guard saved == item"), body.index("projection.markdownRecords"))
+        self.assertLess(body.index("projection.markdownRecords"), body.index("store.load(id: item.id) == saved"))
+
     def test_s04_individual_record_files_use_only_scoped_rows(self):
         src = Path("Packages/VeritasKit/Sources/DocumentModel/CollectionExport.swift").read_text(encoding="utf-8")
         stage = src[src.index("public func markdownRecords"):src.index("public func readableText")]

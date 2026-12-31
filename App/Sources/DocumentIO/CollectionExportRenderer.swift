@@ -8,6 +8,19 @@ enum CollectionExportRenderer {
         case pdf = "PDF", csv = "CSV", markdown = "Markdown", rtf = "Rich Text", json = "Editable JSON"
     }
 
+    static func checkedRecords(item: VeritasCollection, view: CollectionSavedView, complete: Bool,
+                               includeProperties: Bool, store: CollectionStore) async throws -> [CollectionExport.MarkdownRecord] {
+        try Task.checkCancellation()
+        guard !store.isRecordDraft, item.views.contains(view) else { throw CollectionExportError.unavailable }
+        let saved = try await store.load(id: item.id)
+        guard saved == item else { throw CollectionStoreError.staleRevision(item.id) }
+        let projection = try CollectionExport(saved, scope: complete ? .complete : .view(view.id))
+        let records = try projection.markdownRecords(includeProperties: includeProperties)
+        guard try await store.load(id: item.id) == saved else { throw CollectionStoreError.staleRevision(item.id) }
+        try Task.checkCancellation()
+        return records
+    }
+
     static func checkedData(item: VeritasCollection, view: CollectionSavedView, complete: Bool,
                             format: Format, store: CollectionStore) async throws -> Data {
         try Task.checkCancellation()

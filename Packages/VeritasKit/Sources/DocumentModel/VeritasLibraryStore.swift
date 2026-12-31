@@ -185,7 +185,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             base = appSupport.appendingPathComponent("VeritasLibrary", isDirectory: true)
         }
         self.rootDirectory = base
-        self.collections = CollectionStore(libraryRoot: base)
+        self.collections = CollectionStore(libraryRoot: base, isRecordDraft: isRecordDraft)
         self.notesDirectory = base.appendingPathComponent("Notes", isDirectory: true)
         self.assetsDirectory = base.appendingPathComponent("Assets", isDirectory: true)
         // Thumbnails are disposable derived data: keep them in Caches/Thumbnails
