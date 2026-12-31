@@ -5195,6 +5195,23 @@ public struct TextDocumentEditorView: View {
         }
     }
 
+    private func directTransfer(_ layout: DocsDirectLayout, ids: Set<UUID>, selection: TextBlockSelection?)
+        -> (() -> (DocsBlockTransfer, DocsTransferRoute))? {
+        guard canTransferBlocks, let selection,
+              let move = DocsBlockTransfer(layout.session, selection: selection) else { return nil }
+        return {
+            let route = transferRoute { candidate in
+                guard candidate.id == move.id, candidate.selection == selection,
+                      directSelection == ids, directLayout?.id == layout.id, !directLift,
+                      layout.route == self.route, layout.zoom == resolvedZoom,
+                      layout.accepts(document, revision: externalDocumentUndoNonce) else { return false }
+                let live = layout.pick(ids)
+                return !layout.blocked(live) && directRange(layout, pick: live) == selection
+            }
+            return (move, route)
+        }
+    }
+
     private func directBar(_ layout: DocsDirectLayout) -> some View {
         let ids = directSelection
         let pick = layout.pick(ids)
@@ -5242,7 +5259,8 @@ public struct TextDocumentEditorView: View {
                 return
             }
             reviewDocsExport()
-        }, merge: directMerge(layout, ids: ids, selection: selection), commandSelection: ids)
+        }, merge: directMerge(layout, ids: ids, selection: selection), commandSelection: ids,
+           transfer: directTransfer(layout, ids: ids, selection: selection))
     }
 
     private func selectedDirectBlockLines(layout: DocsDirectLayout, pick: DocsDirectLayout.Pick) -> [String] {

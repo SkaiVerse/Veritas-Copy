@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.33 · BM-24 BM-05 BM-08 BL-10 BK-14 · 2026-12-31
+
+codex/craft-tables after 73d84f48d228c05e64f1efca72f8afd3296386fa. Local-only instruction in effect. Windows Python 3.11. Comparison 66. Add Move to Document to Actions for eligible direct text ranges. Reuse the existing picker, peer checks and publication, validating exact range, IDs, route, zoom, locks, revision and lift state after scanning. Suppress the selection slash shortcut while the picker is in front. Preserve local Move To.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-24 BM-05 BM-08 BL-10 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 327 tests. Portable checks cover changed selections, active lifts and shared picker use. Updated the storage decision with supported scope. |
+| Local Apple suite | BM-24 BM-05 BM-08 BL-10 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-24 BM-05 BM-08 BL-10 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify both entry points, pointer and touch cancellation, source-only Undo and interrupted publication on Apple. Unsupported content stays on existing paths. Next S03 offline renderer review. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.32 · BM-24 BM-01 BM-08 BL-10 BK-14 · 2026-12-31
 
 codex/craft-tables after f86d7204512db93b754af7edf06b05f38dc45d27. Local-only instruction in effect. Windows Python 3.11. Comparison 66. Add Another Document to Move To. Recheck the originating editor, live snapshot, journal baseline, selection session, both revisions and active Doc links before publication. Only then update the destination through the host and install the source in one history step. Reject drafts, templates, open peers and unsupported ownership. No new storage format.

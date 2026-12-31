@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.33 · BM-24 BM-05 BM-08 BL-10 BK-14 · 2026-12-31
+
+Device verification remains open for S02.33. Verify both entry points, pointer and touch cancellation, source-only Undo and interrupted publication on Apple. Unsupported content stays on existing paths. Next S03 offline renderer review.
+
 ## Docs S02.32 · BM-24 BM-01 BM-08 BL-10 BK-14 · 2026-12-31
 
 Device verification remains open for S02.32. Next connect direct selections. Verify live pane changes, identical titles, source-only Undo, process interruption, index refresh and backup recovery on Apple. External links outside active Doc bodies cannot be checked.

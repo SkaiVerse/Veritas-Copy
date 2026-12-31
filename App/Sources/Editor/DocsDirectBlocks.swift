@@ -1182,6 +1182,9 @@ struct DocsDirectBar: View {
     var exportSelection: (() -> Void)? = nil
     var merge: (() -> Void)? = nil
     var commandSelection = Set<UUID>()
+    var transfer: (() -> (DocsBlockTransfer, DocsTransferRoute))? = nil
+    @State private var moving: DocsBlockTransfer?
+    @State private var moveRoute: DocsTransferRoute?
     @State private var showCommands = false
     @State private var pageStyle = false
     @State private var deleting = false
@@ -1199,7 +1202,7 @@ struct DocsDirectBar: View {
     }
 
     @ViewBuilder private var selectionCommands: some View {
-        if let merge, !locked, !commandSelection.isEmpty, kind == nil, !deleting, !pageStyle {
+        if let merge, !locked, !commandSelection.isEmpty, kind == nil, !deleting, !pageStyle, moving == nil {
             Button { showCommands = true } label: { item("Commands", "command", .accentColor) }
                 .accessibilityLabel("Block Commands")
                 .keyboardShortcut("/", modifiers: [])
@@ -1270,6 +1273,13 @@ struct DocsDirectBar: View {
                 if let exportSelection {
                     Button("Export Selection…", systemImage: "square.and.arrow.up", action: exportSelection)
                 }
+                if let transfer, !locked {
+                    Button("Move to Document…", systemImage: "arrow.right.doc.on.clipboard") {
+                        let (move, route) = transfer()
+                        moveRoute = route
+                        moving = move
+                    }
+                }
                 Button("Organize Blocks", systemImage: "list.bullet.indent", action: organize)
             } label: { item("Actions", "square.and.arrow.up") }
             Button { apply(.emptySibling) } label: { item("New Cell Block", "plus.square", .cyan) }
@@ -1291,6 +1301,9 @@ struct DocsDirectBar: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
         .shadow(color: .black.opacity(0.17), radius: 14, y: 4)
         .padding(12)
+        .sheet(item: $moving, onDismiss: { moveRoute = nil }) { move in
+            if let moveRoute { DocsTransferPicker(move: move, route: moveRoute) }
+        }
         .alert("Are you sure?", isPresented: $deleting) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) { apply(.delete) }

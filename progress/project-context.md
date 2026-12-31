@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.33 · BM-24 BM-05 BM-08 BL-10 BK-14 · 2026-12-31
+
+Comparison 66. Add Move to Document to Actions for eligible direct text ranges. Reuse the existing picker, peer checks and publication, validating exact range, IDs, route, zoom, locks, revision and lift state after scanning. Suppress the selection slash shortcut while the picker is in front. Preserve local Move To.
+
 ## Docs S02.32 · BM-24 BM-01 BM-08 BL-10 BK-14 · 2026-12-31
 
 Comparison 66. Add Another Document to Move To. Recheck the originating editor, live snapshot, journal baseline, selection session, both revisions and active Doc links before publication. Only then update the destination through the host and install the source in one history step. Reject drafts, templates, open peers and unsupported ownership. No new storage format.

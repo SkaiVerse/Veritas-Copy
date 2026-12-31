@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_direct_transfer_rechecks_exact_range_and_does_not_lift(self):
+        folder = Path("App/Sources/Editor")
+        code = (folder / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        direct = code[code.index("private func directTransfer("):code.index("private func directBar(")]
+        for token in ("canTransferBlocks", "directSelection == ids", "directLayout?.id == layout.id", "!directLift",
+                      "layout.route == self.route", "layout.accepts(document", "!layout.blocked(live)",
+                      "directRange(layout, pick: live) == selection", "candidate.selection == selection"):
+            self.assertIn(token, direct)
+        bar = (folder / "DocsDirectBlocks.swift").read_text(encoding="utf-8")
+        self.assertIn('Button("Move to Document…"', bar)
+        self.assertIn("DocsTransferPicker(move: move, route: moveRoute)", bar)
+        self.assertIn("!pageStyle, moving == nil", bar)
+
     def test_s02_organizer_move_checks_live_and_saved_owners_before_publication(self):
         folder = Path("App/Sources/Editor")
         code = (folder / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

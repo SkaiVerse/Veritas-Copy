@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.33 · BM-24 BM-05 BM-08 BL-10 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from 73d84f4. Recheck direct block selections before cross-document moves. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.32 · BM-24 BM-01 BM-08 BL-10 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from f86d720. Move eligible organizer selections to a closed document. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -69,7 +69,7 @@ These are storage dispositions for the 32 conditional comparisons. They do not s
 | 48 · Advanced search syntax | Existing read only | No new FTS fields or saved queries. Validate bounded work, cancellation, literal fallback, exact occurrence and private-board destinations. |
 | 54 · Maps | Blocked | No external provider or cached coordinates by default. Preserve ordinary links and inspect offline export and privacy. |
 | 65 · Merge paragraphs | Existing for supported rich paragraphs | Gate unsupported children, anchors, structural and task boundaries before edits. Verify full attributed runs, links, selection, undo and reopen. |
-| 66 · Cross-Doc movement | Blocked for new structures | Existing checked task movement is narrower. Require revision checks on both roots, destination durability, duplicate prevention after interruption and retained assets. |
+| 66 · Cross-Doc movement | Existing rich paragraphs only. Block new structures. | S02.28–33 use the current two-owner recovery journal, destination first. BM-24 requires interruption, retry, restore, reference and stale-edit checks. Source Undo restores a copy. Exclude tasks, attachments, structures, open peers and record drafts. |
 | 69 · Prose scripts | Blocked pending RTF proof | Test mixed baselines through TextBlockRTF, copy, reopening, PDF and unsupported export. No permanent custom keys without old-reader proof. |
 | 71 · Emoji shorthand | Existing plain text | Require explicit choice. Exclude marked text, URLs, code and formula contents. Check grapheme boundaries and chronological undo. |
 | 110 · Reciprocal external relations | Blocked | See S01.2. Validate both identities, stale edits, trash, move and restore together. |
