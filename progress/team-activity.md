@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Q03.3 · KA-10 KA-04 BM-03 DI-01 · 2026-12-31
+
+Codex on codex/craft-tables from 7e8b4cc. Share localized Docs toolbar labels between VoiceOver and pointer help. No changes to either handwriting mode.
+
 ## Docs Q03.2 · KA-10 KA-04 TK-08 WD-04 CL-96 · 2026-12-31
 
 Codex on codex/craft-tables from 2e198c5. Localize Docs destinations in the thirteen reference languages. No changes to either handwriting mode.

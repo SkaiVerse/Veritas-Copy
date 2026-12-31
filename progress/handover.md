@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Q03.3 · KA-10 KA-04 BM-03 DI-01 · 2026-12-31
+
+codex/craft-tables after 7e8b4cc63e41f98ba6e03e99625919ef8d94bad3. Local only. Windows Python 3.11. Comparison 152. Added 21 command names for navigation, pane controls, recording, editing and history to the dedicated catalog. The existing Docs icon helper uses the same local text for help and accessibility. Updated equivalent Page Style and Select Block buttons. Command routing and shortcuts stay unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | KA-10 KA-04 BM-03 DI-01 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 376 tests. Verified all literal icon and inline formatting calls plus both transient sidebar and keyboard states against the catalog. |
+| Local Apple suite | KA-10 KA-04 BM-03 DI-01 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | KA-10 KA-04 BM-03 DI-01 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check VoiceOver, hardware shortcuts, pointer, language fallback and visual review at every width. Other UI remains in English. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs Q03.2 · KA-10 KA-04 TK-08 WD-04 CL-96 · 2026-12-31
 
 codex/craft-tables after 2e198c5c2c64c81e1f97a61b17753c5c8c9277ea. Local only. Windows Python 3.11. Comparison 152. The supplied localization inventory names English and twelve other locales. Original Docs strings now cover five Library entries and four matching sheet titles. App/Docs.xcstrings uses a dedicated table and manual keys. English fallback stays independent of stored content and identifiers. No external strings or tooling copied.

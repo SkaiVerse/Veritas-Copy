@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Q03.3 · KA-10 KA-04 BM-03 DI-01 · 2026-12-31
+
+Comparison 152. Added 21 command names for navigation, pane controls, recording, editing and history to the dedicated catalog. The existing Docs icon helper uses the same local text for help and accessibility. Updated equivalent Page Style and Select Block buttons. Command routing and shortcuts stay unchanged.
+
 ## Docs Q03.2 · KA-10 KA-04 TK-08 WD-04 CL-96 · 2026-12-31
 
 Comparison 152. The supplied localization inventory names English and twelve other locales. Original Docs strings now cover five Library entries and four matching sheet titles. App/Docs.xcstrings uses a dedicated table and manual keys. English fallback stays independent of stored content and identifiers. No external strings or tooling copied.

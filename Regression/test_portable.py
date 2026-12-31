@@ -14,6 +14,20 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_q03_toolbar_commands_use_the_same_spoken_and_pointer_label(self):
+        import json
+        catalog = json.loads(Path("App/Docs.xcstrings").read_text(encoding="utf-8"))["strings"]
+        editor = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        labels = re.findall(r'(?:docsButton|inlineKey)\("([^"]+)"', editor)
+        self.assertIn("Select Block", labels)
+        self.assertIn("Strikethrough", labels)
+        for label in labels + ["Hide Keyboard", "Show Keyboard", "Hide sidebar", "Show sidebar"]:
+            self.assertIn(label, catalog)
+        helper = editor.split("private func docsButton(", 1)[1].split("private var findVisible", 1)[0]
+        self.assertIn("let localized = DocsStrings.label(title)", helper)
+        self.assertIn(".accessibilityLabel(localized)", helper)
+        self.assertIn(".help(localized)", helper)
+
     def test_q03_docs_catalog_has_all_reference_languages_and_stable_keys(self):
         import json
         catalog = json.loads(Path("App/Docs.xcstrings").read_text(encoding="utf-8"))

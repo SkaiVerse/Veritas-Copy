@@ -4900,7 +4900,7 @@ public struct TextDocumentEditorView: View {
                         Button("Open Page") { enterPage(row.id) }
                         if !docViewMode.isReadOnly {
                             Button("Style", systemImage: "textformat") { configureCard(row) }
-                            Button("Select Block", systemImage: "checkmark.circle") {
+                            Button(DocsStrings.label("Select Block"), systemImage: "checkmark.circle") {
                                 if let offset = textFlushBox.snapshot?()?.index.location(of: row.id) { selectInline(at: offset) }
                             }
                         }
@@ -6315,7 +6315,7 @@ public struct TextDocumentEditorView: View {
 
         Button("Search in Document", systemImage: "magnifyingglass", action: toggleFind)
         if classicToolbars && !docViewMode.isReadOnly {
-            Button("Page Style", systemImage: "paintbrush", action: openPageStyle)
+            Button(DocsStrings.label("Page Style"), systemImage: "paintbrush", action: openPageStyle)
         }
         if recordSession == nil {
             Toggle("Classic toolbars", isOn: $prefersClassicToolbars)
@@ -6361,10 +6361,11 @@ public struct TextDocumentEditorView: View {
     }
 
     private func docsButton(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { docsGlyph(symbol) }
+        let localized = DocsStrings.label(title)
+        return Button(action: action) { docsGlyph(symbol) }
             .buttonStyle(.plain)
-            .accessibilityLabel(title)
-            .help(title)
+            .accessibilityLabel(localized)
+            .help(localized)
     }
 
     private var findVisible: Bool {
@@ -6475,7 +6476,7 @@ public struct TextDocumentEditorView: View {
                 Menu("Export", systemImage: "square.and.arrow.up") { exportItems }
             }
             if !docViewMode.isReadOnly {
-                Button("Page Style", systemImage: "paintbrush", action: openPageStyle)
+                Button(DocsStrings.label("Page Style"), systemImage: "paintbrush", action: openPageStyle)
                 Button("Attach File", systemImage: "paperclip") {
                     do { try presentFile(nil) } catch { showToast(error.localizedDescription) }
                 }
@@ -6642,7 +6643,7 @@ public struct TextDocumentEditorView: View {
                 Menu {
                     Button("Style", action: openStyle)
                     Button("Underline") { styleCommand(.toggleUnderline) }
-                    Button("Select Block") { selectInline() }
+                    Button(DocsStrings.label("Select Block")) { selectInline() }
                     Button("Insert") { openInsert() }
                     copyMenu
                     Button("Copy Format", action: copyFormat)
@@ -6657,7 +6658,7 @@ public struct TextDocumentEditorView: View {
                 Button(action: openStyle) { Text("Aa").font(.headline).frame(width: 44, height: 44) }
                     .accessibilityLabel("Text style")
                 Menu {
-                    Button("Select Block", systemImage: "checkmark.circle") { selectInline() }.disabled(!canSelectBlock)
+                    Button(DocsStrings.label("Select Block"), systemImage: "checkmark.circle") { selectInline() }.disabled(!canSelectBlock)
                     Button("Create or edit task", systemImage: "checklist") { presentBlocks(task: true) }
                     Button("Insert table", systemImage: "tablecells") { runTableCommand() }
                     Button("Photo Library", systemImage: "photo") {
@@ -8329,7 +8330,7 @@ public struct TextDocumentEditorView: View {
     private func photoActions(_ imgObj: VeritasImageObject) -> some View {
         HStack(spacing: 12) {
             if imgObj.isAnchored && !classicToolbars && !imgObj.isLocked {
-                Button("Select Block", systemImage: "checkmark.circle") {
+                Button(DocsStrings.label("Select Block"), systemImage: "checkmark.circle") {
                     selectedImageID = nil
                     selectInline(at: imgObj.anchorCharIndex, object: imgObj.id)
                 }

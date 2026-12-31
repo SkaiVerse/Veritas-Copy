@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Q03.3 · KA-10 KA-04 BM-03 DI-01 · 2026-12-31
+
+Q03.3 remains unverified on Apple. Check VoiceOver, hardware shortcuts, pointer, language fallback and visual review at every width. Other UI remains in English.
+
 ## Docs Q03.2 · KA-10 KA-04 TK-08 WD-04 CL-96 · 2026-12-31
 
 Q03.2 remains unverified on Apple. Verify compiled resources and translation quality, system language choice, narrow viewports, RTL fallback and mixed-language content. Remaining English UI stays open.
