@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs KA-10 DT-02 DT-03 DT-17 · 2027-01-01
+
+Batch 06 keeps all 59 newly added table UI catalog keys strictly in the 13-locale `stringUnit` schema (`extractionState: "manual"`, CRLF, original 166 keys preserved verbatim). Added non-English translations are explicitly labeled as drafts pending native-speaker verification, with clear-vs-delete and row-vs-column distinctions preserved. Two `test_portable.py`-pinned literals (`Select Range` and `Copy Cells` in `DocsTableBar.swift`) stay unchanged in Gemini's branch and are handed to Codex as a paired code + test proposal so unowned `Regression/test_portable.py` is never edited here.
+
 ## Docs PF-31 · 2027-01-01
 
 The built application must be iPad only. Set target device family at target scope and check generated metadata. Do not rewrite the signed or packaged plist.

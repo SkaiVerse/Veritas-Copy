@@ -1,5 +1,13 @@
 # Veritas known issues
 
+## Docs KA-10 DT-02 DT-03 DT-17 · 2027-01-01
+
+Draft translations need native review. Additional helper-driven inspector labels and dynamic format strings remain outside this batch. Check clipping on narrow panes.
+
+## Docs KA-10 DT-02 DT-03 DT-17 · 2027-01-01
+
+Batch 06 table control localization (79 wrapped sites, 59 new `App/Docs.xcstrings` draft keys, `166 → 225`) passes Windows portable validation only. Swift compilation, hosted XCTests, VoiceOver readouts, RTL layout, narrow Split View wrapping, Classic/Daily preservation, and native-speaker review of all 59 draft translations across the 12 non-English locales remain **Unverified**. `Select Range` and `Copy Cells` in `DocsTableBar.swift` remain unwrapped due to `test_portable.py` pins (paired Codex proposal written), and `DocsTableInspector.swift` `main` pinned tiles/rows plus remaining interpolated/dynamic labels remain deferred.
+
 ## Docs TK-07 ST-07 · 2027-01-01
 
 Proportional title mapping could move links onto inserted text. Exercise a prefix insertion with emoji and a link on one word, plus a fully styled title replacement. Multiple disjoint edits may lose mixed styles inside the replaced middle.

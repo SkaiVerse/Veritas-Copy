@@ -132,7 +132,7 @@ struct DocsTableInspector: View {
         }), presenting: warning) { item in
             Button(item.destructive ? "Confirm" : "Sort", role: item.destructive ? .destructive : nil,
                    action: item.apply)
-            Button("Cancel", role: .cancel) {}
+            Button(DocsStrings.label("Cancel"), role: .cancel) {}
         } message: { Text($0.message) }
     }
 
@@ -158,17 +158,17 @@ struct DocsTableInspector: View {
             card(width: detailWidth) {
                 HStack {
                     Button { panel = nil } label: { Image(systemName: "chevron.backward").frame(width: 30, height: 40) }
-                        .accessibilityLabel("Back")
+                        .accessibilityLabel(DocsStrings.label("Back"))
                     Text(page.rawValue).bold()
                     Spacer()
                     Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").frame(width: 32, height: 40) }
-                        .accessibilityLabel("Close")
+                        .accessibilityLabel(DocsStrings.label("Close"))
                 }.padding(.horizontal, 4)
                 Divider()
                 switch page {
                 case .content: contentChoices
                 case .links:
-                    if pages.isEmpty { Text("No pages in this document").foregroundStyle(.secondary).padding() }
+                    if pages.isEmpty { Text(DocsStrings.label("No pages in this document")).foregroundStyle(.secondary).padding() }
                     ForEach(pages) { page in
                         row(page.title, "doc.text") { send(.linkPage(page.id)) }
                             .disabled(page.id == first.docsPageID)
@@ -281,7 +281,7 @@ struct DocsTableInspector: View {
             row("Page", "doc.badge.plus") { send(.createPage) }
                 .disabled(first.isFormula == true || first.spreadsheetFormula != nil)
             if first.isFormula == true || first.spreadsheetFormula != nil {
-                Text("Clear the formula before creating a page.").font(.caption).foregroundStyle(.secondary)
+                Text(DocsStrings.label("Clear the formula before creating a page.")).font(.caption).foregroundStyle(.secondary)
             }
         }
         row("Link to Page", "link", detail: .links) { panel = .links }
@@ -316,9 +316,9 @@ struct DocsTableInspector: View {
 
     @ViewBuilder private var sort: some View {
         if range.colRange.count != 1 || !range.isRectangle {
-            Text("Select a single column or cell.")
+            Text(DocsStrings.label("Select a single column or cell."))
         } else {
-            Toggle("Keep First Row Fixed", isOn: Binding(get: { table.hasHeaderRow || fixedFirst },
+            Toggle(DocsStrings.label("Keep First Row Fixed"), isOn: Binding(get: { table.hasHeaderRow || fixedFirst },
                                                         set: { fixedFirst = $0 }))
                 .disabled(table.hasHeaderRow).padding(8)
             ForEach([true, false], id: \.self) { ascending in

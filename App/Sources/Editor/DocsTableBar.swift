@@ -136,17 +136,17 @@ struct DocsTableBar: View {
     private var strip: some View {
         HStack(spacing: 6) {
             Menu {
-                Button("Select Table") { perform(.select(nil)) }
+                Button(DocsStrings.label("Select Table")) { perform(.select(nil)) }
                 if canSelectBlock && table.isAnchored && !table.isLocked {
-                    Button("Select Block") { perform(.block) }
+                    Button(DocsStrings.label("Select Block")) { perform(.block) }
                 }
                 if !table.isLocked {
-                    Button("All Cells") { perform(.select(.axis(table))) }
+                    Button(DocsStrings.label("All Cells")) { perform(.select(.axis(table))) }
                     axisPicker(rows: true)
                     axisPicker(rows: false)
                     if modern {
                         modeButtons
-                        if table.isAnchored { Button("Write Below") { perform(.writeBelow) } }
+                        if table.isAnchored { Button(DocsStrings.label("Write Below")) { perform(.writeBelow) } }
                     } else {
                         Button(modifying ? "Finish Selecting" : "Select Cells") {
                             perform(.select(selection ?? .init(tableID: table.id, anchorRow: 0, anchorCol: 0),
@@ -177,12 +177,12 @@ struct DocsTableBar: View {
                     if modern && !table.isLocked {
                         if mode == .normal && selection?.cellCount == 1 {
                             Button { showStyle(.cell) } label: { Text("Aa").font(.body.weight(.medium)) }
-                                .accessibilityLabel("Cell formatting")
+                                .accessibilityLabel(DocsStrings.label("Cell formatting"))
                             Menu {
-                                Button("Insert Row") { insert(true, range.rowRange.upperBound + 1) }
-                                Button("Insert Column") { insert(false, range.colRange.upperBound + 1) }
+                                Button(DocsStrings.label("Insert Row")) { insert(true, range.rowRange.upperBound + 1) }
+                                Button(DocsStrings.label("Insert Column")) { insert(false, range.colRange.upperBound + 1) }
                             } label: { Image(systemName: "tablecells.badge.ellipsis") }
-                            .accessibilityLabel("Insert row or column")
+                            .accessibilityLabel(DocsStrings.label("Insert row or column"))
                             if rangeCell.docsPageID == nil { formulaButton }
                             Button { perform(.edit) } label: { Image(systemName: rangeCell.docsPageID == nil ? "square.and.pencil" : "doc.text") }
                                 .accessibilityLabel(rangeCell.docsPageID == nil ? "Edit cell" : "Open page")
@@ -192,9 +192,9 @@ struct DocsTableBar: View {
                     if !table.isLocked && (selection != nil || mode == .normal) {
                         if selection != nil { LazyTypeErasedNode { cellTools } }
                         Button { showStyle(selection == nil ? .table : .cell) } label: {
-                            Label("Style", systemImage: "paintbrush")
+                            Label(DocsStrings.label("Style"), systemImage: "paintbrush")
                         }
-                        Button("Format", systemImage: "number") { showStyle(.format) }
+                        Button(DocsStrings.label("Format"), systemImage: "number") { showStyle(.format) }
                     }
                     if selection != nil || mode == .normal {
                         calculationMenu
@@ -204,9 +204,9 @@ struct DocsTableBar: View {
                             axisMenu(rows: false)
                             if selection != nil { sortMenu }
                             if modern {
-                                Button("Add Row", systemImage: "plus") { insert(true, table.rows) }
-                                Button("Add Column", systemImage: "plus") { insert(false, table.columns) }
-                                if table.isAnchored { Button("Write Below") { perform(.writeBelow) } }
+                                Button(DocsStrings.label("Add Row"), systemImage: "plus") { insert(true, table.rows) }
+                                Button(DocsStrings.label("Add Column"), systemImage: "plus") { insert(false, table.columns) }
+                                if table.isAnchored { Button(DocsStrings.label("Write Below")) { perform(.writeBelow) } }
                             }
                         }
                         tableMenu
@@ -224,7 +224,7 @@ struct DocsTableBar: View {
                     Image(systemName: "trash").foregroundStyle(.red)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                .accessibilityLabel("Delete Table")
+                .accessibilityLabel(DocsStrings.label("Delete Table"))
             }
             Button { perform(modern && mode != .normal ? .mode(.normal) : .close) } label: {
                 Image(systemName: "checkmark").bold().frame(width: 34, height: 34)
@@ -276,7 +276,7 @@ struct DocsTableBar: View {
                set: { if !$0 { pending = nil } }), presenting: pending) { item in
             Button(item.destructive ? "Confirm" : "Sort", role: item.destructive ? .destructive : nil,
                    action: item.perform)
-            Button("Cancel", role: .cancel) {}
+            Button(DocsStrings.label("Cancel"), role: .cancel) {}
         } message: { Text($0.message) }
     }
 
@@ -286,19 +286,19 @@ struct DocsTableBar: View {
     }
 
     @ViewBuilder private var modeButtons: some View {
-        Button("Select Range", systemImage: mode == .range ? "checkmark.rectangle" : "rectangle.dashed") {
+        Button(DocsStrings.label("Select Range"), systemImage: mode == .range ? "checkmark.rectangle" : "rectangle.dashed") {
             send(.mode(.range))
         }.accessibilityAddTraits(mode == .range ? .isSelected : [])
             .background(mode == .range ? Color.cyan.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 9))
         if !popup {
-            Button("Select Cells", systemImage: mode == .cells ? "checkmark.square.fill" : "square.on.square") {
+            Button(DocsStrings.label("Select Cells"), systemImage: mode == .cells ? "checkmark.square.fill" : "square.on.square") {
                 send(.mode(.cells))
             }.accessibilityAddTraits(mode == .cells ? .isSelected : [])
                 .background(mode == .cells ? Color.cyan.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 9))
         }
         if mode != .normal {
-            Button("Clear Selection") { perform(.clearPick) }.disabled(selection == nil)
-            Button("Done") { perform(.mode(.normal)) }
+            Button(DocsStrings.label("Clear Selection")) { perform(.clearPick) }.disabled(selection == nil)
+            Button(DocsStrings.label("Done")) { perform(.mode(.normal)) }
         }
     }
 
@@ -313,7 +313,7 @@ struct DocsTableBar: View {
     private var formulaButton: some View {
         Button {
             perform(.formula(table.cell(row: range.rowRange.lowerBound, col: range.colRange.lowerBound)))
-        } label: { Text(modern ? "ƒ(x)" : "ƒx").italic().bold() }.accessibilityLabel("Edit formula")
+        } label: { Text(modern ? "ƒ(x)" : "ƒx").italic().bold() }.accessibilityLabel(DocsStrings.label("Edit formula"))
     }
 
     private var cellTools: some View {
@@ -325,16 +325,16 @@ struct DocsTableBar: View {
                 }
             }
             Menu {
-                Button("Automatic") { change { VeritasTableRangeHelper.applyFill(nil, to: &$0, range: range) } }
+                Button(DocsStrings.label("Automatic")) { change { VeritasTableRangeHelper.applyFill(nil, to: &$0, range: range) } }
                 ForEach(DocsSwatch.allCases) { swatch in
                     Button(swatch.rawValue.capitalized) {
                         change { VeritasTableRangeHelper.applyFill(swatch.fill, to: &$0, range: range) }
                     }
                 }
-                Button("Custom…") { showStyle(.cell) }
-            } label: { Image(systemName: "drop.fill") }.accessibilityLabel("Cell fill")
-            Button { change { VeritasTableRangeHelper.toggleBold(in: &$0, range: range) } } label: { Image(systemName: "bold") }.accessibilityLabel("Bold")
-            Button { change { VeritasTableRangeHelper.cycleAlignment(in: &$0, range: range) } } label: { Image(systemName: "text.alignleft") }.accessibilityLabel("Cycle alignment")
+                Button(DocsStrings.label("Custom…")) { showStyle(.cell) }
+            } label: { Image(systemName: "drop.fill") }.accessibilityLabel(DocsStrings.label("Cell fill"))
+            Button { change { VeritasTableRangeHelper.toggleBold(in: &$0, range: range) } } label: { Image(systemName: "bold") }.accessibilityLabel(DocsStrings.label("Bold"))
+            Button { change { VeritasTableRangeHelper.cycleAlignment(in: &$0, range: range) } } label: { Image(systemName: "text.alignleft") }.accessibilityLabel(DocsStrings.label("Cycle alignment"))
         }
     }
 
@@ -352,11 +352,11 @@ struct DocsTableBar: View {
             if !table.isLocked {
                 // 8O.2 / G5: Modern Docs tables are margin-bound document blocks.
                 // Free-floating and wrap/front placement controls stay strictly in Classic.
-                Button("Duplicate Table") { perform(.duplicate) }
+                Button(DocsStrings.label("Duplicate Table")) { perform(.duplicate) }
                 if let convertTable {
-                    Button("Convert Table to Collection…") { if valid(table, selection) { convertTable(table) } }
+                    Button(DocsStrings.label("Convert Table to Collection…")) { if valid(table, selection) { convertTable(table) } }
                 }
-                Button("Delete Table", role: .destructive, action: requestTableRemoval)
+                Button(DocsStrings.label("Delete Table"), role: .destructive, action: requestTableRemoval)
             }
         } label: { Label(table.isLocked ? "Locked" : "Table", systemImage: "tablecells") }
     }
@@ -364,29 +364,29 @@ struct DocsTableBar: View {
     private var clipboard: some View {
         Menu {
             if modern {
-                Button("Copy Cells") { perform(.copyCells(cut: false)) }
-                Button("Copy Values") { perform(.copyValues) }
+                Button(DocsStrings.label("Copy Cells")) { perform(.copyCells(cut: false)) }
+                Button(DocsStrings.label("Copy Values")) { perform(.copyValues) }
             } else {
-                Button("Copy Values") { _ = VeritasTableRangeHelper.copyTSV(from: table, range: range) }
+                Button(DocsStrings.label("Copy Values")) { _ = VeritasTableRangeHelper.copyTSV(from: table, range: range) }
             }
-            Button("Copy Formulas") { perform(.copyCells(cut: false)) }
+            Button(DocsStrings.label("Copy Formulas")) { perform(.copyCells(cut: false)) }
                 .disabled(!table.cells.contains { $0.isFormula == true && range.contains(row: $0.row, col: $0.col) })
             if !table.isLocked {
                 Button(range.isRectangle ? "Paste Cells" : "Paste requires a rectangle") {
                     perform(.paste)
                 }.disabled(!range.isRectangle)
-                Button("Clear Cell Formatting") {
+                Button(DocsStrings.label("Clear Cell Formatting")) {
                     confirm("Clear formatting?", "\(range.cellCount) cells. Contents will stay.") {
                         change { $0.clearFormatting { range.contains(row: $0, col: $1) } }
                     }
                 }
-                Button("Clear Contents", role: .destructive) {
+                Button(DocsStrings.label("Clear Contents"), role: .destructive) {
                     confirm("Clear contents?", "\(range.cellCount) cells. Formatting will stay.") {
                         change(keep: false) { VeritasTableRangeHelper.clearCells(in: &$0, range: range) }
                     }
                 }
             }
-        } label: { Label("Clipboard", systemImage: "doc.on.clipboard") }
+        } label: { Label(DocsStrings.label("Clipboard"), systemImage: "doc.on.clipboard") }
     }
 
     private func axisPicker(rows: Bool) -> some View {
@@ -425,9 +425,9 @@ struct DocsTableBar: View {
                 }.disabled(last == count - 1)
             }
             if !rows {
-                Button("Reset Column Width") { change { $0.resetColumnWidth(first) } }
+                Button(DocsStrings.label("Reset Column Width")) { change { $0.resetColumnWidth(first) } }
                     .disabled(indices.count != 1)
-                Button("Equalize All Columns") { change { $0.equalizeColumns() } }
+                Button(DocsStrings.label("Equalize All Columns")) { change { $0.equalizeColumns() } }
             }
             let targets = selection == nil ? (rows ? VeritasTableCellRange.axis(table, row: count - 1)
                                                    : .axis(table, column: count - 1)) : range
@@ -457,14 +457,14 @@ struct DocsTableBar: View {
     }
 
     private var sortMenu: some View {
-        Menu("Sort") {
+        Menu(DocsStrings.label("Sort")) {
             if range.colRange.count != 1 || !range.isRectangle {
-                Text("Select a single column or cell.")
+                Text(DocsStrings.label("Select a single column or cell."))
             } else if table.rows <= (table.hasHeaderRow ? 2 : 1) {
-                Text("At least two data rows required.")
+                Text(DocsStrings.label("At least two data rows required."))
             } else {
-                if !table.hasHeaderRow { Section("All Rows") { sortActions(false) } }
-                if table.rows > 2 { Section("Keep First Row Fixed") { sortActions(true) } }
+                if !table.hasHeaderRow { Section(DocsStrings.label("All Rows")) { sortActions(false) } }
+                if table.rows > 2 { Section(DocsStrings.label("Keep First Row Fixed")) { sortActions(true) } }
             }
         }
     }
@@ -485,14 +485,14 @@ struct DocsTableBar: View {
 
     private var calculationMenu: some View {
         Menu {
-            Button("Calculate Selection") {
+            Button(DocsStrings.label("Calculate Selection")) {
                 let calc = TableCalculation(table)
                 let cells = table.cells.filter { range.contains(row: $0.row, col: $0.col) }
                 let values = cells.map { calc.value(at: TableAddress($0.row, $0.col)) }
                 summary = DocsSummary(title: label, values: TableSelectionSummary(evaluated: values))
             }
             if range.cellCount == 1 {
-                Section("From Here") {
+                Section(DocsStrings.label("From Here")) {
                     if range.rowRange.lowerBound > 0 { direction("Above", .above) }
                     if range.rowRange.upperBound + 1 < table.rows { direction("Below", .below) }
                     if range.colRange.lowerBound > 0 { direction("Left", .left) }
@@ -502,12 +502,12 @@ struct DocsTableBar: View {
             if modern && range.colRange.count == 1 && !table.isLocked {
                 let col = range.colRange.lowerBound
                 let activeOp = table.docsColumnSummary(forColumn: col)?.operation
-                Menu("Column Summary Footer") {
+                Menu(DocsStrings.label("Column Summary Footer")) {
                     Button {
                         change(keep: true) { $0.setDocsColumnSummary(nil, column: col) }
                     } label: {
-                        if activeOp == nil { Label("None", systemImage: "checkmark") }
-                        else { Text("None") }
+                        if activeOp == nil { Label(DocsStrings.label("None"), systemImage: "checkmark") }
+                        else { Text(DocsStrings.label("None")) }
                     }
                     ForEach(VeritasTableObject.DocsSummaryOperation.allCases, id: \.rawValue) { op in
                         Button {
@@ -519,7 +519,7 @@ struct DocsTableBar: View {
                     }
                 }
             }
-        } label: { Label("Calculate", systemImage: "sum") }
+        } label: { Label(DocsStrings.label("Calculate"), systemImage: "sum") }
     }
 
     private func direction(_ title: String, _ direction: VeritasTableObject.Direction) -> some View {
@@ -565,7 +565,7 @@ private struct DocsSummaryView: View {
             }
             .navigationTitle(snapshot.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar { Button(DocsStrings.label("Done")) { dismiss() } }
         }
     }
 

@@ -2,6 +2,29 @@
 
 ## Resume here
 
+### Docs KA-10 DT-02 DT-03 DT-17 · 2027-01-01
+
+Local candidate codex/integration-76. Gemini Batch 06 through aefe1adf plus both proposed pinned controls. Localize 81 static table sites using 61 new keys across 13 locales. Preserve 166 original entries and both Select Range and Copy Cells action checks. Removing the label wrappers reconstructs all three original Swift sources exactly. The proposed CRLF-only check failed all three tests on the LF catalogue tracked with text=auto. Require consistent LF or CRLF and reject bare CR and mixed endings across platforms.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | KA-10 DT-02 DT-03 DT-17 | python -B Regression/check.py and git diff --check | Passed | 433 portable tests. Full repeated 433 then stopped at missing Swift. |
+| Apple and hardware | KA-10 DT-02 DT-03 DT-17 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Check compact menu sizing and VoiceOver in all locales on iPad. Confirm range mode, copy without cut, clear versus delete, and keyboard navigation in either pane. Revert only this local change if the test regresses. No worker checkout changes.
+
+### Docs KA-10 DT-02 DT-03 DT-17 · 2027-01-01
+
+gemini/docs-ui-02 after 39c6be2e0aa4b91ee21257b9a3840fdb184573dd. Local only (Gemini batch 06 — `Q03` table controls and VoiceOver localization). Wrapped **79** fixed UI literals (`10` existing-key sites: `Back`, `Bold`, `Cancel`, `Done`, `Select Block`; plus `69` draft sites) with `DocsStrings.label(...)` across `App/Sources/Editor/DocsTableBar.swift` (47 sites), `App/Sources/Editor/DocsTableFormat.swift` (25 sites), and `App/Sources/Editor/DocsTableInspector.swift` (7 sites), and appended **59** new strict 13-locale `stringUnit` draft entries to `App/Docs.xcstrings` (`166 → 225` keys; original 166 entries preserved byte-for-byte with CRLF endings). All 59 new translations (`de`, `es`, `fr`, `hu`, `it`, `ja`, `ko`, `pl`, `pt-BR`, `vi`, `zh-Hans`, `zh-Hant`) are **drafts pending native-speaker verification**. Verified byte-exact round-trip when stripping only `DocsStrings.label(...)` wrappers from all three Swift files (roles, destructive prompts, disabled checks, menu order, bindings, shortcuts, coordinates, formulas, and geometry untouched). Kept both `test_portable.py`-pinned literals untouched in `DocsTableBar.swift` (`Button("Select Range"` at L289 and `Button("Copy Cells")` at L367) and left `DocsTableInspector.swift` pinned `main` tiles/rows untouched; wrote paired Codex proposal at `Veritas-72h/Gemini/Proposals/GEMINI-06-PINNED-TABLE-CONTROLS-39c6be2.md`. Added `Regression/test_gemini_table_localization.py`. Classic, Daily, storage, CI, shared tests, and both handwriting modes are unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows portable | KA-10 DT-02 DT-03 DT-17 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py | Passed | 598 catalogue entries (inventory only). 403 portable tests passed in 13.071s (`check.py` exit 0; `check.py --full` portable phase 403 passed in 12.390s before exiting 1 at `swift missing. Apple tests unverified.`). Verified `catalog_prefix_byte_exact_crlf=True`, `catalog_deleted_lines=[]`, `new_cat_lf_only=0`, and byte-exact round-trip (`roundtrip_exact=True`, `new_lf_only=0`) across `DocsTableBar.swift` (47), `DocsTableFormat.swift` (25), and `DocsTableInspector.swift` (7). `guard.py check` and `git diff --check` exit 0. |
+| Apple | KA-10 DT-02 DT-03 DT-17 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py --full | Unverified | Apple toolchain unavailable on Windows. Deferred to Codex Apple run. |
+| Device | KA-10 DT-02 DT-03 DT-17 | 13-locale native review, table strip/format/inspector controls in narrow Split View, VoiceOver labels, destructive confirmations, RTL, Classic, Daily, Pages/Infinite handwriting | Unverified | No physical iPad or native-speaker review available. Codex to integrate pinned `Select Range` and `Copy Cells` proposal with `test_portable.py`. |
+
+Rollback only this local commit on `gemini/docs-ui-02`; no model, storage, host, Classic, Daily, CI, or peer branch state changed. R8 remains on hold.
+
 ### Docs TK-07 ST-07 · 2027-01-01
 
 Local candidate codex/integration-76. Reviewed DeepSeek through 9bab63b1. Retain unchanged task title runs on both sides of a rename. The changed span inherits only consistent title attributes. Preserve marker, indentation, completion handling and offset updates. No storage, reminder or canvas changes.

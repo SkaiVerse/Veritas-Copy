@@ -112,16 +112,16 @@ struct DocsTableFormat: View {
                         default: page = .cell
                         }
                     } label: { Image(systemName: "chevron.backward").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
-                    .accessibilityLabel("Back")
+                    .accessibilityLabel(DocsStrings.label("Back"))
                 }
                 Text(page.rawValue).font(.headline)
                 Spacer()
                 Button { exit() } label: { Image(systemName: "xmark.circle.fill").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
-                    .accessibilityLabel("Close")
+                    .accessibilityLabel(DocsStrings.label("Close"))
             }
             Divider()
             if !current {
-                Label("Selection changed or locked. Reopen Format.", systemImage: "lock")
+                Label(DocsStrings.label("Selection changed or locked. Reopen Format."), systemImage: "lock")
             } else {
                 ScrollView {
                     content.id(page)
@@ -133,11 +133,11 @@ struct DocsTableFormat: View {
             }
             Divider()
             HStack {
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                Button(DocsStrings.label("Cancel"), action: cancel).keyboardShortcut(.cancelAction)
                 Spacer()
                 Text(range.docsLabel).font(.caption.monospacedDigit()).lineLimit(1)
                 Spacer()
-                Button("Apply") {
+                Button(DocsStrings.label("Apply")) {
                     guard current, dirty else { return }
                     apply(draft)
                     UIAccessibility.post(notification: .announcement, argument: "Applied to " + range.docsLabel)
@@ -149,9 +149,9 @@ struct DocsTableFormat: View {
         .background { DocsDraftDismissal(dirty: dirty && current) { discard = true } }
         .animation(reduce ? nil : .easeInOut(duration: 0.17), value: page)
         .onChange(of: current) { _, valid in if !valid { stale = true } }
-        .confirmationDialog("Discard table formatting?", isPresented: $discard, titleVisibility: .visible) {
-            Button("Discard", role: .destructive, action: cancel)
-            Button("Keep Editing", role: .cancel) {}
+        .confirmationDialog(DocsStrings.label("Discard table formatting?"), isPresented: $discard, titleVisibility: .visible) {
+            Button(DocsStrings.label("Discard"), role: .destructive, action: cancel)
+            Button(DocsStrings.label("Keep Editing"), role: .cancel) {}
         }
         .task(id: headers) {
             let snapshot = draft
@@ -199,7 +199,7 @@ struct DocsTableFormat: View {
             .background(paper.background)
         }
         .frame(height: 60)
-        .accessibilityLabel("Selected cell preview")
+        .accessibilityLabel(DocsStrings.label("Selected cell preview"))
     }
 
     private func sample(_ cell: VeritasTableCell) -> some View {
@@ -277,16 +277,16 @@ struct DocsTableFormat: View {
                 }
             }
             link("Aa  " + (names.count > 1 ? "Mixed" : ((names.first ?? nil) ?? "Default Font")), .font)
-            Text("Cell Format").font(.caption.smallCaps()).foregroundStyle(.secondary)
+            Text(DocsStrings.label("Cell Format")).font(.caption.smallCaps()).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             link(format, .number)
-            Text("Cell Style").font(.caption.smallCaps()).foregroundStyle(.secondary)
+            Text(DocsStrings.label("Cell Style")).font(.caption.smallCaps()).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             colorRow(.band)
             colorRow(.fill)
             colorRow(.ink)
             link("Table Style", .table)
-            Button("Clear Cell Style") {
+            Button(DocsStrings.label("Clear Cell Style")) {
                 draft.clearFormatting { range.contains(row: $0, col: $1) }
             }.frame(minHeight: 44)
         }
@@ -346,7 +346,7 @@ struct DocsTableFormat: View {
         let formats = Set(samples.map(\.numberFormat))
         let value = formats.count == 1 ? formats.first ?? nil : nil
         return VStack(spacing: 3) {
-            if formats.count > 1 { Text("Mixed").foregroundStyle(.secondary) }
+            if formats.count > 1 { Text(DocsStrings.label("Mixed")).foregroundStyle(.secondary) }
             check("Plain Text", selected: formats == [nil]) { setFormat(nil) }
             ForEach([TableNumberFormat.Kind.number, .percent, .currency], id: \.self) { kind in
                 check(kind.rawValue.capitalized, selected: value?.kind == kind) {
@@ -365,7 +365,7 @@ struct DocsTableFormat: View {
             Stepper("Decimal Places · \(value.places)", value: Binding(get: { value.places }, set: {
                 setFormat(TableNumberFormat(value.kind, places: $0, grouping: value.grouping, currencyCode: value.currencyCode))
             }), in: TableNumberFormat.precisionRange)
-            Toggle("Group Thousands", isOn: Binding(get: { value.grouping }, set: {
+            Toggle(DocsStrings.label("Group Thousands"), isOn: Binding(get: { value.grouping }, set: {
                 setFormat(TableNumberFormat(value.kind, places: value.places, grouping: $0, currencyCode: value.currencyCode))
             }))
             if value.kind == .currency {
@@ -377,12 +377,12 @@ struct DocsTableFormat: View {
                         TableCurrencyList(code: Binding(get: { value.currencyCode }, set: {
                             setFormat(TableNumberFormat(.currency, places: value.places, grouping: value.grouping, currencyCode: $0))
                         }))
-                        .toolbar { Button("Cancel") { currencyPicker = false } }
+                        .toolbar { Button(DocsStrings.label("Cancel")) { currencyPicker = false } }
                     }
                 }
-                Text("Changing currency does not convert amounts.").font(.caption)
+                Text(DocsStrings.label("Changing currency does not convert amounts.")).font(.caption)
             }
-            if value.kind == .percent { Text("1 represents 100%.").font(.caption) }
+            if value.kind == .percent { Text(DocsStrings.label("1 represents 100%.")).font(.caption) }
         }
     }
 
@@ -390,10 +390,10 @@ struct DocsTableFormat: View {
         VStack(spacing: 12) {
             Toggle(isOn: Binding(get: { draft.hasHeaderRow }, set: {
                 draft.setHeaders(row: $0, column: draft.hasHeaderColumn)
-            })) { Label("Header Row", systemImage: "rectangle.topthird.inset.filled") }
+            })) { Label(DocsStrings.label("Header Row"), systemImage: "rectangle.topthird.inset.filled") }
             Toggle(isOn: Binding(get: { draft.hasHeaderColumn }, set: {
                 draft.setHeaders(row: draft.hasHeaderRow, column: $0)
-            })) { Label("Header Column", systemImage: "rectangle.leftthird.inset.filled") }
+            })) { Label(DocsStrings.label("Header Column"), systemImage: "rectangle.leftthird.inset.filled") }
         }.tint(.cyan).padding(.vertical, 6)
     }
 
@@ -404,7 +404,7 @@ struct DocsTableFormat: View {
             colorRow(.tint)
             colorRow(.border)
             Stepper("Grid Weight · \(draft.borderWidth.formatted()) pt", value: $draft.borderWidth, in: 1...4, step: 0.25)
-            Button("Reset Table Appearance") { draft.resetTableAppearance() }.frame(minHeight: 44)
+            Button(DocsStrings.label("Reset Table Appearance")) { draft.resetTableAppearance() }.frame(minHeight: 44)
             if draft.columns > 1 { widths }
             link("Cell Formatting", .cell)
         }
@@ -415,14 +415,14 @@ struct DocsTableFormat: View {
         let sign = column == divider ? -1.0 : 1.0
         let width = draft.columnLayout(width: CGFloat(draft.rect.width)).width(column)
         return VStack {
-            Picker("Column", selection: $column) {
+            Picker(DocsStrings.label("Column"), selection: $column) {
                 ForEach(0..<draft.columns, id: \.self) { i in Text(String(TableAddress(0, i).name.dropLast())).tag(i) }
             }
             Stepper("Width · \(Double(width).formatted(.number.precision(.fractionLength(1)))) pt",
                     onIncrement: { draft.resizeDivider(divider, by: sign) },
                     onDecrement: { draft.resizeDivider(divider, by: -sign) })
-            Button("Reset Column Size") { draft.resetColumnWidth(column) }.frame(minHeight: 44)
-            Button("Equalize All Columns") { draft.equalizeColumns() }.frame(minHeight: 44)
+            Button(DocsStrings.label("Reset Column Size")) { draft.resetColumnWidth(column) }.frame(minHeight: 44)
+            Button(DocsStrings.label("Equalize All Columns")) { draft.equalizeColumns() }.frame(minHeight: 44)
         }
     }
 
@@ -443,7 +443,7 @@ struct DocsTableFormat: View {
             HStack {
                 Text(target.rawValue)
                 Spacer()
-                if choices.count > 1 { Text("Mixed").foregroundStyle(.secondary) }
+                if choices.count > 1 { Text(DocsStrings.label("Mixed")).foregroundStyle(.secondary) }
                 RoundedRectangle(cornerRadius: target == .ink ? 12 : 6)
                     .fill(color.map(display) ?? .clear)
                     .overlay(RoundedRectangle(cornerRadius: target == .ink ? 12 : 6)
@@ -524,7 +524,7 @@ struct DocsTableFormat: View {
                     }
                 })).labelsHidden().frame(minWidth: 44, minHeight: 44)
             }.buttonStyle(.plain)
-            Button("Automatic") { paint(nil, target: target); page = previous }.frame(minHeight: 44)
+            Button(DocsStrings.label("Automatic")) { paint(nil, target: target); page = previous }.frame(minHeight: 44)
         }
     }
 }

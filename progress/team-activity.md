@@ -1,5 +1,13 @@
 # Veritas team activity
 
+## Docs KA-10 DT-02 DT-03 DT-17 · 2027-01-01
+
+Isolated integration candidate only. Gemini Batch 06 through aefe1adf plus both proposed pinned controls. Localize 81 static table sites using 61 new keys across 13 locales. Preserve 166 original entries and both Select Range and Copy Cells action checks. Removing the label wrappers reconstructs all three original Swift sources exactly.
+
+## Docs KA-10 DT-02 DT-03 DT-17 · 2027-01-01
+
+Gemini batch 06 resumed on `gemini/docs-ui-02` after `39c6be2` (separate from DeepSeek's checkout and integration parent `0b2167a`). Scoped strictly to `App/Docs.xcstrings` (`166 → 225`), `DocsTableBar.swift` (47 wrapped), `DocsTableFormat.swift` (25 wrapped), `DocsTableInspector.swift` (7 wrapped), `Regression/test_gemini_table_localization.py`, and progress records. Paired Codex proposal written for pinned `Select Range` and `Copy Cells`. No shared tests, model, storage, CI, Classic, Daily, or handwriting changes.
+
 ## Docs TK-07 ST-07 · 2027-01-01
 
 Isolated integration candidate only. Reviewed DeepSeek through 9bab63b1. Retain unchanged task title runs on both sides of a rename. The changed span inherits only consistent title attributes. Preserve marker, indentation, completion handling and offset updates. No storage, reminder or canvas changes.

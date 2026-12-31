@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs KA-10 DT-02 DT-03 DT-17 · 2027-01-01 (Gemini Batch 06)
+
+The owner authorized resuming the Gemini lane in `D:/Veritas-Gemini` (`gemini/docs-ui-02`) for one bounded local table localization and VoiceOver assignment (`sites.csv`: 81 sites, 10 existing, 69 draft / 59 new keys, 2 pinned deferred to Codex proposal), stopping after verification, checkpoint packet, and clean pause. No publishing, CI, or handwriting changes.
+
 ## Docs PF-31 · 2027-01-01
 
 Owner requested a local-only iPad configuration correction and separate worker integration while testing build 353. No further runner authorized.

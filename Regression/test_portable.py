@@ -2658,7 +2658,7 @@ class EvidenceTests(unittest.TestCase):
         host = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
         strip = (editor / "DocsTableBar.swift").read_text(encoding="utf-8")
         panel = (editor / "DocsTableInspector.swift").read_text(encoding="utf-8")
-        self.assertIn('Button("Copy Cells") { perform(.copyCells(cut: false)) }', strip)
+        self.assertIn('Button(DocsStrings.label("Copy Cells")) { perform(.copyCells(cut: false)) }', strip)
         self.assertIn("send(formulas ? .copyCells(cut: false) : .copyValues)", panel)
         scope = host.split("private func tableControls(", 1)[1].split("case .paste:", 1)[0]
         self.assertLess(scope.index("guard valid(table, scope)"), scope.index("case .copyValues:"))
@@ -2745,7 +2745,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertLess(main.index('row("Clear Cell Contents"'), main.index('row("Delete Table"'))
         self.assertIn("table.docsRemovalMessage", main)
         self.assertIn("send(.mode(mode == .range ? .normal : .range))", selection.split("private var first:", 1)[0])
-        self.assertIn('Button("Select Range"', (editor / "DocsTableBar.swift").read_text(encoding="utf-8"))
+        self.assertIn('Button(DocsStrings.label("Select Range")', (editor / "DocsTableBar.swift").read_text(encoding="utf-8"))
 
     def test_d01_grid_inherits_paper_and_owns_default_rules(self):
         root = Path(__file__).parent.parent
