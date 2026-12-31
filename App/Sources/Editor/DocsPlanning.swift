@@ -577,6 +577,34 @@ enum DocsTaskTitles {
     }
 }
 
+/// Copy a bounded root excerpt, never a nested page body or the entire note.
+struct DocsDailyPreview {
+    let excerpt: String
+    let cover: String?
+    let position: Double
+
+    init?(_ note: VeritasDocument, card: NoteCardSummary) {
+        guard note.id == card.id, note.dailyDate != nil, note.dailyDate == card.dailyDate,
+              note.deletedAt == nil, note.isContentTemplate != true, note.isPrivateDocBoard != true,
+              note.layoutMode == .textDocument else { return nil }
+        cover = note.textPageStyle?.coverFilename.flatMap {
+            VeritasLibraryStore.isContentAddressedAssetName($0) ? $0 : nil
+        }
+        position = note.textPageStyle?.coverPosition ?? 0.5
+        let lines = note.richBodyPlainText.prefix(256).split(separator: "\n", omittingEmptySubsequences: false)
+        var values: [String] = []
+        for (index, line) in lines.enumerated() {
+            if let blocks = note.textBlocks {
+                guard blocks.indices.contains(index), blocks[index].depth == 0 else { continue }
+            }
+            let text = line.replacingOccurrences(of: "\u{FFFC}", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty && text != card.title { values.append(text) }
+            if values.count == 3 { break }
+        }
+        excerpt = String(values.joined(separator: " · ").prefix(120))
+    }
+}
+
 /// The optional cache lives for one Calendar presentation. Only reuse successful reads
 /// with an unchanged summary. Open panes always supply live snapshots.
 struct DocsTaskScan {
@@ -584,6 +612,7 @@ struct DocsTaskScan {
         let card: NoteCardSummary
         let rows: [TextTaskRow]
         let mounted: Bool
+        var preview: DocsDailyPreview? = nil
     }
     var titles = [String: AttributedString]()
     var entries = [UUID: Entry]()
@@ -646,7 +675,8 @@ struct DocsTaskScan {
                     continue
                 }
                 let rows = try TextTaskRow.checkedRows(in: note)
-                result.entries[card.id] = Entry(card: card, rows: rows, mounted: live[card.id] != nil)
+                result.entries[card.id] = Entry(card: card, rows: rows, mounted: live[card.id] != nil,
+                                                preview: remindersOnly || includeTitles ? nil : DocsDailyPreview(note, card: card))
                 if includeTitles {
                     result.titles.merge(DocsTaskTitles.project(note, rows: rows)) { _, fresh in fresh }
                 }

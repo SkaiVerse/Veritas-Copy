@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.13 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 · 2026-12-31
+
+codex/craft-tables after c700f69fbc19f13cbbf8fdf81ccf3ca39ef52e04. Local-only instruction in effect. Windows Python 3.11. Comparison 27. Selected day previews use the verified Calendar scan for up to 120 root characters. Decode only a 192-pixel thumbnail of a content-addressed Docs cover in a background task. Keep duplicate owner labels and independent actions. Legacy and unavailable covers use text only.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 195 tests. Added thumbnail guards and hosted excerpt bounds, nested exclusion and changed-day tests. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare typography, thumbnail crop and duplicate titles on iPad. Check large libraries, missing covers, stale previews and scrolling. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F03.12 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 · 2026-12-31
 
 codex/craft-tables after 7df76cd589c2438147ae38b4e087b59edf572dc2. Local-only instruction in effect. Windows Python 3.11. Comparison 38. Capture just the selected civil day after successful navigation. Home and both editor roles have independent scene slots. Consume once, scroll to the day card and retain skipped-day warnings. Ordinary Done stays a fresh open. No note creation, pane swaps or focus override on restore.

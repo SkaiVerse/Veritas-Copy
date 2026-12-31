@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.13 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 · 2026-12-31
+
+Comparison 27. Selected day previews use the verified Calendar scan for up to 120 root characters. Decode only a 192-pixel thumbnail of a content-addressed Docs cover in a background task. Keep duplicate owner labels and independent actions. Legacy and unavailable covers use text only.
+
 ## Docs F03.12 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 · 2026-12-31
 
 Comparison 38. Capture just the selected civil day after successful navigation. Home and both editor roles have independent scene slots. Consume once, scroll to the day card and retain skipped-day warnings. Ordinary Done stays a fresh open. No note creation, pane swaps or focus override on restore.

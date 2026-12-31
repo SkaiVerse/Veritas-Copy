@@ -4,6 +4,19 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    func testDailyPreviewUsesOnlyBoundedRootTextAndTheMatchingDay() throws {
+        let day = TextNoteDay(Date())
+        var note = dated(day)
+        note.richBodyPlainText = "Heading\nNested private\n" + String(repeating: "z", count: 500)
+        note.textBlocks = [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock()]
+        let card = NoteCardSummary(from: note)
+        let preview = try XCTUnwrap(DocsDailyPreview(note, card: card))
+        XCTAssertFalse(preview.excerpt.contains("Nested private"))
+        XCTAssertEqual(preview.excerpt.count, 120)
+        note.dailyDate = day.adding(days: 1)
+        XCTAssertNil(DocsDailyPreview(note, card: card))
+    }
+
     @MainActor
     func testCalendarReschedulePreservesRTFAndOtherDatesOrRejectsWholeSet() async throws {
         var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "○ One\n- [ ] Two\n☑ Done")

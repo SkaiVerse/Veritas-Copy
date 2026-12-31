@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_day_thumbnail_has_bounded_decoding_and_no_second_note_load(self):
+        app = Path("App/Sources/Editor")
+        code = (app / "DocsCalendarView.swift").read_text(encoding="utf-8")
+        thumb = code[code.index("private struct DailyThumbnail"):code.index("private struct CalendarReviewSheet")]
+        for token in ("Task.detached", "kCGImageSourceThumbnailMaxPixelSize: 192", "!Task.isCancelled", "DocsPageLayout.crop"):
+            self.assertIn(token, thumb)
+        for token in ("loadDocument", "UIImage(contentsOfFile", "saveDocument"):
+            self.assertNotIn(token, thumb)
+        plan = (app / "DocsPlanning.swift").read_text(encoding="utf-8")
+        self.assertIn("remindersOnly || includeTitles ? nil : DocsDailyPreview", plan)
+
     def test_f03_calendar_restores_only_its_source_pane_and_does_not_recreate_notes(self):
         app = Path("App/Sources/Editor")
         code = (app / "DocsCalendarView.swift").read_text(encoding="utf-8")

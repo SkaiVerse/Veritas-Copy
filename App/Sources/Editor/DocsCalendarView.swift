@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 import DocumentModel
 
 /// Offline-first Home Calendar navigator for Docs (8P.7 / R11–R13 / A01 / A04).
@@ -390,7 +391,19 @@ struct DocsCalendarView: View {
                 if matches.count > 1 { Text("Multiple notes for this day. Choose one.").foregroundStyle(.secondary) }
                 ForEach(matches) { card in
                     Button { request = .open(card.id, selectedDay) } label: {
-                        Label(DocsDailyPlan.label(card, folders: folders), systemImage: "doc.text")
+                        let preview = scan.entries[card.id]?.preview
+                        HStack(spacing: 10) {
+                            DailyThumbnail(card: card, preview: preview, store: store)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(matches.count > 1 ? DocsDailyPlan.label(card, folders: folders) : card.title)
+                                    .font(.subheadline.weight(.semibold))
+                                if let preview, !preview.excerpt.isEmpty {
+                                    Text(preview.excerpt).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                            }
+                        }
+                        .multilineTextAlignment(.leading)
                     }
                 }
                 if writable && matches.isEmpty {
@@ -718,6 +731,51 @@ struct DocsCalendarView: View {
             }
             rememberAndDismiss()
         } catch { failure = error.localizedDescription }
+    }
+}
+
+private struct DailyThumbnail: View {
+    let card: NoteCardSummary
+    let preview: DocsDailyPreview?
+    let store: VeritasLibraryStore
+    @State private var loaded: (String, UIImage)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let loaded, loaded.0 == preview?.cover {
+                GeometryReader { geo in
+                    let rect = DocsPageLayout.crop(loaded.1.size, in: CGRect(origin: .zero, size: geo.size),
+                                                   position: preview?.position ?? 0.5)
+                    Image(uiImage: loaded.1).resizable().frame(width: rect.width, height: rect.height)
+                        .position(x: rect.midX, y: rect.midY)
+                }
+                .frame(height: 18)
+                .clipped()
+            }
+            Text(card.title).font(.system(size: 7, weight: .bold)).lineLimit(2)
+            if let preview {
+                Text(preview.excerpt).font(.system(size: 5)).lineLimit(4)
+            }
+        }
+        .foregroundStyle(.primary)
+        .padding(5)
+        .frame(width: 56, height: 70, alignment: .topLeading)
+        .background(.background, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
+        .task(id: preview?.cover) {
+            loaded = nil
+            guard let name = preview?.cover else { return }
+            let url = store.globalAssetURL(for: name)
+            let image = await Task.detached(priority: .utility) { () -> UIImage? in
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+                let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                                 kCGImageSourceCreateThumbnailWithTransform: true,
+                                                 kCGImageSourceThumbnailMaxPixelSize: 192]
+                guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+                return UIImage(cgImage: thumbnail)
+            }.value
+            if !Task.isCancelled, let image { loaded = (name, image) }
+        }
     }
 }
 

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F03.13 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 · 2026-12-31
+
+Codex on codex/craft-tables from c700f69. Daily Note miniature and root excerpt. Docs Calendar presentation only. No ink engine, canvas or document format changes.
+
 ## Docs F03.12 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 · 2026-12-31
 
 Codex on codex/craft-tables from 7df76cd. Restore the source day independently per pane. Docs Calendar presentation only. No ink engine, canvas or document format changes.
