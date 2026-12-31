@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_sidebar_share_reviews_the_exact_owner_and_asset_root(self):
+        editor = Path("App/Sources/Editor")
+        source = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        methods = source[source.index("private func reviewFolderDoc"):source.index("private func changeFolderDoc")]
+        for part in ["note.id == document.id { reviewDocsExport()", "DocsExportSource.folder(note",
+                     "source.folderCard.map { store.assetDirectory(for: $0.id) } ?? assetDirectory",
+                     "try source.validateFolderDelivery", "!folderMounts(bridge).contains(card.id)",
+                     "source.matches(document, origin: insertionOrigin", "exportSource?.id == source.id"]:
+            self.assertIn(part, methods)
+        self.assertNotIn("UIActivityViewController", methods)
+        self.assertNotIn("openRailDocument", methods)
+
     def test_g01_reviewed_folder_share_checks_full_doc_at_delivery(self):
         editor = Path("App/Sources/Editor")
         source = (editor / "DocsExportSource.swift").read_text(encoding="utf-8")

@@ -1804,11 +1804,7 @@ public struct TextDocumentEditorView: View {
                 Text("Updates the display label in this Doc while preserving the original file extension and stored asset.")
             }
             .sheet(item: $exportSource) { source in
-                DocsExportSheet(source: source, store: store.collections, assetDirectory: assetDirectory,
-                               isCurrent: {
-                                   ownsActivePane && exportSource?.id == source.id && document.id == textDocSessionID &&
-                                   source.matches(document, origin: insertionOrigin, revision: externalDocumentUndoNonce)
-                               })
+                exportReview(source)
             }
             .sheet(item: $sketchTicket, onDismiss: {
                 if sketchTicket == nil, let pending = pendingMediaRequest, pending.option.kind == .sketch {
@@ -2556,8 +2552,46 @@ public struct TextDocumentEditorView: View {
             },
             open: { id in
                 do { try openRailDocument(id) } catch { showToast(error.localizedDescription) }
-            }, close: closeRailTab, change: folderPublisher == nil ? nil : changeFolderDoc
+            }, close: closeRailTab, change: folderPublisher == nil ? nil : changeFolderDoc,
+           share: reviewFolderDoc
         )
+    }
+
+    private func folderMounts(_ bridge: DocsSplitBridge) -> Set<UUID> {
+        var ids = Set([bridge.primary, bridge.secondary].compactMap { $0 })
+        for editor in bridge.session.editors.values where !editor.lease.retired { ids.insert(editor.id) }
+        return ids
+    }
+
+    private func reviewFolderDoc(_ note: NoteCardSummary) {
+        guard ownsActivePane, !railHasDraft, exportSource == nil, document.id == textDocSessionID,
+              let bridge = railBridge, bridge.session.active == nil, railFolders.byID[note.id] == note else {
+            showToast(DocsNavigationError.changed.localizedDescription)
+            return
+        }
+        if note.id == document.id { reviewDocsExport(); return }
+        do {
+            exportSource = try DocsExportSource.folder(note, mounted: folderMounts(bridge), store: store)
+        } catch {
+            showToast("Couldn’t review this Doc. Check pending saves or open it in its own pane.")
+        }
+    }
+
+    private func exportReview(_ source: DocsExportSource) -> some View {
+        let directory = source.folderCard.map { store.assetDirectory(for: $0.id) } ?? assetDirectory
+        return DocsExportSheet(source: source, store: store.collections, assetDirectory: directory,
+            validateDelivery: {
+                guard source.folderCard != nil else { return }
+                guard let bridge = railBridge else { throw DocsNavigationError.changed }
+                try source.validateFolderDelivery(mounted: folderMounts(bridge), store: store)
+            }, isCurrent: {
+                guard ownsActivePane, exportSource?.id == source.id, document.id == textDocSessionID else { return false }
+                if let card = source.folderCard {
+                    guard let bridge = railBridge, bridge.session.active == nil else { return false }
+                    return !folderMounts(bridge).contains(card.id) && railFolders.byID[card.id] == card
+                }
+                return source.matches(document, origin: insertionOrigin, revision: externalDocumentUndoNonce)
+            })
     }
 
     private func changeFolderDoc(_ note: NoteCardSummary, change: DocsFolderChange) {

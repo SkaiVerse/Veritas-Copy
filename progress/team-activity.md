@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G01.17 · IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from 3411527. Open the correct export review from sidebar rows. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G01.16 · IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from 21e8232. Validate the reviewed saved Doc again before external delivery. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

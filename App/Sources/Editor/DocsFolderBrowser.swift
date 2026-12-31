@@ -40,6 +40,7 @@ struct DocsFolderBrowser: View {
     let open: (UUID) -> Void
     let close: (UUID) -> Void
     var change: ((NoteCardSummary, DocsFolderChange) -> Void)? = nil
+    var share: ((NoteCardSummary) -> Void)? = nil
     @State private var pendingTrash: NoteCardSummary?
 
     private var target: DocsFolders.Row? {
@@ -215,6 +216,9 @@ struct DocsFolderBrowser: View {
         .accessibilityHint(folders.path(note))
         .accessibilityAddTraits(note.id == current ? .isSelected : [])
         .contextMenu {
+            if let share, note.id != peer {
+                Button("Share…", systemImage: "square.and.arrow.up") { share(note) }
+            }
             if writable, change != nil, note.id != peer {
                 Button(note.isFavorite ? "Unstar" : "Star", systemImage: note.isFavorite ? "star.slash" : "star") {
                     change?(note, .favorite(!note.isFavorite))

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.17 · IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 · 2026-12-31
+
+Device verification remains open for G01.17. Test same-name documents with different legacy paths, mounted transitions, print, cancel and Share via menu and swipe.
+
 ## Docs G01.16 · IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 · 2026-12-31
 
 Device verification remains open for G01.16. Connect row Share. Check preview, changed file rejection and cleanup in both panes with mixed assets and explicit backup.

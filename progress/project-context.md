@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.17 · IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 · 2026-12-31
+
+Sidebar Share opens the current pane review for an active Doc, respecting page and selection. Closed Docs use their own frozen body and legacy asset directory and must remain closed and unchanged through delivery. Never shares immediately, loads a peer from disk or replaces the current pane.
+
 ## Docs G01.16 · IX-19 IX-27 IT-08 IT-09 IT-12 BK-14 · 2026-12-31
 
 Reuse closed Doc metadata checks for sidebar export. Freeze the saved source with its own TextKit snapshot, require the complete original saved value again on copy, print, bundle, file or backup delivery and discard invalid backup output. Keep the existing live source validation and scope rules. No change to actual destinations or consent.
