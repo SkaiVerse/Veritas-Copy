@@ -1736,8 +1736,8 @@ public struct TextDocumentEditorView: View {
                 }
             }
             .sheet(item: $quickLookTarget, onDismiss: finishQuickLookDismissal) { file in
-                let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
-                DocsFileProbe(url: url, ext: file.fileExtension, media: true, retry: fileAvailabilityRetryNonce) { availability in
+                DocsFileProbe(check: DocsFileCheck(filename: file.assetFilename, directory: assetDirectory,
+                    ext: file.fileExtension, media: true, retry: fileAvailabilityRetryNonce)) { url, availability in
                     DocsQuickLookSheet(
                         url: url,
                         title: file.displayName,
@@ -10573,11 +10573,11 @@ public struct TextDocumentEditorView: View {
                     remove: { removeSketch(id: sketch.id) }
                 )
             case .file(let file):
-                let url = PDFAndExportManager.resolveAssetURL(filename: file.assetFilename, assetDirectory: assetDirectory)
-                DocsFileProbe(url: url, ext: file.fileExtension, media: false, retry: fileAvailabilityRetryNonce) { availability in
+                DocsFileProbe(check: DocsFileCheck(filename: file.assetFilename, directory: assetDirectory,
+                    ext: file.fileExtension, media: false, retry: fileAvailabilityRetryNonce)) { url, availability in
                     DocsFileAttachmentCard(
                         attachment: file,
-                        fileURL: availability == .missing ? nil : url,
+                        fileURL: url,
                         availability: availability,
                         palette: palette,
                         readOnly: docViewMode.isReadOnly,

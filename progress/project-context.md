@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.12 · DI-12 DI-14 DI-16 BM-14 IT-12 · 2026-12-31
+
+V12 and V44. File probes retained an earlier availability while their source changed and Quick Look allowed Share for missing assets. Key checks by filename, owner directory, extension, media mode and retry. Reuse Docs export location validation, re-resolve legacy paths and expose a URL only for a readable regular asset. Preserve explicit sharing for unsupported playback.
+
 ## Docs G02.11 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 Clip 11 at 56 and 85 seconds. The tapped-photo drag used the full source at its original X coordinate. Build one capped preview from the cached image and existing markup on pickup. Move it on both axes in stage coordinates, dim the stationary original and retire both on cancellation or release. Keep the original motion for unavailable previews, floating images, resize and Classic. No per-tick encoding or model write.

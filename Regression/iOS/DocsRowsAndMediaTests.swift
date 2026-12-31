@@ -4,6 +4,30 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    func testFileProbeReturnsOnlyVerifiedOrdinaryAssetsAndRetriesAtTheCurrentLocation() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let legacy = root.appendingPathComponent("Doc", isDirectory: true)
+        let fm = FileManager.default
+        try fm.createDirectory(at: legacy, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        func check(_ name: String, attempt: Int = 0) -> DocsFileCheck {
+            DocsFileCheck(filename: name, directory: legacy, ext: "txt", media: false, retry: attempt)
+        }
+        let file = check("memo.txt")
+        XCTAssertEqual(file.inspect().1, .missing)
+        try Data("text".utf8).write(to: legacy.appendingPathComponent("memo.txt"))
+        XCTAssertEqual(check("memo.txt", attempt: 1).inspect().1, .loaded)
+        XCTAssertNotEqual(file, check("memo.txt", attempt: 1))
+        XCTAssertNil(check("../memo.txt").inspect().0)
+        XCTAssertNil(check("Doc").inspect().0)
+        try fm.createSymbolicLink(at: root.appendingPathComponent("alias.txt"),
+                                  withDestinationURL: legacy.appendingPathComponent("memo.txt"))
+        XCTAssertNil(check("alias.txt").inspect().0)
+        try Data().write(to: root.appendingPathComponent("empty.txt"))
+        XCTAssertEqual(check("empty.txt").inspect().1, .unreadable)
+        XCTAssertNil(check("empty.txt").inspect().0)
+    }
+
     func testPhotoLandingUsesTheTouchedLaneAndRequiresWideLayout() throws {
         let frame = CGRect(x: 180, y: 340, width: 100, height: 130)
         let id = UUID()

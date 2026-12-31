@@ -8,29 +8,43 @@ import DocumentModel
 
 // MARK: - D01.3: File Availability Inspection
 
-/// Each presentation checks the current provider state. Discard responses
-/// from canceled probes when a placement, source or retry changes.
-struct DocsFileProbe<Content: View>: View {
-    let url: URL
+/// An old successful probe cannot enable a different attachment's actions.
+struct DocsFileCheck: Hashable, Sendable {
+    let filename: String
+    let directory: URL
     let ext: String
     let media: Bool
     let retry: Int
-    @ViewBuilder let content: (DocsFileAvailability) -> Content
-    @State private var result: DocsFileAvailability?
+
+    func inspect() -> (URL?, DocsFileAvailability) {
+        guard let location = DocsExportFiles.assetLocation(filename, directory: directory) else {
+            return (nil, .unreadable)
+        }
+        let availability = DocsFileAvailabilityResolver.inspect(url: location, fileExtension: ext, includeMediaProbe: media)
+        guard availability == .loaded || availability == .unsupportedPlayback else { return (nil, availability) }
+        guard let verified = DocsExportFiles.localAsset(filename, directory: directory),
+              verified == location else { return (nil, .unreadable) }
+        return (verified, availability)
+    }
+}
+
+struct DocsFileProbe<Content: View>: View {
+    let check: DocsFileCheck
+    @ViewBuilder let content: (URL?, DocsFileAvailability) -> Content
+    @State private var result: (DocsFileCheck, URL?, DocsFileAvailability)?
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
         Group {
-            if let result { content(result) }
+            if let result, result.0 == check { content(result.1, result.2) }
             else { ProgressView("Checking file") }
         }
-        .task(id: "\(url.absoluteString)#\(ext)#\(retry)#\(phase == .active)") {
+        .task(id: phase == .active ? check : nil) {
             guard phase == .active else { return }
-            let location = url, fileType = ext, probe = media
-            let value = await Task.detached(priority: .utility) {
-                DocsFileAvailabilityResolver.inspect(url: location, fileExtension: fileType, includeMediaProbe: probe)
-            }.value
-            if !Task.isCancelled { result = value }
+            let request = check
+            let value = await Task.detached(priority: .utility) { request.inspect() }.value
+            guard !Task.isCancelled else { return }
+            result = (request, value.0, value.1)
         }
     }
 }
@@ -49,7 +63,9 @@ enum DocsFileAvailabilityResolver {
         guard fm.fileExists(atPath: url.path) else {
             return .missing
         }
-        guard fm.isReadableFile(atPath: url.path),
+        guard let properties = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              properties.isRegularFile == true, properties.isSymbolicLink != true,
+              fm.isReadableFile(atPath: url.path),
               let handle = try? FileHandle(forReadingFrom: url) else {
             return .unreadable
         }
@@ -620,7 +636,7 @@ struct DocsFileAttachmentCard: View {
                 if effectiveAvailability.canRetry, let onRetry {
                     Button("Retry Check", systemImage: "arrow.clockwise", action: onRetry)
                 }
-                if let fileURL, effectiveAvailability != .pendingDownload {
+                if let fileURL, effectiveAvailability == .loaded || effectiveAvailability == .unsupportedPlayback {
                     ShareLink(item: fileURL) {
                         Label("Share File", systemImage: "square.and.arrow.up")
                     }
@@ -685,7 +701,7 @@ struct DocsFileAttachmentCard: View {
 }
 
 struct DocsQuickLookSheet: View {
-    let url: URL
+    let url: URL?
     let title: String
     var availability: DocsFileAvailability = .loaded
     var onRetry: (() -> Void)? = nil
@@ -694,7 +710,7 @@ struct DocsQuickLookSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if availability.isPreviewable {
+                if let url, availability.isPreviewable {
                     DocsQuickLookRepresentable(url: url)
                         .ignoresSafeArea(edges: .bottom)
                 } else {
@@ -707,12 +723,6 @@ struct DocsQuickLookSheet: View {
                             Button("Retry", action: onRetry)
                                 .buttonStyle(.borderedProminent)
                         }
-                        if availability != .pendingDownload {
-                            ShareLink(item: url) {
-                                Label("Share Original File", systemImage: "square.and.arrow.up")
-                            }
-                            .buttonStyle(.bordered)
-                        }
                         Button("Done") { dismiss() }
                     }
                 }
@@ -723,7 +733,7 @@ struct DocsQuickLookSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
                 }
-                if availability != .pendingDownload {
+                if let url, availability == .loaded || availability == .unsupportedPlayback {
                     ToolbarItem(placement: .topBarTrailing) {
                         ShareLink(item: url) {
                             Image(systemName: "square.and.arrow.up")

@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_file_availability_and_share_actions_are_bound_to_the_current_source(self):
+        editor = Path("App/Sources/Editor")
+        media = (editor / "DocsMediaAndLinks.swift").read_text(encoding="utf-8")
+        self.assertIn("if let result, result.0 == check", media)
+        self.assertIn("DocsExportFiles.assetLocation(filename, directory: directory)", media)
+        self.assertIn("DocsExportFiles.localAsset(filename, directory: directory)", media)
+        self.assertIn("properties.isRegularFile == true, properties.isSymbolicLink != true", media)
+        self.assertIn("if let url, availability == .loaded || availability == .unsupportedPlayback", media)
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertEqual(text.count("DocsFileProbe(check: DocsFileCheck("), 2)
+
     def test_g02_tapped_photo_lift_is_transient_bounded_and_rendered_once(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         helper = source[source.index("private func liftedPhoto("):source.index("private func photoLanding(")]

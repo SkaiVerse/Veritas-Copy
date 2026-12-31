@@ -12,13 +12,17 @@ enum DocsExportAssetError: LocalizedError {
 
 /// Local to Docs output. A file URL alone is never evidence of a complete copy.
 enum DocsExportFiles {
-    static func localAsset(_ filename: String, directory: URL) -> URL? {
+    static func assetLocation(_ filename: String, directory: URL) -> URL? {
         guard !filename.isEmpty, filename != ".", filename != "..",
               !filename.contains("/"), !filename.contains("\\"), !filename.contains("\0") else { return nil }
         let url = PDFAndExportManager.resolveAssetURL(filename: filename, assetDirectory: directory)
         let parent = url.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL.path
         let allowed = [directory, directory.deletingLastPathComponent()].map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
-        guard allowed.contains(parent),
+        return allowed.contains(parent) ? url : nil
+    }
+
+    static func localAsset(_ filename: String, directory: URL) -> URL? {
+        guard let url = assetLocation(filename, directory: directory),
               let metadata = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
               metadata.isRegularFile == true, metadata.isSymbolicLink != true else { return nil }
         return url

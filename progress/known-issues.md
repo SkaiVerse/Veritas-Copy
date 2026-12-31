@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.12 · DI-12 DI-14 DI-16 BM-14 IT-12 · 2026-12-31
+
+Device verification remains open for G02.12. Exercise Files provider transitions, offline retry, media availability and actual Quick Look and Share behavior on device.
+
 ## Docs G02.11 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 Device verification remains open for G02.11. Check real preview latency, crop, Pencil marks, finger tracking, bounds and cancellation. Neighbors reflow on committed drop. Continuous pre-drop redistribution remains unverified.

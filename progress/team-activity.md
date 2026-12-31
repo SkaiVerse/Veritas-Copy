@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.12 · DI-12 DI-14 DI-16 BM-14 IT-12 · 2026-12-31
+
+Codex on codex/craft-tables from d96bd2f. Validate the exact attachment before enabling Preview and Share. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.11 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 Codex on codex/craft-tables from 70f42f5. Track ordinary photo drags with one bounded marked preview. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
