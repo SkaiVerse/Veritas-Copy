@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.20 · DI-12 DI-14 DI-16 IX-19 UN-01 · 2026-12-31
+
+codex/craft-tables after 7cfc566b46875d14c0a764860afa8fdef2f4b721. Local-only instruction in effect. Windows Python 3.11. Comparisons 120 and 124. Rename and Remove previously accepted an ID alone and published before save. Hold the alert value through dismissal. Require a unique unchanged file on the current page and flush typing first. Use the existing throwing Doc save or record draft owner before history and publication. Preserve immutable bytes and extensions.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | DI-12 DI-14 DI-16 IX-19 UN-01 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 246 tests. Added hosted stale, duplicate, invalid and successful edit tests and portable publication ordering. |
+| Local Apple suite | DI-12 DI-14 DI-16 IX-19 UN-01 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | DI-12 DI-14 DI-16 IX-19 UN-01 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify alert dismissal, nested record save and cancel, storage failure, Find refresh, typing and undo in both panes. Check photo edits next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.19 · DI-12 DI-16 DI-22 IX-19 · 2026-12-31
 
 codex/craft-tables after 79605b845fe096ed8384152eb9e3184db4510845. Local-only instruction in effect. Windows Python 3.11. Comparison 120. V12 at 44 and 52 seconds shows the compact row and tile. Adapt the wider Web treatment separately. Preserve the preview actions, immutable assets, sizing feedback and nested route. Use provisional dimensions and reset presentation per pane on document change.

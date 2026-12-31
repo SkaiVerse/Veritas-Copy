@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_file_edits_persist_before_changing_history_or_publishing(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        edit = source[source.index("private func editAttachedFile"):source.index("private func addRichLinkCard")]
+        checks = ["ownsActivePane", "flushForNavigation", "projection.owned + projection.unassigned",
+                  "try edit.applying", "guard revised != files", "try persistInsertion(updated)",
+                  "pushDocUndo(alreadyFlushed: true)", "document = updated", "onSaveDocument(updated)"]
+        indices = [edit.index(check) for check in checks]
+        self.assertEqual(indices, sorted(indices))
+        self.assertIn("presenting: renameFileTarget", source)
+
     def test_g02_file_layout_is_local_to_the_pane_and_resets_with_the_document(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         self.assertIn("@State private var fileLayouts = [UUID: DocsFileLayout]()", source)

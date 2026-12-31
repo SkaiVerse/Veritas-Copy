@@ -634,6 +634,27 @@ private struct DocsFileThumbnail: View {
     }
 }
 
+enum DocsFileEdit {
+    case rename(String)
+    case remove
+
+    func applying(to target: DocsFileAttachment, in files: [DocsFileAttachment]) throws -> [DocsFileAttachment] {
+        guard let index = files.firstIndex(of: target),
+              files.filter({ $0.id == target.id }).count == 1 else { throw TextBlockError.stale }
+        var updated = files
+        switch self {
+        case .rename(let proposed):
+            guard let name = DocsMediaValidation.displayRenamePreservingExtension(
+                current: target.displayName, proposed: proposed, fileExtension: target.fileExtension
+            ) else { throw TextBlockError.invalidSelection }
+            updated[index].displayName = name
+        case .remove:
+            updated.remove(at: index)
+        }
+        return updated
+    }
+}
+
 /// Pane-local presentation. The attached file and its export stay identical.
 enum DocsFileLayout: String, CaseIterable {
     case compact = "Compact"

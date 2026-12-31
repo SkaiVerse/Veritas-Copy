@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.20 · DI-12 DI-14 DI-16 IX-19 UN-01 · 2026-12-31
+
+Device verification remains open for G02.20. Verify alert dismissal, nested record save and cancel, storage failure, Find refresh, typing and undo in both panes. Check photo edits next.
+
 ## Docs G02.19 · DI-12 DI-16 DI-22 IX-19 · 2026-12-31
 
 Device verification remains open for G02.19. Compare the tile and row on iPad and check accessibility, reflow, narrow panes, asset replacement and unchanged export. Check stale rename and remove next.

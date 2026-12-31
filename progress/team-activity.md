@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G02.20 · DI-12 DI-14 DI-16 IX-19 UN-01 · 2026-12-31
+
+Codex on codex/craft-tables from 7cfc566. Check the exact attachment and save before publishing Rename or Remove. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G02.19 · DI-12 DI-16 DI-22 IX-19 · 2026-12-31
 
 Codex on codex/craft-tables from 79605b8. Give each open attachment Compact, Preview and Wide layouts. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

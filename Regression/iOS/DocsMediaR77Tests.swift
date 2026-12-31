@@ -5,6 +5,21 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsMediaR77Tests: XCTestCase {
+    func testFileEditRejectsReplacementAndDuplicateIdentity() throws {
+        let target = DocsFileAttachment(assetFilename: "a.pdf", displayName: "Notes.pdf",
+                                        fileExtension: "pdf", byteCount: 14)
+        var replacement = target
+        replacement.assetFilename = "b.pdf"
+        let rename = DocsFileEdit.rename("  Class  ")
+        XCTAssertThrowsError(try rename.applying(to: target, in: [replacement]))
+        XCTAssertThrowsError(try DocsFileEdit.remove.applying(to: target, in: [target, replacement]))
+        XCTAssertThrowsError(try DocsFileEdit.rename(".pdf").applying(to: target, in: [target]))
+        var expected = target
+        expected.displayName = "Class.pdf"
+        XCTAssertEqual(try rename.applying(to: target, in: [target]), [expected])
+        XCTAssertEqual(try DocsFileEdit.remove.applying(to: expected, in: [expected]), [])
+    }
+
     func testAttachmentLayoutsBoundThumbnailWork() {
         XCTAssertEqual(DocsFileLayout.allCases.map(\.rawValue), ["Compact", "Preview", "Wide"])
         XCTAssertEqual(DocsFileLayout.allCases.map(\.edge), [48, 96, 188])

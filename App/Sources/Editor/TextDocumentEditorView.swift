@@ -1788,16 +1788,14 @@ public struct TextDocumentEditorView: View {
             .alert("Rename File", isPresented: Binding(
                 get: { renameFileTarget != nil },
                 set: { if !$0 { renameFileTarget = nil } }
-            )) {
+            ), presenting: renameFileTarget) { target in
                 TextField("Display name", text: $renameFileDraft)
                 Button("Save") {
-                    if let target = renameFileTarget {
-                        renameAttachedFile(id: target.id, proposedName: renameFileDraft)
-                    }
+                    renameAttachedFile(target, proposedName: renameFileDraft)
                     renameFileTarget = nil
                 }
                 Button("Cancel", role: .cancel) { renameFileTarget = nil }
-            } message: {
+            } message: { _ in
                 Text("Updates the display label in this Doc while preserving the original file extension and stored asset.")
             }
             .sheet(item: $exportSource) { source in
@@ -10618,7 +10616,7 @@ public struct TextDocumentEditorView: View {
                             renameFileDraft = file.displayName
                             renameFileTarget = file
                         },
-                        remove: { removeAttachedFile(id: file.id) }
+                        remove: { editAttachedFile(file, edit: .remove) }
                     )
                 }
                 .id(file.id)
@@ -11103,36 +11101,39 @@ public struct TextDocumentEditorView: View {
         returnFromPanel(.preview)
     }
 
-    private func renameAttachedFile(id: UUID, proposedName: String) {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID,
-              var list = document.docsFiles,
-              let idx = list.firstIndex(where: { $0.id == id }) else { return }
-        let current = list[idx]
-        guard let nextName = DocsMediaValidation.displayRenamePreservingExtension(
-            current: current.displayName,
-            proposed: proposedName,
-            fileExtension: current.fileExtension
-        ) else {
+    private func renameAttachedFile(_ target: DocsFileAttachment, proposedName: String) {
+        guard DocsMediaValidation.displayRenamePreservingExtension(
+            current: target.displayName, proposed: proposedName, fileExtension: target.fileExtension
+        ) != nil else {
             showToast("File name cannot be blank.")
             return
         }
-        guard nextName != current.displayName else { return }
-        pushDocUndo()
-        list[idx].displayName = nextName
-        document.docsFiles = list
-        document.modifiedAt = Date()
-        onSaveDocument(document)
-        ocrIndexer?.syncImagesImmediately(document: document)
+        editAttachedFile(target, edit: .rename(proposedName))
     }
 
-    private func removeAttachedFile(id: UUID) {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
-        guard var list = document.docsFiles, let idx = list.firstIndex(where: { $0.id == id }) else { return }
-        pushDocUndo()
-        list.remove(at: idx)
-        document.docsFiles = list.isEmpty ? nil : list
-        document.modifiedAt = Date()
-        onSaveDocument(document)
+    private func editAttachedFile(_ target: DocsFileAttachment, edit: DocsFileEdit) {
+        do {
+            guard ownsActivePane, !classicToolbars, !docViewMode.isReadOnly, document.id == textDocSessionID,
+                  !textFlushBox.submitting, textFlushBox.flushForNavigation?() == true,
+                  let files = document.docsFiles else { throw TextBlockError.stale }
+            let projection = docsMediaProjection
+            guard (projection.owned + projection.unassigned).contains(where: { item in
+                if case .file(let file) = item { return file == target }
+                return false
+            }) else { throw TextBlockError.stale }
+            let revised = try edit.applying(to: target, in: files)
+            guard revised != files else { return }
+            var updated = document
+            updated.docsFiles = revised.isEmpty ? nil : revised
+            updated.modifiedAt = Date()
+            try persistInsertion(updated)
+            pushDocUndo(alreadyFlushed: true)
+            document = updated
+            onSaveDocument(updated)
+            ocrIndexer?.syncImagesImmediately(document: updated)
+        } catch {
+            showToast(error.localizedDescription)
+        }
     }
 
     private func addRichLinkCard(from url: URL) {

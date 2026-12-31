@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G02.20 · DI-12 DI-14 DI-16 IX-19 UN-01 · 2026-12-31
+
+Comparisons 120 and 124. Rename and Remove previously accepted an ID alone and published before save. Hold the alert value through dismissal. Require a unique unchanged file on the current page and flush typing first. Use the existing throwing Doc save or record draft owner before history and publication. Preserve immutable bytes and extensions.
+
 ## Docs G02.19 · DI-12 DI-16 DI-22 IX-19 · 2026-12-31
 
 Comparison 120. V12 at 44 and 52 seconds shows the compact row and tile. Adapt the wider Web treatment separately. Preserve the preview actions, immutable assets, sizing feedback and nested route. Use provisional dimensions and reset presentation per pane on document change.
