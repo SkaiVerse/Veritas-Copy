@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.21 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
+
+Device verification remains open for S02.21. Next require a verified RTF round trip and check other Docs for inbound links before publication. Confirm Apple soft-break behavior and persistence on hardware.
+
 ## Docs S02.20 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
 
 Device verification remains open for S02.20. Next render internal breaks while retaining first identity, inline formatting, links and anchors. Exercise BM-23 in both panes.

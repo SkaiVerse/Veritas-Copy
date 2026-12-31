@@ -302,6 +302,38 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testMergeKeepsRunsHierarchyAndFollowingAnchors() throws {
+        var note = VeritasDocument(layoutMode: .textDocument)
+        let rich = NSMutableAttributedString(string: "top\nA\r\nB\n\nend", attributes: [.font: UIFont.systemFont(ofSize: 16)])
+        let index = TextBlockIndex(rich.string)
+        note.textBlocks = index.blocks
+        let ref = TextBlockAddress(noteID: note.id, blockID: index.blocks[2].id)
+        let link = try XCTUnwrap(URL(string: "https://example.org/"))
+        rich.addAttribute(.link, value: ref.url, range: NSRange(location: 0, length: 3))
+        rich.addAttributes([.font: UIFont.boldSystemFont(ofSize: 19), .link: link],
+                           range: NSRange(location: index.starts[2], length: 1))
+        note.images = [.init(assetFilename: "image.jpg", rect: RectD(x: 0, y: 0, width: 10, height: 10),
+                             placement: .anchored, anchorCharIndex: index.starts[4])]
+        let snapshot = TextBlockSnapshot(noteID: note.id, index: index, rich: rich, caret: 0)
+        let session = DocsBlockSession(snapshot, note: note, revision: 1, offset: nil)
+        let merge = try XCTUnwrap(DocsMerge(session, selection: try TextBlockSelection(index, from: 3, to: 1)))
+        XCTAssertNil(DocsMerge(session, selection: try TextBlockSelection(index, from: 3, to: 4)))
+        XCTAssertThrowsError(try merge.render(in: note, revision: 2))
+        let result = try merge.render(in: note, revision: 1)
+        XCTAssertEqual(result.rich.string, "top\nA\u{2028}B\u{2028}\nend")
+        XCTAssertEqual(result.note.textBlocks, [index.blocks[0], index.blocks[1], index.blocks[4]])
+        XCTAssertEqual(result.note.images[0].anchorCharIndex, index.starts[4] - 1)
+        XCTAssertEqual(result.rich.attribute(.link, at: 0, effectiveRange: nil) as? URL,
+                       TextBlockAddress(noteID: note.id, blockID: merge.survivor).url)
+        XCTAssertEqual(result.rich.attribute(.link, at: 6, effectiveRange: nil) as? URL, link)
+        XCTAssertNil(result.rich.attribute(.link, at: 5, effectiveRange: nil))
+        let font = try XCTUnwrap(result.rich.attribute(.font, at: 6, effectiveRange: nil) as? UIFont)
+        XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+        XCTAssertEqual(font.pointSize, 16)
+        XCTAssertEqual(note.images[0].anchorCharIndex, index.starts[4])
+    }
+
+    @MainActor
     func testMergeClassifiesOnlyIndependentRichSiblings() throws {
         func allowed(_ text: String, _ saved: [TextBlock]? = nil, first: Int = 0, last: Int = 1) throws -> Bool {
             let note = VeritasDocument(layoutMode: .textDocument)

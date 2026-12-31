@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.21 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
+
+Codex on codex/craft-tables from 4fdb1f8. Render merged siblings with soft breaks and stable anchors. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.20 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
 
 Codex on codex/craft-tables from fb41135. Classify adjacent rich paragraphs before offering merge. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

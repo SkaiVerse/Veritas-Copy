@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_merge_renders_soft_breaks_and_only_moves_following_anchors(self):
+        src = Path("App/Sources/Editor/DocsMerge.swift").read_text(encoding="utf-8")
+        for token in ("session.accepts(note, revision: revision)", "attributedSubstring(from: run)",
+                      r'"\u{2028}"', "row == selection.last", "address.noteID == note.id",
+                      "removed.contains(address.blockID)", "blocks.removeSubrange((selection.first + 1)",
+                      "offset >= end ? offset + delta", "updated.images[i]", "updated.tables[i]",
+                      "updated.updateCollectionTextOffsets", "TextBlockIndex(result.string, saved: blocks)"):
+            self.assertIn(token, src)
+
     def test_s02_merge_checks_entire_sibling_selection_before_rendering(self):
         src = Path("App/Sources/Editor/DocsMerge.swift").read_text(encoding="utf-8")
         for token in ("selection.count > 1", "selection.range.count == selection.count", "checked == selection",

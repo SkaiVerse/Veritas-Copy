@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.21 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
+
+Comparison 65. Prepare a value copy using the first identity, paragraph styling and base size. Keep emphasis, outgoing links, untouched text and the last terminator. Redirect same-Doc links to consumed rows. Shift later anchored tables, photos and Collection references only by the actual UTF-16 contraction. No publication yet.
+
 ## Docs S02.20 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
 
 Comparison 65. Group and Ungroup operate on hierarchy. Add an independent merge eligibility check for one contiguous range of two or more sibling paragraphs. Reject structural metadata, task markers, lists, embedded content and row attachments. No write or command yet.

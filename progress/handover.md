@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.21 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
+
+codex/craft-tables after 4fdb1f89011f060f6ff5fdfddab479168a2f9724. Local-only instruction in effect. Windows Python 3.11. Comparison 65. Prepare a value copy using the first identity, paragraph styling and base size. Keep emphasis, outgoing links, untouched text and the last terminator. Redirect same-Doc links to consumed rows. Shift later anchored tables, photos and Collection references only by the actual UTF-16 contraction. No publication yet.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-23 BM-07 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 315 tests. Hosted fixture checks reverse selection, CRLF, trailing blank, stale revision, bold linked text, a local backlink and a later image. |
+| Local Apple suite | BM-23 BM-07 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-23 BM-07 BM-08 BL-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next require a verified RTF round trip and check other Docs for inbound links before publication. Confirm Apple soft-break behavior and persistence on hardware. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.20 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
 
 codex/craft-tables after fb41135b56edb04fcf2b93c7cb2168f0ccb915a0. Local-only instruction in effect. Windows Python 3.11. Comparison 65. Group and Ungroup operate on hierarchy. Add an independent merge eligibility check for one contiguous range of two or more sibling paragraphs. Reject structural metadata, task markers, lists, embedded content and row attachments. No write or command yet.
