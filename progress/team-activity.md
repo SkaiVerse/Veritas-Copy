@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.7 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
+
+Codex on codex/craft-tables from 414d8e2. Stage Replace All across body and table cells in one transaction. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.6 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
 
 Codex on codex/craft-tables from acd13da. Replace one checked pattern occurrence in body or table. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.7 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
+
+Comparison 48. Require the exact displayed body ranges, validate all in-scope source matches, linked text, list markers, table locks, formulas and page cells before publishing. Preserve intervening runs and shift anchors in reverse order. Bound the batch by work, added text, time and cancellation. Any refusal discards the candidate. Use the single checked save, install and Undo path. Literal Find and Classic keep their original actions.
+
 ## Docs S02.6 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
 
 Comparison 48. Stage one exact live range in a copy of the active owner. Revalidate page scope, structure, list prefixes, anchors and cell ownership. Protect links, object boundaries, formulas, derived results, locked and page cells. Shift later anchors, round-trip RTF, then use existing checked saves, record drafts and one structured Undo. Replacement text is literal.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.7 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
+
+codex/craft-tables after 414d8e2fe3cfb488e5580b18c10b2136f3527408. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Require the exact displayed body ranges, validate all in-scope source matches, linked text, list markers, table locks, formulas and page cells before publishing. Preserve intervening runs and shift anchors in reverse order. Bound the batch by work, added text, time and cancellation. Any refusal discards the candidate. Use the single checked save, install and Undo path. Literal Find and Classic keep their original actions.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-24 IX-29 BL-10 TB-21 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 301 tests. The first portable run flagged the marker check after adding legacy checkbox handling. Split the legacy guard from DocsMarker validation and reran unchanged checks. Hosted tests cover variable lengths, literal dollars, mixed body and table changes, stale matches and a late formula conflict. Portable checks cover transaction routing and validation. |
+| Local Apple suite | IX-24 IX-29 BL-10 TB-21 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-24 IX-29 BL-10 TB-21 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Confirm one Undo and Redo, cell protection, large tables, keyboard and record draft cancellation on iPad. Next verify secondary source search failures and remaining comparison 48 scope. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.6 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
 
 codex/craft-tables after acd13daf32c29f46d7c181c9a70195c9acad2c84. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Stage one exact live range in a copy of the active owner. Revalidate page scope, structure, list prefixes, anchors and cell ownership. Protect links, object boundaries, formulas, derived results, locked and page cells. Shift later anchors, round-trip RTF, then use existing checked saves, record drafts and one structured Undo. Replacement text is literal.

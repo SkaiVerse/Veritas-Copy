@@ -6,6 +6,32 @@ import DocumentModel
 
 @MainActor
 final class DocsInspectorTests: XCTestCase {
+    func testPatternReplaceAllPreparesOneBodyAndTableCandidateOrNothing() throws {
+        let text = "task-1 task-999\n☑ task-2"
+        var doc = VeritasDocument(title: "Project", layoutMode: .textDocument, richBodyPlainText: text)
+        let snap = makeSnapshot(text: text, blocks: [TextBlock(), TextBlock()], noteID: doc.id)
+        var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 260, height: 90), rows: 1, columns: 2)
+        table.cells[0].text = "task-1 task-3456"
+        table.cells[1].text = "task-2"
+        doc.tables = [table]
+        var options = DocsFindOptions()
+        options.regularExpression = true
+        let query = "task-[0-9]+"
+        let matches = try options.checkedRanges(in: text, query: query)
+        func replace(_ shown: [NSRange]) throws -> VeritasDocument {
+            try DocsPatternChange.prepare(.all(shown), note: doc, snapshot: snap, options: options,
+                                          page: nil, query: query, replacement: "$1", anchors: [:]).note
+        }
+        let updated = try replace(matches)
+        XCTAssertEqual(updated.richBodyPlainText, "$1 $1\n☑ $1")
+        XCTAssertEqual(updated.tables[0].cells.map(\.text), ["$1 $1", "$1"])
+        XCTAssertThrowsError(try replace(Array(matches.dropLast())))
+        doc.tables[0].cells[1].isFormula = true
+        XCTAssertThrowsError(try replace(matches))
+        XCTAssertEqual(doc.richBodyPlainText, text)
+        XCTAssertEqual(doc.tables[0].cells[0].text, "task-1 task-3456")
+    }
+
     func testPatternReplacementRechecksRangesAnchorsAndProtectedCells() throws {
         var note = VeritasDocument(title: "Tasks", layoutMode: .textDocument, richBodyPlainText: "😀 task-42\nEnd")
         let snap = makeSnapshot(text: note.richBodyPlainText, blocks: [TextBlock(), TextBlock()], noteID: note.id)

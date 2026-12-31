@@ -7068,9 +7068,12 @@ public struct TextDocumentEditorView: View {
     }
 
     private func searchReplaceAll() {
-        guard classicToolbars || !findOptions.regularExpression else { return }
         guard !docViewMode.isReadOnly, textFlushBox.activeView?.markedTextRange == nil else { return }
         guard !combinedSearchMatches.isEmpty else { return }
+        if !classicToolbars && findOptions.regularExpression {
+            replacePattern(.all(bodySearchMatches.map(\.range)))
+            return
+        }
         // Body replacement runs through the rich-text coordinator (single text-undo step).
         dispatchSearch(.replaceAllBody(replaceQuery))
         // Table cells are separate model objects, so replace them here in one document-undo step.

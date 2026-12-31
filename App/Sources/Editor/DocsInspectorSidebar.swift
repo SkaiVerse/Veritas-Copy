@@ -584,6 +584,10 @@ struct DocsInspectorSidebar: View {
 
             if memory.showReplace && !readOnly && result.patternProblem == nil {
                 VStack(spacing: 6) {
+                    if options.regularExpression {
+                        Text("Replacement is literal. A protected source match cancels the whole edit.")
+                            .font(.caption2).foregroundStyle(palette.secondaryText)
+                    }
                     TextField("Replace with…", text: $replaceQuery)
                         .textFieldStyle(.roundedBorder)
                         .font(.caption)
@@ -591,11 +595,9 @@ struct DocsInspectorSidebar: View {
                         Button("Replace", action: replaceCurrent)
                             .font(.caption.weight(.semibold))
                             .disabled(searchMatchCount == 0)
-                        if !options.regularExpression {
-                            Button("Replace All", action: replaceAll)
-                                .font(.caption.weight(.semibold))
-                                .disabled(searchMatchCount == 0)
-                        }
+                        Button("Replace All", action: replaceAll)
+                            .font(.caption.weight(.semibold))
+                            .disabled(searchMatchCount == 0)
                         Spacer()
                     }
                 }

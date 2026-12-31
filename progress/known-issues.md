@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.7 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
+
+Device verification remains open for S02.7. Confirm one Undo and Redo, cell protection, large tables, keyboard and record draft cancellation on iPad. Next verify secondary source search failures and remaining comparison 48 scope.
+
 ## Docs S02.6 · IX-24 IX-29 BL-10 TB-21 · 2026-12-31
 
 Device verification remains open for S02.6. Next implement atomic Replace All. Exercise persistence errors, IME, protected sources, mixed rich runs, both handwriting modes and split pane changes on Apple.

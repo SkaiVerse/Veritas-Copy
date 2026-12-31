@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_pattern_all_checks_one_candidate_before_single_publication(self):
+        editor = Path("App/Sources/Editor")
+        change = (editor / "DocsPatternChange.swift").read_text(encoding="utf-8")
+        batch = change[change.index("case .all(let displayed)"):change.index("case let .cell(id,")]
+        for token in ("guard hits == displayed", "try replaceBody(hits)", "options.rows(in:", "try options.checkedRanges",
+                      "cell.isFormula != true", "try charge(matches.count)", "matches.reversed()"):
+            self.assertIn(token, batch)
+        self.assertNotIn("saveDocument", change)
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        action = text[text.index("private func searchReplaceAll"):text.index("private func replaceTableOccurrence")]
+        self.assertLess(action.index("replacePattern(.all("), action.index("dispatchSearch(.replaceAllBody"))
+
     def test_s02_single_pattern_replace_prepares_then_persists_before_publication(self):
         editor = Path("App/Sources/Editor")
         change = (editor / "DocsPatternChange.swift").read_text(encoding="utf-8")
