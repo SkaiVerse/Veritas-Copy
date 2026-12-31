@@ -7,6 +7,25 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testWordPicturesRoundTripWithUniquePlacementIDs() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 12)).image { ctx in
+            UIColor.blue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 16, height: 12))
+        }
+        var writer = DocsWordDocument(options: .init())
+        XCTAssertThrowsError(try writer.picture(nil))
+        try writer.picture(image)
+        try writer.picture(image)
+        let result = try writer.finish()
+        let xml = String(decoding: result.bytes, as: UTF8.self)
+        XCTAssertEqual(result.pictures.count, 2)
+        for n in 1...2 {
+            XCTAssertTrue(xml.contains("r:embed=\"figure\(n)\""))
+            XCTAssertTrue(xml.contains("word/media/figure\(n).png"))
+            XCTAssertNotNil(UIImage(data: result.pictures[n - 1]))
+        }
+    }
+
     func testWordTablesBookmarksAndExternalLinkTargetsStayDistinct() throws {
         var writer = DocsWordDocument(options: .init(showPageNumbers: false))
         let id = UUID()

@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_word_pictures_use_internal_ids_and_verify_image_payloads(self):
+        import xml.etree.ElementTree as tree
+        src = Path("App/Sources/Editor/DocsWordDocument.swift").read_text(encoding="utf-8")
+        drawing = src.split('let picture = #"""', 1)[1].split('"""#', 1)[0]
+        drawing = drawing.replace(r"\#(x)", "300").replace(r"\#(y)", "400").replace(r"\#(id)", "5")
+        xml = tree.fromstring('<doc xmlns:w="word" xmlns:r="rel">' + drawing + '</doc>')
+        self.assertEqual(xml.find(".//{*}blip").attrib["{rel}embed"], "figure5")
+        self.assertEqual(xml.find(".//{*}docPr").attrib["id"], "5")
+        self.assertEqual(xml.find(".//{*}extent").attrib, xml.find(".//{*}ext").attrib)
+        for token in ("decoded.images.count == imageCount", "image.data == parts[offset].data",
+                      "format.scale = 1", "32 * 1024 * 1024 - mediaBytes"):
+            self.assertIn(token, src)
+
     def test_s04_word_tables_and_navigation_use_scoped_ids(self):
         src = Path("App/Sources/Editor/DocsWordDocument.swift").read_text(encoding="utf-8")
         for token in ("<w:tblGrid>", "columns <= 63", "row.count == columns", "destinations.count == pageNumbers.count",

@@ -123,7 +123,66 @@ struct DocsWordDocument {
         try paragraph(#"<w:hyperlink r:id="\#(key)">\#(label)</w:hyperlink>"#)
     }
 
-    mutating func finish() throws -> (bytes: Data, preview: String) {
+    private var imageCount = 0
+    private var mediaBytes = 0
+
+    mutating func picture(_ image: UIImage?) throws {
+        try Task.checkCancellation()
+        guard let image, imageCount < 250, image.size.width.isFinite, image.size.height.isFinite,
+              image.size.width > 0, image.size.height > 0 else { throw DocsExportAssetError.unavailable }
+        let page = options.pageSizePoints
+        let scale = min(1, CGFloat(page.width - 108) / image.size.width,
+                       CGFloat(page.height - 144) / image.size.height)
+        let x = max(1, Int((image.size.width * scale * 12700).rounded()))
+        let y = max(1, Int((image.size.height * scale * 12700).rounded()))
+        // Repaint the flattened result without original image metadata.
+        let maxEdge = max(image.size.width, image.size.height)
+        let shrink = min(1, 2048 / maxEdge)
+        let bounds = CGRect(x: 0, y: 0, width: max(1, (image.size.width * shrink).rounded()),
+                            height: max(1, (image.size.height * shrink).rounded()))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let png = UIGraphicsImageRenderer(size: bounds.size, format: format).pngData { _ in
+            image.draw(in: bounds)
+        }
+        guard !png.isEmpty, png.count <= 32 * 1024 * 1024 - mediaBytes else { throw CollectionExportError.rendering }
+        mediaBytes += png.count
+        imageCount += 1
+        let id = imageCount
+        let file = "media/figure\(id).png"
+        parts.append(.init(path: "word/" + file, data: png))
+        relations += #"<Relationship Id="figure\#(id)" Type="\#(Self.r)/image" Target="\#(file)"/>"#
+        let picture = #"""
+        <w:r><w:drawing>
+        <wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+                   xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+                   xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+          <wp:extent cx="\#(x)" cy="\#(y)"/>
+          <wp:docPr id="\#(id)" name="Figure \#(id)"/>
+          <wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>
+          <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+            <pic:pic>
+              <pic:nvPicPr><pic:cNvPr id="\#(id)" name="Figure \#(id)"/><pic:cNvPicPr/></pic:nvPicPr>
+              <pic:blipFill><a:blip r:embed="figure\#(id)"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
+              <pic:spPr>
+                <a:xfrm><a:off x="0" y="0"/><a:ext cx="\#(x)" cy="\#(y)"/></a:xfrm>
+                <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+              </pic:spPr>
+            </pic:pic>
+          </a:graphicData></a:graphic>
+        </wp:inline>
+        </w:drawing></w:r>
+        """#
+        try paragraph(picture)
+    }
+
+    struct Output {
+        let bytes: Data
+        let preview: String
+        let pictures: [Data]
+    }
+
+    mutating func finish() throws -> Output {
         guard destinations.count == pageNumbers.count else { throw CollectionExportError.rendering }
         let page = options.pageSizePoints
         let direction = options.orientation == .landscape ? "landscape" : "portrait"
@@ -138,7 +197,7 @@ struct DocsWordDocument {
             let xml = #"<w:ftr xmlns:w="\#(Self.w)"><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>"#
             parts.append(.init(path: "word/footer1.xml", data: Data(xml.utf8)))
         }
-        let content = #"<Types xmlns="\#(Self.types)"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="\#(Self.mime).document.main+xml"/>\#(extraType)</Types>"#
+        let content = #"<Types xmlns="\#(Self.types)"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="\#(Self.mime).document.main+xml"/>\#(extraType)</Types>"#
         let root = #"<Relationships xmlns="\#(Self.rels)"><Relationship Id="doc" Type="\#(Self.r)/officeDocument" Target="word/document.xml"/></Relationships>"#
         let links = #"<Relationships xmlns="\#(Self.rels)">\#(relations)</Relationships>"#
         let section = "<w:sectPr>" + footer + dimensions + margin + "</w:sectPr>"
@@ -149,6 +208,12 @@ struct DocsWordDocument {
                   Part(path: "word/document.xml", data: Data(xml.utf8))]
         let bytes = try DocsOutputArchive.encode(parts)
         let decoded = try DOCXParser.parse(bytes)
-        return (bytes, decoded.plainText)
+        guard decoded.images.count == imageCount else { throw DocsExportAssetError.unavailable }
+        for (offset, image) in decoded.images.enumerated() {
+            guard image.id == "figure\(offset + 1)", image.data == parts[offset].data else {
+                throw DocsExportAssetError.unavailable
+            }
+        }
+        return Output(bytes: bytes, preview: decoded.plainText, pictures: decoded.images.map(\.data))
     }
 }

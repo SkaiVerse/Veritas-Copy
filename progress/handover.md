@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.19 · IT-18 IT-14 AC-10 · 2026-12-31
+
+codex/craft-tables after 3f4720649ec9ef7cd2399a1589b1cc4ce5e4c409. Local-only instruction in effect. Windows Python 3.11. Comparison 137. Repaint flattened images into PNG with ordinal internal names, constrain dimensions to page and media budget and require exact readback for each placement. No source filenames, editable layers or image metadata copied.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-18 IT-14 AC-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 357 tests. Portable test parses the picture XML template with independent ElementTree. Hosted tests reject missing images and read back two instances. |
+| Local Apple suite | IT-18 IT-14 AC-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-18 IT-14 AC-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next connect only scoped export fragments to the writer. Check markup, repeated photos, external layout, link targets and memory on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.18 · IT-18 IT-14 IT-08 · 2026-12-31
 
 codex/craft-tables after 9d7dc28aa66b103004b9655ce0c3e71264122119. Local-only instruction in effect. Windows Python 3.11. Comparison 137. Generate editable Word tables from rectangular cell text, with a repeating first row, explicit limits and independent table separation. Pair subpage bookmarks and returns using local ordinals. Reject missing targets and unsafe web links. No document IDs enter the package.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.19 · IT-18 IT-14 AC-10 · 2026-12-31
+
+Device verification remains open for S04.19. Next connect only scoped export fragments to the writer. Check markup, repeated photos, external layout, link targets and memory on Apple.
+
 ## Docs S04.18 · IT-18 IT-14 IT-08 · 2026-12-31
 
 Device verification remains open for S04.18. Next embed verified photos and sketches. Confirm Word and Pages navigation, merged adjacent grids, printed boundaries and links in external viewers.
