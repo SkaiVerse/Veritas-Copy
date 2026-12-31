@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G04.4 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+Only the active editable code view handles hardware Tab and Shift-Tab outside composition. Replace a UTF-16 line range once, map both selection bounds and preserve existing terminators. A bare Tab inserts one literal tab. An outdent removes one tab or up to four spaces. Width is a Veritas choice pending measurement.
+
 ## Docs G04.3 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Clip 10 at 11 and 30 seconds shows explicit keyboard entry. Do not force focus on presentation. Preview previously dismantled the live editor. Keep the same selectable text storage, disable editing, hide the gutter and active band and restore the previous selection, offset and active keyboard on return. Preserve Reading copy and wrap.

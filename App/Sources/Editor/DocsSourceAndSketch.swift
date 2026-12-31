@@ -686,7 +686,77 @@ private final class DocsCodeGutterView: UIView {
     }
 }
 
+struct DocsCodeIndent {
+    let range: NSRange
+    let replacement: String
+    let selection: NSRange
+
+    static func edit(_ source: NSString, selection: NSRange, outdent: Bool) -> Self? {
+        guard selection.location >= 0, selection.location <= source.length, selection.length >= 0,
+              selection.length <= source.length - selection.location else { return nil }
+        if !outdent && selection.length == 0 {
+            return Self(range: selection, replacement: "\t",
+                        selection: NSRange(location: selection.location + 1, length: 0))
+        }
+        // lineRange excludes the untouched line after a selected terminator.
+        let span = source.lineRange(for: selection)
+        var result = ""
+        var cursor = span.location
+        var start = selection.location
+        var end = NSMaxRange(selection)
+        while cursor < NSMaxRange(span) {
+            let line = source.lineRange(for: NSRange(location: cursor, length: 1))
+            let next = NSMaxRange(line)
+            guard next > cursor, next <= NSMaxRange(span) else { return nil }
+            var skip = 0
+            if outdent {
+                if source.character(at: cursor) == 9 {
+                    skip = 1
+                } else {
+                    while skip < 4, cursor + skip < next, source.character(at: cursor + skip) == 32 {
+                        skip += 1
+                    }
+                }
+                start -= min(skip, max(0, selection.location - cursor))
+                end -= min(skip, max(0, NSMaxRange(selection) - cursor))
+            } else {
+                result.append("\t")
+                if cursor <= selection.location { start += 1 }
+                end += 1
+            }
+            result += source.substring(with: NSRange(location: cursor + skip, length: next - cursor - skip))
+            cursor = next
+        }
+        guard result.utf16.count != span.length else { return nil }
+        return Self(range: span, replacement: result, selection: NSRange(location: start, length: end - start))
+    }
+}
+
 private final class DocsActiveLineTextView: UITextView {
+    override var keyCommands: [UIKeyCommand]? {
+        let inherited = super.keyCommands ?? []
+        guard isEditable, markedTextRange == nil else { return inherited }
+        let indent = UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(changeIndent(_:)))
+        let outdent = UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(changeIndent(_:)))
+        indent.discoverabilityTitle = "Indent"
+        outdent.discoverabilityTitle = "Outdent"
+        indent.wantsPriorityOverSystemBehavior = true
+        outdent.wantsPriorityOverSystemBehavior = true
+        return [indent, outdent] + inherited
+    }
+
+    @objc private func changeIndent(_ command: UIKeyCommand) {
+        guard isFirstResponder, isEditable, markedTextRange == nil,
+              let edit = DocsCodeIndent.edit(textStorage.string as NSString, selection: selectedRange,
+                                             outdent: command.modifierFlags.contains(.shift)),
+              let start = position(from: beginningOfDocument, offset: edit.range.location),
+              let end = position(from: start, offset: edit.range.length),
+              let range = textRange(from: start, to: end) else { return }
+        replace(range, withText: edit.replacement)
+        selectedRange = edit.selection
+        scrollRangeToVisible(edit.selection)
+    }
+
     var activeLineColor: UIColor = UIColor.white.withAlphaComponent(0.06) {
         didSet { setNeedsDisplay() }
     }

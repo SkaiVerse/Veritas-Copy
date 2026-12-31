@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## G04.4 · Indentation · 2026-12-31
+
+Clip 10 does not establish tab width. Use literal tabs for code indentation and remove one tab or up to four leading spaces for Shift-Tab. Leave Return, paste, marked input, equations and inline code alone.
+
 ## G03.2 · Copied private boards · 2026-12-31
 
 Retain remappingCopies and immutable payload reuse for a duplicated Doc. Normalize the live editor draft to the manifest ID at the root Doc entry only. Neither the original asset nor strict Collection payload validation changes. Keep the existing native binding identity check.

@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g04_indentation_is_local_to_the_live_code_editor(self):
+        source = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        editor = source[source.index("private final class DocsActiveLineTextView"):source.index("override func unmarkText")]
+        self.assertIn("guard isFirstResponder, isEditable, markedTextRange == nil", editor)
+        self.assertEqual(editor.count("#selector(changeIndent(_:"), 2)
+        self.assertEqual(source.count("DocsCodeIndent.edit("), 1)
+        self.assertIn("replace(range, withText: edit.replacement)", editor)
+        self.assertIn("selectedRange = edit.selection", editor)
+
     def test_g04_code_preview_keeps_the_live_editor(self):
         source = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
         view = source[source.index("struct DocsCodeEditorSheet"):source.index("struct DocsEquationEditorSheet")]

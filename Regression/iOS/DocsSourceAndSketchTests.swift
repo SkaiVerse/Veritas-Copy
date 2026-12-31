@@ -5,6 +5,24 @@ import DocumentModel
 
 @MainActor
 final class DocsSourceAndSketchHostedTests: XCTestCase {
+    func testIndentationPreservesUnicodeLineEndingsAndUnselectedLastLine() throws {
+        let raw: NSString = "😀\r\n /x\nlast"
+        let selected = NSRange(location: 0, length: raw.range(of: "last").location)
+        let edit = try XCTUnwrap(DocsCodeIndent.edit(raw, selection: selected, outdent: false))
+        let changed = raw.replacingCharacters(in: edit.range, with: edit.replacement) as NSString
+        XCTAssertEqual(changed as String, "\t😀\r\n\t /x\nlast")
+        let inverse = try XCTUnwrap(DocsCodeIndent.edit(changed, selection: edit.selection, outdent: true))
+        XCTAssertEqual(changed.replacingCharacters(in: inverse.range, with: inverse.replacement), raw as String)
+        XCTAssertEqual(inverse.selection, selected)
+        let caret = NSRange(location: 2, length: 0)
+        XCTAssertEqual(DocsCodeIndent.edit(raw, selection: caret, outdent: false)?.replacement, "\t")
+        XCTAssertNil(DocsCodeIndent.edit(raw, selection: caret, outdent: true))
+        let spaces = try XCTUnwrap(DocsCodeIndent.edit("     x", selection: caret, outdent: true))
+        XCTAssertEqual(spaces.replacement, " x")
+        XCTAssertEqual(spaces.selection.location, 0)
+        XCTAssertNil(DocsCodeIndent.edit(raw, selection: NSRange(location: NSNotFound, length: 0), outdent: false))
+    }
+
     func testCodePreviewRetainsStorageAndReturnsToTheOriginalSelection() {
         let editor = UITextView()
         let session = DocsCodePreviewSession()
