@@ -57,7 +57,9 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     static func textIndexVersion(_ boards: [DocsPrivateBoard]?, blocks: [TextBlock]? = nil,
                                  complete: Bool = true) -> String {
         guard complete else { return "private-boards-retry" }
-        let version = "text-blocks-4-live-private-destinations"
+        // Rebuild typed Docs rows once. Older signatures could belong to a
+        // different file with the same embedded owner, even without boards.
+        let version = "text-blocks-5-verified-owner"
         let live = blocks.map { reachable(boards, blocks: $0) } ?? boards ?? []
         guard !live.isEmpty else { return version }
         let stamp = live.sorted { $0.id.uuidString < $1.id.uuidString }.map {
@@ -72,12 +74,13 @@ public final class VisionOCRIndexer: @unchecked Sendable {
         let textVersion: String
         let liveBoards: [DocsPrivateBoard]
         let id: UUID
+        let privateBoard: Bool
         let deletedAt: Date?
         let pages: [ReconcilePageMeta]
         let images: [ReconcileImageMeta]
 
         enum CodingKeys: String, CodingKey {
-            case id, deletedAt, pages, images, textBlocks, dailyDate, docsPrivateBoards, layoutMode
+            case id, deletedAt, pages, images, textBlocks, dailyDate, docsPrivateBoards, layoutMode, isPrivateDocBoard
         }
 
         init(from decoder: Decoder) throws {
@@ -90,6 +93,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             liveBoards = live
             textVersion = VisionOCRIndexer.textIndexVersion(live)
             id = try c.decode(UUID.self, forKey: .id)
+            privateBoard = try c.decodeIfPresent(Bool.self, forKey: .isPrivateDocBoard) ?? false
             deletedAt = try c.decodeIfPresent(Date.self, forKey: .deletedAt)
             pages = try c.decodeIfPresent([ReconcilePageMeta].self, forKey: .pages) ?? []
             images = try c.decodeIfPresent([ReconcileImageMeta].self, forKey: .images) ?? []
@@ -205,6 +209,14 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             self.ftsIndex = nil
             AppLogManager.shared.log(.error, category: "OCR", "Failed opening SQLite FTS5 index: \(error.localizedDescription)")
         }
+    }
+
+    // Use the same production queue with a separate database for disposable libraries.
+    init(isolatedRoot: URL) throws {
+        assetsRootDirectory = isolatedRoot.appendingPathComponent("Assets")
+        imageOCRCacheDirectory = isolatedRoot.appendingPathComponent("ImageOCRCache")
+        try FileManager.default.createDirectory(at: imageOCRCacheDirectory, withIntermediateDirectories: true)
+        ftsIndex = try SQLiteFTS5Index(databaseURL: isolatedRoot.appendingPathComponent("search_fts5.sqlite3"))
     }
 
     public func hasPendingIndexing(for noteID: UUID? = nil) -> Bool {
@@ -429,28 +441,55 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     /// against active (`deletedAt == nil`) `.veritas.json` files on disk and purges any orphaned,
     /// trashed, out-of-range, or missing-asset rows left behind by prior versions or LiveContainer updates.
     public func reconcileWithLibrary(store: VeritasLibraryStore) {
+        reconcileWithLibrary(store: store, completion: {})
+    }
+
+    private static func noteFiles(_ store: VeritasLibraryStore) -> [(UUID, URL)]? {
+        guard !store.requiresRestoreRecovery,
+              let files = try? FileManager.default.contentsOfDirectory(at: store.notesDirectory,
+                                                                        includingPropertiesForKeys: nil) else { return nil }
+        var seen = Set<UUID>()
+        var result: [(UUID, URL)] = []
+        for file in files where file.lastPathComponent.lowercased().hasSuffix(".veritas.json") {
+            guard let id = store.visibleNoteOwner(forFilename: file.lastPathComponent),
+                  seen.insert(id).inserted else { return nil }
+            result.append((id, file))
+        }
+        return result
+    }
+
+    func reconcileWithLibrary(store: VeritasLibraryStore, completion: @escaping @Sendable () -> Void) {
         queue.async { [weak self] in
-            guard !store.requiresRestoreRecovery, let self, let ftsIndex = self.ftsIndex else { return }
+            defer { completion() }
+            guard let self, let ftsIndex = self.ftsIndex, let files = Self.noteFiles(store) else { return }
             let fm = FileManager.default
-            let files = (try? fm.contentsOfDirectory(at: store.notesDirectory, includingPropertiesForKeys: nil)) ?? []
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
 
             var activeMetaByID: [UUID: ReconcileNoteMeta] = [:]
-            for file in files where file.lastPathComponent.hasSuffix(".veritas.json") {
+            var complete = true
+            for (owner, file) in files {
+                guard !store.requiresRestoreRecovery else { return }
                 guard let data = try? Data(contentsOf: file),
                       let meta = try? decoder.decode(ReconcileNoteMeta.self, from: data),
-                      meta.deletedAt == nil else { continue }
+                      meta.id == owner, !meta.privateBoard else {
+                    complete = false
+                    continue
+                }
+                guard meta.deletedAt == nil else { continue }
                 activeMetaByID[meta.id] = meta
                 // Upgrade old typed rows once, on the same serial queue as edits.
                 if meta.hasTextMetadata,
                    (ftsIndex.indexedPageSignature(noteID: meta.id, pageIndex: 0, sourceType: "typed") != meta.textVersion ||
                     meta.liveBoards.contains { self.loadPrivateBoardPayload($0, parentID: meta.id) == nil }),
-                   let note = try? decoder.decode(VeritasDocument.self, from: data), note.layoutMode == .textDocument {
+                   let note = try? decoder.decode(VeritasDocument.self, from: data),
+                   note.id == owner, note.isPrivateDocBoard != true, note.layoutMode == .textDocument {
                     self.syncTypedContentLocked(document: note)
                 }
             }
 
+            // Keep validated upgrades, but never infer deletion from a partial inventory.
+            guard complete, !store.requiresRestoreRecovery else { return }
             self.activeIDsLock.lock()
             if self.knownActiveNoteIDs == nil {
                 self.knownActiveNoteIDs = Set(activeMetaByID.keys)
@@ -504,6 +543,7 @@ public final class VisionOCRIndexer: @unchecked Sendable {
                 }
             }
 
+            guard !store.requiresRestoreRecovery else { return }
             if !staleNoteIDs.isEmpty || !stalePages.isEmpty || !stalePageSources.isEmpty {
                 try? ftsIndex.deleteStaleEntries(
                     noteIDStrings: staleNoteIDs,
@@ -523,13 +563,32 @@ public final class VisionOCRIndexer: @unchecked Sendable {
     public func rebuildAllActiveNotes(
         store: VeritasLibraryStore,
         onProgress: (@MainActor @Sendable (Int, Int) -> Void)? = nil,
+        onFailure: (@MainActor @Sendable () -> Void)? = nil,
         onComplete: (@MainActor @Sendable (Int) -> Void)? = nil
     ) {
         queue.async { [weak self] in
-            guard let self, let ftsIndex = self.ftsIndex else {
-                Task { @MainActor in onComplete?(0) }
+            let fail: @Sendable () -> Void = {
+                Task { @MainActor in
+                    if let onFailure { onFailure() } else { onComplete?(0) }
+                }
+            }
+            guard let self, let ftsIndex = self.ftsIndex, let files = Self.noteFiles(store) else {
+                fail()
                 return
             }
+            var activeDocs: [VeritasDocument] = []
+            for (id, _) in files {
+                guard !store.requiresRestoreRecovery,
+                      let doc = try? store.loadDocument(id: id), doc.id == id,
+                      doc.isPrivateDocBoard != true else {
+                    fail()
+                    return
+                }
+                if doc.deletedAt == nil { activeDocs.append(doc) }
+            }
+            guard !store.requiresRestoreRecovery else { fail(); return }
+            do { try ftsIndex.clearAll() }
+            catch { fail(); return }
 
             debounceQueue.sync {
                 for (_, work) in self.pendingDebounceWorkByPage {
@@ -545,17 +604,6 @@ public final class VisionOCRIndexer: @unchecked Sendable {
             self.rebuildGeneration &+= 1
             let myGen = self.rebuildGeneration
 
-            try? ftsIndex.clearAll()
-
-            let files = (try? FileManager.default.contentsOfDirectory(at: store.notesDirectory, includingPropertiesForKeys: nil)) ?? []
-            var activeDocs: [VeritasDocument] = []
-            for file in files where file.lastPathComponent.hasSuffix(".veritas.json") {
-                let rawID = file.lastPathComponent.replacingOccurrences(of: ".veritas.json", with: "")
-                guard let id = UUID(uuidString: rawID),
-                      let doc = try? store.loadDocument(id: id),
-                      doc.deletedAt == nil else { continue }
-                activeDocs.append(doc)
-            }
 
             let activeIDs = Set(activeDocs.map(\.id))
             self.activeIDsLock.lock()
@@ -569,6 +617,9 @@ public final class VisionOCRIndexer: @unchecked Sendable {
 
             for (idx, doc) in activeDocs.enumerated() {
                 if self.rebuildGeneration != myGen { return }
+                if doc.layoutMode == .textDocument && doc.pages.isEmpty {
+                    self.syncTypedContentLocked(document: doc)
+                }
                 for pIdx in 0..<doc.pages.count {
                     if self.rebuildGeneration != myGen { return }
                     self.drainPriorityIncrementalWork()

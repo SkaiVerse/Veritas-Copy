@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs BK-16 IX-02 IX-04 TK-27 ST-07 · 2027-01-01
+
+Codex isolated candidate only. Independent recovery review covers Vision, store, SQL and rebuild UI. No real library, CI or writer checkout involved.
+
 ## Docs BM-03 BM-04 BM-12 BM-18 BM-19 DS-21 KA-06 DI-17 · 2027-01-01
 
 Codex copied reviewed B01–03 sources and tests up to 8f95e85 into codex/integration-72 and adapted the host there. Peer branches and standalone ink untouched. Future changes need a three-way review.

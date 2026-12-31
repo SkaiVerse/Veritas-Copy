@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs BK-16 IX-02 IX-04 TK-27 ST-07 · 2027-01-01
+
+Windows exercised rollback of the extracted SQL on disposable tables. Run isolated hosted reconciliation, blocked recovery, real FTS5 and editor searches on Apple. Test private boards and both drawing modes after the one-time typed refresh. The subsequent OCR repopulation is incremental, so interrupted rebuilds may still need a retry.
+
 ## Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2027-01-01
 
 The DeepSeek branch adds package test `CollectionProjectionOrderTests` and portable guard `test_deepseek_p4_projection.py`. Swift package and isolated table execution remain unverified on Windows. P4 visual/device checks for hidden/reordered columns, grouped and peer widths, filtered rows, pinned gutter and both panes stay open; the test confirms model projection and source structure only.

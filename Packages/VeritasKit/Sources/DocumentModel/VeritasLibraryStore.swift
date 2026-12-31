@@ -454,6 +454,13 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         return UUID(uuidString: String(filename.dropLast(suffix.count)))
     }
 
+    /// Filename ownership for readers outside the storage module.
+    /// The caller must still compare the decoded ID and exclude private boards.
+    public func visibleNoteOwner(forFilename name: String) -> UUID? {
+        guard let id = Self.noteID(fromNoteFilename: name), !isReservedOwner(id) else { return nil }
+        return id
+    }
+
     private func recoverManifestFromNotesLocked() -> LibraryManifest {
         let welcomeSubject = LibrarySubject(name: "Welcome", colorHex: "#D33157", sortOrder: 0)
         guard let noteFiles = try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: nil) else {

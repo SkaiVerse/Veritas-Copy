@@ -516,8 +516,15 @@ public final class SQLiteFTS5Index {
     /// Wipes every indexed row from the persistent FTS5 table.
     public func clearAll() throws {
         try queue.sync {
-            try execute("DELETE FROM search_fts;")
-            try? execute("DELETE FROM indexed_page_state;")
+            try execute("BEGIN IMMEDIATE TRANSACTION;")
+            do {
+                try execute("DELETE FROM search_fts;")
+                try execute("DELETE FROM indexed_page_state;")
+                try execute("COMMIT TRANSACTION;")
+            } catch {
+                try? execute("ROLLBACK TRANSACTION;")
+                throw error
+            }
         }
     }
 

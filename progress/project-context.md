@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs BK-16 IX-02 IX-04 TK-27 ST-07 · 2027-01-01
+
+VisionOCRIndexer compares the filename owner before indexing. Incomplete startup scans skip pruning. Explicit rebuild checks documents before deleting search data, clears rows and signatures transactionally and reports preflight failures to Settings. Typed signature v5 refreshes Docs. Drawing formats and standalone recognition are unchanged.
+
 ## Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2027-01-01
 
 DeepSeek test-only coverage on `deepseek/docs-72`: `CollectionProjectionOrderTests` verifies hidden B ordering/filtering, primary/grouped/peer width dictionaries and schema-7 round-trip; `Regression/test_deepseek_p4_projection.py` guards shared visible-field projection in `DocsCollectionTable` header, rows and footer plus per-view width isolation. Production source and the CL-117 `visibleFields` fix are unchanged. Apple execution and P4 device checks remain open.

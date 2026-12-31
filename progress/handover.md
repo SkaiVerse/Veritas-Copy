@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs BK-16 IX-02 IX-04 TK-27 ST-07 · 2027-01-01
+
+Local candidate codex/integration-72. Validate search owners before using metadata and validate reads before resetting a queue. Do not prune from a partial scan. The previous clear left zero text rows but one signature after an injected state deletion failure. Clear both transactionally. Hosted tests use the production queue with a disposable root.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | BK-16 IX-02 IX-04 TK-27 ST-07 | python -B Regression/check.py and git diff --check | Passed | 393 portable checks including SQLite failure and recovery. Full repeated 393 then stopped at missing Swift. |
+| Apple and hardware | BK-16 IX-02 IX-04 TK-27 ST-07 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Exercise CodexIndexRecoveryTests, FTS5SearchTests, startup, rebuild and stale typed vs private and standalone ink on Apple. Check the first refresh cost. Roll back as one commit and regenerate derived search if necessary. No note migration.
+
 ### Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2027-01-01
 
 Local candidate codex/integration-72. Adopt reviewed DeepSeek P4 model tests and portable guards from c0a4464. Verify saved widths and grouped and ungrouped filtering with a hidden middle field, independent peer views and schema stability. Tests and records only.

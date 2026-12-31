@@ -574,6 +574,11 @@ public struct SettingsSheetView: View {
                                     ? "Rebuilding search index (\(done)/\(total))..."
                                     : "Rebuilding search index..."
                             },
+                            onFailure: {
+                                isRebuildingSearchIndex = false
+                                searchRebuildProgress = nil
+                                searchIndexToast = "Could not verify the library or reset search. Check storage and try again."
+                            },
                             onComplete: { total in
                                 isRebuildingSearchIndex = false
                                 searchRebuildProgress = nil
