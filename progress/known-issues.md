@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.23 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
+
+Device verification remains open for S02.23. Next wire Organizer and the native pointer menu. Verify on device, including rejected save, cross-Doc links and cancellation. Scans cover active catalogued Docs, excluding external pasted URLs and unmounted record bodies.
+
 ## Docs S02.22 · BM-23 BL-10 BL-07 · 2026-12-31
 
 Device verification remains open for S02.22. Next connect the active owner, live and saved backlink scan, save and one undo step. Verify iPad rich-text decoding and failure feedback.

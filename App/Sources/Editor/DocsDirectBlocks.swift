@@ -1150,6 +1150,7 @@ struct DocsDirectBar: View {
     let organize: () -> Void
     var copyAs: ((DocsCopy) -> Void)? = nil
     var exportSelection: (() -> Void)? = nil
+    var merge: (() -> Void)? = nil
     @State private var pageStyle = false
     @State private var deleting = false
     @State private var kind: TextBlock.Kind?
@@ -1190,6 +1191,7 @@ struct DocsDirectBar: View {
                 Button(action: style) { item("Style", "textformat", .purple) }
             }
             Menu {
+                if let merge { Button("Merge Into One Block", systemImage: "text.alignleft", action: merge) }
                 if canUngroup { Button("Ungroup") { apply(.ungroup) } }
                 Button("Group as Section") { title = ""; kind = .section }
                 Button("Group as Page") { title = ""; kind = .page }

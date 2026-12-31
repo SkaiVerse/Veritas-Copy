@@ -679,6 +679,7 @@ public struct TextDocumentEditorView: View {
     @State private var exportedDocShareURL: URL?
     @State private var exportProgressMessage: String? = nil
     @State private var activeExportTask: Task<Void, Never>? = nil
+    @State private var mergeTicket: UUID?
 
     // Drag tracking for free-moving images & tables inside document space
     @DocsPresentationState private var imagePreview: DocsImageDraft?
@@ -2334,6 +2335,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func editorDidDisappear() {
+        mergeTicket = nil
         cancelLinkReloads()
         cellTitleRequest = nil
         recordSession?.cancelCaptureRequest()
@@ -2370,6 +2372,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func resetForDocumentChange() {
+        mergeTicket = nil
         cancelLinkReloads()
         cellTitleRequest = nil
         invalidateFile()
@@ -5107,6 +5110,67 @@ public struct TextDocumentEditorView: View {
         closeDirect()
     }
 
+    /// The selection remains live during the off-main saved-Doc scan. A pane
+    /// change, new selection, undo, route change or second request invalidates it.
+    @MainActor
+    private func mergeBlocks(_ merge: DocsMerge, current: () -> Bool) async throws {
+        let ticket = UUID()
+        let origin = insertionOrigin
+        let owner = merge.session.snapshot.noteID
+        func validate() throws {
+            guard current(), ownsActivePane, document.id == owner, textDocSessionID == owner,
+                  !classicToolbars, !docViewMode.isReadOnly, !writingFocus, !insertVisible, blockJump == nil,
+                  !textFlushBox.submitting, textFlushBox.pendingBody == nil,
+                  let body = textFlushBox.activeView, body.window != nil, body.isEditable,
+                  body.markedTextRange == nil, insertionOrigin == origin,
+                  merge.session.accepts(document, revision: externalDocumentUndoNonce)
+            else { throw TextBlockError.stale }
+            try checkSnapshot(merge.session.snapshot, immediate: true)
+        }
+        try validate()
+        guard mergeTicket == nil else { throw TextBlockError.stale }
+        mergeTicket = ticket
+        defer { if mergeTicket == ticket { mergeTicket = nil } }
+        let peers = backlinkOwners(page: nil)
+        let cards = textSummaries + (railBridge?.currentNotes ?? [])
+        let (rows, failures) = await peers.scan(store, cards: cards, destination: owner, page: nil)
+        try Task.checkCancellation()
+        guard mergeTicket == ticket else { throw TextBlockError.stale }
+        try validate()
+        try merge.checkReferences(rows, failures: failures)
+        let live = backlinkOwners(page: nil)
+        guard live.mounted == peers.mounted else { throw TextBlockError.stale }
+        for id in live.mounted where id != owner {
+            guard let links = live.rows[id] else {
+                if cards.contains(where: { $0.id == id && $0.isTextDocument && $0.deletedAt == nil }) {
+                    throw DocsMerge.Failure.incomplete
+                }
+                continue
+            }
+            try merge.checkReferences(links, failures: 0)
+        }
+        let result = try merge.prepared(in: document, revision: externalDocumentUndoNonce,
+                                        dark: isPaperDark, width: max(220, effectiveColumnWidth - 4))
+        try persistInsertion(result.note)
+        closeDirect()
+        commitStructuredEdit(result.note, focus: merge.survivor, prepared: result.body)
+    }
+
+    private func directMerge(_ layout: DocsDirectLayout, ids: Set<UUID>, selection: TextBlockSelection?) -> (() -> Void)? {
+        guard let selection, let merge = DocsMerge(layout.session, selection: selection) else { return nil }
+        return {
+            Task { @MainActor in
+                do {
+                    try await mergeBlocks(merge) {
+                        directLayout?.id == layout.id && directSelection == ids && layout.route == route &&
+                        layout.zoom == resolvedZoom && !layout.blocked(layout.pick(ids)) &&
+                        layout.accepts(document, revision: externalDocumentUndoNonce)
+                    }
+                } catch { showToast(error.localizedDescription) }
+            }
+        }
+    }
+
     private func directBar(_ layout: DocsDirectLayout) -> some View {
         let ids = directSelection
         let pick = layout.pick(ids)
@@ -5154,7 +5218,7 @@ public struct TextDocumentEditorView: View {
                 return
             }
             reviewDocsExport()
-        })
+        }, merge: directMerge(layout, ids: ids, selection: selection))
     }
 
     private func selectedDirectBlockLines(layout: DocsDirectLayout, pick: DocsDirectLayout.Pick) -> [String] {

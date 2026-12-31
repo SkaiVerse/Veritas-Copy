@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.23 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
+
+Comparison 65. Keep Group as Page and Section. Offer Merge Into One Block for eligible direct selections. Check the current route, pane, snapshot, selection, anchor map and edit generation before and after the saved and live Doc backlink scan. Recheck mounted links. Prepare, persist and publish once through the existing undo path. In a Collection the enclosing record retains save ownership.
+
 ## Docs S02.22 · BM-23 BL-10 BL-07 · 2026-12-31
 
 Comparison 65. Reject incoming links from another Doc to identities that would disappear, and incomplete backlink results. Decode the candidate through the existing RTF and insertion readers. Compare precise UTF-16 content and link ranges and destinations before returning it. Original note remains untouched.

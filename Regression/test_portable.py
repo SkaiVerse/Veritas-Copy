@@ -14,6 +14,23 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_direct_merge_rechecks_owner_after_scan_before_one_commit(self):
+        editor = Path("App/Sources/Editor")
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        stage = text[text.index("private func mergeBlocks("):text.index("private func directBar(")]
+        for token in ("ownsActivePane", "body.markedTextRange == nil", "insertionOrigin == origin",
+                      "directLayout?.id == layout.id", "directSelection == ids", "layout.route == route",
+                      "mergeTicket == ticket", "live.mounted == peers.mounted", "merge.checkReferences(links"):
+            self.assertIn(token, stage)
+        marks = [stage.index("try validate()"), stage.index("await peers.scan"), stage.rindex("try validate()"),
+                 stage.index("merge.checkReferences(rows"), stage.index("merge.prepared("),
+                 stage.index("try persistInsertion("), stage.index("closeDirect()"), stage.index("commitStructuredEdit(")]
+        self.assertEqual(marks, sorted(marks))
+        self.assertEqual(stage.count("commitStructuredEdit("), 1)
+        bar = (editor / "DocsDirectBlocks.swift").read_text(encoding="utf-8")
+        self.assertIn('if let merge { Button("Merge Into One Block"', bar)
+        self.assertIn('Button("Group as Section")', bar)
+
     def test_s02_merge_verifies_rtf_and_incoming_block_links(self):
         src = Path("App/Sources/Editor/DocsMerge.swift").read_text(encoding="utf-8")
         for token in ("$0.id.source.noteID != owner", "removed.contains($0.id.target.blockID)",

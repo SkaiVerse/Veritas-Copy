@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.23 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
+
+codex/craft-tables after 7d96732db4c418e5b2b750ffeb342c5dcdefc5d0. Local-only instruction in effect. Windows Python 3.11. Comparison 65. Keep Group as Page and Section. Offer Merge Into One Block for eligible direct selections. Check the current route, pane, snapshot, selection, anchor map and edit generation before and after the saved and live Doc backlink scan. Recheck mounted links. Prepare, persist and publish once through the existing undo path. In a Collection the enclosing record retains save ownership.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-23 BM-07 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 317 tests. Portable order checks cover selection ownership, scan, reference guard, write and one structured edit. |
+| Local Apple suite | BM-23 BM-07 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-23 BM-07 BM-08 BL-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next wire Organizer and the native pointer menu. Verify on device, including rejected save, cross-Doc links and cancellation. Scans cover active catalogued Docs, excluding external pasted URLs and unmounted record bodies. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.22 · BM-23 BL-10 BL-07 · 2026-12-31
 
 codex/craft-tables after a2c75cf5c614cd1a8f2c6dd96627970b68bba718. Local-only instruction in effect. Windows Python 3.11. Comparison 65. Reject incoming links from another Doc to identities that would disappear, and incomplete backlink results. Decode the candidate through the existing RTF and insertion readers. Compare precise UTF-16 content and link ranges and destinations before returning it. Original note remains untouched.
