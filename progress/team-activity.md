@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.2 · IX-24 IX-25 IX-28 · 2026-12-31
+
+Codex on codex/craft-tables from acce430. Exclude terms and quoted phrases from Quick Open and tags. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.1 · IX-24 IX-25 IX-28 · 2026-12-31
 
 Codex on codex/craft-tables from 0a3c0e3. Exact phrases in Docs Quick Open and tags. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_excluded_terms_and_stale_return_are_checked(self):
+        editor = Path("App/Sources/Editor")
+        syntax = (editor / "DocsQuickIndex.swift").read_text(encoding="utf-8")
+        self.assertIn('first == "-" && rest.dropFirst().first?.isWhitespace == false', syntax)
+        self.assertIn("found != excluded.contains(index)", syntax)
+        self.assertIn("rest = original", syntax)
+        quick = (editor / "DocsQuickOpen.swift").read_text(encoding="utf-8")
+        activate = quick[quick.index("private func activate"):quick.index("private func filter")]
+        self.assertLess(activate.index(".matches(row)"), activate.index("try choose(row.target)"))
+
     def test_s02_quoted_terms_are_parsed_outside_the_destination_loop(self):
         editor = Path("App/Sources/Editor")
         index = (editor / "DocsQuickIndex.swift").read_text(encoding="utf-8")

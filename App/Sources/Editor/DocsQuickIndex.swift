@@ -41,6 +41,7 @@ enum DocsQuickTarget: Hashable {
 /// Parsed once per filter. Do not pass Docs syntax into the shared handwriting index.
 struct DocsSearchQuery {
     private(set) var terms = [String]()
+    private var excluded = Set<Int>()
     private(set) var problem: String?
 
     init(_ input: String) {
@@ -55,18 +56,26 @@ struct DocsSearchQuery {
                 problem = "Use 32 or fewer search terms."
                 return
             }
-            // A partial quote, an empty pair or an inch mark stays searchable as typed.
-            if first == "\"" || first == "“" {
-                let close: Character = first == "“" ? "”" : "\""
+            // Only an unquoted, leading hyphen attached to a term is an operator.
+            let negative = first == "-" && rest.dropFirst().first?.isWhitespace == false
+            let original = rest
+            if negative { rest = rest.dropFirst() }
+            if rest.first == "\"" || rest.first == "“" {
+                let close: Character = rest.first == "“" ? "”" : "\""
                 let body = rest.dropFirst()
                 if let end = body.firstIndex(of: close), end != body.startIndex {
                     let next = body[body.index(after: end)...]
                     if next.first?.isWhitespace != false {
+                        if negative { excluded.insert(terms.count) }
                         terms.append(String(body[..<end]))
                         rest = next
                         continue
                     }
                 }
+                // While typing an incomplete quote, preserve the original literal.
+                rest = original
+            } else if negative {
+                excluded.insert(terms.count)
             }
             let end = rest.firstIndex(where: \.isWhitespace) ?? rest.endIndex
             terms.append(String(rest[..<end]))
@@ -76,10 +85,12 @@ struct DocsSearchQuery {
 
     func matches(_ row: DocsQuickRow) -> Bool {
         guard problem == nil else { return false }
-        return terms.allSatisfy { term in
-            row.title.localizedCaseInsensitiveContains(term) ||
-            row.path.localizedCaseInsensitiveContains(term) ||
-            row.aliases.localizedCaseInsensitiveContains(term)
+        return terms.indices.allSatisfy { index in
+            let term = terms[index]
+            let found = row.title.localizedCaseInsensitiveContains(term) ||
+                row.path.localizedCaseInsensitiveContains(term) ||
+                row.aliases.localizedCaseInsensitiveContains(term)
+            return found != excluded.contains(index)
         }
     }
 }

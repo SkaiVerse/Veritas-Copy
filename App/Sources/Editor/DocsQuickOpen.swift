@@ -33,8 +33,8 @@ struct DocsQuickOpen: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField(currentTag.map { "Search #\($0)" } ?? "Quick Open", text: $query)
                     .focused($focused).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .accessibilityHint("Use quotes around an exact phrase.")
-                .submitLabel(.go).onSubmit { confirmCurrent() }
+                    .accessibilityHint("Use quotes for a phrase and a minus sign to exclude a word.")
+                    .submitLabel(.go).onSubmit { confirmCurrent() }
                     .onKeyPress(.upArrow) { move(-1); return .handled }
                     .onKeyPress(.downArrow) { move(1); return .handled }
                     .onKeyPress(.escape) { dismiss(); return .handled }
@@ -144,6 +144,11 @@ struct DocsQuickOpen: View {
     }
 
     private func activate(_ row: DocsQuickRow) {
+        // Return can arrive before onChange refreshes the selection.
+        guard DocsSearchQuery(query.trimmingCharacters(in: .whitespacesAndNewlines)).matches(row) else {
+            filter()
+            return
+        }
         do { try choose(row.target); dismiss() }
         catch { failure = error.localizedDescription }
     }

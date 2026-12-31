@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.2 · IX-24 IX-25 IX-28 · 2026-12-31
+
+Comparison 48. A leading unquoted hyphen excludes a word or quoted phrase in any destination field. Preserve lone and internal hyphens, literal quoted negatives, incomplete quotes, and exclusion-only filtering. Recheck the query before activation when keyboard Return races onChange.
+
 ## Docs S02.1 · IX-24 IX-25 IX-28 · 2026-12-31
 
 Comparison 48, B04 and G01. Match straight or smart quoted phrases inside a single destination field. Preserve ordinary case-insensitive AND terms, punctuation, incomplete literals, aliases, recents, mounted roots and tag routing. Cap input and terms, clear rejected results. No change to Library or handwriting search.

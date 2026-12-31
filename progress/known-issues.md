@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.2 · IX-24 IX-25 IX-28 · 2026-12-31
+
+Device verification remains open for S02.2. Next implement bounded patterns. Keep document Find literal by default and verify exact replacements, including stale rows. Apple keyboard and both handwriting checks remain open.
+
 ## Docs S02.1 · IX-24 IX-25 IX-28 · 2026-12-31
 
 Device verification remains open for S02.1. Next add exclusions. Full document search and explicit pattern mode are separate. Exercise key focus, paste, duplicate tags and concurrent refresh on iPad.

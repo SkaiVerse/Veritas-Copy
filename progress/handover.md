@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.2 · IX-24 IX-25 IX-28 · 2026-12-31
+
+codex/craft-tables after acce4309cecf9c02aa02122d1d7bf9d810b7b9bc. Local-only instruction in effect. Windows Python 3.11. Comparison 48. A leading unquoted hyphen excludes a word or quoted phrase in any destination field. Preserve lone and internal hyphens, literal quoted negatives, incomplete quotes, and exclusion-only filtering. Recheck the query before activation when keyboard Return races onChange.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-24 IX-25 IX-28 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 296 tests. Hosted checks cover conflicting terms, paths, aliases, literal hyphens and tag branch counts. Portable checks cover the operator and activation guard. |
+| Local Apple suite | IX-24 IX-25 IX-28 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-24 IX-25 IX-28 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next implement bounded patterns. Keep document Find literal by default and verify exact replacements, including stale rows. Apple keyboard and both handwriting checks remain open. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.1 · IX-24 IX-25 IX-28 · 2026-12-31
 
 codex/craft-tables after 0a3c0e3ace682cb40f1f1a33514111ae574f1c72. Local-only instruction in effect. Windows Python 3.11. Comparison 48, B04 and G01. Match straight or smart quoted phrases inside a single destination field. Preserve ordinary case-insensitive AND terms, punctuation, incomplete literals, aliases, recents, mounted roots and tag routing. Cap input and terms, clear rejected results. No change to Library or handwriting search.
