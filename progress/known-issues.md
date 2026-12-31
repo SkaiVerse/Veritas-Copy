@@ -1,5 +1,13 @@
 # Veritas known issues
 
+## Docs F03.14 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
+
+Device verification remains open for F03.14. Compare legacy note bytes before editor edits, title and completion changes between load and jump, nested owner highlight, both panes and keyboard return.
+
+## Calendar navigation · WD-12 · 2026-12-31
+
+Separate GAP-10 boundary in docs-planning-contract.md still applies to Library Home Quick Actions. Today’s shortcut currently uses the first restored Daily Note and New Task opens Calendar. This scope covers the Calendar and Daily Note pickers. Keep the Home shortcut discrepancy visible for disposition.
+
 ## Docs F03.13 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 · 2026-12-31
 
 Device verification remains open for F03.13. Compare typography, thumbnail crop and duplicate titles on iPad. Check large libraries, missing covers, stale previews and scrolling.

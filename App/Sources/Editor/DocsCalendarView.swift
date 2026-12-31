@@ -198,7 +198,7 @@ struct DocsCalendarView: View {
                 ToolbarItem(placement: .topBarTrailing) { displayMenu }
             }
             .task(id: revision) { await reload() }
-            .alert("Cannot Update Task", isPresented: Binding(
+            .alert("Task Unavailable", isPresented: Binding(
                 get: { taskFailure != nil }, set: { if !$0 { taskFailure = nil } }
             )) {
                 Button("Refresh") { scan = DocsTaskScan(); refresh += 1 }
@@ -723,14 +723,18 @@ struct DocsCalendarView: View {
         do {
             if let browseTask { try browseTask(row) }
             else {
+                guard let card = NoteCardSummary.latestByID(summaries)[row.noteID],
+                      card.deletedAt == nil, card.isTextDocument, card.dailyDate == row.dailyDate else {
+                    throw DocsPlanningError.changed
+                }
                 var doc = try store.loadDocument(id: row.noteID)
-                let before = doc.textBlocks
-                let address = try row.resolve(in: &doc)
-                if before != doc.textBlocks { try store.saveDocument(doc) }
+                // Resolve legacy identities on the document handed to the editor, just like Tasks.
+                // A navigation action must never replace a newer disk revision.
+                let address = try DocsTaskWorkspace.locate(row, in: &doc)
                 openTaskSource(doc, address)
             }
             rememberAndDismiss()
-        } catch { failure = error.localizedDescription }
+        } catch { taskFailure = error.localizedDescription }
     }
 }
 

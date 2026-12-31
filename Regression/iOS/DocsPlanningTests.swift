@@ -4,6 +4,20 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    @MainActor
+    func testCalendarLegacySourceJumpResolvesInMemoryAndRejectsChangedMarker() async throws {
+        let note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "- [ ] Old")
+        let row = try XCTUnwrap(TextTaskRow.rows(in: note).first)
+        XCTAssertNil(row.blockID)
+        var copy = note
+        let address = try DocsTaskWorkspace.locate(row, in: &copy)
+        XCTAssertEqual(copy.textBlocks?.first?.id, address.blockID)
+        XCTAssertNil(note.textBlocks)
+        var changed = note
+        changed.richBodyPlainText = "- [x] Old"
+        XCTAssertThrowsError(try DocsTaskWorkspace.locate(row, in: &changed))
+    }
+
     func testDailyPreviewUsesOnlyBoundedRootTextAndTheMatchingDay() throws {
         let day = TextNoteDay(Date())
         var note = dated(day)

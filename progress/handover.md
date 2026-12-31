@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.14 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
+
+codex/craft-tables after fc45c18a9855da78774f97cbfbc1f1c13d2ff0f9. Local-only instruction in effect. Windows Python 3.11. Comparison 38. Calendar previously wrote a whole legacy Doc before opening a task. Validate the displayed owner and exact task, then pass the in-memory block address with the Doc to the editor. Keep mounted sidebar navigation and expose stale results with refresh.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 196 tests. Added portable no-write and hosted legacy identity and marker-change cases. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare legacy note bytes before editor edits, title and completion changes between load and jump, nested owner highlight, both panes and keyboard return. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F03.13 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 · 2026-12-31
 
 codex/craft-tables after c700f69fbc19f13cbbf8fdf81ccf3ca39ef52e04. Local-only instruction in effect. Windows Python 3.11. Comparison 27. Selected day previews use the verified Calendar scan for up to 120 root characters. Decode only a 192-pixel thumbnail of a content-addressed Docs cover in a background task. Keep duplicate owner labels and independent actions. Legacy and unavailable covers use text only.

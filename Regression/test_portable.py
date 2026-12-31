@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_source_jump_does_not_write_legacy_documents(self):
+        code = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
+        jump = code[code.index("private func openTask("):code.index("private struct DailyThumbnail")]
+        for token in ("card.deletedAt == nil", "card.dailyDate == row.dailyDate",
+                      "try DocsTaskWorkspace.locate(row", "openTaskSource(doc, address)", "try browseTask(row)"):
+            self.assertIn(token, jump)
+        self.assertNotIn("saveDocument", jump)
+        self.assertNotIn("updateOwners", jump)
+
     def test_f03_day_thumbnail_has_bounded_decoding_and_no_second_note_load(self):
         app = Path("App/Sources/Editor")
         code = (app / "DocsCalendarView.swift").read_text(encoding="utf-8")

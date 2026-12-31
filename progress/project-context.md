@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.14 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
+
+Comparison 38. Calendar previously wrote a whole legacy Doc before opening a task. Validate the displayed owner and exact task, then pass the in-memory block address with the Doc to the editor. Keep mounted sidebar navigation and expose stale results with refresh.
+
 ## Docs F03.13 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 · 2026-12-31
 
 Comparison 27. Selected day previews use the verified Calendar scan for up to 120 root characters. Decode only a 192-pixel thumbnail of a content-addressed Docs cover in a background task. Keep duplicate owner labels and independent actions. Legacy and unavailable covers use text only.
