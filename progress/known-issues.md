@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.17 · IT-08 IT-13 IT-14 · 2026-12-31
+
+Device verification remains open for G05.17. G05 actual viewer comparisons, recovery, print and matched iPad captures remain open. G now has a first pass on all five orders. Continue with S02 query syntax.
+
 ## Docs G05.16 · IT-08 IT-14 AC-13 · 2026-12-31
 
 Device verification remains open for G05.16. Exercise files, sketches, private boards, marked photos, archive and bundle in both panes and a record page. Next check Unicode filenames.

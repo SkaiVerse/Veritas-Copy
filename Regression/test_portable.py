@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_shared_filename_budget_leaves_room_for_bundle_suffix(self):
+        src = Path("Packages/VeritasKit/Sources/DocumentModel/DocsExport.swift").read_text(encoding="utf-8")
+        name = src[src.index("public static func sanitizedFilename"):src.index("public static func buildPlainText")]
+        self.assertIn("for character in cleaned.prefix(80)", name)
+        self.assertIn("String(character).utf8.count", name)
+        self.assertIn("guard count <= 200 - bytes", name)
+        self.assertIn("stem.append(character)", name)
+        self.assertIn("invalid.formUnion(.newlines)", name)
+
     def test_g05_only_note_folders_use_the_shared_asset_fallback(self):
         source = Path("App/Sources/Editor/DocsExportAssets.swift").read_text(encoding="utf-8")
         resolve = source[source.index("static func assetLocation"):source.index("static func localAsset")]

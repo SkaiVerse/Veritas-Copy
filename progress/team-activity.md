@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G05.17 · IT-08 IT-13 IT-14 · 2026-12-31
+
+Codex on codex/craft-tables from 80046fb. G05.1–17 first pass across scoped export, import and print. Apple output comparison open. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G05.16 · IT-08 IT-14 AC-13 · 2026-12-31
 
 Codex on codex/craft-tables from 5406593. Restrict shared asset lookup to note directories and enforce markup review. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

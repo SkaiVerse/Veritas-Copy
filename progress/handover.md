@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.17 · IT-08 IT-13 IT-14 · 2026-12-31
+
+codex/craft-tables after 80046fbdf431b3161484435a08c1861d0af1a09c. Local-only instruction in effect. Windows Python 3.11. An 80-character stem could exceed the filename byte limit, hide as a dotfile or include controls. Keep the original 80-character cap, allow at most 200 UTF-8 bytes at complete character boundaries and reserve suffix space including .textbundle. Preserve the actual document title and keep readable backup mirrors opt-in.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-08 IT-13 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 294 tests. Package fixtures cover family emoji, a long composed character, leading dots, controls and every format. Portable coverage checks the shared naming rule. |
+| Local Apple suite | IT-08 IT-13 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-08 IT-13 IT-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+G05 actual viewer comparisons, recovery, print and matched iPad captures remain open. G now has a first pass on all five orders. Continue with S02 query syntax. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.16 · IT-08 IT-14 AC-13 · 2026-12-31
 
 codex/craft-tables after 54065935b041c375e20d5934f312fb0167e6992f. Local-only instruction in effect. Windows Python 3.11. Actual Docs and record sessions pass Assets/<note>. The fallback also ran for a direct Assets directory and could select an unrelated namesake beside Assets. Restrict shared-first lookup to note folders under Assets. Keep other roots local, refuse linked roots, and require an exact reviewed markup entry before flattening a bundle photo. Preserve legacy and content-addressed files.

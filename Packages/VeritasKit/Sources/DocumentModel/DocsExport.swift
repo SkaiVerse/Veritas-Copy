@@ -282,9 +282,25 @@ public enum DocsExportBuilder {
     public static func sanitizedFilename(title: String, format: DocsExportFormat) -> String {
         let raw = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let base = raw.isEmpty ? "Untitled Document" : raw
-        let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>")
-        let cleaned = base.components(separatedBy: invalid).joined(separator: "-").trimmingCharacters(in: .whitespaces)
-        let safe = cleaned.isEmpty ? "Untitled Document" : String(cleaned.prefix(80))
+        var invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>")
+        invalid.formUnion(.newlines)
+        invalid.insert(charactersIn: "\u{0}"..."\u{1F}")
+        invalid.insert(charactersIn: "\u{7F}"..."\u{9F}")
+        invalid.insert(charactersIn: "\u{202A}"..."\u{202E}")
+        invalid.insert(charactersIn: "\u{2066}"..."\u{2069}")
+        let edges = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "."))
+        let cleaned = base.components(separatedBy: invalid).joined(separator: "-").trimmingCharacters(in: edges)
+        // Leave room for the bundle suffix. Never split a family emoji or combining sequence.
+        var stem = ""
+        var bytes = 0
+        for character in cleaned.prefix(80) {
+            let count = String(character).utf8.count
+            guard count <= 200 - bytes else { break }
+            stem.append(character)
+            bytes += count
+        }
+        let trimmed = stem.trimmingCharacters(in: edges)
+        let safe = trimmed.isEmpty ? "Untitled Document" : trimmed
         return "\(safe).\(format.fileExtension)"
     }
 

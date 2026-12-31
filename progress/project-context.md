@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.17 · IT-08 IT-13 IT-14 · 2026-12-31
+
+An 80-character stem could exceed the filename byte limit, hide as a dotfile or include controls. Keep the original 80-character cap, allow at most 200 UTF-8 bytes at complete character boundaries and reserve suffix space including .textbundle. Preserve the actual document title and keep readable backup mirrors opt-in.
+
 ## Docs G05.16 · IT-08 IT-14 AC-13 · 2026-12-31
 
 Actual Docs and record sessions pass Assets/<note>. The fallback also ran for a direct Assets directory and could select an unrelated namesake beside Assets. Restrict shared-first lookup to note folders under Assets. Keep other roots local, refuse linked roots, and require an exact reviewed markup entry before flattening a bundle photo. Preserve legacy and content-addressed files.

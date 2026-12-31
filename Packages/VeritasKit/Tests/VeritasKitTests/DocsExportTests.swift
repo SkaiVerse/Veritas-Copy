@@ -2,6 +2,21 @@ import XCTest
 @testable import DocumentModel
 
 final class DocsExportTests: XCTestCase {
+    func testUnicodeFilenamesKeepCompleteClustersAndReserveBundleSuffix() {
+        let family = "👩‍👩‍👧‍👧"
+        let title = String(repeating: family, count: 80)
+        for format in DocsExportFormat.allCases {
+            let filename = DocsExportBuilder.sanitizedFilename(title: title, format: format)
+            let stem = String(filename.dropLast(1 + format.fileExtension.count))
+            XCTAssertEqual(stem, String(repeating: family, count: 200 / family.utf8.count))
+            XCTAssertLessThan((stem + ".textbundle").utf8.count, 256)
+        }
+        XCTAssertEqual(DocsExportBuilder.sanitizedFilename(title: "...", format: .pdf), "Untitled Document.pdf")
+        XCTAssertEqual(DocsExportBuilder.sanitizedFilename(title: ".A\nB\u{0}C\u{202E}", format: .markdown), "A-B-C-.md")
+        let huge = "e" + String(repeating: "\u{301}", count: 300)
+        XCTAssertEqual(DocsExportBuilder.sanitizedFilename(title: huge, format: .pdf), "Untitled Document.pdf")
+    }
+
     func testChildMissingOrMisalignedCannotFallBackToFullBody() {
         let body = "Root\nChild\nFORBIDDEN"
         var doc = VeritasDocument(title: "Book", layoutMode: .textDocument, richBodyPlainText: body)
