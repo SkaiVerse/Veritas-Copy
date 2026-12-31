@@ -202,6 +202,8 @@ struct DocsImageDraft {
     let resize: Bool
     let startY: Double
     let marginBound: Bool
+    var photoPoint: CGPoint?
+    var landing: DocsPhotoRows.Landing?
     var rect: RectD
 
     init(note: UUID, image: VeritasImageObject, resize: Bool, startY: Double, marginBound: Bool = false) {

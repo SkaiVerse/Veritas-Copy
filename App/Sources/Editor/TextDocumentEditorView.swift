@@ -3686,6 +3686,16 @@ public struct TextDocumentEditorView: View {
             // Reading mode is read-only: photos/tables stay visible but stop taking drags.
             .allowsHitTesting(!docViewMode.isReadOnly && docsFormula == nil)
 
+            if let edge = imagePreview?.landing {
+                Capsule()
+                    .fill(palette.accentBlue)
+                    .frame(width: 3 / resolvedZoom, height: max(12, edge.frame.height - 8 / resolvedZoom))
+                    .position(x: edge.trailing ? edge.frame.maxX : edge.frame.minX, y: edge.frame.midY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .zIndex(32)
+            }
+
             // Movable & text-wrapping Interactive Tables
             ForEach(document.tables.filter { showsObject($0.id, anchored: $0.isAnchored) }, id: \.id) { table in
                 LazyTypeErasedNode { movableTableObjectView(table, viewportHeight: viewportHeight) }
@@ -7516,6 +7526,21 @@ public struct TextDocumentEditorView: View {
         textFlushBox.imageDrag.end()
     }
 
+    private func photoLanding(_ point: CGPoint, dragging source: VeritasImageObject) -> DocsPhotoRows.Landing? {
+        guard effectiveColumnWidth >= 300 else { return nil }
+        let slots = photoSlots
+        for photo in document.images.reversed() where photo.id != source.id && photo.isAnchored &&
+            !photo.isLocked && !hiddenObjects.contains(photo.id) {
+            guard let top = anchoredYById[photo.id] else { continue }
+            let frame = photoFrame(photo, slot: slots[photo.id]).offsetBy(dx: 0, dy: top)
+            guard let edge = DocsPhotoRows.Landing.edge(at: point, target: photo.id,
+                                                        frame: frame, width: effectiveColumnWidth) else { continue }
+            return DocsPhotoRows.canPair(source, beside: photo, images: document.images,
+                                         visible: visiblePhotoIDs) ? edge : nil
+        }
+        return nil
+    }
+
     private func imageGesture(_ image: VeritasImageObject, resize: Bool) -> some Gesture {
         DragGesture(minimumDistance: resize ? 2 : 3, coordinateSpace: .named("TextDocStageSpace"))
             .updating($imageTransformActive) { _, active, _ in active = true }
@@ -7536,11 +7561,34 @@ public struct TextDocumentEditorView: View {
                 guard draft.original.id == image.id, draft.resize == resize else { return }
                 textFlushBox.imageDrag.begin()
                 draft.update(value.translation, width: Double(effectiveColumnWidth))
+                if !classicToolbars, !resize, image.isAnchored {
+                    draft.photoPoint = value.location
+                    draft.landing = photoLanding(value.location, dragging: image)
+                }
                 imagePreview = draft
             }
-            .onEnded { _ in
+            .onEnded { value in
                 guard let draft = imagePreview, draft.original.id == image.id, draft.resize == resize else { return }
                 defer { clearImagePreview() }
+                if draft.photoPoint != nil {
+                    guard ownsActivePane, document.id == textDocSessionID, draft.note == document.id,
+                          selectedImageID == image.id, !docViewMode.isReadOnly, directLayout == nil,
+                          document.images.contains(draft.original),
+                          (0...effectiveColumnWidth).contains(value.location.x) else { return }
+                    let landing = photoLanding(value.location, dragging: draft.original)
+                    if let edge = draft.landing {
+                        guard landing == edge, let next = DocsPhotoRows.pair(dragged: image.id, beside: edge.target,
+                           trailing: edge.trailing, images: document.images, visible: visiblePhotoIDs) else { return }
+                        pushDocUndo()
+                        document.images = next
+                        document.modifiedAt = Date()
+                        onSaveDocument(document)
+                        ocrIndexer?.syncImagesImmediately(document: document)
+                        return
+                    }
+                    // Cancel an unadvertised horizontal drop instead of detaching the source.
+                    guard landing == nil, abs(value.translation.height) > abs(value.translation.width) else { return }
+                }
                 guard !docViewMode.isReadOnly, let i = draft.destination(in: document) else { return }
                 pushDocUndo()
                 document.images[i].rect = draft.rect

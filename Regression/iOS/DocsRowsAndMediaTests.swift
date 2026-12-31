@@ -4,6 +4,20 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    func testPhotoLandingUsesTheTouchedLaneAndRequiresWideLayout() throws {
+        let frame = CGRect(x: 180, y: 340, width: 100, height: 130)
+        let id = UUID()
+        func hit(_ x: CGFloat, _ width: CGFloat = 504) -> DocsPhotoRows.Landing? {
+            DocsPhotoRows.Landing.edge(at: CGPoint(x: x, y: 390), target: id, frame: frame, width: width)
+        }
+        XCTAssertEqual(hit(185)?.trailing, false)
+        XCTAssertEqual(hit(275)?.trailing, true)
+        XCTAssertEqual(hit(275)?.target, id)
+        XCTAssertNil(hit(230))
+        XCTAssertNil(hit(175))
+        XCTAssertNil(hit(275, 299))
+    }
+
     func testSinglePhotoProxyKeepsAspectAndNeverExpandsToColumnWidth() {
         for size in [CGSize(width: 84, height: 192), CGSize(width: 980, height: 110),
                      CGSize(width: 440, height: 680)] {

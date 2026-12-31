@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G02.10 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+Device verification remains open for G02.10. Verify touch tracking, edge cancellation, grouped to independent movement, autoscroll and Undo from tap and block modes on device.
+
 ## Docs G02.9 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 Device verification remains open for G02.9. Check exact lift size, marker visibility, tracking during autoscroll and reduced motion at 50 to 200 percent. Ordinary selected-image drag is a separate interaction.

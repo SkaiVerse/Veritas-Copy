@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g02_selected_photo_drag_revalidates_advertised_edge_before_one_commit(self):
+        editor = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        drag = editor[editor.index("private func imageGesture"):editor.index("private func movableImageObjectView")]
+        self.assertIn("if !classicToolbars, !resize, image.isAnchored", drag)
+        self.assertIn("draft.landing = photoLanding(value.location", drag)
+        branch = drag[drag.index("if draft.photoPoint != nil"):drag.index("let i = draft.destination")]
+        self.assertIn("guard landing == edge", branch)
+        self.assertLess(branch.index("DocsPhotoRows.pair("), branch.index("pushDocUndo()"))
+        self.assertEqual(branch.count("pushDocUndo()"), 1)
+        self.assertIn("abs(value.translation.height) > abs(value.translation.width)", branch)
+
     def test_g02_single_photo_lift_uses_one_bounded_snapshot(self):
         source = Path("App/Sources/Editor/DocsDirectBlocks.swift").read_text(encoding="utf-8")
         lift = source[source.index("private func lift(_ pick:"):source.index("preview = stack")]

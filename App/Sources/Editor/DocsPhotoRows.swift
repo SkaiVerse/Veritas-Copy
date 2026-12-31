@@ -136,6 +136,19 @@ struct DocsPhotoFollowup {
 struct DocsPhotoRows {
     static let maxItemsPerRow = 3
 
+    struct Landing: Equatable {
+        let target: UUID
+        let trailing: Bool
+        let frame: CGRect
+
+        static func edge(at point: CGPoint, target: UUID, frame: CGRect, width: CGFloat) -> Self? {
+            guard width >= 300, frame.width > 0, frame.height > 0, frame.contains(point) else { return nil }
+            let fraction = (point.x - frame.minX) / frame.width
+            guard fraction <= 0.22 || fraction >= 0.78 else { return nil }
+            return Self(target: target, trailing: fraction >= 0.78, frame: frame)
+        }
+    }
+
     /// Single-photo lift dimensions in screen points. Do not expand a small
     /// portrait to fill the writing column or truncate a tall image.
     static func liftSize(_ source: CGSize) -> CGSize {

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G02.10 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
+
+codex/craft-tables after b70c5097f690a927d7b12be82db064c0bddb989e. Local-only instruction in effect. Windows Python 3.11. The ordinary tap-then-drag path only moved vertically and could detach a grouped image during a horizontal pull. For modern anchored photos show a travelling divider on eligible outer edges, validate the same frame at release and reuse the grouped placement command once. Reject stale or unadvertised side drops. Preserve vertical moves, resize, Classic and cancellation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 236 tests. Portable commit-order and hosted left, right, gutter, center and narrow-edge checks added. |
+| Local Apple suite | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify touch tracking, edge cancellation, grouped to independent movement, autoscroll and Undo from tap and block modes on device. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G02.9 · BM-14 BM-16 BM-20 DI-07 DI-14 IT-08 · 2026-12-31
 
 codex/craft-tables after ca91104bda68107a1af193b3578239d9ac1c1205. Local-only instruction in effect. Windows Python 3.11. Clip 11 at 56 and 85 seconds. Single selected photos previously expanded to the entire column and clipped at 170 points. Reuse the one existing visible snapshot, preserve its aspect ratio at a provisional 62 percent with a 212 point maximum edge, convert zoom once and retain the original multi-item stack, marker, source highlight and cancellation path.
