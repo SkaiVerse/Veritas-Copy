@@ -2,6 +2,39 @@
 
 ## Resume here
 
+### Docs TK-07 ST-07 · 2027-01-01
+
+Local candidate codex/integration-76. Reviewed DeepSeek through 9bab63b1. Retain unchanged task title runs on both sides of a rename. The changed span inherits only consistent title attributes. Preserve marker, indentation, completion handling and offset updates. No storage, reminder or canvas changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | TK-07 ST-07 | python -B Regression/check.py and git diff --check | Passed | 430 portable tests. Full repeated 430 then stopped at missing Swift. |
+| Apple and hardware | TK-07 ST-07 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run both hosted RTF cases and check a linked task renamed in each pane, completion, undo and reopen. Revert only this local change if the test regresses. No worker checkout changes.
+
+### Docs F01 F04 TK-07 ST-07 · 2027-01-01
+
+deepseek/docs-72 after 38c21abb9cf8bb9e30b2f1ca60f767efd4af0386. Syntax-safety follow-up to task title attribute preservation: avoid multiline ternary parsing by assigning optional `oldTitle` with an explicit if/else and use explicit optional binding. No behavior change; portable checks remain 389 tests.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | F01 F04 TK-07 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 389 portable tests; Swift unavailable locally. |
+| Apple and iPad | F01 F04 TK-07 ST-07 | Hosted `DeepSeekTaskTitleFormattingTests`/TextTaskEditorTests | Unverified | Re-run title attribute RTF round-trip on Apple. |
+
+Syntax-safety edit only in `TextTaskEditor.swift`; rollback this commit independently.
+
+### Docs F01 F04 TK-07 TK-10 TK-21 ST-07 · 2027-01-01
+
+deepseek/docs-72 after 69dc4259def6b55f2549bff7fac0e6e497cd4abb. Editing a task title via `TextTaskDraft.editedTitle` replaced the whole line with one attributed string copying only marker font/color/paragraph style, discarding title link, background, underline and bold/italic runs. Build the replacement from marker+indent plus per-character title runs whose allowed attributes (font, foreground/paragraph style, link, background, underline) are sampled proportionally from the original title range; completion strikethrough still controlled by task state and unknown attributes are not copied. Added hosted `DeepSeekTaskTitleFormattingTests.testEditingTaskTitlePreservesLinkAndEmphasis` and portable guard.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | F01 F04 TK-07 TK-10 TK-21 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 389 portable tests (one new guard); hosted inventory includes DeepSeekTaskTitleFormattingTests. Swift unavailable locally. |
+| Apple and iPad | F01 F04 TK-07 TK-10 TK-21 ST-07 | Hosted `DeepSeekTaskTitleFormattingTests`/TextTaskEditorTests in Debug/Release, then device | Unverified | Edit titles containing block links, bold/italic, highlight/underline, emoji and long/short replacements; verify attributes survive RTF save/reopen, anchors/IDs unchanged, cancel/remove/toggle controls preserved, Undo and both panes. |
+
+Task title replacement attribute fix only in `TextTaskEditor.swift` plus tests; no schema/storage/backup/handwriting/shared Split View change. Roll back this commit independently; preserve newer work and user data.
+
 ### Docs IT-08 IT-14 DT-24 DT-25 CL-109 CL-102 IX-24 BL-10 · 2027-01-01
 
 Local candidate codex/integration-76. Reviewed seven DeepSeek changes through 69dc4259. Preserve table metadata in edit guards, validate final Collection choices and count only current live placements. Respect matching inline code fences in tags. Limit sketch warnings to text formats. Preserve inline Markdown emphasis with edge spaces outside delimiters and escape UTF-16 controls including both Unicode separators. Retain older owner, title and URL protections. No canvas edits.

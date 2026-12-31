@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs TK-07 ST-07 · 2027-01-01
+
+Isolated integration candidate only. Reviewed DeepSeek through 9bab63b1. Retain unchanged task title runs on both sides of a rename. The changed span inherits only consistent title attributes. Preserve marker, indentation, completion handling and offset updates. No storage, reminder or canvas changes.
+
 ## Docs IT-08 IT-14 DT-24 DT-25 CL-109 CL-102 IX-24 BL-10 · 2027-01-01
 
 Isolated integration candidate only. Reviewed seven DeepSeek changes through 69dc4259. Preserve table metadata in edit guards, validate final Collection choices and count only current live placements. Respect matching inline code fences in tags. Limit sketch warnings to text formats. Preserve inline Markdown emphasis with edge spaces outside delimiters and escape UTF-16 controls including both Unicode separators. Retain older owner, title and URL protections. No canvas edits.

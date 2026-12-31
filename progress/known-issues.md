@@ -1,5 +1,17 @@
 # Veritas known issues
 
+## Docs TK-07 ST-07 · 2027-01-01
+
+Proportional title mapping could move links onto inserted text. Exercise a prefix insertion with emoji and a link on one word, plus a fully styled title replacement. Multiple disjoint edits may lose mixed styles inside the replaced middle.
+
+## Docs F01 F04 TK-07 ST-07 · 2027-01-01
+
+Syntax-safety follow-up to task title attribute preservation (`oldTitle` explicit if/else); Apple execution remains open.
+
+## Docs F01 F04 TK-07 TK-10 TK-21 ST-07 · 2027-01-01
+
+The DeepSeek branch preserves scoped title link/format attributes when editing a task title (`TextTaskEditor`). Apple hosted/device RTF round-trip and Undo checks remain unverified on Windows.
+
 ## Docs IT-08 IT-14 DT-24 DT-25 CL-109 CL-102 IX-24 BL-10 · 2027-01-01
 
 Prior inline formatting could render literal delimiters. Merging the worker scanner alone lost separator protection. Check mixed formatting and emoji frontmatter on Apple.

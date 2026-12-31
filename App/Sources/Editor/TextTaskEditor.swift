@@ -67,7 +67,61 @@ struct TextTaskDraft {
                 let source = rich.attributes(at: location, effectiveRange: nil)
                 for key in [NSAttributedString.Key.font, .foregroundColor, .paragraphStyle] { attrs[key] = source[key] }
             }
-            let insertion = NSAttributedString(string: marker + indent + replacementTitle, attributes: attrs)
+            let prefixLength = prefix.utf16.count
+            let oldTitleLength = max(0, originalLine.utf16.count - prefixLength)
+            let oldTitleRange = NSRange(location: location + prefixLength, length: oldTitleLength)
+            let oldTitle: NSAttributedString?
+            if oldTitleLength > 0 && NSMaxRange(oldTitleRange) <= rich.length {
+                oldTitle = rich.attributedSubstring(from: oldTitleRange)
+            } else {
+                oldTitle = nil
+            }
+            let insertion = NSMutableAttributedString(string: marker + indent, attributes: attrs)
+            let copiedKeys: [NSAttributedString.Key] = [.font, .foregroundColor, .paragraphStyle,
+                                                        .link, .backgroundColor, .underlineStyle]
+            // Preserve the unchanged ends by grapheme. Scaling offsets by the new
+            // length would move links onto unrelated words after a simple insertion.
+            let before = oldTitle?.string ?? ""
+            let leading = zip(before, replacementTitle).prefix { pair in
+                String(pair.0).utf8.elementsEqual(String(pair.1).utf8)
+            }.count
+            let trailing = zip(before.dropFirst(leading).reversed(),
+                               replacementTitle.dropFirst(leading).reversed()).prefix { pair in
+                String(pair.0).utf8.elementsEqual(String(pair.1).utf8)
+            }.count
+            let left = String(before.prefix(leading)).utf16.count
+            let right = String(before.suffix(trailing)).utf16.count
+            let middle = String(replacementTitle.dropFirst(leading).dropLast(trailing))
+            func appendOriginal(_ range: NSRange) {
+                guard let oldTitle, range.length > 0 else { return }
+                oldTitle.enumerateAttributes(in: range) { source, part, _ in
+                    var charAttrs = attrs
+                    for key in copiedKeys { if let value = source[key] { charAttrs[key] = value } }
+                    let text = (before as NSString).substring(with: part)
+                    insertion.append(NSAttributedString(string: text, attributes: charAttrs))
+                }
+            }
+            appendOriginal(NSRange(location: 0, length: left))
+            if !middle.isEmpty {
+                var middleAttrs = attrs
+                if let oldTitle, oldTitle.length > 0 {
+                    let end = oldTitle.length - right
+                    // Insertions inherit only attributes shared by both neighbours.
+                    // Replacements inherit attributes uniform across the removed run.
+                    let start = left == end ? left - 1 : left
+                    let limit = left == end ? end + 1 : end
+                    if start >= 0 && limit <= oldTitle.length {
+                        let scope = NSRange(location: start, length: limit - start)
+                        for key in copiedKeys {
+                            var span = NSRange()
+                            if let value = oldTitle.attribute(key, at: start, longestEffectiveRange: &span, in: scope),
+                               span == scope { middleAttrs[key] = value }
+                        }
+                    }
+                }
+                insertion.append(NSAttributedString(string: middle, attributes: middleAttrs))
+            }
+            appendOriginal(NSRange(location: before.utf16.count - right, length: right))
             rich.replaceCharacters(in: replaced, with: insertion)
             let textRange = NSRange(location: location + marker.utf16.count + indent.utf16.count, length: replacementTitle.utf16.count)
             if completed {

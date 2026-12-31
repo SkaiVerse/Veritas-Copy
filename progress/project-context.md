@@ -1,5 +1,17 @@
 # Veritas project context
 
+## Docs TK-07 ST-07 · 2027-01-01
+
+Reviewed DeepSeek through 9bab63b1. Retain unchanged task title runs on both sides of a rename. The changed span inherits only consistent title attributes. Preserve marker, indentation, completion handling and offset updates. No storage, reminder or canvas changes.
+
+## Docs F01 F04 TK-07 ST-07 · 2027-01-01
+
+Task title attribute preservation uses explicit `oldTitle` if/else assignment and explicit optional binding; behavior unchanged.
+
+## Docs F01 F04 TK-07 TK-10 TK-21 ST-07 · 2027-01-01
+
+`TextTaskDraft.applying` with `editedTitle` now rebuilds the title with per-character attributes sampled from the original title range (font, foreground/paragraph style, link, background, underline) while marker/indent keep base attributes and completion controls strikethrough; unknown attributes are still excluded. Hosted `DeepSeekTaskTitleFormattingTests` and portable guard added; Apple execution remains open.
+
 ## Docs IT-08 IT-14 DT-24 DT-25 CL-109 CL-102 IX-24 BL-10 · 2027-01-01
 
 Reviewed seven DeepSeek changes through 69dc4259. Preserve table metadata in edit guards, validate final Collection choices and count only current live placements. Respect matching inline code fences in tags. Limit sketch warnings to text formats. Preserve inline Markdown emphasis with edge spaces outside delimiters and escape UTF-16 controls including both Unicode separators. Retain older owner, title and URL protections. No canvas edits.

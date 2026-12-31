@@ -105,6 +105,19 @@ class DeepSeekOutputAndSearchTests(unittest.TestCase):
         self.assertIn("testMarkdownPreservesScopedInlineEmphasis", hosted)
         self.assertIn('markdown.contains("**bold**")', hosted)
 
+    def test_task_title_edit_preserves_scoped_title_attributes(self):
+        source = read("App/Sources/Editor/TextTaskEditor.swift")
+        block = source.split("if let replacementTitle {", 1)[1].split("guard snapshot.titles[i].hasPrefix(prefix)", 1)[0]
+        self.assertIn("rich.attributedSubstring(from: oldTitleRange)", block)
+        self.assertIn(".link, .backgroundColor, .underlineStyle", block)
+        self.assertIn("insertion.append(NSAttributedString(string: text, attributes: charAttrs))", block)
+        hosted = read("Regression/iOS/DeepSeekTaskTitleFormattingTests.swift")
+        self.assertIn("testEditingTaskTitlePreservesLinkAndEmphasis", hosted)
+        self.assertIn("testPrefixInsertionKeepsLinkOnOriginalWord", hosted)
+        self.assertIn("XCTAssertEqual(linked, [range])", hosted)
+        self.assertNotIn("unitOffset * oldTitle.length", block)
+        self.assertIn("body.attribute(.link, at: range.location", hosted)
+
     def test_inline_tag_exclusions_use_equal_length_backtick_runs(self):
         source = read("App/Sources/Editor/DocsInlineTags.swift")
         self.assertIn("private static func inlineCodeRanges(in line: String) -> [NSRange]", source)
