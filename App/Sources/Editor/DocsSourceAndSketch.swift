@@ -967,13 +967,35 @@ struct DocsSketchCardView: View {
     let edit: () -> Void
     let remove: () -> Void
 
-    private var previewImage: UIImage? {
-        let url = PDFAndExportManager.resolveAssetURL(filename: sketch.drawingFilename, assetDirectory: assetDirectory)
-        guard let data = try? Data(contentsOf: url),
-              let drawing = try? PKDrawing(data: data),
-              !drawing.strokes.isEmpty else { return nil }
-        let canvasBounds = CGRect(x: 0, y: 0, width: sketch.canvasWidth, height: sketch.canvasHeight)
-        return drawing.image(from: canvasBounds, scale: 1.0)
+    private struct Request: Equatable {
+        let sketch: DocsSketchObject
+        let directory: URL
+        let retry: Int
+    }
+
+    enum Preview {
+        case unavailable, empty, artwork(UIImage)
+
+        static func render(_ data: Data?, for sketch: DocsSketchObject) -> Self {
+            guard let data, (try? PDFAndExportManager.validateAsset(sketch.drawingFilename, bytes: data)) != nil,
+                  let drawing = try? PKDrawing(data: data) else { return .unavailable }
+            guard !drawing.strokes.isEmpty else { return .empty }
+            let bounds = CGRect(x: 0, y: 0, width: sketch.canvasWidth, height: sketch.canvasHeight)
+            return .artwork(drawing.image(from: bounds, scale: min(1, 1024 / max(bounds.width, bounds.height))))
+        }
+    }
+
+    @State private var result: (Request, Preview)?
+    @State private var retry = 0
+    @Environment(\.scenePhase) private var phase
+
+    private var request: Request {
+        Request(sketch: sketch, directory: assetDirectory, retry: retry)
+    }
+
+    private var preview: Preview? {
+        guard let result, result.0 == request else { return nil }
+        return result.1
     }
 
     var body: some View {
@@ -1002,7 +1024,6 @@ struct DocsSketchCardView: View {
                 }
             }
 
-            let artwork = previewImage
             ZStack {
                 Color.primary.opacity(0.03)
                 GeometryReader { geo in
@@ -1010,7 +1031,7 @@ struct DocsSketchCardView: View {
                     let factor = DocsSketchPage.scale(for: size, in: geo.size, inset: 8)
                     ZStack {
                         DocsSketchPaper(background: sketch.background)
-                        if let img = artwork {
+                        if case .artwork(let img)? = preview {
                             Image(uiImage: img).resizable().scaledToFit()
                         }
                     }
@@ -1018,7 +1039,15 @@ struct DocsSketchCardView: View {
                     .scaleEffect(factor)
                     .position(x: geo.size.width / 2, y: geo.size.height / 2)
                 }
-                if artwork == nil {
+                switch preview {
+                case .none:
+                    ProgressView("Loading sketch")
+                case .unavailable?:
+                    Label("Sketch unavailable", systemImage: "exclamationmark.triangle")
+                        .font(.caption).padding(8).background(.regularMaterial, in: Capsule())
+                case .artwork?:
+                    EmptyView()
+                case .empty?:
                     Text(readOnly ? "Empty sketch" : "Tap to sketch")
                         .font(.caption)
                         .foregroundStyle(sketch.background == .dark ? Color.white.opacity(0.7) : Color.black.opacity(0.65))
@@ -1032,6 +1061,21 @@ struct DocsSketchCardView: View {
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .onTapGesture { if !readOnly { edit() } }
+            .task(id: phase == .active ? request : nil) {
+                guard phase == .active else { return }
+                let key = request
+                let bytes = await Task.detached(priority: .utility) { () -> Data? in
+                    guard let url = DocsExportFiles.localAsset(key.sketch.drawingFilename, directory: key.directory)
+                    else { return nil }
+                    return try? Data(contentsOf: url)
+                }.value
+                guard !Task.isCancelled, request == key else { return }
+                result = (key, Preview.render(bytes, for: key.sketch))
+            }
+            if case .unavailable? = preview {
+                Button("Retry sketch preview") { retry &+= 1 }
+                    .font(.caption)
+            }
         }
         .padding(10)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))

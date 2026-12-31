@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G03.15 · AC-13 DI-16 KA-06 · 2026-12-31
+
+Device verification remains open for G03.15. Verify file replacement and recovery during rendering, editor retry, re-entry and large sketches on iPad. Next protect Sketch removal.
+
 ## Docs G03.14 · AC-13 DI-16 KA-06 · 2026-12-31
 
 Device verification remains open for G03.14. Check line and grid alignment at all pane widths, appearance switching and custom sizes. Next distinguish damaged from blank sketches.

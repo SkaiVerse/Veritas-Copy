@@ -1,9 +1,23 @@
 import XCTest
 import UIKit
+import PencilKit
 import DocumentModel
 @testable import Veritas
 
 final class DocsRowsAndMediaTests: XCTestCase {
+    @MainActor func testSketchPreviewRequiresVerifiedDrawingBytesBeforeDisplayingEmpty() {
+        let blank = PKDrawing().dataRepresentation()
+        let file = VeritasLibraryStore.deduplicatedAssetFilename(for: blank, fileExtension: "pkdrawing")
+        let sketch = DocsSketchObject(drawingFilename: file)
+        guard case .empty = DocsSketchCardView.Preview.render(blank, for: sketch),
+              case .unavailable = DocsSketchCardView.Preview.render(nil, for: sketch),
+              case .unavailable = DocsSketchCardView.Preview.render(Data([1]), for: sketch)
+        else { return XCTFail("Empty and unavailable sketches must be distinct") }
+        let wrong = VeritasLibraryStore.deduplicatedAssetFilename(for: Data([3]), fileExtension: "pkdrawing")
+        guard case .unavailable = DocsSketchCardView.Preview.render(blank, for: DocsSketchObject(drawingFilename: wrong))
+        else { return XCTFail("A different drawing cannot stand in for the named asset") }
+    }
+
     func testOneSketchPageKeepsItsAuthoredDimensionsAtEveryPaneWidth() {
         let sketch = DocsSketchObject(drawingFilename: "fixture.pkdrawing")
         XCTAssertEqual(DocsSketchPage.standard, CGSize(width: sketch.canvasWidth, height: sketch.canvasHeight))

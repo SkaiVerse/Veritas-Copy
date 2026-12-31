@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.15 · AC-13 DI-16 KA-06 · 2026-12-31
+
+Comparison 128. Decode only a validated local drawing. Read once per visible request off the UI thread and bound the rendered image. Show a distinct unavailable state with Retry for missing, unsafe or invalid assets. Recheck the path and bytes on edit. Preserve Drawing and Reading.
+
 ## Docs G03.14 · AC-13 DI-16 KA-06 · 2026-12-31
 
 Comparison 128. Inline previews previously dropped the grid and lines. Use one paper renderer and scale page and drawing together. Resolve rules to dark strokes against the fixed white sheet even in dark appearance. Keep editing paper choices and drawing bytes.

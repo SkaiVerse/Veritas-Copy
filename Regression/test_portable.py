@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_sketch_preview_loads_a_checked_file_once_per_request(self):
+        editor = Path("App/Sources/Editor")
+        source = (editor / "DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        card = source[source.index("struct DocsSketchCardView"):source.index("struct DocsSketchSheet")]
+        self.assertLess(card.index("validateAsset"), card.index("return .empty"))
+        self.assertIn("Task.detached(priority: .utility)", card)
+        self.assertIn("!Task.isCancelled, request == key", card)
+        self.assertIn("result.0 == request", card)
+        self.assertIn("Retry sketch preview", card)
+        editor_body = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertEqual(editor_body.count("DocsExportFiles.localAsset(sketch.drawingFilename"), 2)
+
     def test_g03_sketch_card_and_editor_use_the_same_paper_and_aspect(self):
         source = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
         card = source[source.index("struct DocsSketchCardView"):source.index("struct DocsSketchSheet")]

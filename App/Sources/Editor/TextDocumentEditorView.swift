@@ -1816,14 +1816,15 @@ public struct TextDocumentEditorView: View {
                 }
             }
             .fullScreenCover(item: $editingSketch) { sketch in
-                let url = PDFAndExportManager.resolveAssetURL(filename: sketch.drawingFilename, assetDirectory: assetDirectory)
-                if let existing = try? Data(contentsOf: url),
+                if let url = DocsExportFiles.localAsset(sketch.drawingFilename, directory: assetDirectory),
+                   let existing = try? Data(contentsOf: url),
                (try? PDFAndExportManager.validateAsset(sketch.drawingFilename, bytes: existing)) != nil,
                let original = try? PKDrawing(data: existing) {
                     DocsSketchSheet(title: sketch.title, background: sketch.background, drawing: original,
                         canvasSize: CGSize(width: sketch.canvasWidth, height: sketch.canvasHeight)) { title, background, data in
                         guard ownsActivePane, editingSketch == sketch, document.id == textDocSessionID,
                               !docViewMode.isReadOnly, document.docsSketches?.filter({ $0.id == sketch.id }) == [sketch],
+                              DocsExportFiles.localAsset(sketch.drawingFilename, directory: assetDirectory) == url,
                               (try? Data(contentsOf: url)) == existing else { return false }
                         let unchanged = original.dataRepresentation() == data
                         if unchanged, sketch.title == title, sketch.background == background { return true }

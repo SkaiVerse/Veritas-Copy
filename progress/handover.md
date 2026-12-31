@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.15 · AC-13 DI-16 KA-06 · 2026-12-31
+
+codex/craft-tables after 6aa338d399f2da31f9d88071f9edcc87a5a73401. Local-only instruction in effect. Windows Python 3.11. Comparison 128. Decode only a validated local drawing. Read once per visible request off the UI thread and bound the rendered image. Show a distinct unavailable state with Retry for missing, unsafe or invalid assets. Recheck the path and bytes on edit. Preserve Drawing and Reading.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-13 DI-16 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 264 tests. Added hosted blank, corrupt and wrong digest checks plus portable retry and source binding tests. |
+| Local Apple suite | AC-13 DI-16 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-13 DI-16 KA-06 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify file replacement and recovery during rendering, editor retry, re-entry and large sketches on iPad. Next protect Sketch removal. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.14 · AC-13 DI-16 KA-06 · 2026-12-31
 
 codex/craft-tables after c7f9ba4f81de4e8856b15c197770c775279e5d77. Local-only instruction in effect. Windows Python 3.11. Comparison 128. Inline previews previously dropped the grid and lines. Use one paper renderer and scale page and drawing together. Resolve rules to dark strokes against the fixed white sheet even in dark appearance. Keep editing paper choices and drawing bytes.
