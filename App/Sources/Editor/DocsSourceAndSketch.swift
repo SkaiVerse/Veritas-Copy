@@ -1002,18 +1002,26 @@ struct DocsSketchCardView: View {
                 }
             }
 
+            let artwork = previewImage
             ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(sketch.background == .dark ? Color(white: 0.10) : Color.white)
-                if let img = previewImage {
-                    Image(uiImage: img)
-                        .resizable()
-                        .scaledToFit()
-                        .padding(8)
-                } else {
+                Color.primary.opacity(0.03)
+                GeometryReader { geo in
+                    let size = CGSize(width: sketch.canvasWidth, height: sketch.canvasHeight)
+                    let factor = DocsSketchPage.scale(for: size, in: geo.size, inset: 8)
+                    ZStack {
+                        DocsSketchPaper(background: sketch.background)
+                        if let img = artwork {
+                            Image(uiImage: img).resizable().scaledToFit()
+                        }
+                    }
+                    .frame(width: size.width, height: size.height)
+                    .scaleEffect(factor)
+                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                }
+                if artwork == nil {
                     Text(readOnly ? "Empty sketch" : "Tap to sketch")
                         .font(.caption)
-                        .foregroundStyle(sketch.background == .dark ? Color.white.opacity(0.55) : Color.secondary)
+                        .foregroundStyle(sketch.background == .dark ? Color.white.opacity(0.7) : Color.black.opacity(0.65))
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 160, maxHeight: 220)
@@ -1066,7 +1074,7 @@ struct DocsSketchSheet: View {
                     ZStack {
                         Color(uiColor: .secondarySystemBackground).ignoresSafeArea()
                         ZStack {
-                            sketchBackdrop
+                            DocsSketchPaper(background: background)
                             DocsSketchCanvasRepresentable(
                                 drawing: $drawing,
                                 undoTrigger: undoTrigger,
@@ -1143,8 +1151,12 @@ struct DocsSketchSheet: View {
         }
     }
 
-    @ViewBuilder
-    private var sketchBackdrop: some View {
+}
+
+private struct DocsSketchPaper: View {
+    let background: DocsSketchBackground
+
+    var body: some View {
         let base: Color = background == .dark ? Color(white: 0.09) : .white
         ZStack {
             base
@@ -1163,7 +1175,7 @@ struct DocsSketchSheet: View {
                         path.addLine(to: CGPoint(x: size.width, y: y))
                         y += 24
                     }
-                    ctx.stroke(path, with: .color(.primary.opacity(0.08)), lineWidth: 0.75)
+                    ctx.stroke(path, with: .color(.black.opacity(0.08)), lineWidth: 0.75)
                 }
             } else if background == .lined {
                 Canvas { ctx, size in
@@ -1174,7 +1186,7 @@ struct DocsSketchSheet: View {
                         path.addLine(to: CGPoint(x: size.width - 16, y: y))
                         y += 28
                     }
-                    ctx.stroke(path, with: .color(.primary.opacity(0.10)), lineWidth: 0.75)
+                    ctx.stroke(path, with: .color(.black.opacity(0.10)), lineWidth: 0.75)
                 }
             }
         }

@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_sketch_card_and_editor_use_the_same_paper_and_aspect(self):
+        source = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        card = source[source.index("struct DocsSketchCardView"):source.index("struct DocsSketchSheet")]
+        sheet = source[source.index("struct DocsSketchSheet"):source.index("private struct DocsSketchPaper")]
+        paper = source[source.index("private struct DocsSketchPaper"):source.index("private struct DocsSketchCanvas")]
+        for component in (card, sheet):
+            self.assertIn("DocsSketchPaper(background:", component)
+            self.assertIn("DocsSketchPage.scale(for:", component)
+        self.assertIn("background == .grid", paper)
+        self.assertIn("background == .lined", paper)
+        self.assertEqual(paper.count(".color(.black.opacity("), 2)
+
     def test_g03_sketch_uses_one_stable_page_in_full_screen(self):
         editor = Path("App/Sources/Editor")
         source = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")

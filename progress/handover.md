@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.14 · AC-13 DI-16 KA-06 · 2026-12-31
+
+codex/craft-tables after c7f9ba4f81de4e8856b15c197770c775279e5d77. Local-only instruction in effect. Windows Python 3.11. Comparison 128. Inline previews previously dropped the grid and lines. Use one paper renderer and scale page and drawing together. Resolve rules to dark strokes against the fixed white sheet even in dark appearance. Keep editing paper choices and drawing bytes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-13 DI-16 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 263 tests. Portable shared renderer, paper and fit checks. |
+| Local Apple suite | AC-13 DI-16 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-13 DI-16 KA-06 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check line and grid alignment at all pane widths, appearance switching and custom sizes. Next distinguish damaged from blank sketches. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.13 · AC-13 DI-14 DI-16 CL-112 KA-06 · 2026-12-31
 
 codex/craft-tables after 42e26919c81b6e62f5932297e68d06b0dcafd921. Local-only instruction in effect. Windows Python 3.11. Comparison 128. V41 at 7, 35 and 55 seconds shows the drawing surface and native tool picker. Use full-screen presentation with canonical saved dimensions, fixed page origin and proportional fit. Existing custom sizes remain intact and rotation does not transform drawing data. Keep Cancel, save retry and undo controls.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.14 · AC-13 DI-16 KA-06 · 2026-12-31
+
+Comparison 128. Inline previews previously dropped the grid and lines. Use one paper renderer and scale page and drawing together. Resolve rules to dark strokes against the fixed white sheet even in dark appearance. Keep editing paper choices and drawing bytes.
+
 ## Docs G03.13 · AC-13 DI-14 DI-16 CL-112 KA-06 · 2026-12-31
 
 Comparison 128. V41 at 7, 35 and 55 seconds shows the drawing surface and native tool picker. Use full-screen presentation with canonical saved dimensions, fixed page origin and proportional fit. Existing custom sizes remain intact and rotation does not transform drawing data. Keep Cancel, save retry and undo controls.

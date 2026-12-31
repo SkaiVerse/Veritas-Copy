@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G03.14 · AC-13 DI-16 KA-06 · 2026-12-31
+
+Device verification remains open for G03.14. Check line and grid alignment at all pane widths, appearance switching and custom sizes. Next distinguish damaged from blank sketches.
+
 ## Docs G03.13 · AC-13 DI-14 DI-16 CL-112 KA-06 · 2026-12-31
 
 Device verification remains open for G03.13. Compare physical Pencil and finger input, erasers, corner marks, clipping, toolbar and keyboard return. Next match paper and preview availability.

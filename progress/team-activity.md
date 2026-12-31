@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G03.14 · AC-13 DI-16 KA-06 · 2026-12-31
+
+Codex on codex/craft-tables from c7f9ba4. Render the same page and paper in Sketch cards and editing. Docs scope only. Bounded Docs Sketch presentation only. No standalone drawing or schema edits.
+
 ## Docs G03.13 · AC-13 DI-14 DI-16 CL-112 KA-06 · 2026-12-31
 
 Codex on codex/craft-tables from 42e2691. Fit one fixed Sketch page to the full screen. Docs scope only. Bounded Docs Sketch only. Standalone canvases, markup and native ink engines untouched.
