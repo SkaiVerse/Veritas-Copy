@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.1 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
+
+V49 at 4 and 12 seconds shows a selected day alongside other dates. Derive the visible calendar week and unique task matches in one pass. Respect local week start, skipped days, four independent open-task badges and owner Test 25 scheduled-day completion. Unscheduled completions stay in the existing recovery list. No UI route changed yet.
+
 ## Docs F02.17 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
 
 Control Command T adds a task in the Library list with no draft or selection active. Keep the existing Create or Edit Task command at the editor caret, Command Shift E for Quick Entry and document-local inspector context. Leave Home Quick Actions unchanged. The managed Inbox, cancellation state and durable pin backup remain gated.

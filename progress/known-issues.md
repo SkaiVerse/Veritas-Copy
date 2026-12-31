@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F03.1 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
+
+Device verification remains open for F03.1. Next connect day cards. Verify Sunday and Monday starts, restore, DST, skipped dates and no implicit notes.
+
 ## Docs F02.17 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
 
 Device verification remains open for F02.17. Next work through Calendar and Daily Notes. Test keys with hardware, pending sheets, split focus, device language and Reading.

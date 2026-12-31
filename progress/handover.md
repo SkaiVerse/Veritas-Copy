@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.1 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
+
+codex/craft-tables after 908b48c357830fbab1a379e5428b76c5096e1446. Local-only instruction in effect. Windows Python 3.11. V49 at 4 and 12 seconds shows a selected day alongside other dates. Derive the visible calendar week and unique task matches in one pass. Respect local week start, skipped days, four independent open-task badges and owner Test 25 scheduled-day completion. Unscheduled completions stay in the existing recovery list. No UI route changed yet.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 183 tests. Registered WD-15 and added hosted Apia date skip, first weekday, mixed badges and duplicate task tests. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next connect day cards. Verify Sunday and Monday starts, restore, DST, skipped dates and no implicit notes. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F02.17 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
 
 codex/craft-tables after 015bff054b8b4d0dc2f9282f53883146b567e86e. Local-only instruction in effect. Windows Python 3.11. Control Command T adds a task in the Library list with no draft or selection active. Keep the existing Create or Edit Task command at the editor caret, Command Shift E for Quick Entry and document-local inspector context. Leave Home Quick Actions unchanged. The managed Inbox, cancellation state and durable pin backup remain gated.

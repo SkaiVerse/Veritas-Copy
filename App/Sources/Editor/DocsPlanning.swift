@@ -232,6 +232,44 @@ enum DocsTaskTiming {
     }
 }
 
+/// Calendar uses local civil dates. A skipped date never becomes a duplicate neighbour.
+struct DocsCalendarWeek {
+    let days: [TextNoteDay]
+    private(set) var pending = [TextNoteDay: [TextTaskRow]]()
+    private(set) var completed = [TextNoteDay: [TextTaskRow]]()
+
+    init(containing day: TextNoteDay, rows: [TextTaskRow], calendar: Calendar = .current) {
+        let zone = calendar.timeZone
+        guard let anchor = day.date(in: zone),
+              let week = calendar.dateInterval(of: .weekOfYear, for: anchor) else {
+            days = []
+            return
+        }
+        var cursor = TextNoteDay(week.start, zone: zone)
+        var visible = [TextNoteDay]()
+        while let date = cursor.date(in: zone), date < week.end, visible.count < 7 {
+            visible.append(cursor)
+            guard let next = cursor.adding(days: 1, zone: zone), next > cursor else { break }
+            cursor = next
+        }
+        days = visible
+        let keys = Set(visible)
+        var seen = Set<String>()
+        for row in rows where seen.insert(row.id).inserted {
+            let scheduled = row.details.scheduled.map { TextNoteDay($0, zone: zone) }
+            if row.completed {
+                if let scheduled, keys.contains(scheduled) { completed[scheduled, default: []].append(row) }
+                continue
+            }
+            let due = row.details.due.map { TextNoteDay($0, zone: zone) }
+            let reminder = row.details.reminder.map { TextNoteDay($0, zone: zone) }
+            for key in Set([row.dailyDate, scheduled, due, reminder].compactMap({ $0 })) where keys.contains(key) {
+                pending[key, default: []].append(row)
+            }
+        }
+    }
+}
+
 struct DocsTaskSession: Identifiable {
     let id = UUID()
     let row: TextTaskRow

@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## WD-15 · Adjacent Calendar days
+
+Compare V49 at 4 and 12 seconds and V50 at 10 seconds in single and both Split panes. Exercise Monday and Sunday starts, leap day, skipped civil dates, incomplete reads, large type, empty dates and restored duplicates. Compare counts to the selected-day list and confirm unchanged manifest and notes before an explicit action.
+
 ## TK-26 · Multiple task changes
 
 Use two disposable Docs and stale the last owner before committing. Compare note, manifest, alert and backup state and repeat with pending saves, same-title rows, filtered and collapsed groups. Measure one RTF encode per changed Doc, large batches and failed publication recovery.

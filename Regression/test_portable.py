@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_week_uses_civil_calendar_and_schedule_only_completion(self):
+        code = Path("App/Sources/Editor/DocsPlanning.swift").read_text(encoding="utf-8")
+        week = code[code.index("struct DocsCalendarWeek"):code.index("struct DocsTaskSession")]
+        for token in ("calendar.dateInterval(of: .weekOfYear", "cursor.adding(days: 1, zone: zone)",
+                      "seen.insert(row.id)", "completed[scheduled", "row.dailyDate, scheduled, due, reminder"):
+            self.assertIn(token, week)
+        self.assertNotIn("86400", week)
+
     def test_f02_add_task_key_preserves_editor_entry_and_caret_commands(self):
         view = Path("App/Sources/Library/TextTaskList.swift").read_text(encoding="utf-8")
         for token in ('keyboardShortcut("t", modifiers: [.control, .command])', "guard canCompose",

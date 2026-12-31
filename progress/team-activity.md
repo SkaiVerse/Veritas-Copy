@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F03.1 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
+
+Codex on codex/craft-tables from 908b48c. Adjacent civil day projection and independent task counts. Docs Calendar presentation only. No ink engine, canvas or document format changes.
+
 ## Docs F02.17 · TK-08 TK-11 TK-19 TK-22 TK-23 TK-24 TK-21 · 2026-12-31
 
 Codex on codex/craft-tables from 015bff0. Grouped workspace, capture, dates, batch actions, moves and keys. Apple and S01/F04 proof open. Docs Library task writes only. No ink engine, canvas, schema or peer routing edits.

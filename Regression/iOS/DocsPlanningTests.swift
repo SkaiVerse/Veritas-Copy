@@ -4,6 +4,28 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    func testWeekHandlesSkippedDayAndCountsByCivilOwnerOnce() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = try XCTUnwrap(TimeZone(identifier: "Pacific/Apia"))
+        cal.firstWeekday = 2
+        let date = try XCTUnwrap(cal.date(from: DateComponents(year: 2011, month: 12, day: 29, hour: 12)))
+        let day = TextNoteDay(date, zone: cal.timeZone)
+        var note = dated(day)
+        note.richBodyPlainText = "○ Open\n☑ Done\n☑ Undated"
+        note.textBlocks = [TextBlock(), TextBlock(), TextBlock()]
+        note.textBlocks?[0].task = .init(scheduled: date, due: date, reminder: date)
+        note.textBlocks?[1].task = .init(scheduled: date)
+        let rows = TextTaskRow.rows(in: note)
+        let week = DocsCalendarWeek(containing: day, rows: rows + rows, calendar: cal)
+        XCTAssertEqual(week.days.map(\.key), ["2011-12-26", "2011-12-27", "2011-12-28",
+                                             "2011-12-29", "2011-12-31", "2012-01-01"])
+        XCTAssertEqual(week.pending[day]?.map(\.title), ["Open"])
+        XCTAssertEqual(week.completed[day]?.map(\.title), ["Done"])
+        XCTAssertEqual(DocsPlannedTask.allCompleted(rows: rows).count, 2)
+        cal.firstWeekday = 1
+        XCTAssertEqual(DocsCalendarWeek(containing: day, rows: [], calendar: cal).days.first?.key, "2011-12-25")
+    }
+
     @MainActor
     func testTaskTitlesKeepInlineRunsAndRejectStaleRichText() async throws {
         let text = "○ Read 🔬 today"
