@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_quoted_terms_are_parsed_outside_the_destination_loop(self):
+        editor = Path("App/Sources/Editor")
+        index = (editor / "DocsQuickIndex.swift").read_text(encoding="utf-8")
+        search = index[index.index("struct DocsSearchQuery"):index.index("struct DocsQuickRow")]
+        self.assertIn("input.utf16.prefix(513)", search)
+        self.assertIn("terms.count < 32", search)
+        self.assertIn("body.firstIndex(of: close)", search)
+        self.assertIn("search.matches(row)", index)
+        quick = (editor / "DocsQuickOpen.swift").read_text(encoding="utf-8")
+        self.assertIn("rows.filter(search.matches)", quick)
+        rejected = quick[quick.index("if queryProblem != nil"):quick.index("else if term.isEmpty")]
+        self.assertIn("results = []", rejected)
+
     def test_g05_shared_filename_budget_leaves_room_for_bundle_suffix(self):
         src = Path("Packages/VeritasKit/Sources/DocumentModel/DocsExport.swift").read_text(encoding="utf-8")
         name = src[src.index("public static func sanitizedFilename"):src.index("public static func buildPlainText")]

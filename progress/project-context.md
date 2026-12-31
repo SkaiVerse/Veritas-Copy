@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.1 · IX-24 IX-25 IX-28 · 2026-12-31
+
+Comparison 48, B04 and G01. Match straight or smart quoted phrases inside a single destination field. Preserve ordinary case-insensitive AND terms, punctuation, incomplete literals, aliases, recents, mounted roots and tag routing. Cap input and terms, clear rejected results. No change to Library or handwriting search.
+
 ## Docs G05.17 · IT-08 IT-13 IT-14 · 2026-12-31
 
 An 80-character stem could exceed the filename byte limit, hide as a dotfile or include controls. Keep the original 80-character cap, allow at most 200 UTF-8 bytes at complete character boundaries and reserve suffix space including .textbundle. Preserve the actual document title and keep readable backup mirrors opt-in.

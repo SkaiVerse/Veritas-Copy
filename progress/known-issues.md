@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.1 · IX-24 IX-25 IX-28 · 2026-12-31
+
+Device verification remains open for S02.1. Next add exclusions. Full document search and explicit pattern mode are separate. Exercise key focus, paste, duplicate tags and concurrent refresh on iPad.
+
 ## Docs G05.17 · IT-08 IT-13 IT-14 · 2026-12-31
 
 Device verification remains open for G05.17. G05 actual viewer comparisons, recovery, print and matched iPad captures remain open. G now has a first pass on all five orders. Continue with S02 query syntax.

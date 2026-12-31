@@ -38,6 +38,52 @@ enum DocsQuickTarget: Hashable {
     case tag(DocsTagLocation)
 }
 
+/// Parsed once per filter. Do not pass Docs syntax into the shared handwriting index.
+struct DocsSearchQuery {
+    private(set) var terms = [String]()
+    private(set) var problem: String?
+
+    init(_ input: String) {
+        guard input.utf16.prefix(513).count <= 512 else {
+            problem = "Use 512 or fewer characters in your search."
+            return
+        }
+        var rest = input[...]
+        while let first = rest.first {
+            if first.isWhitespace { rest = rest.dropFirst(); continue }
+            guard terms.count < 32 else {
+                problem = "Use 32 or fewer search terms."
+                return
+            }
+            // A partial quote, an empty pair or an inch mark stays searchable as typed.
+            if first == "\"" || first == "“" {
+                let close: Character = first == "“" ? "”" : "\""
+                let body = rest.dropFirst()
+                if let end = body.firstIndex(of: close), end != body.startIndex {
+                    let next = body[body.index(after: end)...]
+                    if next.first?.isWhitespace != false {
+                        terms.append(String(body[..<end]))
+                        rest = next
+                        continue
+                    }
+                }
+            }
+            let end = rest.firstIndex(where: \.isWhitespace) ?? rest.endIndex
+            terms.append(String(rest[..<end]))
+            rest = rest[end...]
+        }
+    }
+
+    func matches(_ row: DocsQuickRow) -> Bool {
+        guard problem == nil else { return false }
+        return terms.allSatisfy { term in
+            row.title.localizedCaseInsensitiveContains(term) ||
+            row.path.localizedCaseInsensitiveContains(term) ||
+            row.aliases.localizedCaseInsensitiveContains(term)
+        }
+    }
+}
+
 struct DocsQuickRow: Identifiable {
     var id: DocsQuickTarget { target }
     let target: DocsQuickTarget
@@ -55,10 +101,7 @@ struct DocsQuickRow: Identifiable {
     }
 
     func matches(_ query: String) -> Bool {
-        let source = [title, path, aliases].joined(separator: " ")
-        return query.split(whereSeparator: \.isWhitespace).allSatisfy {
-            source.localizedCaseInsensitiveContains(String($0))
-        }
+        DocsSearchQuery(query).matches(self)
     }
 }
 
@@ -74,6 +117,7 @@ struct DocsTagBranch {
     let children: [Child]
 
     init(_ name: String, rows: [DocsQuickRow], query: String, includeChildren: Bool) {
+        let search = DocsSearchQuery(query)
         let parent = DocsTagToken.normalize(name)
         let prefix = parent + "/"
         let depth = parent.split(separator: "/").count
@@ -82,7 +126,7 @@ struct DocsTagBranch {
         for row in rows {
             guard case .tag(let location) = row.target,
                   location.key == parent || location.key.hasPrefix(prefix),
-                  query.isEmpty || row.matches(query) else { continue }
+                  search.matches(row) else { continue }
             if location.key == parent {
                 hits.append(row)
             } else {

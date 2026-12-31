@@ -14,6 +14,7 @@ struct DocsQuickOpen: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
     @State private var query = ""
+    @State private var queryProblem: String?
     @State private var rows = [DocsQuickRow]()
     @State private var results = [DocsQuickRow]()
     @State private var selected = 0
@@ -32,7 +33,8 @@ struct DocsQuickOpen: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField(currentTag.map { "Search #\($0)" } ?? "Quick Open", text: $query)
                     .focused($focused).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .submitLabel(.go).onSubmit { confirmCurrent() }
+                    .accessibilityHint("Use quotes around an exact phrase.")
+                .submitLabel(.go).onSubmit { confirmCurrent() }
                     .onKeyPress(.upArrow) { move(-1); return .handled }
                     .onKeyPress(.downArrow) { move(1); return .handled }
                     .onKeyPress(.escape) { dismiss(); return .handled }
@@ -50,7 +52,9 @@ struct DocsQuickOpen: View {
                         Text(currentTag.map { "#\($0) · \(results.count)" } ?? (query.isEmpty ? "Recent" : "Destinations"))
                             .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                             .padding(.horizontal, 10)
-                        if results.isEmpty && !loading {
+                        if let queryProblem {
+                            Text(queryProblem).foregroundStyle(.secondary).padding()
+                        } else if results.isEmpty && !loading {
                             Text("No matching destinations").foregroundStyle(.secondary).padding()
                         }
                         ForEach(results.indices, id: \.self) { index in
@@ -147,7 +151,12 @@ struct DocsQuickOpen: View {
     private func filter(keepingSelection: Bool = false) {
         let previous = keepingSelection && results.indices.contains(selected) ? results[selected].target : nil
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if term.isEmpty && tag == nil {
+        let search = DocsSearchQuery(term)
+        queryProblem = search.problem
+        if queryProblem != nil {
+            branches = []
+            results = []
+        } else if term.isEmpty && tag == nil {
             let roots = rows.filter { if case .root = $0.target { return true }; return false }
             let known = Set(recent)
             var lookup = [DocsQuickTarget: DocsQuickRow]()
@@ -159,7 +168,7 @@ struct DocsQuickOpen: View {
             branches = branch.children
             results = branch.matches
         } else {
-            results = rows.filter { $0.matches(term) }
+            results = rows.filter(search.matches)
         }
         selected = previous.flatMap { target in results.firstIndex { $0.target == target } } ?? 0
     }

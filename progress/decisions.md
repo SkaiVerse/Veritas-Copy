@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## S02.1 · Docs query scope · 2026-12-31
+
+Use the [Craft iOS search syntax](https://support.craft.do/en/organize-and-find/search) as the reference for comparison 48. Quick Open searches destinations, paths and aliases. Keep document Find literal by default. Preserve the separate Library and handwriting index. A title hit is insufficient proof of document body search.
+
 ## G05.6 · Collection preview delivery · 2026-12-31
 
 Apply CL-86 to explicit Export Note with Previews. Keep the unavailable status visible in Manage Collections and stop file generation if any chosen view is missing. Preserve independent repeated placements with distinct IDs. Require the same active note and saved view revisions at delivery.

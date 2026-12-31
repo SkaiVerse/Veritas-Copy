@@ -16,6 +16,10 @@ On capable and unsupported iPads compare the + menu at a plain caret, a text ran
 
 Use physical iPad hardware and a disposable test image. Compare Camera, Scan and Gallery. Verify no request until Camera is chosen. Test denied permission, unavailable camera, interruption, recording in progress, swipe dismissal, retry and stale pane. Confirm orientation, one history step, 2048 pixel asset bound, private record ownership, backup and no Photos library write. Run BM-20, DI-07, DI-14 and IX-19.
 
+## IX-28 · Docs search syntax
+
+Create Project Plan, Plan for Project and a page named Project under a folder named Plan. Repeat with parent and child tags, duplicate labels, case changes and emoji in both panes. Compare unquoted words with "project plan" and smart quotes. Confirm a phrase cannot bridge fields. Paste 513 UTF-16 units or 33 words, press Return and verify no stale destination opens. Clear and check Recents. Repeat while a closed Doc loads. Check four-finger Quick Open and both handwriting search modes before and after.
+
 ## IX-27 · Sidebar document actions
 
 Use a disposable Library. Compare the folder, Starred and tab rows in narrow and docked panes. Verify swipe cancellation, vertical scroll, menu and VoiceOver alternatives. Compare note, asset and catalog contents before and after each action. Test duplicate titles and a save in progress, unmount and remount a peer while confirming Trash, relaunch, check task alerts and OCR, then restore from Trash. Run IX-13 through IX-16, IX-19 and BK-14 alongside this case.
