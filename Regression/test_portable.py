@@ -14,6 +14,14 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f04_inbox_restore_preflights_conflicts_identities_and_content(self):
+        code = Path("Packages/VeritasKit/Sources/DocumentModel/TaskInbox.swift").read_text(encoding="utf-8")
+        restore = code[code.index("static func inspectRestore("):code.index("static func inspect(")]
+        self.assertLess(restore.index("localOwners.isEmpty"), restore.index("try inspect("))
+        self.assertIn("local.isEmpty || local == incoming", restore)
+        self.assertLess(restore.index("== taskIDs"), restore.index("try CollectionRecordBody("))
+        self.assertIn("throw Failure.invalidContents", restore)
+
     def test_f04_owner_resolution_is_independent_from_title_and_never_writes(self):
         code = Path("Packages/VeritasKit/Sources/DocumentModel/TaskInbox.swift").read_text(encoding="utf-8")
         for token in ("registrations.count <= 1", "candidates.count <= 1", "registration.libraryID == libraryID",

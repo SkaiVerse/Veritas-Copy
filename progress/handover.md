@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F04.2 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
+
+codex/craft-tables after e8ed115d7f674458da0a8cda2119ad3fdeca38c9. Local-only instruction in effect. Windows Python 3.11. Validate exact task order and asset sets for staged candidates through the existing self-contained Docs validator. Reject local content conflicts, different registered owners and corrupt or missing payloads before any proposed restore. No archive format, actual Inbox writer or Logbook enabled.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 206 tests. Added portable ordering checks and package fixtures for recovery to a known ID, shared bytes, invalid contents and collisions. |
+| Local Apple suite | TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+S01.1 blocks production activation until old writer and full transport proof. Other F04 proposals retain separate decisions. Proceed with independent G01 navigation and retrieval. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F04.1 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
 
 codex/craft-tables after 3efb7c6c9662317a872619b3254afba9c35467c9. Local-only instruction in effect. Windows Python 3.11. Implement pure validation for independent Inbox registrations and candidate owners. Distinguish an unallocated Inbox from a missing registered owner. Reject public, foreign, duplicate, orphaned and invalid candidates. Require stable task identities. No production allocation, persistence or UI enabled.

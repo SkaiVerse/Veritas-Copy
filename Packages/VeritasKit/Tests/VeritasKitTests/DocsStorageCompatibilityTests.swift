@@ -5,6 +5,38 @@ import XCTest
 /// Frozen fields from 9d71ffe, deliberately independent of future production types.
 /// These fixtures describe the downgrade hazard, never a writer for user data.
 final class DocsStorageCompatibilityTests: XCTestCase {
+    func testManagedInboxRestoreRequiresMatchingOwnerInventoryAndAllAssetBytes() throws {
+        let library = UUID()
+        var owner = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "○ One\n☑ Two")
+        let first = TextBlock(), second = TextBlock()
+        owner.textBlocks = [first, second]
+        let bytes = Data("fixture".utf8)
+        let name = VeritasLibraryStore.deduplicatedAssetFilename(for: bytes, fileExtension: "jpg")
+        var style = TextPageStyle()
+        style.coverFilename = name
+        style.backdropFilename = name
+        owner.textPageStyle = style
+        let role = TaskInbox.Registration(libraryID: library, ownerID: owner.id)
+        let ids = [first.id, second.id]
+        let assets = [name: bytes]
+        func check(_ local: [TaskInbox.Registration], owners: [VeritasDocument] = [],
+                   inventory: [UUID], files: [String: Data]) throws -> TaskInbox.State {
+            try TaskInbox.inspectRestore(libraryID: library, local: local, localOwners: owners,
+                                         incoming: [role], candidates: [owner], ordinaryIDs: [],
+                                         taskIDs: inventory, assets: files)
+        }
+        let valid = try check([], inventory: ids, files: assets)
+        XCTAssertEqual(valid, .registered(owner.id, TextTaskRow.rows(in: owner)))
+        XCTAssertEqual(try check([role], inventory: ids, files: assets), valid)
+        XCTAssertThrowsError(try check([role], owners: [owner], inventory: ids, files: assets))
+        XCTAssertThrowsError(try check([.init(libraryID: library, ownerID: UUID())], inventory: ids, files: assets))
+        XCTAssertThrowsError(try check([], inventory: [second.id, first.id], files: assets))
+        XCTAssertThrowsError(try check([], inventory: [first.id], files: assets))
+        XCTAssertThrowsError(try check([], inventory: ids, files: [:]))
+        XCTAssertThrowsError(try check([], inventory: ids, files: [name: Data([1])]))
+        XCTAssertThrowsError(try check([], inventory: ids, files: [name: bytes, "unexpected": bytes]))
+    }
+
     func testManagedInboxDoesNotInferOwnershipOrReplaceMissingData() throws {
         let library = UUID()
         let ordinary = VeritasDocument(title: "Inbox", layoutMode: .textDocument)

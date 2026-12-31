@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F04.2 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
+
+Device verification remains open for F04.2. S01.1 blocks production activation until old writer and full transport proof. Other F04 proposals retain separate decisions. Proceed with independent G01 navigation and retrieval.
+
 ## Docs F04.1 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
 
 Device verification remains open for F04.1. Validate isolated backup contents and restore collisions next. Live Inbox remains gated on S01.1 and full transport proof.

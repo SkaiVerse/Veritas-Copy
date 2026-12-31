@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F04.2 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
+
+Validate exact task order and asset sets for staged candidates through the existing self-contained Docs validator. Reject local content conflicts, different registered owners and corrupt or missing payloads before any proposed restore. No archive format, actual Inbox writer or Logbook enabled.
+
 ## Docs F04.1 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
 
 Implement pure validation for independent Inbox registrations and candidate owners. Distinguish an unallocated Inbox from a missing registered owner. Reject public, foreign, duplicate, orphaned and invalid candidates. Require stable task identities. No production allocation, persistence or UI enabled.

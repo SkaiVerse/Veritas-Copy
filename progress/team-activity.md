@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F04.2 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
+
+Codex on codex/craft-tables from e8ed115. Candidate owner and restore checks. Live Inbox and new schema writes blocked. Managed Inbox validation only. No live storage, ink engine, canvas or peer routing changes.
+
 ## Docs F04.1 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
 
 Codex on codex/craft-tables from 3efb7c6. Managed Inbox identity checks only. Live writes blocked. Managed Inbox validation only. No live storage, ink engine, canvas or peer routing changes.
