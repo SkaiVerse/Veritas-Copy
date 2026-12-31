@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G03.10 · AC-08 AC-15 AC-17 CL-113 KA-06 WD-03 · 2026-12-31
+
+Codex on codex/craft-tables from 993f6b7. Keep private board drafts attached when Split panes swap or close. Docs scope only. Constrained host edits to board and recording lifetime. No native ink engine or schema changes.
+
 ## Docs G03.9 · AC-08 AC-15 AC-17 CL-113 WD-03 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from 7f1a3f1. Keep new private board recordings with the board through Back. Docs scope only. Private board audio routing and asset promotion only. No native drawing or schema edits.

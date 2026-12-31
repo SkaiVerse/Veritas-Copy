@@ -962,6 +962,7 @@ public struct NoteEditorView: View {
                         docsRailSession.origin(role, focus: focusedPane) == origin
                 },
                 flush: { side, note in
+                    guard privateBoards[side] == nil else { return false }
                     if note.layoutMode == .textDocument {
                         guard let editor = docsRailSession.editors[side], editor.id == note.id,
                               !editor.hasDraft else { return false }
@@ -1962,11 +1963,37 @@ public struct NoteEditorView: View {
         }
     }
 
+    private func recordingBelongs(to role: SplitPaneRole) -> Bool {
+        guard role == .primary || secondaryDocument != nil else { return false }
+        return audioManager.records(in: store.assetDirectory(for: effectiveDocument(for: role).id))
+    }
+
+    private func canReplacePane(_ role: SplitPaneRole) -> Bool {
+        if privateBoards[role] != nil {
+            showToast("Return from the private whiteboard before switching this pane.")
+            return false
+        }
+        if recordingBelongs(to: role) {
+            showToast("Stop recording before switching this pane.")
+            return false
+        }
+        return true
+    }
+
     private func dismissPrimaryEditor() {
-        if audioManager.isRecording, let track = audioManager.stopRecording() {
-            mutateDocument(for: activeSplitRole) { doc in
-                doc.audioTracks.append(track)
+        // Back in a peer must never destroy a board that still owns its own return action.
+        if let boardRole = privateBoards.keys.first {
+            focusedPane = boardRole
+            showToast("Return from the private whiteboard before closing the editor.")
+            return
+        }
+        if audioManager.isRecording {
+            guard let owner = SplitPaneRole.allCases.first(where: { recordingBelongs(to: $0) }),
+                  let track = audioManager.stopRecording() else {
+                showToast("Stop the recording in its original pane before closing.")
+                return
             }
+            mutateDocument(for: owner) { $0.audioTracks.append(track) }
         }
         flushAllOpenPanesToDisk()
         didExplicitlyDismiss = true
@@ -1988,6 +2015,9 @@ public struct NoteEditorView: View {
         document = currentSec
         onSaveDocument(currentSec)
         secondaryDocument = currentPri
+        if !privateBoards.isEmpty {
+            privateBoards = Dictionary(uniqueKeysWithValues: privateBoards.map { ($0.key.opposite, $0.value) })
+        }
         focusedPane = focusedPane.opposite
         splitHighlightJump = nil
         if pagesViewMode != .editing { exitPagesViewMode() }
@@ -1999,6 +2029,7 @@ public struct NoteEditorView: View {
             showNoteSwitcher = false
             return
         }
+        guard canReplacePane(.secondary) else { return }
         isClosingSecondaryPane = true
         if let sec = secondaryDocument {
             commandBus.handlers(for: .secondary)?.syncAndFlushSave?()
@@ -2355,6 +2386,7 @@ public struct NoteEditorView: View {
                         swapPrimaryAndSecondaryDocuments()
                         return
                     }
+                    guard canReplacePane(.primary) else { return }
                     if let loaded = try? store.loadDocument(id: chosenID) {
                         commandBus.handlers(for: .primary)?.syncAndFlushSave?()
                         onSaveDocument(document)
@@ -2371,7 +2403,7 @@ public struct NoteEditorView: View {
                     }
                     showNoteSwitcher = false
                     if let curSec = secondaryDocument {
-                        if curSec.id == chosenID { return }
+                        guard curSec.id != chosenID, canReplacePane(.secondary) else { return }
                         commandBus.handlers(for: .secondary)?.syncAndFlushSave?()
                         try? store.saveDocument(secondaryDocument ?? curSec)
                     }
@@ -2476,7 +2508,7 @@ public struct NoteEditorView: View {
                                role: SplitPaneRole) throws {
         let current = role == .primary ? document : secondaryDocument
         guard let current, current.id == sourceID, current.layoutMode == .textDocument,
-              DailyNoteIndex(allSummaries).accepts(target, creating: creating) else { throw TextBlockError.stale }
+              canReplacePane(role), DailyNoteIndex(allSummaries).accepts(target, creating: creating) else { throw TextBlockError.stale }
         if document.id == target.id || secondaryDocument?.id == target.id {
             focusedPane = document.id == target.id ? .primary : .secondary
             return
@@ -2580,6 +2612,7 @@ public struct NoteEditorView: View {
 
     private func openEmbeddedBoard(_ id: UUID, source: TextBlockAddress, role: SplitPaneRole) {
         let origin = role == .primary ? document : secondaryDocument
+        guard canReplacePane(role) else { return }
         guard let origin, privateBoards[role] == nil,
               DocsPrivateBoardStore.hasPlacement(id, at: source, in: origin)
         else { showToast("Whiteboard unavailable"); return }
@@ -2635,7 +2668,7 @@ public struct NoteEditorView: View {
     private func returnFromBoard(_ id: UUID, to source: TextBlockAddress, role: SplitPaneRole) {
         commandBus.handlers(for: role)?.syncAndFlushSave?()
         let board = role == .primary ? document : secondaryDocument
-        guard let board, board.id == id else { return }
+        guard let board, board.id == id, canReplacePane(role) else { return }
         do { try store.saveDocument(board) }
         catch { showToast("Could not save the whiteboard"); return }
         onSaveDocument(board)
@@ -2661,6 +2694,7 @@ public struct NoteEditorView: View {
                   other.layoutMode == .textDocument, other.deletedAt == nil {
             focusedPane = .secondary
         } else {
+            guard canReplacePane(role) else { return }
             store.flushPendingSaves(for: address.noteID)
             guard let loaded = try? store.loadDocument(id: address.noteID), loaded.id == address.noteID,
                   loaded.deletedAt == nil, loaded.layoutMode == .textDocument,
@@ -2734,6 +2768,7 @@ public struct NoteEditorView: View {
             return
         }
 
+        guard canReplacePane(.primary) else { return }
         if let loaded = try? store.loadDocument(id: noteID) {
             commandBus.handlers(for: .primary)?.syncAndFlushSave?()
             onSaveDocument(document)

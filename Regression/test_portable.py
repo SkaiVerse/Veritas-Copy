@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_editor_exit_and_swaps_preserve_private_drafts_and_recording_owner(self):
+        host = Path("App/Sources/Editor/NoteEditorView.swift").read_text(encoding="utf-8")
+        exit_path = host[host.index("private func dismissPrimaryEditor"):host.index("private func swapPrimaryAndSecondaryDocuments")]
+        self.assertLess(exit_path.index("privateBoards.keys.first"), exit_path.index("audioManager.stopRecording()"))
+        self.assertLess(exit_path.index("recordingBelongs(to:"), exit_path.index("audioManager.stopRecording()"))
+        self.assertIn("mutateDocument(for: owner)", exit_path)
+        self.assertIn("privateBoards.map { ($0.key.opposite, $0.value) }", host)
+        self.assertIn("guard privateBoards[side] == nil else { return false }", host)
+        self.assertGreaterEqual(host.count("canReplacePane(.secondary)"), 2)
+        self.assertGreaterEqual(host.count("canReplacePane(.primary)"), 2)
+
     def test_g03_board_back_only_stops_owned_audio_and_promotes_before_staging(self):
         host = Path("App/Sources/Editor/NoteEditorView.swift").read_text(encoding="utf-8")
         toggle = host[host.index("private func toggleAudioRecording(for role"):host.index("private func togglePencilEraser")]

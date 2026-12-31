@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.10 · AC-08 AC-15 AC-17 CL-113 KA-06 WD-03 · 2026-12-31
+
+Comparisons 115, 123 and 127. Move active board sessions with their parents on a native swap. Reject displacement of a live board and closing the editor from the peer while a board needs Back. Reject replacement of a recording pane. On ordinary editor dismissal attach the take to the recorded directory owner even after focus changes.
+
 ## Docs G03.9 · AC-08 AC-15 AC-17 CL-113 WD-03 BK-14 · 2026-12-31
 
 Comparisons 115 and 123. Select the visible board directory on the shared toolbar. Stop its own take on return and leave peer capture alone. Promote new ordinary private board tracks and record takes to verified shared assets before generating the manifest. Keep existing ordinary legacy references and retain original draft names on partial failure.
