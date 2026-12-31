@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.15 · IT-12 IT-14 · 2026-12-31
+
+Device verification remains open for G05.15. Verify insertion, reopen, export and Undo on iPad. Next validate bundle ownership boundaries.
+
 ## Docs G05.14 · AC-13 IT-08 IT-13 IT-14 · 2026-12-31
 
 Device verification remains open for G05.14. On Apple inspect actual PDF, PNG and bundle against the four-corner Sketch in each orientation. Verify both handwriting modes separately. Next check bundle completeness and filenames.

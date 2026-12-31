@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G05.15 · IT-12 IT-14 · 2026-12-31
+
+Codex on codex/craft-tables from 757b01f. Keep imported tables on their restored rows after dividers. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G05.14 · AC-13 IT-08 IT-13 IT-14 · 2026-12-31
 
 Codex on codex/craft-tables from eecfecb. Export bounded sketches on their original paper without stretching. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.15 · IT-12 IT-14 · 2026-12-31
+
+codex/craft-tables after 757b01f0f4d877d8deb6b5a20d50ad20db515380. Local-only instruction in effect. Windows Python 3.11. The Markdown bridge counted the full RTF divider token before TextBlockRTF.insert replaced it with one attachment. Count one live UTF-16 unit for each divider. Preserve the RTF tokens and plain representation, empty break rows, separators and all other UTF-16 lengths.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-12 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 292 tests. Added a hosted two-table fixture with emoji, two restored rules and a page break. Portable checks cover the offset arithmetic. |
+| Local Apple suite | IT-12 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-12 IT-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify insertion, reopen, export and Undo on iPad. Next validate bundle ownership boundaries. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.14 · AC-13 IT-08 IT-13 IT-14 · 2026-12-31
 
 codex/craft-tables after eecfecb137bffbb9b0853090decb95c6eb1e65fb. Local-only instruction in effect. Windows Python 3.11. Comparison 143 and V41. Reviewed PDF stretched ink and included off-page extents while TextBundle omitted paper. Render the finite authored page and the same paper view once per output. Center the image at a uniform print scale. Keep valid empty pages, verify the exact bytes decoded and reject missing reviewed assets. No drawing is mutated.

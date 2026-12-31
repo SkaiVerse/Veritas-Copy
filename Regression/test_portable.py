@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_markdown_table_offsets_use_restored_divider_width(self):
+        bridge = Path("App/Sources/DocumentIO/DocsMarkdownImportBridge.swift").read_text(encoding="utf-8")
+        self.assertIn("runningUTF16 += restoredLength ?? attr.length", bridge)
+        divider = bridge[bridge.index("case .divider:"):bridge.index("if lines.isEmpty {")]
+        self.assertIn("restoredLength: 1", divider)
+        self.assertIn("anchorCharIndex: runningUTF16 + (lines.isEmpty ? 0 : 1)", bridge)
+
     def test_g05_sketch_exports_use_the_finite_editor_paper_and_aspect(self):
         root = Path("App/Sources/Editor")
         assets = (root / "DocsExportAssets.swift").read_text(encoding="utf-8")

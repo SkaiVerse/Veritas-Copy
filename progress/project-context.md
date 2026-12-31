@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.15 · IT-12 IT-14 · 2026-12-31
+
+The Markdown bridge counted the full RTF divider token before TextBlockRTF.insert replaced it with one attachment. Count one live UTF-16 unit for each divider. Preserve the RTF tokens and plain representation, empty break rows, separators and all other UTF-16 lengths.
+
 ## Docs G05.14 · AC-13 IT-08 IT-13 IT-14 · 2026-12-31
 
 Comparison 143 and V41. Reviewed PDF stretched ink and included off-page extents while TextBundle omitted paper. Render the finite authored page and the same paper view once per output. Center the image at a uniform print scale. Keep valid empty pages, verify the exact bytes decoded and reject missing reviewed assets. No drawing is mutated.

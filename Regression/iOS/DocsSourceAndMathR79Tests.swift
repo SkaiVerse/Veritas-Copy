@@ -4,6 +4,21 @@ import FileParsers
 @testable import Veritas
 
 final class DocsSourceAndMathR79Tests: XCTestCase {
+    @MainActor
+    func testMarkdownTableAnchorsFollowRestoredDividersAndUTF16() async throws {
+        let parsed = ParsedMarkdownDocument(blocks: [
+            .paragraph(runs: [.init(text: "😀")]), .divider,
+            .table(headers: ["A"], rows: [["1"]]), .divider, .pageBreak,
+            .table(headers: ["B"], rows: [["2"]]), .paragraph(runs: [.init(text: "End")])
+        ])
+        let doc = try await DocsMarkdownImportBridge.buildDocument(from: parsed, fallbackTitle: "Rules",
+                                                                   dark: false, width: 540)
+        let restored = try DocsInsertionBody(doc, focus: nil, caret: 0, dark: false, width: 540)
+        XCTAssertEqual(restored.rich.string, "😀\n\u{FFFC}\n\n\u{FFFC}\n\n\nEnd")
+        XCTAssertEqual(doc.tables.compactMap(\.anchorCharIndex),
+                       [restored.index.range(2).location, restored.index.range(5).location])
+    }
+
     func testMarkdownProviderShortReadsStopAtTheByteLimit() throws {
         var data = Data(repeating: 65, count: MarkdownImporter.maxFileBytes - 2)
         var requests = [Int]()

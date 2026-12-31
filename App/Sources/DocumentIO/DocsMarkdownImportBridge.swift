@@ -140,11 +140,11 @@ enum DocsMarkdownImportBridge {
             return line
         }
 
-        func appendLine(_ attr: NSMutableAttributedString, block: TextBlock) {
+        func appendLine(_ attr: NSMutableAttributedString, block: TextBlock, restoredLength: Int? = nil) {
             if !lines.isEmpty { runningUTF16 += 1 } // "\n" separator
             lines.append(attr)
             blocks.append(block)
-            runningUTF16 += attr.length
+            runningUTF16 += restoredLength ?? attr.length
         }
 
         for (index, item) in parsed.blocks.enumerated() {
@@ -226,7 +226,8 @@ enum DocsMarkdownImportBridge {
                     string: DocsRule.regular.token,
                     attributes: [.font: UIFont.systemFont(ofSize: 12), .foregroundColor: UIColor.tertiaryLabel]
                 )
-                appendLine(attr, block: TextBlock())
+                // Table anchors address the live TextKit attachment, not its serialized marker.
+                appendLine(attr, block: TextBlock(), restoredLength: 1)
             }
         }
 
