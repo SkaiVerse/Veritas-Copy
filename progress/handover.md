@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs DI-17 DI-18 BM-22 BL-16 AC-01 AC-10 AC-07 DI-03 · 2026-12-31
+
+codex/craft-tables after dbaf62e. CircleCI 349 on dbaf62e, Xcode 26.6 Debug simulator. Seven typed input tests missed commands. Whiteboard published while the test waited for a picker. The installed-body fallback recovered Undo but did not run typing preflight. Route direct single-unit Docs typing through the existing delegate once, suppress its synchronous echo and retain native mutation and storage-only recovery. Test grouped typing, bulk insertion, immediate /white and explicit /board-options cancel and retry.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | DI-17 DI-18 BM-22 BL-16 AC-01 AC-10 AC-07 DI-03 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 379 portable tests. The full command repeated these and stopped at missing swift. |
+| Apple and iPad | DI-17 DI-18 BM-22 BL-16 AC-01 AC-10 AC-07 DI-03 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Check the corrected cases in Debug and Release, then single and both Split panes, Classic, Pages and Infinite handwriting on iPad. |
+
+Recheck picker teardown after the underlying failures, IME, paste, literal contexts, one Undo and failed-write recovery. Local only. Roll back by reverting this change independently, retaining newer handover entries.
+
 ### Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2026-12-31
 
 codex/craft-tables after df8ae88c5b07539edc08cc5344ed38af4fe5da16. Restore the Collection table positioned-row field scope. GitHub Actions run 52973208839 (job 164014010926) failed in the iPad simulator compilation step on df8ae88 with `App/Sources/Editor/DocsCollectionTable.swift:477:65: error: cannot find 'fields' in scope`; the preceding run 52972095676 on c83b005 reported the same diagnostic. Portable checks, VeritasKit Debug/Release, isolated tables Debug/Release and XcodeGen passed; simulator tests, device build and IPA were skipped.

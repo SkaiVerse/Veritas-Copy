@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs DI-17 AC-07 ST-07 · 2026-12-31
+
+Codex owns the local CircleCI 349 fixes on codex/craft-tables from dbaf62e. Gemini owns Templates separately. Preserve both progress histories at integration. DeepSeek's identity and Collection fixtures are uncompiled drafts outside this change.
+
 ## Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2026-12-31
 
 DeepSeek V4.1 lead on codex/craft-tables after df8ae88. Restore the Collection table positioned-row field scope using `visibleFields` and add the portable projection guard. Two read-only independent reviews confirmed the cause and hidden-field risk. No handwriting engine, storage or backup changes. Integrated locally; Apple verification pending.

@@ -1539,6 +1539,30 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testDirectTypingRecordsOneHistoryEntryAndDoesNotInterpretBulkInput() async throws {
+        let note = VeritasDocument(title: "Input", layoutMode: .textDocument, richBodyPlainText: "==")
+        try await mounted(note) { run, body in
+            XCTAssertTrue(body.becomeFirstResponder())
+            body.selectedRange = NSRange(location: 2, length: 0)
+            let start = run.events.count
+            body.insertText("a")
+            body.insertText("b")
+            try await run.waitFor(["saved"], since: start)
+            XCTAssertEqual(body.textStorage.string, "==ab")
+            XCTAssertEqual(run.events.dropFirst(start).filter { $0 == "textUndoRecorded" }.count, 1)
+            let undo = run.events.count
+            try key("z", in: body, modifiers: .command)
+            try await run.waitFor(["saved"], since: undo)
+            XCTAssertEqual(body.textStorage.string, "==")
+            let bulk = run.events.count
+            body.insertText("=x")
+            try await run.waitFor(["saved"], since: bulk)
+            XCTAssertEqual(try decoded(run.reopen()), "===x")
+            XCTAssertFalse(run.events.dropFirst(bulk).contains("candidate"))
+        }
+    }
+
+    @MainActor
     func testB04TypedLinkDoesNotLeakAndUndoRestoresMarkup() async throws {
         let source = "See [Veritas](https://example.org"
         let note = VeritasDocument(title: "Link", layoutMode: .textDocument, richBodyPlainText: source)
@@ -2745,16 +2769,34 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testModernWhiteboardShortcutPublishesOnePrivateBoardWithoutPicker() async throws {
+        try await mounted(try seed(), secondary: true, traceInsertion: true) { run, body in
+            let start = run.events.count
+            try await select("/white", run: run, body: body)
+            try await run.waitFor(["published"], since: start)
+            let saved = try await verify(run, body, since: start, expected: prefix + "Whiteboard\n" + suffix, sheet: false)
+            let boards = try XCTUnwrap(saved.docsPrivateBoards)
+            XCTAssertEqual(boards.count, 1)
+            let id = try XCTUnwrap(boards.first?.id)
+            XCTAssertEqual(saved.textBlocks?.filter { $0.content == .whiteboard(id) }.count, 1)
+            XCTAssertFalse(run.events.dropFirst(start).contains("picker"))
+            XCTAssertFalse(run.events.dropFirst(start).contains("boardPublished"))
+        }
+    }
+
+    @MainActor
     func testR0WhiteboardCancelThenCreateInDisposableStore() async throws {
         try await mounted(try seed(), secondary: true, traceInsertion: true) { run, body in
-            let first = try await open("/white", run: run, body: body)
+            let command = "/" + TextDocSlashOption.boardOptions.id
+            let first = try await open(command, run: run, body: body)
+            XCTAssertEqual(first.request.option.id, TextDocSlashOption.boardOptions.id)
             XCTAssertEqual(first.request.option.kind, .whiteboard)
             let cancelled = run.events.count
             first.cancel()
             try await run.waitFor(["dismiss"], since: cancelled)
             try await run.waitFor(["menu"], since: cancelled)
             run.check(!run.events.contains("boardPublished") && !run.events.contains("persisted"), "cancel.write")
-            XCTAssertEqual(body.textStorage.string, prefix + "/white" + suffix)
+            XCTAssertEqual(body.textStorage.string, prefix + command + suffix)
             XCTAssertEqual(body.selectedRange, first.request.insertion.selection)
             run.startAttempt()
             let retry = run.events.count
@@ -2774,8 +2816,8 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             let card = try XCTUnwrap(run.target)
             XCTAssertEqual(saved.textBlocks?.first(where: { $0.id == card })?.content, .whiteboard(try XCTUnwrap(boards.first)))
             _ = try await frame(card, run: run, body: body)
-            // Record the current Library publication without requiring that leak in R4.
-            run.mark("boardCount", "external=\(run.events.filter { $0 == "boardPublished" }.count)")
+            XCTAssertEqual(saved.docsPrivateBoards?.map(\.id), boards)
+            XCTAssertFalse(run.events.contains("boardPublished"))
         }
     }
 

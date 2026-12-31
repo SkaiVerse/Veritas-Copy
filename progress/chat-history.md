@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs DI-17 IT-18 ST-07 · 2026-12-31
+
+Owner authorized local repairs for all 20 failing CircleCI 349 methods and resumable work across account changes. No push, CI rerun or R8.
+
 ## CL-117 Collection table compile repair · 2026-12-31
 
 The owner authorized one bounded engineering repair from intake through the first Codex supervision checkpoint. Correct the Apple simulator compiler failure in DocsCollectionTable without expanding into R8 or release work, preserve both handwriting modes and existing data, add regression protection, verify the exact SHA through GitHub Actions, and prepare the private checkpoint package.

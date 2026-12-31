@@ -12354,12 +12354,27 @@ final class WordUndoTextView: UITextView {
     var focusObjectGap: ((CGPoint) -> Bool)?
     var navigateObjectGap: ((Bool) -> Bool)?
     var startWriting: ((String) -> Bool)?
+    // UIKeyInput.insertText can reach textStorage without calling the delegate.
+    // Only suppress a matching delegate echo inside the same synchronous call.
+    fileprivate private(set) var forwardedKey: (range: NSRange, text: String)?
 
     override func insertText(_ text: String) {
         if writingCaret != nil, markedTextRange == nil, !text.isEmpty {
             _ = startWriting?(text)
             return
         }
+        let range = selectedRange
+        guard let coordinator = delegate as? TextDocRichTextView.Coordinator,
+              coordinator.parent.projectsPages, isEditable, markedTextRange == nil,
+              range.length == 0, range.location <= textStorage.length,
+              text.utf16.count == 1, text.first?.isNewline == false else {
+            super.insertText(text)
+            return
+        }
+        guard coordinator.textView(self, shouldChangeTextIn: range, replacementText: text) else { return }
+        let previous = forwardedKey
+        forwardedKey = (range, text)
+        defer { forwardedKey = previous }
         super.insertText(text)
     }
 
@@ -15029,7 +15044,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            allowChange(textView, range: range, text: text, typing: true)
+            if let key = (textView as? WordUndoTextView)?.forwardedKey,
+               key.range == range, key.text == text { return true }
+            return allowChange(textView, range: range, text: text, typing: true)
         }
 
         private func applyLineShortcut(_ tv: UITextView, text: NSString, caret: Int, typed: String) -> Bool {
