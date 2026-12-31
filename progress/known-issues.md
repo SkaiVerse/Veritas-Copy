@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs BM-03 BM-04 BM-12 BM-18 BM-19 DS-21 KA-06 DI-17 · 2027-01-01
+
+Candidate 02 needs UIKit, timing, accessibility, rotation, narrow panes, editing-line vs nonediting swipe and hardware P1/P9 checks. An unfocused pane must receive focus before entry. Verify both tap and first swipe during focus transfer.
+
 ## Docs TK-20 KA-10 ST-07 · 2027-01-01
 
 The local integration candidate adds request capture and source recovery after the separate Templates review. Verify the stale-source and missing-photo distinction, coalesced cancellation and both panes on iPad.

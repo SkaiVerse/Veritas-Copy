@@ -2,6 +2,32 @@ import SwiftUI
 import UIKit
 import DocumentModel
 
+struct DocsDirectReflowGate {
+    enum Source: Hashable { case entry, surface }
+    private var owner: UUID?
+    private var active = Set<Source>()
+    private var pending = false
+
+    mutating func begin(_ token: UUID, _ source: Source) {
+        if token != owner { self = Self() }
+        owner = token
+        active.insert(source)
+    }
+
+    mutating func deferIfBusy(_ token: UUID) -> Bool {
+        guard owner == token, !active.isEmpty else { return false }
+        pending = true
+        return true
+    }
+
+    mutating func end(_ token: UUID, _ source: Source) -> Bool {
+        guard owner == token, active.remove(source) != nil, active.isEmpty else { return false }
+        let refresh = pending
+        self = Self()
+        return refresh
+    }
+}
+
 /// UIKit may report zero translation when the pan first recognizes.
 /// Preserve the original contact and account for travel before recognition
 /// without resetting the recognizer or its velocity.
@@ -44,6 +70,10 @@ enum DocsBlockPull {
         private(set) var crossedThreshold = false
 
         mutating func update(_ delta: CGPoint, zoom: CGFloat) -> Bool {
+            guard delta.x.isFinite, delta.y.isFinite, zoom.isFinite, zoom > 0 else {
+                direction = 0
+                return false
+            }
             let sign = delta.x < 0 ? -1 : 1
             if sign != direction || abs(delta.x) * zoom < 18 { direction = 0 }
             if direction == 0 && DocsBlockPull.engages(delta, zoom: zoom) {
@@ -60,9 +90,15 @@ enum DocsBlockPull {
                        presented: CGRect?, current: CGRect) -> (start: CGRect, end: CGRect) {
         let edge = CGRect(x: fromRight ? row.maxX : row.minX, y: row.minY, width: 0, height: row.height)
         let expanding = committed && !removing
+        let tolerance: CGFloat = 0.5
         let visible = presented.flatMap { box in
-            !box.isEmpty && row.contains(box) && box.height == row.height &&
-                (fromRight ? box.maxX == row.maxX : box.minX == row.minX) ? box : nil
+            let edgeAligned = fromRight
+                ? abs(box.maxX - row.maxX) <= tolerance
+                : abs(box.minX - row.minX) <= tolerance
+            let verticallyAligned = abs(box.minY - row.minY) <= tolerance && abs(box.height - row.height) <= tolerance
+            let insideX = box.minX >= row.minX - tolerance && box.maxX <= row.maxX + tolerance
+            return !box.isEmpty && !box.isNull && box.width.isFinite && box.height.isFinite &&
+                verticallyAligned && insideX && edgeAligned ? box : nil
         }
         return (visible ?? (expanding ? edge : current), expanding ? row : edge)
     }
@@ -158,7 +194,10 @@ final class DocsPullFeedback {
             view.edge.frame = CGRect(x: frames.end.isEmpty ? 0 : marker.x - row.minX,
                                      y: row.height / 2, width: 0, height: 0)
             view.layer.borderWidth = 0
-        } completion: { _ in view.removeFromSuperview() }
+        } completion: { [weak self, weak view] _ in
+            if self?.settling === view { self?.settling = nil }
+            view?.removeFromSuperview()
+        }
     }
 }
 
@@ -194,6 +233,7 @@ struct DocsDirectLayout: Identifiable {
     let rows: [Row]
     private let hitOrder: [Int]
     private let visiblePlacements: Set<UUID>
+    private let solePhotoByBlock: [UUID: UUID]
     let outlined: Set<UUID>
     let locked: IndexSet
     let flow: DocsPageFlow
@@ -232,6 +272,7 @@ struct DocsDirectLayout: Identifiable {
         var list = [Row]()
         let grids = Set(tables.map(\.id))
         var placed = Set<UUID>()
+        var solePhotos = [UUID: UUID]()
         var outlines = Set<UUID>()
         var blocked = IndexSet()
         var start = source.blocks[session.initial].id
@@ -242,8 +283,8 @@ struct DocsDirectLayout: Identifiable {
             var rect = text[i]
             guard rect.height > 0, rect.maxY.isFinite else { throw TextBlockError.stale }
             for card in cards[block.id] ?? [] {
-                guard let top = tops[card.id] else { continue }
-                rect = rect.union(CGRect(x: 0, y: top, width: rect.width, height: card.height))
+                guard let top = tops[card.id], top.isFinite, card.height.isFinite, card.height > 0 else { continue }
+                rect = rect.union(CGRect(x: rect.minX, y: top, width: rect.width, height: card.height))
             }
             let items = (owners[i] ?? []).sorted { (tops[$0.id] ?? 0) < (tops[$1.id] ?? 0) }
             let sole = items.count == 1 && snapshot.titles[i].isEmpty && block.kind == .paragraph &&
@@ -255,10 +296,20 @@ struct DocsDirectLayout: Identifiable {
                 if locks.contains(item.id) { blocked.insert(i) }
                 if grids.contains(item.id) { outlines.insert(sole ? block.id : item.id) }
                 let box = item.horizontalFrame?.offsetBy(dx: 0, dy: top) ??
-                    CGRect(x: 0, y: top, width: rect.width, height: item.height)
+                    CGRect(x: rect.minX, y: top, width: rect.width, height: item.height)
+                guard box.width > 0, box.height > 0,
+                      box.minX.isFinite, box.minY.isFinite, box.maxX.isFinite, box.maxY.isFinite else {
+                    throw TextBlockError.stale
+                }
                 // The blank paragraph supplies ownership, not visible content.
                 // A sheet break can put that anchor an entire viewport above its object.
-                if sole { rect = box }
+                if sole {
+                    rect = box
+                    if index.end(of: i) == i + 1,
+                       let img = images.first(where: { $0.id == item.id && $0.isAnchored && !$0.isLocked }) {
+                        solePhotos[block.id] = img.id
+                    }
+                }
                 else { extra.append(Row(id: item.id, owner: i, rect: box, object: true)) }
                 if requested == item.id { start = sole ? block.id : item.id }
             }
@@ -270,6 +321,7 @@ struct DocsDirectLayout: Identifiable {
         hitOrder = list.indices.sorted { list[$0].rect.minY < list[$1].rect.minY }
         outlined = outlines
         visiblePlacements = placed
+        solePhotoByBlock = solePhotos
         locked = blocked
         guard let first = list.first else { throw TextBlockError.invalidSelection }
         initial = list.contains(where: { $0.id == start }) ? start : first.id
@@ -299,9 +351,17 @@ struct DocsDirectLayout: Identifiable {
             let count = manager.numberOfGlyphs
             let glyph = range.location < body.textStorage.length && count > 0
                 ? manager.glyphIndexForCharacter(at: range.location) : count
-            let line = glyph < count
+            var line = glyph < count
                 ? manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
                 : manager.extraLineFragmentRect
+            if (line.isNull || line.isEmpty || !line.minY.isFinite),
+               let pos = body.position(from: body.beginningOfDocument, offset: min(range.location, body.textStorage.length)) {
+                let caret = body.caretRect(for: pos).offsetBy(dx: 0, dy: -top)
+                if !caret.isNull, !caret.isInfinite, caret.minY.isFinite {
+                    line = caret
+                }
+            }
+            guard !line.isNull, line.minY.isFinite else { throw TextBlockError.stale }
             return flow.previewFrame(at: i, card: index.blocks[i].card,
                                      top: line.minY + top, columnWidth: width)
         }
@@ -372,29 +432,72 @@ struct DocsDirectLayout: Identifiable {
         return base.contains(rows[from].id) ? base.subtracting(hits) : base.union(hits)
     }
 
+    /// Returns the single unlocked anchored image ID represented by `pick`,
+    /// including when a sole image was folded into its empty owning paragraph row.
+    func soleImageID(for pick: Pick) -> UUID? {
+        if pick.roots.isEmpty, pick.objects.count == 1 {
+            let id = pick.objects[0].id
+            return images.first { $0.id == id && $0.isAnchored && !$0.isLocked }?.id
+        }
+        if pick.objects.isEmpty, pick.roots.count == 1, let rootID = pick.roots.first {
+            return solePhotoByBlock[rootID]
+        }
+        return nil
+    }
+
     // Keep hit testing independent of the number of offscreen paragraphs.
     private func nearest(_ point: CGPoint) -> Int? {
+        func xDistance(_ r: CGRect) -> CGFloat {
+            point.x < r.minX ? r.minX - point.x : (point.x > r.maxX ? point.x - r.maxX : 0)
+        }
+        func closestForward(from start: Int) -> Int {
+            let anchor = hitOrder[start]
+            var best = anchor
+            var bestDX = xDistance(rows[anchor].rect)
+            var idx = start
+            while idx < hitOrder.count {
+                let peer = hitOrder[idx]
+                guard rows[peer].rect.minY == rows[anchor].rect.minY else { break }
+                if rows[peer].rect.contains(point) { return peer }
+                let dx = xDistance(rows[peer].rect)
+                if dx < bestDX {
+                    bestDX = dx
+                    best = peer
+                }
+                idx += 1
+            }
+            return best
+        }
         var lo = 0, hi = hitOrder.count
         while lo < hi {
             let mid = (lo + hi) / 2
             if rows[hitOrder[mid]].rect.minY <= point.y { lo = mid + 1 }
             else { hi = mid }
         }
-        guard lo > 0 else { return hitOrder.first }
+        guard lo > 0 else { return hitOrder.isEmpty ? nil : closestForward(from: 0) }
         let above = hitOrder[lo - 1]
         // The upper bound points past the entire horizontal row. Inspect every
         // sibling at that top, including the first lane of a three-photo row.
+        var bestPeer = above
+        var bestDistanceX = xDistance(rows[above].rect)
         var cursor = lo
         while cursor > 0 {
             cursor -= 1
             let peer = hitOrder[cursor]
             guard rows[peer].rect.minY == rows[above].rect.minY else { break }
             if rows[peer].rect.contains(point) { return peer }
+            let dx = xDistance(rows[peer].rect)
+            if dx < bestDistanceX {
+                bestDistanceX = dx
+                bestPeer = peer
+            }
         }
-        if lo == hitOrder.count || point.y - rows[above].rect.maxY <= rows[hitOrder[lo]].rect.minY - point.y {
-            return above
+        guard lo < hitOrder.count else { return bestPeer }
+        let below = closestForward(from: lo)
+        if point.y - rows[bestPeer].rect.maxY <= rows[below].rect.minY - point.y {
+            return bestPeer
         }
-        return hitOrder[lo]
+        return below
     }
 
     func hit(_ point: CGPoint) -> Int? {
@@ -418,7 +521,8 @@ struct DocsDirectLayout: Identifiable {
         guard let i = nearest(point), point.x >= 0, zoom.isFinite, zoom > 0 else { return nil }
         let row = rows[i]
         if row.rect.contains(point) { return i }
-        guard point.x <= row.rect.maxX + 44 / zoom,
+        let laneMaxX = max(row.rect.maxX, columnWidth ?? row.rect.maxX)
+        guard point.x <= laneMaxX + 44 / zoom,
               point.y >= row.rect.minY - 18 / zoom,
               point.y <= row.rect.maxY + 18 / zoom else { return nil }
         return i
@@ -471,8 +575,8 @@ struct DocsDirectLayout: Identifiable {
               point.y >= rect.minY - 16 / zoom, point.y <= rect.maxY + 16 / zoom else { return nil }
         // Offer a vertical photo-beside target only for a single unlocked
         // anchored image dragged over the outer 22% edges of a different eligible image.
-        if pick.roots.isEmpty, pick.objects.count == 1,
-           let dragged = images.first(where: { $0.id == pick.objects[0].id && $0.isAnchored && !$0.isLocked }),
+        if let draggedID = soleImageID(for: pick),
+           let dragged = images.first(where: { $0.id == draggedID && $0.isAnchored && !$0.isLocked }),
            point.y >= rect.minY, point.y <= rect.maxY {
             let targetImg: VeritasImageObject? = {
                 func acceptsTarget(_ candidate: VeritasImageObject) -> Bool {
@@ -481,21 +585,16 @@ struct DocsDirectLayout: Identifiable {
                 if row.object {
                     return images.first { $0.id == row.id && acceptsTarget($0) }
                 }
-                let block = index.blocks[i]
-                guard block.kind == .paragraph, block.content == nil, block.task == nil,
-                      session.snapshot.titles[i].isEmpty else { return nil }
-                let rowImages = images.filter { img in
-                    guard img.isAnchored, let off = img.anchorCharIndex else { return false }
-                    return index.index(at: off) == i
-                }
-                guard rowImages.count == 1, let sole = rowImages.first, acceptsTarget(sole) else { return nil }
+                guard let targetID = solePhotoByBlock[index.blocks[i].id],
+                      let sole = images.first(where: { $0.id == targetID }),
+                      acceptsTarget(sole) else { return nil }
                 return sole
             }()
             let xFraction = (point.x - rect.minX) / rect.width
             let stageWidth = columnWidth ?? rows.map(\.rect.maxX).max() ?? rect.width
             if let targetImg, stageWidth >= 300, (xFraction <= 0.22 || xFraction >= 0.78) {
                 let trailing = xFraction >= 0.78
-                let barX = (trailing ? rect.maxX : rect.minX) - 1.5 / zoom
+                let barX = max(0, min(max(0, stageWidth - 3 / zoom), (trailing ? rect.maxX : rect.minX) - 1.5 / zoom))
                 let bar = CGRect(x: barX, y: rect.minY + 4 / zoom, width: 3 / zoom, height: max(12, rect.height - 8 / zoom))
                 return Drop(destination: .after(index.blocks[i].id), rect: bar, inside: false,
                             beside: .init(target: targetImg.id, trailing: trailing))
@@ -604,6 +703,7 @@ struct DocsDirectSurface: UIViewRepresentable {
     var paperBackground: UIColor = .systemBackground
     var pairPhoto: ((DocsDirectLayout, UUID, UUID, Bool) -> Void)? = nil
     var mergeAction: ((DocsDirectLayout, Set<UUID>) -> (() -> Void)?)? = nil
+    var onInteraction: (UUID, Bool) -> Void = { _, _ in }
 
     func makeUIView(context: Context) -> Host { Host(self) }
     func updateUIView(_ view: Host, context: Context) { view.update(self) }
@@ -747,6 +847,7 @@ struct DocsDirectSurface: UIViewRepresentable {
             base = input.selection
             current = base.union([row.id])
             holdingNewRow = true
+            input.onInteraction(model.id, true)
             paint(current)
             animateSelectionFade(exiting: false)
         }
@@ -935,14 +1036,19 @@ struct DocsDirectSurface: UIViewRepresentable {
             }
             let point = origin(gestureRecognizer)
             guard !active, let i = model.selectionHit(point) else { return false }
+            let row = model.rows[i]
+            let circleCenter = DocsActiveRowGeometry.circleCenter(in: row.rect, zoom: model.zoom)
+            let onCircle = DocsActiveRowGeometry.hitsCircle(point, in: row.rect, zoom: model.zoom) ||
+                (model.zoom.isFinite && model.zoom > 0 &&
+                 abs(point.x - circleCenter.x) <= 22 / model.zoom &&
+                 abs(point.y - circleCenter.y) <= 22 / model.zoom)
+            if onCircle {
+                return gestureRecognizer === pan
+            }
             if isPull(gestureRecognizer) {
                 guard let window else { return false }
                 let x = convert(point, to: window).x
                 return x >= 28 && x < window.bounds.width - 28
-            }
-            let row = model.rows[i]
-            if DocsActiveRowGeometry.hitsCircle(point, in: row.rect, zoom: model.zoom) {
-                return gestureRecognizer === pan
             }
             let chosen = model.pick(input.selection)
             if gestureRecognizer === hold && !chosen.contains(row) {
@@ -963,11 +1069,20 @@ struct DocsDirectSurface: UIViewRepresentable {
                 let start = external ? model.rows.firstIndex(where: { $0.id == model.initial }) : model.selectionHit(origin(gesture))
                 guard !active, let window, let i = start else { return }
                 let row = model.rows[i]
-                if isPull(gesture) {
+                let originPoint = origin(gesture)
+                let circleCenter = DocsActiveRowGeometry.circleCenter(in: row.rect, zoom: model.zoom)
+                let hitsTrailingCircle = !external && (
+                    DocsActiveRowGeometry.hitsCircle(originPoint, in: row.rect, zoom: model.zoom) ||
+                    (model.zoom.isFinite && model.zoom > 0 &&
+                     abs(originPoint.x - circleCenter.x) <= 22 / model.zoom &&
+                     abs(originPoint.y - circleCenter.y) <= 22 / model.zoom)
+                )
+                if isPull(gesture) && !hitsTrailingCircle {
                     base = input.selection
                     current = base
                     tracking = DocsBlockPull.Tracking()
                     pullStart = i
+                    input.onInteraction(model.id, true)
                     updatePull(i)
                     return
                 }
@@ -983,7 +1098,7 @@ struct DocsDirectSurface: UIViewRepresentable {
                 scroll = pane
                 base = input.selection
                 current = base
-                if !external && DocsActiveRowGeometry.hitsCircle(origin(gesture), in: row.rect, zoom: model.zoom) {
+                if hitsTrailingCircle {
                     sweepStart = i
                 } else {
                     if !model.pick(base).contains(row) { current = [row.id] }
@@ -993,6 +1108,7 @@ struct DocsDirectSurface: UIViewRepresentable {
                     lift(lifted, in: pane, at: gesture.location(in: self))
                     input.lifting = true
                 }
+                input.onInteraction(model.id, true)
                 resizeOwner = DocsDirectResizeLocks.acquire()
                 finger = gesture.location(in: window)
                 clock = CADisplayLink(target: self, selector: #selector(tick(_:)))
@@ -1042,8 +1158,8 @@ struct DocsDirectSurface: UIViewRepresentable {
                     stop(restoreBase: drop == nil)
                     input.lifting = false
                     if let drop {
-                        if let beside = drop.beside, liftedPick?.roots.isEmpty == true,
-                           liftedPick?.objects.count == 1, let draggedID = liftedPick?.objects[0].id {
+                        if let beside = drop.beside,
+                           let draggedID = liftedPick.flatMap({ model.soleImageID(for: $0) }) {
                             input.pairPhoto?(model, draggedID, beside.target, beside.trailing)
                         } else {
                             input.move(model, current, drop.destination)
@@ -1067,12 +1183,14 @@ struct DocsDirectSurface: UIViewRepresentable {
             }
             let point = scroll.convert(finger, from: window)
             let viewport = scroll.bounds.inset(by: scroll.adjustedContentInset)
-            guard viewport.contains(point) else { return }
+            guard viewport.height > 0, point.x >= viewport.minX, point.x <= viewport.maxX else { return }
             let edge = min(56, viewport.height / 4)
-            let speed = max(0, point.y - viewport.maxY + edge) - max(0, viewport.minY + edge - point.y)
+            guard edge > 0 else { return }
+            let rawSpeed = max(0, point.y - viewport.maxY + edge) - max(0, viewport.minY + edge - point.y)
+            let speed = max(-edge, min(edge, rawSpeed))
             guard speed != 0 else { return }
             let minY = -scroll.adjustedContentInset.top
-            let maxY = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+            let maxY = max(minY, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
             let dt = min(0.05, max(0, link.targetTimestamp - link.timestamp))
             guard dt > 0 else { return }
             let oldY = scroll.contentOffset.y
@@ -1122,9 +1240,9 @@ struct DocsDirectSurface: UIViewRepresentable {
 
         private func lift(_ pick: DocsDirectLayout.Pick, in pane: UIScrollView, at point: CGPoint) {
             let scale = model.zoom
-            let photo = pick.count == 1 && pick.objects.first.map { item in
+            let photo = (pick.count == 1 && pick.objects.first.map { item in
                 model.images.contains { $0.id == item.id }
-            } == true
+            } == true) || model.soleImageID(for: pick) != nil
             let width = pick.count == 1 ? bounds.width : min(bounds.width * 0.65, 340 / scale)
             let stack = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 0))
             stack.isUserInteractionEnabled = false
@@ -1208,6 +1326,7 @@ struct DocsDirectSurface: UIViewRepresentable {
                 DocsDirectResizeLocks.release(owner)
             }
             guard active else { return }
+            defer { input.onInteraction(model.id, false) }
             feedback.end()
             holdingNewRow = false
             pullStart = nil

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs BM-03 BM-04 BM-12 BM-18 BM-19 DS-21 KA-06 DI-17 · 2027-01-01
+
+Codex copied reviewed B01–03 sources and tests up to 8f95e85 into codex/integration-72 and adapted the host there. Peer branches and standalone ink untouched. Future changes need a three-way review.
+
 ## Docs TK-20 KA-10 · 2026-12-31
 
 Gemini Helium implementation lead on `gemini/docs-ui-02` after `dbaf62e` (Checkpoint 02 through `4b086eb` and Checkpoint 03 local corrections over `4b086eb`, separate from DeepSeek's checkout and Apple builds). Scoped strictly to M6c in `App/Sources/Editor/DocsSourceAndSketch.swift`, `App/Sources/Editor/DocsTemplatePresentation.swift`, additive `App/Docs.xcstrings` entries (161 → 166 keys in Checkpoint 03), `Regression/iOS/DocsTemplatePresentationTests.swift`, `Regression/test_template_presentation.py`, and shared Markdown records for manual Codex integration. Independent read-only reviews traced preview lifetime/stale errors and scan states/ordering/portable test gaps; live files verified independently. No model, storage, CI, Classic, Daily, or handwriting changes.

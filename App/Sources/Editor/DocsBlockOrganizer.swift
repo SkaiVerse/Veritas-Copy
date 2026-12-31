@@ -144,19 +144,31 @@ enum DocsActiveRowGeometry {
 
     static func band(for rowRect: CGRect, paneWidth: CGFloat, columnWidth: CGFloat,
                      zoom: CGFloat, sidebarInset: CGFloat = 0) -> Band? {
-        guard zoom > 0, rowRect.height > 0, rowRect.minY.isFinite, rowRect.maxY.isFinite,
+        guard zoom.isFinite, zoom > 0,
+              rowRect.minX.isFinite, rowRect.width.isFinite,
+              rowRect.height > 0, rowRect.minY.isFinite, rowRect.maxY.isFinite,
+              paneWidth.isFinite, sidebarInset.isFinite,
               columnWidth.isFinite, columnWidth > 0 else { return nil }
+        let safeSidebarInset = max(0, sidebarInset)
         let clampedX = max(0, min(rowRect.minX, columnWidth))
         let width = max(0, min(columnWidth - clampedX, rowRect.width))
         let normalized = CGRect(x: clampedX, y: rowRect.minY, width: width, height: rowRect.height)
+        let remainingPaneWidth = max(0, paneWidth - safeSidebarInset - clampedX * zoom)
         guard let handle = DocsBlockGutterLayout.selectBlockHandle(
-            paneWidth: paneWidth,
+            paneWidth: remainingPaneWidth,
             columnWidth: width,
             zoom: zoom,
-            sidebarInset: sidebarInset
+            sidebarInset: 0
         ) else { return nil }
         let hitCenterX = normalized.minX + handle.centerX
-        let iconCenter = circleCenter(in: normalized, zoom: zoom)
+        let visiblePaneRight = clampedX + remainingPaneWidth / zoom
+        let visibleRow = CGRect(
+            x: normalized.minX,
+            y: normalized.minY,
+            width: max(0, min(normalized.maxX, visiblePaneRight) - normalized.minX),
+            height: normalized.height
+        )
+        let iconCenter = circleCenter(in: visibleRow, zoom: zoom)
         let centerY = normalized.midY
         let hitFrame = CGRect(
             x: hitCenterX - handle.width * 0.5,

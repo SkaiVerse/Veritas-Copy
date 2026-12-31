@@ -2147,6 +2147,7 @@ public struct TextDocumentEditorView: View {
         .onChange(of: railBridge?.focus()) { _, focus in
             if let origin = folderOrigin, origin.focus != focus { folderOrigin = nil }
             if focus != railBridge?.role {
+                if directLayout != nil { closeDirect() }
                 cellTitleRequest = nil
                 mentionEdit = nil
                 emojiEdit = nil
@@ -3708,15 +3709,22 @@ public struct TextDocumentEditorView: View {
                 bodyFocused: $bodyFocused,
                 selectBlock: { offset in selectInline(at: offset) },
                 nativeMerge: nativeMerge,
-                beginDirectSwipe: { offset in selectInlineReturning(at: offset) },
+                beginDirectSwipe: { offset in
+                    guard ownsActivePane, let layout = selectInlineReturning(at: offset) else { return nil }
+                    textFlushBox.reflowGate.begin(layout.id, .entry)
+                    return layout
+                },
                 updateDirectSelection: { ids in if directSelection != ids { directSelection = ids } },
                 finishDirectSwipe: { ids, keep in
-                    if keep && !ids.isEmpty { directSelection = ids }
+                    if keep && !ids.isEmpty, let token = directLayout?.id {
+                        directSelection = ids
+                        finishDirectInteraction(token, .entry)
+                    }
                     else { closeDirect() }
                 },
                 onShortcut: handleShortcut,
                 quickEligible: quickEligible,
-                activeQuickPane: { railBridge?.focus() == railBridge?.role },
+                activeQuickPane: { ownsActivePane },
                 onQuickOpen: { presentFolder(.quick) },
                 onQuickEntry: { presentFolder(.entry) },
                 onEmoji: { menu in
@@ -3917,6 +3925,9 @@ public struct TextDocumentEditorView: View {
                     pairDirectPhoto(layout, draggedID: dragged, targetID: target, trailing: trailing)
                 }, mergeAction: { layout, ids in
                                       directMerge(layout, ids: ids, selection: directRange(layout, pick: layout.pick(ids)))
+                                  }, onInteraction: { token, began in
+                                      if began { textFlushBox.reflowGate.begin(token, .surface) }
+                                      else { finishDirectInteraction(token, .surface) }
                                   })
                 .frame(width: effectiveColumnWidth, height: stageHeight)
                 .allowsHitTesting(directLayout != nil)
@@ -4894,7 +4905,7 @@ public struct TextDocumentEditorView: View {
                             .frame(width: row.rect.width, height: row.rect.height)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Open \(row.title)")
+                        .accessibilityLabel("Open \(row.title.isEmpty ? DocsStrings.label("Untitled") : row.title)")
                     .contextMenu {
                         Button("Open Page") { enterPage(row.id) }
                         if !docViewMode.isReadOnly {
@@ -4952,10 +4963,21 @@ public struct TextDocumentEditorView: View {
         reduceSelectionMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86)
     }
 
+    private func finishDirectInteraction(_ token: UUID, _ source: DocsDirectReflowGate.Source) {
+        guard textFlushBox.reflowGate.end(token, source) else { return }
+        // Surface.stop precedes the final drop or selection write. Re-measure
+        // once after that transaction, using only the still-current layout.
+        DispatchQueue.main.async {
+            guard directLayout?.id == token, ownsActivePane, let body = textFlushBox.activeView else { return }
+            reflowDirectSelection(body, token, effectiveColumnWidth, anchoredYById, true)
+        }
+    }
+
     private func reflowDirectSelection(_ body: UITextView, _ token: UUID, _ width: CGFloat,
                                        _ tops: [UUID: CGFloat], _ anchorsChanged: Bool) {
         guard let old = directLayout, old.id == token, textFlushBox.activeView === body,
               effectiveColumnWidth == width, anchorsChanged || old.columnWidth != width else { return }
+        if textFlushBox.reflowGate.deferIfBusy(token) { return }
         guard !directLift, old.zoom == resolvedZoom, old.route == route,
               old.accepts(document, revision: externalDocumentUndoNonce),
               body.textStorage.string == old.session.snapshot.rich.string else {
@@ -4976,6 +4998,7 @@ public struct TextDocumentEditorView: View {
     }
 
     private func closeDirect() {
+        textFlushBox.reflowGate = DocsDirectReflowGate()
         directLayout = nil
         directSelection = []
         directLift = false
@@ -12799,6 +12822,7 @@ struct DocsBodyInstallation {
 }
 
 private final class TextDocCoordinatorFlushBox {
+    var reflowGate = DocsDirectReflowGate()
     let imageDrag = DocsDragLease()
     let tableDrag = DocsDragLease()
     let rangeDrag = DocsDragLease()
@@ -13021,7 +13045,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             top: 6,
             left: 0,
             bottom: 160,
-            right: DocsActiveRowGeometry.trailingReserve(columnWidth: columnWidth, zoom: 1, enabled: projectsPages && !isReadOnly)
+            right: DocsActiveRowGeometry.trailingReserve(columnWidth: columnWidth, zoom: swipeZoom, enabled: projectsPages && !isReadOnly)
         )
         tv.textContainer.lineFragmentPadding = 0
         tv.allowsEditingTextAttributes = true
@@ -13072,6 +13096,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         gapTap.cancelsTouchesInView = false
         gapTap.resolve = { [weak coordinator = context.coordinator] in coordinator?.gapTarget(at: $0) }
         gapTap.delegate = context.coordinator
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.interruptBlockSwipe),
+                                               name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.addObserver(gapTap, selector: #selector(DocsGapTap.interrupt),
                                                name: UIApplication.willResignActiveNotification, object: nil)
         tv.addGestureRecognizer(gapTap)
@@ -13300,7 +13326,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
         let targetRightInset = DocsActiveRowGeometry.trailingReserve(
             columnWidth: columnWidth,
-            zoom: 1,
+            zoom: swipeZoom,
             enabled: projectsPages && !isReadOnly
         )
         if abs(tv.textContainerInset.right - targetRightInset) > 0.5 {
@@ -14118,10 +14144,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 let end = index.end(of: i)
                 let height = flow.heights[i] ?? 28
                 let first = firstLines[i] ?? manager.extraLineFragmentRect.offsetBy(dx: 0, dy: topInset)
-                let left = flow.insets[i] ?? 0
+                let left = min(max(0, flow.insets[i] ?? 0), max(0, parent.columnWidth - 44))
                 let box = flow.previews.contains(i)
                     ? flow.previewFrame(at: i, card: block.card, top: first.minY, columnWidth: parent.columnWidth)
-                    : CGRect(x: left, y: first.minY, width: max(44, parent.columnWidth - left), height: height)
+                    : CGRect(x: left, y: first.minY, width: max(1, parent.columnWidth - left), height: height)
                 let names = photos.lazy.filter { $0.0 >= i && $0.0 < end }.prefix(6).map { $0.1 }
                 let sample = DocsPageExcerpt.make(page: i, end: end, index: index, text: string, labels: previewLabels)
                 let rowTitle = title(i)
@@ -14262,11 +14288,23 @@ private struct TextDocRichTextView: UIViewRepresentable {
                                  caret: blockIndex.blocks[caret].id, inBand: band)
         }
 
+        @objc func interruptBlockSwipe() {
+            let token = swipeDirect?.layout.id
+            swipeStart = nil
+            swipeDirect = nil
+            pullOrigin = DocsPullOrigin()
+            pullTracking = DocsBlockPull.Tracking()
+            pullFeedback.end()
+            if let token, parent.directSelectionID() == token { parent.finishDirectSwipe([], false) }
+        }
+
+        deinit { NotificationCenter.default.removeObserver(self) }
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = blockSwipe, gestureRecognizer === pan else { return true }
             swipeStart = nil
             guard let tv = attachedTextView else { return false }
-            guard !parent.isReadOnly, !parent.isSlashMenuOpen else {
+            guard parent.activeQuickPane(), !parent.isReadOnly, !parent.isSlashMenuOpen else {
                 traceInput(.swipeUnavailable, at: pan.location(in: tv))
                 return false
             }
@@ -14385,12 +14423,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
             }
             guard let tv = attachedTextView else {
-                if pan.state != .began && pan.state != .changed {
-                    swipeStart = nil
-                    swipeDirect = nil
-                }
+                interruptBlockSwipe()
                 return
             }
+            guard parent.activeQuickPane() else { interruptBlockSwipe(); return }
             if let start = swipeStart, let edit = start.editing {
                 let row = blockIndex.index(at: min(start.offset, blockIndex.length))
                 guard pan.state == .began || pan.state == .changed || pan.state == .ended,
@@ -14506,8 +14542,16 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 traceInput(.selected, at: pan.location(in: tv), offset: start.offset)
                 if tv.isFirstResponder { tv.resignFirstResponder() }
                 pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false)
-                let accepted = parent.beginDirectSwipe(start.offset) != nil
-                pullFeedback.end(committed: accepted)
+                guard let layout = parent.beginDirectSwipe(start.offset) else { return }
+                guard let first = layout.rows.firstIndex(where: { $0.id == layout.initial }) else {
+                    parent.finishDirectSwipe([], false)
+                    return
+                }
+                let finalIDs = layout.entrySelection(from: first, at: pan.location(in: tv),
+                                                     offsetY: tv.contentOffset.y, engaged: true,
+                                                     previous: [layout.initial])
+                parent.finishDirectSwipe(finalIDs, !finalIDs.isEmpty)
+                pullFeedback.end(committed: !finalIDs.isEmpty)
             case .cancelled, .failed:
                 if let active = swipeDirect, parent.directSelectionID() == active.layout.id {
                     parent.finishDirectSwipe([], false)
@@ -16769,28 +16813,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let loc = min(max(0, tv.selectedRange.location), blockIndex.length)
             let row = blockIndex.index(at: loc)
             guard !flow.hidden.contains(row), !flow.previews.contains(row) else { return .zero }
-            let range = blockIndex.range(row)
-            let lm = tv.layoutManager
-            let tc = tv.textContainer
-            var rect = CGRect.null
-            if range.length > 0, NSMaxRange(range) <= tv.textStorage.length, lm.numberOfGlyphs > 0 {
-                let glyphs = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-                let bounds = lm.boundingRect(forGlyphRange: glyphs, in: tc)
-                if !bounds.isNull, !bounds.isEmpty, bounds.height.isFinite {
-                    rect = bounds.offsetBy(dx: 0, dy: tv.textContainerInset.top)
-                }
-            }
-            if rect.isNull, let pos = tv.position(from: tv.beginningOfDocument, offset: min(range.location, tv.textStorage.length)) {
-                let caret = tv.caretRect(for: pos)
-                if !caret.isNull, !caret.isInfinite, caret.height > 0 { rect = caret }
-            }
-            if rect.isNull, lm.extraLineFragmentTextContainer === tc, !lm.extraLineFragmentRect.isEmpty {
-                rect = lm.extraLineFragmentRect.offsetBy(dx: 0, dy: tv.textContainerInset.top)
-            }
-            guard !rect.isNull, rect.minY.isFinite, rect.height.isFinite else { return .zero }
-            let minY = max(0, rect.minY - 3)
-            let height = max(28, rect.height + 6)
-            return CGRect(x: 0, y: minY, width: max(1, parent.columnWidth), height: height)
+            return (try? DocsDirectLayout.contentFrame(tv, index: blockIndex, row: row,
+                                                        width: parent.columnWidth, flow: flow)) ?? .zero
         }
 
         private func updateCursorAndSlashMenu(in tv: UITextView) {
@@ -16815,7 +16839,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 if abs(self.parent.cursorY - yVal) > 4 {
                     self.parent.cursorY = yVal
                 }
-                if abs(self.parent.activeRowRect.minY - nextRowRect.minY) > 0.5 ||
+                if abs(self.parent.activeRowRect.minX - nextRowRect.minX) > 0.5 ||
+                    abs(self.parent.activeRowRect.minY - nextRowRect.minY) > 0.5 ||
                     abs(self.parent.activeRowRect.height - nextRowRect.height) > 0.5 ||
                     abs(self.parent.activeRowRect.width - nextRowRect.width) > 0.5 {
                     self.parent.activeRowRect = nextRowRect
@@ -17095,7 +17120,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     }
                 }
                 if tv.isFirstResponder &&
-                    (abs(self.parent.activeRowRect.minY - nextRowRect.minY) > 0.5 ||
+                    (abs(self.parent.activeRowRect.minX - nextRowRect.minX) > 0.5 ||
+                     abs(self.parent.activeRowRect.minY - nextRowRect.minY) > 0.5 ||
                      abs(self.parent.activeRowRect.height - nextRowRect.height) > 0.5 ||
                      abs(self.parent.activeRowRect.width - nextRowRect.width) > 0.5) {
                     self.parent.activeRowRect = nextRowRect

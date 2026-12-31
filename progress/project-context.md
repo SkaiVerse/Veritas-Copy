@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs BM-03 BM-04 BM-12 BM-18 BM-19 DS-21 KA-06 DI-17 · 2027-01-01
+
+DocsDirectReflowGate is owned by each editor flush box. Both the entering recognizer and overlay protect a layout during interaction. The final owner schedules one measurement against current anchor positions. TextKit contentFrame now supplies the editing band too.
+
 ## Docs TK-20 KA-10 · 2026-12-31
 
 `gemini/docs-ui-02` adds UI-only `App/Sources/Editor/DocsTemplatePresentation.swift` driving modern Docs `DocsTemplateGallerySheet`, `DocsTemplateThumbnail`, and `DocsTemplatePreview` (M6c in `App/Sources/Editor/DocsSourceAndSketch.swift`). Through Checkpoint 03 (`4b086eb..HEAD`), it separates loading, empty library, neutral `.incomplete(count:)` read-failure states, and filtered no-match states (never asserting definitive misses or empty-library advice while `readFailureCount > 0`, and guarding scan publication by `scanAttempt`); tracks personal previews with per-attempt `DocsTemplatePreviewRequest` + `DocsTemplatePreviewLoadState`; separates `.preview`/`.source`/`.insertion`/`.designation` stale errors (guarded preview exit back to refreshed list on stale source, close/reopen guidance + `destinationStale` retry gating on stale destination); restores raw stored-title `localizedStandardCompare` ordering with UUID tie-break only for `.orderedSame`; adds 102 additive 13-locale `stringUnit` entries to `App/Docs.xcstrings` (64 → 166 keys; existing 64 unchanged); searches localized display copy alongside canonical English descriptors with diacritic/case/width-insensitive matching; preserves literal user titles and canonical IDs; and applies adaptive narrow-pane/Dynamic Type/VoiceOver layout refinements matched to Craft V52 (`RPReplay_Final1798180751.MP4`, 6–41 s). No model, storage, Classic, Daily, or handwriting changes.
