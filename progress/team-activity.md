@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs BM-18 BM-03 BM-04 BM-12 BM-19 DT-07 CL-108 · 2026-12-31
+
+Use rendered object bounds and track active swipe through release. Integrated after 23eb12a. No handwriting engine changes.
+
 ## Docs CL-117 CL-105 CL-114 CL-109 BK-14 · 2026-12-31
 
 Persist Collection widths and manual order per saved view. Integrated after 5399ace. No handwriting engine changes.

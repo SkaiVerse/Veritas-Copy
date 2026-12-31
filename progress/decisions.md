@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs BM-18 BM-03 BM-04 BM-12 BM-19 DT-07 CL-108 · 2026-12-31
+
+Use actual table viewport, Collection and photo frames while leaving text exclusions alone. Prevent empty anchors from stretching selection across sheets. Continue horizontal pulls into sparse vertical sweeps, reject stale layouts, expand and collapse fast feedback on the persistent stage.
+
 ## Docs CL-117 CL-105 CL-114 CL-109 BK-14 · 2026-12-31
 
 Schema 7 stores optional per-view widths and stable row positions by grouping and lane. Save only on release through revision-checked view edits. Keep sorted results authoritative and retain hidden slots. Earlier schemas remain for views without layout metadata.

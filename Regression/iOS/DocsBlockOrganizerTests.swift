@@ -190,6 +190,32 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testSelectionUsesPlacedBoundsInsteadOfAnEmptyAnchorAcrossSheets() throws {
+        let blocks = [TextBlock(), TextBlock()]
+        let text = "\nAfter"
+        let index = TextBlockIndex(text, saved: blocks)
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: text)
+        note.textBlocks = blocks
+        let snapshot = TextBlockSnapshot(noteID: note.id, index: index, rich: NSAttributedString(string: text), caret: 0)
+        let session = DocsBlockSession(snapshot, note: note, revision: 1, offset: 0)
+        let frames = [CGRect(x: 0, y: 10, width: 600, height: 24), CGRect(x: 0, y: 842, width: 600, height: 24)]
+        let placement = UUID()
+        for box in [CGRect(x: 0, y: 0, width: 250, height: 110), CGRect(x: 120, y: 0, width: 360, height: 120)] {
+            let spec = TextDocAnchoredObject(id: placement, charIndex: 0, height: box.height,
+                                             gap: 12, horizontalFrame: box)
+            let layout = try DocsDirectLayout(session: session, note: note, text: frames,
+                                              placements: [spec], tops: [placement: 700], zoom: 1,
+                                              requested: placement, columnWidth: 600)
+            XCTAssertEqual(layout.initial, blocks[0].id)
+            XCTAssertEqual(layout.pick([layout.initial]).roots, [blocks[0].id])
+            XCTAssertEqual(layout.rows[0].rect, box.offsetBy(dx: 0, dy: 700))
+            XCTAssertNil(layout.hit(CGPoint(x: 20, y: 390)))
+            XCTAssertNil(layout.selectionHit(CGPoint(x: box.maxX + 50, y: 760)))
+            XCTAssertEqual(layout.selectionHit(CGPoint(x: box.midX, y: 760)), 0)
+        }
+    }
+
+    @MainActor
     func testDirectTableKeepsTextLinkAndRejectsStaleOwner() throws {
         let (source, session) = example()
         var note = source
@@ -662,6 +688,29 @@ final class DocsBlockOrganizerTests: XCTestCase {
         XCTAssertEqual(contact.start?.x, 1)
     }
 
+    func testFastFlickSettlesFromTheTouchedSideAndRemovalCollapses() {
+        let row = CGRect(x: 30, y: 85, width: 300, height: 28)
+        for right in [false, true] {
+            let edge = CGRect(x: right ? row.maxX : row.minX, y: row.minY, width: 0, height: row.height)
+            let flick = DocsBlockPull.settle(row: row, fromRight: right, removing: false, committed: true,
+                                              presented: nil, current: row)
+            XCTAssertEqual(flick.start, edge)
+            XCTAssertEqual(flick.end, row)
+            let partial = DocsBlockPull.band(row, x: right ? -18 : 18, zoom: 1)
+            let drag = DocsBlockPull.settle(row: row, fromRight: right, removing: false, committed: true,
+                                             presented: partial, current: row)
+            XCTAssertEqual(drag.start, partial)
+            let removal = DocsBlockPull.settle(row: row, fromRight: right, removing: true, committed: true,
+                                                presented: nil, current: row)
+            XCTAssertEqual(removal.start, row)
+            XCTAssertEqual(removal.end, edge)
+            let cancel = DocsBlockPull.settle(row: row, fromRight: right, removing: false, committed: false,
+                                               presented: nil, current: partial)
+            XCTAssertEqual(cancel.start, partial)
+            XCTAssertEqual(cancel.end, edge)
+        }
+    }
+
     @MainActor
     func testB02PullFeedbackTracksReversalAndCleansUp() throws {
         let host = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
@@ -772,6 +821,37 @@ final class DocsBlockOrganizerTests: XCTestCase {
         XCTAssertFalse(DocsBlockSession.acceptsSwipe(enter: false, active: start.id, current: narrow.id))
         XCTAssertNil(narrow.hit(CGPoint(x: 400, y: 10)))
         XCTAssertEqual(narrow.pick(selected).count, 2)
+    }
+
+    @MainActor
+    func testActiveHorizontalPullContinuesAcrossRowsAndRestoresSparseMembership() throws {
+        let (note, session) = example()
+        let blocks = session.snapshot.index.blocks
+        let frames = blocks.indices.map { CGRect(x: 0, y: CGFloat($0) * 42, width: 320, height: 30) }
+        let layout = try DocsDirectLayout(session: session, note: note, text: frames,
+                                          placements: [], tops: [:], zoom: 1)
+        let ids = blocks.map(\.id)
+        let sparse: Set<UUID> = [ids[1], ids[3], ids[5]]
+        for sign: CGFloat in [-1, 1] {
+            var motion = DocsBlockPull.Tracking()
+            var current = sparse
+            func pull(_ dx: CGFloat, to end: Int) -> Set<UUID> {
+                let dy = frames[end].midY - frames[1].midY
+                _ = motion.update(CGPoint(x: sign * dx, y: dy), zoom: 1)
+                current = layout.pullSelection(sparse, from: 1,
+                    at: CGPoint(x: 160 + sign * dx, y: frames[end].midY), tracking: motion, previous: current)
+                return current
+            }
+            XCTAssertEqual(pull(15, to: 2), sparse)
+            XCTAssertEqual(pull(40, to: 1), [ids[3], ids[5]])
+            XCTAssertEqual(pull(40, to: 3), [ids[5]])
+            XCTAssertEqual(pull(36, to: 2), [ids[3], ids[5]])
+            XCTAssertEqual(pull(0, to: 1), sparse)
+            _ = motion.update(CGPoint(x: sign * 40, y: 0), zoom: 1)
+            let expanded = layout.pullSelection([ids[5]], from: 1, at: CGPoint(x: 160, y: frames[3].midY),
+                                                 tracking: motion, previous: [ids[5]])
+            XCTAssertEqual(expanded, [ids[1], ids[2], ids[3], ids[5]])
+        }
     }
 
     @MainActor

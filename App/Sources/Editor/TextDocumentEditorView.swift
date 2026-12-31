@@ -4204,8 +4204,7 @@ public struct TextDocumentEditorView: View {
                 let rect = displayedRect(table)
                 frames[table.id] = CGRect(x: CGFloat(rect.x), y: y, width: CGFloat(rect.width), height: gridHeight(table))
             } else {
-                let grid = gridLayout(table)
-                frames[table.id] = CGRect(x: 0, y: y, width: grid.totalWidth, height: gridHeight(table))
+                frames[table.id] = selectionGridFrame(table, top: y)
             }
         }
         for link in document.collectionReferences {
@@ -4966,7 +4965,7 @@ public struct TextDocumentEditorView: View {
         do {
             let frames = try DocsDirectLayout.measure(body, index: old.index, width: width, flow: old.flow)
             let updated = try DocsDirectLayout(session: old.session, note: document, text: frames,
-                                               placements: anchoredObjectSpecs, tops: tops, zoom: old.zoom,
+                                               placements: anchoredSpecs(forSelection: true), tops: tops, zoom: old.zoom,
                                                requested: old.initial, flow: old.flow, route: old.route,
                                                columnWidth: width)
             guard updated.preserves(directSelection, from: old) else { closeDirect(); return }
@@ -4999,7 +4998,8 @@ public struct TextDocumentEditorView: View {
               textFlushBox.activeView?.selectedRange.length == 0 else { return observed(nil, .pickupUnavailable) }
         for table in document.tables.reversed() where table.isAnchored && !table.isLocked && !hiddenObjects.contains(table.id) {
             guard let y = anchoredYById[table.id] else { continue }
-            let header = CGRect(x: CGFloat(table.rect.x), y: y, width: CGFloat(table.rect.width), height: 22)
+            let frame = selectionGridFrame(table, top: y)
+            let header = CGRect(x: frame.minX, y: y, width: frame.width, height: min(22, frame.height))
             if header.contains(point) { return observed(table.id, .pickupHit) }
         }
         let slots = photoSlots
@@ -5047,7 +5047,7 @@ public struct TextDocumentEditorView: View {
             let flow = DocsPageFlow(snapshot.index, route: route)
             let frames = try DocsDirectLayout.measure(body, index: snapshot.index, width: effectiveColumnWidth, flow: flow)
             let layout = try DocsDirectLayout(session: session, note: document, text: frames,
-                                              placements: anchoredObjectSpecs, tops: anchoredYById,
+                                              placements: anchoredSpecs(forSelection: true), tops: anchoredYById,
                                               zoom: resolvedZoom, requested: object, flow: flow, route: route,
                                               columnWidth: effectiveColumnWidth)
             if object != nil && layout.blocked(layout.pick([layout.initial])) {
@@ -6067,30 +6067,40 @@ public struct TextDocumentEditorView: View {
     }
 
     /// Full-width text exclusions are shared by images, tables and Collections.
-    private var anchoredObjectSpecs: [TextDocAnchoredObject] {
+    private var anchoredObjectSpecs: [TextDocAnchoredObject] { anchoredSpecs(forSelection: false) }
+
+    // TextKit wraps around an entire row. Direct selection must use only the
+    // rendered object, without turning a horizontal resize into a text reflow.
+    private func anchoredSpecs(forSelection: Bool) -> [TextDocAnchoredObject] {
         var specs: [TextDocAnchoredObject] = []
         let slots = photoSlots
         for img in document.images where img.isAnchored {
             let slot = slots[img.id]
+            let frame = forSelection ? photoFrame(img, slot: slot) : slot?.frame
             specs.append(TextDocAnchoredObject(
                 id: img.id,
                 charIndex: img.anchorCharIndex ?? 0,
                 height: photoHeight(img, slot: slot),
-                gap: photoGap, rowLeader: slot?.leader, horizontalFrame: slot?.frame
+                gap: photoGap, rowLeader: slot?.leader, horizontalFrame: frame
             ))
         }
         for tbl in document.tables where tbl.isAnchored {
+            let frame: CGRect? = forSelection ? selectionGridFrame(tbl, top: 0) : nil
             specs.append(TextDocAnchoredObject(
                 id: tbl.id,
                 charIndex: tbl.anchorCharIndex ?? 0,
-                height: gridHeight(tbl),
-                gap: CGFloat(Self.tableTextGap)
+                height: frame?.height ?? gridHeight(tbl),
+                gap: CGFloat(Self.tableTextGap), horizontalFrame: frame
             ))
         }
         for link in document.collectionReferences {
             let placement = link.position(in: document)
+            let height = collectionDisplayHeight(for: link)
+            let width = collectionWidth(placement.size)
+            let frame = CGRect(x: (effectiveColumnWidth - width) / 2, y: 0, width: width, height: height)
             specs.append(.init(id: link.id, charIndex: placement.textIndex,
-                               height: collectionDisplayHeight(for: link), gap: CGFloat(Self.tableTextGap)))
+                               height: height, gap: CGFloat(Self.tableTextGap),
+                               horizontalFrame: forSelection ? frame : nil))
         }
         for item in docsMediaProjection.owned {
             guard let owner = item.blockID else { continue }
@@ -8575,6 +8585,10 @@ public struct TextDocumentEditorView: View {
         let rect = displayedRect(table)
         let available = classicToolbars ? (effectiveColumnWidth - max(0, CGFloat(rect.x))) : effectiveColumnWidth
         return DocsGridLayout(table, rect: rect, available: available)
+    }
+
+    private func selectionGridFrame(_ table: VeritasTableObject, top: CGFloat) -> CGRect {
+        gridLayout(table).startingFrame(top: top, heightLimit: sheetLimit(CGFloat(Self.tableTextGap), anchored: table.isAnchored))
     }
 
     private func gridHeight(_ table: VeritasTableObject) -> CGFloat {

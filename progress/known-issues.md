@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs BM-18 BM-03 BM-04 BM-12 BM-19 DT-07 CL-108 · 2026-12-31
+
+Match P1 touch and animation on an optimized iPad in both directions, sparse gaps and rotation. All four reports stay open.
+
 ## Docs CL-117 CL-105 CL-114 CL-109 BK-14 · 2026-12-31
 
 Test layout persistence, alternate views, sorted and filtered drops, stale writes, Undo and backup restore on iPad.

@@ -41,13 +41,30 @@ enum DocsBlockPull {
     // side requires a new threshold crossing even between sparse samples.
     struct Tracking {
         private(set) var direction = 0
+        private(set) var crossedThreshold = false
 
         mutating func update(_ delta: CGPoint, zoom: CGFloat) -> Bool {
             let sign = delta.x < 0 ? -1 : 1
             if sign != direction || abs(delta.x) * zoom < 18 { direction = 0 }
-            if direction == 0 && DocsBlockPull.engages(delta, zoom: zoom) { direction = sign }
+            if direction == 0 && DocsBlockPull.engages(delta, zoom: zoom) {
+                direction = sign
+                crossedThreshold = true
+            }
             return direction != 0
         }
+    }
+
+    // UIKit can combine touch-down, threshold crossing and lift in one frame.
+    // Resume from the last visible band, or the originating edge on a fast flick.
+    static func settle(row: CGRect, fromRight: Bool, removing: Bool, committed: Bool,
+                       presented: CGRect?, current: CGRect) -> (start: CGRect, end: CGRect) {
+        let edge = CGRect(x: fromRight ? row.maxX : row.minX, y: row.minY, width: 0, height: row.height)
+        let expanding = committed && !removing
+        let visible = presented.flatMap { box in
+            !box.isEmpty && row.contains(box) && box.height == row.height &&
+                (fromRight ? box.maxX == row.maxX : box.minX == row.minX) ? box : nil
+        }
+        return (visible ?? (expanding ? edge : current), expanding ? row : edge)
     }
 
     static func band(_ row: CGRect, x: CGFloat, zoom: CGFloat) -> CGRect {
@@ -65,6 +82,7 @@ final class DocsPullFeedback {
         let edge = UIView()
         var row = CGRect.zero
         var fromRight = false
+        var removing = false
         var marker = CGPoint.zero
 
         override init(frame: CGRect) {
@@ -100,6 +118,7 @@ final class DocsPullFeedback {
         view.row = row
         view.marker = DocsActiveRowGeometry.circleCenter(in: row, zoom: zoom)
         view.fromRight = x < 0
+        view.removing = removing
         UIView.performWithoutAnimation {
             view.frame = box
             view.layer.cornerRadius = min(6 / zoom, box.height / 2, box.width / 2)
@@ -123,15 +142,20 @@ final class DocsPullFeedback {
         }
         settling = view
         let row = view.row
-        let edgeX = view.fromRight ? row.maxX : row.minX
-        let destination = committed ? row : CGRect(x: edgeX, y: row.minY, width: 0, height: row.height)
-        // Keep the feedback inside this row. A fast flick can reach the commit
-        // distance on its first sample, so animate its leading edge as well.
+        let frames = DocsBlockPull.settle(row: row, fromRight: view.fromRight, removing: view.removing,
+                                          committed: committed, presented: view.layer.presentation()?.frame,
+                                          current: view.frame)
+        UIView.performWithoutAnimation {
+            view.frame = frames.start
+            var edge = view.edge.frame
+            edge.origin.x = view.fromRight ? 0 : max(0, frames.start.width - edge.width)
+            view.edge.frame = edge
+        }
         let marker = view.marker
         UIView.animate(withDuration: committed ? 0.16 : 0.12, delay: 0,
                        usingSpringWithDamping: 1, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
-            view.frame = destination
-            view.edge.frame = CGRect(x: committed ? marker.x - row.minX : 0,
+            view.frame = frames.end
+            view.edge.frame = CGRect(x: frames.end.isEmpty ? 0 : marker.x - row.minX,
                                      y: row.height / 2, width: 0, height: 0)
             view.layer.borderWidth = 0
         } completion: { _ in view.removeFromSuperview() }
@@ -223,7 +247,7 @@ struct DocsDirectLayout: Identifiable {
             }
             let items = (owners[i] ?? []).sorted { (tops[$0.id] ?? 0) < (tops[$1.id] ?? 0) }
             let sole = items.count == 1 && snapshot.titles[i].isEmpty && block.kind == .paragraph &&
-                block.content == nil && block.task == nil
+                block.content == nil && block.task == nil && cards[block.id] == nil
             var extra = [Row]()
             for item in items where !flow.previews.contains(i) {
                 guard let top = tops[item.id], top.isFinite else { throw TextBlockError.stale }
@@ -232,7 +256,9 @@ struct DocsDirectLayout: Identifiable {
                 if grids.contains(item.id) { outlines.insert(sole ? block.id : item.id) }
                 let box = item.horizontalFrame?.offsetBy(dx: 0, dy: top) ??
                     CGRect(x: 0, y: top, width: rect.width, height: item.height)
-                if sole { rect = rect.union(box) }
+                // The blank paragraph supplies ownership, not visible content.
+                // A sheet break can put that anchor an entire viewport above its object.
+                if sole { rect = box }
                 else { extra.append(Row(id: item.id, owner: i, rect: box, object: true)) }
                 if requested == item.id { start = sole ? block.id : item.id }
             }
@@ -415,6 +441,23 @@ struct DocsDirectLayout: Identifiable {
         return previous
     }
 
+    // In selection mode a horizontal pull can turn into the same continuous
+    // sweep as the first swipe. Always recompute from the touch-down set so
+    // moving backwards restores holes rather than toggling rows on each tick.
+    func pullSelection(_ base: Set<UUID>, from start: Int, at location: CGPoint,
+                       tracking: DocsBlockPull.Tracking, previous: Set<UUID>) -> Set<UUID> {
+        guard tracking.crossedThreshold, rows.indices.contains(start) else { return base }
+        let engaged = tracking.direction != 0
+        let point = CGPoint(x: max(0, location.x), y: location.y)
+        if let end = sweepRow(at: point) {
+            if end == start && !engaged { return base }
+            return sweep(base, from: start, through: end)
+        }
+        let single = sweep(base, from: start, through: start)
+        if previous == base || previous == single { return engaged ? single : base }
+        return previous
+    }
+
     func drop(_ point: CGPoint, pick: Pick) -> Drop? {
         guard pick.count > 0, !blocked(pick), !rows.isEmpty,
               zoom.isFinite, zoom > 0, point.x >= 0 else { return nil }
@@ -449,7 +492,7 @@ struct DocsDirectLayout: Identifiable {
                 return sole
             }()
             let xFraction = (point.x - rect.minX) / rect.width
-            let stageWidth = rows.map(\.rect.maxX).max() ?? rect.width
+            let stageWidth = columnWidth ?? rows.map(\.rect.maxX).max() ?? rect.width
             if let targetImg, stageWidth >= 300, (xFraction <= 0.22 || xFraction >= 0.78) {
                 let trailing = xFraction >= 0.78
                 let barX = (trailing ? rect.maxX : rect.minX) - 1.5 / zoom
@@ -734,13 +777,17 @@ struct DocsDirectSurface: UIViewRepresentable {
         private func updatePull(_ index: Int) {
             let delta = contact.delta(pan.translation(in: self))
             let row = model.rows[index]
-            let engaged = tracking.update(delta, zoom: model.zoom)
-            let next = engaged ? model.sweep(base, from: index, through: index) : base
+            _ = tracking.update(delta, zoom: model.zoom)
+            let next = model.pullSelection(base, from: index, at: pan.location(in: self),
+                                           tracking: tracking, previous: current)
             if next != current {
                 current = next
                 paint(current)
             }
-            feedback.show(in: self, row: row.rect, x: delta.x, zoom: model.zoom, removing: base.contains(row.id))
+            // The stage outlives this surface when the last row is deselected.
+            let host = superview ?? self
+            feedback.show(in: host, row: convert(row.rect, to: host), x: delta.x,
+                          zoom: model.zoom, removing: base.contains(row.id))
         }
         let model: DocsDirectLayout
 
@@ -920,7 +967,7 @@ struct DocsDirectSurface: UIViewRepresentable {
                     base = input.selection
                     current = base
                     tracking = DocsBlockPull.Tracking()
-                pullStart = i
+                    pullStart = i
                     updatePull(i)
                     return
                 }
@@ -964,7 +1011,7 @@ struct DocsDirectSurface: UIViewRepresentable {
                 }
                 if let pullStart {
                     updatePull(pullStart)
-                    let commit = base == input.selection && current != base
+                    let commit = input.layout?.id == model.id && base == input.selection && current != base
                     feedback.end(committed: commit)
                     stop(restoreBase: !commit)
                     if commit {
