@@ -98,9 +98,15 @@ public enum TextBlockContent: Codable, Hashable, Sendable {
 /// A bounded parser for offline display math. Unsupported commands are errors,
 /// never silently dropped. Original input remains the editable and copyable value.
 public enum TextEquation {
+    public enum Grid: String, Sendable {
+        case matrix, pmatrix, bmatrix, vmatrix
+        case doubleBars = "Vmatrix"
+    }
+
     public indirect enum Node: Equatable, Sendable {
         case text(String), row([Node]), script(Node, Bool), fraction(Node, Node), root(Node)
         case indexedRoot(Node, Node)
+        case grid(Grid, [[Node]])
     }
     public enum Issue: LocalizedError {
         case unsupported, incomplete, limit
@@ -122,6 +128,46 @@ public enum TextEquation {
                        "sin":"sin","cos":"cos","tan":"tan","log":"log","ln":"ln","lim":"lim"]
         let chars = Array(input)
         var cursor = 0
+        func environment(_ depth: Int) throws -> Node {
+            guard depth < 16 else { throw Issue.limit }
+            guard cursor < chars.count, chars[cursor] == "{" else { throw Issue.incomplete }
+            let start = cursor + 1
+            cursor = start
+            while cursor < chars.count && chars[cursor] != "}" { cursor += 1 }
+            guard cursor < chars.count else { throw Issue.incomplete }
+            guard let kind = Grid(rawValue: String(chars[start..<cursor])) else { throw Issue.unsupported }
+            cursor += 1
+            let end = Array("\\end{" + kind.rawValue + "}")
+            var rows = [[Node]]()
+            var cells = [Node]()
+            var content = [Node]()
+            while cursor < chars.count {
+                if chars[cursor].isWhitespace { cursor += 1; continue }
+                let finish = chars[cursor...].starts(with: end)
+                let newRow = chars[cursor...].starts(with: ["\\", "\\"])
+                if finish || newRow || chars[cursor] == "&" {
+                    guard !content.isEmpty else { throw Issue.incomplete }
+                    guard cells.count < 12 else { throw Issue.limit }
+                    cells.append(.row(content))
+                    content = []
+                    if finish || newRow {
+                        guard rows.count < 12 else { throw Issue.limit }
+                        if let first = rows.first, first.count != cells.count { throw Issue.incomplete }
+                        rows.append(cells)
+                        cells = []
+                    }
+                    if finish {
+                        cursor += end.count
+                        return .grid(kind, rows)
+                    }
+                    cursor += newRow ? 2 : 1
+                } else {
+                    content.append(try argument(depth))
+                }
+            }
+            throw Issue.incomplete
+        }
+
         func argument(_ depth: Int) throws -> Node {
             while cursor < chars.count, chars[cursor].isWhitespace { cursor += 1 }
             guard depth < 16 else { throw Issue.limit }
@@ -138,6 +184,7 @@ public enum TextEquation {
                 let start = cursor
                 while cursor < chars.count, chars[cursor].isLetter { cursor += 1 }
                 let name = String(chars[start..<cursor])
+                if name == "begin" { return try environment(depth + 1) }
                 if name == "frac" { return .fraction(try argument(depth + 1), try argument(depth + 1)) }
                 if name == "sqrt" {
                     while cursor < chars.count, chars[cursor].isWhitespace { cursor += 1 }

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S03.3 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+Comparison 132. Parse matching matrix, pmatrix, bmatrix, vmatrix and Vmatrix environments. Limit both axes to 12, retain depth and input limits and reject missing cells and mismatched widths. Measure cells, column widths and row baselines before drawing. Preserve source-only storage and the existing image envelope.
+
 ## Docs S03.2 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 Comparison 132. Parse a bounded degree and radicand instead of treating the opening bracket as the square-root argument. Retain plain roots, original source, invalid-input errors and depth and size limits. Share the measured radical drawing path across block, preview and PDF.

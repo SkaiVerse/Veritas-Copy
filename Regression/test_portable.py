@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s03_bounded_grids_match_environment_and_measure_row_baselines(self):
+        model = Path("Packages/VeritasKit/Sources/DocumentModel/TextBlockContent.swift").read_text(encoding="utf-8")
+        for token in ("Grid(rawValue:", "chars[cursor...].starts(with: end)", "cells.count < 12", "rows.count < 12",
+                      "first.count != cells.count", "environment(depth + 1)", "content.append(try argument(depth))"):
+            self.assertIn(token, model)
+        renderer = Path("App/Sources/Editor/TextContentRenderer.swift").read_text(encoding="utf-8")
+        for token in ("case .grid(let kind, let rows)", "ascents[i] + descents[i] + rowGap",
+                      "widths[j] - box.width", "box.height < 400"):
+            self.assertIn(token, renderer)
+
     def test_s03_indexed_radicals_are_bounded_and_render_the_degree(self):
         model = Path("Packages/VeritasKit/Sources/DocumentModel/TextBlockContent.swift").read_text(encoding="utf-8")
         for token in ('sequence(depth + 1, until: "]")', "return .indexedRoot(degree, try argument(depth + 1))",

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S03.3 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+codex/craft-tables after 433724f2f022945106b29e26a2c83eea49ef8d8e. Local-only instruction in effect. Windows Python 3.11. Comparison 132. Parse matching matrix, pmatrix, bmatrix, vmatrix and Vmatrix environments. Limit both axes to 12, retain depth and input limits and reject missing cells and mismatched widths. Measure cells, column widths and row baselines before drawing. Preserve source-only storage and the existing image envelope.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-03 AC-05 AC-06 AC-18 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 330 tests. Package fixtures exercise all five environments, malformed rows and both limits. Hosted tests compare grid dimensions and rejection. |
+| Local Apple suite | AC-03 AC-05 AC-06 AC-18 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-03 AC-05 AC-06 AC-18 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check brackets, fractions, nested and oversized formulas, dark mode, reflow and PDF on iPad. Next address aligned lines and cases. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S03.2 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 codex/craft-tables after 2e20f4a4ab65883e72c592022de3c4aad957e7ed. Local-only instruction in effect. Windows Python 3.11. Comparison 132. Parse a bounded degree and radicand instead of treating the opening bracket as the square-root argument. Retain plain roots, original source, invalid-input errors and depth and size limits. Share the measured radical drawing path across block, preview and PDF.

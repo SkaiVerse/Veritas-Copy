@@ -123,6 +123,8 @@ enum TextContentRenderer {
                 color.setFill()
                 UIRectFill(CGRect(x: p.x + 2, y: y, width: width - 4, height: 1))
             }
+        case .grid(let kind, let rows):
+            return grid(kind, rows: rows, size: size, color: color)
         case .indexedRoot(let degree, let body):
             let index = typeset(degree, size: max(9, size * 0.52), color: color)
             let radical = typeset(.root(body), size: size, color: color)
@@ -149,6 +151,66 @@ enum TextContentRenderer {
                 line.stroke()
                 box.draw(CGPoint(x: p.x + lead, y: p.y))
             }
+        }
+    }
+
+    /// Parsed grids are rectangular and bounded. Measure every column and
+    /// baseline before drawing so fractions cannot collide with adjacent rows.
+    private static func grid(_ kind: TextEquation.Grid, rows: [[TextEquation.Node]],
+                             size: CGFloat, color: UIColor) -> Box {
+        let boxes = rows.map { row in row.map { typeset($0, size: size, color: color) } }
+        let columns = boxes.first?.count ?? 0
+        let widths = (0..<columns).map { column in boxes.map { $0[column].width }.max() ?? 0 }
+        let ascents = boxes.map { $0.map(\.above).max() ?? 0 }
+        let descents = boxes.map { $0.map(\.below).max() ?? 0 }
+        let gap = size * 0.55
+        let rowGap = size * 0.25
+        let border = kind == .matrix ? 0 : size * 0.5
+        let width = widths.reduce(0, +) + CGFloat(max(0, columns - 1)) * gap + 2 * border
+        let height = ascents.reduce(0, +) + descents.reduce(0, +) + CGFloat(max(0, rows.count - 1)) * rowGap
+        let above = height / 2 + size * 0.22
+        return Box(width: width, above: above, below: height - above) { origin in
+            let top = origin.y - above
+            var y = top
+            for i in boxes.indices {
+                var x = origin.x + border
+                for j in boxes[i].indices {
+                    let box = boxes[i][j]
+                    box.draw(CGPoint(x: x + (widths[j] - box.width) / 2, y: y + ascents[i]))
+                    x += widths[j] + gap
+                }
+                y += ascents[i] + descents[i] + rowGap
+            }
+            guard kind != .matrix else { return }
+            let path = UIBezierPath()
+            for direction: CGFloat in [1, -1] {
+                let edge = direction > 0 ? origin.x : origin.x + width
+                func point(_ fraction: CGFloat, _ offset: CGFloat) -> CGPoint {
+                    CGPoint(x: edge + direction * border * fraction, y: top + offset)
+                }
+                switch kind {
+                case .pmatrix:
+                    path.move(to: point(0.8, 0))
+                    path.addCurve(to: point(0.8, height), controlPoint1: point(0, height * 0.18),
+                                  controlPoint2: point(0, height * 0.82))
+                case .bmatrix:
+                    path.move(to: point(0.8, 0))
+                    path.addLine(to: point(0.25, 0))
+                    path.addLine(to: point(0.25, height))
+                    path.addLine(to: point(0.8, height))
+                case .vmatrix, .doubleBars:
+                    path.move(to: point(0.3, 0))
+                    path.addLine(to: point(0.3, height))
+                    if kind == .doubleBars {
+                        path.move(to: point(0.65, 0))
+                        path.addLine(to: point(0.65, height))
+                    }
+                case .matrix: break
+                }
+            }
+            color.setStroke()
+            path.lineWidth = max(1, size * 0.05)
+            path.stroke()
         }
     }
 

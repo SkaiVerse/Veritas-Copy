@@ -39,6 +39,23 @@ final class TextBlockContentTests: XCTestCase {
         }
     }
 
+    func testBoundedEquationGridsRequireMatchingEndsAndRectangularRows() throws {
+        for name in ["matrix", "pmatrix", "bmatrix", "vmatrix", "Vmatrix"] {
+            let source = "\\begin{\(name)} a & b \\\\ c & \\frac{1}{2} \\end{\(name)}"
+            guard case .row(let nodes) = try TextEquation.parse(source),
+                  case .grid(let kind, let rows)? = nodes.first else { return XCTFail(source) }
+            XCTAssertEqual(kind.rawValue, name)
+            XCTAssertEqual(rows.map(\.count), [2, 2])
+            XCTAssertEqual(TextBlockContent.equation(source).source, source)
+        }
+        for input in [#"\begin{matrix}x\end{pmatrix}"#, #"\begin{matrix}a & b \\ c\end{matrix}"#,
+                      #"\begin{matrix}x&\end{matrix}"#, #"\begin{matrix}\end{matrix}"#,
+                      #"\begin{matrix}"# + String(repeating: "a&", count: 12) + #"a\end{matrix}"#,
+                      #"\begin{matrix}"# + String(repeating: #"a\\"#, count: 12) + #"a\end{matrix}"#] {
+            XCTAssertThrowsError(try TextEquation.parse(input))
+        }
+    }
+
     func testEquationGrammarAndFailureBoundaries() throws {
         XCTAssertEqual(try TextEquation.parse("x^2"), .row([.text("x"), .script(.text("2"), true)]))
         XCTAssertNoThrow(try TextEquation.parse(#"\frac{\sqrt{x_1}}{\pi^{2}}"#))

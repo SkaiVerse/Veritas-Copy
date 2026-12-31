@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S03.3 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
+
+Device verification remains open for S03.3. Check brackets, fractions, nested and oversized formulas, dark mode, reflow and PDF on iPad. Next address aligned lines and cases.
+
 ## Docs S03.2 · AC-03 AC-05 AC-06 AC-18 · 2026-12-31
 
 Device verification remains open for S03.2. Check radical alignment, menu scrolling and copy, undo, reopen and PDF on Apple. Next handle supported multiline and matrix environments.

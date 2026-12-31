@@ -37,7 +37,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | G05 | Import, export and print fidelity | B06 D03 E03 G02 | AC-11 IT-05 IT-08 IT-09 IT-11 IT-12 IT-13 IT-14 | G05.1–17 first pass across scoped export, import and print. Apple output comparison open |
 | S01 | Compatibility before new writes | A00 F01 | IT-03 IT-04 CL-109 BK-14 IN-11 | Storage decisions recorded. Old build and actual restore proof pending |
 | S02 | Advanced editing and search | B04 G01 | IX-24 IX-25 IX-28 IX-29 IX-30 BM-01 BM-15 BM-22 BM-23 BM-24 BL-10 | Recheck direct block selections before cross-document moves |
-| S03 | Additional renderers | G04 | AC-03 AC-05 AC-16 AC-18 IT-12 | Parse and render indexed radicals with an editable cube-root snippet |
+| S03 | Additional renderers | G04 | AC-03 AC-05 AC-16 AC-18 IT-12 | Measure bounded matrix rows and render offline delimiters |
 | S04 | New interchange and history | G05 S01 | IT-03 IT-08 IT-12 IT-14 BK-14 | Queued |
 | S05 | OS and service decisions | A00 | KA-08 IT-01 TK-18 | Queued |
 | Q01 | Interaction review | A01 B02 | BM-18 BM-19 DS-19 CL-104 | Queued |

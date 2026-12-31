@@ -302,6 +302,15 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testMatrixPreviewMeasuresRowsBeforeDrawing() throws {
+        let small = try TextContentRenderer.equation(#"\begin{matrix}a&b\end{matrix}"#, dark: false)
+        let large = try TextContentRenderer.equation(#"\begin{bmatrix}a&b\\c&\frac{1}{2}\end{bmatrix}"#, dark: true)
+        XCTAssertGreaterThan(large.size.width, small.size.width)
+        XCTAssertGreaterThan(large.size.height, small.size.height)
+        XCTAssertThrowsError(try TextContentRenderer.equation(#"\begin{matrix}a&b\\c\end{matrix}"#, dark: true))
+    }
+
+    @MainActor
     func testEquationScriptsUseOneColumnInEitherOrder() throws {
         let first = try TextContentRenderer.equation("x_i^2", dark: false)
         let second = try TextContentRenderer.equation("x^2_i", dark: true)
