@@ -5,6 +5,31 @@ import DocumentModel
 
 @MainActor
 final class DocsSourceAndSketchHostedTests: XCTestCase {
+    func testIsolatedChainDrawsAtMostOnePageAndPreservesCodeFallback() throws {
+        var evaluation = DiagramEvaluation()
+        for header in ["graph LR", "flowchart TD"] {
+            let source = header + "\nA[Start] --> B[Review] --> C[Done]"
+            evaluation.edit(source)
+            let chain = try XCTUnwrap(evaluation.lastValid)
+            let layout = try XCTUnwrap(chain.layout())
+            XCTAssertEqual(layout.frames.count, 3)
+            XCTAssertTrue(layout.frames.allSatisfy { layout.bounds.contains($0) })
+            XCTAssertFalse(layout.frames[0].intersects(layout.frames[1]))
+            XCTAssertEqual(layout.frames[2].minX > layout.frames[0].minX, header == "graph LR")
+            let data = UIGraphicsPDFRenderer(bounds: layout.bounds).pdfData { context in
+                context.beginPage()
+                layout.draw()
+            }
+            let provider = try XCTUnwrap(CGDataProvider(data: data as CFData))
+            let pdf = try XCTUnwrap(CGPDFDocument(provider))
+            XCTAssertEqual(pdf.numberOfPages, 1)
+            XCTAssertEqual(try XCTUnwrap(pdf.page(at: 1)).getBoxRect(.mediaBox).size, layout.bounds.size)
+            XCTAssertTrue(TextBlockContent.code(.plain, source).markdown.contains(source))
+        }
+        evaluation.edit("graph LR\n" + (0..<12).map { "N\($0)[Very long multilingual label]" }.joined(separator: " --> "))
+        XCTAssertNil(try XCTUnwrap(evaluation.lastValid).layout())
+    }
+
     func testOfflineDiagramEvaluationKeepsLastValidSourceIsolated() throws {
         var preview = DiagramEvaluation()
         preview.edit("graph LR")
@@ -268,5 +293,53 @@ private struct DiagramEvaluation {
         }
         guard !labels.isEmpty else { throw Issue.incomplete }
         return Chain(source: source, horizontal: words[1] == "LR", labels: labels)
+    }
+}
+
+private extension DiagramEvaluation.Chain {
+    struct Layout {
+        let bounds: CGRect
+        let frames: [CGRect]
+        let labels: [NSAttributedString]
+        let horizontal: Bool
+
+        @MainActor func draw() {
+            UIColor.black.setStroke()
+            for (i, rect) in frames.enumerated() {
+                let outline = UIBezierPath(roundedRect: rect, cornerRadius: 7)
+                outline.stroke()
+                let label = labels[i]
+                let size = label.size()
+                label.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
+                guard i > 0 else { continue }
+                let previous = frames[i - 1]
+                let from = horizontal ? CGPoint(x: previous.maxX, y: previous.midY) : CGPoint(x: previous.midX, y: previous.maxY)
+                let to = horizontal ? CGPoint(x: rect.minX, y: rect.midY) : CGPoint(x: rect.midX, y: rect.minY)
+                let path = UIBezierPath()
+                path.move(to: from)
+                path.addLine(to: to)
+                for sign: CGFloat in [-1, 1] {
+                    path.move(to: to)
+                    path.addLine(to: CGPoint(x: to.x + (horizontal ? -7 : 4 * sign),
+                                             y: to.y + (horizontal ? 4 * sign : -7)))
+                }
+                path.stroke()
+            }
+        }
+    }
+
+    @MainActor func layout() -> Layout? {
+        let runs = labels.map { NSAttributedString(string: $0, attributes: [
+            .font: UIFont.systemFont(ofSize: 15), .foregroundColor: UIColor.black
+        ]) }
+        let width = ceil(runs.map { $0.size().width }.max() ?? 0) + 24
+        let height = ceil(runs.map { $0.size().height }.max() ?? 0) + 16
+        let frames = runs.indices.map { i in
+            CGRect(x: 8 + (horizontal ? CGFloat(i) * (width + 28) : 0),
+                   y: 8 + (horizontal ? 0 : CGFloat(i) * (height + 28)), width: width, height: height)
+        }
+        guard let last = frames.last, last.maxX + 8 <= 1024, last.maxY + 8 <= 1024 else { return nil }
+        return Layout(bounds: CGRect(x: 0, y: 0, width: last.maxX + 8, height: last.maxY + 8),
+                      frames: frames, labels: runs, horizontal: horizontal)
     }
 }

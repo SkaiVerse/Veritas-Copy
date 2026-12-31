@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s03_test_only_vector_diagram_is_measured_bounded_and_read_back(self):
+        test = Path("Regression/iOS/DocsSourceAndSketchTests.swift").read_text(encoding="utf-8")
+        for token in ("private extension DiagramEvaluation.Chain", "last.maxX + 8 <= 1024", "last.maxY + 8 <= 1024",
+                      "UIGraphicsPDFRenderer(bounds: layout.bounds)", "CGPDFDocument(provider)",
+                      "layout.frames[0].intersects(layout.frames[1])", "TextBlockContent.code(.plain, source).markdown"):
+            self.assertIn(token, test)
+
     def test_s03_diagram_feasibility_remains_isolated_from_production(self):
         test = Path("Regression/iOS/DocsSourceAndSketchTests.swift").read_text(encoding="utf-8")
         trial = test[test.index("private struct DiagramEvaluation"):]

@@ -44,6 +44,8 @@ S03 adds display-only math for bounded, readable double-dollar expressions in mo
 
 [Craft 3.4](https://www.craft.do/blog/craft-update-3-4) describes multiple live diagram families, editing, fullscreen and PDF. The [flowchart syntax](https://mermaid.js.org/syntax/flowchart) informs a small independently written Swift experiment under Regression/iOS. It imports no third-party renderer, license or asset. A bounded node or directed chain is only a feasibility fixture. It keeps invalid input separate from its last valid parse. It cannot access the network, run code or publish a Doc.
 
+S03.11 adds a test-only Core Graphics vector layout with measured text, fixed clearances and a 1024-point page bound. An Apple hosted test reads back the generated PDF page count and bounds and checks literal Markdown. These assertions remain unexecuted until the Apple suite runs. Other Mermaid grammars, arbitrary branching, styling, timelines, app insertion and app PDF rendering are outside this experiment.
+
 Keep the shipping engine off. An ordinary code block is never a diagram discriminator. A distinct representation needs S01 old-reader, downgrade, backup and restore proof before activation. No diagram slash action or rendered export is claimed. Existing code export remains literal. Test AC-20 separately from the current code language and theme menu.
 
 ## 3. Isolated Docs Markdown Import Contract (`D04.4`)

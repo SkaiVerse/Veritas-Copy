@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S03.11 · AC-20 AC-05 AC-16 IT-12 · 2026-12-31
+
+Comparisons 58 and 130. Measured test-only label frames and directed edges in left-to-right or top-down layout. Bound the vector PDF page to 1024 points per axis. Keep exact code source as the app fallback. No third-party library or shipping renderer.
+
 ## Docs S03.10 · AC-20 AC-05 AC-16 IT-12 · 2026-12-31
 
 Comparisons 58 and 130. D04.3 requires a distinct approved diagram representation. Keep ordinary code blocks literal. Assess the offline grammar and failure states in a test-only Swift experiment. Limit a directed chain to twelve nodes and 4096 UTF-16 units. Reject markup, directives and external references. No third-party dependency or runtime integration.

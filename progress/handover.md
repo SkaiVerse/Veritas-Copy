@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S03.11 · AC-20 AC-05 AC-16 IT-12 · 2026-12-31
+
+codex/craft-tables after eed6431d5c9357b965049b8a5c792c96c59eda08. Local-only instruction in effect. Windows Python 3.11. Comparisons 58 and 130. Measured test-only label frames and directed edges in left-to-right or top-down layout. Bound the vector PDF page to 1024 points per axis. Keep exact code source as the app fallback. No third-party library or shipping renderer.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-20 AC-05 AC-16 IT-12 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 338 tests. Hosted test checks frames, page size, PDF page count, oversized layout rejection and unchanged Markdown. Portable checks confirm test isolation. |
+| Local Apple suite | AC-20 AC-05 AC-16 IT-12 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-20 AC-05 AC-16 IT-12 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+S03 has a first pass. Full diagrams and slash insertion remain gated under D04.3. Verify PDF and the inline math editor on Apple. Next S04 date-range export. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S03.10 · AC-20 AC-05 AC-16 IT-12 · 2026-12-31
 
 codex/craft-tables after b7d55d91a38112706f8f41b1c8b5b6c660623ad2. Local-only instruction in effect. Windows Python 3.11. Comparisons 58 and 130. D04.3 requires a distinct approved diagram representation. Keep ordinary code blocks literal. Assess the offline grammar and failure states in a test-only Swift experiment. Limit a directed chain to twelve nodes and 4096 UTF-16 units. Reject markup, directives and external references. No third-party dependency or runtime integration.
