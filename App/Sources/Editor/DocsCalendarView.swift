@@ -39,6 +39,7 @@ struct DocsCalendarView: View {
     @State private var notice: String?
     @State private var request: Request?
     @State private var failure: String?
+    @State private var taskFailure: String?
 
     private struct Composer: Identifiable {
         let id = UUID()
@@ -138,6 +139,14 @@ struct DocsCalendarView: View {
                 ToolbarItem(placement: .topBarTrailing) { displayMenu }
             }
             .task(id: revision) { await reload() }
+            .alert("Cannot Update Task", isPresented: Binding(
+                get: { taskFailure != nil }, set: { if !$0 { taskFailure = nil } }
+            )) {
+                Button("Refresh") { scan = DocsTaskScan(); refresh += 1 }
+                Button("Dismiss", role: .cancel) {}
+            } message: {
+                Text(taskFailure ?? "")
+            }
             .onChange(of: selectedDay) { _, _ in
                 notice = nil
                 failure = nil
@@ -427,8 +436,28 @@ struct DocsCalendarView: View {
         }
     }
 
+    private var canEditTasks: Bool { editOwners != nil && browseTask == nil && live.isEmpty }
+
+    @MainActor
+    private func toggle(_ row: TextTaskRow) {
+        do {
+            try updateOwners([row.noteID]) { try DocsTaskWorkspace.toggle(row, in: $0) }
+        } catch { taskFailure = error.localizedDescription }
+    }
+
     private func plannedTaskButton(_ item: DocsPlannedTask) -> some View {
         HStack(alignment: .top, spacing: 6) {
+            if canEditTasks {
+                Button { toggle(item.row) } label: {
+                    Image(systemName: item.row.completed ? "checkmark.square.fill" : "square")
+                        .font(.title3)
+                        .foregroundStyle(item.row.completed ? Color.accentColor : Color.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel((item.row.completed ? "Reopen " : "Complete ") + item.row.title)
+                .accessibilityHint(item.row.origin)
+            }
             Button { openTask(item.row) } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.row.title)
@@ -444,7 +473,7 @@ struct DocsCalendarView: View {
             }
             .accessibilityHint("Show in Document")
             Spacer(minLength: 0)
-            if editOwners != nil && browseTask == nil && live.isEmpty {
+            if canEditTasks {
                 CalendarTaskDateButton(row: item.row) { details in
                     try updateOwners([item.row.noteID]) { source in
                         try DocsTaskWorkspace.retime(item.row, details: details, in: source)

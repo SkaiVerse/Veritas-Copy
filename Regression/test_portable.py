@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_home_calendar_toggle_is_separate_from_source_navigation(self):
+        code = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
+        row = code[code.index("private var canEditTasks"):code.index("private func reload()")]
+        for token in ("editOwners != nil && browseTask == nil && live.isEmpty", "if canEditTasks",
+                      "Button { toggle(item.row) }", "Button { openTask(item.row) }", "DocsTaskWorkspace.toggle",
+                      "try updateOwners([row.noteID])", "taskFailure = error.localizedDescription"):
+            self.assertIn(token, row)
+        self.assertNotIn("dismiss()", row)
+
     def test_f03_task_timing_popover_targets_one_calendar_instance(self):
         app = Path("App/Sources")
         view = (app / "Editor/DocsCalendarView.swift").read_text(encoding="utf-8")

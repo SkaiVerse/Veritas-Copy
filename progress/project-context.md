@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.8 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
+
+Comparison 35. Home Calendar checkboxes apply the verified owner operation from Tasks to a single open or completed row. Use a separate 44-point target, keep source navigation independent and surface stale edits with refresh. No completion date inferred.
+
 ## Docs F03.7 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
 
 Comparison 29. Give Home Calendar rows the Tasks date picker. Keep each presentation local to its own row, including duplicate completion views. Respect the chosen week boundary for Next Week. Share checked date edits with Tasks and preserve Show in Document.

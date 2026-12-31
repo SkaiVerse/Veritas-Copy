@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F03.8 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
+
+Codex on codex/craft-tables from 1aff440. Complete and reopen tasks on the same day. Calendar and Library task writes only. No ink engine, canvas or schema changes.
+
 ## Docs F03.7 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
 
 Codex on codex/craft-tables from 4f7be81. In-place dates and reminders from Home Calendar. Calendar and Library task writes only. No ink engine, canvas or schema changes.

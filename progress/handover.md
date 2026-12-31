@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.8 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
+
+codex/craft-tables after 1aff4408c1b619b4b58bfb0f562e26fe560220cd. Local-only instruction in effect. Windows Python 3.11. Comparison 35. Home Calendar checkboxes apply the verified owner operation from Tasks to a single open or completed row. Use a separate 44-point target, keep source navigation independent and surface stale edits with refresh. No completion date inferred.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 190 tests. Added row routing and failure checks. Existing hosted checkbox round trip covers nested duplicate titles. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check both completed disclosures after a write, reminder cancellation, narrow layouts, Dynamic Type and failed write recovery. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F03.7 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
 
 codex/craft-tables after 4f7be81c9ee851854aad8bcf6d16d2ae5eb4804b. Local-only instruction in effect. Windows Python 3.11. Comparison 29. Give Home Calendar rows the Tasks date picker. Keep each presentation local to its own row, including duplicate completion views. Respect the chosen week boundary for Next Week. Share checked date edits with Tasks and preserve Show in Document.
