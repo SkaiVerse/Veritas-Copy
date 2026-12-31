@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_native_merge_rejects_partial_and_changed_selections(self):
+        editor = Path("App/Sources/Editor")
+        code = (editor / "DocsMerge.swift").read_text(encoding="utf-8")
+        for token in ("range.location == index.starts[selection.first]", "DocsLists.contentRange(",
+                      "!flow.hidden.contains($0)", "!flow.previews.contains($0)"):
+            self.assertIn(token, code)
+        text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        menu = text[text.index("let merge = parent.nativeMerge(safeRange)"):text.index('customActions.append(UIMenu(title: "Blocks"')]
+        for token in ("Merge Into One Block", "textView.selectedRange == safeRange", "textView.markedTextRange == nil",
+                      "self.owns(textView, owner, revision)", "self.bodyEdit == edit"):
+            self.assertIn(token, menu)
+        self.assertIn("canSelectBlock && insertionOrigin == origin && textFlushBox.currentSelection?() == range", text)
+
     def test_s02_organizer_merge_rechecks_current_range_and_preserves_group(self):
         editor = Path("App/Sources/Editor")
         screen = (editor / "DocsBlockOrganizer.swift").read_text(encoding="utf-8")

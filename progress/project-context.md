@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.25 · BM-23 BM-09 BM-08 BL-10 · 2026-12-31
+
+Comparison 65. The native Blocks edit menu supports a whole range of visible sibling paragraphs, including selections through a final terminator. Partial text, hidden or preview rows and single blocks keep existing text actions. Recheck input, owner, generation and selection when the action fires and after the reference scan.
+
 ## Docs S02.24 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
 
 Comparison 65. Offer the same eligible action under Group in the modern organizer. Keep Group, Ungroup and child actions available separately. Check selection and session again after the scan, disable re-entry and surface errors inside the organizer.

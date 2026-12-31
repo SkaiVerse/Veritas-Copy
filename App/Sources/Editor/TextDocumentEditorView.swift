@@ -3670,6 +3670,7 @@ public struct TextDocumentEditorView: View {
                 reflowSelection: reflowDirectSelection,
                 bodyFocused: $bodyFocused,
                 selectBlock: { offset in selectInline(at: offset) },
+                nativeMerge: nativeMerge,
                 beginDirectSwipe: { offset in selectInlineReturning(at: offset) },
                 updateDirectSelection: { ids in if directSelection != ids { directSelection = ids } },
                 finishDirectSwipe: { ids, keep in
@@ -5154,6 +5155,24 @@ public struct TextDocumentEditorView: View {
         try persistInsertion(result.note)
         closeDirect()
         commitStructuredEdit(result.note, focus: merge.survivor, prepared: result.body)
+    }
+
+    private func nativeMerge(_ range: NSRange) -> (() -> Void)? {
+        guard canSelectBlock, ownsActivePane, !docViewMode.isReadOnly, !classicToolbars,
+              let snapshot = textFlushBox.snapshot?(), snapshot.noteID == document.id else { return nil }
+        let session = DocsBlockSession(snapshot, note: document, revision: externalDocumentUndoNonce, offset: nil)
+        let flow = DocsPageFlow(snapshot.index, route: route, enabled: projectsPages)
+        guard let merge = DocsMerge(session, native: range, flow: flow) else { return nil }
+        let origin = insertionOrigin
+        return {
+            Task { @MainActor in
+                do {
+                    try await mergeBlocks(merge) {
+                        canSelectBlock && insertionOrigin == origin && textFlushBox.currentSelection?() == range
+                    }
+                } catch { showToast(error.localizedDescription) }
+            }
+        }
     }
 
     private func directMerge(_ layout: DocsDirectLayout, ids: Set<UUID>, selection: TextBlockSelection?) -> (() -> Void)? {
@@ -12762,6 +12781,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let reflowSelection: (UITextView, UUID, CGFloat, [UUID: CGFloat], Bool) -> Void
     @Binding var bodyFocused: Bool
     let selectBlock: (Int) -> Void
+    let nativeMerge: (NSRange) -> (() -> Void)?
     let beginDirectSwipe: (Int) -> DocsDirectLayout?
     let updateDirectSelection: (Set<UUID>) -> Void
     let finishDirectSwipe: (Set<UUID>, Bool) -> Void
@@ -14772,12 +14792,22 @@ private struct TextDocRichTextView: UIViewRepresentable {
             if parent.allowBlockSwipe, textView.markedTextRange == nil {
                 let owner = parent.noteID, revision = parent.externalDocumentUndoNonce
                 let edit = bodyEdit
-                let actions = DocsBodyAction.allCases.map { action in
+                var actions = DocsBodyAction.allCases.map { action in
                     UIAction(title: action.rawValue) { [weak self, weak textView] _ in
                         guard let self, let textView, textView.selectedRange == safeRange,
                               self.owns(textView, owner, revision), self.bodyEdit == edit else { return }
                         _ = self.bodyAction(action)
                     }
+                }
+                if safeLen > 0, blockIndex.index(at: safeLoc) != blockIndex.index(at: NSMaxRange(safeRange) - 1),
+                   let merge = parent.nativeMerge(safeRange) {
+                    actions.append(UIAction(title: "Merge Into One Block", image: UIImage(systemName: "text.alignleft")) {
+                        [weak self, weak textView] _ in
+                        guard let self, let textView, textView.selectedRange == safeRange,
+                              textView.markedTextRange == nil, self.owns(textView, owner, revision),
+                              self.bodyEdit == edit else { return }
+                        merge()
+                    })
                 }
                 customActions.append(UIMenu(title: "Blocks", children: actions))
             }

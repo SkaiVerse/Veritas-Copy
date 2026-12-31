@@ -181,3 +181,21 @@ extension DocsMerge {
         return (saved, body)
     }
 }
+
+extension DocsMerge {
+    /// Native text handles can bisect words. Never silently expand them to
+    /// include unselected text. A selected final terminator belongs to its row.
+    init?(_ session: DocsBlockSession, native range: NSRange, flow: DocsPageFlow) {
+        let index = session.snapshot.index
+        guard range.location >= 0, range.location < index.length, range.length > 0,
+              range.length <= index.length - range.location else { return nil }
+        let rows = DocsLists.rows(index, range)
+        guard let selection = try? TextBlockSelection(index, from: rows.lowerBound, to: rows.upperBound),
+              range.location == index.starts[selection.first],
+              range == DocsLists.contentRange(selection, in: session.snapshot) ||
+                NSMaxRange(range) == NSMaxRange(index.range(selection.last)),
+              selection.range.allSatisfy({ !flow.hidden.contains($0) && !flow.previews.contains($0) })
+        else { return nil }
+        self.init(session, selection: selection)
+    }
+}

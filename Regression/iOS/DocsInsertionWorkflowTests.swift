@@ -302,6 +302,26 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testNativeMergeNeverExpandsPartialOrHiddenText() throws {
+        let note = VeritasDocument(layoutMode: .textDocument)
+        let text = "ab\ncd\nef"
+        let index = TextBlockIndex(text)
+        let source = TextBlockSnapshot(noteID: note.id, index: index, rich: NSAttributedString(string: text), caret: 0)
+        let session = DocsBlockSession(source, note: note, revision: 0, offset: nil)
+        let flow = DocsPageFlow(index, route: DocsPageRoute())
+        XCTAssertNotNil(DocsMerge(session, native: NSRange(location: 0, length: 5), flow: flow))
+        XCTAssertNotNil(DocsMerge(session, native: NSRange(location: 0, length: 6), flow: flow))
+        XCTAssertNil(DocsMerge(session, native: NSRange(location: 1, length: 4), flow: flow))
+        XCTAssertNil(DocsMerge(session, native: NSRange(location: 0, length: 4), flow: flow))
+        XCTAssertNil(DocsMerge(session, native: NSRange(location: NSNotFound, length: 1), flow: flow))
+        let nested = TextBlockIndex(text, saved: [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock(depth: 1)])
+        let hidden = TextBlockSnapshot(noteID: note.id, index: nested, rich: source.rich, caret: 0)
+        let nestedSession = DocsBlockSession(hidden, note: note, revision: 0, offset: nil)
+        XCTAssertNil(DocsMerge(nestedSession, native: NSRange(location: 3, length: 5),
+                               flow: DocsPageFlow(nested, route: DocsPageRoute())))
+    }
+
+    @MainActor
     func testMergeVerifiesSavedBodyAndRejectsExternalInboundLinks() throws {
         var note = VeritasDocument(layoutMode: .textDocument)
         let rich = NSMutableAttributedString(string: "One\nTwo", attributes: [.font: UIFont.systemFont(ofSize: 15)])

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.25 · BM-23 BM-09 BM-08 BL-10 · 2026-12-31
+
+Device verification remains open for S02.25. Verify pointer and keyboard placement, rich formatting, Back, Undo, failure and reopening on Apple. Slash with selected blocks remains to compare. Next check the existing transfer transaction for comparison 66.
+
 ## Docs S02.24 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
 
 Device verification remains open for S02.24. Next connect whole native text selections to the pointer edit menu. Exercise pointer, VoiceOver, swipe, sheet dismissal and failed writes on iPad.

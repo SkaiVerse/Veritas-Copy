@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.25 · BM-23 BM-09 BM-08 BL-10 · 2026-12-31
+
+codex/craft-tables after 4251b933dceb86680f231ed0aaa8b26914eeae3e. Local-only instruction in effect. Windows Python 3.11. Comparison 65. The native Blocks edit menu supports a whole range of visible sibling paragraphs, including selections through a final terminator. Partial text, hidden or preview rows and single blocks keep existing text actions. Recheck input, owner, generation and selection when the action fires and after the reference scan.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-23 BM-09 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 319 tests. Hosted fixture covers partial endpoints, terminators, out-of-bounds and hidden siblings. Portable checks cover menu staleness. |
+| Local Apple suite | BM-23 BM-09 BM-08 BL-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-23 BM-09 BM-08 BL-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify pointer and keyboard placement, rich formatting, Back, Undo, failure and reopening on Apple. Slash with selected blocks remains to compare. Next check the existing transfer transaction for comparison 66. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.24 · BM-23 BM-07 BM-08 BL-10 · 2026-12-31
 
 codex/craft-tables after 12742cf7bde7e436f2c6716e3628b61806157df1. Local-only instruction in effect. Windows Python 3.11. Comparison 65. Offer the same eligible action under Group in the modern organizer. Keep Group, Ungroup and child actions available separately. Check selection and session again after the scan, disable re-entry and surface errors inside the organizer.
