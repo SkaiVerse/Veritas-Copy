@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G03.16 · AC-13 DI-14 DI-16 CL-112 UN-01 · 2026-12-31
+
+Codex on codex/craft-tables from b1a5bdf. Check Sketch edits and save before removing a placement. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G03.15 · AC-13 DI-16 KA-06 · 2026-12-31
 
 Codex on codex/craft-tables from 6aa338d. Distinguish unavailable and blank sketches and retry the correct preview. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

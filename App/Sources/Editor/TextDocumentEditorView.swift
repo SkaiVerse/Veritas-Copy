@@ -10620,7 +10620,7 @@ public struct TextDocumentEditorView: View {
                     palette: palette,
                     readOnly: docViewMode.isReadOnly,
                     edit: { editingSketch = sketch },
-                    remove: { removeSketch(id: sketch.id) }
+                    remove: { removeSketch(sketch) }
                 )
             case .file(let file):
                 DocsFileProbe(check: DocsFileCheck(filename: file.assetFilename, directory: assetDirectory,
@@ -11299,13 +11299,14 @@ public struct TextDocumentEditorView: View {
                 showToast("Sketch added")
                 return true
             }
-            textFlushBox.flush?()
-            guard ownsActivePane, !docViewMode.isReadOnly, document.id == textDocSessionID else { throw TextBlockError.stale }
+            guard ownsActivePane, !docViewMode.isReadOnly, document.id == textDocSessionID,
+                  textFlushBox.flushForNavigation?() == true else { throw TextBlockError.stale }
             var list = document.docsSketches ?? []
             if let existingID {
                 // 8P.2 / P11: Reject stale edits rather than silently creating a duplicate sketch.
-                guard let idx = list.firstIndex(where: { $0.id == existingID }) else {
-                    showToast("Sketch no longer exists in this document.")
+                guard let original = editingSketch, original.id == existingID,
+                      list.filter({ $0.id == existingID }) == [original], let idx = list.firstIndex(of: original) else {
+                    showToast("Sketch changed. Reopen it before editing.")
                     return false
                 }
                 let filename = preserveFilename ? list[idx].drawingFilename :
@@ -11333,14 +11334,28 @@ public struct TextDocumentEditorView: View {
         }
     }
 
-    private func removeSketch(id: UUID) {
-        guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
-        guard var list = document.docsSketches, let idx = list.firstIndex(where: { $0.id == id }) else { return }
-        pushDocUndo()
-        list.remove(at: idx)
-        document.docsSketches = list.isEmpty ? nil : list
-        document.modifiedAt = Date()
-        onSaveDocument(document)
+    private func removeSketch(_ target: DocsSketchObject) {
+        do {
+            guard ownsActivePane, !docViewMode.isReadOnly, document.id == textDocSessionID,
+                  editingSketch == nil, !textFlushBox.submitting, textFlushBox.flushForNavigation?() == true,
+                  var list = document.docsSketches, list.filter({ $0.id == target.id }) == [target],
+                  let idx = list.firstIndex(of: target) else { throw TextBlockError.stale }
+            let projection = docsMediaProjection
+            guard (projection.owned + projection.unassigned).contains(where: { item in
+                if case .sketch(let sketch) = item { return sketch == target }
+                return false
+            }) else { throw TextBlockError.stale }
+            list.remove(at: idx)
+            var updated = document
+            updated.docsSketches = list.isEmpty ? nil : list
+            updated.modifiedAt = Date()
+            try persistInsertion(updated)
+            pushDocUndo(alreadyFlushed: true)
+            document = updated
+            onSaveDocument(updated)
+        } catch {
+            showToast(error.localizedDescription)
+        }
     }
 
     private func removeLinkCard(id: UUID) {

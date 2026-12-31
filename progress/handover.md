@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.16 · AC-13 DI-14 DI-16 CL-112 UN-01 · 2026-12-31
+
+codex/craft-tables after b1a5bdfeb74b493d786d50685c0777aba0fb3770. Local-only instruction in effect. Windows Python 3.11. Comparison 128. Flush the body and revalidate unique unchanged Sketch identity after typing and before edit or removal. Require a visible placement and a successful parent save or owned record draft before removing it from the live Doc and publishing history. Keep drawing bytes available for undo.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-13 DI-14 DI-16 CL-112 UN-01 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 265 tests. Portable edit identity and removal publication-order checks. |
+| Local Apple suite | AC-13 DI-14 DI-16 CL-112 UN-01 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-13 DI-14 DI-16 CL-112 UN-01 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+G03 first pass. Device, Apple, interruption, storage and native handwriting checks remain open. G04 code, notation and math follows using Clip 10. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.15 · AC-13 DI-16 KA-06 · 2026-12-31
 
 codex/craft-tables after 6aa338d399f2da31f9d88071f9edcc87a5a73401. Local-only instruction in effect. Windows Python 3.11. Comparison 128. Decode only a validated local drawing. Read once per visible request off the UI thread and bound the rendered image. Show a distinct unavailable state with Retry for missing, unsafe or invalid assets. Recheck the path and bytes on edit. Preserve Drawing and Reading.

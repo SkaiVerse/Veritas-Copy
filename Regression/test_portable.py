@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_sketch_changes_require_live_ownership_and_durable_removal(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        save = source[source.index("private func saveSketch"):source.index("private func removeSketch")]
+        self.assertLess(save.index("flushForNavigation?() == true"), save.index("let original = editingSketch"))
+        self.assertIn("list.filter({ $0.id == existingID }) == [original]", save)
+        edit = source[source.index("private func removeSketch"):source.index("private func removeLinkCard")]
+        steps = ["ownsActivePane", "flushForNavigation?() == true", "list.filter({ $0.id == target.id }) == [target]",
+                 "projection.owned + projection.unassigned", "try persistInsertion(updated)",
+                 "pushDocUndo(alreadyFlushed: true)", "document = updated", "onSaveDocument(updated)"]
+        offsets = [edit.index(step) for step in steps]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertNotIn("removeItem", edit)
+
     def test_g03_sketch_preview_loads_a_checked_file_once_per_request(self):
         editor = Path("App/Sources/Editor")
         source = (editor / "DocsSourceAndSketch.swift").read_text(encoding="utf-8")

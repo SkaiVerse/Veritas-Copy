@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G03.16 · AC-13 DI-14 DI-16 CL-112 UN-01 · 2026-12-31
+
+Device verification remains open for G03.16. G03 first pass. Device, Apple, interruption, storage and native handwriting checks remain open. G04 code, notation and math follows using Clip 10.
+
 ## Docs G03.15 · AC-13 DI-16 KA-06 · 2026-12-31
 
 Device verification remains open for G03.15. Verify file replacement and recovery during rendering, editor retry, re-entry and large sketches on iPad. Next protect Sketch removal.

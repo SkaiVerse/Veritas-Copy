@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.16 · AC-13 DI-14 DI-16 CL-112 UN-01 · 2026-12-31
+
+Comparison 128. Flush the body and revalidate unique unchanged Sketch identity after typing and before edit or removal. Require a visible placement and a successful parent save or owned record draft before removing it from the live Doc and publishing history. Keep drawing bytes available for undo.
+
 ## Docs G03.15 · AC-13 DI-16 KA-06 · 2026-12-31
 
 Comparison 128. Decode only a validated local drawing. Read once per visible request off the UI thread and bound the rendered image. Show a distinct unavailable state with Retry for missing, unsafe or invalid assets. Recheck the path and bytes on edit. Preserve Drawing and Reading.
