@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.3 · IX-24 IX-28 IX-29 · 2026-12-31
+
+Comparison 48. Added a Foundation-only matcher for the documented alternatives, date classes and task-ID patterns. Check Unicode scalars before compilation. Limit expression size, alternation, nesting and repetition, reject empty and unsupported patterns, bound input, time and results, check cancellation and return only whole grapheme UTF-16 ranges. No UI or search index changes yet.
+
 ## Docs S02.2 · IX-24 IX-25 IX-28 · 2026-12-31
 
 Comparison 48. A leading unquoted hyphen excludes a word or quoted phrase in any destination field. Preserve lone and internal hyphens, literal quoted negatives, incomplete quotes, and exclusion-only filtering. Recheck the query before activation when keyboard Return races onChange.

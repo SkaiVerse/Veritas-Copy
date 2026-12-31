@@ -16,6 +16,10 @@ On capable and unsupported iPads compare the + menu at a plain caret, a text ran
 
 Use physical iPad hardware and a disposable test image. Compare Camera, Scan and Gallery. Verify no request until Camera is chosen. Test denied permission, unavailable camera, interruption, recording in progress, swipe dismissal, retry and stale pane. Confirm orientation, one history step, 2048 pixel asset bound, private record ownership, backup and no Photos library write. Run BM-20, DI-07, DI-14 and IX-19.
 
+## IX-29 · Bounded Docs patterns
+
+Run DocsSearchPatternTests. Repeat the comparison 48 examples with case changes, an emoji prefix and a complex family emoji. Try malformed syntax, backreferences, nested repetition, an oversized query and many thousands of hits. Verify cancellation and failed searches discard accumulated ranges. Check exact positions and adjacent content before and after. Record responsiveness on the same iPad in each pane.
+
 ## IX-28 · Docs search syntax
 
 Create Project Plan, Plan for Project and a page named Project under a folder named Plan. Repeat with parent and child tags, duplicate labels, case changes and emoji in both panes. Compare unquoted words with "project plan" and smart quotes. Confirm a phrase cannot bridge fields. Paste 513 UTF-16 units or 33 words, press Return and verify no stale destination opens. Try project -draft, project -"next steps", two exclusions and a quoted "-draft". Check title, path, alias and tag branches. Submit during a query change. Clear and check Recents. Repeat while a closed Doc loads. Check four-finger Quick Open and both handwriting search modes before and after.

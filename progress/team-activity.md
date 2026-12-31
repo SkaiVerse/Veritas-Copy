@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.3 · IX-24 IX-28 IX-29 · 2026-12-31
+
+Codex on codex/craft-tables from f288192. Bounded local regular expression matcher. UI integration pending. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.2 · IX-24 IX-25 IX-28 · 2026-12-31
 
 Codex on codex/craft-tables from acce430. Exclude terms and quoted phrases from Quick Open and tags. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

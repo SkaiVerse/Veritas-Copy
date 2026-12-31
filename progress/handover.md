@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.3 · IX-24 IX-28 IX-29 · 2026-12-31
+
+codex/craft-tables after f28819259c93e4c0750ade03b20b9f4d56100abd. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Added a Foundation-only matcher for the documented alternatives, date classes and task-ID patterns. Check Unicode scalars before compilation. Limit expression size, alternation, nesting and repetition, reject empty and unsupported patterns, bound input, time and results, check cancellation and return only whole grapheme UTF-16 ranges. No UI or search index changes yet.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-24 IX-28 IX-29 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 297 tests. IX-29 added with package examples, malformed input, combining marks, cancellation and limit checks. Portable checks inspect the preflight and interruption guards. |
+| Local Apple suite | IX-24 IX-28 IX-29 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-24 IX-28 IX-29 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next integrate regex: in Quick Open and add an explicit Find mode with fail-closed editing. The matcher deliberately supports one quantified character or class, no quantified groups, lookarounds or capture substitution. Verify ICU behavior and performance on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.2 · IX-24 IX-25 IX-28 · 2026-12-31
 
 codex/craft-tables after acce4309cecf9c02aa02122d1d7bf9d810b7b9bc. Local-only instruction in effect. Windows Python 3.11. Comparison 48. A leading unquoted hyphen excludes a word or quoted phrase in any destination field. Preserve lone and internal hyphens, literal quoted negatives, incomplete quotes, and exclusion-only filtering. Recheck the query before activation when keyboard Return races onChange.

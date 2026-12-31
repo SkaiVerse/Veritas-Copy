@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.3 · IX-24 IX-28 IX-29 · 2026-12-31
+
+Device verification remains open for S02.3. Next integrate regex: in Quick Open and add an explicit Find mode with fail-closed editing. The matcher deliberately supports one quantified character or class, no quantified groups, lookarounds or capture substitution. Verify ICU behavior and performance on Apple.
+
 ## Docs S02.2 · IX-24 IX-25 IX-28 · 2026-12-31
 
 Device verification remains open for S02.2. Next implement bounded patterns. Keep document Find literal by default and verify exact replacements, including stale rows. Apple keyboard and both handwriting checks remain open.

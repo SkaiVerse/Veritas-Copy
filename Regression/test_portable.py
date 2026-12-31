@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_pattern_engine_bounds_syntax_runtime_and_returned_ranges(self):
+        src = Path("Packages/VeritasKit/Sources/DocumentModel/DocsSearchPattern.swift").read_text(encoding="utf-8")
+        compiler = src.index("NSRegularExpression(pattern:")
+        for token in ("source.utf16.prefix(129)", "source.unicodeScalars", "repeats == 0", "alternatives <= 6", "depth <= 6"):
+            self.assertLess(src.index(token), compiler)
+        for token in ("Task.checkCancellation()", ".reportProgress", "systemUptime - start", ".internalError",
+                      "hits.count < 10_000", "rangeOfComposedCharacterSequences", "guard !interrupted"):
+            self.assertIn(token, src)
+        self.assertLess(src.index("guard !interrupted"), src.index("return hits"))
+
     def test_s02_excluded_terms_and_stale_return_are_checked(self):
         editor = Path("App/Sources/Editor")
         syntax = (editor / "DocsQuickIndex.swift").read_text(encoding="utf-8")
