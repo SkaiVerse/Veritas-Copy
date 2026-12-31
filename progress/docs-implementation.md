@@ -29,7 +29,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | F01 | One task identity across surfaces | A00 | TK-07 TK-10 TK-12 TK-21 IT-01 | Shared checklist projection, nested identity, alerts and unavailable states. Apple proof open |
 | F02 | Tasks workspace | F01 C01 | TK-08 TK-11 TK-19 TK-22 TK-23 | Grouped workspace, capture, dates, batch actions, moves and keys. Apple and S01/F04 proof open |
 | F03 | Calendar and Daily Notes | F02 | WD-04 WD-07 WD-09 WD-12 WD-14 TK-23 | Calendar and Daily Notes implemented in part. S01 compatibility next. Apple proof open |
-| F04 | Inbox and richer task persistence | F01 S01 | TK-13 TK-16 TK-17 IT-02 IT-03 IT-04 WD-10 | Queued |
+| F04 | Inbox and richer task persistence | F01 S01 | TK-13 TK-16 TK-17 IT-02 IT-03 IT-04 WD-10 | Managed Inbox identity checks only. Live writes blocked |
 | G01 | Navigation and retrieval | A01 C01 | IX-11 IX-16 IX-19 IX-20 IX-21 IX-24 IX-25 IX-26 | Queued |
 | G02 | Photos, files, playback and insertion recovery | B04 | BM-14 BM-16 BM-20 DI-07 DI-12 DI-14 DI-16 | Queued |
 | G03 | Board, sketch and audio continuity | E03 G02 | AC-07 AC-08 AC-09 AC-15 CL-112 CL-113 BK-14 | Queued |

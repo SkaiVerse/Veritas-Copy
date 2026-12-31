@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F04.1 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
+
+Implement pure validation for independent Inbox registrations and candidate owners. Distinguish an unallocated Inbox from a missing registered owner. Reject public, foreign, duplicate, orphaned and invalid candidates. Require stable task identities. No production allocation, persistence or UI enabled.
+
 ## Docs S01.4 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 BK-15 · 2026-12-31
 
 Recorded each conditional storage disposition and the additional pin and view preferences in [S01](docs-storage-compatibility.md). Retain existing source formats. No migrations or service enablement. Separate read-only eligibility from feature authorization.

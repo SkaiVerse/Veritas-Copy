@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F04.1 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
+
+codex/craft-tables after 3efb7c6c9662317a872619b3254afba9c35467c9. Local-only instruction in effect. Windows Python 3.11. Implement pure validation for independent Inbox registrations and candidate owners. Distinguish an unallocated Inbox from a missing registered owner. Reject public, foreign, duplicate, orphaned and invalid candidates. Require stable task identities. No production allocation, persistence or UI enabled.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 205 tests. Registered TK-27. Added portable side-effect checks and Swift identity fixtures. |
+| Local Apple suite | TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Validate isolated backup contents and restore collisions next. Live Inbox remains gated on S01.1 and full transport proof. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S01.4 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 BK-15 · 2026-12-31
 
 codex/craft-tables after 0ca0f33af50a20a122f3b4c55c782f63178100bf. Local-only instruction in effect. Windows Python 3.11. Recorded each conditional storage disposition and the additional pin and view preferences in [S01](docs-storage-compatibility.md). Retain existing source formats. No migrations or service enablement. Separate read-only eligibility from feature authorization.

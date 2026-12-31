@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f04_owner_resolution_is_independent_from_title_and_never_writes(self):
+        code = Path("Packages/VeritasKit/Sources/DocumentModel/TaskInbox.swift").read_text(encoding="utf-8")
+        for token in ("registrations.count <= 1", "candidates.count <= 1", "registration.libraryID == libraryID",
+                      "!ordinaryIDs.contains", "owner.id == registration.ownerID", "owner.dailyDate == nil",
+                      "TextTaskRow.checkedRows", "ids.count == rows.count", "throw Failure.missingOwner"):
+            self.assertIn(token, code)
+        for token in (".title", "UUID()", "saveDocument", "saveManifest", "UserDefaults", "FileManager"):
+            self.assertNotIn(token, code)
+
     def test_s01_all_conditional_storage_dispositions_are_explicit(self):
         register = Path("progress/docs-storage-compatibility.md").read_text(encoding="utf-8")
         expected = {1, 9, 10, 15, 16, 17, 20, 21, 24, 32, 33, 37, 48, 54, 65, 66, 69, 71, 110, 130, 131,

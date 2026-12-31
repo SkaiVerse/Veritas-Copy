@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F04.1 · TK-13 TK-16 TK-17 TK-27 IT-02 IT-03 IT-04 IT-15 WD-10 · 2026-12-31
+
+Codex on codex/craft-tables from 3efb7c6. Managed Inbox identity checks only. Live writes blocked. Managed Inbox validation only. No live storage, ink engine, canvas or peer routing changes.
+
 ## Docs S01.4 · IT-03 IT-04 CL-109 BK-14 IN-11 IT-15 BK-15 · 2026-12-31
 
 Codex on codex/craft-tables from 0ca0f33. Storage decisions recorded. Old build and actual restore proof pending. Compatibility evidence and disposable tests only. No library, app writer, ink engine or canvas change.

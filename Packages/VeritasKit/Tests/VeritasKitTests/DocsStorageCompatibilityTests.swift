@@ -5,6 +5,38 @@ import XCTest
 /// Frozen fields from 9d71ffe, deliberately independent of future production types.
 /// These fixtures describe the downgrade hazard, never a writer for user data.
 final class DocsStorageCompatibilityTests: XCTestCase {
+    func testManagedInboxDoesNotInferOwnershipOrReplaceMissingData() throws {
+        let library = UUID()
+        let ordinary = VeritasDocument(title: "Inbox", layoutMode: .textDocument)
+        var owner = VeritasDocument(title: "Inbox", layoutMode: .textDocument, richBodyPlainText: "○ One\n☑ Two")
+        owner.textBlocks = [TextBlock(), TextBlock()]
+        let registration = TaskInbox.Registration(libraryID: library, ownerID: owner.id)
+        func inspect(_ registrations: [TaskInbox.Registration], _ candidates: [VeritasDocument],
+                     publicIDs: Set<UUID> = []) throws -> TaskInbox.State {
+            try TaskInbox.inspect(libraryID: library, registrations: registrations, candidates: candidates,
+                                  ordinaryIDs: publicIDs.union([ordinary.id]))
+        }
+        XCTAssertEqual(try inspect([], []), .unallocated)
+        XCTAssertEqual(try inspect([registration], [owner]), .registered(owner.id, TextTaskRow.rows(in: owner)))
+        XCTAssertThrowsError(try inspect([], [owner])) { XCTAssertEqual($0 as? TaskInbox.Failure, .orphan) }
+        XCTAssertThrowsError(try inspect([registration], [])) { XCTAssertEqual($0 as? TaskInbox.Failure, .missingOwner) }
+        XCTAssertThrowsError(try inspect([registration, registration], [owner]))
+        XCTAssertThrowsError(try inspect([registration], [owner, owner]))
+        XCTAssertThrowsError(try inspect([registration], [ordinary]))
+        XCTAssertThrowsError(try inspect([registration], [owner], publicIDs: [owner.id]))
+        XCTAssertThrowsError(try inspect([.init(libraryID: UUID(), ownerID: owner.id)], [owner]))
+        var invalid = owner
+        invalid.dailyDate = TextNoteDay(Date())
+        XCTAssertThrowsError(try inspect([registration], [invalid]))
+        invalid = owner
+        invalid.deletedAt = Date()
+        XCTAssertThrowsError(try inspect([registration], [invalid]))
+        invalid = owner
+        invalid.textBlocks = nil
+        XCTAssertThrowsError(try inspect([registration], [invalid])) { XCTAssertEqual($0 as? TaskInbox.Failure, .invalidTask) }
+        XCTAssertEqual(ordinary.title, "Inbox")
+    }
+
     func testOrdinaryTaskRoundTripKeepsReminderIdentityWithoutCreatingAnOwner() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

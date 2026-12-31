@@ -53,6 +53,7 @@ F01 records the approved Inbox boundary. S01 compatibility and restore evidence 
 
 ## 3. Approved Inbox design (supersedes the visible Library proposal)
 
+- F04 candidate inspection uses TaskInbox.inspect. Supply the complete managed candidate set and all ordinary IDs including trash. This is a read-only validation step, separate from production storage and activation.
 - Show a permanent Tasks Inbox. Use a managed document with a stable ID and durable role per library. Allocate it only on the first confirmed Inbox task. Viewing, cancelling or scheduling never creates a Daily Note. An ordinary Doc named Inbox has no special role.
 - Keep the managed owner out of Library, Recents, ordinary search and document exports. Moving to a normal Doc puts the task at the top and makes it searchable. Preserve task links and assets. Completed or cancelled Inbox tasks remain recoverable in Logbook.
 - Include the owner, role, task IDs, Logbook and attachments in full Veritas archives and Files backups. Exercise populated restore, deduplicated assets, legacy readers and writers and incompatible downgrades before enabling writes. Refuse ambiguous or missing registered owners and offer recovery. Never silently replace, merge, trash or recreate them.

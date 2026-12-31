@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## TK-27 · Managed Inbox ownership
+
+Use isolated candidate records in DocsStorageCompatibilityTests. Do not enable a live writer without IT-15. Test empty, valid, wrong library, missing, ambiguous, publicly indexed, trashed, Daily Note and unstable task IDs. Verify an ordinary Doc named Inbox remains independent. A failed ownership check must never auto-create, overwrite, delete or merge.
+
 ## IT-15 · Storage compatibility
 
 Use the [S01 register](../progress/docs-storage-compatibility.md) and disposable old and current builds. Record per-writer preservation, rejection, visibility, recovery and backup outcomes separately. Execute the frozen DTO and real manifest recovery cases in DocsStorageCompatibilityTests. No fixture authorizes a migration.
