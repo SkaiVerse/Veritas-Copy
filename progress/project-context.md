@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Q02.1 · IT-19 PF-30 KA-07 ST-07 · 2026-12-31
+
+Q02 discovered that the isolated table and Collection suite staged MarkdownImporterTests without its new TextBundleReview dependency. Include the real source and verify its staged bytes. Inspected both CI workflows and tool availability. Python 3.11.9 on Windows. No swift, swiftc, xcodegen, xcrun or xcodebuild. No CI triggered.
+
 ## Docs Q01.1 · BM-03 BM-04 BM-12 BM-18 BM-19 · 2026-12-31
 
 Comparisons 61–62. Reopened BM-18 by source inspection. The last changed event could precede a row crossing or reversal delivered only at lift. The old lift recalculated horizontal intent but reused stale multi-row membership. Use the same stage conversion, gaps and sweep in both paths. Preserve the last valid range off-row and retain current lease checks and cancellation. No threshold or caret indentation changes.

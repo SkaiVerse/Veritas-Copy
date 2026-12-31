@@ -71,7 +71,7 @@ let package = Package(name: "TableChecks", platforms: [.iOS(.v17), .macOS(.v14)]
         # Compile the complete VeritasKit model target, including the backup extension.
         # Rich Collection records and their tests depend on the real asset store.
         ("Sources/DocumentModel", ["*.swift"]),
-        ("Sources/FileParsers", ["MarkdownImporter.swift", "ParsedContent.swift", "PlainTextImporter.swift", "XLSXParser.swift", "ZipArchiveReader.swift",
+        ("Sources/FileParsers", ["MarkdownImporter.swift", "TextBundleReview.swift", "ParsedContent.swift", "PlainTextImporter.swift", "XLSXParser.swift", "ZipArchiveReader.swift",
                                  "XMLTreeBuilder.swift"]),
         ("Tests/VeritasKitTests", ["Collection*Tests.swift", "DocsCodeCatalogTests.swift", "DocsExportTests.swift", "DocsMediaAndLinksTests.swift", "DocsPrivateBoardTests.swift", "DocsSourceAndSketchTests.swift", "MarkdownImporterTests.swift", "Table*Tests.swift", "TextBlock*Tests.swift", "TextPageStyleTests.swift"]),
     ]:

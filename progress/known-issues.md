@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Q02.1 · IT-19 PF-30 KA-07 ST-07 · 2026-12-31
+
+Q02.1 remains unverified on Apple. Run --full on macOS, swift test --package-path Packages/VeritasKit -c release -Xswiftc -enable-testing and python3 Regression/table_tests.py -c debug and -c release -Xswiftc -enable-testing. Record versions, exact SHA, both simulator results and job IDs. Hold packaging.
+
 ## Docs Q01.1 · BM-03 BM-04 BM-12 BM-18 BM-19 · 2026-12-31
 
 Q01.1 remains unverified on Apple. Device still needed for P1 left and right pull, deselection, frame fit, scrolling and release. Compare soft and physical input, both Split panes and native caret behavior before closing the report.

@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Q02.1 · IT-19 PF-30 KA-07 ST-07 · 2026-12-31
+
+codex/craft-tables after caa60524dafbb0282a80d95dccc20c35d24a1861. Local only. Windows Python 3.11. Q02 discovered that the isolated table and Collection suite staged MarkdownImporterTests without its new TextBundleReview dependency. Include the real source and verify its staged bytes. Inspected both CI workflows and tool availability. Python 3.11.9 on Windows. No swift, swiftc, xcodegen, xcrun or xcodebuild. No CI triggered.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-19 PF-30 KA-07 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 370 tests. Portable staging uses copies on Windows and intercepts the Swift invocation. Found 760 hosted methods in 62 suites and 344 package methods by source inventory. No compiled results. |
+| Local Apple suite | IT-19 PF-30 KA-07 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-19 PF-30 KA-07 ST-07 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Run --full on macOS, swift test --package-path Packages/VeritasKit -c release -Xswiftc -enable-testing and python3 Regression/table_tests.py -c debug and -c release -Xswiftc -enable-testing. Record versions, exact SHA, both simulator results and job IDs. Hold packaging. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs Q01.1 · BM-03 BM-04 BM-12 BM-18 BM-19 · 2026-12-31
 
 codex/craft-tables after b78cd6f46c37fd1a766ac965d60f5405d7efa083. Local only. Windows Python 3.11. Comparisons 61–62. Reopened BM-18 by source inspection. The last changed event could precede a row crossing or reversal delivered only at lift. The old lift recalculated horizontal intent but reused stale multi-row membership. Use the same stage conversion, gaps and sweep in both paths. Preserve the last valid range off-row and retain current lease checks and cancellation. No threshold or caret indentation changes.

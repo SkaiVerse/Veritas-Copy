@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Q02.1 · IT-19 PF-30 KA-07 ST-07 · 2026-12-31
+
+Codex on codex/craft-tables from caa6052. Include the TextBundle reader in the standalone test package. No changes to either handwriting mode.
+
 ## Docs Q01.1 · BM-03 BM-04 BM-12 BM-18 BM-19 · 2026-12-31
 
 Codex on codex/craft-tables from b78cd6f. Use final finger position for the first swipe and sweep. No changes to either handwriting mode.

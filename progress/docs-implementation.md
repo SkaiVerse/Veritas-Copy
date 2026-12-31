@@ -41,7 +41,7 @@ The ordered register below includes seed cases. Retain independent Split panes, 
 | S04 | New interchange and history | G05 S01 | IT-03 IT-08 IT-12 IT-14 BK-14 WD-17 CL-115 CL-116 IT-16 IT-17 IT-18 IT-19 IT-20 IT-21 | Rehearse version recovery in a disposable Library before enabling history |
 | S05 | OS and service decisions | A00 | KA-08 IT-01 TK-18 | Record seven service gates and preserve existing local routes |
 | Q01 | Interaction review | A01 B02 | BM-18 BM-19 DS-19 CL-104 | Use final finger position for the first swipe and sweep |
-| Q02 | Apple build and automation | A00 | PF-30 KA-07 ST-07 | Queued |
+| Q02 | Apple build and automation | A00 | PF-30 KA-07 ST-07 | Include the TextBundle reader in the standalone test package |
 | Q03 | Matched visual and input proof | Q01 Q02 | KA-01 KA-04 KA-06 KA-08 KA-09 | Queued |
 | Q04 | Recovery, handwriting and performance | Q02 | IN-11 ER-01 UN-01 BK-14 PF-30 ST-01 ST-06 | Queued |
 | Q05 | Disposition and transfer | Q01 Q02 Q03 Q04 | ST-07 KA-06 BK-14 | Queued |

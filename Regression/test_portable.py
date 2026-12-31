@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_q02_standalone_table_matrix_includes_bundle_and_both_configurations(self):
+        runner = Path("Regression/table_tests.py").read_text(encoding="utf-8")
+        group = runner.split('("Sources/FileParsers", [', 1)[1].split("])", 1)[0]
+        self.assertIn('"TextBundleReview.swift"', group)
+        self.assertIn('"MarkdownImporterTests.swift"', runner)
+        ci = Path(".circleci/config.yml").read_text(encoding="utf-8")
+        self.assertIn("Regression/table_tests.py -c debug", ci)
+        self.assertIn("Regression/table_tests.py -c release -Xswiftc -enable-testing", ci)
+
     def test_q01_first_pull_recomputes_sweep_from_lift_coordinates(self):
         src = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         pan = src.split("@objc func swipeBlock(", 1)[1].split("shouldBeRequiredToFailBy", 1)[0]
@@ -3004,6 +3013,10 @@ class EvidenceTests(unittest.TestCase):
             for name in ("CollectionModel.swift", "VeritasLibraryStore.swift", "LibraryCollectionBackup.swift"):
                 self.assertEqual((built / name).read_bytes(), (model / name).read_bytes())
             self.assertTrue((package / "Tests/VeritasKitTests/CollectionDocsRecordTests.swift").is_file())
+            self.assertTrue((package / "Tests/VeritasKitTests/MarkdownImporterTests.swift").is_file())
+            parsers = model.parent / "FileParsers"
+            for name in ("MarkdownImporter.swift", "TextBundleReview.swift"):
+                self.assertEqual((package / "Sources/FileParsers" / name).read_bytes(), (parsers / name).read_bytes())
 
         with patch.object(Path, "symlink_to", stage), patch("subprocess.run", side_effect=inspect_package) as swift:
             runpy.run_path(str(root / "table_tests.py"))
