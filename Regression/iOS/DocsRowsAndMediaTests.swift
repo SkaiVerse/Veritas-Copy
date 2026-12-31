@@ -88,7 +88,7 @@ final class DocsRowsAndMediaTests: XCTestCase {
         XCTAssertFalse(pause.accepts(owner: UUID(), origin: origin, active: track, time: 7, playing: false, recording: false))
     }
 
-    func testFileProbeReturnsOnlyVerifiedOrdinaryAssetsAndRetriesAtTheCurrentLocation() throws {
+    func testFileProbeReturnsOnlyVerifiedOrdinaryAssetsAndRetriesAtTheCurrentLocation() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let shared = root.appendingPathComponent("Assets", isDirectory: true)
         let legacy = shared.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -99,20 +99,43 @@ final class DocsRowsAndMediaTests: XCTestCase {
             DocsFileCheck(filename: name, directory: legacy, ext: "txt", media: false, retry: attempt)
         }
         let file = check("memo.txt")
-        XCTAssertEqual(file.inspect().1, .missing)
+        let absent = await file.inspect()
+        XCTAssertEqual(absent.1, .missing)
         try Data("text".utf8).write(to: legacy.appendingPathComponent("memo.txt"))
-        XCTAssertEqual(check("memo.txt", attempt: 1).inspect().1, .loaded)
+        let retried = await check("memo.txt", attempt: 1).inspect()
+        XCTAssertEqual(retried.1, .loaded)
         XCTAssertNotEqual(file, check("memo.txt", attempt: 1))
-        XCTAssertNil(check("../memo.txt").inspect().0)
-        XCTAssertNil(check(legacy.lastPathComponent).inspect().0)
+        let traversal = await check("../memo.txt").inspect()
+        XCTAssertNil(traversal.0)
+        let directory = await check(legacy.lastPathComponent).inspect()
+        XCTAssertNil(directory.0)
         try Data("outside".utf8).write(to: root.appendingPathComponent("outside.txt"))
-        XCTAssertEqual(check("outside.txt").inspect().1, .missing)
+        let outside = await check("outside.txt").inspect()
+        XCTAssertEqual(outside.1, .missing)
         try fm.createSymbolicLink(at: shared.appendingPathComponent("alias.txt"),
                                   withDestinationURL: legacy.appendingPathComponent("memo.txt"))
-        XCTAssertNil(check("alias.txt").inspect().0)
+        let alias = await check("alias.txt").inspect()
+        XCTAssertNil(alias.0)
         try Data().write(to: shared.appendingPathComponent("empty.txt"))
-        XCTAssertEqual(check("empty.txt").inspect().1, .unreadable)
-        XCTAssertNil(check("empty.txt").inspect().0)
+        let emptyStatus = await check("empty.txt").inspect()
+        XCTAssertEqual(emptyStatus.1, .unreadable)
+        let emptyURL = await check("empty.txt").inspect()
+        XCTAssertNil(emptyURL.0)
+
+        let movie = legacy.appendingPathComponent("broken.mp4")
+        try Data("not a media container".utf8).write(to: movie)
+        let inline = DocsFileCheck(filename: "broken.mp4", directory: legacy, ext: "mp4", media: false, retry: 0)
+        let preview = DocsFileCheck(filename: "broken.mp4", directory: legacy, ext: ".MP4", media: true, retry: 0)
+        let card = await inline.inspect()
+        XCTAssertEqual(card.1, .loaded)
+        let unsupported = await preview.inspect()
+        XCTAssertEqual(unsupported.1, .unsupportedPlayback)
+        XCTAssertEqual(unsupported.0, card.0)
+        XCTAssertNotNil(unsupported.0)
+        try fm.removeItem(at: movie)
+        let missing = await preview.inspect()
+        XCTAssertEqual(missing.1, .missing)
+        XCTAssertNil(missing.0)
     }
 
     func testPhotoLandingUsesTheTouchedLaneAndRequiresWideLayout() throws {

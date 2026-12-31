@@ -1587,6 +1587,16 @@ class EvidenceTests(unittest.TestCase):
         text = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
         self.assertEqual(text.count("DocsFileProbe(check: DocsFileCheck("), 2)
 
+    def test_g02_media_preview_rechecks_local_identity_after_async_load(self):
+        media = Path("App/Sources/Editor/DocsMediaAndLinks.swift").read_text(encoding="utf-8")
+        preview = media.split("func inspect() async", 1)[1].split("struct DocsFileProbe", 1)[0]
+        self.assertLess(preview.index("guard media"), preview.index("load(.isPlayable)"))
+        self.assertLess(preview.index("load(.isPlayable)"), preview.index("let refreshed = inspectLocalFile()"))
+        self.assertIn("guard verified == url", preview)
+        self.assertIn("playable == true ? .loaded : .unsupportedPlayback", preview)
+        self.assertIn("probe.cancel()", media)
+        self.assertIn("guard !Task.isCancelled else { return }", media)
+
     def test_g02_tapped_photo_lift_is_transient_bounded_and_rendered_once(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         helper = source[source.index("private func liftedPhoto("):source.index("private func photoLanding(")]

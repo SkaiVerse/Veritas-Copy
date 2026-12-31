@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs DI-12 DI-16 · 2027-01-01
+
+Isolated integration candidate only. The previous Apple log flagged the synchronous AVAsset playability query. Load playability asynchronously for media previews only. Cancel superseded probe tasks and validate the local URL again after suspension. Keep verified unsupported files available for fallback. Extended the hosted file test with broken MP4, inline preview distinction and removal.
+
 ## Docs KA-10 TK-23 WD-04 · 2027-01-01
 
 Isolated integration candidate only. Use existing Docs translations in Calendar, Daily Notes, Quick Entry, Daily Export and spoken task status and badge names. Keep user-authored badge text and task identity unchanged. No new catalog keys or storage changes.

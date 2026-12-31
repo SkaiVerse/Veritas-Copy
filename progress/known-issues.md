@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs DI-12 DI-16 · 2027-01-01
+
+Apple verification for the async preview remains open. No change to capture, audio tracks, asset storage or handwriting.
+
 ## Docs KA-10 TK-23 WD-04 · 2027-01-01
 
 Planning controls used implicit SwiftUI localization despite available Docs entries. Catalog misses fall back to the original label. Translation quality, spoken results and fit require device review.

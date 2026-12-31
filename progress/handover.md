@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs DI-12 DI-16 · 2027-01-01
+
+Local candidate codex/integration-75. The previous Apple log flagged the synchronous AVAsset playability query. Load playability asynchronously for media previews only. Cancel superseded probe tasks and validate the local URL again after suspension. Keep verified unsupported files available for fallback. Extended the hosted file test with broken MP4, inline preview distinction and removal.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | DI-12 DI-16 | python -B Regression/check.py and git diff --check | Passed | 422 portable tests. Full repeated 422 then stopped at missing Swift. |
+| Apple and hardware | DI-12 DI-16 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Exercise valid WAV and video, unsupported media, missing, shared and legacy assets, Retry, Quick Look dismissal and switching panes. Check playback while returning to text. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs KA-10 TK-23 WD-04 · 2027-01-01
 
 Local candidate codex/integration-75. Use existing Docs translations in Calendar, Daily Notes, Quick Entry, Daily Export and spoken task status and badge names. Keep user-authored badge text and task identity unchanged. No new catalog keys or storage changes.

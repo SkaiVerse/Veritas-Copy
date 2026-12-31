@@ -17,15 +17,27 @@ struct DocsFileCheck: Hashable, Sendable {
     let media: Bool
     let retry: Int
 
-    func inspect() -> (URL?, DocsFileAvailability) {
+    func inspectLocalFile() -> (URL?, DocsFileAvailability) {
         guard let location = DocsExportFiles.assetLocation(filename, directory: directory) else {
             return (nil, .unreadable)
         }
-        let availability = DocsFileAvailabilityResolver.inspect(url: location, fileExtension: ext, includeMediaProbe: media)
-        guard availability == .loaded || availability == .unsupportedPlayback else { return (nil, availability) }
+        let availability = DocsFileAvailabilityResolver.inspect(url: location, fileExtension: ext)
+        guard availability == .loaded else { return (nil, availability) }
         guard let verified = DocsExportFiles.localAsset(filename, directory: directory),
               verified == location else { return (nil, .unreadable) }
         return (verified, availability)
+    }
+
+    func inspect() async -> (URL?, DocsFileAvailability) {
+        let current = inspectLocalFile()
+        guard media, let url = current.0,
+              DocsFileAvailabilityResolver.requiresPlaybackCheck(ext) else { return current }
+        let playable = try? await AVURLAsset(url: url).load(.isPlayable)
+        // The file can disappear or resolve to a different asset while AVFoundation loads.
+        let refreshed = inspectLocalFile()
+        guard let verified = refreshed.0 else { return refreshed }
+        guard verified == url else { return (nil, .unreadable) }
+        return (verified, playable == true ? .loaded : .unsupportedPlayback)
     }
 }
 
@@ -43,7 +55,12 @@ struct DocsFileProbe<Content: View>: View {
         .task(id: phase == .active ? check : nil) {
             guard phase == .active else { return }
             let request = check
-            let value = await Task.detached(priority: .utility) { request.inspect() }.value
+            let probe = Task.detached(priority: .utility) { await request.inspect() }
+            let value = await withTaskCancellationHandler {
+                await probe.value
+            } onCancel: {
+                probe.cancel()
+            }
             guard !Task.isCancelled else { return }
             result = (request, value.0, value.1)
         }
@@ -54,7 +71,12 @@ enum DocsFileAvailabilityResolver {
     private static let audioExtensions: Set<String> = ["mp3", "m4a", "wav", "aac", "ogg", "flac", "aiff"]
     private static let videoExtensions: Set<String> = ["mp4", "mov", "m4v", "webm", "mkv", "avi"]
 
-    static func inspect(url: URL, fileExtension: String, includeMediaProbe: Bool = false) -> DocsFileAvailability {
+    static func requiresPlaybackCheck(_ fileExtension: String) -> Bool {
+        let ext = fileExtension.trimmingCharacters(in: CharacterSet(charactersIn: ". \t\r\n")).lowercased()
+        return audioExtensions.contains(ext) || videoExtensions.contains(ext)
+    }
+
+    static func inspect(url: URL, fileExtension _: String) -> DocsFileAvailability {
         let fm = FileManager.default
         if let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
            values.isUbiquitousItem == true,
@@ -76,15 +98,6 @@ enum DocsFileAvailabilityResolver {
         let fileSize = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
         if fileSize == 0 || header.isEmpty {
             return .unreadable
-        }
-        if includeMediaProbe {
-            let ext = fileExtension.trimmingCharacters(in: CharacterSet(charactersIn: ". \t\r\n")).lowercased()
-            if audioExtensions.contains(ext) || videoExtensions.contains(ext) {
-                let asset = AVURLAsset(url: url)
-                if !asset.isPlayable {
-                    return .unsupportedPlayback
-                }
-            }
         }
         return .loaded
     }

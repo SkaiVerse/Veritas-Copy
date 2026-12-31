@@ -660,6 +660,8 @@ IT-10 reopened for [Build 325](docs-q9.md#build-325). The renderer annotation al
 
 ## Incident history
 
+**DI-12 DI-16** — Apple verification for the async preview remains open. No change to capture, audio tracks, asset storage or handwriting. The previous Apple log flagged the synchronous AVAsset playability query. Load playability asynchronously for media previews only. Cancel superseded probe tasks and validate the local URL again after suspension. Keep verified unsupported files available for fallback. Extended the hosted file test with broken MP4, inline preview distinction and removal.
+
 **KA-10 TK-23 WD-04** — Planning controls used implicit SwiftUI localization despite available Docs entries. Catalog misses fall back to the original label. Translation quality, spoken results and fit require device review. Use existing Docs translations in Calendar, Daily Notes, Quick Entry, Daily Export and spoken task status and badge names. Keep user-authored badge text and task identity unchanged. No new catalog keys or storage changes.
 
 **IX-25 IX-29 IT-13 DS-07 CL-104** — The earlier negative control could pass solely on a length mismatch. Retain that check and separately mutate the target block. Keep the hidden-title policy from IT-13. Native verification pending. Published Candidate05 ab8ae7d on codex/integration-74 for CircleCI 352. Independently reviewed the DeepSeek 8bbaaef Git delta. Separate stale storage length from an actual divider replacement and confirm a changed sibling with a refreshed index still resolves. Require both exported headers to exist, retaining neutral Parent when hidden and the real title only when shown. Removed a stale private file reference from a projection test comment. No production changes.
