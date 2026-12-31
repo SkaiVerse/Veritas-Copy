@@ -708,7 +708,8 @@ struct DocsCalendarView: View {
         details: TextBlockTask,
         useBlank: Bool
     ) async throws {
-        guard writable, selectedDay == draft.day, composing?.id == draft.id else { throw DocsPlanningError.changed }
+        guard writable, selectedDay == draft.day, composing?.id == draft.id,
+              draft.day.date() != nil else { throw DocsPlanningError.changed }
         let target = try DocsTaskDestinationResolver.validate(destination, day: draft.day, summaries: summaries)
         let source: VeritasDocument?
         if destination.requiresTemplateLookup {
@@ -720,8 +721,9 @@ struct DocsCalendarView: View {
             source = nil
         }
 
-        var payload = DocsCapture(kind: .task, text: title, details: details)
-        if payload.details.scheduled == nil { payload.details.scheduled = draft.day.date() }
+        try Task.checkCancellation()
+        guard writable, draft.day.date() != nil else { throw DocsPlanningError.changed }
+        let payload = DocsCapture(kind: .task, text: title, details: details.atStoragePrecision)
 
         if let capture {
             try capture(target, payload, source)
@@ -743,7 +745,7 @@ struct DocsCalendarView: View {
                     do { try openDaily(note, false); rememberAndDismiss() }
                     catch { failure = "Task saved. Could not open its Daily Note. " + error.localizedDescription }
                 } else {
-                    notice = "Scheduled in \(note.title.isEmpty ? "Document" : note.title) without creating a Daily Note."
+                    notice = "Saved in \(note.title.isEmpty ? "Document" : note.title) without creating a Daily Note."
                 }
             }
         case .newDaily(let day):
@@ -1026,9 +1028,9 @@ private struct DocsCalendarTaskSheet: View {
                 }
 
                 Section("Dates & Alerts") {
-                    dateToggle("Schedule", icon: "calendar", components: .date, value: $details.scheduled)
-                    dateToggle("Deadline", icon: "flag", components: .date, value: $details.due)
-                    dateToggle("Remind Me", icon: "bell", components: [.date, .hourAndMinute], value: $details.reminder)
+                    dateToggle(.schedule, icon: "calendar", value: $details.scheduled)
+                    dateToggle(.deadline, icon: "flag", value: $details.due)
+                    dateToggle(.reminder, icon: "bell", value: $details.reminder)
                     Text("Deadline and Reminder are independent from Schedule.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1043,7 +1045,7 @@ private struct DocsCalendarTaskSheet: View {
             .navigationTitle("Add Task")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(failure == nil ? "Add" : "Retry") { saving = true }
                         .disabled(saving || selectedDestination == nil ||
@@ -1068,7 +1070,8 @@ private struct DocsCalendarTaskSheet: View {
     private var destinationNote: String {
         switch selectedDestination {
         case .existingDoc:
-            return "Saves into the chosen Document with Schedule set for \(day.key). No Daily Note is created."
+            let schedule = details.scheduled.map { "Scheduled for \(TextNoteDay($0).key)." } ?? "No schedule."
+            return "Saves in the chosen Document. \(schedule) No Daily Note is created."
         case .existingDaily:
             return "Adds directly to this existing Daily Note."
         case .newDaily:
@@ -1081,15 +1084,25 @@ private struct DocsCalendarTaskSheet: View {
     }
 
     @ViewBuilder
-    private func dateToggle(_ label: String, icon: String, components: DatePickerComponents, value: Binding<Date?>) -> some View {
+    private func dateToggle(_ field: DocsTaskTiming.Field, icon: String, value: Binding<Date?>) -> some View {
+        let label = field.rawValue
+        let components: DatePickerComponents = field == .reminder ? [.date, .hourAndMinute] : .date
         Toggle(isOn: Binding(
             get: { value.wrappedValue != nil },
-            set: { value.wrappedValue = $0 ? (components.contains(.hourAndMinute) ? Date().addingTimeInterval(3600) : (day.date() ?? Date())) : nil }
+            set: { enabled in
+                guard enabled else { value.wrappedValue = nil; return }
+                guard let initial = day.date() else { failure = DocsPlanningError.changed.localizedDescription; return }
+                let date = field == .reminder && day == TextNoteDay(Date()) ? Date().addingTimeInterval(3600) : initial
+                value.wrappedValue = DocsTaskTiming.date(date, for: field)
+            }
         )) {
             Label(label, systemImage: icon)
         }
         if let date = value.wrappedValue {
-            DatePicker(label, selection: Binding(get: { value.wrappedValue ?? date }, set: { value.wrappedValue = $0 }),
+            DatePicker(label, selection: Binding(get: { value.wrappedValue ?? date }, set: { picked in
+                if let adjusted = DocsTaskTiming.date(picked, for: field) { value.wrappedValue = adjusted }
+                else { failure = DocsPlanningError.changed.localizedDescription }
+            }),
                        displayedComponents: components)
                 .labelsHidden()
                 .accessibilityLabel(label)

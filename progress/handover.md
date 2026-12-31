@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.18 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
+
+codex/craft-tables after f85a2c3cb56f34852dcb083f162e430fe8c1e831. Local-only instruction in effect. Windows Python 3.11. Creation correction for comparisons 28 and 29. The form offered Schedule Off, then silently reapplied the original day. Retain the initial date, respect explicit clearing or replacement, use Tasks date normalization, show the chosen schedule and stop cancelled or skipped-day requests before capture. Preserve GAP-10.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 200 tests. Added prefill, clear, date normalization, cancellation and skipped-day checks. Hosted date tests still need Apple execution. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Test all three destinations and failure recovery across DST. Outstanding F03 proof includes day anchor versus exact scroll, drop delivery, keyboard, visual match and physical pane behavior. Next S01 before F04. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F03.17 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-11 TK-19 · 2026-12-31
 
 codex/craft-tables after 0d976440fec7bb0ee8ae2db952eac45a63fc7cc4. Local-only instruction in effect. Windows Python 3.11. Comparisons 34–35. Keep editable tasks in the Daily Note card. Show other Docs in separate expandable groups for planned work, rollover on Today and completed schedules. Use mounted snapshots and omit a missing live peer instead of reading its saved copy. Route source jumps through the existing pane coordinator.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F03.18 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
+
+Device verification remains open for F03.18. Test all three destinations and failure recovery across DST. Outstanding F03 proof includes day anchor versus exact scroll, drop delivery, keyboard, visual match and physical pane behavior. Next S01 before F04.
+
 ## Docs F03.17 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-11 TK-19 · 2026-12-31
 
 Device verification remains open for F03.17. Check live peer edits, timing of refresh, large library cost, nested jumps, cancellation, accessibility and handoff. No external owner edits in the inline card.

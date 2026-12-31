@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F03.18 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
+
+Codex on codex/craft-tables from f85a2c3. Calendar and Daily Notes implemented in part. S01 compatibility next. Apple proof open. Calendar and Library task writes only. No ink engine, canvas or schema changes.
+
 ## Docs F03.17 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-11 TK-19 · 2026-12-31
 
 Codex on codex/craft-tables from 0d97644. Daily Note groups for other task owners. Docs Calendar presentation only. No ink engine, canvas or document format changes.

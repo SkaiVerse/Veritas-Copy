@@ -15,7 +15,7 @@ F01 records the approved Inbox boundary. S01 compatibility and restore evidence 
   - Calendar displays adjacent civil-day cards and expands the selected day. Its two explicit actions retain destination and template validation.
   - Browsing `DocsCalendarView`, `DailyNoteSheet`, or `DocsDayLink` never creates notes or triggers template lookups.
   - `DocsCalendarView` resolves and validates `DocsDayTaskDestination` (`.existingDoc`, `.existingDaily`, or explicit opt-in `.newDaily`) **before** any template lookup.
-  - Scheduling a task into an existing non-daily Doc sets `details.scheduled` without creating a Daily Note or loading a Daily template.
+  - Scheduling a task into an existing non-daily Doc defaults `details.scheduled` to the chosen day and respects explicit clearing or a different date without creating a Daily Note or loading a Daily template.
   - `Move to Daily Note` saves the destination **first** (`saveExternalCapture`) before removing the source block. Cross-document Undo is **not** atomic: if the app terminates after destination persistence and before source removal, inspect both owners before retrying. Materialize the source identity, verify the saved destination, then persist removal. Another append of the same block ID stops with an inspection message. Never delete by title.
 - **Completed recovery (`D03.3`):**
   - `DocsPlannedTask.ordered(on:rows:zone:)` and `DocsPlannedTask.completed(on:rows:zone:)` share one internal `matching(_:rows:completed:zone:)` rule and one deterministic sort (`title → noteTitle → noteID → ordinal`), with separate inclusion criteria. Open matches any badge. Completed matches scheduled civil day only (owner Test 25). Due, reminder and Daily alone never establish completion time.

@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.18 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-16 TK-22 · 2026-12-31
+
+Creation correction for comparisons 28 and 29. The form offered Schedule Off, then silently reapplied the original day. Retain the initial date, respect explicit clearing or replacement, use Tasks date normalization, show the chosen schedule and stop cancelled or skipped-day requests before capture. Preserve GAP-10.
+
 ## Docs F03.17 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 WD-11 TK-19 · 2026-12-31
 
 Comparisons 34–35. Keep editable tasks in the Daily Note card. Show other Docs in separate expandable groups for planned work, rollover on Today and completed schedules. Use mounted snapshots and omit a missing live peer instead of reading its saved copy. Route source jumps through the existing pane coordinator.

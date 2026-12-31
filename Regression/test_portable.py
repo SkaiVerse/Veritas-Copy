@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_creation_keeps_clear_and_shares_task_date_rules(self):
+        view = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
+        commit = view[view.index("private func addTask("):view.index("private func updateOwners(")]
+        self.assertNotIn("payload.details.scheduled =", commit)
+        for token in ("draft.day.date() != nil", "details: details.atStoragePrecision", "try Task.checkCancellation()"):
+            self.assertIn(token, commit)
+        sheet = view[view.index("private struct DocsCalendarTaskSheet"):]
+        for token in ("TextBlockTask(scheduled: day.date())", "DocsTaskTiming.date(picked, for: field)",
+                      "DocsTaskTiming.date(date, for: field)", "guard enabled else { value.wrappedValue = nil",
+                      "No schedule.", ".disabled(saving)"):
+            self.assertIn(token, sheet)
+
     def test_f03_daily_external_projection_uses_live_sources_and_never_edits_them(self):
         app = Path("App/Sources/Editor")
         code = (app / "DocsTasksAndDaily.swift").read_text(encoding="utf-8")
