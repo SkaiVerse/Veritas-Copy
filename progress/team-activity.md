@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.28 · IT-20 IT-19 IT-15 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from eb858a1. Review mixed migration inputs and identify changed retries before publication. No changes to either handwriting mode.
+
 ## Docs S04.27 · IT-19 IT-12 IT-15 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from bf72b07. Validate supplied TextBundle members before import approval. No changes to either handwriting mode.

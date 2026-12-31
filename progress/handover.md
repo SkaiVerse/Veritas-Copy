@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.28 · IT-20 IT-19 IT-15 BK-14 · 2026-12-31
+
+codex/craft-tables after eb858a1cd333cc8459f0320ff7e7b65190623f77. Local only. Windows Python 3.11. Comparison 136. Accept supplied Markdown and TextBundle members for in-memory review. Return one outcome per source and distinct outcomes for ambiguous identities, failed inputs and verified retries. Bind retry keys to source, destination and ordered member bytes. No live import, provider, ID persistence or cross-tool workspace reconstruction.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-20 IT-19 IT-15 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 366 tests. IT-20 hosted test covers equal titles, failed and unsupported inputs, exact retry, changed bytes, duplicate identity and another destination. |
+| Local Apple suite | IT-20 IT-19 IT-15 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-20 IT-19 IT-15 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Source-specific adapters, durable receipts, transaction recovery and shared importer approval remain open. Next assess version recovery to a disposable copy. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs S04.27 · IT-19 IT-12 IT-15 BK-14 · 2026-12-31
 
 codex/craft-tables after bf72b07f6be3199e54ddf98154e4dc93c2734df1. Local only. Windows Python 3.11. Comparison 134. Inspect bounded in-memory TextBundle v2 Markdown packages without opening file paths. Reject aliases, malformed names, multiple bodies, transient packages and missing direct attachments. Recognize standalone Docs attachment lines outside fenced code, leave unsupported syntax literal and list unreferenced files. No importer registration or Library changes.

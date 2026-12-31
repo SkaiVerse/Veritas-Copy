@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.28 · IT-20 IT-19 IT-15 BK-14 · 2026-12-31
+
+Comparison 136. Accept supplied Markdown and TextBundle members for in-memory review. Return one outcome per source and distinct outcomes for ambiguous identities, failed inputs and verified retries. Bind retry keys to source, destination and ordered member bytes. No live import, provider, ID persistence or cross-tool workspace reconstruction.
+
 ## Docs S04.27 · IT-19 IT-12 IT-15 BK-14 · 2026-12-31
 
 Comparison 134. Inspect bounded in-memory TextBundle v2 Markdown packages without opening file paths. Reject aliases, malformed names, multiple bodies, transient packages and missing direct attachments. Recognize standalone Docs attachment lines outside fenced code, leave unsupported syntax literal and list unreferenced files. No importer registration or Library changes.

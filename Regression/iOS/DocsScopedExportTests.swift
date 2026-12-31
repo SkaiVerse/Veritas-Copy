@@ -7,6 +7,26 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testMigrationPreviewKeepsPerItemFailuresAndChecksVerifiedRetries() async throws {
+        typealias Review = DocsMigrationReview
+        let dest = UUID()
+        let a = Review.Source(id: "a", title: "Same", input: .markdown(Data("First".utf8)))
+        let b = Review.Source(id: "b", title: "Same", input: .unsupported)
+        let c = Review.Source(id: "c", title: "Same", input: .bundle([]))
+        let first = try await Review.inspect([a, b, c], destination: dest, verified: [])
+        XCTAssertEqual(first.results.count, 3)
+        guard case .ready(let receipt, _, _, _) = first.results[0],
+              case .failed = first.results[1], case .failed = first.results[2] else { return XCTFail() }
+        let retry = try await Review.inspect([a, b, b], destination: dest, verified: [receipt])
+        guard case .alreadyImported = retry.results[0], case .ambiguous = retry.results[1],
+              case .ambiguous = retry.results[2] else { return XCTFail() }
+        let newer = Review.Source(id: "a", title: "Same", input: .markdown(Data("New".utf8)))
+        let changed = try await Review.inspect([newer], destination: dest, verified: [receipt])
+        guard case .changed = changed.results[0] else { return XCTFail() }
+        let other = try await Review.inspect([a], destination: UUID(), verified: [receipt])
+        guard case .ready = other.results[0] else { return XCTFail() }
+    }
+
     func testWordPreviewAndSynchronousArtifactAreIdenticalForActivePage() async throws {
         let (source, _, _) = try fixture()
         let options = DocsExportOptions(scope: .activePage, format: .word, newPagePerSubpage: true)

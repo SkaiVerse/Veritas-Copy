@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_migration_review_requires_destination_and_preserves_partial_failures(self):
+        src = Path("App/Sources/DocumentIO/DocsMigrationReview.swift").read_text(encoding="utf-8")
+        for token in ("$0.destination == destination", "counts[source.id]?.count == 1", "include(Data(file.path.utf8))",
+                      "include(file.bytes)", "previous == key ? .alreadyImported : .changed", "catch is CancellationError",
+                      "rows.append(.failed", "TextBundleReview(files", "MarkdownImporter.parse"):
+            self.assertIn(token, src)
+        self.assertNotIn("publishImportedCopy", src)
+        self.assertNotIn("VeritasLibraryStore", src)
+
     def test_s04_textbundle_review_never_opens_sources_or_publishes(self):
         src = Path("Packages/VeritasKit/Sources/FileParsers/TextBundleReview.swift").read_text(encoding="utf-8")
         for token in ("seen.insert(path.lowercased())", "info.version == 2", "info.transient != true", "texts.count == 1",

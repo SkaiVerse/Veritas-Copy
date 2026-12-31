@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.28 · IT-20 IT-19 IT-15 BK-14 · 2026-12-31
+
+S04.28 remains unverified on Apple. Source-specific adapters, durable receipts, transaction recovery and shared importer approval remain open. Next assess version recovery to a disposable copy.
+
 ## Docs S04.27 · IT-19 IT-12 IT-15 BK-14 · 2026-12-31
 
 S04.27 remains unverified on Apple. Files provider acquisition, richer link resolution, attachment publication and reopen proof remain gated by S01.4 and owner decisions. Next handle guided migration preview and cancellation.

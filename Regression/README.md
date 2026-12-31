@@ -1,5 +1,9 @@
 # Regression execution guide
 
+## IT-20 · Migration review
+
+Inspect DocsMigrationReview using disposable data only. Repeat with duplicate source IDs, reordered package members, a changed body and an unrelated destination. Before enabling migration require a verified durable receipt tied to destination readback, conflict handling, source-specific conversion, interrupted writes and rollback without touching the source.
+
 ## IT-19 · Read-only TextBundle review
 
 Run MarkdownImporterTests and inspect TextBundleReview against exported v2 members. Test case variants, Unicode normalization, encoded separators, unknown types, repeated links and code samples. Files-provider acquisition and publication remain gated. Reopen and verify exact attachment bytes before enabling an importer.
