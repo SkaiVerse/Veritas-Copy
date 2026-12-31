@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g04_toolbar_retains_extra_commands_outside_reference_action_group(self):
+        source = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        menu = source[source.index("private var codeOptions:"):source.index("var body: some View", source.index("private var codeOptions:"))]
+        for item in ['Toggle("Wrap Lines"', "Preview Highlighted Code", 'Button("Cancel"', "Remove Code Block",
+                     "Custom ID preserved", "Custom theme uses Auto colors"]:
+            self.assertIn(item, menu)
+        actions = source[source.index("ToolbarItemGroup(placement: .topBarTrailing)"):source.index("struct DocsEquationPreview")]
+        keys = ["DocsSyntaxPicker(themes: true", "DocsSyntaxPicker(themes: false", "UIPasteboard.general.string = source",
+                "save(.code(saveOptions.legacy, source))"]
+        offsets = [actions.index(key) for key in keys]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertNotIn("confirmRemoval = true", actions)
+
     def test_g04_equation_preview_tracks_appearance_and_input(self):
         source = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
         view = source[source.index("struct DocsEquationEditorSheet"):source.index("private struct DocsCodePreviewTextView")]

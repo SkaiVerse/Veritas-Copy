@@ -191,7 +191,40 @@ struct DocsCodeEditorSheet: View {
     private var bgColor: Color { Color(uiColor: TextContentRenderer.uiColor(codePalette.background)) }
     private var barColor: Color { Color(uiColor: TextContentRenderer.uiColor(codePalette.gutterBackground)) }
     private var fgColor: Color { Color(uiColor: TextContentRenderer.uiColor(codePalette.foreground)) }
-    private var borderColor: Color { Color(uiColor: TextContentRenderer.uiColor(codePalette.border)) }
+
+    private var codeOptions: some View {
+        Menu {
+            Section {
+                Toggle("Wrap Lines", isOn: $wrapLines)
+                if !readOnly {
+                    Button(showPreview ? "Edit Source" : "Preview Highlighted Code",
+                           systemImage: showPreview ? "pencil" : "eye") { showPreview.toggle() }
+                }
+            } header: {
+                Text("\(resolvedLanguage.displayName) · \(resolvedTheme.displayName)")
+            }
+            if resolvedLanguage.isUnknown { Text("Custom ID preserved") }
+            if resolvedTheme.isUnknown { Text("Custom theme uses Auto colors") }
+            if !readOnly {
+                Section {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                    if request.existing != nil {
+                        Button("Remove Code Block", role: .destructive) { confirmRemoval = true }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(showPreview ? "Preview" : "Code").font(.headline)
+                Image(systemName: "chevron.down").font(.caption2.bold())
+            }
+            .foregroundStyle(fgColor)
+            .frame(minHeight: 44)
+        }
+        .accessibilityLabel("Code options")
+        .accessibilityValue(Text("\(resolvedLanguage.displayName), \(resolvedTheme.displayName)"))
+    }
 
     var body: some View {
         NavigationStack {
@@ -233,31 +266,8 @@ struct DocsCodeEditorSheet: View {
                         .background(barColor)
                 }
 
-                HStack(spacing: 12) {
-                    if request.existing != nil && !readOnly {
-                        Button("Remove Code Block", role: .destructive) { confirmRemoval = true }
-                            .font(.caption.weight(.semibold))
-                    } else {
-                        Text(resolvedLanguage.displayName)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(fgColor.opacity(0.75))
-                    }
-                    Spacer()
-                    Text(resolvedTheme.isUnknown ? "\(resolvedTheme.displayName) (Fallback: Auto)" : resolvedTheme.displayName)
-                        .font(.caption2)
-                        .foregroundStyle(fgColor.opacity(0.6))
-                    if resolvedLanguage.isUnknown {
-                        Text("Custom ID preserved")
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(barColor)
-                .overlay(alignment: .top) { Rectangle().fill(borderColor).frame(height: 0.5) }
             }
-            .navigationTitle("Code")
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarBackground(barColor, for: .navigationBar)
@@ -266,32 +276,16 @@ struct DocsCodeEditorSheet: View {
                 Button("Remove Code Block", role: .destructive) { save(nil) }
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(readOnly ? "Done" : "Cancel") { dismiss() }
-                }
+                ToolbarItem(placement: .topBarLeading) { codeOptions }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        wrapLines.toggle()
-                    } label: {
-                        Image(systemName: wrapLines ? "arrow.turn.down.left" : "arrow.left.and.right.text.vertical")
-                    }
-                    .accessibilityLabel(wrapLines ? "Disable line wrapping" : "Enable line wrapping")
-
                     if !readOnly {
-                        Button {
-                            showPreview.toggle()
-                        } label: {
-                            Image(systemName: showPreview ? "pencil" : "eye")
-                        }
-                        .accessibilityLabel(showPreview ? "Edit source" : "Preview highlighted code")
+                        DocsSyntaxPicker(themes: true, dark: scheme == .dark,
+                                         original: request.codeThemeID, selection: $themeID)
+                            .tint(fgColor)
+                        DocsSyntaxPicker(themes: false, dark: scheme == .dark,
+                                         original: request.codeLanguageID, selection: $languageID)
+                            .tint(fgColor)
                     }
-
-                    DocsSyntaxPicker(themes: true, dark: scheme == .dark,
-                                     original: request.codeThemeID, selection: $themeID)
-                        .disabled(readOnly)
-                    DocsSyntaxPicker(themes: false, dark: scheme == .dark,
-                                     original: request.codeLanguageID, selection: $languageID)
-                        .disabled(readOnly)
 
                     Button {
                         UIPasteboard.general.string = source
@@ -299,16 +293,23 @@ struct DocsCodeEditorSheet: View {
                     } label: {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     }
-                    .accessibilityLabel("Copy source")
+                    .tint(fgColor)
+                    .accessibilityLabel(copied ? "Source copied" : "Copy source")
 
-                    if !readOnly {
+                    if readOnly {
+                        Button("Done") { dismiss() }
+                    } else {
                         Button {
                             save(.code(saveOptions.legacy, source))
                         } label: {
                             Image(systemName: "checkmark")
-                                .fontWeight(.bold)
+                                .font(.body.bold())
+                                .foregroundStyle(Color.black)
+                                .frame(width: 32, height: 32)
+                                .background(.cyan, in: Circle())
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
-                        .tint(.cyan)
                         .disabled(source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityLabel("Save code")
                     }

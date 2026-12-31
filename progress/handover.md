@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G04.9 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+codex/craft-tables after ff884aa4945d978fb3f31cca4264b279fa269274. Local-only instruction in effect. Windows Python 3.11. V46 at 7, 13 and 23 seconds and Clip 10 at 11, 30 and 186 show the title at left and brush, language, copy and confirmation at right. Use the leading Code menu for Veritas Wrap, Preview, Cancel and confirmed removal with current metadata. Keep Done and Copy in Reading. Remove the permanent footer. Use the selected palette for controls.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-01 AC-02 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 274 tests. Portable command ordering, removal and custom ID checks. |
+| Local Apple suite | AC-01 AC-02 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-01 AC-02 AC-06 AC-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Compare live narrow widths, dark and light menus, hardware Escape, Reading, VoiceOver, theme contrast, cursor and keyboard. Next verify inline code separation. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G04.8 · AC-03 AC-06 AC-16 · 2026-12-31
 
 codex/craft-tables after c5efe703530f3d4f49b5e64c2e5e2c65d4bd9cea. Local-only instruction in effect. Windows Python 3.11. Update the pinned preview on source and appearance changes. Keep the previous valid expression labeled during malformed input, rerender it for a different appearance and clear it for blank input. Remove redundant equation renders in the view body. The Save action uses only the live source.

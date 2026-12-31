@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G04.9 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+Device verification remains open for G04.9. Compare live narrow widths, dark and light menus, hardware Escape, Reading, VoiceOver, theme contrast, cursor and keyboard. Next verify inline code separation.
+
 ## Docs G04.8 · AC-03 AC-06 AC-16 · 2026-12-31
 
 Device verification remains open for G04.8. Check dark mode, keyboard, VoiceOver and failed Save feedback with the real renderer. Next consolidate code controls.

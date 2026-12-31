@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G04.9 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
+
+V46 at 7, 13 and 23 seconds and Clip 10 at 11, 30 and 186 show the title at left and brush, language, copy and confirmation at right. Use the leading Code menu for Veritas Wrap, Preview, Cancel and confirmed removal with current metadata. Keep Done and Copy in Reading. Remove the permanent footer. Use the selected palette for controls.
+
 ## Docs G04.8 · AC-03 AC-06 AC-16 · 2026-12-31
 
 Update the pinned preview on source and appearance changes. Keep the previous valid expression labeled during malformed input, rerender it for a different appearance and clear it for blank input. Remove redundant equation renders in the view body. The Save action uses only the live source.
