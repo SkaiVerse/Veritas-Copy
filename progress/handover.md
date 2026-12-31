@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.14 · AC-13 IT-08 IT-13 IT-14 · 2026-12-31
+
+codex/craft-tables after eecfecb137bffbb9b0853090decb95c6eb1e65fb. Local-only instruction in effect. Windows Python 3.11. Comparison 143 and V41. Reviewed PDF stretched ink and included off-page extents while TextBundle omitted paper. Render the finite authored page and the same paper view once per output. Center the image at a uniform print scale. Keep valid empty pages, verify the exact bytes decoded and reject missing reviewed assets. No drawing is mutated.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-13 IT-08 IT-13 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 291 tests. Hosted four distinct blank papers, size and missing or changed bytes. Portable shared rendering, finite bounds and aspect checks. |
+| Local Apple suite | AC-13 IT-08 IT-13 IT-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-13 IT-08 IT-13 IT-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+On Apple inspect actual PDF, PNG and bundle against the four-corner Sketch in each orientation. Verify both handwriting modes separately. Next check bundle completeness and filenames. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.13 · IT-12 ST-05 · 2026-12-31
 
 codex/craft-tables after dff83ec56351799b13493b2fc8a7b4f38e9f1ead. Local-only instruction in effect. Windows Python 3.11. Use only local picker URLs. Preserve the early size rejection and independently enforce 8 MiB during cancellable short reads, including an EOF probe. Propagate cancellation and the existing file-size guidance. Preserve security-scoped access and the isolated Markdown flow.

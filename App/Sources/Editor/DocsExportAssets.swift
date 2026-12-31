@@ -195,6 +195,18 @@ extension DocsExportPayload {
         }
     }
 
+    static func sketchImage(_ sketch: DocsSketchObject, directory: URL,
+                            reviewed: [String: DocsExportFiles.Fingerprint]? = nil) -> UIImage? {
+        let name = sketch.drawingFilename
+        guard let url = localAsset(name, directory: directory) else { return nil }
+        let expected: DocsExportFiles.Fingerprint?
+        if let reviewed { expected = reviewed[name] }
+        else { expected = try? DocsExportFiles.fingerprint(url) }
+        guard let expected, let data = try? DocsExportFiles.checkedBytes(url, expected: expected),
+              let drawing = try? PKDrawing(data: data) else { return nil }
+        return DocsSketchPage.exportImage(sketch, drawing: drawing)
+    }
+
     func writeBundle(directory: URL, reviewed: [String: DocsExportFiles.Fingerprint]? = nil) throws -> URL {
         let pins = try reviewed ?? DocsExportFiles.bundleFingerprints(fragments, directory: directory)
         let fm = FileManager.default
@@ -233,11 +245,8 @@ extension DocsExportPayload {
                 guard let png = Self.photo(image, directory: directory, reviewed: pins)?.pngData() else { throw DocsExportAssetError.unavailable }
                 try writeChecked(png, to: target(image.id, ext: "png"))
             case .sketch(let sketch):
-                guard let src = Self.localAsset(sketch.drawingFilename, directory: directory),
-                      let ink = try? DocsExportFiles.checkedBytes(src, expected: pins[sketch.drawingFilename]),
-                      let drawing = try? PKDrawing(data: ink) else { throw DocsExportAssetError.unavailable }
-                let rect = CGRect(x: 0, y: 0, width: sketch.canvasWidth, height: sketch.canvasHeight)
-                guard let data = drawing.image(from: rect, scale: 1).pngData() else { throw DocsExportAssetError.unavailable }
+                guard let data = Self.sketchImage(sketch, directory: directory, reviewed: pins)?.pngData()
+                else { throw DocsExportAssetError.unavailable }
                 try writeChecked(data, to: target(sketch.id, ext: "png"))
             default: continue
             }

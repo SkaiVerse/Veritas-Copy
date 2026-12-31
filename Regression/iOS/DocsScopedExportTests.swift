@@ -7,6 +7,28 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testBoundedSketchExportKeepsEmptyPaperAndRequiresVerifiedBytes() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("paper.pkdrawing")
+        try PKDrawing().dataRepresentation().write(to: file)
+        let pins = [file.lastPathComponent: try DocsExportFiles.fingerprint(file)]
+        var images = Set<Data>()
+        for background in DocsSketchBackground.allCases {
+            let sketch = DocsSketchObject(drawingFilename: file.lastPathComponent, canvasWidth: 280, canvasHeight: 500,
+                                          background: background)
+            let image = try XCTUnwrap(DocsExportPayload.sketchImage(sketch, directory: root, reviewed: pins))
+            XCTAssertEqual(image.size, CGSize(width: 280, height: 500))
+            images.insert(try XCTUnwrap(image.pngData()))
+            XCTAssertNil(DocsExportPayload.sketchImage(sketch, directory: root, reviewed: [:]))
+        }
+        XCTAssertEqual(images.count, DocsSketchBackground.allCases.count)
+        try Data([1, 2]).write(to: file)
+        let sketch = DocsSketchObject(drawingFilename: file.lastPathComponent)
+        XCTAssertNil(DocsExportPayload.sketchImage(sketch, directory: root, reviewed: pins))
+    }
+
     func testScopedInlineMarkupEscapesTagsAndKeepsLiteralBackticks() throws {
         let code = "\u{60}<tag>😀\u{60}"
         let body = "SECRET " + code + " HIDDEN"

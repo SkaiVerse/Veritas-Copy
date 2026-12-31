@@ -336,12 +336,8 @@ enum DocsExportRenderer {
 
             @MainActor
             func drawSketch(_ sketch: DocsSketchObject) {
-                if let sURL = DocsExportPayload.localAsset(sketch.drawingFilename, directory: assetDirectory),
-                   (try? DocsExportFiles.fingerprint(sURL)) != nil,
-                   let data = try? Data(contentsOf: sURL),
-                   let drawing = try? PKDrawing(data: data),
-                   !drawing.strokes.isEmpty {
-                    let drawH: CGFloat = 150
+                if let image = DocsExportPayload.sketchImage(sketch, directory: assetDirectory) {
+                let drawH: CGFloat = 150
                     ensureSpace(drawH + 28)
                     let rect = CGRect(x: margin, y: cursorY + 6, width: min(contentWidth, 360), height: drawH)
                     cardFill.setFill()
@@ -350,10 +346,11 @@ enum DocsExportRenderer {
                     let border = UIBezierPath(roundedRect: rect, cornerRadius: 8)
                     border.lineWidth = 0.7
                     border.stroke()
-                    let src = CGRect(origin: .zero, size: CGSize(width: max(100, sketch.canvasWidth), height: max(100, sketch.canvasHeight)))
-                        .union(drawing.bounds)
-                    drawing.image(from: src, scale: 1.0).draw(in: rect.insetBy(dx: 6, dy: 6))
-                    cursorY += drawH + 12
+                    let scale = DocsSketchPage.scale(for: image.size, in: rect.size, inset: 6)
+                let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                image.draw(in: CGRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2,
+                                      width: size.width, height: size.height))
+                cursorY += drawH + 12
                     drawPaginatedText("Sketch: \(sketch.title)", font: UIFont.italicSystemFont(ofSize: 10), color: mutedColor)
                     cursorY += 4
                 } else {

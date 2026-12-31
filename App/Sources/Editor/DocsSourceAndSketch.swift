@@ -1161,6 +1161,25 @@ private struct DocsCodeInputRepresentable: UIViewRepresentable {
 enum DocsSketchPage {
     static let standard = CGSize(width: 768, height: 512)
 
+    @MainActor static func exportImage(_ sketch: DocsSketchObject, drawing: PKDrawing) -> UIImage? {
+        guard (200...2048).contains(sketch.canvasWidth), (160...2048).contains(sketch.canvasHeight) else { return nil }
+        let page = CGSize(width: sketch.canvasWidth, height: sketch.canvasHeight)
+        let bounds = CGRect(origin: .zero, size: page)
+        let paper = DocsSketchPaper(background: sketch.background)
+            .frame(width: page.width, height: page.height)
+        let renderer = ImageRenderer(content: paper)
+        renderer.scale = 1
+        guard let background = renderer.uiImage else { return nil }
+        guard !drawing.strokes.isEmpty else { return background }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: page, format: format).image { _ in
+            background.draw(in: bounds)
+            drawing.image(from: bounds, scale: 1).draw(in: bounds)
+        }
+    }
+
     static func scale(for page: CGSize, in bounds: CGSize, inset: CGFloat = 14) -> CGFloat {
         guard bounds.width.isFinite, bounds.height.isFinite, page.width.isFinite, page.height.isFinite,
               page.width > 0, page.height > 0, bounds.width > inset * 2, bounds.height > inset * 2 else { return 0 }

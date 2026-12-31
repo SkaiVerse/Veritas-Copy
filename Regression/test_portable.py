@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_sketch_exports_use_the_finite_editor_paper_and_aspect(self):
+        root = Path("App/Sources/Editor")
+        assets = (root / "DocsExportAssets.swift").read_text(encoding="utf-8")
+        sheet = (root / "DocsExportSheet.swift").read_text(encoding="utf-8")
+        sketch = (root / "DocsSourceAndSketch.swift").read_text(encoding="utf-8")
+        self.assertIn("Self.sketchImage(sketch, directory: directory, reviewed: pins)", assets)
+        self.assertIn("DocsSketchPage.exportImage(sketch, drawing: drawing)", assets)
+        self.assertIn("DocsSketchPaper(background: sketch.background)", sketch[sketch.index("static func exportImage"):sketch.index("struct DocsSketchCardView")])
+        draw = sheet[sheet.index("func drawSketch"):sheet.index("func drawBadge")]
+        self.assertIn("DocsExportPayload.sketchImage(", draw)
+        self.assertIn("DocsSketchPage.scale(", draw)
+        self.assertNotIn(".union(drawing.bounds)", draw)
+
     def test_g05_markdown_provider_reads_are_bounded_offline_and_cancellable(self):
         source = Path("App/Sources/DocumentIO/DocsMarkdownImportBridge.swift").read_text(encoding="utf-8")
         reader = source[source.index("nonisolated static func readSource"):source.index("static func stage(")]

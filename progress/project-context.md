@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.14 · AC-13 IT-08 IT-13 IT-14 · 2026-12-31
+
+Comparison 143 and V41. Reviewed PDF stretched ink and included off-page extents while TextBundle omitted paper. Render the finite authored page and the same paper view once per output. Center the image at a uniform print scale. Keep valid empty pages, verify the exact bytes decoded and reject missing reviewed assets. No drawing is mutated.
+
 ## Docs G05.13 · IT-12 ST-05 · 2026-12-31
 
 Use only local picker URLs. Preserve the early size rejection and independently enforce 8 MiB during cancellable short reads, including an EOF probe. Propagate cancellation and the existing file-size guidance. Preserve security-scoped access and the isolated Markdown flow.
