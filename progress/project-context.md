@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G01.15 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
+
+The current Doc can now star or unstar from its own sidebar. Require a matching active lease, clean draft and successful navigation flush. Use the host save callback shared with Quick Entry to update both the note and summary in either pane. No saved-file reload, Trash for a mounted owner or peer metadata action.
+
 ## Docs G01.14 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
 
 Closed Doc rows in tabs, folders and Starred now offer a context menu. Recheck owner, read-only state, drafts, navigation and registered panes at action time. Confirm Trash with folder and title, invalidate the alert on pane changes, forget a tab only after success and report failures. Existing open and close routes remain intact.

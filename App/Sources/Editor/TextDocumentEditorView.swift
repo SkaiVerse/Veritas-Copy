@@ -2567,6 +2567,24 @@ public struct TextDocumentEditorView: View {
             showToast(DocsNavigationError.changed.localizedDescription)
             return
         }
+        if note.id == document.id {
+            // Publish through the same host used by Quick Entry. The secondary
+            // pane's normal typing save updates its file but not the Library card.
+            guard case .favorite(let enabled) = change, let publish = publishBoard,
+                  bridge.session.editors[bridge.role]?.lease === bridge.lease,
+                  document.layoutMode == .textDocument, document.deletedAt == nil,
+                  document.isPrivateDocBoard != true, document.isFavorite == note.isFavorite,
+                  enabled != note.isFavorite, textFlushBox.pendingBody == nil,
+                  textFlushBox.flushForNavigation?() == true,
+                  document.id == note.id, document.isFavorite == note.isFavorite else {
+                showToast(DocsNavigationError.pending.localizedDescription)
+                return
+            }
+            document.isFavorite = enabled
+            publish(document)
+            refreshRailNotes()
+            return
+        }
         var mounted = Set([bridge.primary, bridge.secondary].compactMap { $0 })
         for editor in bridge.session.editors.values where !editor.lease.retired { mounted.insert(editor.id) }
         do {

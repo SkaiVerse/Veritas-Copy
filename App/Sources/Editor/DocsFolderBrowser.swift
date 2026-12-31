@@ -215,11 +215,13 @@ struct DocsFolderBrowser: View {
         .accessibilityHint(folders.path(note))
         .accessibilityAddTraits(note.id == current ? .isSelected : [])
         .contextMenu {
-            if writable, change != nil, note.id != peer, note.id != current {
+            if writable, change != nil, note.id != peer {
                 Button(note.isFavorite ? "Unstar" : "Star", systemImage: note.isFavorite ? "star.slash" : "star") {
                     change?(note, .favorite(!note.isFavorite))
                 }
-                Button("Move to Trash", systemImage: "trash", role: .destructive) { pendingTrash = note }
+                if note.id != current {
+                    Button("Move to Trash", systemImage: "trash", role: .destructive) { pendingTrash = note }
+                }
             }
         }
     }

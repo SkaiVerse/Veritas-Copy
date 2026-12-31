@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G01.15 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
+
+Device verification remains open for G01.15. Check marked text and failed flush, secondary favorite after close, ordinary undo, persistence after relaunch and alerts.
+
 ## Docs G01.14 · IX-13 IX-14 IX-15 IX-19 IX-27 BK-14 · 2026-12-31
 
 Device verification remains open for G01.14. Exercise cancellation and retry from each row. Next add owner-local actions and swipe access. Check task alerts and backup after Trash and restore.

@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g01_current_doc_star_uses_flushed_live_owner_only(self):
+        editor = Path("App/Sources/Editor")
+        source = (editor / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        method = source[source.index("private func changeFolderDoc"):source.index("private func openRailDocument")]
+        live = method[method.index("if note.id == document.id"):method.index("var mounted")]
+        for part in ["case .favorite(let enabled)", "lease === bridge.lease", "textFlushBox.flushForNavigation?() == true",
+                     "document.id == note.id", "document.isFavorite = enabled", "publish(document)", "refreshRailNotes()"]:
+            self.assertIn(part, live)
+        self.assertNotIn("loadDocument", live)
+        self.assertNotIn("folderPublisher(", live)
+        self.assertLess(live.index("flushForNavigation"), live.index("document.isFavorite = enabled"))
+        self.assertLess(live.index("document.isFavorite = enabled"), live.index("publish(document)"))
+
     def test_g01_sidebar_trash_requires_confirmation_and_fresh_pane_ownership(self):
         editor = Path("App/Sources/Editor")
         browser = (editor / "DocsFolderBrowser.swift").read_text(encoding="utf-8")
