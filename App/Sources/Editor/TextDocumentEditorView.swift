@@ -2801,14 +2801,15 @@ public struct TextDocumentEditorView: View {
             try checkFolderOperation(operation)
             try chooseQuickTarget(target)
             quickReturn = nil
-        }, contentOwners: { planningOwners }, chooseContent: { hit, query in
+        }, contentOwners: { planningOwners }, chooseContent: { hit, query, views in
             try checkFolderOperation(operation)
-            try openContentHit(hit, query: query)
+            try openContentHit(hit, query: query, views: views)
             quickReturn = nil
         })
     }
 
-    private func openContentHit(_ hit: DocsContentSearch.Hit, query: DocsSearchQuery) throws {
+    private func openContentHit(_ hit: DocsContentSearch.Hit, query: DocsSearchQuery,
+                                views: [DocsContentSearch.ViewFields]) throws {
         guard let bridge = railBridge, blockJump == nil, railFolders.byID[hit.id] != nil,
               let card = NoteCardSummary.latestByID(bridge.currentNotes)[hit.id],
               card.isTextDocument, card.deletedAt == nil else { throw DocsNavigationError.changed }
@@ -2820,7 +2821,7 @@ public struct TextDocumentEditorView: View {
             guard hit.id != bridge.primary && hit.id != bridge.secondary else { throw DocsNavigationError.pending }
             current = try store.loadDocument(id: hit.id)
         }
-        try DocsContentSearch.validate(hit, query: query, current: current)
+        try DocsContentSearch.validate(hit, query: query, current: current, views: views)
         guard let block = hit.block else { try chooseQuickTarget(.root(hit.id)); return }
         let address = TextBlockAddress(noteID: hit.id, blockID: block)
         if hit.id == document.id, let relative = hit.relative {

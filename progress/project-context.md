@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.16 · IX-25 IX-30 IT-09 · 2026-12-31
+
+Comparison 48. Read each referenced Collection once per owner and project views in placement order. Mix visible field values with Doc terms and exclusions. Discard owners whose complete view cannot be evaluated. Keep a revision per placement and re-read before navigation. Cancel stale openings on query or Collection changes. Use only a proven placement block, with owner fallback for ambiguous serialized divider offsets. Record bodies remain in scoped Find.
+
 ## Docs S02.15 · IX-25 IX-30 IT-09 · 2026-12-31
 
 Comparison 48. Use only the Collection and saved view referenced by a placement. Validate identity, deletion, schema, filters, visible columns and visible board groups. Include all visible rows within an explicit work bound. Exclude record bodies, relation traversal, hidden fields and filtered lanes. Carry placement identity and revision for revalidation. No writer changes.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.16 · IX-25 IX-30 IT-09 · 2026-12-31
+
+Device verification remains open for S02.16. Verify live Collection updates, title ordering, unavailable views, exact placement jumps and disclosure across split panes. Next address emoji shorthand. Both handwriting modes require Apple device proof.
+
 ## Docs S02.15 · IX-25 IX-30 IT-09 · 2026-12-31
 
 Device verification remains open for S02.15. Next connect the projection to the cancellable owner scan and revalidate revisions on opening. Test filters, hidden lanes and both handwriting modes on device.

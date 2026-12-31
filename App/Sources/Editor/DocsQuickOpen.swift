@@ -12,7 +12,7 @@ struct DocsQuickOpen: View {
     let live: () -> [UUID: DocsQuickIndex]
     let choose: (DocsQuickTarget) throws -> Void
     let contentOwners: () -> [UUID: VeritasDocument]
-    let chooseContent: (DocsContentSearch.Hit, DocsSearchQuery) throws -> Void
+    let chooseContent: (DocsContentSearch.Hit, DocsSearchQuery, [DocsContentSearch.ViewFields]) throws -> Void
     @State private var contentActive = false
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
@@ -267,9 +267,15 @@ private struct DocsContentBrowser: View {
     let store: VeritasLibraryStore
     let mounted: Set<UUID>
     let live: () -> [UUID: VeritasDocument]
-    let choose: (DocsContentSearch.Hit, DocsSearchQuery) throws -> Void
+    let choose: (DocsContentSearch.Hit, DocsSearchQuery, [DocsContentSearch.ViewFields]) throws -> Void
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
+    private struct Opening: Equatable {
+        let key: Request
+        let index: Int
+        let hit: DocsContentSearch.Hit
+    }
+    @State private var opening: Opening?
     @State private var completed: Request?
     @State private var result = DocsContentSearch.Results()
     @State private var locations = [UUID: String]()
@@ -284,6 +290,7 @@ private struct DocsContentBrowser: View {
 
     var body: some View {
         let key = request
+        let pending = opening
         VStack(spacing: 0) {
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -298,7 +305,7 @@ private struct DocsContentBrowser: View {
             .padding()
             Divider()
             if key.term.isEmpty {
-                Text("Search titles, blocks, tables and attachments across Docs. Use Find inside a Doc for linked Collection records.")
+                Text("Search titles, blocks, tables, attachments and visible Collection fields. Use Find in the Doc for record bodies.")
                     .foregroundStyle(.secondary).padding()
                 Text(verbatim: "\"project plan\" -draft regex:202[0-9]").font(.callout.monospaced())
             } else if completed != key {
@@ -321,6 +328,11 @@ private struct DocsContentBrowser: View {
         }
         .onAppear { focused = true }
         .task(id: key) { await search(key) }
+        .task(id: pending) { if let pending { await deliver(pending) } }
+        .onReceive(NotificationCenter.default.publisher(for: CollectionStore.didChange)) { _ in
+            opening = nil
+            retry += 1
+        }
     }
 
     private var hitList: some View {
@@ -365,6 +377,7 @@ private struct DocsContentBrowser: View {
 
     @MainActor private func search(_ key: Request) async {
         guard !Task.isCancelled, key == request else { return }
+        opening = nil
         selected = 0
         completed = nil
         result = .init()
@@ -393,10 +406,20 @@ private struct DocsContentBrowser: View {
     private func open(_ index: Int, displayed: DocsContentSearch.Hit? = nil) {
         guard completed == request, result.hits.indices.contains(index),
               displayed == nil || displayed == result.hits[index] else { return }
+        opening = Opening(key: request, index: index, hit: result.hits[index])
+    }
+
+    @MainActor private func deliver(_ pending: Opening) async {
+        let index = pending.index
+        defer { if opening == pending { opening = nil } }
         do {
-            try choose(result.hits[index], DocsSearchQuery(request.term))
+            let views = try await DocsContentSearch.project(pending.hit.links, store: store.collections)
+            guard !Task.isCancelled, opening == pending, completed == request, request == pending.key,
+                  result.hits.indices.contains(index), result.hits[index] == pending.hit else { return }
+            try choose(result.hits[index], DocsSearchQuery(request.term), views)
             dismiss()
         } catch {
+            guard !Task.isCancelled, opening == pending, request == pending.key else { return }
             result = .init()
             problem = error.localizedDescription
         }

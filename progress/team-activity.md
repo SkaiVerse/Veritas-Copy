@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.16 · IX-25 IX-30 IT-09 · 2026-12-31
+
+Codex on codex/craft-tables from 7ab64c0. Include visible Collection values in Search Docs and recheck on open. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.15 · IX-25 IX-30 IT-09 · 2026-12-31
 
 Codex on codex/craft-tables from 8c51450. Project saved Collection fields for Search Docs. Reader connection pending. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

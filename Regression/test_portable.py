@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_search_reloads_view_revisions_before_delivery(self):
+        editor = Path("App/Sources/Editor")
+        code = (editor / "DocsContentSearch.swift").read_text(encoding="utf-8")
+        for token in (r"views.map(\.placement) == note.collectionReferences", r"revisions: views.map(\.revision)",
+                      "try await project(source.collectionReferences", "try match(current, query: query, views: views) == hit"):
+            self.assertIn(token, code)
+        quick = (editor / "DocsQuickOpen.swift").read_text(encoding="utf-8")
+        deliver = quick[quick.index("private func deliver(_ pending:"):quick.index("struct DocsTagBar")]
+        self.assertLess(deliver.index("try await DocsContentSearch.project"), deliver.index("try choose("))
+        self.assertIn("result.hits[index] == pending.hit", deliver)
+        self.assertIn("publisher(for: CollectionStore.didChange)", quick)
+
     def test_s02_search_collects_only_visible_saved_view_values(self):
         src = Path("App/Sources/Editor/DocsContentSearch.swift").read_text(encoding="utf-8")
         view = src[src.index("struct ViewFields"):src.index("struct Results")]

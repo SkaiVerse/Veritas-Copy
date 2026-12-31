@@ -13,6 +13,8 @@ enum DocsContentSearch {
         let preview: String
         let count: Int
         let titleMatch: Bool
+        let links: [CollectionReference]
+        let revisions: [UUID]
     }
 
     /// Held only during a checked block jump. Recompute absolute coordinates
@@ -92,6 +94,30 @@ enum DocsContentSearch {
         }
     }
 
+    static func project(_ links: [CollectionReference], store: CollectionStore?) async throws -> [ViewFields] {
+        guard !links.isEmpty else { return [] }
+        guard let store else { throw DocsNavigationError.unavailable }
+        var fields = [UUID: ViewFields]()
+        var remaining = 2_097_152
+        for group in Dictionary(grouping: links, by: { $0.collectionID }).values {
+            try Task.checkCancellation()
+            guard let id = group.first?.collectionID else { continue }
+            let item = try await store.load(id: id)
+            for link in group {
+                try Task.checkCancellation()
+                guard fields[link.id] == nil else { throw DocsNavigationError.changed }
+                let view = try ViewFields(link, item: item)
+                remaining -= view.values.reduce(0) { $0 + $1.utf16.count }
+                guard remaining >= 0 else { throw DocsSearchPattern.Failure.tooMuchWork }
+                fields[link.id] = view
+            }
+        }
+        return try links.map { link in
+            guard let result = fields[link.id] else { throw DocsNavigationError.unavailable }
+            return result
+        }
+    }
+
     struct Results: Sendable {
         var hits = [Hit]()
         var skipped = 0
@@ -102,7 +128,7 @@ enum DocsContentSearch {
         guard !store.isRecordDraft else { throw DocsNavigationError.unavailable }
         try Task.checkCancellation()
         let worker = Task.detached(priority: .userInitiated) {
-            try scan(cards, live: live, mounted: mounted, query: query) {
+            try await scan(cards, live: live, mounted: mounted, query: query, collections: store.collections) {
                 try store.loadDocument(id: $0)
             }
         }
@@ -112,14 +138,14 @@ enum DocsContentSearch {
 
     static func scan(_ cards: [NoteCardSummary], live: [UUID: VeritasDocument],
                      mounted: Set<UUID>, query: DocsSearchQuery,
-                     load: (UUID) throws -> VeritasDocument) throws -> Results {
+                     collections: CollectionStore? = nil, load: (UUID) throws -> VeritasDocument) async throws -> Results {
         guard query.problem == nil, !query.terms.isEmpty else { throw DocsSearchPattern.Failure.invalid }
         let eligible = NoteCardSummary.latestByID(cards)
         var result = Results()
         for card in eligible.values where card.isTextDocument && !card.isWhiteboard && card.deletedAt == nil {
             try Task.checkCancellation()
             do {
-                let hit = try autoreleasepool { () throws -> Hit? in
+                let source = try autoreleasepool { () throws -> VeritasDocument in
                     let owner: VeritasDocument
                     if let active = live[card.id] {
                         owner = active
@@ -131,8 +157,10 @@ enum DocsContentSearch {
                     }
                     guard owner.id == card.id, owner.deletedAt == nil, owner.layoutMode == .textDocument,
                           owner.isPrivateDocBoard != true else { throw DocsNavigationError.unavailable }
-                    return try match(owner, query: query)
+                    return owner
                 }
+                let views = try await project(source.collectionReferences, store: collections)
+                let hit = try autoreleasepool { try match(source, query: query, views: views) }
                 if let hit { result.hits.append(hit) }
             } catch is CancellationError {
                 throw CancellationError()
@@ -150,15 +178,17 @@ enum DocsContentSearch {
         return result
     }
 
-    static func validate(_ hit: Hit, query: DocsSearchQuery, current: VeritasDocument) throws {
+    static func validate(_ hit: Hit, query: DocsSearchQuery, current: VeritasDocument,
+                         views: [ViewFields] = []) throws {
         guard hit.id == current.id, hit.modified == current.modifiedAt,
-              try match(current, query: query) == hit else { throw DocsNavigationError.changed }
+              try match(current, query: query, views: views) == hit else { throw DocsNavigationError.changed }
     }
 
-    static func match(_ note: VeritasDocument, query: DocsSearchQuery) throws -> Hit? {
+    static func match(_ note: VeritasDocument, query: DocsSearchQuery, views: [ViewFields] = []) throws -> Hit? {
         guard note.layoutMode == .textDocument, note.deletedAt == nil, note.isPrivateDocBoard != true,
               query.problem == nil, !query.terms.isEmpty else { return nil }
         try Task.checkCancellation()
+        guard views.map(\.placement) == note.collectionReferences else { throw DocsNavigationError.changed }
         let positive = query.included
         var found = Set<Int>()
         var fields = Set<String>()
@@ -231,9 +261,21 @@ enum DocsContentSearch {
         for sketch in note.docsSketches ?? [] {
             guard try visit(sketch.title, key: "sketch-\(sketch.id)", block: valid(sketch.blockID)) else { return nil }
         }
+        for view in views {
+            var block: UUID?
+            if stable, !text.contains("---"), case .text(let offset) = view.placement.position(in: note).anchor,
+               (0...ns.length).contains(offset) {
+                block = index.blocks[index.index(at: offset)].id
+            }
+            let key = "collection-\(view.placement.id)"
+            for value in view.values {
+                guard try visit(value, key: key, block: block) else { return nil }
+            }
+        }
         guard found == positive else { return nil }
         return Hit(id: note.id, title: note.title, modified: note.modifiedAt, block: first?.block,
                    relative: first?.range, preview: first?.preview ?? note.title,
-                   count: fields.count, titleMatch: fields.contains("title"))
+                   count: fields.count, titleMatch: fields.contains("title"),
+                   links: note.collectionReferences, revisions: views.map(\.revision))
     }
 }

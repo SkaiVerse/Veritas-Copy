@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.16 · IX-25 IX-30 IT-09 · 2026-12-31
+
+codex/craft-tables after 7ab64c0795fe18fd880c008a48bfcd0e7b6c347a. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Read each referenced Collection once per owner and project views in placement order. Mix visible field values with Doc terms and exclusions. Discard owners whose complete view cannot be evaluated. Keep a revision per placement and re-read before navigation. Cancel stale openings on query or Collection changes. Use only a proven placement block, with owner fallback for ambiguous serialized divider offsets. Record bodies remain in scoped Find.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IX-25 IX-30 IT-09 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 310 tests. Hosted tests cover mixed terms, exclusions and missing placements. The existing cancellation test now requires the async reader to throw CancellationError. Portable checks cover revision loading, order and cancellation. |
+| Local Apple suite | IX-25 IX-30 IT-09 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IX-25 IX-30 IT-09 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify live Collection updates, title ordering, unavailable views, exact placement jumps and disclosure across split panes. Next address emoji shorthand. Both handwriting modes require Apple device proof. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.15 · IX-25 IX-30 IT-09 · 2026-12-31
 
 codex/craft-tables after 8c514504bf2e4fa32acab36d75b80032ef3c28c8. Local-only instruction in effect. Windows Python 3.11. Comparison 48. Use only the Collection and saved view referenced by a placement. Validate identity, deletion, schema, filters, visible columns and visible board groups. Include all visible rows within an explicit work bound. Exclude record bodies, relation traversal, hidden fields and filtered lanes. Carry placement identity and revision for revalidation. No writer changes.
