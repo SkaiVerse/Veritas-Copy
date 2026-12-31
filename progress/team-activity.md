@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G04.6 · AC-01 AC-03 AC-06 AC-16 · 2026-12-31
+
+Codex on codex/craft-tables from 303bd96. Check reopened code and equation writes before closing. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G04.5 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Codex on codex/craft-tables from a7969f1. Keep original code identifiers on a source-only edit. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G04.6 · AC-01 AC-03 AC-06 AC-16 · 2026-12-31
+
+Device verification remains open for G04.6. Exercise write failure, retry, removal, stale pane, record Cancel and undo after closing a full-screen editor. Next address equation input.
+
 ## Docs G04.5 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Device verification remains open for G04.5. Verify a full save, reopen, duplicate, restore and export cycle. Next guard existing source writes against failure.

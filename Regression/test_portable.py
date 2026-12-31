@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g04_existing_source_write_precedes_history_and_dismissal(self):
+        view = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        block = view[view.index("let checkedSource = DocsSourcePresentation"):view.index("private func handleShortcut")]
+        steps = ["guard ownsActivePane", "DocsSourcePresentation.matches(blocks[i].content, request.content)",
+                 "blocks[i].content = content", "if updated.richBodyRTFData == nil", "try DocsInsertionBody(",
+                 "try persistInsertion(updated)", "commitStructuredEdit(updated, focus: id, prepared: body, operation: request.id)"]
+        positions = [block.index(item) for item in steps]
+        self.assertEqual(positions, sorted(positions))
+
     def test_g04_editor_saves_raw_options_until_user_changes_choice(self):
         view = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
         editor = view[view.index("struct DocsCodeSaveOptions"):view.index("struct DocsEquationEditorSheet")]

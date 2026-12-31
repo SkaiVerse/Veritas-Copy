@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G04.6 · AC-01 AC-03 AC-06 AC-16 · 2026-12-31
+
+codex/craft-tables after 303bd963a772ff1e67806aa1962a5abcca7b3b0c. Local-only instruction in effect. Windows Python 3.11. Check active pane and source, detect canonically equivalent byte changes and prepare the same validated body as insertion. For legacy notes without RTF, encode the captured rich body first. A root Doc write must succeed before history, installation or dismissal. Keep enclosing record session durability and Classic routes unchanged.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-01 AC-03 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 271 tests. Hosted exact source comparison and portable save sequence checks. |
+| Local Apple suite | AC-01 AC-03 AC-06 AC-16 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-01 AC-03 AC-06 AC-16 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise write failure, retry, removal, stale pane, record Cancel and undo after closing a full-screen editor. Next address equation input. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G04.5 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 codex/craft-tables after a7969f1f783de53fa097816c451dfa055996806a. Local-only instruction in effect. Windows Python 3.11. Resolution trims unknown IDs and canonicalizes aliases for display. Compare each selected option to its original resolved ID. Keep raw identifiers and legacy fallback unless the corresponding choice actually changes. Clear metadata on removal. Use existing serialization.

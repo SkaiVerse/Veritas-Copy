@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G04.6 · AC-01 AC-03 AC-06 AC-16 · 2026-12-31
+
+Check active pane and source, detect canonically equivalent byte changes and prepare the same validated body as insertion. For legacy notes without RTF, encode the captured rich body first. A root Doc write must succeed before history, installation or dismissal. Keep enclosing record session durability and Classic routes unchanged.
+
 ## Docs G04.5 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Resolution trims unknown IDs and canonicalizes aliases for display. Compare each selected option to its original resolved ID. Keep raw identifiers and legacy fallback unless the corresponding choice actually changes. Clear metadata on removal. Use existing serialization.

@@ -5,6 +5,16 @@ import DocumentModel
 
 @MainActor
 final class DocsSourceAndSketchHostedTests: XCTestCase {
+    func testSourceSaveDistinguishesEquivalentUnicodeRepresentations() {
+        let composed = TextBlockContent.code(.swift, "é/")
+        let decomposed = TextBlockContent.code(.swift, "e\u{301}/")
+        XCTAssertEqual(composed, decomposed)
+        XCTAssertFalse(DocsSourcePresentation.matches(composed, decomposed))
+        XCTAssertTrue(DocsSourcePresentation.matches(composed, composed))
+        XCTAssertFalse(DocsSourcePresentation.matches(.equation("é"), .equation("e\u{301}")))
+        XCTAssertFalse(DocsSourcePresentation.matches(composed, nil))
+    }
+
     func testSourceOnlyEditKeepsOriginalIDsAndLegacyFallback() {
         for (raw, palette) in [("  custom/日本語  ", "\tNight 🌙 "), (" C++ ", " GitHub Dark ")] {
             let saved = DocsCodeSaveOptions(legacy: .swift, originalLanguage: raw, originalTheme: palette,

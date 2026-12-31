@@ -4408,9 +4408,15 @@ public struct TextDocumentEditorView: View {
             guard let i = blocks.firstIndex(where: { $0.id == id }), blocks[i].content == request.content else {
                 throw TextBlockError.stale
             }
+            let checkedSource = DocsSourcePresentation.fullScreen(content: request.content, classic: classicToolbars)
+            if checkedSource {
+                guard ownsActivePane, blocks[i].codeLanguageID == request.codeLanguageID,
+                      blocks[i].codeThemeID == request.codeThemeID,
+                      DocsSourcePresentation.matches(blocks[i].content, request.content) else { throw TextBlockError.stale }
+            }
             let nextLang = updateCodeMetadata ? codeLanguageID : blocks[i].codeLanguageID
             let nextTheme = updateCodeMetadata ? codeThemeID : blocks[i].codeThemeID
-            if blocks[i].content == content && blocks[i].codeLanguageID == nextLang &&
+            if DocsSourcePresentation.matches(blocks[i].content, content) && blocks[i].codeLanguageID == nextLang &&
                blocks[i].codeThemeID == nextTheme && newPrivateBoard == nil {
                 advancedTarget = nil
                 return
@@ -4429,7 +4435,19 @@ public struct TextDocumentEditorView: View {
                 updated.docsPrivateBoards = (updated.docsPrivateBoards ?? []) + [newPrivateBoard]
             }
             updated.modifiedAt = Date()
-            commitStructuredEdit(updated, focus: id)
+            if checkedSource {
+                if updated.richBodyRTFData == nil {
+                    let rich = request.snapshot.rich
+                    updated.richBodyRTFData = try rich.data(from: NSRange(location: 0, length: rich.length),
+                                                           documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+                }
+                let body = try DocsInsertionBody(updated, focus: id, caret: 0, dark: isPaperDark,
+                                                 width: max(220, effectiveColumnWidth - 4))
+                try persistInsertion(updated)
+                commitStructuredEdit(updated, focus: id, prepared: body, operation: request.id)
+            } else {
+                commitStructuredEdit(updated, focus: id)
+            }
         } else if let content {
             var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: content.title)
             var block = TextBlock(content: content)

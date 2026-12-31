@@ -6,6 +6,12 @@ import DocumentModel
 // MARK: - M6a: Craft V46 Line-Numbered Code Editor & Equation Editor (Modern Docs, D04.1-D04.3)
 
 enum DocsSourcePresentation {
+    static func matches(_ lhs: TextBlockContent?, _ rhs: TextBlockContent?) -> Bool {
+        guard lhs == rhs else { return false }
+        guard let lhs, let rhs else { return true }
+        return lhs.source.utf8.elementsEqual(rhs.source.utf8)
+    }
+
     static func fullScreen(_ kind: TextDocSlashOption.Kind, classic: Bool) -> Bool {
         !classic && (kind == .code || kind == .equation)
     }
