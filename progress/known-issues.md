@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S04.11 · IT-16 IT-08 IT-14 BK-14 · 2026-12-31
+
+Device verification remains open for S04.11. Next bind verified archives to reviewed source revisions. Run the Swift fixture, independent unzip and memory checks on Apple hardware.
+
 ## Docs S04.10 · IT-16 IT-08 IT-14 BK-14 · 2026-12-31
 
 Device verification remains open for S04.10. Next build a checked archive, revalidate live owners, then connect review. Verify independent extraction and both panes on iPad.

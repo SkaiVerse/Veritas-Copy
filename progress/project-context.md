@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.11 · IT-16 IT-08 IT-14 BK-14 · 2026-12-31
+
+Comparison 144. Construct a ZIP32 archive only from reviewed in-memory members. Detect path aliases and file versus directory collisions in either order. Verify names, order and payload with the separate FileParsers reader. No disk enumeration, imports or encoding changes to existing backups.
+
 ## Docs S04.10 · IT-16 IT-08 IT-14 BK-14 · 2026-12-31
 
 Comparison 144. Plan a selected subtree or all active Docs through the existing rail tree. Reject missing and duplicate ancestry, oversized batches and deep paths. Prefix safe components with independent file and folder ordinals. Keep empty groups out of text exports. Existing browsing and mirror settings are unchanged. No delivery yet.

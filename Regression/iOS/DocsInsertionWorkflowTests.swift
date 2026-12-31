@@ -302,6 +302,20 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testFolderArchiveMatchesIndependentZipfileBytesAndRejectsAliases() throws {
+        typealias Part = DocsOutputArchive.Part
+        let a = Part(path: "F1-學/D1-a.md", data: Data("123456789".utf8))
+        let b = Part(path: "F1-學/D2-b.md", data: Data("# Test\n".utf8))
+        // Python zipfile, ZIP_STORED, DOS, archive bit, default ZipInfo timestamp.
+        let fixture = "UEsDBBQAAAgAAAAAIQAmOfTLCQAAAAkAAAAOAAAARjEt5a24L0QxLWEubWQxMjM0NTY3ODlQSwMEFAAACAAAAAAhAJYUz1gHAAAABwAAAA4AAABGMS3lrbgvRDItYi5tZCMgVGVzdApQSwECFAAUAAAIAAAAACEAJjn0ywkAAAAJAAAADgAAAAAAAAAAACAAAAAAAAAARjEt5a24L0QxLWEubWRQSwECFAAUAAAIAAAAACEAlhTPWAcAAAAHAAAADgAAAAAAAAAAACAAAAA1AAAARjEt5a24L0QyLWIubWRQSwUGAAAAAAIAAgB4AAAAaAAAAAAA"
+        XCTAssertEqual(try DocsOutputArchive.encode([a, b]), try XCTUnwrap(Data(base64Encoded: fixture)))
+        for path in ["../oops", "/a", "a//b", "a\\b", "F1-學", a.path.uppercased(), a.path + "/x"] {
+            XCTAssertThrowsError(try DocsOutputArchive.encode([a, Part(path: path, data: b.data)]))
+        }
+        XCTAssertThrowsError(try DocsOutputArchive.encode([]))
+    }
+
+    @MainActor
     func testFolderExportScopesByIdentityAndNeverParsesTitles() throws {
         let a = LibrarySubject(name: "../Same")
         let b = LibrarySubject(name: "../Same")

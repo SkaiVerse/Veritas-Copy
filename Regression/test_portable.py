@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_independent_zip_fixture_and_archive_readback(self):
+        import base64, io, zipfile
+        tests = Path("Regression/iOS/DocsInsertionWorkflowTests.swift").read_text(encoding="utf-8")
+        fixture = tests.split('func testFolderArchiveMatchesIndependentZipfileBytes')[1].split('let fixture = "')[1].split('"')[0]
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(fixture, validate=True))) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(archive.namelist(), ["F1-學/D1-a.md", "F1-學/D2-b.md"])
+            self.assertEqual([archive.read(n) for n in archive.namelist()], [b"123456789", b"# Test\n"])
+        src = Path("App/Sources/Editor/DocsOutputArchive.swift").read_text(encoding="utf-8")
+        for token in ("!folders.contains(key)", "paths.insert(key).inserted", "!paths.contains(parent)",
+                      "size <= remaining", "reader.entryNames == parts.map", "reader.data(forEntry: part.path) == part.data"):
+            self.assertIn(token, src)
+
     def test_s04_folder_selection_is_structural_and_bounded(self):
         src = Path("App/Sources/Editor/DocsFolderExport.swift").read_text(encoding="utf-8")
         for token in ("paths[parent]", "folders.contents(row.id)", "folders.duplicateDividers.contains(id)",

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S04.11 · IT-16 IT-08 IT-14 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from 601f420. Write bounded ZIP output and verify every path and byte. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S04.10 · IT-16 IT-08 IT-14 BK-14 · 2026-12-31
 
 Codex on codex/craft-tables from a302ee4. Resolve export paths by folder identity and bound each selection. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

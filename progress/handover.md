@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.11 · IT-16 IT-08 IT-14 BK-14 · 2026-12-31
+
+codex/craft-tables after 601f420d80cdc2f5c0252726d440bcf6c9c33812. Local-only instruction in effect. Windows Python 3.11. Comparison 144. Construct a ZIP32 archive only from reviewed in-memory members. Detect path aliases and file versus directory collisions in either order. Verify names, order and payload with the separate FileParsers reader. No disk enumeration, imports or encoding changes to existing backups.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-16 IT-08 IT-14 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 349 tests. Python zipfile verifies the two-member Unicode fixture and CRC. Hosted Swift checks byte equivalence to that fixture, empty output, traversal and alias failures. |
+| Local Apple suite | IT-16 IT-08 IT-14 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-16 IT-08 IT-14 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next bind verified archives to reviewed source revisions. Run the Swift fixture, independent unzip and memory checks on Apple hardware. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.10 · IT-16 IT-08 IT-14 BK-14 · 2026-12-31
 
 codex/craft-tables after a302ee40ef29f4ccbb6ba2f9a2f95367acc27cd0. Local-only instruction in effect. Windows Python 3.11. Comparison 144. Plan a selected subtree or all active Docs through the existing rail tree. Reject missing and duplicate ancestry, oversized batches and deep paths. Prefix safe components with independent file and folder ordinals. Keep empty groups out of text exports. Existing browsing and mirror settings are unchanged. No delivery yet.
