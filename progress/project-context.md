@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S04.12 · IT-16 IT-15 BK-14 IN-11 · 2026-12-31
+
+Comparison 144. Added a read-only Library method for closed text Doc export and a revision comparison on existing snapshots. Require exact file hashes, regular files, correct owner and no pending writes. Exclude deleted Docs, drafts, boards and templates. No loader changes or new persisted fields.
+
 ## Docs S04.11 · IT-16 IT-08 IT-14 BK-14 · 2026-12-31
 
 Comparison 144. Construct a ZIP32 archive only from reviewed in-memory members. Detect path aliases and file versus directory collisions in either order. Verify names, order and payload with the separate FileParsers reader. No disk enumeration, imports or encoding changes to existing backups.

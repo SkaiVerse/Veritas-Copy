@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S04.12 · IT-16 IT-15 BK-14 IN-11 · 2026-12-31
+
+codex/craft-tables after a3f23233f899808dd1abfed4b627e401fa32b885. Local-only instruction in effect. Windows Python 3.11. Comparison 144. Added a read-only Library method for closed text Doc export and a revision comparison on existing snapshots. Require exact file hashes, regular files, correct owner and no pending writes. Exclude deleted Docs, drafts, boards and templates. No loader changes or new persisted fields.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | IT-16 IT-15 BK-14 IN-11 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 350 tests. Package test covers same-timestamp edits, a missing ID, pending save byte stability and template exclusion. Portable checks inspect read-only guards. |
+| Local Apple suite | IT-16 IT-15 BK-14 IN-11 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | IT-16 IT-15 BK-14 IN-11 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next connect this reader to the batch renderer. Exercise concurrent saves, same-second replacement and large batches on Apple. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S04.11 · IT-16 IT-08 IT-14 BK-14 · 2026-12-31
 
 codex/craft-tables after 601f420d80cdc2f5c0252726d440bcf6c9c33812. Local-only instruction in effect. Windows Python 3.11. Comparison 144. Construct a ZIP32 archive only from reviewed in-memory members. Detect path aliases and file versus directory collisions in either order. Verify names, order and payload with the separate FileParsers reader. No disk enumeration, imports or encoding changes to existing backups.

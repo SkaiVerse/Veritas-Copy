@@ -928,6 +928,10 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         public let manifest: LibraryManifest
         fileprivate let catalogHash: String
         fileprivate var notes: [UUID: String]
+
+        public func matchesExportRevision(_ other: RestoreSnapshot) -> Bool {
+            catalogHash == other.catalogHash && notes == other.notes
+        }
     }
 
     private func noteRevision(_ id: UUID) throws -> String {
@@ -978,6 +982,26 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             }
             return RestoreSnapshot(manifest: manifest, catalogHash: Self.sha256Hex(of: bytes), notes: revisions)
         }
+    }
+
+    /// Closed Doc export only. Never flush, repair, update indexes or expose a
+    /// different revision under an earlier title. Recheck the batch at handoff.
+    public func readExportDocument(_ id: UUID, from snapshot: RestoreSnapshot) throws -> VeritasDocument {
+        let bytes: Data = try ioQueue.sync {
+            try requireReady()
+            guard !isRecordDraft, pendingManifest == nil, pendingDocSaves[id] == nil,
+                  let revision = snapshot.notes[id] else { throw TextBlockError.stale }
+            let url = noteURL(for: id)
+            let flags = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+            guard flags.isSymbolicLink != true, flags.isRegularFile == true else { throw TextBlockError.stale }
+            let data = try Data(contentsOf: url)
+            guard Self.sha256Hex(of: data) == revision else { throw TextBlockError.stale }
+            return data
+        }
+        let document = try makeDecoder().decode(VeritasDocument.self, from: bytes)
+        guard document.id == id, document.layoutMode == .textDocument, document.deletedAt == nil,
+              document.isPrivateDocBoard != true, document.isContentTemplate != true else { throw TextBlockError.stale }
+        return document
     }
 
     public func observeRestoreTarget(_ id: UUID, in snapshot: inout RestoreSnapshot) throws {

@@ -3,6 +3,35 @@ import XCTest
 @testable import DocumentModel
 
 final class RestorePublicationTests: XCTestCase {
+    func testClosedExportRefusesSameSecondReplacementsAndDoesNotFlushEdits() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        var doc = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "First")
+        try store.saveDocument(doc)
+        try store.saveManifest(.init(summaries: [NoteCardSummary(from: doc)]))
+        let initial = try store.taskEditSnapshot(for: [doc.id])
+        XCTAssertEqual(try store.readExportDocument(doc.id, from: initial).richBodyPlainText, "First")
+        XCTAssertThrowsError(try store.readExportDocument(UUID(), from: initial))
+        doc.richBodyPlainText = "Second"
+        try store.saveDocument(doc)
+        XCTAssertThrowsError(try store.readExportDocument(doc.id, from: initial))
+        let next = try store.taskEditSnapshot(for: [doc.id])
+        XCTAssertFalse(initial.matchesExportRevision(next))
+        XCTAssertTrue(try next.matchesExportRevision(store.taskEditSnapshot(for: [doc.id])))
+        let file = store.noteURL(for: doc.id)
+        let before = try Data(contentsOf: file)
+        doc.richBodyPlainText = "Pending"
+        store.scheduleSaveDocument(doc, debounce: 600)
+        XCTAssertThrowsError(try store.readExportDocument(doc.id, from: next))
+        XCTAssertEqual(try Data(contentsOf: file), before)
+        try store.flushPendingSavesOrThrow()
+        doc.isContentTemplate = true
+        try store.saveDocument(doc)
+        let template = try store.taskEditSnapshot(for: [doc.id])
+        XCTAssertThrowsError(try store.readExportDocument(doc.id, from: template))
+    }
+
     func testImportedCopyRequiresCatalogAndFailedSaveKeepsReadablePredecessor() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

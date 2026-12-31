@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s04_closed_export_reads_only_checked_bytes_without_writes(self):
+        source = Path("Packages/VeritasKit/Sources/DocumentModel/VeritasLibraryStore.swift").read_text(encoding="utf-8")
+        src = source.split("public func readExportDocument")[1].split("public func observeRestoreTarget")[0]
+        for token in ("!isRecordDraft", "pendingManifest == nil", "pendingDocSaves[id] == nil", "flags.isSymbolicLink != true",
+                      "Self.sha256Hex(of: data) == revision", "document.id == id", "document.isPrivateDocBoard != true",
+                      "document.isContentTemplate != true"):
+            self.assertIn(token, src)
+        self.assertIn("catalogHash == other.catalogHash && notes == other.notes", source)
+        for token in ("flushPending", "saveDocument(", "loadDocument(", "loadManifestOrBootstrap", "upsert"):
+            self.assertNotIn(token, src)
+
     def test_s04_independent_zip_fixture_and_archive_readback(self):
         import base64, io, zipfile
         tests = Path("Regression/iOS/DocsInsertionWorkflowTests.swift").read_text(encoding="utf-8")

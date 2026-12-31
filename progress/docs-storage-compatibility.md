@@ -80,7 +80,7 @@ These are storage dispositions for the 32 conditional comparisons. They do not s
 | 136 · Guided migration | Blocked | Require independent readback, item counts, explicit destination, cancellation before publication and rollback without touching originals. |
 | 137 · Word export | Existing read only | No document schema change. Require independent package validation and external viewer evidence for page breaks, tables, links and image IDs. |
 | 140 · Collection files and frontmatter | Existing read only | Derive from revision-pinned public records. Preserve stable filenames, escaping, multiline values and verified attachments. Exclude private drafts. |
-| 144 · Folder export | Existing read only | Keep Subjects mirrors opt-in. Test duplicate filenames, selected hierarchy, privacy exclusions and cancelled staging. |
+| 144 · Folder export | Existing read only | IT-16 uses taskEditSnapshot and readExportDocument for closed Docs. Require matching catalogue and note hashes at delivery without flushing pending saves. Keep Subjects mirrors opt-in. Test duplicate filenames, selected hierarchy, privacy exclusions and cancelled staging. |
 | 146 · Share extension | Blocked | No new app groups or incoming queue without deployment approval and cold-start, repeated delivery and cancellation proof. |
 | 147 · Safari clipping | Blocked | No extension or external fetch. Require independent target approval, resource validation, offline fallback and source review. |
 | 150 · Public commands | Blocked | Internal day links remain local. Do not register new public routes or silent mutations. Require explicit allowlist, validation and owner confirmation. |
