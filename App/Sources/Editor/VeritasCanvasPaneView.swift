@@ -2213,7 +2213,9 @@ struct VeritasCanvasPaneView: View {
             palette: palette,
             audioClock: audioManager.clock,
             isAudioPlaying: audioManager.isPlaying,
-            activeAudioTimeProvider: { audioManager.activeSyncTimestamp },
+            activeAudioTimeProvider: { [audioManager, directory = assetDirectory] in
+                audioManager.records(in: directory) ? audioManager.activeSyncTimestamp : nil
+            },
             pageIndexForPoint: { pageIndex(at: $0) },
             pageBoundsForPoint: document.layoutMode == .whiteboard ? nil : { pageBounds(at: $0) },
             isActiveSplitPane: !isSplitOpen || isFocusedPane,

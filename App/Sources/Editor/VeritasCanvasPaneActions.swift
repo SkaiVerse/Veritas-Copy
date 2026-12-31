@@ -3985,7 +3985,7 @@ extension VeritasCanvasPaneView {
             narrowMargins: document.narrowMargins,
             isDocumentFlow: true,
             pageIndex: targetPage,
-            audioOffsetSeconds: audioManager.isRecording ? audioManager.currentTimeSeconds : nil,
+            audioOffsetSeconds: audioManager.records(in: assetDirectory) ? audioManager.currentTimeSeconds : nil,
             zOrder: resolvedZOrder,
             parentStickerID: nil
         )

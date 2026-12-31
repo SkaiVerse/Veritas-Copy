@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs Q04.1 · WD-03 AC-15 AC-17 IN-11 UN-01 KA-06 · 2026-12-31
+
+Q04.1. WD-03 reopened by source inspection. The G03 Stop guard did not cover new stroke metadata or flow boxes. The shared provider captures the receiving directory and rechecks recorder ownership at sampling. Flow text keeps its existing meter time only for the owner. Both native writing paths still consume the same callback. No redraw, drawing mutation, writer, clock or history changes.
+
 ## Docs Q03.1 · BM-03 BM-04 BM-12 BM-18 KA-01 KA-04 KA-06 KA-08 KA-09 · 2026-12-31
 
 Q03. Reconciled the private comparison and decision records against 3987d89. Of 176 comparisons, 155 lack matched proof and 21 are outside this delivery. Zero matched. All four P1 traces remain open. The 59 source identities and selected frames do not prove replay or gesture parity. Added a read-only validator with no private data in Git.

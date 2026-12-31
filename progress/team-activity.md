@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs Q04.1 · WD-03 AC-15 AC-17 IN-11 UN-01 KA-06 · 2026-12-31
+
+Codex on codex/craft-tables from cbfb3b8. Keep recording offsets on strokes and text in the owning note. No changes to either handwriting mode.
+
 ## Docs Q03.1 · BM-03 BM-04 BM-12 BM-18 KA-01 KA-04 KA-06 KA-08 KA-09 · 2026-12-31
 
 Codex on codex/craft-tables from 3987d89. Reconcile all comparison IDs and keep unsupported parity claims open. No changes to either handwriting mode.

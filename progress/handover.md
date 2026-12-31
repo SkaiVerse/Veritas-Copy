@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs Q04.1 · WD-03 AC-15 AC-17 IN-11 UN-01 KA-06 · 2026-12-31
+
+codex/craft-tables after cbfb3b80fc7fe70ff76225c4c44c266b2dc46730. Local only. Windows Python 3.11. Q04.1. WD-03 reopened by source inspection. The G03 Stop guard did not cover new stroke metadata or flow boxes. The shared provider captures the receiving directory and rechecks recorder ownership at sampling. Flow text keeps its existing meter time only for the owner. Both native writing paths still consume the same callback. No redraw, drawing mutation, writer, clock or history changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-03 AC-15 AC-17 IN-11 UN-01 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 372 tests. Portable guard checks both paths. Existing testTakeBelongsToTheExactRecordingDirectory still needs Apple execution. |
+| Local Apple suite | WD-03 AC-15 AC-17 IN-11 UN-01 KA-06 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-03 AC-15 AC-17 IN-11 UN-01 KA-06 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Exercise capture and focus changes with both writing modes and a board, reopen and compare metadata. Check playback ownership separately. Rollback only this commit as a unit, retaining fixtures and prior protections. No push or R8.
+
 ### Docs Q03.1 · BM-03 BM-04 BM-12 BM-18 KA-01 KA-04 KA-06 KA-08 KA-09 · 2026-12-31
 
 codex/craft-tables after 3987d891b7e4218605ab644b242bfb8fa7077534. Local only. Windows Python 3.11. Q03. Reconciled the private comparison and decision records against 3987d89. Of 176 comparisons, 155 lack matched proof and 21 are outside this delivery. Zero matched. All four P1 traces remain open. The 59 source identities and selected frames do not prove replay or gesture parity. Added a read-only validator with no private data in Git.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs Q04.1 · WD-03 AC-15 AC-17 IN-11 UN-01 KA-06 · 2026-12-31
+
+Q04.1 remains unverified on Apple. Exercise capture and focus changes with both writing modes and a board, reopen and compare metadata. Check playback ownership separately.
+
 ## Docs Q03.1 · BM-03 BM-04 BM-12 BM-18 KA-01 KA-04 KA-06 KA-08 KA-09 · 2026-12-31
 
 Q03.1 remains unverified on Apple. Run Regression/docs_comparisons.py with the private folder and full SHA. Require real recordings and native input for interaction and appearance. Next Q04 recovery, handwriting and stress.

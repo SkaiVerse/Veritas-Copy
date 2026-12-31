@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_q04_peer_capture_cannot_stamp_ink_or_flow_text(self):
+        editor = Path("App/Sources/Editor")
+        view = (editor / "VeritasCanvasPaneView.swift").read_text(encoding="utf-8")
+        actions = (editor / "VeritasCanvasPaneActions.swift").read_text(encoding="utf-8")
+        provider = view.split("activeAudioTimeProvider: {", 1)[1].split("},", 1)[0]
+        self.assertIn("directory = assetDirectory", provider)
+        self.assertIn("audioManager.records(in: directory) ? audioManager.activeSyncTimestamp : nil", provider)
+        self.assertIn("audioOffsetSeconds: audioManager.records(in: assetDirectory) ? audioManager.currentTimeSeconds : nil", actions)
+        self.assertNotIn("audioOffsetSeconds: audioManager.isRecording", actions)
+
     def test_q03_comparison_ledger_rejects_missing_and_stale_owner_proof(self):
         import csv
         import docs_comparisons
