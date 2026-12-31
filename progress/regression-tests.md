@@ -660,6 +660,8 @@ IT-10 reopened for [Build 325](docs-q9.md#build-325). The renderer annotation al
 
 ## Incident history
 
+**BK-16 IX-06 TK-27 ST-07** — Stale callbacks could replay captured entries after a later publication. Verify cache warmth and large-note performance on Apple and rerun the previous expiry cases. Serialize cache upserts and removals with the note writes. Cold callbacks rebuild from current owners, including pending notes, without forcing an early save. Preserve the existing legacy restore owner comparison.
+
 **CL-99 CL-109 CL-117** — The proposed visible-first opener intercepted ordinary property taps and lost the real title action. Verify read-only, sorting, selection and grouped navigation. Keep record title identity shared with DocsRecordDraft and visible fields in presentation order. Provide separate Open Record in the pinned row menu and accessibility actions with the exact group and index.
 
 **DT-03 DT-04 DT-25 DT-26 DS-02 DS-08 KA-06** — Old previews could speak stale results or the original plain destination. Confirm VoiceOver after an edit, cancellation, composition and locale change on device. Reviewed Gemini C01 D01 D02 through a6df84f. Use one source, completion, address and locale match for the grid and formula editor. Speak the active source while waiting and retry error announcements when composition or dragging ends.

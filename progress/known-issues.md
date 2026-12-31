@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs BK-16 IX-06 TK-27 ST-07 · 2027-01-01
+
+Stale callbacks could replay captured entries after a later publication. Verify cache warmth and large-note performance on Apple and rerun the previous expiry cases.
+
 ## Docs CL-99 CL-109 CL-117 · 2027-01-01
 
 The proposed visible-first opener intercepted ordinary property taps and lost the real title action. Verify read-only, sorting, selection and grouped navigation.

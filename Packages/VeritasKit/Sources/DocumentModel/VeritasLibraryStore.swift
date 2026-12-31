@@ -1351,8 +1351,8 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             try makeEncoder().encode(document).write(to: noteURL(for: document.id), options: .atomic)
             pendingDocSaves.removeValue(forKey: document.id)?.workItem.cancel()
             affectedBacklinks = detectBacklinkChangeLocked(for: document)
+            upsertLinksAndTagsEntry(for: document, immediateDiskSave: true)
         }
-        upsertLinksAndTagsEntry(for: document, immediateDiskSave: true)
         if let affectedBacklinks, !affectedBacklinks.isEmpty {
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: affectedBacklinks)
@@ -1366,7 +1366,6 @@ public final class VeritasLibraryStore: @unchecked Sendable {
         guard document.isPrivateDocBoard != true, !requiresRestoreRecovery, !isReservedOwner(document.id) else { return }
         let docID = document.id
         let adaptiveDebounce = document.strokes.count > 1200 ? max(debounce, 1.25) : debounce
-        upsertLinksAndTagsEntry(for: document, immediateDiskSave: false)
         ioQueue.async { [weak self] in
             guard let self else { return }
             self.pendingDocSaves[docID]?.workItem.cancel()
@@ -1378,6 +1377,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
                 try? self.writePendingDocument(docID)
             }
             self.pendingDocSaves[docID] = PendingDocSave(document: document, workItem: item, token: token)
+            self.upsertLinksAndTagsEntry(for: document, immediateDiskSave: false)
             if let affected, !affected.isEmpty {
                 do { try self.writePendingDocument(docID) } catch { return }
                 DispatchQueue.main.async {
@@ -1691,7 +1691,8 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             guard let id = Self.noteID(fromNoteFilename: file.lastPathComponent), !isReservedOwner(id) else { continue }
             let key = id.uuidString
             let url = noteURL(for: id)
-            if pendingDocSaves[id] == nil, let cached = previous?.entries[key], cached.noteID == id,
+            if pendingDocSaves[id] != nil { continue }
+            if let cached = previous?.entries[key], cached.noteID == id,
                let stamp = cached.sourceStamp, stamp == NoteFileStamp(url) {
                 result.entries[key] = cached
                 continue
@@ -1700,6 +1701,11 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             var entry = Self.buildLinksAndTagsEntry(from: doc)
             entry.sourceStamp = NoteFileStamp(url)
             result.entries[key] = entry
+        }
+        // A pending note may not even have a file yet. Project without
+        // flushing ink early or stamping the old file as its source.
+        for (id, pending) in pendingDocSaves where !isReservedOwner(id) {
+            result.entries[id.uuidString] = Self.buildLinksAndTagsEntry(from: pending.document)
         }
         return result
     }
@@ -1772,116 +1778,73 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             _ = self.ensureLinksAndTagsIndexLoaded()
             self.linksTagsLock.lock()
             self.deferredLinksAndTagsRebuildScheduled = false
-            let ready = self.cachedLinksAndTagsIndex != nil
             self.linksTagsLock.unlock()
-            guard ready else { return }
-            DispatchQueue.main.async {
-                NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: nil)
-                NotificationCenter.default.post(name: Notification.Name("VeritasPageTagsDidChange"), object: nil)
-            }
+            self.notifyLinksAndTagsReady()
         }
     }
 
     private func scheduleLinksAndTagsWarmup() {
-        // Revalidate cold and warm results through the same path. Never publish
-        // the old snapshot just because the library has the same number of notes.
+        // Invalidate immediately for UI readers, then revalidate in order
+        // after any rebuild that was already reading the old library.
         linksTagsLock.lock()
         cachedLinksAndTagsIndex = nil
         linksTagsLock.unlock()
-        scheduleDeferredLinksAndTagsRebuild()
+        ioQueue.async { [weak self] in
+            guard let self else { return }
+            self.linksTagsLock.lock()
+            self.cachedLinksAndTagsIndex = nil
+            self.linksTagsLock.unlock()
+            _ = self.ensureLinksAndTagsIndexLoaded()
+            self.notifyLinksAndTagsReady()
+        }
+    }
+
+    private func notifyLinksAndTagsReady() {
+        linksTagsLock.lock()
+        let ready = cachedLinksAndTagsIndex != nil
+        linksTagsLock.unlock()
+        guard ready else { return }
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: nil)
+            NotificationCenter.default.post(name: Notification.Name("VeritasPageTagsDidChange"), object: nil)
+        }
     }
 
     private func upsertLinksAndTagsEntry(for document: VeritasDocument, immediateDiskSave: Bool) {
-        let entry = Self.buildLinksAndTagsEntry(from: document)
-        linksTagsLock.lock()
-        let hadIndex = (cachedLinksAndTagsIndex != nil)
-        if hadIndex {
-            cachedLinksAndTagsIndex?.entries[document.id.uuidString] = entry
-        }
-        linksTagsLock.unlock()
-
-        if hadIndex {
-            scheduleLinksAndTagsIndexDiskPersist(immediate: immediateDiskSave)
-        } else {
-            ioQueue.async { [weak self] in
-                guard let self else { return }
-                _ = self.ensureLinksAndTagsIndexLoaded()
-                self.linksTagsLock.lock()
-                self.cachedLinksAndTagsIndex?.entries[document.id.uuidString] = entry
-                let snapshot = self.cachedLinksAndTagsIndex
-                self.linksTagsLock.unlock()
-                if let snapshot {
-                    self.writeLinksAndTagsIndexToDisk(snapshot)
-                }
-            }
-        }
+        updateLinksAndTagsEntry(document.id, entry: Self.buildLinksAndTagsEntry(from: document),
+                               immediate: immediateDiskSave)
     }
 
     private func removeLinksAndTagsEntry(for noteID: UUID) {
-        linksTagsLock.lock()
-        let hadIndex = (cachedLinksAndTagsIndex != nil)
-        if hadIndex {
-            cachedLinksAndTagsIndex?.entries.removeValue(forKey: noteID.uuidString)
-        }
-        linksTagsLock.unlock()
+        updateLinksAndTagsEntry(noteID, entry: nil, immediate: true)
+    }
 
-        if hadIndex {
-            scheduleLinksAndTagsIndexDiskPersist(immediate: true)
+    // Serialize each mutation with the corresponding save or delete. A cold
+    // callback should read current owners, never replay old values over them.
+    private func updateLinksAndTagsEntry(_ id: UUID, entry: IndexedNoteLinksAndTagsEntry?, immediate: Bool) {
+        dispatchPrecondition(condition: .onQueue(ioQueue))
+        linksTagsLock.lock()
+        let ready = cachedLinksAndTagsIndex != nil
+        cachedLinksAndTagsIndex?.entries[id.uuidString] = entry
+        linksTagsLock.unlock()
+        if ready {
+            scheduleLinksAndTagsIndexDiskPersist(immediate: immediate)
         } else {
-            ioQueue.async { [weak self] in
-                guard let self else { return }
-                _ = self.ensureLinksAndTagsIndexLoaded()
-                self.linksTagsLock.lock()
-                self.cachedLinksAndTagsIndex?.entries.removeValue(forKey: noteID.uuidString)
-                let snapshot = self.cachedLinksAndTagsIndex
-                self.linksTagsLock.unlock()
-                if let snapshot {
-                    self.writeLinksAndTagsIndexToDisk(snapshot)
-                }
-            }
+            scheduleDeferredLinksAndTagsRebuild()
         }
     }
 
     private func syncLinksAndTagsDeletionFlags(from summaries: [NoteCardSummary]) {
-        let latest = NoteCardSummary.latestByID(summaries)
-
-        linksTagsLock.lock()
-        if var index = cachedLinksAndTagsIndex {
-            var didMutate = false
-            var affectedNoteIDs = Set<UUID>()
-            for (id, summary) in latest {
-                let key = id.uuidString
-                let isDeleted = summary.deletedAt != nil
-                if var entry = index.entries[key], entry.isDeleted != isDeleted {
-                    entry.isDeleted = isDeleted
-                    index.entries[key] = entry
-                    affectedNoteIDs.formUnion(entry.outgoingLinks.map(\.sourceNoteID))
-                    didMutate = true
-                }
-            }
-            if didMutate {
-                cachedLinksAndTagsIndex = index
-            }
-            linksTagsLock.unlock()
-
-            if didMutate {
-                scheduleLinksAndTagsIndexDiskPersist(immediate: false)
-                if !affectedNoteIDs.isEmpty {
-                    DispatchQueue.main.async {
-                        NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: affectedNoteIDs)
-                    }
-                }
-            }
-            return
-        }
-        linksTagsLock.unlock()
-
-        // Cold cache (e.g. first launch): load/flip/persist off the main thread, then notify.
+        // Flags follow the same FIFO as note writes, even on a warm cache.
         ioQueue.async { [weak self] in
             guard let self else { return }
-            let loaded = self.ensureLinksAndTagsIndexLoaded()
+            let latest = NoteCardSummary.latestByID(summaries)
+            _ = self.ensureLinksAndTagsIndexLoaded()
             self.linksTagsLock.lock()
-            var index = self.cachedLinksAndTagsIndex ?? loaded
+            guard var index = self.cachedLinksAndTagsIndex else {
+                self.linksTagsLock.unlock()
+                return
+            }
             var didMutate = false
             var affectedNoteIDs = Set<UUID>()
             for (id, summary) in latest {
@@ -1899,7 +1862,7 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             }
             self.linksTagsLock.unlock()
             guard didMutate else { return }
-            self.writeLinksAndTagsIndexToDisk(index)
+            self.scheduleLinksAndTagsIndexDiskPersist(immediate: false)
             let affectedObject: Set<UUID>? = affectedNoteIDs.isEmpty ? nil : affectedNoteIDs
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: affectedObject)
@@ -2119,10 +2082,10 @@ public final class VeritasLibraryStore: @unchecked Sendable {
             }
             pendingDocSaves.removeValue(forKey: id)?.workItem.cancel()
             cachedExcerptLinksByDocID.removeValue(forKey: id)
+            removeLinksAndTagsEntry(for: id)
             return links.isEmpty ? nil : Set(links.map(\.sourceNoteID))
         }
         removeThumbnails(for: id)
-        removeLinksAndTagsEntry(for: id)
         if let affected, !affected.isEmpty {
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .veritasBacklinksDidChange, object: affected)

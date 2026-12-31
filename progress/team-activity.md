@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs BK-16 IX-06 TK-27 ST-07 · 2027-01-01
+
+Isolated integration candidate only. Serialize cache upserts and removals with the note writes. Cold callbacks rebuild from current owners, including pending notes, without forcing an early save. Preserve the existing legacy restore owner comparison.
+
 ## Docs CL-99 CL-109 CL-117 · 2027-01-01
 
 Isolated integration candidate only. Keep record title identity shared with DocsRecordDraft and visible fields in presentation order. Provide separate Open Record in the pinned row menu and accessibility actions with the exact group and index.

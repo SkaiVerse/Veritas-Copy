@@ -123,6 +123,31 @@ final class CodexNoteBoundaryTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.noteURL(for: eligible.id).path))
     }
 
+    func testColdRebuildCannotReplayOlderEditsOrRemovalAfterReplacement() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = VeritasLibraryStore(rootDirectory: root)
+        var doc = VeritasDocument(title: "Original")
+        doc.pages[0].tags = ["#original"]
+        try store.saveDocument(doc)
+        var catalog = VeritasLibraryStore.LibraryManifest()
+        catalog.summaries = [NoteCardSummary(from: doc)]
+        try store.saveManifest(catalog)
+        _ = store.loadManifestOrBootstrap()
+        doc.pages[0].tags = ["#scheduled"]
+        store.scheduleSaveDocument(doc, debounce: 60)
+        doc.pages[0].tags = ["#newest"]
+        try store.saveDocument(doc)
+        try store.flushPendingSavesOrThrow()
+        XCTAssertEqual(store.loadAllTaggedPages().flatMap(\.tags), ["#newest"])
+        try store.deleteDocumentPermanently(id: doc.id)
+        doc.pages[0].tags = ["#recreated"]
+        try store.saveDocument(doc)
+        try store.flushPendingSavesOrThrow()
+        XCTAssertEqual(store.loadAllTaggedPages().flatMap(\.tags), ["#recreated"])
+        XCTAssertEqual(try store.loadDocument(id: doc.id).pages[0].tags, ["#recreated"])
+    }
+
     func testSameNamesAndCountDoNotValidateStaleTagsAfterAtomicReplacement() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

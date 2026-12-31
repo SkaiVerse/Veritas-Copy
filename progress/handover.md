@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs BK-16 IX-06 TK-27 ST-07 · 2027-01-01
+
+Local candidate codex/integration-72. Serialize cache upserts and removals with the note writes. Cold callbacks rebuild from current owners, including pending notes, without forcing an early save. Preserve the existing legacy restore owner comparison.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | BK-16 IX-06 TK-27 ST-07 | python -B Regression/check.py and git diff --check | Passed | 399 portable tests. Full repeated 399 then stopped at missing Swift. |
+| Apple and hardware | BK-16 IX-06 TK-27 ST-07 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run CodexNoteBoundaryTests, CodexLegacyRestoreTests, P8 and P9. Check pending tags, immediate replacements, delete and recreate, missing notes and mixed older assets. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs CL-99 CL-109 CL-117 · 2027-01-01
 
 Local candidate codex/integration-72. Keep record title identity shared with DocsRecordDraft and visible fields in presentation order. Provide separate Open Record in the pinned row menu and accessibility actions with the exact group and index.
