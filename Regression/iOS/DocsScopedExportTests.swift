@@ -7,6 +7,31 @@ import DocumentModel
 
 @MainActor
 final class DocsScopedExportTests: XCTestCase {
+    func testSavedViewOutputRejectsStaleAndUnrelatedSnapshots() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = VeritasLibraryStore(rootDirectory: root)
+        let field = CollectionField(name: "Value", kind: .text)
+        let item = try await library.collections.create(VeritasCollection(name: "Report", fields: [field]))
+        let original = try XCTUnwrap(item.views.first)
+        let bytes = try await CollectionExportRenderer.checkedData(item: item, view: original, complete: false,
+                                                                    format: .csv, store: library.collections)
+        XCTAssertTrue(String(decoding: bytes, as: UTF8.self).contains("Value"))
+        var renamed = item
+        renamed.name = "Changed"
+        do {
+            _ = try await CollectionExportRenderer.checkedData(item: renamed, view: original, complete: false,
+                                                               format: .csv, store: library.collections)
+            XCTFail("Accepted unsaved values with the old revision")
+        } catch CollectionStoreError.staleRevision {}
+        _ = try await library.collections.save(renamed)
+        do {
+            _ = try await CollectionExportRenderer.checkedData(item: item, view: original, complete: true,
+                                                               format: .json, store: library.collections)
+            XCTFail("Accepted an obsolete complete export")
+        } catch CollectionStoreError.staleRevision {}
+    }
+
     func testBoundedKanbanExportAndTargetsUseTheSameVisibleLanes() throws {
         let lanes = ["Secret", "Two", "Three", "Four"].map { CollectionChoice(name: $0) }
         let status = CollectionField(name: "Status", kind: .multipleChoice, choices: lanes)

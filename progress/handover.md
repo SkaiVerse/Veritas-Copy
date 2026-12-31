@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.5 · CL-82 CL-83 CL-84 CL-86 IT-11 IT-13 · 2026-12-31
+
+codex/craft-tables after 969c9a34d508bf4ed447a89f7a75a0e8f2e15ecf. Local-only instruction in effect. Windows Python 3.11. Replace the one-time revision check with full equality against the stored item before and after rendering. Require the captured saved view and keep editable JSON complete-only. A generation ID prevents a canceled render from presenting Files or clearing another request. Clarify saved lanes and transient search in disclosure.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-82 CL-83 CL-84 CL-86 IT-11 IT-13 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 282 tests. Hosted stale revision and unsaved same-revision cases, portable checks of both reads and the delivery gate. |
+| Local Apple suite | CL-82 CL-83 CL-84 CL-86 IT-11 IT-13 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-82 CL-83 CL-84 CL-86 IT-11 IT-13 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify cancellation and change the Collection during a long PDF or JSON render in both panes. Next guard opt-in Manage Collections exports. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.4 · CL-82 CL-85 CL-86 CL-110 IT-05 IT-09 · 2026-12-31
 
 codex/craft-tables after a6e0a974671da1ff613c08dd13d362c0d9b2f1f7. Local-only instruction in effect. Windows Python 3.11. The Manage Collections opt-in note exporter and compact preview used the first three raw lanes. Filter before sampling both the excerpt and its matching record destinations. Count distinct visible records only when lanes are hidden. Preserve multi-membership cards and full evaluator totals. Shared Collection preview values change, no ink or document writes.

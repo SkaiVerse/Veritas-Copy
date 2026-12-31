@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.5 · CL-82 CL-83 CL-84 CL-86 IT-11 IT-13 · 2026-12-31
+
+Replace the one-time revision check with full equality against the stored item before and after rendering. Require the captured saved view and keep editable JSON complete-only. A generation ID prevents a canceled render from presenting Files or clearing another request. Clarify saved lanes and transient search in disclosure.
+
 ## Docs G05.4 · CL-82 CL-85 CL-86 CL-110 IT-05 IT-09 · 2026-12-31
 
 The Manage Collections opt-in note exporter and compact preview used the first three raw lanes. Filter before sampling both the excerpt and its matching record destinations. Count distinct visible records only when lanes are hidden. Preserve multi-membership cards and full evaluator totals. Shared Collection preview values change, no ink or document writes.

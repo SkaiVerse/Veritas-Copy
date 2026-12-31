@@ -36,7 +36,8 @@ struct CollectionExportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var complete = false
     @State private var format = CollectionExportRenderer.Format.pdf
-    @State private var generating = false
+    @State private var generation: UUID?
+    private var generating: Bool { generation != nil }
     @State private var exporting = false
     @State private var file: CollectionOutputFile?
     @State private var failure: String?
@@ -68,7 +69,7 @@ struct CollectionExportSheet: View {
                     } footer: {
                         Text(complete
                              ? "Includes hidden fields, all records, page text and relation IDs. Editable JSON also preserves views and field settings."
-                             : "Includes visible fields and all matching rows, even in collapsed groups. Repeated cards appear once. Page text and linked records are excluded.")
+                             : "Includes visible fields and matching rows in the saved view, even in collapsed groups. Hidden Kanban lanes and temporary searches are excluded. Repeated cards appear once. Page text and linked records are excluded.")
                     }
                 case .note(_, let links, _, _):
                     Section("Shared data") {
@@ -88,9 +89,9 @@ struct CollectionExportSheet: View {
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction) }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { generation = nil; dismiss() }.keyboardShortcut(.cancelAction) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save to Files") { generating = true }
+                    Button("Save to Files") { generation = UUID() }
                         .disabled(generating || exporting).keyboardShortcut(.defaultAction)
                 }
             }
@@ -102,24 +103,24 @@ struct CollectionExportSheet: View {
                 }
             }
             .collectionError($failure)
-            .task(id: generating) {
-                guard generating else { return }
-                defer { generating = false }
+            .task(id: generation) {
+                guard let ticket = generation, !Task.isCancelled else { return }
+                defer { if generation == ticket { generation = nil } }
                 do {
                     let data: Data
                     switch source {
                     case .collection(let item, let view, let store):
-                        let current = try await store.load(id: item.id)
-                        guard current.revision == item.revision else { throw CollectionStoreError.staleRevision(item.id) }
-                        data = try await CollectionExportRenderer.data(item: item, view: complete ? nil : view.id, format: format)
-                    case .note(let note, let links, let store, let theme):
+                        data = try await CollectionExportRenderer.checkedData(item: item, view: view,
+                                                                           complete: complete, format: format, store: store)
+                case .note(let note, let links, let store, let theme):
                         data = try await CollectionExportRenderer.noteData(note, links: links, store: store, matchTheme: theme, format: format)
                     }
                     try Task.checkCancellation()
-                    file = CollectionOutputFile(data)
+                    guard generation == ticket else { return }
+                file = CollectionOutputFile(data)
                     exporting = true
                 } catch {
-                    if !Task.isCancelled { failure = collectionErrorMessage(error) }
+                    if !Task.isCancelled, generation == ticket { failure = collectionErrorMessage(error) }
                 }
             }
         }

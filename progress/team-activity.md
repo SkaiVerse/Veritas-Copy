@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G05.5 · CL-82 CL-83 CL-84 CL-86 IT-11 IT-13 · 2026-12-31
+
+Codex on codex/craft-tables from 969c9a3. Reject obsolete or cancelled Collection output before Files handoff. Shared Collection export only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G05.4 · CL-82 CL-85 CL-86 CL-110 IT-05 IT-09 · 2026-12-31
 
 Codex on codex/craft-tables from a6e0a97. Apply visible Kanban lanes to small previews and their tap targets. Shared Collection previews and exports only. No changes to handwriting tools or storage.

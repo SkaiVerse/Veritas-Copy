@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.5 · CL-82 CL-83 CL-84 CL-86 IT-11 IT-13 · 2026-12-31
+
+Device verification remains open for G05.5. Verify cancellation and change the Collection during a long PDF or JSON render in both panes. Next guard opt-in Manage Collections exports.
+
 ## Docs G05.4 · CL-82 CL-85 CL-86 CL-110 IT-05 IT-09 · 2026-12-31
 
 Device verification remains open for G05.4. Compare physical preview taps and Manage Collections outputs in Docs and both handwriting modes. Next check missing or stale previews and delivery.

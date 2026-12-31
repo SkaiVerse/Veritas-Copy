@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_collection_delivery_revalidates_render_and_generation(self):
+        renderer = Path("App/Sources/DocumentIO/CollectionExportRenderer.swift").read_text(encoding="utf-8")
+        checked = renderer[renderer.index("static func checkedData"):renderer.index("static func data(")]
+        self.assertEqual(checked.count("try await store.load("), 2)
+        self.assertLess(checked.index("saved == item"), checked.index("let bytes ="))
+        self.assertLess(checked.index("let bytes ="), checked.rindex("try await store.load("))
+        sheet = Path("App/Sources/Library/CollectionExportSheet.swift").read_text(encoding="utf-8")
+        self.assertIn("generation = nil; dismiss()", sheet)
+        self.assertIn("guard generation == ticket else { return }", sheet)
+        self.assertIn("CollectionExportRenderer.checkedData", sheet)
+
     def test_g05_bounded_previews_filter_before_taking_three_lanes(self):
         source = Path("App/Sources/Library/CollectionTablePresentation.swift").read_text(encoding="utf-8")
         targets = source[source.index("struct DocsCollectionTargets"):source.index("struct DocsCollectionViewOption")]
