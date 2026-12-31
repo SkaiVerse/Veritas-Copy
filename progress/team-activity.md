@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs TK-10 TK-12 TK-17 TK-27 · 2027-01-01
+
+Isolated integration candidate only. Track unreadable owners separately. Reserve actual pending slots and protect delivered alerts even on a cold start. Live edits, successful reads, owner removal and explicit opt-out supersede protection. Retain the Inbox guard.
+
 ## Docs BK-16 IX-06 TK-27 ST-07 · 2027-01-01
 
 Isolated integration candidate only. Serialize cache upserts and removals with the note writes. Cold callbacks rebuild from current owners, including pending notes, without forcing an early save. Preserve the existing legacy restore owner comparison.

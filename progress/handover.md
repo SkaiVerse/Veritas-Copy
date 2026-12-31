@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs TK-10 TK-12 TK-17 TK-27 · 2027-01-01
+
+Local candidate codex/integration-72. Track unreadable owners separately. Reserve actual pending slots and protect delivered alerts even on a cold start. Live edits, successful reads, owner removal and explicit opt-out supersede protection. Retain the Inbox guard.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | TK-10 TK-12 TK-17 TK-27 | python -B Regression/check.py and git diff --check | Passed | 400 portable tests. Full repeated 400 then stopped at missing Swift. |
+| Apple and hardware | TK-10 TK-12 TK-17 TK-27 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run CodexAlertProtectionTests then P6/P8 with fresh sandbox permissions. Confirm no live alerts from test fixtures. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs BK-16 IX-06 TK-27 ST-07 · 2027-01-01
 
 Local candidate codex/integration-72. Serialize cache upserts and removals with the note writes. Cold callbacks rebuild from current owners, including pending notes, without forcing an early save. Preserve the existing legacy restore owner comparison.

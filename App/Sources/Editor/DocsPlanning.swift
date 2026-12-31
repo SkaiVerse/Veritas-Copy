@@ -665,6 +665,7 @@ struct DocsTaskScan {
     // Managed ownership is independent of the ordinary Library membership list.
     private(set) var inboxID: UUID?
     private(set) var inboxUnavailable = false
+    private(set) var failedOwnerIDs = Set<UUID>()
     var failed = 0
     var reads = 0
     var elapsed: TimeInterval = 0
@@ -761,7 +762,10 @@ struct DocsTaskScan {
                     result.titles.merge(DocsTaskTitles.project(note, rows: rows)) { _, fresh in fresh }
                 }
             } catch is CancellationError { throw CancellationError() }
-            catch { result.failed += 1 }
+            catch {
+                result.failedOwnerIDs.insert(card.id)
+                result.failed += 1
+            }
         }
         result.elapsed = ProcessInfo.processInfo.systemUptime - started
         return result

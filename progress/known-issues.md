@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs TK-10 TK-12 TK-17 TK-27 · 2027-01-01
+
+Partial scans could discard alerts for temporarily unreadable notes. Verify delivery after recovery, opt-out and the 48-item cap on an isolated device.
+
 ## Docs BK-16 IX-06 TK-27 ST-07 · 2027-01-01
 
 Stale callbacks could replay captured entries after a later publication. Verify cache warmth and large-note performance on Apple and rerun the previous expiry cases.

@@ -2,6 +2,30 @@ import SwiftUI
 import UserNotifications
 import DocumentModel
 
+// Cold launch may have no in-memory copy of a queued reminder. Preserve
+// actual device identifiers until the owner is readable or edited again.
+struct DocsAlertPlan {
+    let desired: [TextBlockReminder]
+    let removePending: [String]
+    let removeDelivered: [String]
+
+    init(reminders: [TextBlockReminder], now: Date, pending: [String], delivered: [String],
+         unreadable: Set<UUID>, limit: Int = 48) {
+        func protected(_ id: String) -> Bool {
+            guard id.hasPrefix(TextBlockReminder.prefix) else { return false }
+            let fields = id.dropFirst(TextBlockReminder.prefix.count).split(separator: ".", maxSplits: 2)
+            guard fields.count == 3, let owner = UUID(uuidString: String(fields[0])) else { return false }
+            return unreadable.contains(owner)
+        }
+        let reserved = Set(pending.filter(protected))
+        let readable = reminders.filter { !unreadable.contains($0.address.noteID) }
+        let scheduled = TextBlockReminder.pending(readable, now: now, limit: max(0, limit - reserved.count))
+        desired = scheduled
+        removePending = TextBlockReminder.obsolete(pending, keeping: scheduled).filter { !reserved.contains($0) }
+        removeDelivered = TextBlockReminder.obsolete(delivered, keeping: readable).filter { !protected($0) }
+    }
+}
+
 @MainActor
 final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = TextTaskAlerts()
@@ -19,7 +43,7 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
     private var reminders = [UUID: [TextBlockReminder]]()
     private var edits = [UUID: [TextBlockReminder]]()
     private var scan: Task<Void, Never>?
-    private var skipped = 0
+    private var unreadable = Set<UUID>()
     private var revision = UUID()
 
     // A list refresh can supply the same projection unless a newer scan or edit owns the queue.
@@ -69,6 +93,7 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
             scan?.cancel()
             scan = nil
             reminders = [:]
+            unreadable.removeAll()
             edits = [:]
             inboxID = nil
             inboxGeneration = UUID()
@@ -122,10 +147,10 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
             if let stale = result.inboxID { next[stale] = nil }
             if let current = inboxID { next[current] = reminders[current] }
         }
+        unreadable = result.failedOwnerIDs.intersection(activeIDs).subtracting(edits.keys)
         next.merge(edits.filter { activeIDs.contains($0.key) }) { _, live in live }
         reminders = next
         edits = [:]
-        skipped = result.failed
         queueReady = true
         sync()
     }
@@ -156,7 +181,8 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
             ? TextTaskRow.rows(in: note).compactMap(TextBlockReminder.init) : []
         revision = UUID()
         if scan != nil { edits[note.id] = current }
-        guard reminders[note.id] != current else { return }
+        let recovered = unreadable.remove(note.id) != nil
+        guard recovered || reminders[note.id] != current else { return }
         reminders[note.id] = current
         if scan == nil && queueReady { sync() }
     }
@@ -182,16 +208,16 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
         let allowed = enabled && [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus)
         let all = allowed ? reminders.values.flatMap { $0 } : []
         let now = Date()
-        let desired = TextBlockReminder.pending(all, now: now)
         let pending = await center.pendingNotificationRequests()
         let delivered = await center.deliveredNotifications()
         guard !dirty, !enabled || queueReady else { return }
         let ids = pending.map(\.identifier)
-        let obsolete = TextBlockReminder.obsolete(ids, keeping: desired)
-        if !obsolete.isEmpty { center.removePendingNotificationRequests(withIdentifiers: obsolete) }
-        let received = delivered.map { $0.request.identifier }
-        let expired = TextBlockReminder.obsolete(received, keeping: all)
-        if !expired.isEmpty { center.removeDeliveredNotifications(withIdentifiers: expired) }
+        let plan = DocsAlertPlan(reminders: all, now: now, pending: ids,
+                                 delivered: delivered.map { $0.request.identifier },
+                                 unreadable: enabled ? unreadable : [])
+        let desired = plan.desired
+        if !plan.removePending.isEmpty { center.removePendingNotificationRequests(withIdentifiers: plan.removePending) }
+        if !plan.removeDelivered.isEmpty { center.removeDeliveredNotifications(withIdentifiers: plan.removeDelivered) }
         guard allowed else {
             status = enabled ? "Alerts unavailable. Check Settings or the host app. Dates remain in Tasks." : "Device alerts off."
             return
@@ -209,7 +235,7 @@ final class TextTaskAlerts: NSObject, ObservableObject, UNUserNotificationCenter
         let count = desired.filter { queued.contains($0.id) }.count
         let future = all.filter { $0.time > now }.count
         status = "\(count) of \(future) future reminders queued on this device."
-        if skipped > 0 { status += " \(skipped) notes could not be read." }
+        if !unreadable.isEmpty { status += " Existing alerts kept for \(unreadable.count) unreadable notes." }
         if failures > 0 || count < desired.count { status += " Some alerts are unavailable. Check Tasks." }
         if future > desired.count { status += " The next 48 are refreshed when Veritas opens." }
         if settings.alertSetting == .disabled { status += " Banners are disabled in Settings." }
