@@ -72,6 +72,12 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
         }
     }
 
+    nonisolated static func takeURL(in directory: URL, record: Bool, now: Date = Date()) -> URL {
+        let candidate = directory.appendingPathComponent("Recording_\(Int(now.timeIntervalSince1970)).m4a")
+        guard record || FileManager.default.fileExists(atPath: candidate.path) else { return candidate }
+        return directory.appendingPathComponent("Recording_\(UUID().uuidString).m4a")
+    }
+
     public func startRecording(in assetDirectory: URL) {
         guard Self.recordingOwner == nil else {
             lastError = "Stop the current recording before starting another."
@@ -86,8 +92,7 @@ public final class AudioSyncManager: NSObject, ObservableObject, AVAudioRecorder
             try session.setActive(true)
 
             try FileManager.default.createDirectory(at: assetDirectory, withIntermediateDirectories: true)
-            let filename = belongsToRecord ? "Recording_\(UUID().uuidString).m4a" : "Recording_\(Int(Date().timeIntervalSince1970)).m4a"
-            let url = assetDirectory.appendingPathComponent(filename)
+            let url = Self.takeURL(in: assetDirectory, record: belongsToRecord)
 
             let settings: [String: Any] = [
                 AVFormatIDKey: Int(kAudioFormatMPEG4AAC),

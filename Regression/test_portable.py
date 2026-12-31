@@ -14,6 +14,13 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_recorder_uses_an_unused_path_before_start_or_failed_start_cleanup(self):
+        source = Path("App/Sources/AudioSync/AudioSyncManager.swift").read_text(encoding="utf-8")
+        self.assertIn("record || FileManager.default.fileExists(atPath: candidate.path)", source)
+        start = source[source.index("public func startRecording"):source.index("public func stopRecording")]
+        self.assertLess(start.index("Self.takeURL"), start.index("AVAudioRecorder(url: url"))
+        self.assertLess(start.index("Self.takeURL"), start.index("removeItem(at: url)"))
+
     def test_g03_editor_exit_and_swaps_preserve_private_drafts_and_recording_owner(self):
         host = Path("App/Sources/Editor/NoteEditorView.swift").read_text(encoding="utf-8")
         exit_path = host[host.index("private func dismissPrimaryEditor"):host.index("private func swapPrimaryAndSecondaryDocuments")]

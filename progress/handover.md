@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.11 · AC-17 CL-113 WD-03 BK-14 · 2026-12-31
+
+codex/craft-tables after 72d801e5afb2ca830a134b92f8fe5bbb6b727ade. Local-only instruction in effect. Windows Python 3.11. Comparison 123. Existing ordinary audio used second-resolution filenames. A quick restart could overwrite a take or remove it on failed start. Keep the conventional name when free and use a UUID on collision. Keep record sessions on UUID names.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-17 CL-113 WD-03 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 260 tests. Hosted simultaneous timestamp and file retention checks plus portable start and cleanup ordering. |
+| Local Apple suite | AC-17 CL-113 WD-03 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-17 CL-113 WD-03 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check rapid stop and restart and permission denial in all owners. Review delayed playback completion next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.10 · AC-08 AC-15 AC-17 CL-113 KA-06 WD-03 · 2026-12-31
 
 codex/craft-tables after 993f6b78df91147f9ecc546f94028645efde572c. Local-only instruction in effect. Windows Python 3.11. Comparisons 115, 123 and 127. Move active board sessions with their parents on a native swap. Reject displacement of a live board and closing the editor from the peer while a board needs Back. Reject replacement of a recording pane. On ordinary editor dismissal attach the take to the recorded directory owner even after focus changes.

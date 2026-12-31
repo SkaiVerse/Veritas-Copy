@@ -4,6 +4,22 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPrivateBoardHostedTests: XCTestCase {
+    func testRestartingWithinOneSecondDoesNotOverwriteAnExistingTake() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let when = Date(timeIntervalSince1970: 100)
+        let first = AudioSyncManager.takeURL(in: directory, record: false, now: when)
+        XCTAssertEqual(first.lastPathComponent, "Recording_100.m4a")
+        try Data([1]).write(to: first)
+        let second = AudioSyncManager.takeURL(in: directory, record: false, now: when)
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(second.pathExtension, "m4a")
+        XCTAssertEqual(try Data(contentsOf: first), Data([1]))
+        XCTAssertNotEqual(AudioSyncManager.takeURL(in: directory, record: true, now: when),
+                          AudioSyncManager.takeURL(in: directory, record: true, now: when))
+    }
+
     @MainActor func testBoardTakePromotionIsAtomicAndPreservesLegacyTracks() throws {
         let (store, root) = makeTempStore()
         defer { try? FileManager.default.removeItem(at: root) }

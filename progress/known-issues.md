@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G03.11 · AC-17 CL-113 WD-03 BK-14 · 2026-12-31
+
+Device verification remains open for G03.11. Check rapid stop and restart and permission denial in all owners. Review delayed playback completion next.
+
 ## Docs G03.10 · AC-08 AC-15 AC-17 CL-113 KA-06 WD-03 · 2026-12-31
 
 Device verification remains open for G03.10. Test two boards open together, swap, return and peer close, active recording on one side, native history and re-entry in both handwriting modes. Next check same-second take collisions and interrupted recording.
