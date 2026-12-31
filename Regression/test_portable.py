@@ -14,6 +14,18 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g04_inline_code_uses_a_literal_span_in_every_modern_entry(self):
+        root = Path("App/Sources/Editor")
+        view = (root / "TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        handler = view[view.index("case .toggleInlineCode:"):view.index("case .setFontFamily(let family):")]
+        for key in ["sel.length == 0", "attrs[.attachment] == nil", "registerAttributedSnapshotUndo",
+                    "DocsInlineCode.font", 'familyName == "Menlo"']:
+            self.assertIn(key, handler)
+        self.assertNotIn("lineScopeRange", handler)
+        for file in ["DocsStylePanel.swift", "DocsInsert.swift", "TextDocumentEditorView.swift"]:
+            self.assertIn(".toggleInlineCode", (root / file).read_text(encoding="utf-8"))
+        self.assertIn("DocsInlineCode.font(from: font)", (root / "DocsWriting.swift").read_text(encoding="utf-8"))
+
     def test_g04_toolbar_retains_extra_commands_outside_reference_action_group(self):
         source = Path("App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
         menu = source[source.index("private var codeOptions:"):source.index("var body: some View", source.index("private var codeOptions:"))]

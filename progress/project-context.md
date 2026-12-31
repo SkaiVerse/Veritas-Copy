@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G04.10 · AC-01 AC-16 DI-17 · 2026-12-31
+
+The panel and shortcut bar set ordinary Mono, backticks used a system face, and the insertion command could style a whole paragraph. Use the existing literal Menlo convention in all modern entries. Preserve emphasis, size, attachments, selection, and ordinary Mono. Toggle back to the body face. Keep Classic and the full code block route distinct.
+
 ## Docs G04.9 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 V46 at 7, 13 and 23 seconds and Clip 10 at 11, 30 and 186 show the title at left and brush, language, copy and confirmation at right. Use the leading Code menu for Veritas Wrap, Preview, Cancel and confirmed removal with current metadata. Keep Done and Copy in Reading. Remove the permanent footer. Use the selected palette for controls.

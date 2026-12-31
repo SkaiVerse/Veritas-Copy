@@ -124,6 +124,18 @@ enum DocsLineShortcut {
     }
 }
 
+enum DocsInlineCode {
+    @MainActor static func font(from original: UIFont, restoring body: UIFont? = nil) -> UIFont {
+        let size = original.pointSize
+        let base = body?.withSize(size) ?? UIFont(name: "Menlo-Regular", size: size)
+            ?? UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let emphasis = original.fontDescriptor.symbolicTraits.intersection([.traitBold, .traitItalic])
+        let traits = base.fontDescriptor.symbolicTraits.union(emphasis)
+        let descriptor = base.fontDescriptor.withSymbolicTraits(traits) ?? base.fontDescriptor
+        return UIFont(descriptor: descriptor, size: size)
+    }
+}
+
 /// Match only the run completed by this keystroke. Never search another
 /// line or consume the first closing star of a bold or bold-italic span.
 struct DocsInlineShortcut {
@@ -209,7 +221,7 @@ struct DocsInlineShortcut {
             case .highlight:
                 result.addAttribute(.backgroundColor, value: DocsHighlight.yellow.color(dark: dark), range: range)
             case .code:
-                let mono = UIFont.monospacedSystemFont(ofSize: font.pointSize, weight: .regular)
+                let mono = DocsInlineCode.font(from: font)
                 result.addAttribute(.font, value: mono, range: range)
             case .italic, .bold, .both:
                 var traits = font.fontDescriptor.symbolicTraits

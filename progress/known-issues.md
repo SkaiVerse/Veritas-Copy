@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G04.10 · AC-01 AC-16 DI-17 · 2026-12-31
+
+Device verification remains open for G04.10. Verify RTF, paste, typing after slash deletion, multi-run selection, VoiceOver, appearance, undo and export. Next compare command names and ordering.
+
 ## Docs G04.9 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Device verification remains open for G04.9. Compare live narrow widths, dark and light menus, hardware Escape, Reading, VoiceOver, theme contrast, cursor and keyboard. Next verify inline code separation.

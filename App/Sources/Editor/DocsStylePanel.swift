@@ -326,7 +326,7 @@ struct DocsStylePanel: View {
             tile("Bold", "bold", active: state.isBold) { command(.toggleBold) }
             tile("Italic", "italic", active: state.isItalic) { command(.toggleItalic) }
             tile("Strike", "strikethrough", active: state.isStrikethrough) { command(.toggleStrikethrough) }
-            tile("Code", "chevron.left.forwardslash.chevron.right") { command(.setFontFamily("Mono")) }
+            tile("Code", "chevron.left.forwardslash.chevron.right", active: state.blockStyle == .monospaced) { command(.toggleInlineCode) }
             ForEach(0..<4, id: \.self) { index in
                 tile(["Left", "Center", "Right", "Justify"][index],
                      ["text.alignleft", "text.aligncenter", "text.alignright", "text.justify"][index],

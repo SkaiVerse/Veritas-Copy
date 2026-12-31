@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G04.10 · AC-01 AC-16 DI-17 · 2026-12-31
+
+codex/craft-tables after 8e68bad5f0ddb5db1278de378a424a228918cf94. Local-only instruction in effect. Windows Python 3.11. The panel and shortcut bar set ordinary Mono, backticks used a system face, and the insertion command could style a whole paragraph. Use the existing literal Menlo convention in all modern entries. Preserve emphasis, size, attachments, selection, and ordinary Mono. Toggle back to the body face. Keep Classic and the full code block route distinct.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-01 AC-16 DI-17 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 275 tests. Hosted routing, literal status, bold and size checks plus portable control coverage. |
+| Local Apple suite | AC-01 AC-16 DI-17 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-01 AC-16 DI-17 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify RTF, paste, typing after slash deletion, multi-run selection, VoiceOver, appearance, undo and export. Next compare command names and ordering. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G04.9 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 codex/craft-tables after ff884aa4945d978fb3f31cca4264b279fa269274. Local-only instruction in effect. Windows Python 3.11. V46 at 7, 13 and 23 seconds and Clip 10 at 11, 30 and 186 show the title at left and brush, language, copy and confirmation at right. Use the leading Code menu for Veritas Wrap, Preview, Cancel and confirmed removal with current metadata. Keep Done and Copy in Reading. Remove the permanent footer. Use the selected palette for controls.

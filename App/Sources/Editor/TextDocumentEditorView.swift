@@ -6339,7 +6339,7 @@ public struct TextDocumentEditorView: View {
                 inlineKey("Bold", "bold", activeStyleSnapshot.isBold, .toggleBold)
                 inlineKey("Italic", "italic", activeStyleSnapshot.isItalic, .toggleItalic)
                 inlineKey("Strikethrough", "strikethrough", activeStyleSnapshot.isStrikethrough, .toggleStrikethrough)
-                inlineKey("Code", "chevron.left.forwardslash.chevron.right", false, .setFontFamily("Mono"))
+                inlineKey("Code", "chevron.left.forwardslash.chevron.right", activeStyleSnapshot.blockStyle == .monospaced, .toggleInlineCode)
                 docsButton("Add or edit link", "link") {
                     guard let target = try? captureInsertion(nil) else { return }
                     insertLinkTarget = target
@@ -11747,6 +11747,7 @@ public enum TextDocFormatCommand {
     case indent(Int), noList, focusRule, pasteFormat, customFill(UIColor?)
     case setAlignment(Int)
     case adjustFontSize(CGFloat)
+    case toggleInlineCode
     case setFontFamily(String)
     case setTextColor(ColorRGBA)
     case highlight(DocsHighlight?)
@@ -15403,6 +15404,32 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     let cur = (tv.typingAttributes[.font] as? UIFont) ?? UIFont.systemFont(ofSize: 15.5)
                     let nextSize = max(10, min(64, cur.pointSize + delta))
                     tv.typingAttributes[.font] = cur.withSize(nextSize)
+                }
+
+            case .toggleInlineCode:
+                guard !parent.isReadOnly, tv.markedTextRange == nil,
+                      sel.location <= storage.length, sel.length <= storage.length - sel.location else { return }
+                endEditGroup()
+                let body = cleanBodyAttributes(basedOn: nil)[.font] as? UIFont ?? UIFont.systemFont(ofSize: 15.5)
+                if sel.length == 0 {
+                    let current = tv.typingAttributes[.font] as? UIFont ?? body
+                    tv.typingAttributes[.font] = DocsInlineCode.font(from: current,
+                                                                   restoring: current.familyName == "Menlo" ? body : nil)
+                } else {
+                    var runs: [(NSRange, UIFont)] = []
+                    storage.enumerateAttributes(in: sel) { attrs, range, _ in
+                        guard attrs[.attachment] == nil else { return }
+                        runs.append((range, attrs[.font] as? UIFont ?? body))
+                    }
+                    guard !runs.isEmpty else { return }
+                    let remove = runs.allSatisfy { $0.1.familyName == "Menlo" }
+                    registerAttributedSnapshotUndo(tv: tv, previous: NSAttributedString(attributedString: storage))
+                    storage.beginEditing()
+                    for (range, font) in runs {
+                        storage.addAttribute(.font, value: DocsInlineCode.font(from: font, restoring: remove ? body : nil),
+                                             range: range)
+                    }
+                    storage.endEditing()
                 }
 
             case .setFontFamily(let family):

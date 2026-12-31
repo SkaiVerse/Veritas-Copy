@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G04.10 · AC-01 AC-16 DI-17 · 2026-12-31
+
+Codex on codex/craft-tables from 8e68bad. Treat inline code as a literal typing span across modern controls. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G04.9 · AC-01 AC-02 AC-06 AC-16 · 2026-12-31
 
 Codex on codex/craft-tables from ff884aa. Group code commands and reclaim source space. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

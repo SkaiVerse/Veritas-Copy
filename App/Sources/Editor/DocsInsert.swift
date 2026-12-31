@@ -191,6 +191,7 @@ public struct TextDocSlashOption: Identifiable {
     // All entry points resolve the same leaf, including the dimensions in
     // the preview. Never reinterpret search after closing the menu.
     func editorRoute(modern: Bool) -> Route {
+        if modern && kind == .monospaced { return .format(.toggleInlineCode) }
         if modern && kind == .whiteboard && id == "whiteboard" {
             return .insert(.board(nil, "Whiteboard"))
         }

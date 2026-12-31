@@ -5,6 +5,21 @@ import DocumentModel
 
 @MainActor
 final class DocsSourceAndSketchHostedTests: XCTestCase {
+    func testInlineCodeProtectsLiteralInputWithoutChangingOrdinaryTypography() throws {
+        let option = try XCTUnwrap(TextDocSlashOption.filtered(query: "/mono").first)
+        guard case .format(.toggleInlineCode) = option.editorRoute(modern: true),
+              case .format(.applyBlockStyle(.monospaced)) = option.editorRoute(modern: false)
+        else { return XCTFail("Unexpected inline code routing") }
+        let original = UIFont.boldSystemFont(ofSize: 19)
+        let code = DocsInlineCode.font(from: original)
+        XCTAssertTrue(TextDocSlashState.literal(TextBlock(), font: code))
+        XCTAssertTrue(code.fontDescriptor.symbolicTraits.contains(.traitBold))
+        XCTAssertEqual(code.pointSize, 19)
+        let restored = DocsInlineCode.font(from: code, restoring: UIFont.systemFont(ofSize: 15))
+        XCTAssertFalse(TextDocSlashState.literal(TextBlock(), font: restored))
+        XCTAssertEqual(restored.pointSize, 19)
+    }
+
     func testEquationPreviewRecoversInCurrentAppearanceAndClearsWhenEmpty() throws {
         var preview = DocsEquationPreview()
         preview.refresh("x^2", dark: false)
