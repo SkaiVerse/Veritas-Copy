@@ -139,7 +139,18 @@ final class DocsPlanningTests: XCTestCase {
         XCTAssertEqual(week.completed[day]?.map(\.title), ["Done"])
         XCTAssertEqual(DocsPlannedTask.allCompleted(rows: rows).count, 2)
         cal.firstWeekday = 1
-        XCTAssertEqual(DocsCalendarWeek(containing: day, rows: [], calendar: cal).days.first?.key, "2011-12-25")
+        let sunday = DocsCalendarWeek(containing: day, rows: [], calendar: cal)
+        XCTAssertEqual(sunday.days.first?.key, "2011-12-25")
+        XCTAssertEqual(sunday.days.last?.key, "2011-12-31")
+        XCTAssertEqual(sunday.days.count, 6)
+        let after = try XCTUnwrap(week.days.last)
+        cal.firstWeekday = 2
+        XCTAssertEqual(DocsCalendarWeek(containing: after, rows: [], calendar: cal).days, week.days)
+        cal.firstWeekday = 6 // The missing Friday starts this civil week.
+        let friday = DocsCalendarWeek(containing: after, rows: [], calendar: cal)
+        XCTAssertEqual(friday.days.first?.key, "2011-12-31")
+        XCTAssertEqual(friday.days.last?.key, "2012-01-05")
+        XCTAssertEqual(friday.days.count, 6)
     }
 
     @MainActor

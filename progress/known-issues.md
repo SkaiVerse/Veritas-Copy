@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs IX-08 WD-05 ST-07 · 2026-12-31
+
+CircleCI 349 at dbaf62e cleared the former Collection compile error in Debug. 20 of 775 hosted methods failed with 31 failure records. Local repairs cover all six suites. Windows cannot establish execution of the corrected methods. Keep Debug and Release discovery, device build, IPA, both handwriting modes, Split View and physical checks open. The independent filename and internal ID mismatch investigation remains outside these repairs.
+
 ## Docs CL-117 CL-105 CL-114 CL-109 ST-07 · 2026-12-31
 
 The simulator scope error at `App/Sources/Editor/DocsCollectionTable.swift:477` is corrected locally by passing `visibleFields` to `dataRow`. The exact-SHA Apple run must confirm simulator Debug/Release compilation, hosted tests, device build and IPA. Visible versus hidden columns, reordered properties, grouped rows, saved widths, filtered/grouped manual moves, sorted rejection, stale revisions and both Split panes remain unverified on iPad.

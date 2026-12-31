@@ -95,11 +95,22 @@ struct DocsFindOptions: Hashable, Sendable {
         }
         var start = 0
         while start < source.length && hits.count < limit {
-            let range = source.range(of: needle, options: flags,
+            let found = source.range(of: needle, options: flags,
                                      range: NSRange(location: start, length: source.length - start))
-            guard range.location != NSNotFound, range.length > 0 else { break }
+            guard found.location != NSNotFound, found.length > 0 else { break }
+            let range = source.rangeOfComposedCharacterSequences(for: found)
             start = NSMaxRange(range)
-            guard source.rangeOfComposedCharacterSequences(for: range) == range else { continue }
+            if range != found {
+                // NSString can stop before the combining accent on the final
+                // letter. Include it only for an equivalent complete match.
+                // Never expand a partial emoji, joiner or variation selector.
+                guard !matchAccents, range.location == found.location else { continue }
+                let tail = NSRange(location: NSMaxRange(found), length: range.length - found.length)
+                guard source.substring(with: tail).unicodeScalars.allSatisfy({
+                    $0.properties.canonicalCombiningClass.rawValue != 0
+                }), source.substring(with: range).folding(options: flags, locale: nil)
+                    == needle.folding(options: flags, locale: nil) else { continue }
+            }
             if wholeWords && (word(at: range.location - 1) || word(at: start)) { continue }
             if let allowed, let index, !DocsLists.rows(index, range).allSatisfy(allowed.contains) { continue }
             hits.append(range)

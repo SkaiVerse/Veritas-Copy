@@ -264,6 +264,13 @@ final class DocsInspectorTests: XCTestCase {
         let source = "🌱 Cafe\u{301} Cafeteria CAFE"
         var options = DocsFindOptions()
         options.wholeWords = true
+        let spans = options.ranges(in: source, query: "cafe")
+        XCTAssertEqual(spans, [NSRange(location: 3, length: 5), NSRange(location: 19, length: 4)])
+        XCTAssertEqual(options.ranges(in: "Cafe\u{301}x", query: "cafe"), [])
+        var strictAccents = options
+        strictAccents.matchAccents = true
+        XCTAssertEqual(strictAccents.ranges(in: source, query: "cafe"), [NSRange(location: 19, length: 4)])
+        XCTAssertTrue(options.ranges(in: "👩‍🚀", query: "👩").isEmpty)
         let label = DocsInspectorProjection.highlighted(source, query: "cafe", options: options, tint: .blue)
         XCTAssertEqual(String(label.characters), source)
         XCTAssertEqual(label.runs.filter { $0.backgroundColor != nil }.count, 2)

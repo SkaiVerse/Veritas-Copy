@@ -264,22 +264,29 @@ struct DocsCalendarWeek {
         return result
     }
 
-    init(containing day: TextNoteDay, rows: [TextTaskRow], calendar: Calendar = .current) {
-        let zone = calendar.timeZone
-        guard let anchor = day.date(in: zone),
-              let week = calendar.dateInterval(of: .weekOfYear, for: anchor) else {
-            days = []
-            return
-        }
+    // Compute the seven nominal weekday slots independently of offset jumps.
+    // Local dates that never occurred leave a gap rather than borrowing a day
+    // from the next week. Task instants still use the caller's actual zone.
+    private static func civilDays(containing day: TextNoteDay, in local: Calendar) -> [TextNoteDay] {
+        guard day.date(in: local.timeZone) != nil, let zone = TimeZone(secondsFromGMT: 0),
+              let anchor = day.date(in: zone) else { return [] }
+        var calendar = local
+        calendar.timeZone = zone
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: anchor) else { return [] }
         var cursor = TextNoteDay(week.start, zone: zone)
         var visible = [TextNoteDay]()
-        while let date = cursor.date(in: zone), date < week.end, visible.count < 7 {
-            visible.append(cursor)
+        for _ in 0..<7 {
+            if cursor.date(in: local.timeZone) != nil { visible.append(cursor) }
             guard let next = cursor.adding(days: 1, zone: zone), next > cursor else { break }
             cursor = next
         }
-        days = visible
-        let keys = Set(visible)
+        return visible
+    }
+
+    init(containing day: TextNoteDay, rows: [TextTaskRow], calendar: Calendar = .current) {
+        let zone = calendar.timeZone
+        days = Self.civilDays(containing: day, in: calendar)
+        let keys = Set(days)
         var seen = Set<String>()
         for row in rows where seen.insert(row.id).inserted {
             let scheduled = row.details.scheduled.map { TextNoteDay($0, zone: zone) }

@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs IX-08 WD-05 WD-15 ST-07 · 2026-12-31
+
+codex/craft-tables after 298c7a1. CircleCI 349 on dbaf62e, Xcode 26.6 Debug simulator. Find omitted a decomposed whole word. Calendar included the following Monday in a six-day Apia week. Complete a truncated accent-insensitive match only across equivalent trailing combining marks. Validate whole words using original UTF-16 boundaries. Compute seven nominal calendar slots at fixed offset and filter nonexistent local dates. Preserve local task ownership, first weekday and duplicate suppression.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | IX-08 WD-05 WD-15 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 379 portable tests. The full command repeated these and stopped at missing swift. |
+| Apple and iPad | IX-08 WD-05 WD-15 ST-07 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Check the corrected cases in Debug and Release, then single and both Split panes, Classic, Pages and Infinite handwriting on iPad. |
+
+Confirm original ranges, highlights and replacement, strict accents, emoji and skipped first weekdays. Re-run all 20 failed methods on Apple before accepting. Local only. Roll back by reverting this change independently, retaining newer handover entries.
+
 ### Docs DI-16 BK-15 CL-86 IT-05 DT-25 · 2026-12-31
 
 codex/craft-tables after 1d7b514. CircleCI 349 on dbaf62e, Xcode 26.6 Debug simulator. Four methods assumed unrestricted parent lookup, revision changes on identical writes or exact Double precision in SwiftUI.Path. Use a disposable Assets/<UUID> root with an unrelated outside file and conflicting shadow bytes. Assert no-op equality then change a peer view, isolating the export revision. Check each rule at the exact layout value or its exact Float round trip, preserving count, order and Y checks.
