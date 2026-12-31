@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.7 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
+
+Comparison 29. Give Home Calendar rows the Tasks date picker. Keep each presentation local to its own row, including duplicate completion views. Respect the chosen week boundary for Next Week. Share checked date edits with Tasks and preserve Show in Document.
+
 ## Docs F03.6 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-24 · 2026-12-31
 
 Existing Doc and Daily Note appends from Home Calendar now use the same revision checks, joint note and manifest publication, alerts, indexing and backup scheduling as Tasks. Evict changed owners even on same-second saves. Preserve the editor capture path. Report navigation failures separately after a successful save.

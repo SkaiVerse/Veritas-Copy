@@ -517,10 +517,7 @@ struct TextTaskList: View {
             )) {
                 DocsTaskTimingPicker(details: row.details) { details in
                     try update([row.noteID]) { source in
-                        let session = try DocsTaskSession(row: row, source: source)
-                        var draft = TextTaskDraft(session.snapshot, recognizeLegacy: true)
-                        draft.details = details
-                        return try session.applying(draft, remove: false, to: source)
+                        try DocsTaskWorkspace.retime(row, details: details, in: source)
                     }
                     timingID = nil
                 }

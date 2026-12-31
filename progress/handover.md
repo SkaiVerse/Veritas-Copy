@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs F03.7 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
+
+codex/craft-tables after 4f7be81c9ee851854aad8bcf6d16d2ae5eb4804b. Local-only instruction in effect. Windows Python 3.11. Comparison 29. Give Home Calendar rows the Tasks date picker. Keep each presentation local to its own row, including duplicate completion views. Respect the chosen week boundary for Next Week. Share checked date edits with Tasks and preserve Show in Document.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 189 tests. Added portable route checks and hosted stale-popover and independent date coverage. |
+| Local Apple suite | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Check narrow sheet versus popover, selected weekday and same-title nested tasks. Editor Calendar uses live source navigation. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs F03.6 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-24 · 2026-12-31
 
 codex/craft-tables after 0f214112a3429f41530430440b8fa09830e11588. Local-only instruction in effect. Windows Python 3.11. Existing Doc and Daily Note appends from Home Calendar now use the same revision checks, joint note and manifest publication, alerts, indexing and backup scheduling as Tasks. Evict changed owners even on same-second saves. Preserve the editor capture path. Report navigation failures separately after a successful save.

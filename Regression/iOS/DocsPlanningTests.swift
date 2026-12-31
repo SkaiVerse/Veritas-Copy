@@ -4,6 +4,24 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPlanningTests: XCTestCase {
+    @MainActor
+    func testCalendarChangesOneTaskDateAndRejectsAnOldPopover() async throws {
+        let scheduled = Date(timeIntervalSince1970: 1_800_000_000)
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "○ Read\n○ Read")
+        note.textBlocks = [TextBlock(), TextBlock()]
+        note.textBlocks?[1].task = .init(priority: .high, scheduled: scheduled, reminder: scheduled)
+        let row = try XCTUnwrap(TextTaskRow.rows(in: note).last)
+        let details = DocsTaskTiming.assigning(nil, to: .schedule, in: row.details)
+        let next = try DocsTaskWorkspace.retime(row, details: details, in: note)
+        let changed = try XCTUnwrap(TextTaskRow.rows(in: next).last)
+        XCTAssertEqual(changed.blockID, row.blockID)
+        XCTAssertEqual(changed.details.reminder, scheduled)
+        XCTAssertNil(changed.details.scheduled)
+        XCTAssertEqual(changed.details.priority, .high)
+        XCTAssertEqual(next.richBodyPlainText, note.richBodyPlainText)
+        XCTAssertThrowsError(try DocsTaskWorkspace.retime(row, details: row.details, in: next))
+    }
+
     func testTodayCarriesUnfinishedOnceWithoutReplacingScheduledDates() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))

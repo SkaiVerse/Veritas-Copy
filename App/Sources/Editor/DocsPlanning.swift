@@ -446,6 +446,13 @@ enum DocsTaskWorkspace {
         return result
     }
 
+    static func retime(_ row: TextTaskRow, details: TextBlockTask, in source: VeritasDocument) throws -> VeritasDocument {
+        let session = try DocsTaskSession(row: row, source: source)
+        var draft = TextTaskDraft(session.snapshot, recognizeLegacy: true)
+        draft.details = details
+        return try session.applying(draft, remove: false, to: source)
+    }
+
     static func toggle(_ row: TextTaskRow, in source: VeritasDocument) throws -> VeritasDocument {
         try TextTaskDraft.setting(!row.completed, rows: [row], in: source)
     }

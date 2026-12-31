@@ -428,20 +428,32 @@ struct DocsCalendarView: View {
     }
 
     private func plannedTaskButton(_ item: DocsPlannedTask) -> some View {
-        Button { openTask(item.row) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.row.title)
-                    .strikethrough(item.row.completed)
-                    .foregroundStyle(item.row.completed ? .secondary : .primary)
-                Text("Origin: \(item.row.origin)" + (item.row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(item.badges.joined(separator: " · "))
-                    .font(.caption.bold())
-                    .foregroundStyle(item.row.completed ? .secondary : .primary)
+        HStack(alignment: .top, spacing: 6) {
+            Button { openTask(item.row) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.row.title)
+                        .strikethrough(item.row.completed)
+                        .foregroundStyle(item.row.completed ? .secondary : .primary)
+                    Text("Origin: \(item.row.origin)" + (item.row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(item.badges.joined(separator: " · "))
+                        .font(.caption.bold())
+                        .foregroundStyle(item.row.completed ? .secondary : .primary)
+                }
+            }
+            .accessibilityHint("Show in Document")
+            Spacer(minLength: 0)
+            if editOwners != nil && browseTask == nil && live.isEmpty {
+                CalendarTaskDateButton(row: item.row) { details in
+                    try updateOwners([item.row.noteID]) { source in
+                        try DocsTaskWorkspace.retime(item.row, details: details, in: source)
+                    }
+                }
+                .environment(\.calendar, weekCalendar)
             }
         }
-        .accessibilityHint("Show in Document")
+        .buttonStyle(.borderless)
     }
 
     @MainActor private func reload() async {
@@ -564,6 +576,24 @@ struct DocsCalendarView: View {
             }
             dismiss()
         } catch { failure = error.localizedDescription }
+    }
+}
+
+/// A row may appear in both completion lists. Anchor presentation to this instance.
+private struct CalendarTaskDateButton: View {
+    let row: TextTaskRow
+    let commit: (TextBlockTask) throws -> Void
+    @State private var presenting = false
+
+    var body: some View {
+        Button { presenting = true } label: {
+            Image(systemName: "calendar").frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Dates and reminders for " + row.title)
+        .popover(isPresented: $presenting) {
+            DocsTaskTimingPicker(details: row.details, commit: commit)
+                .presentationCompactAdaptation(.sheet)
+        }
     }
 }
 

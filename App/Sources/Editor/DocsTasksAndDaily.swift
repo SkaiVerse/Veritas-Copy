@@ -517,6 +517,7 @@ struct DocsDailyTasksCard: View {
 /// Date changes stay local until a shortcut or the explicit Set action is chosen.
 struct DocsTaskTimingPicker: View {
     typealias Field = DocsTaskTiming.Field
+    @Environment(\.calendar) private var calendar
     let details: TextBlockTask
     let commit: (TextBlockTask) throws -> Void
     @State private var field = Field.schedule
@@ -584,7 +585,7 @@ struct DocsTaskTimingPicker: View {
                         if field == .reminder {
                             choose(Calendar.current.date(byAdding: .minute, value: offset, to: now))
                         } else if offset == 7 {
-                            choose(DocsTaskTiming.nextWeek(from: now))
+                            choose(DocsTaskTiming.nextWeek(from: now, calendar: calendar))
                         } else {
                             choose(Calendar.current.date(byAdding: .day, value: offset, to: now))
                         }
@@ -598,7 +599,7 @@ struct DocsTaskTimingPicker: View {
     }
 
     private func choose(_ date: Date?) {
-        guard let date, let value = DocsTaskTiming.date(date, for: field) else {
+        guard let date, let value = DocsTaskTiming.date(date, for: field, calendar: calendar) else {
             failure = "This date is unavailable."
             return
         }

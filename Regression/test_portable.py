@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_task_timing_popover_targets_one_calendar_instance(self):
+        app = Path("App/Sources")
+        view = (app / "Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
+        for token in ("CalendarTaskDateButton(row: item.row)", ".popover(isPresented: $presenting)",
+                      "DocsTaskTimingPicker(details: row.details", "try updateOwners([item.row.noteID])",
+                      "DocsTaskWorkspace.retime(item.row", "openTask(item.row)"):
+            self.assertIn(token, view)
+        self.assertIn("DocsTaskWorkspace.retime(row", (app / "Library/TextTaskList.swift").read_text(encoding="utf-8"))
+
     def test_f03_calendar_existing_owners_use_checked_publication(self):
         app = Path("App/Sources")
         view = (app / "Editor/DocsCalendarView.swift").read_text(encoding="utf-8")

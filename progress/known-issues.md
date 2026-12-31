@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F03.7 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-22 · 2026-12-31
+
+Device verification remains open for F03.7. Check narrow sheet versus popover, selected weekday and same-title nested tasks. Editor Calendar uses live source navigation.
+
 ## Docs F03.6 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 TK-24 · 2026-12-31
 
 Device verification remains open for F03.6. Test two quick appends, failed writes and navigation after save. New Daily Note creation still follows the Daily workflow.
