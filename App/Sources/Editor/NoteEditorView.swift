@@ -2585,7 +2585,7 @@ public struct NoteEditorView: View {
                 return
             }
             do {
-                let draft = try DocsPrivateBoardStore.loadPayload(entry, parentID: origin.id, store: store)
+                let draft = try DocsPrivateBoardStore.editorDraft(for: entry, parent: origin, store: store)
                 try store.saveDocument(origin)
                 ocrIndexer.syncTypedContentImmediately(document: origin)
                 onSaveDocument(origin)

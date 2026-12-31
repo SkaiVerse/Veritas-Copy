@@ -85,6 +85,20 @@ enum DocsPrivateBoardStore {
         return isolated
     }
 
+    /// A duplicated Doc has a fresh manifest ID but reuses immutable bytes until the first edit.
+    /// Bind only the live draft to the new owner. Record bodies still use strict payload IDs.
+    static func editorDraft(for entry: DocsPrivateBoard, parent: VeritasDocument,
+                            store: VeritasLibraryStore) throws -> VeritasDocument {
+        guard parent.layoutMode == .textDocument, parent.deletedAt == nil,
+              let matches = parent.docsPrivateBoards?.filter({ $0.id == entry.id }),
+              matches.count == 1, matches.first == entry else { throw DocsPrivateBoardError.wrongOwner }
+        var draft = try loadPayload(entry, parentID: parent.id, store: store)
+        guard draft.deletedAt == nil else { throw DocsPrivateBoardError.wrongOwner }
+        draft.id = entry.id
+        draft.subjectId = nil
+        return draft
+    }
+
     /// Commits a revised private board draft into the parent Doc manifest using immutable
     /// SHA-256 asset staging. Rejects stale revisions, wrong owners, or removed entries
     /// without creating any standalone Library note.
@@ -112,7 +126,14 @@ enum DocsPrivateBoardStore {
               let index = boards.firstIndex(where: { $0.id == entry.id }) else {
             throw DocsPrivateBoardError.missingManifestEntry
         }
-        guard boards[index].revision == expectedRevision else {
+        guard draft.id == entry.id, draft.isPrivateDocBoard == true,
+              draft.deletedAt == nil, parent.deletedAt == nil,
+              parent.layoutMode == .textDocument else { throw DocsPrivateBoardError.wrongOwner }
+        guard boards.filter({ $0.id == entry.id }).count == 1 else {
+            throw DocsPrivateBoardError.duplicateBoardID
+        }
+        guard boards[index] == entry, entry.revision == expectedRevision,
+              expectedRevision < Int.max else {
             throw DocsPrivateBoardError.staleRevision
         }
         var isolated = draft

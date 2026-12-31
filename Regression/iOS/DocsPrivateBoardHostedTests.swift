@@ -4,6 +4,44 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPrivateBoardHostedTests: XCTestCase {
+    @MainActor func testCopiedDocEditsUseTheRemappedBoardAndRejectCrossedDrafts() throws {
+        let (store, root) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = try DocsPrivateBoardStore.stageNew(title: "Board", store: store)
+        var parent = VeritasDocument(title: "Parent", layoutMode: .textDocument)
+        parent.docsPrivateBoards = [original]
+        parent.textBlocks = [TextBlock(content: .whiteboard(original.id))]
+        var copy = DocsPrivateBoardRules.remappingCopies(in: parent)
+        copy.id = UUID()
+        let entry = try XCTUnwrap(copy.docsPrivateBoards?.first)
+        XCTAssertNotEqual(entry.id, original.id)
+        XCTAssertEqual(entry.payloadFilename, original.payloadFilename)
+        var edited = try DocsPrivateBoardStore.editorDraft(for: entry, parent: copy, store: store)
+        XCTAssertEqual(edited.id, entry.id)
+        edited.title = "Only the copy"
+        XCTAssertThrowsError(try DocsPrivateBoardStore.commit(edited, entry: original, expectedRevision: 1,
+                                                               into: parent, store: store))
+        let result = try DocsPrivateBoardStore.commit(edited, entry: entry, expectedRevision: 1,
+                                                        into: copy, store: store)
+        let reopened = try DocsPrivateBoardStore.loadPayload(result.updatedEntry, parentID: copy.id, store: store)
+        XCTAssertEqual(reopened.title, "Only the copy")
+        XCTAssertEqual(reopened.id, entry.id)
+        XCTAssertEqual(try DocsPrivateBoardStore.loadPayload(original, parentID: parent.id, store: store).title, "Board")
+        copy.docsPrivateBoards = [entry, entry]
+        XCTAssertThrowsError(try DocsPrivateBoardStore.editorDraft(for: entry, parent: copy, store: store))
+        XCTAssertThrowsError(try DocsPrivateBoardStore.commit(edited, entry: entry, expectedRevision: 1,
+                                                               into: copy, store: store))
+        var changed = result.updatedEntry
+        changed.revision = entry.revision
+        copy.docsPrivateBoards = [changed]
+        XCTAssertThrowsError(try DocsPrivateBoardStore.commit(edited, entry: entry, expectedRevision: 1,
+                                                               into: copy, store: store))
+        changed.revision = Int.max
+        copy.docsPrivateBoards = [changed]
+        XCTAssertThrowsError(try DocsPrivateBoardStore.commit(edited, entry: changed, expectedRevision: Int.max,
+                                                               into: copy, store: store))
+    }
+
     private func makeTempStore() -> (VeritasLibraryStore, URL) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("veritas-r4-hosted-\(UUID().uuidString)")
         let store = VeritasLibraryStore(rootDirectory: root)

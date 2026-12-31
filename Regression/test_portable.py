@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_copied_board_uses_manifest_identity_without_relaxing_record_checks(self):
+        editor = Path("App/Sources/Editor")
+        store = (editor / "DocsPrivateBoardStore.swift").read_text(encoding="utf-8")
+        self.assertIn("draft.id = entry.id", store)
+        commit = store[store.index("static func commit("):store.index("static func renderPreviewPNG")]
+        for check in ["draft.id == entry.id", "boards[index] == entry", "expectedRevision < Int.max",
+                      "DocsPrivateBoardError.duplicateBoardID"]:
+            self.assertLess(commit.index(check), commit.index("importDeduplicatedAssetDataOrThrow"))
+        host = (editor / "NoteEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("editorDraft(for: entry, parent: origin", host)
+        self.assertIn("session.entry.id == updated.id", host)
+        self.assertIn("guard board.id == id", (editor / "DocsRecordPage.swift").read_text(encoding="utf-8"))
+
     def test_g03_modern_board_uses_the_checked_parent_insertion_and_keeps_linking(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         self.assertIn("directBoards: !classicToolbars", source)

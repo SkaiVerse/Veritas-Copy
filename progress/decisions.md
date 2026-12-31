@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## G03.2 · Copied private boards · 2026-12-31
+
+Retain remappingCopies and immutable payload reuse for a duplicated Doc. Normalize the live editor draft to the manifest ID at the root Doc entry only. Neither the original asset nor strict Collection payload validation changes. Keep the existing native binding identity check.
+
 ## G03.1 · Board insertion · 2026-12-31
 
 Clip 11 at 222–229 seconds. Whiteboard in modern Docs inserts one private board titled Whiteboard. Open it explicitly. Keep the named creation and Library picker on Whiteboard Options and the Classic picker. Preserve R4 parent ownership, source order, native editor and two handwriting modes.
