@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs S02.30 · BM-24 BM-08 BL-10 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from 9140c4c. Publish destination and source through one checked recovery journal. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs S02.29 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
 
 Codex on codex/craft-tables from 5eb0a75. Prepare both rich documents before removing transferred text. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

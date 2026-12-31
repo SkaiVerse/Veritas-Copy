@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs S02.30 · BM-24 BM-08 BL-10 BK-14 · 2026-12-31
+
+Device verification remains open for S02.30. Next connect the closed destination picker and live link checks. Actual process interruption, recovery, backups and Apple integration are unverified.
+
 ## Docs S02.29 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
 
 Device verification remains open for S02.29. Next bind both candidates to a revision-checked destination-first publication. Confirm RTF, formatting, undo scope and interruption recovery on Apple.

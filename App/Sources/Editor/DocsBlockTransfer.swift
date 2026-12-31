@@ -145,3 +145,59 @@ extension DocsBlockTransfer {
         return Candidate(source: before, destination: next, body: body, focus: removal.destinationID)
     }
 }
+
+extension DocsBlockTransfer {
+    /// Reuse the library's checked publication journal. Its before-images and
+    /// marker survive process death until both owners and the catalog are durable.
+    struct Publication {
+        let baseline: VeritasLibraryStore.RestoreSnapshot
+        let source: VeritasDocument
+        let destination: VeritasDocument
+        let candidate: Candidate
+        let catalog: VeritasLibraryStore.LibraryManifest
+
+        func commit(store: VeritasLibraryStore, current: VeritasDocument, mounted: Set<UUID>) throws {
+            guard current == source, !mounted.contains(destination.id), !store.isRecordDraft else {
+                throw Failure.changed
+            }
+            try store.publishRestoredNotes([destination.id, source.id], manifest: catalog, expected: baseline) { id in
+                if id == destination.id { return candidate.destination }
+                guard id == source.id else { throw Failure.changed }
+                return candidate.source
+            }
+        }
+    }
+
+    /// Match the store's whole-second date encoding, including dates nested
+    /// inside block metadata. Check the full saved source, not just its title.
+    private func persisted<T: Codable>(_ value: T) throws -> T {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(T.self, from: encoder.encode(value))
+    }
+
+    @MainActor
+    func stage(source: VeritasDocument, to card: NoteCardSummary, store: VeritasLibraryStore,
+               mounted: Set<UUID>, revision: Int, dark: Bool, width: CGFloat) throws -> Publication {
+        guard !store.isRecordDraft, source.id == session.snapshot.noteID, source.id != card.id,
+              !mounted.contains(card.id), card.isTextDocument, card.deletedAt == nil else { throw Failure.changed }
+        let baseline = try store.taskEditSnapshot(for: [card.id, source.id])
+        var catalog = baseline.manifest
+        let expected = try persisted(card)
+        let original = try store.loadDocument(id: source.id)
+        let other = try store.loadDocument(id: card.id)
+        guard other.id == card.id, original == (try persisted(source)),
+              NoteCardSummary(from: other) == expected,
+              let target = catalog.summaries.firstIndex(of: expected),
+              let origin = catalog.summaries.firstIndex(of: NoteCardSummary(from: original)) else {
+            throw Failure.changed
+        }
+        let candidate = try prepare(source: source, destination: other, revision: revision, dark: dark, width: width)
+        catalog.summaries[target] = NoteCardSummary(from: candidate.destination)
+        catalog.summaries[origin] = NoteCardSummary(from: candidate.source)
+        return Publication(baseline: baseline, source: source, destination: other,
+                           candidate: candidate, catalog: catalog)
+    }
+}

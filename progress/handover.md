@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs S02.30 · BM-24 BM-08 BL-10 BK-14 · 2026-12-31
+
+codex/craft-tables after 9140c4cd5fa7e2ee80677858497d73e5d700d9e2. Local-only instruction in effect. Windows Python 3.11. Comparison 66. Use the existing task snapshot and restore publication API for ordinary Docs only. Check catalog, both disk revisions, pending saves, mounted destinations and complete normalized source. Stage destination, source and summaries under the existing before-image marker and verify each replacement before removing the marker. No new storage format or standalone writes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | BM-24 BM-08 BL-10 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 324 tests. Hosted fixture changes a file after staging, rejects mounted destinations and replays, then reopens both owners. Portable checks cover marker ordering and hash verification. |
+| Local Apple suite | BM-24 BM-08 BL-10 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | BM-24 BM-08 BL-10 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Next connect the closed destination picker and live link checks. Actual process interruption, recovery, backups and Apple integration are unverified. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs S02.29 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
 
 codex/craft-tables after 5eb0a75c3bcb79839f1dae24c8ca7ec6836693b4. Local-only instruction in effect. Windows Python 3.11. Comparison 66. Render a prospective destination first. Keep block identities, inline runs, order and relative links. Guard ID conflicts and incoming local links. Apply the source removal with TextBlockPlan and verify ownership lists, rich text, identity and link readback on both candidates. No disk write.

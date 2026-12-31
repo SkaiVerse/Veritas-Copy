@@ -14,6 +14,19 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_s02_transfer_publishes_destination_first_against_both_disk_revisions(self):
+        code = Path("App/Sources/Editor/DocsBlockTransfer.swift").read_text(encoding="utf-8")
+        for token in ("!store.isRecordDraft", "!mounted.contains(destination.id)", "current == source",
+                      "store.taskEditSnapshot(for: [card.id, source.id])", "original == (try persisted(source))",
+                      "store.publishRestoredNotes([destination.id, source.id], manifest: catalog, expected: baseline)",
+                      "catalog.summaries[target]", "catalog.summaries[origin]"):
+            self.assertIn(token, code)
+        self.assertNotIn("store.saveDocument(", code)
+        store = Path("Packages/VeritasKit/Sources/DocumentModel/VeritasLibraryStore.swift").read_text(encoding="utf-8")
+        stage = store[store.index("public func publishRestoredNotes("):store.index("public func saveDocument(")]
+        self.assertLess(stage.index("encode(entries).write(to: marker"), stage.index("try bytes.write(to: target"))
+        self.assertLess(stage.index("Self.sha256Hex(ofFile: target) == item.replacement"), stage.index("try fm.removeItem(at: marker)"))
+
     def test_s02_transfer_preflights_both_rich_bodies_and_keeps_assets(self):
         src = Path("App/Sources/Editor/DocsBlockTransfer.swift").read_text(encoding="utf-8")
         for token in ("source.id != destination.id", "throw Failure.duplicate", "movedToDocumentRoot()",

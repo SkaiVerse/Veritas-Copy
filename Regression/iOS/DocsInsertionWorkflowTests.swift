@@ -302,6 +302,41 @@ private struct InsertionPane: View {
 
 final class DocsInsertionWorkflowTests: XCTestCase {
     @MainActor
+    func testTransferRejectsAChangedOwnerAndPublishesBothRevisionsOnce() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = VeritasLibraryStore(rootDirectory: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var source = VeritasDocument(title: "Source", layoutMode: .textDocument, richBodyPlainText: "A\nB")
+        source.textBlocks = TextBlockIndex(source.richBodyPlainText).blocks
+        let other = VeritasDocument(title: "Target", layoutMode: .textDocument, richBodyPlainText: "C")
+        let target = NoteCardSummary(from: other)
+        try store.saveDocument(source)
+        try store.saveDocument(other)
+        try store.saveManifest(.init(summaries: [NoteCardSummary(from: source), target]))
+        let snap = try DocsCapture.snapshot(source)
+        let session = DocsBlockSession(snap, note: source, revision: 2, offset: nil)
+        let move = try XCTUnwrap(DocsBlockTransfer(session, selection: try TextBlockSelection(snap.index, from: 1, to: 1)))
+        func staged() throws -> DocsBlockTransfer.Publication {
+            try move.stage(source: source, to: target, store: store, mounted: [source.id], revision: 2, dark: false, width: 360)
+        }
+        let first = try staged()
+        XCTAssertThrowsError(try first.commit(store: store, current: source, mounted: [other.id]))
+        var changed = other
+        changed.richBodyPlainText = "Newer"
+        try store.saveDocument(changed)
+        XCTAssertThrowsError(try first.commit(store: store, current: source, mounted: []))
+        XCTAssertEqual(try store.loadDocument(id: source.id).richBodyPlainText, "A\nB")
+        XCTAssertEqual(try store.loadDocument(id: other.id).richBodyPlainText, "Newer")
+        try store.saveDocument(other)
+        let ready = try staged()
+        try ready.commit(store: store, current: source, mounted: [source.id])
+        XCTAssertThrowsError(try ready.commit(store: store, current: source, mounted: []))
+        let reader = VeritasLibraryStore(rootDirectory: root)
+        XCTAssertEqual(try reader.loadDocument(id: other.id).richBodyPlainText, "C\nB")
+        XCTAssertEqual(try reader.loadDocument(id: source.id).richBodyPlainText, "A")
+    }
+
+    @MainActor
     func testTransferPreparesBothOwnersAndRejectsDuplicateIdentity() throws {
         var source = VeritasDocument(layoutMode: .textDocument)
         let destination = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: "Start")

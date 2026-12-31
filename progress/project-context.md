@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs S02.30 · BM-24 BM-08 BL-10 BK-14 · 2026-12-31
+
+Comparison 66. Use the existing task snapshot and restore publication API for ordinary Docs only. Check catalog, both disk revisions, pending saves, mounted destinations and complete normalized source. Stage destination, source and summaries under the existing before-image marker and verify each replacement before removing the marker. No new storage format or standalone writes.
+
 ## Docs S02.29 · BM-24 BM-01 BM-08 BL-10 · 2026-12-31
 
 Comparison 66. Render a prospective destination first. Keep block identities, inline runs, order and relative links. Guard ID conflicts and incoming local links. Apply the source removal with TextBlockPlan and verify ownership lists, rich text, identity and link readback on both candidates. No disk write.
