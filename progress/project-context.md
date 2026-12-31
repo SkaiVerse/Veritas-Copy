@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs F03.2 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
+
+V49 at 4 and 12 seconds and V50 at 10 seconds show an expanded day alongside adjacent previews. Calendar now displays the week, active tasks with source labels, independent Add Task and Create Daily Note, duplicate owner choice and lightweight adjacent summaries. Keep picker, previous and next day, Today, partial reads, blank template override and both completion lists. Compact panes and accessibility type stack the date and contents.
+
 ## Docs F03.1 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
 
 V49 at 4 and 12 seconds shows a selected day alongside other dates. Derive the visible calendar week and unique task matches in one pass. Respect local week start, skipped days, four independent open-task badges and owner Test 25 scheduled-day completion. Unscheduled completions stay in the existing recovery list. No UI route changed yet.

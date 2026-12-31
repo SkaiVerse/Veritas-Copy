@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs F03.2 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
+
+Device verification remains open for F03.2. Next provide day menus and preferences. Compare matched heights, date selection, keyboard, large text and day-level return on iPad.
+
 ## Docs F03.1 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
 
 Device verification remains open for F03.1. Next connect day cards. Verify Sunday and Monday starts, restore, DST, skipped dates and no implicit notes.

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs F03.2 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
+
+Codex on codex/craft-tables from 45a0159. Scrolling civil-day cards with separate task and note actions. Docs Calendar presentation only. No ink engine, canvas or document format changes.
+
 ## Docs F03.1 · WD-04 WD-07 WD-09 WD-12 WD-14 WD-15 TK-23 IT-01 · 2026-12-31
 
 Codex on codex/craft-tables from 908b48c. Adjacent civil day projection and independent task counts. Docs Calendar presentation only. No ink engine, canvas or document format changes.

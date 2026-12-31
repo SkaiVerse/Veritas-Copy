@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_f03_calendar_cards_browse_without_creating(self):
+        source = Path("App/Sources/Editor/DocsCalendarView.swift").read_text(encoding="utf-8")
+        cards = source[source.index("private var dayCards"):source.index("private func selectedContent")]
+        for token in ("DocsCalendarWeek(containing: selectedDay", "ForEach(week.days", "selectedDay = day",
+                      "week.pending[day]", "daily[day]", "typeSize.isAccessibilitySize", "widthClass == .compact"):
+            self.assertIn(token, cards)
+        for forbidden in ("store.save", "DailyNoteWorkflow.make", "request = .create", "DocsDailyPlan.template"):
+            self.assertNotIn(forbidden, cards)
+        for token in ('Button("Create Daily Note"', 'Button("Add Task for ', "plannedTaskButton(item)", "completedWork"):
+            self.assertIn(token, source)
+
     def test_f03_week_uses_civil_calendar_and_schedule_only_completion(self):
         code = Path("App/Sources/Editor/DocsPlanning.swift").read_text(encoding="utf-8")
         week = code[code.index("struct DocsCalendarWeek"):code.index("struct DocsTaskSession")]
