@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G03.9 · AC-08 AC-15 AC-17 CL-113 WD-03 BK-14 · 2026-12-31
+
+codex/craft-tables after 7f1a3f12b269735179f2d5977cd1d45db501cc31. Local-only instruction in effect. Windows Python 3.11. Comparisons 115 and 123. Select the visible board directory on the shared toolbar. Stop its own take on return and leave peer capture alone. Promote new ordinary private board tracks and record takes to verified shared assets before generating the manifest. Keep existing ordinary legacy references and retain original draft names on partial failure.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | AC-08 AC-15 AC-17 CL-113 WD-03 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 258 tests. Added hosted two-take, damaged destination and retry coverage plus portable Back and toolbar checks. |
+| Local Apple suite | AC-08 AC-15 AC-17 CL-113 WD-03 BK-14 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | AC-08 AC-15 AC-17 CL-113 WD-03 BK-14 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Verify microphone, interrupted saves, same-second takes, storage pressure, archive and restore, peer focus, Back, record cancellation and playback on hardware. Check host close and swap routes next. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G03.8 · AC-17 CL-113 WD-03 KA-06 PF-30 · 2026-12-31
 
 codex/craft-tables after b3cde51d5de5526066e402a99b07dd2608c0f45e. Local-only instruction in effect. Windows Python 3.11. Comparison 123. Sharing the recorder between panes previously allowed a peer Stop or Play to attach the file to the wrong document. Check the actual take directory for Docs and native pane controls, retain record session scratch ownership and retry, and report failed start. No ink, drawing, timestamp or persistence changes.

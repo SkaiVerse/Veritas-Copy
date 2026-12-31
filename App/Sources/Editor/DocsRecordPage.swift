@@ -166,17 +166,24 @@ final class DocsRecordSession: ObservableObject {
 
     /// Native canvas controls write to the board's private asset folder. Promote
     /// each completed take before the immutable board manifest is generated.
-    static func prepareBoardAudio(_ draft: inout VeritasDocument, store: VeritasLibraryStore) throws {
-        for index in draft.audioTracks.indices {
-            let name = draft.audioTracks[index].filename
+    static func prepareBoardAudio(_ draft: inout VeritasDocument, store: VeritasLibraryStore,
+                                  preserving initialIDs: Set<UUID> = []) throws {
+        var tracks = draft.audioTracks
+        for index in tracks.indices where !initialIDs.contains(tracks[index].id) {
+            let name = tracks[index].filename
             if VeritasLibraryStore.isContentAddressedAssetName(name) { continue }
             guard name == (name as NSString).lastPathComponent, name.hasPrefix("Recording_"),
                   name.hasSuffix(".m4a"), !name.contains("\\") else { throw TextBlockError.cannotSave }
             let file = store.assetDirectory(for: draft.id).appendingPathComponent(name)
             let bytes = try Data(contentsOf: file)
             guard !bytes.isEmpty else { throw TextBlockError.cannotSave }
-            draft.audioTracks[index].filename = try store.importDeduplicatedAssetDataOrThrow(bytes, fileExtension: "m4a")
+            let saved = try store.importDeduplicatedAssetDataOrThrow(bytes, fileExtension: "m4a")
+            guard try Data(contentsOf: store.globalAssetURL(for: saved), options: .mappedIfSafe) == bytes else {
+                throw TextBlockError.cannotSave
+            }
+            tracks[index].filename = saved
         }
+        draft.audioTracks = tracks
     }
 
     func finishAudio() throws {

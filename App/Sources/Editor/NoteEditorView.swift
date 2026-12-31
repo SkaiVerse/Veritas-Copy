@@ -106,7 +106,8 @@ public struct NoteEditorView: View {
         var copy = self
         copy.recordBoardReturn = onReturn
         let session = PrivateBoardSession(parentID: route.source.noteID, source: route.source,
-                                          entry: route.entry, expectedRevision: route.entry.revision, draft: route.draft)
+                                          entry: route.entry, expectedRevision: route.entry.revision,
+                                          initialTrackIDs: Set(route.draft.audioTracks.map(\.id)), draft: route.draft)
         copy._privateBoards = State(initialValue: [.primary: session])
         return copy
     }
@@ -116,6 +117,7 @@ public struct NoteEditorView: View {
         let source: TextBlockAddress
         let entry: DocsPrivateBoard
         let expectedRevision: Int
+        let initialTrackIDs: Set<UUID>
         var draft: VeritasDocument
         var dirty: Bool = false
         var id: UUID { entry.id }
@@ -1508,7 +1510,7 @@ public struct NoteEditorView: View {
             isDarkPaper: targetDoc.paperColor.isDarkPaper,
             contentMatchesTheme: settings.contentMatchesTheme,
             containerSize: containerSize,
-            isRecordingAudio: audioManager.isRecording,
+            isRecordingAudio: audioManager.records(in: store.assetDirectory(for: targetDoc.id)),
             onTogglePageManager: {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     if isDualCanvasSplit && containerSize.width < 920 {
@@ -2072,26 +2074,20 @@ public struct NoteEditorView: View {
     }
 
     private func toggleAudioRecording(for role: SplitPaneRole) {
-        if recordBoardReturn != nil, var session = privateBoards[role] {
-            let directory = store.assetDirectory(for: session.draft.id)
-            if let track = audioManager.toggleRecording(in: directory) {
-                session.draft.audioTracks.append(track)
-                session.dirty = true
-                privateBoards[role] = session
-            } else if !audioManager.isRecording {
-                showToast(audioManager.lastError ?? "Recording could not start")
-            }
+        guard role == .primary || secondaryDocument != nil,
+              recordBoardReturn == nil || privateBoards[role] != nil else { return }
+        let directory = store.assetDirectory(for: effectiveDocument(for: role).id)
+        guard !audioManager.isRecording || audioManager.records(in: directory) else {
+            showToast("Stop recording in the original pane.")
             return
         }
-        let targetDoc = (role == .secondary ? secondaryDocument : nil) ?? document
-        let dir = store.assetDirectory(for: targetDoc.id)
-        if let newTrack = audioManager.toggleRecording(in: dir) {
-            mutateDocument(for: role) { doc in
-                doc.audioTracks.append(newTrack)
-            }
-            showToast("Audio saved (\(Int(newTrack.durationSeconds))s)")
-        } else if audioManager.isRecording {
+        if let track = audioManager.toggleRecording(in: directory) {
+            mutateDocument(for: role) { $0.audioTracks.append(track) }
+            showToast(track.displayWholeSeconds.map { "Audio saved (\($0)s)" } ?? "Audio saved")
+        } else if audioManager.records(in: directory) {
             showToast("Recording audio synced to ink...")
+        } else {
+            showToast(audioManager.lastError ?? "Recording could not start")
         }
     }
 
@@ -2515,17 +2511,21 @@ public struct NoteEditorView: View {
     private func returnFromPrivateBoard(role: SplitPaneRole) {
         commandBus.handlers(for: role)?.syncAndFlushSave?()
         guard var session = privateBoards[role] else { return }
-        if recordBoardReturn != nil {
-            if audioManager.isRecording {
-                guard let track = audioManager.stopRecording() else {
-                    showToast("Stop recording before leaving this board.")
-                    return
-                }
-                session.draft.audioTracks.append(track)
-                session.dirty = true
-                privateBoards[role] = session
+        let directory = store.assetDirectory(for: session.draft.id)
+        if audioManager.records(in: directory) {
+            guard let track = audioManager.stopRecording() else {
+                showToast("Stop recording before leaving this board.")
+                return
             }
-            if audioManager.activeTrackURL != nil { audioManager.stopPlayback() }
+            session.draft.audioTracks.append(track)
+            session.dirty = true
+            privateBoards[role] = session
+        }
+        if let active = audioManager.activeTrackURL, recordBoardReturn != nil ||
+            session.draft.audioTracks.contains(where: {
+                PDFAndExportManager.resolveAssetURL(filename: $0.filename, assetDirectory: directory) == active
+            }) {
+            audioManager.stopPlayback()
         }
         let parent = role == .primary ? document : secondaryDocument
         guard let parent, parent.id == session.parentID else {
@@ -2538,7 +2538,8 @@ public struct NoteEditorView: View {
                 return
             }
             do {
-                if recordBoardReturn != nil { try DocsRecordSession.prepareBoardAudio(&session.draft, store: store) }
+                try DocsRecordSession.prepareBoardAudio(&session.draft, store: store,
+                    preserving: recordBoardReturn == nil ? session.initialTrackIDs : [])
                 let rendered = DocsPrivateBoardStore.renderPreviewPNG(
                     for: session.draft,
                     store: store,
@@ -2599,6 +2600,7 @@ public struct NoteEditorView: View {
                     source: source,
                     entry: entry,
                     expectedRevision: entry.revision,
+                    initialTrackIDs: Set(draft.audioTracks.map(\.id)),
                     draft: draft
                 )
                 focusedPane = role

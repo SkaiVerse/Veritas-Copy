@@ -4,6 +4,30 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsPrivateBoardHostedTests: XCTestCase {
+    @MainActor func testBoardTakePromotionIsAtomicAndPreservesLegacyTracks() throws {
+        let (store, root) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var board = DocsPrivateBoardRules.makeInitialBoard(title: "Audio")
+        let legacy = VeritasAudioTrack(filename: "legacy.m4a")
+        let first = VeritasAudioTrack(filename: "Recording_a.m4a")
+        let second = VeritasAudioTrack(filename: "Recording_b.m4a")
+        board.audioTracks = [legacy, first, second]
+        let directory = store.assetDirectory(for: board.id)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let bytes = Data([1, 2, 3])
+        try bytes.write(to: directory.appendingPathComponent(first.filename))
+        XCTAssertThrowsError(try DocsRecordSession.prepareBoardAudio(&board, store: store, preserving: [legacy.id]))
+        XCTAssertEqual(board.audioTracks, [legacy, first, second])
+        try bytes.write(to: directory.appendingPathComponent(second.filename))
+        let name = VeritasLibraryStore.deduplicatedAssetFilename(for: bytes, fileExtension: "m4a")
+        try Data([9]).write(to: store.globalAssetURL(for: name))
+        XCTAssertThrowsError(try DocsRecordSession.prepareBoardAudio(&board, store: store, preserving: [legacy.id]))
+        XCTAssertEqual(board.audioTracks, [legacy, first, second])
+        try bytes.write(to: store.globalAssetURL(for: name))
+        try DocsRecordSession.prepareBoardAudio(&board, store: store, preserving: [legacy.id])
+        XCTAssertEqual(board.audioTracks.map(\.filename), [legacy.filename, name, name])
+    }
+
     func testTakeBelongsToTheExactRecordingDirectory() {
         let folder = URL(fileURLWithPath: "/tmp/note", isDirectory: true)
         let file = folder.appendingPathComponent("Recording_one.m4a")

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G03.9 · AC-08 AC-15 AC-17 CL-113 WD-03 BK-14 · 2026-12-31
+
+Device verification remains open for G03.9. Verify microphone, interrupted saves, same-second takes, storage pressure, archive and restore, peer focus, Back, record cancellation and playback on hardware. Check host close and swap routes next.
+
 ## Docs G03.8 · AC-17 CL-113 WD-03 KA-06 PF-30 · 2026-12-31
 
 Device verification remains open for G03.8. Check hardware recording across split panes, both handwriting modes, playback, stop, retry and return. Next address the host toolbar, dismissal and private board promotion.

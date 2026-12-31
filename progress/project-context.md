@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G03.9 · AC-08 AC-15 AC-17 CL-113 WD-03 BK-14 · 2026-12-31
+
+Comparisons 115 and 123. Select the visible board directory on the shared toolbar. Stop its own take on return and leave peer capture alone. Promote new ordinary private board tracks and record takes to verified shared assets before generating the manifest. Keep existing ordinary legacy references and retain original draft names on partial failure.
+
 ## Docs G03.8 · AC-17 CL-113 WD-03 KA-06 PF-30 · 2026-12-31
 
 Comparison 123. Sharing the recorder between panes previously allowed a peer Stop or Play to attach the file to the wrong document. Check the actual take directory for Docs and native pane controls, retain record session scratch ownership and retry, and report failed start. No ink, drawing, timestamp or persistence changes.

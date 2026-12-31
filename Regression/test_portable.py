@@ -14,6 +14,15 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g03_board_back_only_stops_owned_audio_and_promotes_before_staging(self):
+        host = Path("App/Sources/Editor/NoteEditorView.swift").read_text(encoding="utf-8")
+        toggle = host[host.index("private func toggleAudioRecording(for role"):host.index("private func togglePencilEraser")]
+        self.assertIn("effectiveDocument(for: role).id", toggle)
+        back = host[host.index("private func returnFromPrivateBoard"):host.index("private func openEmbeddedBoard")]
+        self.assertLess(back.index("audioManager.records(in: directory)"), back.index("audioManager.stopRecording()"))
+        self.assertLess(back.index("try DocsRecordSession.prepareBoardAudio"), back.index("DocsPrivateBoardStore.commit"))
+        self.assertIn("session.initialTrackIDs", back)
+
     def test_g03_pane_audio_capture_cannot_stop_a_peer_recording(self):
         editor = Path("App/Sources/Editor")
         audio = (editor.parent / "AudioSync/AudioSyncManager.swift").read_text(encoding="utf-8")

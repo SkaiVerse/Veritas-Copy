@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G03.9 · AC-08 AC-15 AC-17 CL-113 WD-03 BK-14 · 2026-12-31
+
+Codex on codex/craft-tables from 7f1a3f1. Keep new private board recordings with the board through Back. Docs scope only. Private board audio routing and asset promotion only. No native drawing or schema edits.
+
 ## Docs G03.8 · AC-17 CL-113 WD-03 KA-06 PF-30 · 2026-12-31
 
 Codex on codex/craft-tables from b3cde51. Bind recording controls to their owning pane directory. Shared recorder and audio-only controls in Docs and native canvas panes. No handwriting, gesture or schema changes.
