@@ -2071,10 +2071,8 @@ public final class FilesFolderBackupManager: ObservableObject {
                 AppLogManager.shared.log(.warning, category: "BACKUP", "Failed decoding backup note \(file.lastPathComponent): \(error.localizedDescription)")
                 continue
             }
-            // Older folders may lack an inventory. Never let file A nominate B as the write target.
-            guard VeritasLibraryStore.noteID(fromNoteFilename: file.lastPathComponent) == incoming.id else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
+            // Prefer the specific inventory diagnostic when another note occupies this path.
+            // The filename check below remains mandatory even for legacy folders.
             if let record = inventory?[file.lastPathComponent] {
                 guard record.id == incoming.id,
                       !record.contentSHA256.isEmpty,
@@ -2083,6 +2081,9 @@ public final class FilesFolderBackupManager: ObservableObject {
                         NSLocalizedDescriptionKey: "Note identity or digest differs from the backup manifest."
                     ])
                 }
+            }
+            guard VeritasLibraryStore.noteID(fromNoteFilename: file.lastPathComponent) == incoming.id else {
+                throw CocoaError(.fileReadCorruptFile)
             }
             try DocsPrivateBoardRules.validateManifest(in: incoming)
             guard incoming.id != currentManifest.taskInbox?.owner.id,

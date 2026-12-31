@@ -122,7 +122,19 @@ final class InsertionRun: ObservableObject, DocsInsertionObserver {
                                                      with: String(repeating: "\n", count: extra.count)) as NSString
             XCTAssertEqual(request.target.offset, gap.insertion + 1)
         }
-        if let range = request.insertion.slash?.range {
+        if let typed = request.insertion.typedBlock {
+            // A prepared copy consumes the exact typed command. The live document
+            // must still retain the literal until the transaction commits.
+            XCTAssertNil(request.insertion.slash)
+            XCTAssertNil(request.insertion.boundary)
+            guard NSMaxRange(typed.range) <= expected.length else {
+                XCTFail("Typed command lies outside the captured source")
+                return
+            }
+            XCTAssertEqual(expected.substring(with: typed.range), typed.token)
+            XCTAssertEqual(request.target.offset, typed.range.location)
+            expected = expected.replacingCharacters(in: typed.range, with: "") as NSString
+        } else if let range = request.insertion.slash?.range {
             expected = expected.replacingCharacters(in: range, with: "") as NSString
         }
         mark("prepared", "offset=\(request.target.offset) clean=\(request.target.rich.string == expected as String) " +

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs BK-14 BK-16 DS-19 AC-01 BL-15 BM-18 KA-06 · 2027-01-01
+
+Build 352 failed in DocsInsertionWorkflowTests at 132, DocsScopedExportTests at 851 and GeminiP1GeometryTests at 16 and 18. Test corrections follow DocsInsertion preparation and DocsBlockGutterLayout coordinate contracts. The one approved run is consumed. Apple confirmation remains open.
+
 ## Docs DI-12 DI-16 · 2027-01-01
 
 Apple verification for the async preview remains open. No change to capture, audio tracks, asset storage or handwriting.

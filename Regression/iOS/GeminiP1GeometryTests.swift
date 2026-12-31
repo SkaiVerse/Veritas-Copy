@@ -13,10 +13,14 @@ final class GeminiP1GeometryTests: XCTestCase {
             )
             XCTAssertEqual(band.rect.minX, 42)
             XCTAssertLessThanOrEqual(band.rect.maxX, 600)
-            XCTAssertLessThanOrEqual(band.hitFrame.maxX, 500 + 0.01)
+            // The row and handle are in document coordinates. Pane width is in screen points.
+            let visibleRight = min(row.maxX * zoom, 500)
+            XCTAssertEqual(band.hitFrame.maxX * zoom, visibleRight, accuracy: 0.01)
             XCTAssertGreaterThanOrEqual(band.hitFrame.minX, 42 - 0.01)
-            XCTAssertLessThanOrEqual(band.iconCenter.x, 500 + 0.01)
+            XCTAssertEqual(band.hitFrame.width * zoom, 44, accuracy: 0.01)
+            XCTAssertEqual(band.iconCenter.x * zoom, visibleRight - 18, accuracy: 0.01)
             XCTAssertGreaterThanOrEqual(band.iconCenter.x, 42 - 0.01)
+            XCTAssertTrue(band.hitFrame.contains(band.iconCenter))
         }
 
         let withSidebar = try XCTUnwrap(

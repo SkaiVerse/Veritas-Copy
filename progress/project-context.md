@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs BK-14 BK-16 DS-19 AC-01 BL-15 BM-18 KA-06 · 2027-01-01
+
+CircleCI 352 on ab8ae7d with Xcode 26.6 passed package and table gates. Debug ran 824 distinct tests, 818 passed and six failed with 13 failed assertions. No Release simulator or IPA. Check the existing manifest identity and digest before the generic filename error while retaining both validations before any write. Four workflow failures shared a prepared-copy helper that only removed slash triggers. Verify exact typed token and offset before comparing the prepared copy. Live cancellation, publication, undo and failed-write assertions stay intact. The narrow-pane test compared unscaled geometry to screen points at 50% zoom. Assert exact scaled right edge, 44-point target and 18-point icon inset at all three zooms. No gesture change.
+
 ## Docs DI-12 DI-16 · 2027-01-01
 
 The previous Apple log flagged the synchronous AVAsset playability query. Load playability asynchronously for media previews only. Cancel superseded probe tasks and validate the local URL again after suspension. Keep verified unsupported files available for fallback. Extended the hosted file test with broken MP4, inline preview distinction and removal.
