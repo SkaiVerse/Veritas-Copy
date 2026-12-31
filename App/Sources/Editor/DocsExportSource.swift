@@ -259,12 +259,7 @@ struct DocsExportRows: Equatable, Sendable {
         }
         var seen = Set<UUID>()
         var output = [[String]]()
-        for group in result.groups {
-            if view.layout == .kanban {
-                if case .singleChoice(let choice) = group.id {
-                    if view.configuration.docsHiddenLanes?.contains(choice) == true { continue }
-                } else if view.configuration.docsHideUnassignedLane == true { continue }
-            }
+        for group in result.visibleGroups(in: view) {
             for row in group.rows where seen.insert(row.id).inserted {
                 try Task.checkCancellation()
                 guard output.count < 20 else { continue }

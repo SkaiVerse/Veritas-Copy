@@ -37,7 +37,7 @@ public struct CollectionExport: Sendable {
             title = "\(item.name) · \(view.name)"
             var seen = Set<UUID>()
             var indices = [Int]()
-            for group in result.groups {
+            for group in result.visibleGroups(in: view) {
                 try Task.checkCancellation()
                 for row in group.rows where seen.insert(row.id).inserted { indices.append(row.index) }
             }

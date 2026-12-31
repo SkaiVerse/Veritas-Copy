@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs G05.3 · CL-82 CL-85 CL-110 IT-09 IT-11 · 2026-12-31
+
+codex/craft-tables after b8c76b8f45c45e4c895aa3ba3e6fdabaee0d7143. Local-only instruction in effect. Windows Python 3.11. Comparisons 139 and 141. Standalone saved-view export iterated every evaluated lane. Reuse the board and reviewed Doc visibility rule before deduplicating records. Skip hidden and hidden Unassigned lanes, retain shared visible cards, preserve filters and full evaluation summaries. Complete Collection remains explicit and independent.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Portable | CL-82 CL-85 CL-110 IT-09 IT-11 | D:/Softwares/Python/python.exe -B Regression/check.py and git diff --check | Passed | 280 tests. Package tests cover CSV, Markdown, readable text, mixed membership, all hidden, complete data. Portable visibility-order checks. |
+| Local Apple suite | CL-82 CL-85 CL-110 IT-09 IT-11 | D:/Softwares/Python/python.exe -B Regression/check.py --full | Unverified | Swift unavailable on Windows. No push. Run the package, Debug and Release simulator suites and Release build on a Mac for this commit. |
+| Physical | CL-82 CL-85 CL-110 IT-09 IT-11 KA-06 PF-30 | Exercise the listed cases in single and both Split panes, portrait and landscape, both handwriting modes before and after | Unverified | No paired iPad. Compare live gestures, focus, history and rendering with the paired reference. |
+
+Run package tests, Apple PDF and RTF exports, verify visible and excluded tokens on hardware. Next compare bounded Collection previews and their tap targets. Rollback only this commit as a unit, retaining fixtures and prior protections. No R8.
+
 ### Docs G05.2 · IT-08 IT-09 IT-11 IT-13 · 2026-12-31
 
 codex/craft-tables after 5ee1061133f275794bfe9b3da3c7050b884014de. Local-only instruction in effect. Windows Python 3.11. The block bar captured disjoint rows, while general shortcuts consulted the underlying text selection. Use a single entry. Give active block selection precedence, verify every visible ID, route, revision, live rich body and ownership and reject stale or partial captures before closing selection. Never widen a failed capture. Keep explicit full backup confirmation.

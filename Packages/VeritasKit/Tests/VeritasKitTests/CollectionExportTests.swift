@@ -2,6 +2,37 @@ import XCTest
 import DocumentModel
 
 final class CollectionExportTests: XCTestCase {
+    func testKanbanExportAppliesHiddenAndUnassignedLanesBeforeDeduplication() throws {
+        let hidden = CollectionChoice(name: "A"), open = CollectionChoice(name: "B")
+        let tags = CollectionField(name: "Tags", kind: .multipleChoice, choices: [hidden, open])
+        let name = CollectionField(name: "Name", kind: .text)
+        var config = CollectionViewConfiguration()
+        config.grouping = .init(tags.id)
+        config.presentation.hidden = [tags.id]
+        config.docsHiddenLanes = [hidden.id]
+        config.docsHideUnassignedLane = true
+        let view = CollectionSavedView(name: "Board", layout: .kanban, configuration: config)
+        let records = [
+            CollectionRecord(values: [name.id: .text("Mira"), tags.id: .multipleChoice([hidden.id])]),
+            CollectionRecord(values: [name.id: .text("Blue"), tags.id: .multipleChoice([hidden.id, open.id])],
+                             pageText: "BODY6"),
+            CollectionRecord(values: [name.id: .text("Unassigned")])
+        ]
+        var item = VeritasCollection(name: "Board", fields: [name, tags], records: records, views: [view])
+        let saved = try CollectionExport(item, scope: .view(view.id))
+        XCTAssertEqual(saved.rows, [["Blue"]])
+        let csv = String(decoding: try saved.csv(), as: UTF8.self)
+        let markdown = String(decoding: try saved.markdown(), as: UTF8.self)
+        for output in [csv, markdown, try saved.readableText()] {
+            XCTAssertEqual(output.components(separatedBy: "Blue").count, 2)
+            for secret in ["Mira", "BODY6", "Unassigned"] { XCTAssertFalse(output.contains(secret)) }
+        }
+        item.views[0].configuration.docsHiddenLanes = [hidden.id, open.id]
+        XCTAssertTrue(try CollectionExport(item, scope: .view(view.id)).rows.isEmpty)
+        XCTAssertEqual(try CollectionExport(item, scope: .complete).rows.count, 3)
+        XCTAssertTrue(try CollectionExport(item, scope: .complete).readableText().contains("BODY6"))
+    }
+
     func testScopedExportNeverRevealsHiddenDataOrRepeatsMemberships() throws {
         let a = CollectionChoice(name: "A"), b = CollectionChoice(name: "B")
         let tags = CollectionField(name: "Tags", kind: .multipleChoice, choices: [a, b])

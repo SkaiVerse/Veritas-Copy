@@ -17,6 +17,18 @@ public struct CollectionViewResult: Sendable {
     public let groups: [Group]
     public let count: Int
     public let summaries: [UUID: CollectionSummary.Result]
+
+    /// Apply saved board visibility before flattening memberships. Counts and summaries
+    /// on the original evaluation keep their full saved-filter scope.
+    public func visibleGroups(in view: CollectionSavedView) -> [Group] {
+        guard view.layout == .kanban else { return groups }
+        let hidden = view.configuration.docsHiddenLanes ?? []
+        let hideUnassigned = view.configuration.docsHideUnassignedLane == true
+        return groups.filter { group in
+            if case .singleChoice(let id) = group.id { return !hidden.contains(id) }
+            return !hideUnassigned
+        }
+    }
 }
 
 public enum CollectionViewEvaluator {

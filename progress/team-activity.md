@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs G05.3 · CL-82 CL-85 CL-110 IT-09 IT-11 · 2026-12-31
+
+Codex on codex/craft-tables from b8c76b8. Exclude hidden Kanban lanes from saved-view exports. Docs scope only. No ink engine, canvas, persistence or peer routing edits.
+
 ## Docs G05.2 · IT-08 IT-09 IT-11 IT-13 · 2026-12-31
 
 Codex on codex/craft-tables from 5ee1061. Keep block selections scoped across export shortcuts. Docs scope only. No ink engine, canvas, persistence or peer routing edits.

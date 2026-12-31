@@ -14,6 +14,17 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_g05_saved_view_export_and_doc_preview_share_board_visibility(self):
+        model = Path("Packages/VeritasKit/Sources/DocumentModel")
+        rule = (model / "CollectionViewEvaluator.swift").read_text(encoding="utf-8")
+        for term in ["guard view.layout == .kanban", "docsHiddenLanes", "docsHideUnassignedLane"]:
+            self.assertIn(term, rule)
+        for path in [model / "CollectionExport.swift", Path("App/Sources/Editor/DocsExportSource.swift")]:
+            source = path.read_text(encoding="utf-8")
+            self.assertLess(source.index("for group in result.visibleGroups(in: view)"),
+                            source.index("for row in group.rows where seen.insert"))
+        self.assertIn("result.visibleGroups(in: view)", Path("App/Sources/Library/CollectionTablePresentation.swift").read_text(encoding="utf-8"))
+
     def test_g05_direct_selection_takes_priority_over_the_hidden_text_caret(self):
         view = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         export = view[view.index("private func reviewDocsExport"):view.index("private var exportItems")]

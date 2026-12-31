@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs G05.3 · CL-82 CL-85 CL-110 IT-09 IT-11 · 2026-12-31
+
+Comparisons 139 and 141. Standalone saved-view export iterated every evaluated lane. Reuse the board and reviewed Doc visibility rule before deduplicating records. Skip hidden and hidden Unassigned lanes, retain shared visible cards, preserve filters and full evaluation summaries. Complete Collection remains explicit and independent.
+
 ## Docs G05.2 · IT-08 IT-09 IT-11 IT-13 · 2026-12-31
 
 The block bar captured disjoint rows, while general shortcuts consulted the underlying text selection. Use a single entry. Give active block selection precedence, verify every visible ID, route, revision, live rich body and ownership and reject stale or partial captures before closing selection. Never widen a failed capture. Keep explicit full backup confirmation.

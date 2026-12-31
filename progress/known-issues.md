@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs G05.3 · CL-82 CL-85 CL-110 IT-09 IT-11 · 2026-12-31
+
+Device verification remains open for G05.3. Run package tests, Apple PDF and RTF exports, verify visible and excluded tokens on hardware. Next compare bounded Collection previews and their tap targets.
+
 ## Docs G05.2 · IT-08 IT-09 IT-11 IT-13 · 2026-12-31
 
 Device verification remains open for G05.2. Exercise both panes, disjoint rows, changed routes, stale taps and all shortcuts including explicit full backup dismissal. Next verify Collection preview consent.

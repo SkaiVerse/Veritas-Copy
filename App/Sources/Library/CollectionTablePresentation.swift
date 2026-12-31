@@ -405,14 +405,7 @@ struct DocsCollectionInlineProjection: Sendable {
     /// Groups displayed on Kanban after applying presentation-only hidden lanes.
     /// `result.count` and `result.summaries` ALWAYS remain authoritative over the full scope.
     var visibleGroups: [CollectionViewResult.Group] {
-        guard view.layout == .kanban else { return result.groups }
-        let hidden = hiddenChoiceIDs
-        return result.groups.filter { group in
-            if case .singleChoice(let choiceID) = group.id {
-                return !hidden.contains(choiceID)
-            }
-            return !hidesUnassignedLane
-        }
+        result.visibleGroups(in: view)
     }
 
     /// Membership count across all displayed board lanes (may exceed `matchingCount` for multi-choice).
