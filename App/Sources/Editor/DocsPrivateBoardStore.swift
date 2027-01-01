@@ -224,7 +224,8 @@ enum DocsPrivateBoardStore {
         store: VeritasLibraryStore,
         contentMatchesTheme: Bool = false,
         maxEdge: CGFloat = 560.0,
-        parentID: UUID? = nil
+        parentID: UUID? = nil,
+        inlineDark: Bool? = nil
     ) -> UIImage? {
         guard let bounds = DocsPrivateBoardRules.contentBounds(in: board, padding: 32.0),
               bounds.width > 0, bounds.height > 0 else {
@@ -237,14 +238,16 @@ enum DocsPrivateBoardStore {
                   FileManager.default.isReadableFile(atPath: file.path) else { return nil }
         }
         let aspect = max(0.35, min(2.8, CGFloat(bounds.width / bounds.height)))
-        let size: CGSize = aspect >= 1.0
+        let size: CGSize = inlineDark != nil ? CGSize(width: maxEdge, height: maxEdge * 9 / 16) : aspect >= 1.0
             ? CGSize(width: maxEdge, height: max(120, (maxEdge / aspect).rounded()))
             : CGSize(width: max(120, (maxEdge * aspect).rounded()), height: maxEdge)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2.0
         format.opaque = true
-        let isPaperDark = board.paperColor.isDarkPaper
-        let bg = UIColor(rgba: board.paperColor.lightColor)
+        // Only the inline view gets a themed canvas. Stored assets keep their own paper.
+        let isPaperDark = inlineDark ?? board.paperColor.isDarkPaper
+        let bg = inlineDark.map { UIColor(white: $0 ? 0.07 : 0.99, alpha: 1) }
+            ?? UIColor(rgba: board.paperColor.lightColor)
         var complete = false
         let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
             bg.setFill()
@@ -285,12 +288,12 @@ enum DocsPrivateBoardStore {
     /// The current schema has no revision tag for a retained PNG. Only a
     /// bounded render of this immutable payload establishes current artwork.
     static func currentPreview(for entry: DocsPrivateBoard, parentID: UUID, store: VeritasLibraryStore,
-                               contentMatchesTheme: Bool) -> PreviewState {
+                               contentMatchesTheme: Bool, inlineDark: Bool? = nil) -> PreviewState {
         guard let board = try? loadPayload(entry, parentID: parentID, store: store) else { return .unavailable }
         guard DocsPrivateBoardRules.hasVisibleContent(in: board) else { return .empty }
         guard PDFAndExportManager.referencedAssetNames(in: board) == Set(entry.assetRefs.map(\.assetFilename)),
               let image = renderPreviewUIImage(for: board, store: store, contentMatchesTheme: contentMatchesTheme,
-                                               parentID: parentID)
+                                               parentID: parentID, inlineDark: inlineDark)
         else { return .unavailable }
         return .available(image)
     }
@@ -317,6 +320,7 @@ struct DocsPrivateBoardCard: View {
         let previewFilename: String?
         let owner: UUID
         let matchesTheme: Bool
+        let inlineDark: Bool?
         let retry: Int
     }
 
@@ -324,6 +328,7 @@ struct DocsPrivateBoardCard: View {
     let parentID: UUID
     let store: VeritasLibraryStore
     var contentMatchesTheme: Bool = false
+    var inlineDark: Bool? = nil
     let readOnly: Bool
     let open: () -> Void
     let manage: () -> Void
@@ -336,7 +341,7 @@ struct DocsPrivateBoardCard: View {
             id: entry.id,
             revision: entry.revision,
             payloadFilename: entry.payloadFilename,
-            previewFilename: entry.previewFilename, owner: parentID, matchesTheme: contentMatchesTheme, retry: retry
+            previewFilename: entry.previewFilename, owner: parentID, matchesTheme: contentMatchesTheme, inlineDark: inlineDark, retry: retry
         )
     }
 
@@ -378,6 +383,37 @@ struct DocsPrivateBoardCard: View {
 
     var body: some View {
         VStack(spacing: 8) {
+            if inlineDark == nil || !payloadAvailable || currentRenderFailed || entry.title != "Whiteboard" {
+                header
+            }
+            board
+        }
+        .padding(inlineDark == nil ? 10 : 0)
+        .background {
+            if inlineDark == nil {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.regularMaterial)
+            }
+        }
+        .task(id: previewKey) {
+            let key = previewKey
+            guard payloadAvailable else { renderedPreview = (key, .unavailable); return }
+            let captured = entry, owner = parentID, library = store, matches = contentMatchesTheme
+            let result = await Task.detached(priority: .utility) {
+                DocsPrivateBoardStore.currentPreview(for: captured, parentID: owner, store: library,
+                                                     contentMatchesTheme: matches || key.inlineDark != nil,
+                                                     inlineDark: key.inlineDark)
+            }.value
+            guard !Task.isCancelled, previewKey == key else { return }
+            renderedPreview = (key, result)
+        }
+    }
+
+    private var currentRenderFailed: Bool {
+        if case .unavailable? = currentRender { return true }
+        return false
+    }
+
+    private var header: some View {
             HStack(spacing: 6) {
                 if entry.title != "Whiteboard" {
                     Label(entry.title, systemImage: "scribble.variable")
@@ -400,6 +436,9 @@ struct DocsPrivateBoardCard: View {
                         .buttonStyle(.bordered)
                 }
             }
+    }
+
+    @ViewBuilder private var board: some View {
             if !entry.isSupportedSchema {
                 ContentUnavailableView(
                     "Update Required",
@@ -418,7 +457,8 @@ struct DocsPrivateBoardCard: View {
                 Button(action: open) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(Color(uiColor: .secondarySystemBackground))
+                            .fill(inlineDark == nil ? Color(uiColor: .secondarySystemBackground) :
+                                  Color.primary.opacity(0.04))
                         if let startPrompt {
                             Text(startPrompt)
                                 .font(.subheadline)
@@ -444,7 +484,7 @@ struct DocsPrivateBoardCard: View {
                         }
                     }
                     .overlay(alignment: .bottomTrailing) {
-                        if startPrompt == nil {
+                        if startPrompt == nil && inlineDark == nil {
                             Label("Open board", systemImage: "arrow.up.right")
                                 .font(.caption.bold())
                                 .padding(7)
@@ -456,20 +496,12 @@ struct DocsPrivateBoardCard: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Open private whiteboard \(entry.title)")
                 .accessibilityHint(Text(previewStatus ?? startPrompt ?? "Stored privately inside this Doc"))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.primary.opacity(0.09))
+                    .allowsHitTesting(false))
+                .contextMenu {
+                    Label("Private", systemImage: "lock")
+                    if !readOnly { Button("Manage", action: manage) }
+                }
             }
-        }
-        .padding(10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .task(id: previewKey) {
-            let key = previewKey
-            guard payloadAvailable else { renderedPreview = (key, .unavailable); return }
-            let captured = entry, owner = parentID, library = store, matches = contentMatchesTheme
-            let result = await Task.detached(priority: .utility) {
-                DocsPrivateBoardStore.currentPreview(for: captured, parentID: owner, store: library,
-                                                     contentMatchesTheme: matches)
-            }.value
-            guard !Task.isCancelled, previewKey == key else { return }
-            renderedPreview = (key, result)
-        }
     }
 }

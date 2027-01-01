@@ -57,17 +57,34 @@ struct DocsNavigationState {
 
     mutating func reconcile(with index: TextBlockIndex) -> Bool {
         let live = Set(index.blocks.map(\.id))
+        let pages = Set(index.blocks.filter { $0.kind == .page }.map(\.id))
         memory.foldedIDs.formIntersection(live)
         route.folded.formIntersection(live)
         parents = parents.filter { live.contains($0.key) }
-        cells = cells.filter { live.contains($0.key) }
+        cells = cells.reduce(into: [UUID: DocsCellOrigin]()) { result, item in
+            guard pages.contains(item.key) else { return }
+            result[item.key] = DocsCellOrigin(table: item.value.table, cell: item.value.cell,
+                                              path: Self.reconciledPath(item.value.path, in: index))
+        }
         if let id = memory.outlineRow, !live.contains(id) { memory.outlineRow = nil }
         if let id = memory.taskRow, !live.contains(id) { memory.taskRow = nil }
         let lost = route.reconcile(index)
         if lost { position = nil }
         if find.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { find.match = 0 }
-        history.removeAll { !$0.destination.allSatisfy(live.contains) }
+        history = history.compactMap { entry -> DocsInspectorReturn? in
+            if entry.destination.isEmpty { return entry }
+            guard let last = entry.destination.last, pages.contains(last) else { return nil }
+            return DocsInspectorReturn(destination: Self.reconciledPath(entry.destination, in: index),
+                                       route: entry.route, position: entry.position, find: entry.find)
+        }
         return lost
+    }
+
+    private static func reconciledPath(_ path: [UUID], in index: TextBlockIndex) -> [UUID] {
+        var reconciled = DocsPageRoute()
+        reconciled.path = path
+        _ = reconciled.reconcile(index)
+        return reconciled.path
     }
 }
 

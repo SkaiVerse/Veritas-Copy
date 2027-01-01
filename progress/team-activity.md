@@ -1,5 +1,10 @@
 # Veritas team activity
 
+## Docs DS-26 BM-25 DI-23 WD-18 · 2027-01-01
+
+Local codex/integration-80 from frozen 357. Reviewed incremental worker code through Gemini 61ed1452 and DeepSeek 0844d6d1 (D13 from its local commit). Earlier table and search changes included. Keep worker history and Build 357 unchanged.
+
+
 ## Docs WD-15 TK-22 · 2027-01-01
 
 Codex isolated codex/integration-79 from Build 356 at a083beba. Keep the worker lanes separate. Verified Freebuff finding 2. Calendar Daily Note previews use the four TextBlockIndex paragraph delimiters including CRLF as one Character. Preserve empty rows, U+2028 soft breaks, depth filtering, cover, three-line bound, 256-character input and 120-character output. No change to note storage.

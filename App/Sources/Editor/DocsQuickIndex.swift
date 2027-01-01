@@ -105,34 +105,61 @@ struct DocsSearchQuery: Sendable {
         (try? checkedMatch(row)) == true
     }
 
-    func matchingDestinations(_ rows: [DocsQuickRow]) throws -> [DocsQuickRow] {
+    func matchingDestinations(_ rows: [DocsQuickRow],
+                              now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws -> [DocsQuickRow] {
         guard problem == nil else { throw DocsSearchPattern.Failure.invalid }
-        let started = ProcessInfo.processInfo.systemUptime
-        return try rows.filter { row in
-            try Task.checkCancellation()
-            guard ProcessInfo.processInfo.systemUptime - started <= 0.1 else {
-                throw DocsSearchPattern.Failure.tooMuchWork
+        let started = now()
+        var matches = [DocsQuickRow]()
+        for row in rows {
+            if try matchingDestination(row, started: started, now: now) {
+                matches.append(row)
             }
-            return try checkedMatch(row)
         }
+        // A final or single expensive row must not deliver past the budget.
+        // Check once more after the last row, including cancellation that
+        // arrived while that row was running.
+        try Task.checkCancellation()
+        guard now() - started <= 0.1 else {
+            throw DocsSearchPattern.Failure.tooMuchWork
+        }
+        try Task.checkCancellation()
+        return matches
+    }
+
+    private func matchingDestination(_ row: DocsQuickRow, started: TimeInterval,
+                                     now: () -> TimeInterval) throws -> Bool {
+        try Task.checkCancellation()
+        guard now() - started <= 0.1 else {
+            throw DocsSearchPattern.Failure.tooMuchWork
+        }
+        return try checkedMatch(row)
     }
 
     private func checkedMatch(_ row: DocsQuickRow) throws -> Bool {
         guard problem == nil else { return false }
-        return try terms.indices.allSatisfy { index in
+        var matched = true
+        for index in terms.indices {
             let term = terms[index]
             let found: Bool
             if let pattern = patterns[index] {
-                found = try [row.title, row.path, row.aliases].contains { field in
-                    try !pattern.ranges(in: field, limit: 1).isEmpty
+                var hit = false
+                // Check every destination field so a short positive match cannot
+                // hide an active limit (or a negative match mask one) in a later field.
+                for field in [row.title, row.path, row.aliases] {
+                    if try !pattern.ranges(in: field, limit: 1).isEmpty { hit = true }
                 }
+                found = hit
             } else {
                 found = row.title.localizedCaseInsensitiveContains(term) ||
                     row.path.localizedCaseInsensitiveContains(term) ||
                     row.aliases.localizedCaseInsensitiveContains(term)
             }
-            return found != excluded.contains(index)
+            if found != excluded.contains(index) { continue }
+            // Keep visiting later terms so pattern work limits still reach
+            // matchingDestinations instead of returning a partial clean list.
+            matched = false
         }
+        return matched
     }
 }
 

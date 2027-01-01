@@ -633,12 +633,20 @@ enum DocsInsertLayout {
             CGRect(x: 0, y: 0, width: blocked.minX, height: pane.height),
             CGRect(x: blocked.maxX, y: 0, width: pane.width - blocked.maxX, height: pane.height)
         ]
-        let candidates = regions.filter { $0.width >= 235 && $0.height >= (suggestions ? min(height + 12, 135) : (compact ? 86 : 135)) }.map { region in
-            fit(caret: caret.offsetBy(dx: -region.minX, dy: -region.minY), pane: region.size,
-                height: height, compact: compact, suggestions: suggestions).offsetBy(dx: region.minX, dy: region.minY)
+        // A floating keyboard can leave two short horizontal strips. Prefer
+        // a full command row on either side over returning the obstructed menu.
+        let usable = regions.filter { $0.width >= 220 && $0.height >= 68 }
+        let candidates = (usable.isEmpty ? regions : usable).compactMap { region -> CGRect? in
+            guard region.width >= 100, region.height >= 56 else { return nil }
+            let local = caret.offsetBy(dx: -region.minX, dy: -region.minY)
+            let box = fit(caret: local, pane: region.size, height: height, compact: compact, suggestions: suggestions)
+            guard !box.isEmpty else { return nil }
+            return box.offsetBy(dx: region.minX, dy: region.minY)
         }
         return candidates.min { lhs, rhs in
             if lhs.intersects(caret) != rhs.intersects(caret) { return !lhs.intersects(caret) }
+            let usableHeight = min(height, suggestions ? 56 : (compact ? 74 : 112))
+            if (lhs.height >= usableHeight) != (rhs.height >= usableHeight) { return lhs.height >= usableHeight }
             return hypot(lhs.midX - caret.midX, lhs.midY - caret.midY) < hypot(rhs.midX - caret.midX, rhs.midY - caret.midY)
         } ?? normal
     }
@@ -646,11 +654,12 @@ enum DocsInsertLayout {
     private static func fit(caret: CGRect, pane: CGSize, height: CGFloat, compact: Bool, suggestions: Bool) -> CGRect {
         let width = min(max(0, pane.width - 12), suggestions ? 288 : (compact ? 640 : 370))
         let x = min(max(6, caret.minX - (suggestions ? 0 : 18)), max(6, pane.width - width - 6))
-        let above = max(0, caret.minY - 12)
-        let below = max(0, pane.height - caret.maxY - 12)
+        let above = max(0, min(pane.height, caret.minY) - 12)
+        let below = max(0, pane.height - max(0, caret.maxY) - 12)
+        // Keep the filtered suggestion strip above when it fits. The full
+        // command list prefers below. Neither may grow across the caret.
         let down = suggestions ? above < height && below > above : below >= height || below >= above
-        let minimum: CGFloat = suggestions ? 56 : 144
-        let h = min(height, max(0, pane.height - 12), max(min(minimum, height), down ? below : above))
+        let h = min(height, down ? below : above)
         let y = down ? caret.maxY + 6 : caret.minY - h - 6
         return CGRect(x: x, y: min(max(6, y), max(6, pane.height - h - 6)), width: width, height: h)
     }
@@ -780,6 +789,7 @@ struct DocsInsertPanel: View {
     let close: () -> Void
     @Binding var expanded: Bool
     var suggestions = false
+    private var compactResults: Bool { suggestions || (slash && availableHeight < 110) }
     private var common: [TextDocSlashOption] {
         let kinds: [TextDocSlashOption.Kind] = [.table, .image, .todoList, .page, .link, .task, .code, .collection, .audio]
         return kinds.compactMap { kind in options.first { $0.kind == kind } }
@@ -787,7 +797,7 @@ struct DocsInsertPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if suggestions {
+            if compactResults {
                 HStack(spacing: 0) {
                     results
                     Menu {
@@ -901,7 +911,7 @@ struct DocsInsertPanel: View {
     private var results: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: suggestions ? 0 : 2) {
+                LazyVStack(alignment: .leading, spacing: compactResults ? 0 : 2) {
                     if options.isEmpty {
                         Text(unavailable ?? "No matches. Try table, /3x4 or page.")
                             .foregroundStyle(.secondary).font(.subheadline).padding(12)
@@ -912,14 +922,14 @@ struct DocsInsertPanel: View {
                                 .padding(.horizontal, 12).padding(.top, 8)
                         }
                         Group {
-                            if suggestions { suggestion(option, selected: highlighted == i) }
+                            if compactResults { suggestion(option, selected: highlighted == i) }
                             else { row(option, selected: highlighted == i) }
                         }.id(option.id)
                     }
                 }.scrollTargetLayout()
             }
             .scrollPosition(id: $navigation.scrollID, anchor: .top)
-            .frame(height: max(0, availableHeight - (suggestions ? 12 : (availableHeight >= 180 ? 102 : 58))))
+            .frame(height: max(0, availableHeight - (compactResults ? 12 : (availableHeight >= 180 ? 102 : 58))))
             .onChange(of: highlighted) { _, i in
                 if options.indices.contains(i), navigation.scrollID == nil { proxy.scrollTo(options[i].id, anchor: .center) }
             }

@@ -136,7 +136,7 @@ final class DocsPullFeedback {
     private var band: PullView?
     private weak var settling: PullView?
 
-    func show(in host: UIView, row: CGRect, x: CGFloat, zoom: CGFloat, removing: Bool) {
+    func show(in host: UIView, row: CGRect, x: CGFloat, zoom: CGFloat, removing: Bool, ink: UIColor = .systemBlue) {
         guard !row.isEmpty, !row.isInfinite, x.isFinite, zoom.isFinite, zoom > 0 else {
             end()
             return
@@ -148,7 +148,7 @@ final class DocsPullFeedback {
             host.addSubview(view)
             band = view
         }
-        let cyan = UIColor(red: 0.16, green: 0.75, blue: 1, alpha: 1)
+        let cyan = ink
         let reduced = UIAccessibility.isReduceMotionEnabled
         let box = reduced && x != 0 ? row : DocsBlockPull.band(row, x: x, zoom: zoom)
         let thickness = min(3 / zoom, box.width)
@@ -308,6 +308,9 @@ struct DocsDirectLayout: Identifiable {
                     } else {
                         rect = rect.union(cut)
                     }
+                } else if case .whiteboard? = block.content, card.id == block.id,
+                          snapshot.titles[i].isEmpty, cards[block.id]?.count == 1, owners[i] == nil {
+                    rect = card.selectionFrame(top: top, columnWidth: columnWidth ?? rect.width)
                 } else {
                     rect = rect.union(CGRect(x: rect.minX, y: top, width: rect.width, height: card.height))
                 }
@@ -725,6 +728,38 @@ final class DocsDragLease {
     }
 }
 
+/// Only the Collection view observes displacement. TextKit, hit geometry and the
+/// document keep their original coordinates throughout the pull.
+final class DocsCollectionPull: ObservableObject {
+    @Published private var displacement: (UUID, CGFloat)?
+
+    func position(_ id: UUID) -> CGFloat {
+        guard let displacement, displacement.0 == id else { return 0 }
+        return displacement.1
+    }
+
+    func move(_ id: UUID, x: CGFloat, zoom: CGFloat) {
+        guard !UIAccessibility.isReduceMotionEnabled, zoom > 0, x.isFinite else { return }
+        let limit = 84 / zoom
+        displacement = (id, x / (1 + abs(x) / limit))
+    }
+
+    func finish() {
+        guard displacement != nil else { return }
+        withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .spring(response: 0.32, dampingFraction: 0.82)) {
+            displacement = nil
+        }
+    }
+}
+
+struct DocsCollectionOffset: ViewModifier {
+    @ObservedObject var pull: DocsCollectionPull
+    let id: UUID
+    func body(content: Content) -> some View {
+        content.offset(x: pull.position(id))
+    }
+}
+
 struct DocsStageHit: Equatable {
     let id: UUID
     let frame: CGRect
@@ -752,6 +787,9 @@ struct DocsDirectSurface: UIViewRepresentable {
     let move: (DocsDirectLayout, Set<UUID>, TextBlockDestination) -> Void
     let cancelPickup: () -> Void
     var paperBackground: UIColor = .systemBackground
+    var selectionInk: UIColor = .systemBlue
+    var collectionPull: DocsCollectionPull?
+    var isCollection: (UUID) -> Bool = { _ in false }
     var pairPhoto: ((DocsDirectLayout, UUID, UUID, Bool) -> Void)? = nil
     var mergeAction: ((DocsDirectLayout, Set<UUID>) -> (() -> Void)?)? = nil
     var onInteraction: (UUID, Bool) -> Void = { _, _ in }
@@ -797,6 +835,7 @@ struct DocsDirectSurface: UIViewRepresentable {
             pending = nil
             holdOrigin = nil
             holdTarget = nil
+            input.collectionPull?.finish()
             feedback.end()
             guard window != nil else { surface?.stop(); return }
             var ancestor = superview
@@ -849,6 +888,7 @@ struct DocsDirectSurface: UIViewRepresentable {
             pending = nil
             holdOrigin = nil
             holdTarget = nil
+            input.collectionPull?.finish()
             feedback.end()
             detachSurface()
         }
@@ -861,6 +901,13 @@ struct DocsDirectSurface: UIViewRepresentable {
                 holdOrigin = point
                 holdTarget = nil
             } else if gesture === objectPan {
+                var ancestor = touch.view
+                while let view = ancestor, view !== gesture.view {
+                    if let scroll = view as? UIScrollView, scroll.isScrollEnabled,
+                       scroll.contentSize.width > scroll.bounds.width + 1 { return false }
+                    if view is UITextField || (view as? UITextView)?.isFirstResponder == true { return false }
+                    ancestor = view.superview
+                }
                 contact.touch(point)
                 tracking = DocsBlockPull.Tracking()
                 pending = nil
@@ -898,13 +945,18 @@ struct DocsDirectSurface: UIViewRepresentable {
             guard let hit = pending, surface == nil, window != nil,
                   pan.state == .began || pan.state == .changed || pan.state == .ended else {
                 pending = nil
+                input.collectionPull?.finish()
                 feedback.end()
                 return
             }
             let delta = contact.delta(pan.translation(in: self))
             let engaged = tracking.update(delta, zoom: hit.zoom)
-            feedback.show(in: self, row: hit.frame, x: delta.x, zoom: hit.zoom, removing: false)
+            if input.isCollection(hit.id) {
+                input.collectionPull?.move(hit.id, x: delta.x, zoom: hit.zoom)
+            }
+            feedback.show(in: self, row: hit.frame, x: delta.x, zoom: hit.zoom, removing: false, ink: input.selectionInk)
             guard pan.state == .ended else { return }
+            input.collectionPull?.finish()
             pending = nil
             guard engaged, let origin = contact.start, input.target(origin, false) == hit,
                   let layout = input.pickup(hit.id) else {
@@ -936,7 +988,7 @@ struct DocsDirectSurface: UIViewRepresentable {
     final class Surface: UIView, UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate {
         private lazy var blockMenu = UIEditMenuInteraction(delegate: self)
         var input: DocsDirectSurface
-        private let tint = UIColor(red: 0.16, green: 0.75, blue: 1, alpha: 1)
+        private var tint: UIColor { input.selectionInk }
         private let highlights = CAShapeLayer()
         private let borders = CAShapeLayer()
         private let rings = CAShapeLayer()
@@ -1010,8 +1062,11 @@ struct DocsDirectSurface: UIViewRepresentable {
             }
             // The stage outlives this surface when the last row is deselected.
             let host = superview ?? self
+            if input.isCollection(row.id) {
+                input.collectionPull?.move(row.id, x: delta.x, zoom: model.zoom)
+            }
             feedback.show(in: host, row: convert(row.rect, to: host), x: delta.x,
-                          zoom: model.zoom, removing: base.contains(row.id))
+                          zoom: model.zoom, removing: base.contains(row.id), ink: tint)
         }
         let model: DocsDirectLayout
 
@@ -1075,6 +1130,11 @@ struct DocsDirectSurface: UIViewRepresentable {
         required init?(coder: NSCoder) { fatalError("Programmatic only") }
 
         func paint(_ ids: Set<UUID>) {
+            highlights.fillColor = tint.withAlphaComponent(0.11).cgColor
+            highlights.strokeColor = tint.withAlphaComponent(0.18).cgColor
+            rings.strokeColor = tint.withAlphaComponent(0.45).cgColor
+            dots.fillColor = tint.cgColor
+            borders.strokeColor = tint.cgColor
             let fill = UIBezierPath(), empty = UIBezierPath(), checked = UIBezierPath()
             let outlines = UIBezierPath()
             let selected = model.pick(ids)
@@ -1083,7 +1143,8 @@ struct DocsDirectSurface: UIViewRepresentable {
                 let on = selected.contains(row)
                 if on {
                     let path = model.outlined.contains(row.id) ? outlines : fill
-                    path.append(UIBezierPath(roundedRect: row.rect, cornerRadius: radius))
+                    let rect = model.outlined.contains(row.id) ? row.rect : row.rect.insetBy(dx: -8 / model.zoom, dy: 0)
+                    path.append(UIBezierPath(roundedRect: rect, cornerRadius: radius))
                 }
                 let r = min(radius, row.rect.height * 0.38)
                 let center = DocsActiveRowGeometry.circleCenter(in: row.rect, zoom: model.zoom)
@@ -1452,6 +1513,7 @@ struct DocsDirectSurface: UIViewRepresentable {
             defer { input.onInteraction(model.id, false) }
             feedback.end()
             holdingNewRow = false
+            input.collectionPull?.finish()
             pullStart = nil
             sweepStart = nil
             pick = nil

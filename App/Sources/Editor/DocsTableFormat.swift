@@ -76,11 +76,13 @@ struct DocsTableFormat: View {
     let embedded: Bool
     let darkPaper: Bool
     let invert: Bool
+    let pageTitles: [UUID: String]
     let valid: (VeritasTableObject, VeritasTableCellRange?) -> Bool
     let cancel: () -> Void
     let apply: (VeritasTableObject) -> Void
 
     init(request: DocsStyleRequest, headersOnly: Bool = false, embedded: Bool = false, darkPaper: Bool, invert: Bool,
+         pageTitles: [UUID: String] = [:],
          valid: @escaping (VeritasTableObject, VeritasTableCellRange?) -> Bool,
          cancel: @escaping () -> Void, apply: @escaping (VeritasTableObject) -> Void) {
         _capture = State(initialValue: request)
@@ -91,6 +93,7 @@ struct DocsTableFormat: View {
         self.embedded = embedded
         self.darkPaper = darkPaper
         self.invert = invert
+        self.pageTitles = pageTitles
         self.valid = valid
         self.cancel = cancel
         self.apply = apply
@@ -139,7 +142,10 @@ struct DocsTableFormat: View {
                 Button(DocsStrings.label("Cancel"), action: cancel).keyboardShortcut(.cancelAction)
                     .frame(minHeight: 44).contentShape(Rectangle())
                 Spacer()
-                Text(range.docsLabel).font(.caption.monospacedDigit()).lineLimit(1)
+                Text(range.docsLabel).font(.caption.monospacedDigit())
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                    .minimumScaleFactor(0.75)
+                    .multilineTextAlignment(.center)
                 Spacer()
                 Button(DocsStrings.label("Apply")) {
                     guard current, dirty else { return }
@@ -193,6 +199,65 @@ struct DocsTableFormat: View {
         Color(rgba: invert ? value.invertedForDarkPaper() : value)
     }
 
+    struct SamplePresentation: Equatable {
+        let text: String
+        let accessibilityValue: String
+        let isJustified: Bool
+        let isPage: Bool
+    }
+
+    /// Builds an exact-ID lookup table once per Format presentation without
+    /// trapping on duplicate IDs or caching stale page titles on requests.
+    nonisolated static func pageTitleMap(from entries: [DocsCellPages.Entry]) -> [UUID: String] {
+        var titles = [UUID: String]()
+        titles.reserveCapacity(entries.count)
+        for entry in entries {
+            titles[entry.id] = entry.title
+        }
+        return titles
+    }
+
+    nonisolated static func samplePresentation(
+        for cell: VeritasTableCell,
+        calculation: TableCalculation?,
+        pageTitles: [UUID: String] = [:],
+        locale: Locale = .current
+    ) -> SamplePresentation {
+        let address = TableAddress(cell.row, cell.col)
+        if let pageID = cell.docsPageID {
+            let lookup = pageTitles[pageID]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let fallback = cell.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = !lookup.isEmpty ? lookup : (!fallback.isEmpty ? fallback : "Page")
+            return SamplePresentation(
+                text: label,
+                accessibilityValue: "\(address.name), Page: \(label)",
+                isJustified: false,
+                isPage: true
+            )
+        }
+        if cell.hasUnsupportedFormula {
+            let shown = calculation?.display(at: address) ?? "…"
+            let label = shown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "\(address.name), unsupported formula"
+                : "\(address.name), \(shown), unsupported formula"
+            return SamplePresentation(
+                text: shown,
+                accessibilityValue: label,
+                isJustified: false,
+                isPage: false
+            )
+        }
+        let value = calculation?.value(at: address) ?? .text(cell.isFormula == true ? "…" : cell.text)
+        let text = cell.numberFormat?.display(value, locale: locale) ?? value.display
+        let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return SamplePresentation(
+            text: text,
+            accessibilityValue: empty ? "\(address.name), empty" : "\(address.name), \(text)",
+            isJustified: cell.alignmentRaw == 3,
+            isPage: false
+        )
+    }
+
     private var preview: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
@@ -202,34 +267,44 @@ struct DocsTableFormat: View {
             }
             .background(paper.background)
         }
-        .frame(height: 60)
+        .frame(minHeight: 60)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(DocsStrings.label("Selected cell preview"))
     }
 
     private func sample(_ cell: VeritasTableCell) -> some View {
         let address = TableAddress(cell.row, cell.col)
         let header = draft.isHeader(row: cell.row, col: cell.col)
-        let value = calculation?.value(at: address) ?? .text(cell.isFormula == true ? "…" : cell.text)
-        let text = cell.hasUnsupportedFormula ? (calculation?.display(at: address) ?? "…") :
-            (cell.numberFormat?.display(value, locale: locale) ?? value.display)
+        let pres = Self.samplePresentation(for: cell, calculation: calculation, pageTitles: pageTitles, locale: locale)
+        let fg = cell.textColor.map(display) ?? paper.foreground
         let alignment: Alignment = cell.alignmentRaw == 1 ? .center : cell.alignmentRaw == 2 ? .trailing : .leading
         return VStack(spacing: 2) {
             Text(address.name).font(.caption2.monospaced())
-            Text(text.isEmpty ? " " : text).font(Font(cell.docsTypeface(header: header)))
-                .underline(cell.isUnderline).strikethrough(cell.isStrikethrough)
-                .lineLimit(1).frame(maxWidth: .infinity, alignment: alignment)
+            if pres.isPage {
+                Label(pres.text, systemImage: "doc.text")
+                    .font(Font(cell.docsTypeface(header: header)))
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                    .frame(maxWidth: .infinity, alignment: alignment)
+            } else if pres.isJustified {
+                DocsJustifiedCell(text: pres.text.isEmpty ? " " : pres.text, cell: cell, header: header, color: UIColor(fg))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(pres.text.isEmpty ? " " : pres.text).font(Font(cell.docsTypeface(header: header)))
+                    .underline(cell.isUnderline).strikethrough(cell.isStrikethrough)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                    .frame(maxWidth: .infinity, alignment: alignment)
+            }
         }
-        .padding(.horizontal, 6).frame(width: 122, height: 56)
-        .foregroundStyle(cell.textColor.map(display) ?? paper.foreground)
+        .padding(.horizontal, 6)
+        .frame(minWidth: 122, maxWidth: typeSize.isAccessibilitySize ? 260 : 220, minHeight: 56)
+        .foregroundStyle(fg)
         .background(draft.fillColor(for: cell).map(display) ?? (header ? paper.header : .clear))
         .overlay {
             Rectangle().strokeBorder(draft.hasCustomBorder ? display(draft.borderColor) : DocsGridLayout.ruleColor(darkPaper: darkPaper),
                                      lineWidth: draft.hasCustomBorder ? CGFloat(draft.borderWidth) * 0.7 : DocsGridLayout.ruleWidth)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            ? "\(address.name), empty"
-                            : "\(address.name), \(text)")
+        .accessibilityLabel(pres.accessibilityValue)
     }
 
     private func link(_ name: String, _ target: Page, value: String = "") -> some View {
@@ -472,14 +547,14 @@ struct DocsTableFormat: View {
         }
     }
 
-    static let swatches = [
+    nonisolated static let swatches = [
         "353638", "57585B", "858689", "E45BF6", "459BFA", "09C7DF",
         "929396", "BDBEC0", "F2F2F4", "F3C9FB", "BAD9FE", "96F1FB",
         "30D9C0", "48DB9D", "FFE576", "FFC623", "FF5259", "FF90C4",
         "B5F6EC", "BDF9DF", "FFF69B", "FFF0BD", "FFDADC"
     ]
 
-    static func swatchName(_ hex: String) -> String {
+    nonisolated static func swatchName(_ hex: String) -> String {
         switch hex.uppercased() {
         case "353638": return "Charcoal"
         case "57585B": return "Graphite"
@@ -508,11 +583,41 @@ struct DocsTableFormat: View {
         }
     }
 
+    struct PaletteState: Equatable {
+        let uniform: ColorRGBA?
+        let isMixed: Bool
+        let pickerSeed: ColorRGBA
+    }
+
+    nonisolated static func paletteState(from selected: Set<ColorRGBA?>, defaultColor: ColorRGBA) -> PaletteState {
+        if selected.count == 1, let sole = selected.first {
+            return PaletteState(uniform: sole, isMixed: false, pickerSeed: sole ?? defaultColor)
+        }
+        return PaletteState(uniform: nil, isMixed: selected.count > 1, pickerSeed: defaultColor)
+    }
+
+    private func defaultPickerColor(for target: Page) -> ColorRGBA {
+        switch target {
+        case .band: return ColorRGBA(hex: "#09C7DF", alpha: 0.25)
+        case .border: return draft.borderColor
+        case .fill: return darkPaper ? ColorRGBA(r: 0.125, g: 0.125, b: 0.125, a: 1) : ColorRGBA(r: 1, g: 1, b: 1, a: 1)
+        case .tint: return ColorRGBA(hex: "#858689", alpha: 0.2)
+        default: return darkPaper ? ColorRGBA(r: 1, g: 1, b: 1, a: 1) : ColorRGBA.black
+        }
+    }
+
     private var palette: some View {
         let target = page
         let selected = colors(target)
-        let currentColor = (selected.first ?? nil) ?? ColorRGBA.black
+        let state = Self.paletteState(from: selected, defaultColor: defaultPickerColor(for: target))
+        let currentColor = state.pickerSeed
         return VStack {
+            if state.isMixed {
+                Text("Mixed selection. Choose a color to apply to all selected cells.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 6) {
                 ForEach(Self.swatches, id: \.self) { hex in
                     let color = ColorRGBA(hex: "#" + hex, alpha: target == .band ? 0.25 : 1)

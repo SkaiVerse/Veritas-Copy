@@ -2,6 +2,20 @@
 
 ## Resume here
 
+### Docs DS-26 BM-25 DI-23 WD-18 CL-118 CL-119 · 2027-01-01
+
+Local codex/integration-80 from 7a305d45, Build 357 frozen. Integrated Gemini through 61ed1452 and DeepSeek through 0844d6d1 (D13 from the local commit). Preserved the localized calendar controls, group heights, page markers and 52 pt gutter. Corrected the stale-revision fixture and tested cancellation on the checkbox cell. Kept title clearance in no-preview mode after the layout guard caught its removal. Check DT-17 DT-19 DT-23 IX-24 IX-28 TK-28 WD-15 CL-104 CL-117 alongside DS-13 DS-24 BM-03 BM-18 CL-112 AC-07 DI-09 BK-10. Planning detail hosts, body and Collection ink, gradient direction, board presentation and ownership, whole Collection displacement, slash constraints and bounded Library previews. Keep existing task guards, native input and unchanged board data.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows local | DS-26 BM-25 DI-23 WD-18 CL-118 CL-119 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py | Pass | 475 portable tests, 606 catalogue entries. No new Tree-sitter syntax errors in 32 edited Swift files. |
+| Windows local | DS-26 BM-25 CL-118 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py --full | Blocked | Swift missing after the portable tests. XcodeGen and Xcode unavailable. |
+| Apple | CL-112 WD-18 DS-26 BM-25 DI-23 | python3 Regression/check.py --full and device rows | Unverified | Windows lacks Swift, Xcode, simulator and iPad. Compare both panes and orientations, templates, task restore, gesture cancellation and theme changes. |
+
+CL-119 remains open. Gallery moves use saved-view order pending shared Table and Kanban ordering. Test D14 record chrome, D15 connected restrictions and break and PDF proposals separately when available. Collection thumbnails use a grid without loading linked record data. Legacy manual ink equal to a previous default has no distinct RTF ownership flag. Standalone linked whiteboards keep their Library preview. Confirm private board recovery and explicit colors on device. No release claim.
+
+Rollback by reverting this integration commit on its own local branch. Do not reset the candidate or either worker. No push or CI.
+
 ### Docs WD-15 TK-22 · 2027-01-01
 
 Local codex/integration-79, separate from frozen Build 356. Verified Freebuff finding 2. Calendar Daily Note previews use the four TextBlockIndex paragraph delimiters including CRLF as one Character. Preserve empty rows, U+2028 soft breaks, depth filtering, cover, three-line bound, 256-character input and 120-character output. No change to note storage. Splitting only on LF could include nested page text in the calendar or drop later root paragraphs. Added a hosted test with a soft break inside the child, empty child row, emoji and following root. Portable coverage also checks the two task date control paths.

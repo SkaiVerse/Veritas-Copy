@@ -33,6 +33,10 @@ public struct TextPageStyle: Codable, Hashable, Sendable {
     public var backdropKind: BackdropKind?
     public var backdropPrimaryHex: String?
     public var backdropSecondaryHex: String?
+    public enum GradientDirection: String, Codable, CaseIterable, Sendable {
+        case diagonal, horizontal, vertical, rising
+    }
+    public var gradientDirection: GradientDirection?
     public var backdropFilename: String?
     public var backdropBlur: Bool?
     public var backdropEffect: BackdropEffect?
@@ -44,7 +48,7 @@ public struct TextPageStyle: Codable, Hashable, Sendable {
     private enum CodingKeys: CodingKey {
         case face, spacing, wide, showTitle, coverFilename, coverPosition, coverDescription
         case textColorHex, documentColorHex
-        case backdropKind, backdropPrimaryHex, backdropSecondaryHex, backdropFilename
+        case backdropKind, backdropPrimaryHex, backdropSecondaryHex, backdropFilename, gradientDirection
         case backdropBlur, backdropEffect, separatorStyle, presetID
     }
 
@@ -78,6 +82,7 @@ public struct TextPageStyle: Codable, Hashable, Sendable {
         backdropKind = try? c.decodeIfPresent(BackdropKind.self, forKey: .backdropKind)
         backdropPrimaryHex = Self.normalizedHex(try c.decodeIfPresent(String.self, forKey: .backdropPrimaryHex))
         backdropSecondaryHex = Self.normalizedHex(try c.decodeIfPresent(String.self, forKey: .backdropSecondaryHex))
+        gradientDirection = try? c.decodeIfPresent(GradientDirection.self, forKey: .gradientDirection)
         backdropFilename = Self.sanitizedFilename(try c.decodeIfPresent(String.self, forKey: .backdropFilename))
         backdropBlur = try c.decodeIfPresent(Bool.self, forKey: .backdropBlur)
         backdropEffect = try? c.decodeIfPresent(BackdropEffect.self, forKey: .backdropEffect)

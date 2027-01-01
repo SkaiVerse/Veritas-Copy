@@ -1333,3 +1333,319 @@ struct DocsMoveToDailyNoteSheet: View {
         } catch { failure = error.localizedDescription }
     }
 }
+
+/// Pure presentation helpers shared by standalone and embedded Daily Notes views.
+struct DocsDailyNotesPresentation {
+    static func showsDismissButton(embedded: Bool) -> Bool { !embedded }
+
+    static func previewExcerpt(_ preview: DocsDailyPreview?) -> String? {
+        guard let raw = preview?.excerpt.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else { return nil }
+        return raw
+    }
+
+    static func noteRowTitle(_ card: NoteCardSummary, day: TextNoteDay, duplicateCount: Int, folders: DocsFolders) -> String {
+        if duplicateCount > 1 {
+            return DocsDailyPlan.label(card, folders: folders)
+        }
+        let trimmed = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Daily Note · \(day.key)" : card.title
+    }
+}
+
+/// Reusable Daily Notes library destination (embedded detail or standalone sheet).
+/// Browsing dates never creates a note; only explicit create buttons persist one.
+struct DocsDailyNotesDestination: View {
+    let store: VeritasLibraryStore
+    let summaries: [NoteCardSummary]
+    let subject: UUID?
+    let paper: PaperThemeColor
+    let narrow: Bool
+    let canCreate: Bool
+    var embedded: Bool = false
+    var exportOwners: (@MainActor () throws -> DocsDailyExport.Owners)? = nil
+    let open: (VeritasDocument, Bool) throws -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.docsFolderSource) private var source
+    @AppStorage(DocsDailyPlan.preference) private var defaultTemplate = ""
+    @SceneStorage("docs.daily.return") private var returnDayData = Data()
+    @State private var day: TextNoteDay
+    @State private var didRestore = false
+    @State private var scan = DocsTaskScan()
+    @State private var templates: [NoteCardSummary]?
+    @State private var skippedTemplates = 0
+    @State private var choosing = false
+    @State private var showingExport = false
+    @State private var request: Request?
+    @State private var failure: String?
+
+    private enum Request: Equatable {
+        case existing(UUID), blank, preferred(String), preset(TextTemplatePreset), custom(UUID)
+    }
+
+    init(
+        store: VeritasLibraryStore,
+        summaries: [NoteCardSummary],
+        subject: UUID?,
+        paper: PaperThemeColor,
+        narrow: Bool,
+        current: TextNoteDay?,
+        canCreate: Bool,
+        embedded: Bool = false,
+        exportOwners: (@MainActor () throws -> DocsDailyExport.Owners)? = nil,
+        open: @escaping (VeritasDocument, Bool) throws -> Void
+    ) {
+        self.store = store
+        self.summaries = summaries
+        self.subject = subject
+        self.paper = paper
+        self.narrow = narrow
+        self.canCreate = canCreate
+        self.embedded = embedded
+        self.exportOwners = exportOwners
+        self.open = open
+        _day = State(initialValue: current ?? TextNoteDay(Date()))
+    }
+
+    private var dailyCards: [NoteCardSummary] {
+        summaries.filter { $0.dailyDate != nil && $0.deletedAt == nil }
+    }
+
+    var body: some View {
+        Group {
+            if embedded { destinationContent }
+            else { NavigationStack { destinationContent } }
+        }
+    }
+
+    private var destinationContent: some View {
+        let index = DailyNoteIndex(summaries)
+        let folders = DocsFolders(source, notes: summaries)
+        let matches = index.entries[day] ?? []
+        return List {
+            Section {
+                DatePicker(
+                    "Date",
+                    selection: Binding(get: { day.date() ?? Date() }, set: { day = TextNoteDay($0) }),
+                    displayedComponents: .date
+                )
+                HStack {
+                    Button("Previous", systemImage: "chevron.left") {
+                        if let previous = index.previous(day) { day = previous }
+                    }
+                    .disabled(index.previous(day) == nil)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityLabel("Previous daily note")
+                    Spacer()
+                    Button("Today") { day = TextNoteDay(Date()) }
+                        .frame(minWidth: 44, minHeight: 44)
+                    Spacer()
+                    Button("Next", systemImage: "chevron.right") {
+                        if let next = index.next(day) { day = next }
+                    }
+                    .disabled(index.next(day) == nil)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityLabel("Next daily note")
+                }
+                .buttonStyle(.borderless)
+            }
+
+            Section(day.key) {
+                if !matches.isEmpty {
+                    if matches.count > 1 {
+                        Text("Multiple notes for this day. Choose one.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(matches) { card in
+                        dailyNoteRow(card, date: day, duplicateCount: matches.count, folders: folders)
+                    }
+                } else if canCreate {
+                    if !defaultTemplate.isEmpty {
+                        Button("Create with Default Template", systemImage: "doc.badge.plus") {
+                            request = .preferred(defaultTemplate)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    Button("Create Blank Note", systemImage: "plus") { request = .blank }
+                        .frame(minHeight: 44)
+                    DisclosureGroup("Create from Template", isExpanded: $choosing) {
+                        ForEach(TextTemplatePreset.allCases, id: \.rawValue) { preset in
+                            Button(preset.rawValue) { request = .preset(preset) }
+                                .frame(minHeight: 44)
+                        }
+                        if let templates {
+                            ForEach(templates) { card in
+                                Button(card.title) { request = .custom(card.id) }
+                                    .frame(minHeight: 44)
+                            }
+                            if skippedTemplates > 0 {
+                                Text("Some templates could not be read.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else {
+                            ProgressView()
+                        }
+                    }
+                } else {
+                    Text("No daily note. Leave Reading to create one.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if canCreate {
+                DocsDailyDefaults(templates: templates)
+                if templates == nil {
+                    Button("Load Saved Templates") { choosing = true }
+                        .frame(minHeight: 44)
+                }
+            }
+
+            if let failure {
+                Section { Text(failure).foregroundStyle(.red).font(.caption) }
+            }
+
+            if !index.days.isEmpty {
+                Section("All Daily Notes") {
+                    ForEach(index.days.reversed(), id: \.self) { date in
+                        let dayMatches = index.entries[date] ?? []
+                        ForEach(dayMatches) { card in
+                            dailyNoteRow(card, date: date, duplicateCount: dayMatches.count, folders: folders, showDate: true)
+                        }
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .disabled(request != nil)
+        .overlay { if request != nil { ProgressView() } }
+        .navigationTitle(DocsStrings.label("Daily Notes"))
+        .navigationBarTitleDisplayMode(embedded ? .large : .inline)
+        .toolbar {
+            if DocsDailyNotesPresentation.showsDismissButton(embedded: embedded) {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Export Daily Notes…", systemImage: "square.and.arrow.up") {
+                    showingExport = true
+                }
+                .accessibilityLabel("Export Daily Notes")
+            }
+        }
+        .sheet(isPresented: $showingExport) {
+            DocsDailyExportSheet(store: store, cards: summaries, day: day.date() ?? Date()) {
+                if let exportOwners { return try exportOwners() }
+                return DocsDailyExport.Owners(mounted: []) { _ in throw DocsDailyExport.Failure.changed }
+            }
+        }
+        .onAppear { restoreDay() }
+        .onChange(of: day) { _, next in
+            failure = nil
+            returnDayData = (try? JSONEncoder().encode(next)) ?? Data()
+        }
+        .task(id: dailyCards) { await loadPreviews() }
+        .task(id: choosing) {
+            guard choosing, templates == nil else { return }
+            let result = await TextNoteLibrary.scan(store, summaries: summaries) { doc -> [NoteCardSummary] in
+                doc.isContentTemplate == true ? [NoteCardSummary(from: doc)] : []
+            }
+            guard !Task.isCancelled else { return }
+            templates = result.0.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            skippedTemplates = result.1
+        }
+        .task(id: request) {
+            guard let request else { return }
+            defer { self.request = nil }
+            do { try await resolve(request, date: day) }
+            catch is CancellationError {}
+            catch { failure = error.localizedDescription }
+        }
+    }
+
+    private func dailyNoteRow(
+        _ card: NoteCardSummary,
+        date: TextNoteDay,
+        duplicateCount: Int,
+        folders: DocsFolders,
+        showDate: Bool = false
+    ) -> some View {
+        let excerpt = DocsDailyNotesPresentation.previewExcerpt(scan.entries[card.id]?.preview)
+        let title = DocsDailyNotesPresentation.noteRowTitle(card, day: date, duplicateCount: duplicateCount, folders: folders)
+        return Button {
+            day = date
+            request = .existing(card.id)
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "doc.text")
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.top, 2)
+                VStack(alignment: .leading, spacing: 3) {
+                    if showDate {
+                        Text(date.key).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                    if let excerpt {
+                        Text(excerpt).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    } else if duplicateCount <= 1 && showDate {
+                        Text(DocsDailyPlan.label(card, folders: folders))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                if date == day { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+            }
+            .frame(minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+    }
+
+    private func restoreDay() {
+        guard !didRestore else { return }
+        didRestore = true
+        guard !returnDayData.isEmpty,
+              let saved = try? JSONDecoder().decode(TextNoteDay.self, from: returnDayData) else { return }
+        day = saved
+    }
+
+    @MainActor
+    private func loadPreviews() async {
+        let cards = dailyCards
+        guard !cards.isEmpty else { scan = DocsTaskScan(); return }
+        do {
+            let next = try await DocsTaskScan.read(cards, store: store, previous: scan)
+            guard !Task.isCancelled else { return }
+            scan = next
+        } catch {}
+    }
+
+    @MainActor
+    private func resolve(_ action: Request, date: TextNoteDay) async throws {
+        let note: VeritasDocument
+        let creating: Bool
+        if case .existing(let id) = action {
+            creating = false
+            note = try await DailyNoteWorkflow.load(id, day: date, store: store)
+        } else {
+            guard canCreate else { throw TextBlockError.stale }
+            creating = true
+            let source: VeritasDocument?
+            switch action {
+            case .blank: source = nil
+            case .preferred(let key): source = try await DocsDailyPlan.template(key, store: store)
+            case .preset(let preset): source = preset.document
+            case .custom(let id): source = try await TextNoteLibrary.template(id, store: store)
+            case .existing: throw TextBlockError.stale
+            }
+            try Task.checkCancellation()
+            note = try DailyNoteWorkflow.make(day: date, subject: subject, paper: paper, narrow: narrow, template: source)
+        }
+        try Task.checkCancellation()
+        guard request == action, day == date else { throw TextBlockError.stale }
+        guard DailyNoteIndex(summaries).accepts(note, creating: creating) else { throw DocsPlanningError.changed }
+        returnDayData = (try? JSONEncoder().encode(date)) ?? Data()
+        try open(note, creating)
+        if !embedded { dismiss() }
+    }
+}

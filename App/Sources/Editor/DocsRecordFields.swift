@@ -62,9 +62,12 @@ struct DocsFieldRouteEditor: View {
 }
 
 struct DocsFieldEditor: View {
+    private enum FocusField: Hashable { case name, related }
+
     let item: VeritasCollection
     let isNew: Bool
     let commit: @MainActor (CollectionEdit) async throws -> Void
+    @FocusState private var focusedField: FocusField?
     @State private var sourceOwner: UUID
     @State private var sourceRevision: UUID
     @State private var original: CollectionField
@@ -90,15 +93,24 @@ struct DocsFieldEditor: View {
 
     private var usesOptions: Bool { field.kind == .singleChoice || field.kind == .multipleChoice }
 
+    /// Deterministic initial focus target for field editor presentation.
+    static func requestsInitialNameFocus(isNew: Bool) -> Bool { isNew }
+
     var body: some View {
-        ViewThatFits(in: .vertical) {
+        ScrollView {
             form
-            ScrollView { form }
         }
+        .scrollBounceBehavior(.basedOnSize)
         .frame(idealWidth: 340, maxWidth: 450, maxHeight: 560)
         .disabled(busy)
         .interactiveDismissDisabled(busy || field != original)
         .collectionError($error)
+        .onAppear {
+            if Self.requestsInitialNameFocus(isNew: isNew) { focusedField = .name }
+        }
+        .onDisappear {
+            focusedField = nil
+        }
         .confirmationDialog("Delete \(field.name) and its values?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete Field and Values", role: .destructive) { submit(.deleteField(field.id)) }
         } message: {
@@ -124,7 +136,12 @@ struct DocsFieldEditor: View {
                     Image(systemName: field.docsSymbol).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                     .accessibilityLabel("Field icon").popover(isPresented: $icons) { iconPicker }
-                TextField("Field Name", text: $field.name).textFieldStyle(.roundedBorder)
+                TextField("Field Name", text: $field.name)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($focusedField, equals: .name)
+                    .submitLabel(.done)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             Text("Type").font(.subheadline.weight(.medium))
             Menu {
@@ -160,6 +177,8 @@ struct DocsFieldEditor: View {
                     TextField("Related Field", text: Binding(get: { field.docsIncomingName ?? "" },
                                                            set: { field.docsIncomingName = $0 }))
                         .textFieldStyle(.roundedBorder)
+                        .focused($focusedField, equals: .related)
+                        .frame(minHeight: 44)
                 }
                 Text("Show incoming links within this Collection as a read-only field. External links stay one-way.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -257,6 +276,7 @@ private struct DocsChoiceEditor: View {
     @State var choice: CollectionChoice
     let field: CollectionField
     let update: (CollectionChoice?) -> Void
+    @FocusState private var nameFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -264,7 +284,11 @@ private struct DocsChoiceEditor: View {
         let name = choice.name.trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(alignment: .leading, spacing: 14) {
             Text(existing ? "Edit Option" : "Add Option").font(.headline)
-            TextField("Name", text: $choice.name).textFieldStyle(.roundedBorder)
+            TextField("Name", text: $choice.name)
+                .textFieldStyle(.roundedBorder)
+                .focused($nameFocused)
+                .submitLabel(.done)
+                .frame(minHeight: 44)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
                 ForEach(DocsChip.colors.indices, id: \.self) { i in
                     Button { choice.docsColor = i } label: {
@@ -296,5 +320,7 @@ private struct DocsChoiceEditor: View {
                     })
             }
         }.padding().frame(width: 314).presentationCompactAdaptation(.popover)
+            .onAppear { if !existing { nameFocused = true } }
+            .onDisappear { nameFocused = false }
     }
 }

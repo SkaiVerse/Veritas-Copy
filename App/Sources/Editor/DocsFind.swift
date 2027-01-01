@@ -85,6 +85,13 @@ struct DocsFindOptions: Hashable, Sendable {
         var hits = [NSRange]()
         if regularExpression {
             let pattern = try DocsFindPattern.compile(needle, matchCase: matchCase)
+            // With no word/page post-filter the engine can stop at the caller's
+            // limit without enumerating thousands of otherwise valid later hits.
+            // Keep exact matches for post-filtered queries so rejected candidates
+            // never hide a later eligible hit.
+            if !wholeWords && allowed == nil {
+                return try pattern.ranges(in: text, limit: limit)
+            }
             for range in try pattern.ranges(in: text) {
                 if wholeWords && (word(at: range.location - 1) || word(at: NSMaxRange(range))) { continue }
                 if let allowed, let index, !DocsLists.rows(index, range).allSatisfy(allowed.contains) { continue }

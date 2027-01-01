@@ -1,5 +1,12 @@
 # Veritas known issues
 
+## Docs DS-26 BM-25 DI-23 WD-18 · 2027-01-01
+
+Device reports showed a blank selection band, clipped slash lists, missing Doc style in thumbnails and sheet-based planning navigation. Test touch arbitration, empty board composition, explicit ink, stale thumbnails, filters and compact return on iPad. Source changes alone do not close these cases.
+
+CL-118 CL-119. Verify direct checkbox writes, scroll contrast and stale edits. Gallery currently uses the saved-view order. Shared order and the connected lock across Table and Kanban remain open pending D15. Nested record chrome and page break proposals also remain open.
+
+
 ## Docs WD-15 TK-22 · 2027-01-01
 
 Splitting only on LF could include nested page text in the calendar or drop later root paragraphs. Added a hosted test with a soft break inside the child, empty child row, emoji and following root. Portable coverage also checks the two task date control paths.

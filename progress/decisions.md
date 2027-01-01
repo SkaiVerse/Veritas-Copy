@@ -1,5 +1,12 @@
 # Veritas decisions
 
+## Docs DS-26 BM-25 DI-23 WD-18 · 2027-01-01
+
+Use visible geometry for empty board owners. A new leading text row keeps the board ID on the right. Shared text has no explicit RTF intent flag for a color equal to default ink. Preserve distinct authored runs. A nil gradient direction uses the previous diagonal.
+
+CL-118 CL-119. Keep the integrated 52 pt gutter and group sizing. Use a flat backing behind pinned handles only while scrolling. The checkbox task lifetime belongs to the cell so a busy-state redraw cannot cancel its own save. Updated the imported 36 pt source assertion and tested the actual cancellation owner. A records array mutation leaves revision unchanged. G30 now constructs the same ID with a different revision to test rejection. Shared manual record order is requested across views. Keep group order and widths separate.
+
+
 ## Docs BM-03 BM-04 BM-12 BM-18 BM-19 KA-06 · 2027-01-01
 
 Use a horizontal pull for anchored preview selection in modern Docs. Keep ordinary taps for the underlying controls. Active-row text editing still owns indentation and native selection. Confirm cancellation, scroll priority and selection in each pane on hardware.

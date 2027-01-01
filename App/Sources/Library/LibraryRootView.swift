@@ -115,12 +115,22 @@ public struct LibraryRootView: View {
     @State private var collapsedSubjectIDs: Set<UUID> = []
     @State private var showTagManager = false
     @Binding private var pendingTaskJump: TextBlockJump?
-    @State private var showTasks = false
+    private enum PlanningDestination: String { case tasks, daily, calendar }
+    @SceneStorage("veritas.library.planning") private var planningRoute = ""
+    @Environment(\.horizontalSizeClass) private var librarySizeClass
+    private var planning: PlanningDestination? { PlanningDestination(rawValue: planningRoute) }
+    private var showTasks: Bool { planning == .tasks }
+    private var showCalendar: Bool { planning == .calendar }
+
+    private func showPlanning(_ destination: PlanningDestination) {
+        globalSearchQuery = ""
+        globalSearchHits = []
+        planningRoute = destination.rawValue
+    }
+
     // A provisional ID is view state only. No file is created by browsing Tasks.
     @State private var provisionalInboxID = UUID()
     private var taskInboxID: UUID { manifest.taskInbox?.owner.id ?? provisionalInboxID }
-    @State private var showDailyNotes = false
-    @State private var showCalendar = false
     @State private var showCollections = false
 
     @State private var renameTargetID: UUID?
@@ -301,16 +311,26 @@ public struct LibraryRootView: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            sidebarColumn
-                .frame(width: 276)
-                .background(palette.sidebarBackground.ignoresSafeArea())
-
-            Divider().overlay(palette.cardBorder)
-
-            mainContentColumn
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(palette.libraryBackground.ignoresSafeArea())
+            if planning == nil || librarySizeClass != .compact {
+                sidebarColumn
+                    .frame(width: 276)
+                    .background(palette.sidebarBackground.ignoresSafeArea())
+                Divider().overlay(palette.cardBorder)
+            }
+            Group {
+                if let planning {
+                    planningDetail(planning)
+                } else {
+                    mainContentColumn
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(palette.libraryBackground.ignoresSafeArea())
         }
+        .onChange(of: globalSearchQuery) { _, query in
+            if !query.isEmpty { planningRoute = "" }
+        }
+        .onChange(of: sidebarDestination) { _, _ in planningRoute = "" }
         .sheet(isPresented: $showSettingsSheet) {
             SettingsSheetView(
                 manifest: $manifest,
@@ -349,23 +369,7 @@ public struct LibraryRootView: View {
             .frame(minWidth: 700, minHeight: 520)
         }
         .onReceive(TextTaskAlerts.shared.$tapped) { id in
-            if id != nil { showTasks = true }
-        }
-        .sheet(isPresented: $showDailyNotes) {
-            DailyNoteSheet(store: store, summaries: manifest.summaries, subject: nil,
-                           paper: palette.isDark ? .dark : .white, narrow: manifest.settings.narrowMargins,
-                           current: nil, canCreate: true, open: openDailyNote)
-                .tint(palette.accentBlue)
-        }
-        .sheet(isPresented: $showCalendar) { calendarSheetContent }
-        .sheet(isPresented: $showTasks) {
-            TextTaskList(store: store, summaries: manifest.summaries, inboxID: taskInboxID, edit: editTaskSources) { note, jump in
-                showTasks = false
-                pendingSearchJump = nil
-                pendingTaskJump = jump
-                activeDocument = note
-            }
-            .tint(palette.accentBlue)
+            if id != nil { showPlanning(.tasks) }
         }
         .sheet(isPresented: $showCollections) {
             CollectionLibraryView(store: store.collections, palette: palette) {
@@ -639,6 +643,43 @@ public struct LibraryRootView: View {
         )
     }
 
+    private func planningDetail(_ destination: PlanningDestination) -> some View {
+        NavigationStack {
+            Group {
+                switch destination {
+                case .calendar:
+                    calendarSheetContent
+                case .daily:
+                    DocsDailyNotesDestination(
+                        store: store, summaries: manifest.summaries, subject: nil,
+                        paper: palette.isDark ? .dark : .white, narrow: manifest.settings.narrowMargins,
+                        current: nil, canCreate: true, embedded: true
+                    ) { note, creating in
+                        guard planning == .daily, activeDocument == nil else { throw TextBlockError.stale }
+                        try openDailyNote(note, creating: creating)
+                    }
+                case .tasks:
+                    TextTaskList(store: store, summaries: manifest.summaries, inboxID: taskInboxID,
+                                 embedded: true, edit: editTaskSources) { note, jump in
+                        guard showTasks, activeDocument == nil else { return }
+                        pendingSearchJump = nil
+                        pendingTaskJump = jump
+                        activeDocument = note
+                    }
+                }
+            }
+            .toolbar {
+                if librarySizeClass == .compact {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Library", systemImage: "chevron.left") { planningRoute = "" }
+                    }
+                }
+            }
+        }
+        .id(destination)
+        .tint(palette.accentBlue)
+    }
+
     private var calendarSheetContent: some View {
         DocsCalendarView(
             store: store,
@@ -646,13 +687,17 @@ public struct LibraryRootView: View {
             subject: nil,
             paper: palette.isDark ? .dark : .white,
             narrow: manifest.settings.narrowMargins,
-            openDaily: openDailyNote,
+            openDaily: { note, creating in
+                guard showCalendar, activeDocument == nil else { throw TextBlockError.stale }
+                try openDailyNote(note, creating: creating)
+            },
             openTaskSource: { note, jump in
+                guard showCalendar, activeDocument == nil else { return }
                 pendingSearchJump = nil
                 pendingTaskJump = TextBlockJump(address: jump)
                 activeDocument = note
             },
-            editOwners: editCalendarSources, inboxID: taskInboxID
+            editOwners: editCalendarSources, inboxID: taskInboxID, embedded: true
         )
         .tint(palette.accentBlue)
     }
@@ -665,16 +710,17 @@ public struct LibraryRootView: View {
                    let doc = try? store.loadDocument(id: existing.id) {
                     try? openDailyNote(doc, creating: false)
                 } else {
-                    showDailyNotes = true
+                    showPlanning(.daily)
                 }
             }
             Button("New Doc", systemImage: "doc.badge.plus") {
                 createAndOpenNote(title: "Untitled Note", layout: .textDocument, size: .letter, pattern: .blank)
             }
             Button("New Task", systemImage: "plus.circle") {
-                showCalendar = true
+                showPlanning(.calendar)
             }
             Button("Search Notes", systemImage: "magnifyingglass") {
+                planningRoute = ""
                 sidebarDestination = .allNotes
             }
         } label: {
@@ -771,9 +817,9 @@ public struct LibraryRootView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     sidebarNavRow(title: "Home", icon: "house", count: nil, dest: .home)
                     sidebarNavRow(title: "Notes", icon: "doc.text", count: activeNotes.count, dest: .allNotes)
-                    sidebarButton(title: DocsStrings.label("Calendar"), icon: "calendar.day.timeline.left") { showCalendar = true }
-                    sidebarButton(title: DocsStrings.label("Daily Notes"), icon: "calendar") { showDailyNotes = true }
-                    sidebarButton(title: DocsStrings.label("Tasks"), icon: "checklist") { showTasks = true }
+                    sidebarButton(title: DocsStrings.label("Calendar"), icon: "calendar.day.timeline.left", selected: planning == .calendar) { showPlanning(.calendar) }
+                    sidebarButton(title: DocsStrings.label("Daily Notes"), icon: "calendar", selected: planning == .daily) { showPlanning(.daily) }
+                    sidebarButton(title: DocsStrings.label("Tasks"), icon: "checklist", selected: planning == .tasks) { showPlanning(.tasks) }
                     // A01-A04 compact quick actions (no permanent 4-button clutter strip).
                     sidebarQuickActionsMenu
                     sidebarButton(title: DocsStrings.label("Collections"), icon: "tablecells") { showCollections = true }
@@ -961,10 +1007,11 @@ public struct LibraryRootView: View {
     }
 
     private func sidebarNavRow(title: String, icon: String, count: Int?, dest: LibrarySidebarDestination) -> some View {
-        let selected = (sidebarDestination == dest) && globalSearchQuery.isEmpty
+        let selected = planning == nil && (sidebarDestination == dest) && globalSearchQuery.isEmpty
         return sidebarButton(title: title, icon: icon, count: count, selected: selected) {
             globalSearchQuery = ""
             globalSearchHits = []
+            planningRoute = ""
             sidebarDestination = dest
         }
     }
@@ -1038,7 +1085,7 @@ public struct LibraryRootView: View {
         hasChildren: Bool = false,
         dividerID: UUID? = nil
     ) -> some View {
-        let selected = (sidebarDestination == .subject(subject.id)) && globalSearchQuery.isEmpty
+        let selected = planning == nil && (sidebarDestination == .subject(subject.id)) && globalSearchQuery.isEmpty
         let visibleSubjectIDs = subjectDescendants(of: subject.id).union([subject.id])
         let noteCount = activeNotes.filter { card in
             guard let sid = card.subjectId else { return false }
@@ -1078,6 +1125,7 @@ public struct LibraryRootView: View {
                 globalSearchQuery = ""
                 globalSearchHits = []
                 lastSelectedSubjectID = subject.id
+                planningRoute = ""
                 sidebarDestination = .subject(subject.id)
             } label: {
                 HStack(spacing: 9) {
@@ -3953,7 +4001,8 @@ enum VeritasLibraryThumbnailRenderer {
         } else {
             coverSignature = "none"
         }
-        return "\(card.paperColor.rawValue)_\(coverSignature)_\(contentMatchesTheme ? "a" : "r")"
+        let docsVersion = card.isTextDocument ? "_docs2" : ""
+        return "\(card.paperColor.rawValue)_\(coverSignature)_\(contentMatchesTheme ? "a" : "r")\(docsVersion)"
     }
 
     /// Short, filesystem-safe, deterministic disk variant for the full cache key.
@@ -4621,18 +4670,7 @@ struct CachedNoteThumbnailView: View {
             ctx.fill(CGRect(origin: .zero, size: size))
 
             if doc.layoutMode == .textDocument {
-                let textCol = isPaperDark ? UIColor(white: 0.92, alpha: 1) : UIColor(white: 0.12, alpha: 1)
-                let subCol = isPaperDark ? UIColor(white: 0.65, alpha: 1) : UIColor(white: 0.42, alpha: 1)
-                (doc.title as NSString).draw(
-                    in: CGRect(x: 16, y: 16, width: size.width - 32, height: 26),
-                    withAttributes: [.font: UIFont.systemFont(ofSize: 16, weight: .bold), .foregroundColor: textCol]
-                )
-                let snippet = doc.richBodyPlainText.trimmingCharacters(in: .whitespacesAndNewlines)
-                let previewBody = snippet.isEmpty ? "Text Document" : String(snippet.prefix(240))
-                (previewBody as NSString).draw(
-                    in: CGRect(x: 16, y: 46, width: size.width - 32, height: size.height - 62),
-                    withAttributes: [.font: UIFont.systemFont(ofSize: 10.5), .foregroundColor: subCol]
-                )
+                DocsLibraryPreview.draw(doc, in: cg, size: size, store: store)
                 return
             }
 

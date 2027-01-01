@@ -349,7 +349,8 @@ struct DocsCollectionBoard: View {
             .onDisappear { if draggingSource == source { draggingSource = nil } }
         })
         .modifier(DocsCardLanding(enabled: !readOnly, session: boardSession, target: source,
-                                  sorted: !projection.view.configuration.sorts.isEmpty, rows: rows,
+                                  sorted: DocsGalleryReorder.lockReason(view: projection.view, connectedViews: projection.item.views) != nil,
+                                  rows: rows,
                                   lifted: draggingSource, targeted: $targetCard) { drag, action in
             targetedLaneKey = nil
             draggingSource = nil
@@ -426,7 +427,8 @@ struct DocsCollectionBoard: View {
     @ViewBuilder
     private func cardPositions(_ group: CollectionViewResult.Group, rows: [CollectionViewResult.Row],
                                index: Int) -> some View {
-        if projection.view.configuration.sorts.isEmpty {
+        let lockReason = DocsGalleryReorder.lockReason(view: projection.view, connectedViews: projection.item.views)
+        if lockReason == nil {
             if index > 0 {
                 Button("Move Card Up", systemImage: "arrow.up") {
                     rowOrder.move(rows[index].id, onto: rows[index - 1].id, in: group, projection: projection, query: searchQuery, save: saveLayout)
@@ -441,7 +443,7 @@ struct DocsCollectionBoard: View {
                 rowOrder.reset(projection, group: group.id, save: saveLayout)
             }
         } else {
-            Text("Remove sorting to position cards")
+            Text(projection.view.configuration.sorts.isEmpty ? (lockReason ?? "Remove sorting to position cards") : "Remove sorting to position cards")
         }
     }
 

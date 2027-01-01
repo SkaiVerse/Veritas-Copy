@@ -56,6 +56,11 @@ struct DocsCollectionTable: View {
             ? ". Move rows in this saved view using actions." : ". Remove sorting to move rows.")
     }
 
+    // A scrolled column must not show through the pinned numbers.
+    @ViewBuilder private var pinnedBacking: some View {
+        if pinnedGutterOffset > 0 { palette.cardBackground }
+    }
+
     private var gutterWidth: CGFloat { 52 }
     private var trailingPlusWidth: CGFloat { 34 }
     private var rowHeight: CGFloat {
@@ -175,23 +180,24 @@ struct DocsCollectionTable: View {
                                     .font(.caption.weight(.medium)).monospacedDigit()
                                     .foregroundStyle(palette.secondaryText)
                                     .frame(width: gutterWidth, height: headerHeight)
-
-                                    .background(palette.cardBackground)
                                 Divider().frame(height: headerHeight)
                             }
+                            .background { pinnedBacking }
                             .offset(x: pinnedGutterOffset)
                             .zIndex(2)
                             headerRow(fields, extra: extraPerCol)
                         }
+                        .background(Color.secondary.opacity(0.06))
                         Divider()
                         ScrollView(.vertical, showsIndicators: isExpanded || totalMatched > 6) {
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 if totalMatched == 0 {
                                     HStack(spacing: 0) {
                                         HStack(spacing: 0) {
-                                            palette.cardBackground.frame(width: gutterWidth, height: 56)
+                                            Color.clear.frame(width: gutterWidth, height: 56)
                                             Divider().frame(height: 56)
                                         }
+                                        .background { pinnedBacking }
                                         .offset(x: pinnedGutterOffset)
                                         .zIndex(2)
                                         emptyState(extra: extraPerCol, fields: fields)
@@ -201,14 +207,15 @@ struct DocsCollectionTable: View {
                                         if isGrouped, let gf = groupedField {
                                             HStack(spacing: 0) {
                                                 HStack(spacing: 0) {
-                                                    palette.cardBackground.frame(width: gutterWidth, height: 30)
-                                                        .overlay(Color.secondary.opacity(0.10).allowsHitTesting(false))
+                                                    Color.clear.frame(width: gutterWidth, height: DocsCollectionSizing.tableGroupHeaderHeight)
                                                     Divider().frame(height: DocsCollectionSizing.tableGroupHeaderHeight)
                                                 }
+                                                .background { pinnedBacking }
                                                 .offset(x: pinnedGutterOffset)
                                                 .zIndex(2)
                                                 groupHeader(entry.group, field: gf, visibleCount: entry.rows.count)
                                             }
+                                            .background(Color.secondary.opacity(0.10))
                                         }
                                         if !isGrouped || !collapsedGroups.contains(entry.group.id) {
                                             ForEach(Array(entry.rows.enumerated()), id: \.element.id) { localIndex, row in
@@ -235,19 +242,20 @@ struct DocsCollectionTable: View {
                                     }
                                     .buttonStyle(.plain)
                                     .foregroundStyle(palette.secondaryText)
-                                    .background(Color.secondary.opacity(0.04))
-                                    .background(palette.cardBackground)
                                     .disabled(readOnly)
                                     .accessibilityLabel("Add row")
                                     Divider().frame(height: footerHeight)
                                 }
+                                .background { pinnedBacking }
                                 .offset(x: pinnedGutterOffset)
                                 .zIndex(2)
                                 footerRow(fields, extra: extraPerCol)
                             }
+                            .background(Color.secondary.opacity(0.04))
                         }
                     }
                     .frame(minWidth: gutterWidth + 1 + totalDataWidth + trailingPlusWidth, alignment: .leading)
+                    .background(palette.cardBackground)
                     .background(DocsCollectionOffsetRestore(request: recordReturn).allowsHitTesting(false))
                     .background(
                         GeometryReader { geo in
@@ -350,7 +358,6 @@ struct DocsCollectionTable: View {
             .disabled(readOnly)
             .accessibilityLabel("Add field")
         }
-        .background(Color.secondary.opacity(0.06))
         .accessibilityAddTraits(.isHeader)
     }
 
@@ -419,7 +426,6 @@ struct DocsCollectionTable: View {
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: DocsCollectionSizing.tableGroupHeaderHeight, alignment: .leading)
-            .background(Color.secondary.opacity(0.10))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -447,7 +453,7 @@ struct DocsCollectionTable: View {
                 } label: {
                     ZStack {
                         if isSelected {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(palette.accentBlue)
                         } else {
                             Text("\(localIndex + 1)").font(.caption.monospacedDigit())
                                 .foregroundStyle(palette.secondaryText)
@@ -455,7 +461,6 @@ struct DocsCollectionTable: View {
                         }
                     }
                     .frame(width: gutterWidth, height: rowHeight)
-                    .background(palette.cardBackground)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -472,6 +477,7 @@ struct DocsCollectionTable: View {
                 }
                 Divider().frame(height: rowHeight).opacity(0.55)
             }
+            .background { pinnedBacking }
             .offset(x: pinnedGutterOffset)
             .zIndex(2)
             dataRow(row, displayNumber: localIndex + 1, fields: visibleFields, extra: extra, groupID: group.id)
@@ -527,23 +533,24 @@ struct DocsCollectionTable: View {
                 let title = field.id == titleID
                 let width = displayWidth(field, index, extra)
                 DocsTableCell(item: projection.item, recordID: record.id, field: field, context: context,
-                              opensPage: title, open: openPage, commit: commitEdit) {
+                              opensPage: title, open: openPage, commit: commitEdit,
+                              readOnly: readOnly, failure: $failure) {
                     cellContent(record, field: field, index: index, width: width)
                 }
                 .disabled(readOnly)
-                .accessibilityLabel("Row \(displayNumber), \(field.name), \(field.display(record.values[field.id]) ?? "Empty")")
-                .accessibilityHint(title ? "Open record page" : "Edit value")
+                .accessibilityLabel("Row \(displayNumber), \(field.name), \(DocsCollectionCheckboxActions.accessibilityText(field, record.values[field.id]))")
+                .accessibilityHint(title ? "Open record page" : (field.kind == .checkbox ? "Toggle checkbox" : "Edit value"))
                 .overlay {
                     if isSelected && index == 0 {
                         RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(Color.cyan, lineWidth: 1.5).allowsHitTesting(false)
+                            .strokeBorder(palette.accentBlue, lineWidth: 1.5).allowsHitTesting(false)
                     }
                 }
                 Divider().frame(height: rowHeight).opacity(0.45)
             }
             Color.clear.frame(width: trailingPlusWidth, height: rowHeight)
         }
-        .background(isSelected ? Color.cyan.opacity(palette.isDark ? 0.16 : 0.12) : Color.clear)
+        .background(isSelected ? palette.accentBlue.opacity(palette.isDark ? 0.16 : 0.12) : Color.clear)
         .contentShape(Rectangle())
         .contextMenu {
             if !readOnly {
@@ -570,52 +577,59 @@ struct DocsCollectionTable: View {
     @ViewBuilder
     private func cellContent(_ record: CollectionRecord, field: CollectionField, index: Int, width: CGFloat) -> some View {
         let value = record.values[field.id]
+        let checkboxChecked = DocsCollectionCheckboxActions.isChecked(value)
         HStack(spacing: 6) {
             if field.id == DocsRecordDraft.titleField(in: projection.item.fields)?.id && Self.hasPageContent(record) {
                 Image(systemName: "text.alignleft")
                     .font(.caption2).foregroundStyle(palette.secondaryText)
                     .accessibilityHidden(true)
             }
-            switch value {
-            case .singleChoice(let choiceID):
-                if let choice = field.choices.first(where: { $0.id == choiceID }),
-                   let choiceIdx = field.choices.firstIndex(where: { $0.id == choiceID }) {
-                    DocsChip.label(choice, fallback: choiceIdx).lineLimit(1)
-                } else {
-                    Text("—").foregroundStyle(palette.secondaryText)
-                }
-            case .multipleChoice(let ids):
-                let chosen = field.choices.enumerated().filter { ids.contains($0.element.id) }
-                if chosen.isEmpty {
-                    Text("—").foregroundStyle(palette.secondaryText)
-                } else {
-                    HStack(spacing: 4) {
-                        ForEach(chosen.prefix(3), id: \.element.id) { idx, choice in
-                            DocsChip.label(choice, fallback: idx).lineLimit(1)
-                        }
-                        if chosen.count > 3 {
-                            Text("+\(chosen.count - 3)").font(.caption2).foregroundStyle(palette.secondaryText)
+            if field.kind == .checkbox {
+                Image(systemName: checkboxChecked ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(checkboxChecked ? palette.accentBlue : palette.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            } else {
+                switch value {
+                case .singleChoice(let choiceID):
+                    if let choice = field.choices.first(where: { $0.id == choiceID }),
+                       let choiceIdx = field.choices.firstIndex(where: { $0.id == choiceID }) {
+                        DocsChip.label(choice, fallback: choiceIdx).lineLimit(1)
+                    } else {
+                        Text("—").foregroundStyle(palette.secondaryText)
+                    }
+                case .multipleChoice(let ids):
+                    let chosen = field.choices.enumerated().filter { ids.contains($0.element.id) }
+                    if chosen.isEmpty {
+                        Text("—").foregroundStyle(palette.secondaryText)
+                    } else {
+                        HStack(spacing: 4) {
+                            ForEach(chosen.prefix(3), id: \.element.id) { idx, choice in
+                                DocsChip.label(choice, fallback: idx).lineLimit(1)
+                            }
+                            if chosen.count > 3 {
+                                Text("+\(chosen.count - 3)").font(.caption2).foregroundStyle(palette.secondaryText)
+                            }
                         }
                     }
+                case .checkbox(let checked):
+                    Image(systemName: checked ? "checkmark.square.fill" : "square")
+                        .foregroundStyle(checked ? palette.accentBlue : palette.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                case .number:
+                    Text(field.display(value) ?? "")
+                        .font(.subheadline.monospacedDigit())
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                case .relation(let links):
+                    Label("\(links.count)", systemImage: "arrow.triangle.branch")
+                        .font(.caption)
+                        .foregroundStyle(palette.secondaryText)
+                case .none:
+                    Text(index == 0 ? "" : " ")
+                default:
+                    Text(field.display(value) ?? "")
+                        .font(.subheadline)
+                        .lineLimit(1)
                 }
-            case .checkbox(let checked):
-                Image(systemName: checked ? "checkmark.square.fill" : "square")
-                    .foregroundStyle(checked ? palette.accentBlue : palette.secondaryText)
-                    .frame(maxWidth: .infinity, alignment: .center)
-            case .number:
-                Text(field.display(value) ?? "")
-                    .font(.subheadline.monospacedDigit())
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            case .relation(let links):
-                Label("\(links.count)", systemImage: "arrow.triangle.branch")
-                    .font(.caption)
-                    .foregroundStyle(palette.secondaryText)
-            case .none:
-                Text(index == 0 ? "" : " ")
-            default:
-                Text(field.display(value) ?? "")
-                    .font(.subheadline)
-                    .lineLimit(1)
             }
         }
         .padding(.horizontal, 8)
@@ -640,7 +654,6 @@ struct DocsCollectionTable: View {
             }
             Color.clear.frame(width: trailingPlusWidth, height: footerHeight)
         }
-        .background(Color.secondary.opacity(0.04))
     }
 }
 
@@ -761,6 +774,94 @@ struct DocsSummaryFooterCell: View {
     }
 }
 
+/// Single checked checkbox write path shared by the inline table cell and deterministic tests.
+/// Every action is resolved against the captured row/field and committed with the caller's revision.
+/// One in-flight checkbox write per row revision. While a write for the shown revision
+/// is pending, further taps and Clear are ignored until the commit settles or the
+/// caller publishes the new revision. A cancellation or error releases the gate.
+struct DocsCollectionCheckboxGate: Equatable {
+    private(set) var pendingRevision: UUID?
+
+    func isBusy(revision: UUID) -> Bool {
+        pendingRevision == revision
+    }
+
+    @discardableResult
+    mutating func begin(revision: UUID) -> Bool {
+        guard pendingRevision != revision else { return false }
+        pendingRevision = revision
+        return true
+    }
+
+    mutating func finish(revision: UUID) {
+        if pendingRevision == revision { pendingRevision = nil }
+    }
+
+    mutating func reconcile(revision: UUID) {
+        if let pending = pendingRevision, pending != revision { pendingRevision = nil }
+    }
+}
+
+enum DocsCollectionCheckboxActions {
+    static func isChecked(_ value: CollectionValue?) -> Bool {
+        if case .checkbox(let checked) = value { return checked }
+        return false
+    }
+
+    static func accessibilityText(_ field: CollectionField, _ value: CollectionValue?) -> String {
+        if field.kind == .checkbox { return isChecked(value) ? "Checked" : "Unchecked" }
+        return field.display(value) ?? "Empty"
+    }
+
+    static func edit(item: VeritasCollection, recordID: UUID, fieldID: UUID,
+                     value: CollectionValue?) throws -> CollectionEdit {
+        guard let field = item.fields.first(where: { $0.id == fieldID }), field.kind == .checkbox,
+              let row = item.records.first(where: { $0.id == recordID }) else {
+            throw CollectionEditError.missing
+        }
+        var next = row
+        if let value = value { next.values[fieldID] = value }
+        else { next.values.removeValue(forKey: fieldID) }
+        return .changeRecord(next)
+    }
+
+    static func toggleEdit(item: VeritasCollection, recordID: UUID, fieldID: UUID) throws -> CollectionEdit {
+        guard let row = item.records.first(where: { $0.id == recordID }),
+              let field = item.fields.first(where: { $0.id == fieldID }), field.kind == .checkbox else {
+            throw CollectionEditError.missing
+        }
+        return try edit(item: item, recordID: recordID, fieldID: fieldID,
+                        value: .checkbox(!isChecked(row.values[fieldID])))
+    }
+
+    static func clearEdit(item: VeritasCollection, recordID: UUID, fieldID: UUID) throws -> CollectionEdit {
+        try edit(item: item, recordID: recordID, fieldID: fieldID, value: nil)
+    }
+
+    @MainActor
+    static func perform(_ edit: CollectionEdit, revision: UUID,
+                        commit: @MainActor (CollectionEdit, UUID) async throws -> Void) async throws {
+        try Task.checkCancellation()
+        try await commit(edit, revision)
+    }
+
+    @MainActor
+    static func toggle(item: VeritasCollection, recordID: UUID, fieldID: UUID,
+                       commit: @MainActor (CollectionEdit, UUID) async throws -> Void) async throws {
+        try Task.checkCancellation()
+        let edit = try toggleEdit(item: item, recordID: recordID, fieldID: fieldID)
+        try await commit(edit, item.revision)
+    }
+
+    @MainActor
+    static func clear(item: VeritasCollection, recordID: UUID, fieldID: UUID,
+                      commit: @MainActor (CollectionEdit, UUID) async throws -> Void) async throws {
+        try Task.checkCancellation()
+        let edit = try clearEdit(item: item, recordID: recordID, fieldID: fieldID)
+        try await commit(edit, item.revision)
+    }
+}
+
 private struct DocsTableCell<Label: View>: View {
     let item: VeritasCollection
     let recordID: UUID
@@ -769,19 +870,97 @@ private struct DocsTableCell<Label: View>: View {
     let opensPage: Bool
     let open: () -> Void
     let commit: @MainActor (CollectionEdit, UUID) async throws -> Void
+    let readOnly: Bool
+    @Binding var failure: String?
     @ViewBuilder let label: () -> Label
     @State private var page: CollectionRecordPage?
+    @State private var checkboxGate = DocsCollectionCheckboxGate()
+    @State private var toggleTask: Task<Void, Never>?
 
+    private var currentValue: CollectionValue? {
+        item.records.first(where: { $0.id == recordID })?.values[field.id]
+    }
+
+    private var checkboxBusy: Bool {
+        checkboxGate.isBusy(revision: item.revision)
+    }
+
+    @ViewBuilder
     var body: some View {
-        Button {
-            if opensPage { open() }
-            else { page = CollectionRecordPage(item: item, searchID: recordID) }
-        } label: { label().contentShape(Rectangle()) }
-        .buttonStyle(.plain)
-        .popover(item: $page) { source in
-            DocsCellEditor(draft: DocsRecordDraft(source), fieldID: field.id, context: context, commit: commit)
-                .presentationCompactAdaptation(.popover)
+        if field.kind == .checkbox {
+            checkboxCell
+                .onChange(of: item.revision) { _, _ in clearStaleToggle() }
+                .onDisappear { toggleTask?.cancel() }
+        } else {
+            Button {
+                if opensPage { open() }
+                else { page = CollectionRecordPage(item: item, searchID: recordID) }
+            } label: { label().contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .popover(item: $page) { source in
+                DocsCellEditor(draft: DocsRecordDraft(source), fieldID: field.id, context: context, commit: commit)
+                    .presentationCompactAdaptation(.popover)
+            }
         }
+    }
+
+    private var checkboxButton: some View {
+        Button { toggleCheckbox() } label: { label().contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .disabled(readOnly || checkboxBusy)
+    }
+
+    @ViewBuilder
+    private var checkboxCell: some View {
+        if !readOnly, !checkboxBusy, currentValue != nil {
+            checkboxButton
+                .contextMenu {
+                    Button("Clear Value", systemImage: "xmark") { clearCheckbox() }
+                }
+                .accessibilityActions {
+                    Button("Clear Value") { clearCheckbox() }
+                }
+        } else {
+            checkboxButton
+        }
+    }
+
+    private func toggleCheckbox() {
+        guard !readOnly, !checkboxBusy else { return }
+        do {
+            let edit = try DocsCollectionCheckboxActions.toggleEdit(item: item, recordID: recordID, fieldID: field.id)
+            commitCheckbox(edit)
+        } catch { failure = collectionErrorMessage(error) }
+    }
+
+    private func clearCheckbox() {
+        guard !readOnly, !checkboxBusy, currentValue != nil else { return }
+        do {
+            let edit = try DocsCollectionCheckboxActions.clearEdit(item: item, recordID: recordID, fieldID: field.id)
+            commitCheckbox(edit)
+        } catch { failure = collectionErrorMessage(error) }
+    }
+
+    private func commitCheckbox(_ edit: CollectionEdit) {
+        let revision = item.revision
+        guard checkboxGate.begin(revision: revision) else { return }
+        toggleTask?.cancel()
+        toggleTask = Task { @MainActor in
+            do {
+                // Success waits for the caller's refreshed revision to reopen the gate;
+                // it never clears here, so a stale second tap cannot be sent with the old revision.
+                try await DocsCollectionCheckboxActions.perform(edit, revision: revision, commit: commit)
+            } catch is CancellationError {
+                checkboxGate.finish(revision: revision)
+            } catch {
+                checkboxGate.finish(revision: revision)
+                failure = collectionErrorMessage(error)
+            }
+        }
+    }
+
+    private func clearStaleToggle() {
+        checkboxGate.reconcile(revision: item.revision)
     }
 }
 
@@ -954,7 +1133,7 @@ private struct DocsRowLanding: ViewModifier {
                     if targeted, let source = lifted, identity.accepts(source),
                        let from = rows.firstIndex(where: { $0.id == source.record }),
                        let to = rows.firstIndex(where: { $0.id == identity.record }) {
-                        Capsule().fill(Color.cyan).frame(height: 2.5)
+                        Capsule().fill(palette.accentBlue).frame(height: 2.5)
                             .frame(maxHeight: .infinity, alignment: from < to ? .bottom : .top)
                             .allowsHitTesting(false)
                     }

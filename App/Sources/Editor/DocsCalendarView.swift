@@ -4,6 +4,124 @@ import CoreTransferable
 import UniformTypeIdentifiers
 import DocumentModel
 
+/// Manages the visible civil-day window for Calendar so fresh entries start at
+/// local Today while pull-to-reveal prepends earlier days with a stable anchor.
+struct DocsCalendarWindow: Equatable {
+    private(set) var startDay: TextNoteDay
+    private(set) var days: [TextNoteDay]
+
+    static func initial(today: TextNoteDay, forwardDays: Int = 6, zone: TimeZone = .current) -> DocsCalendarWindow {
+        guard today.date(in: zone) != nil else {
+            return DocsCalendarWindow(startDay: today, days: [])
+        }
+        var list = [today]
+        var cursor = today
+        var steps = 0
+        let targetCount = max(1, forwardDays + 1)
+        while list.count < targetCount && steps < targetCount * 2 {
+            steps += 1
+            guard let next = cursor.adding(days: 1, zone: zone), next > cursor else { break }
+            if !list.contains(next) { list.append(next) }
+            cursor = next
+        }
+        return DocsCalendarWindow(startDay: today, days: list)
+    }
+
+    /// Prepends up to `count` distinct valid civil days before the first visible day
+    /// and returns the previous top day so the scroll view can stay anchored to it.
+    mutating func revealPrevious(count: Int = 7, zone: TimeZone = .current) -> TextNoteDay? {
+        guard count > 0, let anchor = days.first else { return nil }
+        var earlier = [TextNoteDay]()
+        var cursor = anchor
+        var seen = Set(days)
+        var steps = 0
+        while earlier.count < count && steps < count * 2 {
+            steps += 1
+            guard let prev = cursor.adding(days: -1, zone: zone), prev < cursor else { break }
+            if seen.insert(prev).inserted { earlier.append(prev) }
+            cursor = prev
+        }
+        guard !earlier.isEmpty else { return nil }
+        days = earlier.reversed() + days
+        startDay = days[0]
+        return anchor
+    }
+
+    /// Ensures a valid civil day is present without discarding revealed history when
+    /// navigating nearby; jumps beyond `maxSpan` reset around the target day.
+    mutating func ensureVisible(_ target: TextNoteDay, paddingForward: Int = 6, maxSpan: Int = 31, zone: TimeZone = .current) {
+        guard target.date(in: zone) != nil else { return }
+        if days.contains(target) { return }
+        guard let first = days.first, let last = days.last else {
+            self = Self.initial(today: target, forwardDays: paddingForward, zone: zone)
+            return
+        }
+        if target < first {
+            var prepend = [TextNoteDay]()
+            var cursor = first
+            var seen = Set(days)
+            var steps = 0
+            while cursor > target && steps < maxSpan {
+                steps += 1
+                guard let prev = cursor.adding(days: -1, zone: zone), prev < cursor else { break }
+                if seen.insert(prev).inserted { prepend.append(prev) }
+                cursor = prev
+            }
+            if prepend.contains(target) {
+                days = prepend.reversed() + days
+                startDay = days[0]
+            } else {
+                self = Self.initial(today: target, forwardDays: paddingForward, zone: zone)
+            }
+        } else if target > last {
+            var append = [TextNoteDay]()
+            var cursor = last
+            var seen = Set(days)
+            var steps = 0
+            while cursor < target && steps < maxSpan {
+                steps += 1
+                guard let next = cursor.adding(days: 1, zone: zone), next > cursor else { break }
+                if seen.insert(next).inserted { append.append(next) }
+                cursor = next
+            }
+            if append.contains(target) {
+                days += append
+            } else {
+                self = Self.initial(today: target, forwardDays: paddingForward, zone: zone)
+            }
+        }
+    }
+
+    mutating func refreshToday(_ newToday: TextNoteDay, zone: TimeZone = .current) {
+        ensureVisible(newToday, zone: zone)
+    }
+
+    static func groupedRows(
+        for days: [TextNoteDay],
+        rows: [TextTaskRow],
+        zone: TimeZone = .current
+    ) -> (pending: [TextNoteDay: [TextTaskRow]], completed: [TextNoteDay: [TextTaskRow]]) {
+        guard !days.isEmpty else { return ([:], [:]) }
+        let keys = Set(days)
+        var pending = [TextNoteDay: [TextTaskRow]]()
+        var completed = [TextNoteDay: [TextTaskRow]]()
+        var seen = Set<String>()
+        for row in rows where seen.insert(row.id).inserted {
+            let scheduled = row.details.scheduled.map { TextNoteDay($0, zone: zone) }
+            if row.completed {
+                if let scheduled, keys.contains(scheduled) { completed[scheduled, default: []].append(row) }
+                continue
+            }
+            let due = row.details.due.map { TextNoteDay($0, zone: zone) }
+            let reminder = row.details.reminder.map { TextNoteDay($0, zone: zone) }
+            for key in Set([row.dailyDate, scheduled, due, reminder].compactMap({ $0 })) where keys.contains(key) {
+                pending[key, default: []].append(row)
+            }
+        }
+        return (pending, completed)
+    }
+}
+
 /// Offline-first Home Calendar navigator for Docs (8P.7 / R11–R13 / A01 / A04).
 /// Browsing dates never creates empty files. Duplicate restored notes for the same civil day
 /// are listed explicitly for owner choice (zero automatic merge). Zero EventKit/Reminders access.
@@ -67,6 +185,7 @@ struct DocsCalendarView: View {
     var live: [UUID: VeritasDocument] = [:]
     var editOwners: (@MainActor ([UUID], (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument])? = nil
     var inboxID: UUID? = nil
+    var embedded: Bool = false
     @State private var inboxPreview: TextTaskRow?
     var pane: SplitPaneRole? = nil
     var exportOwners: (@MainActor () throws -> DocsDailyExport.Owners)? = nil
@@ -82,6 +201,10 @@ struct DocsCalendarView: View {
     @SceneStorage("docs.calendar.notes") private var showNotes = true
     @SceneStorage("docs.calendar.finished") private var showFinished = true
     @State private var selectedDay = TextNoteDay(Date())
+    @State private var dayWindow = DocsCalendarWindow.initial(today: TextNoteDay(Date()))
+    @State private var showPreviousControl = false
+    @State private var pendingAnchor: TextNoteDay?
+    @State private var showDateControls = false
     @State private var showingDailyExport = false
     @State private var scan = DocsTaskScan()
     @State private var generation = UUID()
@@ -144,7 +267,7 @@ struct DocsCalendarView: View {
 
     private func rememberAndDismiss() {
         returnDay.wrappedValue = (try? JSONEncoder().encode(selectedDay)) ?? Data()
-        dismiss()
+        if !embedded { dismiss() }
     }
 
     private func restoreDay() {
@@ -202,9 +325,51 @@ struct DocsCalendarView: View {
         .background(.bar)
     }
 
+    private func prependPreviousDays() {
+        guard let anchor = dayWindow.revealPrevious(count: 7, zone: weekCalendar.timeZone) else { return }
+        pendingAnchor = anchor
+        showPreviousControl = false
+    }
+
     private var calendarList: some View {
         ScrollViewReader { proxy in
             List {
+                GeometryReader { geo in
+                    let offset = geo.frame(in: .named("calendarListScroll")).minY
+                    Color.clear
+                        .onChange(of: offset) { _, value in
+                            if value > 28 && !showPreviousControl {
+                                withAnimation(reduceMotion ? nil : .snappy) { showPreviousControl = true }
+                            }
+                        }
+                }
+                .frame(height: 0)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                .accessibilityHidden(true)
+
+                if showPreviousControl {
+                    HStack {
+                        Spacer(minLength: 0)
+                        Button {
+                            prependPreviousDays()
+                        } label: {
+                            Label("Show Previous Days", systemImage: "clock.arrow.circlepath")
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 44)
+                                .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                                .overlay(Capsule().stroke(Color.primary.opacity(0.08)))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Loads 7 earlier days above the current top day.")
+                        Spacer(minLength: 0)
+                    }
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                }
                 dayCards
                 if !showTasks && showFinished && scan.failed > 0 {
                     Button(Self.unreadableDocsLabel(scan.failed)) { refresh += 1 }
@@ -217,9 +382,16 @@ struct DocsCalendarView: View {
                     Section { Text(failure).foregroundStyle(.red).font(.caption) }
                 }
             }
+            .coordinateSpace(name: "calendarListScroll")
             .onAppear { restoreDay() }
+            .onChange(of: pendingAnchor) { _, anchor in
+                guard let anchor else { return }
+                proxy.scrollTo(anchor, anchor: .top)
+                pendingAnchor = nil
+            }
             .onChange(of: selectedDay, initial: true) { _, day in
                 guard day.date() != nil else { return }
+                dayWindow.ensureVisible(day, zone: weekCalendar.timeZone)
                 proxy.scrollTo(day, anchor: .top)
             }
         }
@@ -227,6 +399,12 @@ struct DocsCalendarView: View {
 
     private var displayMenu: some View {
         Menu {
+            Button("Show Previous Days", systemImage: "clock.arrow.circlepath") { prependPreviousDays() }
+            if embedded {
+                Button(showDateControls ? "Hide Date Controls" : "Jump to Date…", systemImage: "calendar") {
+                    withAnimation(reduceMotion ? nil : .snappy) { showDateControls.toggle() }
+                }
+            }
             Button("Export Daily Notes…", systemImage: "square.and.arrow.up") { showingDailyExport = true }
             Section("Show on Day Cards") {
                 Toggle(DocsStrings.label("Tasks"), isOn: $showTasks)
@@ -247,14 +425,35 @@ struct DocsCalendarView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if embedded { calendarContent }
+            else { NavigationStack { calendarContent } }
+        }
+    }
+
+    private var calendarContent: some View {
             calendarList
-            .safeAreaInset(edge: .top, spacing: 0) { dateControls }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !embedded || showDateControls { dateControls }
+            }
             .disabled(request != nil)
             .navigationTitle(DocsStrings.label("Calendar"))
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(embedded ? .large : .inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Done")) { dismiss() } }
+                if !embedded {
+                    ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Done")) { dismiss() } }
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            withAnimation(reduceMotion ? nil : .snappy) { showDateControls.toggle() }
+                        } label: {
+                            Image(systemName: "calendar")
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(showDateControls ? "Hide Date Controls" : "Jump to Date")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) { displayMenu }
             }
             .task(id: revision) { await reload() }
@@ -280,13 +479,19 @@ struct DocsCalendarView: View {
                 showCompletedOnDay = false
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                dayWindow.refreshToday(TextNoteDay(Date()), zone: weekCalendar.timeZone)
                 scan = DocsTaskScan()
                 refresh += 1
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                dayWindow.refreshToday(TextNoteDay(Date()), zone: weekCalendar.timeZone)
                 refresh += 1
             }
-            .refreshable { scan = DocsTaskScan(); refresh += 1 }
+            .refreshable {
+                showPreviousControl = true
+                scan = DocsTaskScan()
+                refresh += 1
+            }
             .task(id: request) {
                 guard let request else { return }
                 defer { self.request = nil }
@@ -345,7 +550,6 @@ struct DocsCalendarView: View {
                     try await addTask(draft, destination: destination, title: title, details: details, useBlank: useBlank)
                 }
             }
-        }
     }
 
     @Environment(\.horizontalSizeClass) private var widthClass
@@ -355,38 +559,61 @@ struct DocsCalendarView: View {
     private var dayCards: some View {
         let week = DocsCalendarWeek(containing: selectedDay, rows: scan.rows, calendar: weekCalendar)
         let daily = index.entries
+        let weekSet = Set(week.days)
+        let extraDays = dayWindow.days.filter { !weekSet.contains($0) }
+        let extraRows = DocsCalendarWindow.groupedRows(for: extraDays, rows: scan.rows, zone: weekCalendar.timeZone)
+        let earlierDays = extraDays.filter { day in week.days.first.map { day < $0 } ?? true }
+        let followingDays = extraDays.filter { day in week.days.last.map { day > $0 } ?? false }
+        let dayFloor = dayWindow.startDay
+        let dayCeiling = dayWindow.days.last ?? dayFloor
         return Section {
             if week.days.isEmpty {
                 Text("This day is unavailable in the current time zone. Choose another date.")
             }
-            ForEach(week.days, id: \.self) { day in
-                let tasks = week.pending[day] ?? []
+            ForEach(earlierDays, id: \.self) { day in
+                let tasks = extraRows.pending[day] ?? []
                 let notes = daily[day] ?? []
-                dayCard(day, tasks: tasks, finished: week.completed[day]?.count ?? 0, notes: notes)
-                    .overlay {
-                        if targetedDay == day {
-                            RoundedRectangle(cornerRadius: 17).stroke(Color.accentColor, lineWidth: 2)
-                                .allowsHitTesting(false)
-                        }
-                    }
-                    .dropDestination(for: CalendarDrag.self) { items, _ in
-                        targetedDay = nil
-                        guard canScheduleDrag, items.count == 1, let item = items.first,
-                              item.generation == generation, item.origin == selectedDay,
-                              day != item.origin, day.date() != nil,
-                              let row = scan.rows.first(where: { $0.id == item.id && !$0.completed }) else { return false }
-                        dropped = CalendarDrop(row: row, target: day, drag: item)
-                        return true
-                    } isTargeted: { active in
-                        if active && canScheduleDrag && day != selectedDay { targetedDay = day }
-                        else if targetedDay == day { targetedDay = nil }
-                    }
-                    .id(day)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
-                    .listRowBackground(Color.clear)
+                dayCardRow(day, tasks: tasks, finished: extraRows.completed[day]?.count ?? 0, notes: notes)
+            }
+            ForEach(week.days, id: \.self) { day in
+                if day >= dayFloor && day <= dayCeiling {
+                    let tasks = week.pending[day] ?? []
+                    let notes = daily[day] ?? []
+                    dayCardRow(day, tasks: tasks, finished: week.completed[day]?.count ?? 0, notes: notes)
+                }
+            }
+            ForEach(followingDays, id: \.self) { day in
+                let tasks = extraRows.pending[day] ?? []
+                let notes = daily[day] ?? []
+                dayCardRow(day, tasks: tasks, finished: extraRows.completed[day]?.count ?? 0, notes: notes)
             }
         }
+    }
+
+    private func dayCardRow(_ day: TextNoteDay, tasks: [TextTaskRow], finished: Int, notes: [NoteCardSummary]) -> some View {
+        dayCard(day, tasks: tasks, finished: finished, notes: notes)
+            .overlay {
+                if targetedDay == day {
+                    RoundedRectangle(cornerRadius: 17).stroke(Color.accentColor, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
+            .dropDestination(for: CalendarDrag.self) { items, _ in
+                targetedDay = nil
+                guard canScheduleDrag, items.count == 1, let item = items.first,
+                      item.generation == generation, item.origin == selectedDay,
+                      day != item.origin, day.date() != nil,
+                      let row = scan.rows.first(where: { $0.id == item.id && !$0.completed }) else { return false }
+                dropped = CalendarDrop(row: row, target: day, drag: item)
+                return true
+            } isTargeted: { active in
+                if active && canScheduleDrag && day != selectedDay { targetedDay = day }
+                else if targetedDay == day { targetedDay = nil }
+            }
+            .id(day)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+            .listRowBackground(Color.clear)
     }
 
     private func dayCard(_ day: TextNoteDay, tasks: [TextTaskRow], finished: Int,
@@ -394,37 +621,54 @@ struct DocsCalendarView: View {
         let active = day == selectedDay
         let previewNotes = showNotes ? notes : []
         let previewTasks = showTasks ? tasks : []
+        let hasPreview = !previewNotes.isEmpty || !previewTasks.isEmpty || (showFinished && finished > 0)
         let counts = [showTasks ? "\(tasks.count) open" : nil, showFinished ? "\(finished) completed" : nil]
             .compactMap { $0 }.joined(separator: " · ")
         let vertical = typeSize.isAccessibilitySize || widthClass == .compact
+        let compactEmpty = !active && !hasPreview && !vertical
         let layout = vertical ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                               : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         return layout {
-            Button {
-                withAnimation(reduceMotion ? nil : .snappy) { selectedDay = day }
-            } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    if let date = day.date() {
-                        Text(date.formatted(.dateTime.day().month(.abbreviated))).font(.headline)
-                        if let relative = DocsTaskMutation.formatRelativeDayHeader(day).prefix {
-                            Text(relative).foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 3) {
+                if let date = day.date() {
+                    HStack(alignment: .top, spacing: 4) {
+                        Button {
+                            withAnimation(reduceMotion ? nil : .snappy) { selectedDay = day }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(date.formatted(.dateTime.day().month(.abbreviated))).font(.headline)
+                                if let relative = DocsTaskMutation.formatRelativeDayHeader(day).prefix {
+                                    Text(relative).foregroundStyle(Color.accentColor)
+                                }
+                                Text(date.formatted(.dateTime.weekday(.wide))).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+                            .contentShape(Rectangle())
                         }
-                        Text(date.formatted(.dateTime.weekday(.wide))).foregroundStyle(.secondary)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(day.key)
+                        .accessibilityAddTraits(active ? .isSelected : [])
+                        dayMenu(day, notes: notes)
+                            .frame(width: 44, height: 44)
+                            .padding(.top, -8)
+                            .padding(.trailing, -8)
                     }
+                } else {
+                    dayMenu(day, notes: notes)
+                        .frame(width: 44, height: 44)
                 }
-                .font(.subheadline)
-                .padding(12)
-                .frame(minWidth: vertical ? 0 : 122, minHeight: 56, alignment: .topLeading)
-                .background(active ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.09),
-                            in: RoundedRectangle(cornerRadius: 12))
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(day.key)
-            .accessibilityAddTraits(active ? .isSelected : [])
+            .font(.subheadline)
+            .padding(12)
+            .frame(minWidth: vertical ? 0 : 148,
+                   maxWidth: compactEmpty ? 168 : (vertical ? .infinity : 168),
+                   minHeight: active && !vertical ? 112 : 56,
+                   alignment: .topLeading)
+            .background(active ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.09),
+                        in: RoundedRectangle(cornerRadius: 12))
             if active {
                 selectedContent(tasks)
-            } else if !previewNotes.isEmpty || !previewTasks.isEmpty || (showFinished && finished > 0) {
+            } else if hasPreview {
                 Button { selectedDay = day } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         if !previewNotes.isEmpty {
@@ -446,15 +690,18 @@ struct DocsCalendarView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Select \(day.key)" + (showNotes ? ", \(Self.noteCountLabel(notes.count))" : "") + (counts.isEmpty ? "" : ", " + counts))
-            } else if !vertical {
-                Spacer(minLength: 0)
             }
-            dayMenu(day, notes: notes)
         }
-        .padding(active ? 10 : 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(active ? Color(uiColor: .secondarySystemGroupedBackground) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 17))
+        .padding(active ? 10 : (compactEmpty ? 0 : 4))
+        .frame(maxWidth: compactEmpty ? 176 : .infinity, alignment: .leading)
+        .background(active ? Color(uiColor: .secondarySystemGroupedBackground)
+                           : (compactEmpty ? Color(uiColor: .secondarySystemGroupedBackground).opacity(0.75) : Color.clear),
+                    in: RoundedRectangle(cornerRadius: compactEmpty ? 12 : 17))
+        .overlay(
+            RoundedRectangle(cornerRadius: compactEmpty ? 12 : 17)
+                .stroke(Color.primary.opacity(active || compactEmpty ? 0.06 : 0), lineWidth: 1)
+                .allowsHitTesting(false)
+        )
     }
 
     private func selectedContent(_ tasks: [TextTaskRow]) -> some View {
@@ -480,7 +727,9 @@ struct DocsCalendarView: View {
                 }
                 if writable {
                     Button("Add Task for \(selectedDay.key)", systemImage: "checklist") { startTask(for: selectedDay) }
+                        .padding(.horizontal, 12)
                         .frame(minHeight: 44, alignment: .leading)
+                        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
                         .accessibilityHint("Choose an existing document to schedule without creating a Daily Note.")
                 }
             }
@@ -508,7 +757,9 @@ struct DocsCalendarView: View {
                 if writable && matches.isEmpty {
                     if !template.isEmpty { Toggle("Use blank instead of default", isOn: $blank) }
                     Button("Create Daily Note", systemImage: "plus.circle") { request = .create(selectedDay, template: blank ? "" : template) }
+                        .padding(.horizontal, 12)
                         .frame(minHeight: 44, alignment: .leading)
+                        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
                 } else if !writable && matches.isEmpty {
                     Text("No Daily Note for this day.").foregroundStyle(.secondary)
                 }

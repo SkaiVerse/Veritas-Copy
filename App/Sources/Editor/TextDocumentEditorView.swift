@@ -495,7 +495,19 @@ public struct TextDocumentEditorView: View {
     }
 
     /// Live visual preview style when the modern Docs Bento Dock is open; never mutates document until Apply.
+    @Environment(\.docsInheritedInk) private var inheritedRecordInk
     private var activePageStyle: TextPageStyle? {
+        let local = resolvedPageStyle
+        guard !classicToolbars, recordSession != nil, pageDraft == nil, local?.textColorHex == nil,
+              let inheritedRecordInk, let color = DocsPageLayout.uiColor(hex: inheritedRecordInk),
+              DocsFormat.contrast(color, DocsPageLayout.effectivePaperUIColor(paper: activePaperColor, style: local)) >= 4.5
+        else { return local }
+        var style = local ?? TextPageStyle()
+        style.textColorHex = inheritedRecordInk
+        return style
+    }
+
+    private var resolvedPageStyle: TextPageStyle? {
         guard !classicToolbars else { return document.textPageStyle }
         if let draft = pageDraft { return draft.style }
         guard openedPage != nil, !localStyles.isEmpty,
@@ -526,6 +538,7 @@ public struct TextDocumentEditorView: View {
     @DocsPresentationState private var directLayout: DocsDirectLayout?
     @State private var directSelection = Set<UUID>()
     @State private var directLift = false
+    @State private var collectionPull = DocsCollectionPull()
     @Environment(\.accessibilityReduceMotion) private var reduceSelectionMotion
     @DocsPresentationState private var blockSession: DocsBlockSession?
     @State private var editWarning: DocsEditWarning?
@@ -773,8 +786,16 @@ public struct TextDocumentEditorView: View {
         return isPaperDark ? Color(white: 0.94) : Color(red: 0.10, green: 0.11, blue: 0.14)
     }
 
+    private var collectionPalette: VeritasThemePalette {
+        let base = palette.isDark == isPaperDark ? palette :
+            VeritasThemePalette.palette(for: isPaperDark ? .coreDark : .coreLight)
+        guard !classicToolbars else { return palette }
+        return base.documentInk(paperForegroundColor, paper: paperBackgroundColor)
+    }
+
     private var paperSecondaryText: Color {
-        isPaperDark ? Color(white: 0.62) : Color(white: 0.45)
+        if !classicToolbars, activePageStyle?.textColorHex != nil { return paperForegroundColor.opacity(0.72) }
+        return isPaperDark ? Color(white: 0.62) : Color(white: 0.45)
     }
 
     private var writingAreaWidth: CGFloat {
@@ -1072,7 +1093,7 @@ public struct TextDocumentEditorView: View {
                                 VStack(alignment: .leading, spacing: 14) {
                                     if openedPage == nil && !embedsCoverHeader {
                                         Group {
-                                            if let recordProperties { recordProperties() }
+                                            if let recordProperties { recordProperties().foregroundStyle(paperForegroundColor) }
                                             else { titleHeadingSection }
                                         }
                                             .allowsHitTesting(directLayout == nil && docsFormula == nil)
@@ -1221,12 +1242,16 @@ public struct TextDocumentEditorView: View {
                                 } else if insertVisible, let anchor {
                                     GeometryReader { pane in
                                         let origin = pane.frame(in: .named(docsPaneSpace)).origin
-                                        let rect = pane[anchor]
-                                        let size = pane.size
+                                        let inset = pane.safeAreaInsets
+                                        let rect = pane[anchor].offsetBy(dx: -inset.leading, dy: -inset.top)
+                                        let size = CGSize(width: max(0, pane.size.width - inset.leading - inset.trailing),
+                                                          height: max(0, pane.size.height - inset.top - inset.bottom))
                                         LazyTypeErasedNode {
                                             insertPanel(caret: rect, pane: size,
-                                                        keyboard: floatingKeyboard?.offsetBy(dx: -origin.x, dy: -origin.y))
+                                                keyboard: floatingKeyboard?.offsetBy(dx: -origin.x - inset.leading,
+                                                                                    dy: -origin.y - inset.top))
                                         }
+                                        .offset(x: inset.leading, y: inset.top)
                                     }
                                 }
                             }
@@ -4012,6 +4037,8 @@ public struct TextDocumentEditorView: View {
                     runDirect(layout, ids: ids, action: .move(target))
                 }, cancelPickup: closeDirect,
                    paperBackground: DocsPageLayout.effectivePaperUIColor(paper: activePaperColor, style: activePageStyle),
+                   selectionInk: UIColor(paperForegroundColor), collectionPull: collectionPull,
+                   isCollection: { id in document.collectionReferences.contains { $0.id == id } },
                    pairPhoto: { layout, dragged, target, trailing in
                     pairDirectPhoto(layout, draggedID: dragged, targetID: target, trailing: trailing)
                 }, mergeAction: { layout, ids in
@@ -4404,6 +4431,7 @@ public struct TextDocumentEditorView: View {
                         document.id == textDocSessionID && document.collectionReferences.contains(target.link) &&
                         (target.origin == nil || target.origin?.isSecondaryPane == isSplitSecondary)
                 })
+                .environment(\.docsInheritedInk, activePageStyle?.textColorHex)
                 .id(target.route.id)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(uiColor: .systemBackground))
@@ -4434,8 +4462,7 @@ public struct TextDocumentEditorView: View {
                             } else {
                                 LazyTypeErasedNode {
                                     DocsCollectionCard(link: link, preview: previews[.init(link)],
-                                                       palette: palette.isDark == isPaperDark ? palette :
-                                                           VeritasThemePalette.palette(for: isPaperDark ? .coreDark : .coreLight),
+                                                       palette: collectionPalette,
                                                        store: store, history: $collectionHistory,
                                                        readOnly: docViewMode.isReadOnly, present: presentCollection,
                                                        retry: { retry(link.collectionID) }, change: commitCollection,
@@ -4456,10 +4483,12 @@ public struct TextDocumentEditorView: View {
                                                                collectionMeasuredHeights[link.id] = height
                                                            }
                                                        })
+                                    .foregroundStyle(collectionPalette.primaryText)
                                 }
                             }
                         }
                         .frame(width: width, height: cardHeight)
+                        .modifier(DocsCollectionOffset(pull: collectionPull, id: link.id))
                         .id(link.id)
                         .position(x: effectiveColumnWidth / 2, y: y + cardHeight / 2)
                         .transition(reduceSelectionMotion ? .identity : .offset(y: 18).combined(with: .opacity))
@@ -4475,13 +4504,16 @@ public struct TextDocumentEditorView: View {
     }
 
     private func previewHeight(_ content: TextBlockContent) -> CGFloat {
-        content == .pageBreak && sheets == nil ? DocsPageBreakLayout.cutHeight : content.previewHeight
+        if !classicToolbars, case .whiteboard = content {
+            return min(effectiveColumnWidth * 9 / 16, sheetLimit(16))
+        }
+        return content == .pageBreak && sheets == nil ? DocsPageBreakLayout.cutHeight : content.previewHeight
     }
 
     private func previewCenter(_ content: TextBlockContent, at y: CGFloat) -> CGFloat {
         content == .pageBreak
             ? DocsPageBreakLayout.cutCenter(anchor: y, padding: 8, sheets: sheets)
-            : y + content.previewHeight / 2
+            : y + previewHeight(content) / 2
     }
 
     private var advancedPreviews: some View {
@@ -4503,6 +4535,7 @@ public struct TextDocumentEditorView: View {
                     parentID: document.id,
                     store: store,
                     contentMatchesTheme: settings.contentMatchesTheme,
+                    inlineDark: classicToolbars ? nil : isPaperDark,
                     readOnly: docViewMode.isReadOnly,
                     open: {
                         openBoardPlacement(target, block: id)
@@ -6222,7 +6255,9 @@ public struct TextDocumentEditorView: View {
                 // Resolve against the live index, including unsaved typing and divider attachments.
                 let stride = docViewMode == .pages && content == .pageBreak
                     ? DocsPageBreakLayout.sheetStride(columnWidth: effectiveColumnWidth) : 0
-                specs.append(.init(id: block.id, charIndex: -1, height: previewHeight(content), gap: 8,
+                let gap: CGFloat
+                if !classicToolbars, case .whiteboard = content { gap = 16 } else { gap = 8 }
+                specs.append(.init(id: block.id, charIndex: -1, height: previewHeight(content), gap: gap,
                                    sheetStride: stride, isPageBreak: content == .pageBreak))
             }
         }
@@ -9383,7 +9418,7 @@ public struct TextDocumentEditorView: View {
         let scope = selectedTableRange.flatMap { $0.tableID == table.id ? $0 : nil }
         let revision = externalDocumentUndoNonce
         let valid: (VeritasTableObject, VeritasTableCellRange?) -> Bool = { original, selection in
-            document.id == owner && textDocSessionID == owner && !docViewMode.isReadOnly &&
+            ownsActivePane && document.id == owner && textDocSessionID == owner && !docViewMode.isReadOnly &&
                 docsFormula == nil && externalDocumentUndoNonce == revision &&
                 selectedTableID == original.id && selectedTableRange == selection &&
                 selection?.fits(original) != false &&
@@ -13499,11 +13534,11 @@ private struct TextDocRichTextView: UIViewRepresentable {
 
         if context.coordinator.lastPaperDark != isPaperDark {
             context.coordinator.lastPaperDark = isPaperDark
-            context.coordinator.adaptDefaultForeground(in: tv, isDark: isPaperDark)
+            context.coordinator.adaptDefaultForeground(in: tv, isDark: isPaperDark, previous: prevPageStyle)
         } else if styleChanged && tv.markedTextRange == nil &&
                     (prevPageStyle?.textColorHex != pageStyle?.textColorHex ||
                      prevPageStyle?.separatorStyle != pageStyle?.separatorStyle) {
-            context.coordinator.adaptDefaultForeground(in: tv, isDark: isPaperDark)
+            context.coordinator.adaptDefaultForeground(in: tv, isDark: isPaperDark, previous: prevPageStyle)
         } else if widthChanged {
             VeritasDividerAttachment.refresh(in: tv.textStorage, isDark: isPaperDark,
                                               width: max(220, columnWidth - 4), pageRule: pageStyle?.separatorStyle)
@@ -14583,7 +14618,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     pullFeedback.end(committed: true)
                     execute(.indent(step), on: tv)
                 } else if step != nil {
-                    pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false)
+                    pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false, ink: parent.defaultForeground)
                 } else {
                     pullFeedback.end()
                 }
@@ -14609,7 +14644,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 let delta = pullOrigin.delta(pan.translation(in: tv))
                 let engaged = pullTracking.update(delta, zoom: parent.swipeZoom)
                 if swipeDirect == nil {
-                    pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false)
+                    pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false, ink: parent.defaultForeground)
                     guard engaged else { return }
                     let touchedRow = blockIndex.index(at: start.offset)
                     let caretRow = blockIndex.index(at: min(max(0, tv.selectedRange.location), blockIndex.length))
@@ -14629,7 +14664,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     swipeDirect = (layout, startIndex, [layout.initial])
                 }
                 guard var active = swipeDirect else { return }
-                pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false)
+                pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false, ink: parent.defaultForeground)
                 let next = active.layout.entrySelection(from: active.startIndex, at: pan.location(in: tv),
                                                         offsetY: tv.contentOffset.y, engaged: engaged,
                                                         previous: active.current)
@@ -14676,7 +14711,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 }
                 traceInput(.selected, at: pan.location(in: tv), offset: start.offset)
                 if tv.isFirstResponder { tv.resignFirstResponder() }
-                pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false)
+                pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false, ink: parent.defaultForeground)
                 guard let layout = parent.beginDirectSwipe(start.offset) else { return }
                 guard let first = layout.rows.firstIndex(where: { $0.id == layout.initial }) else {
                     parent.finishDirectSwipe([], false)
@@ -15324,6 +15359,19 @@ private struct TextDocRichTextView: UIViewRepresentable {
             if parent.projectsPages && blockIndex.length == ns.length && textView.markedTextRange == nil {
                 let row = blockIndex.index(at: range.location)
                 guard flow.allows(range, in: blockIndex) else { return false }
+                // An empty whiteboard owner is a layout anchor. Typing on its
+                // leading line creates a sibling paragraph, keeping the board's
+                // ID on the right via TextBlockIndex.replace's keepRight rule.
+                if !parent.isReadOnly, range == textView.selectedRange, range.length == 0,
+                   range.location == blockIndex.starts[row], !text.isEmpty,
+                   !text.contains(where: { $0.isNewline }), case .whiteboard? = blockIndex.blocks[row].content,
+                   range.location == ns.length || [10, 13, 0x2029].contains(Int(ns.character(at: range.location))) {
+                    let value = NSAttributedString(string: text + "\n", attributes: textView.typingAttributes)
+                    editOccurrences(in: textView, edits: [(range, value)],
+                                    selection: NSRange(location: range.location + text.utf16.count, length: 0))
+                    updateCursorAndSlashMenu(in: textView)
+                    return false
+                }
                 if range.length > 0, !parent.isReadOnly, range == textView.selectedRange,
                    let close = ["(": ")", "[": "]", "{": "}"][text],
                    DocsTextBoundaries.complete(range, in: ns) {
@@ -16731,14 +16779,14 @@ private struct TextDocRichTextView: UIViewRepresentable {
             return ns.lineRange(for: NSRange(location: loc, length: len))
         }
 
-        func adaptDefaultForeground(in tv: UITextView, isDark: Bool) {
+        func adaptDefaultForeground(in tv: UITextView, isDark: Bool, previous: TextPageStyle? = nil) {
             let storage = tv.textStorage
             guard storage.length > 0 else {
                 tv.typingAttributes[.foregroundColor] = parent.defaultForeground
                 return
             }
             let mutable = NSMutableAttributedString(attributedString: storage)
-            normalizeForegroundIfNeeded(mutable, isDark: isDark)
+            normalizeForegroundIfNeeded(mutable, isDark: isDark, previous: previous)
             let sel = tv.selectedRange
             loadingText = true
             tv.attributedText = mutable
@@ -16747,16 +16795,17 @@ private struct TextDocRichTextView: UIViewRepresentable {
             tv.typingAttributes[.foregroundColor] = parent.defaultForeground
         }
 
-        func normalizeForegroundIfNeeded(_ attr: NSMutableAttributedString, isDark: Bool) {
+        func normalizeForegroundIfNeeded(_ attr: NSMutableAttributedString, isDark: Bool, previous: TextPageStyle? = nil) {
             VeritasDividerAttachment.refresh(in: attr, isDark: isDark, width: max(220, parent.columnWidth - 4),
                                               pageRule: parent.pageStyle?.separatorStyle)
             let targetDefault = parent.defaultForeground
-            let hasCustomInk = parent.pageStyle?.textColorHex != nil
+            let oldInk = DocsPageLayout.uiColor(hex: previous?.textColorHex)
+            let changingInk = oldInk != nil || parent.pageStyle?.textColorHex != nil
             attr.enumerateAttributes(in: NSRange(location: 0, length: attr.length)) { attrs, range, _ in
                 guard attrs[.link] == nil, attrs[.attachment] == nil, attrs[.backgroundColor] == nil else { return }
                 if let col = attrs[.foregroundColor] as? UIColor {
-                    guard !hasCustomInk, DocsPaste.automatic(col),
-                          DocsFormat.contrast(col, parent.paperInkBackground) < 4.5 else { return }
+                    guard DocsPageLayout.inheritsInk(col, previous: oldInk),
+                          changingInk || DocsFormat.contrast(col, parent.paperInkBackground) < 4.5 else { return }
                 }
                 attr.addAttribute(.foregroundColor, value: targetDefault, range: range)
             }

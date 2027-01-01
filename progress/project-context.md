@@ -1,5 +1,10 @@
 # Veritas project context
 
+## Docs DS-26 BM-25 DI-23 WD-18 · 2027-01-01
+
+Modern Docs uses page ink for embedded controls and selection, inline private boards rendered from existing assets, a Docs-only thumbnail variant, and library detail routes for Calendar, Tasks and Daily Notes. Standalone pickers remain available.
+
+
 ## Docs WD-15 TK-22 · 2027-01-01
 
 Verified Freebuff finding 2. Calendar Daily Note previews use the four TextBlockIndex paragraph delimiters including CRLF as one Character. Preserve empty rows, U+2028 soft breaks, depth filtering, cover, three-line bound, 256-character input and 120-character output. No change to note storage.

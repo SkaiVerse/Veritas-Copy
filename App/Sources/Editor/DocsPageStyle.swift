@@ -16,8 +16,53 @@ public enum DocsHighlight: CaseIterable {
     }
 }
 
+private struct DocsInheritedInk: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+extension EnvironmentValues {
+    var docsInheritedInk: String? {
+        get { self[DocsInheritedInk.self] }
+        set { self[DocsInheritedInk.self] = newValue }
+    }
+}
+
+extension VeritasThemePalette {
+    /// Project the page's ink into embedded controls, leaving app chrome and
+    /// status badges on their own contrast-tested palette.
+    func documentInk(_ ink: Color, paper: Color) -> Self {
+        Self(id: id, isDark: isDark, sidebarBackground: sidebarBackground,
+             sidebarSelectedRow: sidebarSelectedRow, libraryBackground: libraryBackground,
+             cardBackground: paper, cardBorder: ink.opacity(0.14),
+             primaryText: ink, secondaryText: ink.opacity(0.72), accentBlue: ink,
+             pillBackground: pillBackground, pillBorder: pillBorder, pillIcon: ink,
+             pillActiveIndicator: pillActiveIndicator, accentBadgeBackground: accentBadgeBackground,
+             accentBadgeForeground: accentBadgeForeground, backlinkTint: backlinkTint,
+             defaultInkColor: defaultInkColor, defaultPaperBackground: defaultPaperBackground,
+             defaultPaperPatternInk: defaultPaperPatternInk)
+    }
+}
+
 /// Shared measurements for the local style preview, document header, backdrop, and PDF.
 enum DocsPageLayout {
+    static func gradientPoints(_ style: TextPageStyle) -> (start: UnitPoint, end: UnitPoint) {
+        switch style.gradientDirection ?? .diagonal {
+        case .diagonal: return (.topLeading, .bottomTrailing)
+        case .horizontal: return (.leading, .trailing)
+        case .vertical: return (.top, .bottom)
+        case .rising: return (.bottomLeading, .topTrailing)
+        }
+    }
+
+    static func inheritsInk(_ color: UIColor, previous: UIColor?) -> Bool {
+        if DocsPaste.automatic(color) { return true }
+        let hex = hexString(from: color)
+        guard let hex else { return false }
+        return hex == previous.flatMap { hexString(from: $0) } ||
+            hex == hexString(from: DocsWritingPalette.defaultInk(dark: false)) ||
+            hex == hexString(from: DocsWritingPalette.defaultInk(dark: true))
+    }
+
     static func uiColor(hex: String?) -> UIColor? {
         guard let normalized = TextPageStyle.normalizedHex(hex) else { return nil }
         let raw = String(normalized.dropFirst())
@@ -229,7 +274,8 @@ struct DocsBackdropView: View {
             case .gradient:
                 let c1 = style.backdropPrimaryHex.flatMap { DocsPageLayout.color(hex: $0) } ?? paperColor
                 let c2 = style.backdropSecondaryHex.flatMap { DocsPageLayout.color(hex: $0) } ?? c1.opacity(0.6)
-                LinearGradient(colors: [c1, c2], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [c1, c2], startPoint: DocsPageLayout.gradientPoints(style).start,
+                               endPoint: DocsPageLayout.gradientPoints(style).end)
                     .blur(radius: blurRadius)
             case .image:
                 if let img = previewImage ?? (loadedName == style.backdropFilename ? loaded : nil) {
@@ -244,7 +290,8 @@ struct DocsBackdropView: View {
                 } else {
                     let c1 = style.backdropPrimaryHex.flatMap { DocsPageLayout.color(hex: $0) } ?? Color.secondary.opacity(0.18)
                     let c2 = style.backdropSecondaryHex.flatMap { DocsPageLayout.color(hex: $0) } ?? Color.secondary.opacity(0.06)
-                    LinearGradient(colors: [c1, c2], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    LinearGradient(colors: [c1, c2], startPoint: DocsPageLayout.gradientPoints(style).start,
+                               endPoint: DocsPageLayout.gradientPoints(style).end)
                 }
             }
             if faded && kind != .none {

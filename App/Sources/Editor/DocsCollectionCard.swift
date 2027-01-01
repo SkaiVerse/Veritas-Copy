@@ -681,6 +681,8 @@ struct DocsCollectionCard: View {
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },
+                rowOrder: $uiState.rowOrder,
+                saveLayout: { replay(.changeView($0), item: projection.item) },
                 onOpenRecord: { open(.record($0), revision: projection.item.revision) },
                 onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
                 onDeleteRecord: { removal = ($0, projection.item.revision) },
@@ -1362,6 +1364,8 @@ struct DocsCollectionExpanded: View {
                 onOpenRecordWithOrigin: { id, groupKey, rowIndex in
                     open(.record(id), revision: projection.item.revision, groupOccurrence: groupKey, rowIndex: rowIndex)
                 },
+                rowOrder: $uiState.rowOrder,
+                saveLayout: { replay(.changeView($0), item: projection.item) },
                 onOpenRecord: { open(.record($0), revision: projection.item.revision) },
                 onDuplicateRecord: { open(.duplicate($0), revision: projection.item.revision) },
                 onDeleteRecord: { removal = ($0, projection.item.revision) },

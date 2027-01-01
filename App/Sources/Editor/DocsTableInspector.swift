@@ -100,9 +100,16 @@ struct DocsTableInspector: View {
         let apply: () -> Void
     }
 
-    static func sideBySide(width: CGFloat, accessible: Bool) -> Bool { width >= 708 && !accessible }
-    static func showsShortcutHints(width: CGFloat, accessible: Bool) -> Bool { !accessible && width >= 300 }
-    static func commandColumns(width: CGFloat, size: DynamicTypeSize) -> Int {
+    nonisolated static func sideBySide(width: CGFloat, accessible: Bool) -> Bool { width >= 708 && !accessible }
+    nonisolated static func showsShortcutHints(width: CGFloat, accessible: Bool) -> Bool { !accessible && width >= 300 }
+    nonisolated static func canMove(indices: [Int], count: Int, backward: Bool) -> Bool {
+        guard count > 0, let first = indices.first, let last = indices.last else { return false }
+        return backward ? first > 0 : last + 1 < count
+    }
+    nonisolated static func cellCountLabel(_ count: Int) -> String {
+        count == 1 ? "1 cell" : "\(count) cells"
+    }
+    nonisolated static func commandColumns(width: CGFloat, size: DynamicTypeSize) -> Int {
         if size.isAccessibilitySize { return 1 }
         return size >= .xxLarge || width < 290 ? 2 : 3
     }
@@ -128,6 +135,9 @@ struct DocsTableInspector: View {
         .animation(motion, value: panel)
         .buttonStyle(.plain).font(.subheadline)
         .presentationBackground(.clear)
+        .onChange(of: current) { _, isCurrent in
+            if !isCurrent { warning = nil }
+        }
         .alert(warning?.title ?? "", isPresented: Binding(get: { warning != nil }, set: {
             if !$0 { warning = nil }
         }), presenting: warning) { item in
@@ -152,6 +162,7 @@ struct DocsTableInspector: View {
             DocsTableFormat(request: DocsStyleRequest(tab: page == .format ? .cell : .table,
                                                       table: table, selection: range),
                             headersOnly: page == .header, embedded: true, darkPaper: darkPaper, invert: invert,
+                            pageTitles: DocsTableFormat.pageTitleMap(from: pages),
                             valid: valid, cancel: { panel = page == .dimensions ? .edit : nil }) { result in
                 send(.update(result, keepSelection: true))
             }
@@ -252,7 +263,7 @@ struct DocsTableInspector: View {
                 update { $0.resetColumnWidth(range.colRange.lowerBound) }
             }.disabled(range.colRange.count != 1 || table.columnWidths == nil)
             row(DocsStrings.label("Clear Cell Style"), "eraser") {
-                confirm("Clear style on \(range.cellCount) cells?", DocsStrings.label("Values and formulas stay in place.")) {
+                confirm("Clear style on \(Self.cellCountLabel(range.cellCount))?", DocsStrings.label("Values and formulas stay in place.")) {
                     update { $0.clearFormatting { range.contains(row: $0, col: $1) } }
                 }
             }
@@ -260,6 +271,7 @@ struct DocsTableInspector: View {
             row("Clear Cell Contents", "delete.left", destructive: true) {
                 clear(cut: false)
             }
+            .accessibilityHint("Keeps the table structure and formatting.")
             Divider().padding(.vertical, 4)
             row("Delete Table", "trash", destructive: true) {
                 confirm("Delete table?", table.docsRemovalMessage) { send(.remove) }
@@ -320,7 +332,7 @@ struct DocsTableInspector: View {
     }
 
     private func clear(cut: Bool) {
-        confirm("\(cut ? "Cut" : "Clear") \(range.cellCount) cells?", "Contents at \(range.docsLabel) will be removed. Formatting stays.") {
+        confirm("\(cut ? "Cut" : "Clear") \(Self.cellCountLabel(range.cellCount))?", "Contents at \(range.docsLabel) will be removed. Formatting stays.") {
             if cut { send(.copyCells(cut: true)); return }
             update(keep: false) { VeritasTableRangeHelper.clearCells(in: &$0, range: range) }
         }
@@ -402,7 +414,7 @@ struct DocsTableInspector: View {
                     .font(.caption).foregroundStyle(.secondary).padding(.trailing, 8).accessibilityHidden(true)
             }
         }
-        .disabled(backward ? indices.first == 0 : indices.last == count - 1)
+        .disabled(!Self.canMove(indices: indices, count: count, backward: backward))
     }
 
     private func deleteAxis(_ rows: Bool) -> some View {

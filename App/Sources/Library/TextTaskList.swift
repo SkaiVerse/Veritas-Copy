@@ -41,6 +41,29 @@ struct DocsTaskListInbox {
     }
 }
 
+/// Pure presentation helpers shared by standalone-sheet and embedded Tasks modes.
+struct DocsTaskListPresentation {
+    enum EmptyState: Equatable {
+        case loading, incomplete, noDestinations, emptyWithAdd, none
+    }
+
+    static func showsDismissButton(embedded: Bool) -> Bool { !embedded }
+
+    static func emptyState(
+        loading: Bool,
+        matchCount: Int,
+        groupCount: Int,
+        skipped: Int,
+        hasError: Bool,
+        hasDestinations: Bool
+    ) -> EmptyState {
+        if loading { return .loading }
+        guard matchCount == 0 && groupCount == 0 else { return .none }
+        if skipped > 0 || hasError { return .incomplete }
+        return hasDestinations ? .emptyWithAdd : .noDestinations
+    }
+}
+
 struct TextTaskList: View {
     static func stacksRowActions(compact: Bool, accessible: Bool) -> Bool {
         compact || accessible
@@ -57,6 +80,7 @@ struct TextTaskList: View {
     let store: VeritasLibraryStore
     let summaries: [NoteCardSummary]
     var inboxID: UUID? = nil
+    var embedded: Bool = false
     let edit: @MainActor ([UUID], DocsTaskGroup?, (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument]
     let open: (VeritasDocument, TextBlockJump) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -95,7 +119,13 @@ struct TextTaskList: View {
     }
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if embedded { taskContent }
+            else { NavigationStack { taskContent } }
+        }
+    }
+
+    private var taskContent: some View {
             TimelineView(.everyMinute) { time in
                 results(now: time.date)
             }
@@ -103,8 +133,11 @@ struct TextTaskList: View {
             .onChange(of: query) { _, _ in collapsed.removeAll() }
             .onChange(of: filter) { _, _ in collapsed.removeAll() }
             .navigationTitle(DocsStrings.label("Tasks"))
+            .navigationBarTitleDisplayMode(embedded ? .large : .inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Done")) { dismiss() } }
+                if DocsTaskListPresentation.showsDismissButton(embedded: embedded) {
+                    ToolbarItem(placement: .cancellationAction) { Button(DocsStrings.label("Done")) { dismiss() } }
+                }
                 ToolbarItemGroup(placement: .secondaryAction) {
                     pinMenu
                     Button(DocsStrings.label("Task Alerts"), systemImage: "bell") { showingAlerts = true }
@@ -212,7 +245,6 @@ struct TextTaskList: View {
                 loading = false
                 resumeReminder()
             }
-        }
     }
 
     private func results(now: Date) -> some View {
@@ -223,32 +255,81 @@ struct TextTaskList: View {
             includeEmptyFrom: query.isEmpty && (filter == .open || filter == .all) ? destinations : []),
             includeEmpty: showEmpty) : []
         let visible = matches.filter { filter == .logbook || order != .note || !collapsed.contains($0.noteID) }
+        let emptyKind = DocsTaskListPresentation.emptyState(
+            loading: loading,
+            matchCount: matches.count,
+            groupCount: groups.count,
+            skipped: skipped,
+            hasError: errorMessage != nil,
+            hasDestinations: !destinations.isEmpty
+        )
         return List {
             taskFilters(completedCount: completedCount)
             if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
             if skipped > 0 { Text(Self.unreadableNoteWarning(skipped)) }
-            if loading { ProgressView("Finding tasks…") }
-            else if matches.isEmpty && groups.isEmpty && (skipped > 0 || errorMessage != nil) {
-                ContentUnavailableView("Task results incomplete", systemImage: "exclamationmark.arrow.circlepath",
-                                       description: Text("Refresh to check unavailable documents."))
-            } else if matches.isEmpty && groups.isEmpty {
+            switch emptyKind {
+            case .loading:
+                ProgressView("Finding tasks…")
+            case .incomplete:
+                ContentUnavailableView {
+                    Label("Task results incomplete", systemImage: "exclamationmark.arrow.circlepath")
+                } description: {
+                    Text("Refresh to check unavailable documents.")
+                } actions: {
+                    Button(DocsStrings.label("Refresh")) {
+                        selecting = false
+                        selection.removeAll()
+                        revision = UUID()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: 44)
+                }
+            case .noDestinations:
                 ContentUnavailableView(DocsStrings.label("No matching tasks"), systemImage: "checklist",
-                    description: Text(destinations.isEmpty ? "Create a document first." : "Use + to add a task to a document."))
-            } else if filter == .logbook {
-                ForEach(TextTaskRow.logbookDays(matches)) { day in
-                    logbookSection(day, now: now)
+                    description: Text("Create a document first."))
+            case .emptyWithAdd:
+                ContentUnavailableView {
+                    Label(DocsStrings.label("No matching tasks"), systemImage: "checklist")
+                } description: {
+                    Text("Use + to add a task to a document.")
+                } actions: {
+                    if !query.isEmpty {
+                        Button("Clear Search") { query = "" }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                    } else if canCompose {
+                        Button(DocsStrings.label("Add Task"), systemImage: "plus") {
+                            guard canCompose else { return }
+                            adding = inbox.destination
+                            composing = true
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .frame(minHeight: 44)
+                    }
                 }
-            } else if order == .note {
-                ForEach(groups) { group in
-                    taskSection(group, now: now)
-                }
-            } else {
-                Section(Self.taskCountLabel(matches.count)) {
-                    ForEach(matches) { row in
-                        taskRow(row, now: now)
+            case .none:
+                if filter == .logbook {
+                    ForEach(TextTaskRow.logbookDays(matches)) { day in
+                        logbookSection(day, now: now)
+                    }
+                } else if order == .note {
+                    ForEach(groups) { group in
+                        taskSection(group, now: now)
+                    }
+                } else {
+                    Section(Self.taskCountLabel(matches.count)) {
+                        ForEach(matches) { row in
+                            taskRow(row, now: now)
+                        }
                     }
                 }
             }
+        }
+        .listStyle(.insetGrouped)
+        .refreshable {
+            selecting = false
+            selection.removeAll()
+            revision = UUID()
         }
         .safeAreaInset(edge: .bottom) {
             if selecting { selectionBar(visible) }
@@ -470,6 +551,7 @@ struct TextTaskList: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: group.id == inbox.id ? "tray" : (group.day == nil ? "doc.text" : "calendar"))
+                            .foregroundStyle(group.id == inbox.id ? Color.accentColor : Color.secondary)
                         Text(group.title).font(.headline)
                         if !role.isEmpty {
                             Text(role)
@@ -507,10 +589,15 @@ struct TextTaskList: View {
                         .disabled(!pins.ids.contains(group.id) && pins.ids.count >= DocsTaskPins.limit)
                         .accessibilityLabel((pins.ids.contains(group.id) ? "Unpin " : "Pin ") + group.title)
                     }
-                    Button { adding = group; composing = true } label: {
+                    Button {
+                        guard canCompose else { return }
+                        adding = group
+                        composing = true
+                    } label: {
                         Image(systemName: "plus.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
+                    .disabled(!canCompose)
                     .accessibilityLabel("Add task to \(group.title)")
                 }
             }

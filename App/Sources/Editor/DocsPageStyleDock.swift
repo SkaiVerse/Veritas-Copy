@@ -335,7 +335,8 @@ struct DocsPageStyleDock: View {
         case .gradient:
             let c1 = draft.style.backdropPrimaryHex.flatMap { DocsPageLayout.color(hex: $0) } ?? Color.cyan.opacity(0.4)
             let c2 = draft.style.backdropSecondaryHex.flatMap { DocsPageLayout.color(hex: $0) } ?? Color.blue.opacity(0.3)
-            LinearGradient(colors: [c1, c2], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [c1, c2], startPoint: DocsPageLayout.gradientPoints(draft.style).start,
+                               endPoint: DocsPageLayout.gradientPoints(draft.style).end)
         case .image:
             if let img = draft.backdropPhoto {
                 Image(uiImage: img).resizable().scaledToFill()
@@ -447,6 +448,44 @@ struct DocsPageStyleDock: View {
 
     // MARK: - Backdrop Sub-panel (V07 0:45)
 
+    private func backdropColor(_ title: String, end: Bool = false) -> some View {
+        ColorPicker(title, selection: Binding(
+            get: {
+                let hex = end ? draft.style.backdropSecondaryHex : draft.style.backdropPrimaryHex
+                return DocsPageLayout.color(hex: hex) ?? .gray
+            },
+            set: { color in
+                let hex = DocsPageLayout.hexString(from: color)
+                if end { draft.style.backdropSecondaryHex = hex }
+                else { draft.style.backdropPrimaryHex = hex }
+                draft.style.presetID = nil
+            }
+        ), supportsOpacity: false)
+        .font(.subheadline)
+        .frame(minHeight: 44)
+    }
+
+    private var gradientControls: some View {
+        VStack {
+            HStack(spacing: 20) {
+                backdropColor("Start")
+                backdropColor("End", end: true)
+            }
+            Picker("Direction", selection: Binding(
+                get: { draft.style.gradientDirection ?? .diagonal },
+                set: { draft.style.gradientDirection = $0; draft.style.presetID = nil }
+            )) {
+                ForEach(TextPageStyle.GradientDirection.allCases, id: \.self) { direction in
+                    let icon = direction == .horizontal ? "arrow.right" : direction == .vertical ? "arrow.down" :
+                        direction == .rising ? "arrow.up.right" : "arrow.down.right"
+                    Image(systemName: icon).accessibilityLabel(direction.rawValue.capitalized).tag(direction)
+                }
+            }
+            .pickerStyle(.segmented)
+        }
+        .padding(.horizontal, 14)
+    }
+
     private var backdropFace: some View {
         let solidOptions: [(String, String)] = [
             ("Light Gray", "#E5E7EB"), ("Soft Yellow", "#FDE68A"), ("Sky Blue", "#BFDBFE"),
@@ -458,7 +497,10 @@ struct DocsPageStyleDock: View {
             ("Meadow", "#CDE8D3", "#88C9A1"),
             ("Twilight", "#1C2541", "#5BC0BE"),
             ("Lavender", "#E3D6FF", "#F5D0FE"),
-            ("Warm Sand", "#F3E5D0", "#D6BFA2")
+            ("Warm Sand", "#F3E5D0", "#D6BFA2"),
+            ("Orchid", "#FFD9ED", "#B8AAFD"), ("Apricot", "#FFE6A7", "#FAAC85"),
+            ("Lagoon", "#C3F6E2", "#68B8D6"), ("Cloud", "#F8FAFF", "#CCD6E8"),
+            ("Pine", "#12423A", "#071D26"), ("Midnight", "#283E65", "#090E19")
         ]
         let kind = draft.style.backdropKind ?? .none
 
@@ -467,6 +509,7 @@ struct DocsPageStyleDock: View {
                 backdropPicker = nil
                 draft.style.backdropKind = TextPageStyle.BackdropKind.none
                 draft.style.backdropPrimaryHex = nil
+                draft.style.gradientDirection = nil
                 draft.style.backdropSecondaryHex = nil
                 draft.style.backdropFilename = nil
                 draft.style.backdropBlur = false
@@ -485,7 +528,7 @@ struct DocsPageStyleDock: View {
             .padding(.horizontal, 14)
 
             if kind == .solid {
-                HStack(spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 6)], spacing: 6) {
                     ForEach(solidOptions, id: \.1) { name, hex in
                         Button {
                             draft.style.backdropKind = .solid
@@ -493,10 +536,10 @@ struct DocsPageStyleDock: View {
                             draft.style.backdropSecondaryHex = nil
                             draft.style.presetID = nil
                         } label: {
-                            RoundedRectangle(cornerRadius: 8)
+                            Circle()
                                 .fill(DocsPageLayout.color(hex: hex) ?? .gray)
-                                .frame(height: 38)
-                                .overlay(RoundedRectangle(cornerRadius: 8)
+                                .frame(width: 38, height: 38)
+                                .overlay(Circle()
                                     .stroke(draft.style.backdropPrimaryHex == hex ? accent : Color.primary.opacity(0.14),
                                             lineWidth: draft.style.backdropPrimaryHex == hex ? 2.5 : 1))
                                 .frame(minHeight: 44)
@@ -508,8 +551,9 @@ struct DocsPageStyleDock: View {
                     }
                 }
                 .padding(.horizontal, 14)
+                backdropColor("Custom color").padding(.horizontal, 14)
             } else if kind == .gradient {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 6)], spacing: 8) {
                     ForEach(gradients, id: \.0) { name, c1Hex, c2Hex in
                         let selected = draft.style.backdropPrimaryHex == c1Hex && draft.style.backdropSecondaryHex == c2Hex
                         Button {
@@ -518,20 +562,22 @@ struct DocsPageStyleDock: View {
                             draft.style.backdropSecondaryHex = c2Hex
                             draft.style.presetID = nil
                         } label: {
-                            RoundedRectangle(cornerRadius: 9)
+                            Circle()
                                 .fill(LinearGradient(colors: [
                                     DocsPageLayout.color(hex: c1Hex) ?? .gray,
                                     DocsPageLayout.color(hex: c2Hex) ?? .gray
-                                ], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .frame(height: 44)
-                                .overlay(RoundedRectangle(cornerRadius: 9)
+                                ], startPoint: DocsPageLayout.gradientPoints(draft.style).start, endPoint: DocsPageLayout.gradientPoints(draft.style).end))
+                                .frame(width: 40, height: 40)
+                                .overlay(Circle()
                                     .stroke(selected ? accent : Color.primary.opacity(0.12), lineWidth: selected ? 2.5 : 1))
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(name) gradient")
                     }
                 }
                 .padding(.horizontal, 14)
+                gradientControls
             } else if kind == .image {
                 HStack(spacing: 10) {
                     PhotosPicker(selection: selection($backdropPicker), matching: .images) {
@@ -582,9 +628,9 @@ struct DocsPageStyleDock: View {
             draft.style.backdropKind = kind
             if kind == .solid && draft.style.backdropPrimaryHex == nil {
                 draft.style.backdropPrimaryHex = "#E5E7EB"
-            } else if kind == .gradient && draft.style.backdropPrimaryHex == nil {
-                draft.style.backdropPrimaryHex = "#A7E0F5"
-                draft.style.backdropSecondaryHex = "#7BAAF7"
+            } else if kind == .gradient {
+                if draft.style.backdropPrimaryHex == nil { draft.style.backdropPrimaryHex = "#A7E0F5" }
+                if draft.style.backdropSecondaryHex == nil { draft.style.backdropSecondaryHex = "#7BAAF7" }
             }
             if kind != .image {
                 backdropPicker = nil

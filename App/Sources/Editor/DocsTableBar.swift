@@ -67,10 +67,18 @@ struct DocsStyleRequest: Identifiable {
 
 private struct DocsPendingAction: Identifiable {
     let id = UUID()
+    let table: VeritasTableObject
+    let selection: VeritasTableCellRange?
     let title: String
     let message: String
     let destructive: Bool
     let perform: () -> Void
+}
+
+private struct DocsPendingTarget: Equatable {
+    let table: VeritasTableObject
+    let selection: VeritasTableCellRange?
+    let current: Bool
 }
 
 private struct DocsSummary: Identifiable {
@@ -127,21 +135,39 @@ struct DocsTableBar: View {
     @State private var summary: DocsSummary?
     @State private var pending: DocsPendingAction?
 
-    static func selectionMaxWidth(paneWidth: CGFloat) -> CGFloat {
+    nonisolated static func selectionMaxWidth(paneWidth: CGFloat) -> CGFloat {
         paneWidth < 390 ? 126 : 178
     }
 
-    static func showsStripStyleButton(modern: Bool, mode: DocsPickMode, selectionCount: Int?) -> Bool {
+    nonisolated static func showsStripStyleButton(modern: Bool, mode: DocsPickMode, selectionCount: Int?) -> Bool {
         // Single-cell modern editing already exposes Aa calling showStyle(.cell).
         !(modern && mode == .normal && selectionCount == 1)
     }
 
-    static func showsStripWriteBelowButton(selectionCount: Int?) -> Bool {
+    nonisolated static func showsStripWriteBelowButton(selectionCount: Int?) -> Bool {
         // Keep Write Below in the Selection menu always; show it on the strip only at table scope.
         selectionCount == nil
     }
 
+    nonisolated static func acceptsPending(
+        expectedTable: VeritasTableObject,
+        expectedSelection: VeritasTableCellRange?,
+        liveTable: VeritasTableObject,
+        liveSelection: VeritasTableCellRange?,
+        isValid: Bool
+    ) -> Bool {
+        !liveTable.isLocked &&
+            isValid &&
+            expectedTable == liveTable &&
+            expectedSelection == liveSelection &&
+            (liveSelection ?? .axis(liveTable)).fits(liveTable)
+    }
+
     private var range: VeritasTableCellRange { selection ?? .axis(table) }
+    private var stripCurrent: Bool { !table.isLocked && range.fits(table) && valid(table, selection) }
+    private var pendingTarget: DocsPendingTarget {
+        DocsPendingTarget(table: table, selection: selection, current: stripCurrent)
+    }
     private var label: String {
         if let selection { return selection.docsLabel }
         if mode != .normal { return "0 cells" }
@@ -271,8 +297,9 @@ struct DocsTableBar: View {
         }
         .popover(item: $style) { request in
             if modern {
-                DocsTableFormat(request: request, darkPaper: darkPaper, invert: invert, valid: valid,
-                                cancel: { style = nil }) { result in
+                DocsTableFormat(request: request, darkPaper: darkPaper, invert: invert,
+                                pageTitles: DocsTableFormat.pageTitleMap(from: pages),
+                                valid: valid, cancel: { style = nil }) { result in
                     guard request.accepts(table, selection: selection), valid(request.table, request.selection) else { return }
                     style = nil
                     perform(.update(result, keepSelection: true))
@@ -297,10 +324,27 @@ struct DocsTableBar: View {
         .alert(pending?.title ?? "", isPresented: Binding(get: { pending != nil },
                set: { if !$0 { pending = nil } }), presenting: pending) { item in
             Button(DocsStrings.label(item.destructive ? "Confirm" : "Sort"),
-                   role: item.destructive ? .destructive : nil,
-                   action: item.perform)
+                   role: item.destructive ? .destructive : nil) {
+                guard Self.acceptsPending(
+                    expectedTable: item.table,
+                    expectedSelection: item.selection,
+                    liveTable: table,
+                    liveSelection: selection,
+                    isValid: valid(table, selection) && valid(item.table, item.selection)
+                ) else {
+                    pending = nil
+                    return
+                }
+                item.perform()
+            }
             Button(DocsStrings.label("Cancel"), role: .cancel) {}
         } message: { Text($0.message) }
+        .onChange(of: pendingTarget) { _, next in
+            guard let item = pending else { return }
+            if !next.current || item.table != next.table || item.selection != next.selection {
+                pending = nil
+            }
+        }
     }
 
     private func send(_ action: DocsTableAction) {
@@ -399,12 +443,12 @@ struct DocsTableBar: View {
                     perform(.paste)
                 }.disabled(!range.isRectangle)
                 Button(DocsStrings.label("Clear Cell Formatting")) {
-                    confirm("Clear formatting?", "\(range.cellCount) cells. Contents will stay.") {
+                    confirm("Clear formatting?", "\(DocsTableInspector.cellCountLabel(range.cellCount)). Contents will stay.") {
                         change { $0.clearFormatting { range.contains(row: $0, col: $1) } }
                     }
                 }
                 Button(DocsStrings.label("Clear Contents"), role: .destructive) {
-                    confirm("Clear contents?", "\(range.cellCount) cells. Formatting will stay.") {
+                    confirm("Clear contents?", "\(DocsTableInspector.cellCountLabel(range.cellCount)). Formatting will stay.") {
                         change(keep: false) { VeritasTableRangeHelper.clearCells(in: &$0, range: range) }
                     }
                 }
@@ -468,7 +512,7 @@ struct DocsTableBar: View {
     }
 
     private func runStructure(_ op: DocsTableEdit.Operation, rows: Bool) {
-        guard !table.isLocked, let selection, selection.fits(table),
+        guard stripCurrent, let selection, selection.fits(table),
               let result = DocsTableEdit.run(op, rows: rows, table: table, range: selection) else { return }
         perform(.structure(result))
     }
@@ -495,9 +539,9 @@ struct DocsTableBar: View {
     private func sortActions(_ keep: Bool) -> some View {
         ForEach([true, false], id: \.self) { ascending in
             Button(DocsStrings.label(ascending ? "Ascending" : "Descending")) {
-                pending = DocsPendingAction(title: "Sort \(table.rows - (keep ? 1 : 0)) rows?",
-                    message: "Entire rows move together. A totals row may change position.",
-                    destructive: false) {
+                confirm("Sort \(table.rows - (keep ? 1 : 0)) rows?",
+                        "Entire rows move together. A totals row may change position.",
+                        destructive: false) {
                     change(keep: false) {
                         $0.sortRows(byColumn: range.colRange.lowerBound, ascending: ascending, keepingFirstRow: keep)
                     }
@@ -553,12 +597,30 @@ struct DocsTableBar: View {
         }
     }
 
-    private func confirm(_ title: String, _ message: String, action: @escaping () -> Void) {
-        pending = DocsPendingAction(title: title, message: message, destructive: true, perform: action)
+    private func confirm(_ title: String, _ message: String, destructive: Bool = true, action: @escaping () -> Void) {
+        guard stripCurrent else { return }
+        let expectedTable = table
+        let expectedSelection = selection
+        pending = DocsPendingAction(
+            table: expectedTable,
+            selection: expectedSelection,
+            title: title,
+            message: message,
+            destructive: destructive
+        ) {
+            guard Self.acceptsPending(
+                expectedTable: expectedTable,
+                expectedSelection: expectedSelection,
+                liveTable: table,
+                liveSelection: selection,
+                isValid: valid(expectedTable, expectedSelection)
+            ) else { return }
+            action()
+        }
     }
 
     private func change(keep: Bool = true, _ edit: (inout VeritasTableObject) -> Void) {
-        guard !table.isLocked else { return }
+        guard stripCurrent else { return }
         var updated = table
         edit(&updated)
         if updated != table { perform(.update(updated, keepSelection: keep)) }
