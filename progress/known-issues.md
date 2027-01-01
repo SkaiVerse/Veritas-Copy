@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs BM-10 BL-07 AC-07 CL-112 · 2027-01-01
+
+Build 353 could not focus below Sketch or Whiteboard. Check real Pencil return, incoming focus and keyboard behavior. Do not remove legacy text that could have been edited by the user.
+
 ## Docs BM-03 BM-04 BM-12 BM-18 BM-19 KA-06 · 2027-01-01
 
 Reopened following physical Build 353 failure. Prior geometry and threshold tests did not establish recognizer delivery. Check release motion and actual touch arbitration against Craft before closing.

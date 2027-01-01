@@ -4577,7 +4577,7 @@ public struct TextDocumentEditorView: View {
                 commitStructuredEdit(updated, focus: id)
             }
         } else if let content {
-            var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: content.title)
+            var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: DocsWritingBoundary.anchorText(content))
             var block = TextBlock(content: content)
             if updateCodeMetadata {
                 block.codeLanguageID = codeLanguageID
@@ -10539,7 +10539,7 @@ public struct TextDocumentEditorView: View {
             focus = inserted.first
         }
         func addCard(_ content: TextBlockContent) throws {
-            var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: content.title)
+            var source = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: DocsWritingBoundary.anchorText(content))
             source.textBlocks = [TextBlock(content: content)]
             if content == .pageBreak {
                 let row = target.index.blocks[target.caret]

@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs BM-10 BL-07 AC-07 CL-112 · 2027-01-01
+
+Local candidate codex/integration-76. A gap below an owned card or media preview lacked an independent offset. Verify its live owner ID and end position and insert the first keystroke as one undoable sibling edit. New board anchors omit the generated paragraph. Default sketch and board labels stay available in metadata, custom titles stay visible.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | BM-10 BL-07 AC-07 CL-112 | python -B Regression/check.py and git diff --check | Passed | 442 portable tests. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | BM-10 BL-07 AC-07 CL-112 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run DocsInsertTests. Type after empty and captioned media at document end, between objects and in a nested record. Undo, reopen and inspect attachments. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs BM-03 BM-04 BM-12 BM-18 BM-19 KA-06 · 2027-01-01
 
 Local candidate codex/integration-76. Build 353 missed non-text pulls because the text-only pan rejected exclusions, and hold covered only selected chrome. Use scroll-host contact coordinates, live object and page frames and media owner IDs for a horizontal pull or stationary hold. Keep the active text caret for indent, protect composition and system edges, and animate a tracking handle through release. Retain selection surface sweep, tap and lift.

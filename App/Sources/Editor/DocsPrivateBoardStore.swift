@@ -379,9 +379,11 @@ struct DocsPrivateBoardCard: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
-                Label(entry.title, systemImage: "scribble.variable")
-                    .font(.subheadline.bold())
-                    .lineLimit(1)
+                if entry.title != "Whiteboard" {
+                    Label(entry.title, systemImage: "scribble.variable")
+                        .font(.subheadline.bold())
+                        .lineLimit(1)
+                }
                 Text("Private")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)

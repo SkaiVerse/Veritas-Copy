@@ -1263,9 +1263,11 @@ struct DocsSketchCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label(sketch.title, systemImage: "scribble.variable")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(palette.primaryText)
+                if sketch.title != "Sketch" {
+                    Label(sketch.title, systemImage: "scribble.variable")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.primaryText)
+                }
                 Text("Single page")
                     .font(.caption2)
                     .foregroundStyle(palette.secondaryText)

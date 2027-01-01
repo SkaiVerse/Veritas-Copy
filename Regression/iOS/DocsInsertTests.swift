@@ -5,6 +5,31 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsInsertTests: XCTestCase {
+    @MainActor
+    func testWritingAfterOwnedPreviewsDoesNotInventOffsets() throws {
+        let board = TextBlockContent.whiteboard(UUID())
+        XCTAssertEqual(DocsWritingBoundary.anchorText(board), "")
+        for isBoard in [true, false] {
+            let block = TextBlock(content: isBoard ? board : nil)
+            let text = isBoard ? "" : "Caption"
+            let index = TextBlockIndex(text, saved: [block])
+            let placement = TextDocAnchoredObject(id: isBoard ? block.id : UUID(), charIndex: -1,
+                height: 180, gap: 8, mediaOwner: isBoard ? nil : block.id)
+            let live = TextDocAnchoredObject.visible([placement], blockIndex: index,
+                flow: DocsPageFlow(), pendingOffsets: nil)
+            let gap = try XCTUnwrap(DocsWritingBoundary.after(placement.id, in: index,
+                text: text as NSString, flow: DocsPageFlow(), visible: live, offsets: [:]))
+            let edit = try gap.edit("Next", in: index, text: text as NSString, anchors: [:])
+            XCTAssertEqual(edit.index.blocks.first, block)
+            XCTAssertEqual(edit.index.blocks.count, 2)
+            XCTAssertEqual(edit.replacement, "\nNext")
+            XCTAssertTrue(edit.offsets.isEmpty)
+            let stale = TextDocAnchoredObject(id: UUID(), charIndex: 0, height: 180, gap: 8, mediaOwner: UUID())
+            XCTAssertNil(DocsWritingBoundary.after(stale.id, in: index, text: text as NSString,
+                flow: DocsPageFlow(), visible: [stale], offsets: [:]))
+        }
+    }
+
     func testRecordOptionsDoNotPromiseLibraryBoardLinks() {
         let nested = TextDocSlashOption.filtered(query: "whiteboard", directBoards: true, privateBoardsOnly: true)
         let ordinary = TextDocSlashOption.filtered(query: "whiteboard", directBoards: true)

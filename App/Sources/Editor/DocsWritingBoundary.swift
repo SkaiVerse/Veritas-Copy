@@ -18,6 +18,11 @@ struct DocsWritingBoundary: Equatable {
     let offsets: [UUID: Int]
     var isPageEnd = false
 
+    static func anchorText(_ content: TextBlockContent) -> String {
+        if case .whiteboard = content { return "" }
+        return content.title
+    }
+
     /// No ordinary direct child can take the first keystroke. Keep a native
     /// endpoint on the visible heading, but insert after the whole subtree.
     static func pageEnd(_ id: UUID, in index: TextBlockIndex, text: NSString,
@@ -45,11 +50,22 @@ struct DocsWritingBoundary: Equatable {
                       expectBlank: Bool = true) -> Self? {
         let ordered = visible.sorted { $0.charIndex < $1.charIndex }
         guard text.length == index.length, let position = ordered.firstIndex(where: { $0.id == id }),
-              let offset = offsets[id], ordered[position].charIndex == offset, (0...index.length).contains(offset)
-        else { return nil }
+              (0...index.length).contains(ordered[position].charIndex) else { return nil }
+        let object = ordered[position]
+        let offset = object.charIndex
         let owner = index.index(at: offset)
         guard !flow.hidden.contains(owner), !flow.previews.contains(owner) else { return nil }
         let block = index.blocks[owner]
+        // Cards and inline media follow their owning block. They have no independent
+        // offset in the image/table/Collection map. Never invent one on save.
+        if let anchor = offsets[id] {
+            guard anchor == offset else { return nil }
+        } else {
+            let range = index.range(owner)
+            let ownsCard = block.content != nil && id == block.id
+            guard ownsCard || object.mediaOwner == block.id,
+                  offset == max(range.location, NSMaxRange(range) - 1) else { return nil }
+        }
         let leader = ordered[position].rowLeader ?? id
         let remaining = ordered.dropFirst(position + 1).filter {
             $0.charIndex != offset || ($0.rowLeader ?? $0.id) != leader
