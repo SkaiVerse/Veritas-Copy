@@ -5,7 +5,7 @@ import DocumentModel
 
 /// Own-process identity-only drag payload for Gallery card reordering.
 /// Distinct UTI from Kanban lane drags so a Gallery drag never alters status fields.
-private struct DocsGalleryDrag: Codable, Transferable {
+private struct DocsGalleryDrag: Codable, Transferable, Equatable {
     let source: CollectionCardSource
     let session: UUID
     let groupIndex: Int
@@ -350,7 +350,7 @@ struct DocsCollectionGallery: View {
             )
         }()
 
-        return Button {
+        let cardButton = Button {
             if !readOnly {
                 if let onOpenRecordWithOrigin {
                     onOpenRecordWithOrigin(record.id, groupKey, rowIndex)
@@ -396,7 +396,7 @@ struct DocsCollectionGallery: View {
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(isSelected ? palette.accentBlue : palette.cardBorder.opacity(0.7),
                               lineWidth: isSelected ? (differentiateWithoutColor ? 3 : 2) : 0.75))
-            .opacity(draggingSource?.source == source && draggingSource?.groupIndex == groupIndex ? 0.55 : 1.0)
+            .opacity(draggingSource == drag ? 0.55 : 1.0)
             .contentShape(Rectangle())
         }
         .buttonStyle(DocsRecordCardStyle())
@@ -423,27 +423,9 @@ struct DocsCollectionGallery: View {
                     .allowsHitTesting(false)
             }
         }
-        .modifier(DocsGalleryLift(enabled: canDrag, payload: drag) {
-            VStack(alignment: .leading, spacing: 0) {
-                if previewMode != .none {
-                    previewArea(record, coverHeight: 196 * 9 / 16)
-                        .frame(width: 196, height: 196 * 9 / 16)
-                        .clipped()
-                }
-                    .clipped()
-                Rectangle().fill(palette.cardBorder.opacity(0.65)).frame(height: 0.75)
-                Text(titleText.isEmpty ? "Title" : titleText)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(titleText.isEmpty ? palette.secondaryText : palette.primaryText)
-                    .lineLimit(1)
-                    .padding(8)
-            }
-            .frame(width: 196, alignment: .leading)
-            .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.cardBorder, lineWidth: 0.75))
-            .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
-            .onAppear { draggingSource = drag }
-            .onDisappear { if draggingSource?.source == source && draggingSource?.groupIndex == groupIndex { draggingSource = nil } }
+
+        return cardButton.modifier(DocsGalleryLift(enabled: canDrag, payload: drag) {
+            liftPreview(record, title: titleText, drag: drag)
         })
         .dropDestination(for: DocsGalleryDrag.self) { items, _ in
             targetedRecord = nil
@@ -497,6 +479,30 @@ struct DocsCollectionGallery: View {
                 Button("Delete Item") { onDeleteRecord(record.id) }
             }
         }
+    }
+
+    private func liftPreview(_ record: CollectionRecord, title: String, drag: DocsGalleryDrag) -> some View {
+        let width: CGFloat = 196
+        let height = width * 9 / 16
+        return VStack(alignment: .leading, spacing: 0) {
+            if previewMode != .none {
+                previewArea(record, coverHeight: height)
+                    .frame(width: width, height: height)
+                    .clipped()
+                Rectangle().fill(palette.cardBorder.opacity(0.65)).frame(height: 0.75)
+            }
+            Text(title.isEmpty ? "Title" : title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(title.isEmpty ? palette.secondaryText : palette.primaryText)
+                .lineLimit(1)
+                .padding(8)
+        }
+        .frame(width: width, alignment: .leading)
+        .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.cardBorder, lineWidth: 0.75))
+        .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
+        .onAppear { draggingSource = drag }
+        .onDisappear { if draggingSource == drag { draggingSource = nil } }
     }
 
     @ViewBuilder

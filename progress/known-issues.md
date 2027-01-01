@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Build 360 CL-114 CL-119 BM-25 · 2027-01-01
+
+Xcode could not resolve the Gallery preview chain with a stray clipping modifier. The Table landing modifier also referenced a palette outside its scope. Extracted the Gallery lift preview, compared complete drag identities and passed the table accent to the landing modifier. Kept session, revision, group, read-only, menu and cancellation behavior. Native retest pending.
+
 ## Build 359 IX-16 CL-119 · 2027-01-01
 
 The duplicate-title pane test assigned three entries through a constant DocsNavigationCache value. The struct requires a mutable binding for its subscript. Made only the fixture mutable and added a declaration check alongside the existing history assertions. Native retest pending.

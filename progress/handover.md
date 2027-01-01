@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### Build 360 CL-114 CL-119 BM-25 · 2027-01-01
+
+[CircleCI 360](https://app.circleci.com/workflow/69051407-baec-41e1-aba0-df9ee2212d27/job/a4914ec5-374f-4623-98e0-23ee1186a131) at 46a1b8d2 on codex/integration-80. Xcode could not resolve the Gallery preview chain with a stray clipping modifier. The Table landing modifier also referenced a palette outside its scope. Extracted the Gallery lift preview, compared complete drag identities and passed the table accent to the landing modifier. Kept session, revision, group, read-only, menu and cancellation behavior.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| 360 macOS | CL-114 CL-119 BM-25 | python3 Regression/check.py --ci, swift test --package-path Packages/VeritasKit, Release and table checks | Pass | Debug and Release package, table checks and project generation passed. |
+| 360 Xcode 26.6 | CL-114 CL-119 BM-25 | python3 Regression/simulator.py | Fail | Xcode could not resolve the Gallery preview chain with a stray clipping modifier. The Table landing modifier also referenced a palette outside its scope. Recheck Debug and Release on the next commit. |
+| Windows correction | CL-114 CL-119 BM-25 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py and --full, git diff --check HEAD | Portable pass, full blocked | 485 portable tests passed. --full reached missing swift on Windows. Xcode, XcodeGen, simulator and iPad unavailable locally. |
+| iPad | CL-114 CL-119 BM-25 | Catalogue rows in both panes and orientations | Unverified | Physical iPad unavailable. Retain the last known good IPA until the new candidate passes. |
+
+Rollback by reverting this correction to restore the 360 behavior. No schema changes.
+
 ### Build 359 IX-16 CL-119 · 2027-01-01
 
 [CircleCI 359](https://app.circleci.com/workflow/75a0a04d-0e05-4805-96ac-d6b126defac3/job/b809e108-2ffb-42c2-8b8b-0356d898fa70) at 77962476 on codex/integration-80. The duplicate-title pane test assigned three entries through a constant DocsNavigationCache value. The struct requires a mutable binding for its subscript. Made only the fixture mutable and added a declaration check alongside the existing history assertions.

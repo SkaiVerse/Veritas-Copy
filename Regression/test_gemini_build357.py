@@ -72,6 +72,19 @@ class GeminiBuild357PortableTests(unittest.TestCase):
         self.assertIn("payload.groupIndex == groupIndex", gallery)
         self.assertIn("DocsGalleryReorder.lockReason(view: projection.view, connectedViews: projection.item.views)", board)
 
+    def test_collection_lift_and_landing_modifiers_have_scoped_inputs(self):
+        editor = self.root / "App/Sources/Editor"
+        gallery = (editor / "DocsCollectionGallery.swift").read_text(encoding="utf-8")
+        preview = gallery.split("private func liftPreview(", 1)[1].split("private func galleryPositionActions", 1)[0]
+        self.assertEqual(preview.count(".clipped()"), 1)
+        self.assertIn("if draggingSource == drag", preview)
+        self.assertIn("liftPreview(record, title: titleText, drag: drag)", gallery)
+        table = (editor / "DocsCollectionTable.swift").read_text(encoding="utf-8")
+        landing = table.split("private struct DocsRowLanding: ViewModifier", 1)[1].split("private struct", 1)[0]
+        self.assertIn("indicatorColor: palette.accentBlue", table)
+        self.assertIn("let indicatorColor: Color", landing)
+        self.assertIn("Capsule().fill(indicatorColor)", landing)
+
     def test_g31_field_editor_single_scroll_tree_and_focus_state(self):
         fields = (self.root / "App/Sources/Editor/DocsRecordFields.swift").read_text(encoding="utf-8")
         editor = fields[fields.index("struct DocsFieldEditor: View"):fields.index("private struct DocsChoiceEditor: View")]

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Build 360 CL-114 CL-119 BM-25 · 2027-01-01
+
+Candidate 46a1b8d2 reached simulator checks. Extracted the Gallery lift preview, compared complete drag identities and passed the table accent to the landing modifier. Kept session, revision, group, read-only, menu and cancellation behavior. Keep the same integration branch for the authorized retries.
+
 ## Build 359 IX-16 CL-119 · 2027-01-01
 
 Candidate 77962476 reached simulator checks. Made only the fixture mutable and added a declaration check alongside the existing history assertions. Keep the same integration branch for the authorized retries.

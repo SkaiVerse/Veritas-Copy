@@ -494,7 +494,8 @@ struct DocsCollectionTable: View {
             .zIndex(2)
             dataRow(row, displayNumber: localIndex + 1, fields: visibleFields, extra: extra, groupID: group.id)
         }
-        .modifier(DocsRowLanding(enabled: enabled, identity: identity, rows: rows, lifted: $lifted) { source in
+        .modifier(DocsRowLanding(enabled: enabled, identity: identity, rows: rows,
+                                 indicatorColor: palette.accentBlue, lifted: $lifted) { source in
             rowOrder.move(source, onto: row.id, in: group, projection: projection, query: searchQuery, save: saveLayout)
         })
     }
@@ -1134,6 +1135,7 @@ private struct DocsRowLanding: ViewModifier {
     let enabled: Bool
     let identity: DocsRowLift
     let rows: [CollectionViewResult.Row]
+    let indicatorColor: Color
     @Binding var lifted: DocsRowLift?
     let move: (UUID) -> Bool
     @State private var targeted = false
@@ -1145,7 +1147,7 @@ private struct DocsRowLanding: ViewModifier {
                     if targeted, let source = lifted, identity.accepts(source),
                        let from = rows.firstIndex(where: { $0.id == source.record }),
                        let to = rows.firstIndex(where: { $0.id == identity.record }) {
-                        Capsule().fill(palette.accentBlue).frame(height: 2.5)
+                        Capsule().fill(indicatorColor).frame(height: 2.5)
                             .frame(maxHeight: .infinity, alignment: from < to ? .bottom : .top)
                             .allowsHitTesting(false)
                     }
