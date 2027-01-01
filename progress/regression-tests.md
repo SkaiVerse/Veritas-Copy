@@ -14,6 +14,8 @@ DS-02 BM-09 DS-21 · The prior heading scope test checked range computation only
 
 DI-03 DS-15 DS-24 ST-07 · An existing destination can be damaged even if the importer returns a filename. The prior write check alone missed this case. A failed comparison must leave the old document and asset untouched. Existing private board corruption tests cover the common importer. New portable coverage checks all seven publication sites. Seed a damaged destination for the second image in a batch, then for replacement, style and markup. Check no partial placements, lost query or undo step, repair only the fixture and retry in each pane. Confirm original order, undo and reopen. Check large batches for latency on iPad.
 
+DI-06 AC-07 CL-112 CL-96 CL-104 CL-108 · The old whiteboard checks expected visible text in candidate, live body and reopened RTF. Both commands must leave an empty anchored line and an identified board. Two sizing checks still used a 36 pt row. Keep the Kanban, empty-state, footer and cap checks. AC-10 still fails independently. Run both whiteboard workflows, DocsCollectionR5Tests and DocsParityTests. Inspect board reopen and row fit in single and split views.
+
 ## Required coverage
 
 - Every code change requires the full automated suite plus relevant device cases. Trace dependencies in both directions. Run all rows for a release or major replacement. If replacing an implementation, list existing capabilities and verify parity one by one.

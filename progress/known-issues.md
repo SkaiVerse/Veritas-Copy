@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs DI-06 AC-07 CL-112 CL-96 CL-104 CL-108 · 2027-01-01
+
+The old whiteboard checks expected visible text in candidate, live body and reopened RTF. Both commands must leave an empty anchored line and an identified board. Two sizing checks still used a 36 pt row. Keep the Kanban, empty-state, footer and cap checks. AC-10 still fails independently.
+
 ## Docs DI-03 DS-15 DS-24 ST-07 · 2027-01-01
 
 An existing destination can be damaged even if the importer returns a filename. The prior write check alone missed this case. A failed comparison must leave the old document and asset untouched. Existing private board corruption tests cover the common importer. New portable coverage checks all seven publication sites.

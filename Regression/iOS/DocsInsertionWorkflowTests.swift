@@ -2820,10 +2820,12 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             let start = run.events.count
             try await select("/white", run: run, body: body)
             try await run.waitFor(["published"], since: start)
-            let saved = try await verify(run, body, since: start, expected: prefix + "Whiteboard\n" + suffix, sheet: false)
+            let saved = try await verify(run, body, since: start, expected: prefix + "\n" + suffix, sheet: false)
             let boards = try XCTUnwrap(saved.docsPrivateBoards)
             XCTAssertEqual(boards.count, 1)
             let id = try XCTUnwrap(boards.first?.id)
+            // The board is represented by its block identity, never a printed label.
+            XCTAssertEqual(saved.textBlocks?.dropFirst(2).first?.content, .whiteboard(id))
             XCTAssertEqual(saved.textBlocks?.filter { $0.content == .whiteboard(id) }.count, 1)
             XCTAssertFalse(run.events.dropFirst(start).contains("picker"))
             XCTAssertFalse(run.events.dropFirst(start).contains("boardPublished"))
@@ -2853,7 +2855,7 @@ final class DocsInsertionWorkflowTests: XCTestCase {
             XCTAssertNotEqual(first.request.id, current.request.id)
             let start = run.events.count
             try current.commit(.board(nil, "Synthetic"))
-            let saved = try await verify(run, body, since: start, expected: prefix + "Whiteboard\n" + suffix)
+            let saved = try await verify(run, body, since: start, expected: prefix + "\n" + suffix)
             let boards = (saved.textBlocks ?? []).compactMap { block -> UUID? in
                 if case .whiteboard(let id) = block.content { return id }
                 return nil

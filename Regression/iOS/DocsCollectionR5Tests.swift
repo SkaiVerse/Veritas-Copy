@@ -87,7 +87,7 @@ final class DocsCollectionR5Tests: XCTestCase {
         let withFooter = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 3, showFooter: true)
         let withoutFooter = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 3, showFooter: false)
         XCTAssertEqual(withFooter - withoutFooter, DocsCollectionSizing.tableFooterHeight)
-        XCTAssertEqual(withFooter, 254)
+        XCTAssertEqual(withFooter, 275)
     }
 
     @MainActor

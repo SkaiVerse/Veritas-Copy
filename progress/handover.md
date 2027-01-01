@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs DI-06 AC-07 CL-112 CL-96 CL-104 CL-108 · 2027-01-01
+
+Local codex/integration-79, separate from frozen Build 356. CircleCI 356 at a083beba passed portable, packages and tables. Debug ran 852 tests with 17 assertion failures across five methods. Collection create and undo completed in 9.079 s. No IPA. Four methods had 15 stale expectations. The user removed the printed Whiteboard label and the rendered Collection uses 42 pt regular rows plus divider budget. Correct the exact expected bodies and sizes, check board position and 56 pt accessibility rows. No product behavior changes here. The old whiteboard checks expected visible text in candidate, live body and reopened RTF. Both commands must leave an empty anchored line and an identified board. Two sizing checks still used a 36 pt row. Keep the Kanban, empty-state, footer and cap checks. AC-10 still fails independently.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | DI-06 AC-07 CL-112 CL-96 CL-104 CL-108 | python -B -X utf8 Regression/check.py and git diff --check | Passed | 445 portable tests. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | DI-06 AC-07 CL-112 CL-96 CL-104 CL-108 | python -B -X utf8 Regression/check.py --full | Unverified | Swift and Xcode unavailable on Windows. Run package, tables, hosted Debug and Release and physical P9 in both handwriting modes. |
+
+Run both whiteboard workflows, DocsCollectionR5Tests and DocsParityTests. Inspect board reopen and row fit in single and split views. No push. Roll back only this change by local revert.
+
 ### Docs DI-03 DS-15 DS-24 ST-07 · 2027-01-01
 
 Local codex/integration-79, separate from frozen Build 356. Root Docs checks the regular file and stored bytes before publishing a photo batch, excerpt image, card background, cover, backdrop, replacement or markup. Reuse the existing throwing verification path. No shared store, picker, drawing engine or format change. An existing destination can be damaged even if the importer returns a filename. The prior write check alone missed this case. A failed comparison must leave the old document and asset untouched. Existing private board corruption tests cover the common importer. New portable coverage checks all seven publication sites.

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs DI-06 AC-07 CL-112 CL-96 CL-104 CL-108 · 2027-01-01
+
+Codex isolated codex/integration-79 from Build 356 at a083beba. Keep the worker lanes separate. CircleCI 356 at a083beba passed portable, packages and tables. Debug ran 852 tests with 17 assertion failures across five methods. Collection create and undo completed in 9.079 s. No IPA. Four methods had 15 stale expectations. The user removed the printed Whiteboard label and the rendered Collection uses 42 pt regular rows plus divider budget. Correct the exact expected bodies and sizes, check board position and 56 pt accessibility rows. No product behavior changes here.
+
 ## Docs DI-03 DS-15 DS-24 ST-07 · 2027-01-01
 
 Codex isolated codex/integration-79 from Build 356 at a083beba. Keep the worker lanes separate. Root Docs checks the regular file and stored bytes before publishing a photo batch, excerpt image, card background, cover, backdrop, replacement or markup. Reuse the existing throwing verification path. No shared store, picker, drawing engine or format change.
