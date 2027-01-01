@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs WD-15 TK-22 · 2027-01-01
+
+Local codex/integration-79, separate from frozen Build 356. Verified Freebuff finding 2. Calendar Daily Note previews use the four TextBlockIndex paragraph delimiters including CRLF as one Character. Preserve empty rows, U+2028 soft breaks, depth filtering, cover, three-line bound, 256-character input and 120-character output. No change to note storage. Splitting only on LF could include nested page text in the calendar or drop later root paragraphs. Added a hosted test with a soft break inside the child, empty child row, emoji and following root. Portable coverage also checks the two task date control paths.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | WD-15 TK-22 | python -B -X utf8 Regression/check.py and git diff --check | Passed | 449 portable tests. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | WD-15 TK-22 | python -B -X utf8 Regression/check.py --full | Unverified | Swift and Xcode unavailable on Windows. Run package, tables, hosted Debug and Release and physical P9 in both handwriting modes. |
+
+Run DocsPlanningTests. Compare root-only excerpts on saved and mounted notes in Calendar with LF, CR, CRLF and U+2029. Confirm missing days remain absent and notes remain unchanged. No push. Roll back only this change by local revert.
+
 ### Docs TK-19 TK-22 · 2027-01-01
 
 Local codex/integration-79, separate from frozen Build 356. Verified Freebuff finding 1. Task Details and Add Task now use DocsTaskTiming for both the initial date and date picker changes. Keep the reminder default one hour ahead and its selected instant exact. No migration or writes merely from opening a task. Date-only fields inherited the sheet opening time. Schedules should use local noon and deadlines the last second of the chosen day. New hosted coverage checks both US DST transitions.

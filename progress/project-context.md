@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs WD-15 TK-22 · 2027-01-01
+
+Verified Freebuff finding 2. Calendar Daily Note previews use the four TextBlockIndex paragraph delimiters including CRLF as one Character. Preserve empty rows, U+2028 soft breaks, depth filtering, cover, three-line bound, 256-character input and 120-character output. No change to note storage.
+
 ## Docs TK-19 TK-22 · 2027-01-01
 
 Verified Freebuff finding 1. Task Details and Add Task now use DocsTaskTiming for both the initial date and date picker changes. Keep the reminder default one hour ahead and its selected instant exact. No migration or writes merely from opening a task.

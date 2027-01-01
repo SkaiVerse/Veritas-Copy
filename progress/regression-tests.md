@@ -28,6 +28,8 @@ BL-13 BL-14 DS-04 DS-17 TK-20 · Whitespace-only overrides could hide titles. Sw
 
 TK-19 TK-22 · Date-only fields inherited the sheet opening time. Schedules should use local noon and deadlines the last second of the chosen day. New hosted coverage checks both US DST transitions. Set, change and clear in both sheets, compare with Calendar and task popover, check overdue before and after midnight, and confirm a timed reminder retains its minutes.
 
+WD-15 TK-22 · Splitting only on LF could include nested page text in the calendar or drop later root paragraphs. Added a hosted test with a soft break inside the child, empty child row, emoji and following root. Portable coverage also checks the two task date control paths. Run DocsPlanningTests. Compare root-only excerpts on saved and mounted notes in Calendar with LF, CR, CRLF and U+2029. Confirm missing days remain absent and notes remain unchanged.
+
 ## Required coverage
 
 - Every code change requires the full automated suite plus relevant device cases. Trace dependencies in both directions. Run all rows for a release or major replacement. If replacing an implementation, list existing capabilities and verify parity one by one.

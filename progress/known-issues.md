@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs WD-15 TK-22 · 2027-01-01
+
+Splitting only on LF could include nested page text in the calendar or drop later root paragraphs. Added a hosted test with a soft break inside the child, empty child row, emoji and following root. Portable coverage also checks the two task date control paths.
+
 ## Docs TK-19 TK-22 · 2027-01-01
 
 Date-only fields inherited the sheet opening time. Schedules should use local noon and deadlines the last second of the chosen day. New hosted coverage checks both US DST transitions.

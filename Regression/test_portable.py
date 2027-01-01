@@ -3533,6 +3533,17 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
                 verify_results(summary, inventory, inventory - {case})
 
+    def test_task_date_and_daily_preview_boundaries(self):
+        editor = Path("App/Sources/Editor")
+        dates = (editor / "DocsTasksAndDaily.swift").read_text(encoding="utf-8")
+        self.assertEqual(dates.count("DocsTaskTiming.initialDate(for: field, calendar: calendar)"), 2)
+        self.assertGreaterEqual(dates.count("DocsTaskTiming.date(picked, for: field, calendar: calendar)"), 2)
+        plan = (editor / "DocsPlanning.swift").read_text(encoding="utf-8")
+        preview = plan.split("struct DocsDailyPreview", 1)[1].split("struct DocsTaskScan", 1)[0]
+        for token in (r'"\n"', r'"\r"', r'"\r\n"', r'"\u{2029}"', "prefix(256)", "prefix(120)",
+                      "blocks[index].depth == 0", "omittingEmptySubsequences: false"):
+            self.assertIn(token, preview)
+
     def test_break_flow_keeps_its_owner_and_bounds_the_following_line(self):
         source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
         self.assertIn("isPageBreak: content == .pageBreak", source)

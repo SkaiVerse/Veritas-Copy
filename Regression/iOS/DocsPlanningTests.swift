@@ -30,6 +30,17 @@ final class DocsPlanningTests: XCTestCase {
         XCTAssertThrowsError(try DocsTaskWorkspace.locate(row, in: &changed))
     }
 
+    func testDailyPreviewSkipsNestedParagraphsAcrossAllBlockSeparators() throws {
+        for separator in ["\n", "\r", "\r\n", "\u{2029}"] {
+            var note = dated(TextNoteDay(Date()))
+            note.richBodyPlainText = ["Root 🌊", "Private\u{2028}Still private", "", "End"].joined(separator: separator)
+            note.textBlocks = [TextBlock(kind: .page), TextBlock(depth: 1), TextBlock(depth: 1), TextBlock()]
+            let card = NoteCardSummary(from: note)
+            let preview = try XCTUnwrap(DocsDailyPreview(note, card: card))
+            XCTAssertEqual(preview.excerpt, "Root 🌊 · End", separator.debugDescription)
+        }
+    }
+
     func testDailyPreviewUsesOnlyBoundedRootTextAndTheMatchingDay() throws {
         let day = TextNoteDay(Date())
         var note = dated(day)

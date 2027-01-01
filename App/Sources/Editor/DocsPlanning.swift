@@ -641,7 +641,11 @@ struct DocsDailyPreview {
             VeritasLibraryStore.isContentAddressedAssetName($0) ? $0 : nil
         }
         position = note.textPageStyle?.coverPosition ?? 0.5
-        let lines = note.richBodyPlainText.prefix(256).split(separator: "\n", omittingEmptySubsequences: false)
+        // Match TextBlockIndex.offsets. Swift treats CRLF as one Character.
+        // A soft line break (U+2028) stays inside its owning paragraph.
+        let lines = note.richBodyPlainText.prefix(256).split(omittingEmptySubsequences: false) {
+            $0 == "\n" || $0 == "\r" || $0 == "\r\n" || $0 == "\u{2029}"
+        }
         var values: [String] = []
         for (index, line) in lines.enumerated() {
             if let blocks = note.textBlocks {
