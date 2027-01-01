@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs BM-14 BM-16 DI-07 AC-01 AC-02 AC-16 AC-18 KA-06 · 2027-01-01
+
+Integrate Gemini G15–G17 from 17b500d7 through 7e0629b8. Bind ordered Docs picker teardown to a per-coordinator cancellation token. Reserve each callback slot before image preparation, reject ambiguous photo IDs before caption matching, and retain the four-photo unordered route. Keep large photos out of joined rows. Retain existing main-actor fixtures and localized labels with improved code controls and equation fallback.
+
 ## Docs BM-03 BM-04 BM-18 AC-10 KA-06 · 2027-01-01
 
 Align page-break pickup and selection with the visible cut for an empty owner. Retain the actual text in mixed rows. Resolve a hold from the starting point, check row bounds and scaled travel, and recheck the recognized hit before pickup. Keep taps lightweight and leave selected-row drag unchanged.

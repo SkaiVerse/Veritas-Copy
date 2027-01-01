@@ -23,6 +23,10 @@ enum DocsSourcePresentation {
         default: return false
         }
     }
+
+    static func canSave(_ source: String) -> Bool {
+        !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 }
 
 private struct DocsSyntaxPicker: View {
@@ -40,6 +44,8 @@ private struct DocsSyntaxPicker: View {
     var body: some View {
         Button { presented = true } label: {
             Image(systemName: themes ? "paintbrush" : "chevron.left.forwardslash.chevron.right")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel(themes ? "Choose syntax theme" : "Choose language")
         .accessibilityValue(Text(options.first(where: { $0.id == selection })?.name ?? selection))
@@ -216,11 +222,12 @@ struct DocsCodeEditorSheet: View {
             }
         } label: {
             HStack(spacing: 5) {
-                Text(showPreview ? "Preview" : "Code").font(.headline)
+                Text(showPreview ? "Preview" : "Code").font(.headline).lineLimit(1)
                 Image(systemName: "chevron.down").font(.caption2.bold())
             }
             .foregroundStyle(fgColor)
             .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .accessibilityLabel("Code options")
         .accessibilityValue(Text("\(resolvedLanguage.displayName), \(resolvedTheme.displayName)"))
@@ -293,6 +300,8 @@ struct DocsCodeEditorSheet: View {
                         UIAccessibility.post(notification: .announcement, argument: "Copied code source")
                     } label: {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .tint(fgColor)
                     .accessibilityLabel(copied ? "Source copied" : "Copy source")
@@ -311,8 +320,9 @@ struct DocsCodeEditorSheet: View {
                                 .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
-                        .disabled(source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(!DocsSourcePresentation.canSave(source))
                         .accessibilityLabel("Save code")
+                        .accessibilityHint(DocsSourcePresentation.canSave(source) ? "" : "Enter code before saving")
                     }
                 }
             }
@@ -357,6 +367,10 @@ struct DocsEquationPreview {
         }
     }
 
+    static func previewAccessibilityLabel(issue: String?, displayed: String) -> String {
+        issue == nil ? displayed : "Last valid preview: \(displayed)"
+    }
+
     private(set) var image: UIImage?
     private(set) var renderedSource: String?
     private(set) var issue: String?
@@ -375,8 +389,13 @@ struct DocsEquationPreview {
         } catch {
             issue = error.localizedDescription
             if let previous = renderedSource, renderedDark != dark {
-                image = try? TextContentRenderer.equation(previous, dark: dark)
-                renderedDark = dark
+                if let rerendered = try? TextContentRenderer.equation(previous, dark: dark) {
+                    image = rerendered
+                    renderedDark = dark
+                } else {
+                    image = nil
+                    renderedSource = nil
+                }
             }
         }
     }
@@ -449,9 +468,21 @@ struct DocsEquationEditorSheet: View {
                                 .resizable()
                                 .scaledToFit()
                                 .frame(maxWidth: .infinity, minHeight: 84, maxHeight: 132, alignment: .center)
-                                .accessibilityLabel(current.renderedSource ?? source)
+                                .accessibilityLabel(DocsEquationPreview.previewAccessibilityLabel(
+                                    issue: current.issue,
+                                    displayed: current.renderedSource ?? source
+                                ))
+                        } else if current.issue != nil {
+                            ScrollView {
+                                Text(source)
+                                    .font(.system(.body, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 84, maxHeight: 132, alignment: .center)
                         } else {
-                            Text(current.issue == nil ? "Equation preview appears here" : source)
+                            Text("Equation preview appears here")
                                 .font(.system(.body, design: .monospaced))
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, minHeight: 84, maxHeight: 132, alignment: .center)
@@ -573,11 +604,13 @@ struct DocsEquationEditorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(readOnly ? "Done" : "Cancel") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
                 }
                 if !readOnly {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Save") { save(.equation(source)) }
-                            .disabled(source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .disabled(!DocsSourcePresentation.canSave(source))
+                            .accessibilityHint(DocsSourcePresentation.canSave(source) ? "" : "Enter TeX before saving")
                     }
                 }
             }

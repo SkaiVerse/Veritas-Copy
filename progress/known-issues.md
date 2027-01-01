@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs BM-14 BM-16 DI-07 AC-01 AC-02 AC-16 AC-18 KA-06 · 2027-01-01
+
+A late picker completion could outlive its sheet. A duplicate ID with a different caption still passed the first uniqueness guard. New coverage counts IDs independently. The picker hook affects ordered batches only. Verify UIKit teardown and physical cancellation.
+
 ## Docs BM-03 BM-04 BM-18 AC-10 KA-06 · 2027-01-01
 
 The previous highlight united the blank line with a rectangle at the exclusion top. A hold also used its latest point alone, so short drift across a boundary could select the next row. Device delivery remains open.

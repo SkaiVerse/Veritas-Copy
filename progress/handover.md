@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs BM-14 BM-16 DI-07 AC-01 AC-02 AC-16 AC-18 KA-06 · 2027-01-01
+
+Local codex/integration-78, separate from frozen Build 355. Integrate Gemini G15–G17 from 17b500d7 through 7e0629b8. Bind ordered Docs picker teardown to a per-coordinator cancellation token. Reserve each callback slot before image preparation, reject ambiguous photo IDs before caption matching, and retain the four-photo unordered route. Keep large photos out of joined rows. Retain existing main-actor fixtures and localized labels with improved code controls and equation fallback. A late picker completion could outlive its sheet. A duplicate ID with a different caption still passed the first uniqueness guard. New coverage counts IDs independently. The picker hook affects ordered batches only. Verify UIKit teardown and physical cancellation.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | BM-14 BM-16 DI-07 AC-01 AC-02 AC-16 AC-18 KA-06 | python -B -X utf8 Regression/check.py and git diff --check | Passed | 444 portable tests. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | BM-14 BM-16 DI-07 AC-01 AC-02 AC-16 AC-18 KA-06 | python -B -X utf8 Regression/check.py --full | Unverified | Swift and Xcode unavailable on Windows. Run package, tables, hosted Debug and Release and physical P9 in both handwriting modes. |
+
+Run GeminiMediaTests and GeminiDocsToolsTests. Cancel and retry a five-photo batch with one failed middle item. Check duplicate callbacks, stale caption, group sizes, source round trips, custom themes, dark equation errors and VoiceOver in both panes. No push. Roll back only this change by local revert.
+
 ### Docs BM-03 BM-04 BM-18 AC-10 KA-06 · 2027-01-01
 
 Local codex/integration-78, separate from frozen Build 355. Align page-break pickup and selection with the visible cut for an empty owner. Retain the actual text in mixed rows. Resolve a hold from the starting point, check row bounds and scaled travel, and recheck the recognized hit before pickup. Keep taps lightweight and leave selected-row drag unchanged. The previous highlight united the blank line with a rectangle at the exclusion top. A hold also used its latest point alone, so short drift across a boundary could select the next row. Device delivery remains open.

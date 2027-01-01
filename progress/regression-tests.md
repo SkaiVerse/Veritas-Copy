@@ -6,6 +6,8 @@ Build 354 reopened CL-112, AC-07 and BK-14. Compile the private board commit pat
 
 BM-03 BM-04 BM-18 AC-10 KA-06 · The previous highlight united the blank line with a rectangle at the exclusion top. A hold also used its latest point alone, so short drift across a boundary could select the next row. Device delivery remains open. Run DocsBlockOrganizerTests.testBreakSelectionFollowsRenderedGutterInsteadOfEmptyOwner and testStageHoldCannotCrossRowsOrFollowScrollingContent. Try early and late cuts at two widths, Pageless and Pages, both split panes and zoom. Hold at row edges, scroll, cancel and retest native text editing and second-hold lift.
 
+BM-14 BM-16 DI-07 AC-01 AC-02 AC-16 AC-18 KA-06 · A late picker completion could outlive its sheet. A duplicate ID with a different caption still passed the first uniqueness guard. New coverage counts IDs independently. The picker hook affects ordered batches only. Verify UIKit teardown and physical cancellation. Run GeminiMediaTests and GeminiDocsToolsTests. Cancel and retry a five-photo batch with one failed middle item. Check duplicate callbacks, stale caption, group sizes, source round trips, custom themes, dark equation errors and VoiceOver in both panes.
+
 ## Required coverage
 
 - Every code change requires the full automated suite plus relevant device cases. Trace dependencies in both directions. Run all rows for a release or major replacement. If replacing an implementation, list existing capabilities and verify parity one by one.

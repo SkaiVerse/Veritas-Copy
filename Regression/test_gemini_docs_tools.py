@@ -86,6 +86,25 @@ class GeminiDocsToolsPortableTests(unittest.TestCase):
         code_view = src[src.index("struct DocsCodeEditorSheet"):src.index("struct DocsEquationEditorSheet")]
         self.assertEqual(code_view.count("DocsSynchronizedCodeEditor("), 1)
 
+        # G16: 44x44 targets on syntax pickers and copy button, compact Preview/Code menu title, VO save hint.
+        picker = src[src.index("private struct DocsSyntaxPicker"):src.index("struct DocsSyntaxOption")]
+        self.assertIn(".frame(minWidth: 44, minHeight: 44)", picker)
+        self.assertIn("static func canSave(_ source: String) -> Bool", src)
+        self.assertIn('Text(showPreview ? "Preview" : "Code").font(.headline).lineLimit(1)', code_view)
+        self.assertIn(".frame(minWidth: 44, minHeight: 44)", code_view)
+        self.assertIn('.accessibilityHint(DocsSourcePresentation.canSave(source) ? "" : "Enter code before saving")', code_view)
+
+        # G17: equation preview clears stale renderedSource on failed appearance rerender, announces last valid preview,
+        # scrolls long fallback monospace source, adds Escape shortcut on Cancel/Done, and VO hint on Save.
+        eq_preview = src[src.index("struct DocsEquationPreview"):src.index("struct DocsEquationEditorSheet")]
+        self.assertIn("static func previewAccessibilityLabel(issue: String?, displayed: String) -> String", eq_preview)
+        self.assertIn("renderedSource = nil", eq_preview)
+        eq_sheet = src[src.index("struct DocsEquationEditorSheet"):src.index("private struct DocsCodePreviewTextView")]
+        self.assertIn("DocsEquationPreview.previewAccessibilityLabel(", eq_sheet)
+        self.assertIn("} else if current.issue != nil {\n                            ScrollView {", eq_sheet)
+        self.assertIn(".keyboardShortcut(.cancelAction)", eq_sheet)
+        self.assertIn('.accessibilityHint(DocsSourcePresentation.canSave(source) ? "" : "Enter TeX before saving")', eq_sheet)
+
     def test_b05_page_card_reset_target_and_vo_cues(self):
         root = Path(__file__).resolve().parent.parent
         card = (root / "App/Sources/Editor/DocsPageCard.swift").read_text(encoding="utf-8")

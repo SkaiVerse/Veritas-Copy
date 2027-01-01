@@ -103,6 +103,40 @@ final class GeminiDocsToolsTests: XCTestCase {
     }
 
     @MainActor
+    func testG04CodeSavePreservesWhitespaceEmojiAndCustomMetadata() {
+        XCTAssertFalse(DocsSourcePresentation.canSave(""))
+        XCTAssertFalse(DocsSourcePresentation.canSave("  \t\n  "))
+        let sample = "\t  let badge = \"😀\" // " + String(repeating: "x", count: 400) + "\n"
+        XCTAssertTrue(DocsSourcePresentation.canSave(sample))
+
+        let unchanged = DocsCodeSaveOptions(
+            legacy: .swift,
+            originalLanguage: "custom-lang",
+            originalTheme: "custom-theme",
+            language: DocsCodeLanguage.resolved(id: "custom-lang", fallback: .swift),
+            theme: DocsCodeTheme.resolved(id: "custom-theme")
+        )
+        XCTAssertEqual(unchanged.languageID, "custom-lang")
+        XCTAssertEqual(unchanged.themeID, "custom-theme")
+
+        let languages = DocsSyntaxOption.list(themes: false, dark: true, original: "custom-lang")
+        XCTAssertEqual(languages.first?.id, "custom-lang")
+        XCTAssertEqual(languages.first?.name, "custom-lang (Custom)")
+        let themes = DocsSyntaxOption.list(themes: true, dark: true, original: "custom-theme")
+        XCTAssertEqual(themes.first?.id, "custom-theme")
+        XCTAssertEqual(themes.first?.name, "custom-theme (Custom)")
+    }
+
+    @MainActor
+    func testG04EquationPreviewAccessibilityDistinguishesLastValidFromCurrent() {
+        XCTAssertEqual(DocsEquationPreview.previewAccessibilityLabel(issue: nil, displayed: "x^2"), "x^2")
+        XCTAssertEqual(
+            DocsEquationPreview.previewAccessibilityLabel(issue: "Incomplete expression", displayed: "x^2"),
+            "Last valid preview: x^2"
+        )
+    }
+
+    @MainActor
     func testB05CardLayoutLimitAndLegacyEmojiSlots() {
         XCTAssertTrue(DocsCardLayout.sideBySide(size: CGSize(width: 570, height: 386), accessibility: false))
         XCTAssertFalse(DocsCardLayout.sideBySide(size: CGSize(width: 569, height: 386), accessibility: false))

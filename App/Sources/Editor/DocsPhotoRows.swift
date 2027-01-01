@@ -45,6 +45,23 @@ struct DocsPreparedPhoto {
     }
 }
 
+final class DocsPhotoBatchCancellation {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        lock.unlock()
+    }
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+}
+
 /// D01.1: Bounded concurrent loader that keeps picker selection order independent of
 /// completion timing and releases temporary encoded buffers immediately after downsampling.
 enum DocsPhotoBatchLoader {
@@ -53,18 +70,21 @@ enum DocsPhotoBatchLoader {
         var nextIndex = 0
         var inFlight = 0
         var results: [Int: DocsPreparedPhoto] = [:]
+        var completedIndices = Set<Int>()
         var finished = false
     }
 
     static func loadOrdered(
         count: Int,
         maxConcurrency: Int = DocsPhotoBatchOrdering.maxConcurrentLoads,
+        isCancelled: (() -> Bool)? = nil,
         loadItem: @escaping (Int, @escaping (UIImage?) -> Void) -> Void,
         completion: @escaping (DocsPhotoBatchResult) -> Void
     ) {
         let total = max(0, count)
         guard total > 0 else {
             DispatchQueue.main.async {
+                guard isCancelled?() != true else { return }
                 completion(DocsPhotoBatchResult(prepared: [], failedPositions: [], totalCount: 0))
             }
             return
@@ -73,40 +93,72 @@ enum DocsPhotoBatchLoader {
         let state = State()
 
         func pump() {
+            if isCancelled?() == true {
+                state.lock.lock()
+                state.finished = true
+                state.results.removeAll(keepingCapacity: false)
+                state.lock.unlock()
+                return
+            }
+
             var toLaunch: [Int] = []
             var finishedResult: DocsPhotoBatchResult?
 
             state.lock.lock()
-            while state.inFlight < limit && state.nextIndex < total {
-                toLaunch.append(state.nextIndex)
-                state.nextIndex += 1
-                state.inFlight += 1
-            }
-            if state.inFlight == 0 && state.nextIndex >= total && !state.finished {
-                state.finished = true
-                let assembled = DocsPhotoBatchOrdering.assemble(totalCount: total, resultsByIndex: state.results)
-                state.results.removeAll(keepingCapacity: false)
-                finishedResult = DocsPhotoBatchResult(
-                    prepared: assembled.items,
-                    failedPositions: assembled.failedPositions,
-                    totalCount: assembled.totalCount
-                )
+            if !state.finished {
+                while state.inFlight < limit && state.nextIndex < total {
+                    toLaunch.append(state.nextIndex)
+                    state.nextIndex += 1
+                    state.inFlight += 1
+                }
+                if state.inFlight == 0 && state.nextIndex >= total {
+                    state.finished = true
+                    let assembled = DocsPhotoBatchOrdering.assemble(totalCount: total, resultsByIndex: state.results)
+                    state.results.removeAll(keepingCapacity: false)
+                    finishedResult = DocsPhotoBatchResult(
+                        prepared: assembled.items,
+                        failedPositions: assembled.failedPositions,
+                        totalCount: assembled.totalCount
+                    )
+                }
             }
             state.lock.unlock()
 
             for index in toLaunch {
                 loadItem(index) { image in
-                    let photo = autoreleasepool { image.flatMap { DocsPreparedPhoto($0, mapped: true) } }
+                    // Claim the slot before preparing bytes. A repeated callback must
+                    // never beat the first one just because its image is smaller.
                     state.lock.lock()
-                    if let photo { state.results[index] = photo }
+                    guard state.completedIndices.insert(index).inserted else {
+                        state.lock.unlock()
+                        return
+                    }
+                    state.lock.unlock()
+                    let cancelled = isCancelled?() == true
+                    let photo: DocsPreparedPhoto? = cancelled ? nil : autoreleasepool {
+                        image.flatMap { DocsPreparedPhoto($0, mapped: true) }
+                    }
+                    let cancelledNow = cancelled || isCancelled?() == true
+                    state.lock.lock()
+                    if cancelledNow {
+                        state.finished = true
+                        state.results.removeAll(keepingCapacity: false)
+                    } else if !state.finished, let photo {
+                        state.results[index] = photo
+                    }
                     state.inFlight -= 1
                     state.lock.unlock()
-                    DispatchQueue.global(qos: .userInitiated).async { pump() }
+                    if !cancelledNow {
+                        DispatchQueue.global(qos: .userInitiated).async { pump() }
+                    }
                 }
             }
 
-            if let finishedResult {
-                DispatchQueue.main.async { completion(finishedResult) }
+            if let finishedResult, isCancelled?() != true {
+                DispatchQueue.main.async {
+                    guard isCancelled?() != true else { return }
+                    completion(finishedResult)
+                }
             }
         }
 
@@ -124,10 +176,11 @@ struct DocsPhotoFollowup {
     func resolve(in document: VeritasDocument, current: DocsInsertionOrigin) -> VeritasImageObject? {
         guard document.id == owner, current == origin, document.deletedAt == nil,
               document.layoutMode == .textDocument else { return nil }
-        return document.images.first {
-            $0.id == photo.id && !$0.isLocked && $0.assetFilename == photo.assetFilename &&
-                $0.markupFilename == photo.markupFilename && $0.caption == photo.caption
-        }
+        let matches = document.images.filter { $0.id == photo.id }
+        guard matches.count == 1, let match = matches.first, !match.isLocked,
+              match.assetFilename == photo.assetFilename, match.markupFilename == photo.markupFilename,
+              match.caption == photo.caption else { return nil }
+        return match
     }
 }
 
@@ -309,7 +362,7 @@ struct DocsPhotoRows {
             if let existingGroup {
                 let members = images.filter { $0.groupID == existingGroup }
                 guard members.count < maxItemsPerRow,
-                      members.allSatisfy({ $0.isAnchored && !$0.isLocked && visible.contains($0.id) }) else { return nil }
+                      members.allSatisfy({ $0.isAnchored && !$0.isLocked && $0.displaySize != .large && visible.contains($0.id) }) else { return nil }
                 updated[i].anchorCharIndex = images[j].anchorCharIndex
                 updated[i].groupID = existingGroup
                 updated[i].displaySize = .auto

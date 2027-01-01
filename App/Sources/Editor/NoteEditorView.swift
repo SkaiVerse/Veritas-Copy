@@ -3388,7 +3388,12 @@ struct PhotoLibraryPickerView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
 
+    static func dismantleUIViewController(_ controller: PHPickerViewController, coordinator: Coordinator) {
+        coordinator.batchCancellation.cancel()
+    }
+
     final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+        let batchCancellation = DocsPhotoBatchCancellation()
         private let finishLock = NSLock()
         private var didFinish = false
 
@@ -3420,10 +3425,13 @@ struct PhotoLibraryPickerView: UIViewControllerRepresentable {
             let providers = results.map(\.itemProvider)
             let targetOrdered = parent.ordered || parent.onBatchResult != nil
             if targetOrdered {
+                let cancellation = batchCancellation
                 DocsPhotoBatchLoader.loadOrdered(
                     count: providers.count,
                     maxConcurrency: DocsPhotoBatchOrdering.maxConcurrentLoads,
+                    isCancelled: { cancellation.isCancelled },
                     loadItem: { index, done in
+                        guard !cancellation.isCancelled else { done(nil); return }
                         let provider = providers[index]
                         guard provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) else {
                             done(nil)
@@ -3431,7 +3439,7 @@ struct PhotoLibraryPickerView: UIViewControllerRepresentable {
                         }
                         provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
                             let image: UIImage? = autoreleasepool {
-                                guard let data else { return nil }
+                                guard !cancellation.isCancelled, let data else { return nil }
                                 return PDFAndExportManager.downsampledImage(data: data, maxPixelEdge: 2048.0)
                             }
                             done(image)
