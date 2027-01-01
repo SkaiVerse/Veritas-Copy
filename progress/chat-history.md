@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs DS-02 BM-09 · 2027-01-01
+
+One CircleCI run authorized for a083beba. Independent changes remain local. Keep Codex single-agent alongside Gemini, DeepSeek and Freebuff.
+
 ## Docs AC-10 CL-96 · 2027-01-01
 
 Build 355 consumed the single authorized run. Continue local work with no further push. Use one Codex session, leave external workspaces independent and preserve both handwriting modes.

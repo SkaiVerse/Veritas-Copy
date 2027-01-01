@@ -2026,6 +2026,40 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     }
 
     @MainActor
+    func testHeadingStylePreservesCaretAndSubsequentTypingInEitherPane() async throws {
+        for secondary in [false, true] {
+            try await mounted(try seed(), secondary: secondary) { _, body in
+                let apply = try XCTUnwrap(body.onStyle)
+                let original = body.textStorage.string
+                let caret = NSRange(location: secondary ? 7 : 3, length: 0)
+                body.selectedRange = caret
+                apply(.toggleItalic, nil)
+                XCTAssertEqual(body.selectedRange, caret)
+                let next = try XCTUnwrap(body.typingAttributes[.font] as? UIFont)
+                XCTAssertTrue(next.fontDescriptor.symbolicTraits.contains(.traitItalic))
+                for index in [0, 6, 8] {
+                    let font = try XCTUnwrap(body.textStorage.attribute(.font, at: index,
+                                                                        effectiveRange: nil) as? UIFont)
+                    XCTAssertEqual(font.fontDescriptor.symbolicTraits.contains(.traitItalic), index < 7)
+                }
+                body.insertText("X")
+                XCTAssertEqual(body.textStorage.string, (original as NSString).replacingCharacters(in: caret, with: "X"))
+                let inserted = try XCTUnwrap(body.textStorage.attribute(.font, at: caret.location,
+                                                                       effectiveRange: nil) as? UIFont)
+                XCTAssertTrue(inserted.fontDescriptor.symbolicTraits.contains(.traitItalic))
+
+                let explicit = NSRange(location: 1, length: 2)
+                body.selectedRange = explicit
+                apply(.toggleUnderline, nil)
+                XCTAssertEqual(body.selectedRange, explicit)
+                XCTAssertEqual(body.textStorage.attribute(.underlineStyle, at: 0, effectiveRange: nil) as? Int ?? 0, 0)
+                XCTAssertEqual(body.textStorage.attribute(.underlineStyle, at: 1, effectiveRange: nil) as? Int,
+                               NSUnderlineStyle.single.rawValue)
+            }
+        }
+    }
+
+    @MainActor
     func testHeadingReturnAndFormatOnlyPasteOnDifferentWords() async throws {
         try await mounted(try seed()) { run, body in
             let apply = try XCTUnwrap(body.onStyle)

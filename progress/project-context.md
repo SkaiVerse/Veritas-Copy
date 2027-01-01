@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs DS-02 BM-09 DS-21 · 2027-01-01
+
+Keep the original caret separate from the temporary heading range when applying Aa inline styles. Refresh only the affected typing attribute. Existing native ranges, list commands, undo snapshot and both split pane owners are preserved.
+
 ## Docs AC-10 AC-11 CL-96 CL-104 CL-108 · 2027-01-01
 
 Build 355 compiled. Keep the exact bottom of the TextKit line for exclusions. Size inline Collection tables from filtered visible rows, collapsed groups, footer and actual row metrics. Retain measured Gallery and Board layout, Classic, placement caps and undo. Trace each hosted insertion, undo and redo phase.

@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs DS-02 BM-09 DS-21 · 2027-01-01
+
+The prior heading scope test checked range computation only. The common formatting epilogue selected the entire heading and risked replacing it on the next typed character. Physical keyboard and undo behavior remain unverified.
+
 ## Docs AC-10 AC-11 CL-96 CL-104 CL-108 · 2027-01-01
 
 CircleCI 355 at 931cdf6a passed portable, package and table checks. Both suffixes in DocsBreakR6Tests placed the next line at 40.57421875 instead of 129 or later. Rounding to 41 left its origin outside the exclusion. The simulator then stopped producing output for 10 minutes after direct Collection publication and repeated Optional<CGFloat> updates. The old 36-point estimate disagreed with 42-point rows and fed lazy measurements back to the parent. No stack was captured. The timeout cause is unconfirmed. No IPA.

@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs DS-02 BM-09 DS-21 · 2027-01-01
+
+Local codex/integration-79, separate from frozen Build 356. Keep the original caret separate from the temporary heading range when applying Aa inline styles. Refresh only the affected typing attribute. Existing native ranges, list commands, undo snapshot and both split pane owners are preserved. The prior heading scope test checked range computation only. The common formatting epilogue selected the entire heading and risked replacing it on the next typed character. Physical keyboard and undo behavior remain unverified.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | DS-02 BM-09 DS-21 | python -B -X utf8 Regression/check.py and git diff --check | Passed | 444 portable tests. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | DS-02 BM-09 DS-21 | python -B -X utf8 Regression/check.py --full | Unverified | Swift and Xcode unavailable on Windows. Run package, tables, hosted Debug and Release and physical P9 in both handwriting modes. |
+
+Run DocsInsertionWorkflowTests.testHeadingStylePreservesCaretAndSubsequentTypingInEitherPane. Apply italic mid-heading and at the end, type, undo, redo, format a partial range and reopen. Repeat with mixed links, composition, Classic and both split panes. No push. Roll back only this change by local revert.
+
 ### Docs AC-10 AC-11 CL-96 CL-104 CL-108 · 2027-01-01
 
 Local codex/integration-78, separate from frozen Build 355. Build 355 compiled. Keep the exact bottom of the TextKit line for exclusions. Size inline Collection tables from filtered visible rows, collapsed groups, footer and actual row metrics. Retain measured Gallery and Board layout, Classic, placement caps and undo. Trace each hosted insertion, undo and redo phase. CircleCI 355 at 931cdf6a passed portable, package and table checks. Both suffixes in DocsBreakR6Tests placed the next line at 40.57421875 instead of 129 or later. Rounding to 41 left its origin outside the exclusion. The simulator then stopped producing output for 10 minutes after direct Collection publication and repeated Optional<CGFloat> updates. The old 36-point estimate disagreed with 42-point rows and fed lazy measurements back to the parent. No stack was captured. The timeout cause is unconfirmed. No IPA.

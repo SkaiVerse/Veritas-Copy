@@ -15847,7 +15847,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         func executeResolved(_ cmd: TextDocFormatCommand, on tv: UITextView, copied: DocsFormat?, heading: NSRange? = nil) {
-            let sel = heading ?? tv.selectedRange
+            let originalSelection = tv.selectedRange
+            let sel = heading ?? originalSelection
             let storage = tv.textStorage
             switch cmd {
             case .undo:
@@ -16247,7 +16248,24 @@ private struct TextDocRichTextView: UIViewRepresentable {
             case .toggleChecklist, .toggleBulletList, .toggleNumberedList, .noList, .indent, .pasteFormat,
                  .insertText, .insertDivider, .separator, .insertLink: break
             default:
-                if sel.length > 0 && NSMaxRange(sel) <= storage.length {
+                if let heading, originalSelection.length == 0, heading.length > 0,
+                   NSMaxRange(heading) <= storage.length {
+                    // The heading was a formatting target only. Selecting it here
+                    // would replace the entire heading on the next keystroke.
+                    tv.selectedRange = originalSelection
+                    savedSelectionRange = originalSelection
+                    let sample = min(NSMaxRange(heading) - 1, max(heading.location, originalSelection.location - 1))
+                    let key: NSAttributedString.Key
+                    switch cmd {
+                    case .toggleUnderline: key = .underlineStyle
+                    case .toggleStrikethrough: key = .strikethroughStyle
+                    case .highlight: key = .backgroundColor
+                    case .setTextColor: key = .foregroundColor
+                    default: key = .font
+                    }
+                    // Do not copy link, attachment or paragraph metadata to the caret.
+                    tv.typingAttributes[key] = storage.attribute(key, at: sample, effectiveRange: nil)
+                } else if sel.length > 0 && NSMaxRange(sel) <= storage.length {
                     tv.selectedRange = sel
                     savedSelectionRange = sel
                 }
