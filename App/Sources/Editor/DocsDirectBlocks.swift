@@ -401,6 +401,15 @@ struct DocsDirectLayout: Identifiable {
             bounds = body.caretRect(for: pos).offsetBy(dx: 0, dy: -top)
         }
         guard !bounds.isNull, bounds.minY.isFinite, bounds.maxY.isFinite else { throw TextBlockError.stale }
+        if (body as? WordUndoTextView)?.reservesParagraphGaps == true,
+           range.location < body.textStorage.length,
+           let font = body.textStorage.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont {
+            let metrics = DocsStyleScope.rowMetrics(TextDocBlockStyle.resolved(font))
+            let padding = min(metrics.gap / 2, max(0, (metrics.height - font.lineHeight) / 2))
+            let above = min(max(0, bounds.minY + top), padding)
+            bounds.origin.y -= above
+            bounds.size.height += above + padding
+        }
         let left = min(flow.insets[i] ?? 0, max(0, bounds.minX), max(0, width - 44))
         return CGRect(x: left, y: bounds.minY + top, width: width - left, height: max(1, bounds.height))
     }

@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs DS-02 DS-21 BM-18 BL-07 · 2027-01-01
+
+Local candidate codex/integration-76. In the modern Aa menu use More for role choices, ellipsis for typography and keep advanced controls available. Apply inline traits and font changes to an existing heading at the caret. Preserve explicit ranges and ordinary body typing. Use font-aware spacing and selection padding in pageless Docs only.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | DS-02 DS-21 BM-18 BL-07 | python -B Regression/check.py and git diff --check | Passed | 442 portable tests. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | DS-02 DS-21 BM-18 BL-07 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run DocsWritingR72Tests and compare compact and full-width palettes, role heights and wrapped selection against iPad references. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs BM-10 BL-07 AC-07 CL-112 · 2027-01-01
 
 Local candidate codex/integration-76. A gap below an owned card or media preview lacked an independent offset. Verify its live owner ID and end position and insert the first keystroke as one undoable sibling edit. New board anchors omit the generated paragraph. Default sketch and board labels stay available in metadata, custom titles stay visible.

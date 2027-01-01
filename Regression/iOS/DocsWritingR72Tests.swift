@@ -5,6 +5,19 @@ import DocumentModel
 
 final class DocsWritingR72Tests: XCTestCase {
     @MainActor
+    func testAaCaretTargetsHeadingWithoutStylingNextParagraph() {
+        let title = NSMutableAttributedString(string: "Name\nBody", attributes: [.font: UIFont.systemFont(ofSize: 15)])
+        let first = NSRange(location: 0, length: 4)
+        title.addAttribute(.font, value: UIFont.boldSystemFont(ofSize: 23), range: first)
+        let caret = NSRange(location: 3, length: 0)
+        XCTAssertEqual(DocsStyleScope.headingRange(caret, in: title, command: .toggleItalic), first)
+        XCTAssertNil(DocsStyleScope.headingRange(first, in: title, command: .toggleItalic))
+        XCTAssertNil(DocsStyleScope.headingRange(NSRange(location: 6, length: 0), in: title, command: .toggleBold))
+        XCTAssertNil(DocsStyleScope.headingRange(caret, in: title, command: .indent(1)))
+        XCTAssertGreaterThan(DocsStyleScope.rowMetrics(.heading2).gap, DocsStyleScope.rowMetrics(.body).gap)
+    }
+
+    @MainActor
     func testSoftBreakKeepsOneHeadingOwner() {
         let text = "Hi\u{2028}longer body\r\nNext"
         let index = TextBlockIndex(text)

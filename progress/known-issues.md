@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs DS-02 DS-21 BM-18 BL-07 · 2027-01-01
+
+Build 353 More appeared inert and heading traits could affect only subsequent typing. Reference body and larger heading highlight heights are about 29 and 38 points at assumed 2x. Other role metrics are estimates pending physical matching.
+
 ## Docs BM-10 BL-07 AC-07 CL-112 · 2027-01-01
 
 Build 353 could not focus below Sketch or Whiteboard. Check real Pencil return, incoming focus and keyboard behavior. Do not remove legacy text that could have been edited by the user.

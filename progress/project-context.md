@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs DS-02 DS-21 BM-18 BL-07 · 2027-01-01
+
+In the modern Aa menu use More for role choices, ellipsis for typography and keep advanced controls available. Apply inline traits and font changes to an existing heading at the caret. Preserve explicit ranges and ordinary body typing. Use font-aware spacing and selection padding in pageless Docs only.
+
 ## Docs BM-10 BL-07 AC-07 CL-112 · 2027-01-01
 
 A gap below an owned card or media preview lacked an independent offset. Verify its live owner ID and end position and insert the first keystroke as one undoable sibling edit. New board anchors omit the generated paragraph. Default sketch and board labels stay available in metadata, custom titles stay visible.

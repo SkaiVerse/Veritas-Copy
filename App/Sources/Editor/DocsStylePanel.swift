@@ -3,6 +3,35 @@ import UIKit
 import DocumentModel
 
 enum DocsStyleScope {
+    /// The Aa palette styles an existing heading at a caret. Native keyboard
+    /// commands and ordinary body typing still target the next keystroke.
+    @MainActor static func headingRange(_ selection: NSRange, in rich: NSAttributedString,
+                                        command: TextDocFormatCommand) -> NSRange? {
+        guard selection.length == 0, selection.location >= 0, selection.location <= rich.length else { return nil }
+        switch command {
+        case .toggleBold, .toggleItalic, .toggleStrikethrough, .toggleUnderline, .toggleInlineCode,
+             .setFontFamily, .setTextColor, .adjustFontSize, .highlight: break
+        default: return nil
+        }
+        let text = rich.string as NSString
+        var start = 0, end = 0
+        text.getParagraphStart(&start, end: nil, contentsEnd: &end, for: selection)
+        let range = NSRange(location: start, length: end - start)
+        guard range.length > 0, TextDocBlockStyle.exitsHeading(rich, range: range, fallback: nil) else { return nil }
+        return range
+    }
+
+    static func rowMetrics(_ role: TextDocBlockStyle) -> (height: CGFloat, gap: CGFloat) {
+        switch role {
+        case .heading1: return (42, 24)
+        case .heading2: return (38, 22)
+        case .heading3: return (34, 20)
+        case .heading4: return (31, 18)
+        case .caption: return (25, 14)
+        case .body, .monospaced: return (29, 16)
+        }
+    }
+
     static func wholeRows(_ range: NSRange, _ text: NSString) -> Bool {
         guard range.location >= 0, range.location <= text.length, range.length >= 0,
               range.length <= text.length - range.location else { return false }
@@ -183,7 +212,7 @@ struct DocsStylePanel: View {
     let more: () -> Void
     let close: () -> Void
 
-    private enum Face { case main, type, colors }
+    private enum Face { case main, styles, type, colors }
     @State private var face = Face.main
     @State private var fill = false
     @State private var custom = Color.blue
@@ -259,6 +288,7 @@ struct DocsStylePanel: View {
             VStack(spacing: 6) {
                 switch face {
                 case .main: primary
+                case .styles: styles
                 case .type: typography
                 case .colors: colors
                 }
@@ -285,18 +315,33 @@ struct DocsStylePanel: View {
         .help(voLabel)
     }
 
+    private var styles: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 5) {
+                tile("Title", active: state.blockStyle == .heading1) { command(.applyBlockStyle(.heading1)) }
+                tile("Subtitle", active: state.blockStyle == .heading2) { command(.applyBlockStyle(.heading2)) }
+                tile("Heading", active: state.blockStyle == .heading3) { command(.applyBlockStyle(.heading3)) }
+            }
+            Divider()
+            HStack(spacing: 5) {
+                tile("Strong", active: state.blockStyle == .heading4) { command(.applyBlockStyle(.heading4)) }
+                tile("Body", active: state.blockStyle == .body) { command(.applyBlockStyle(.body)) }
+                tile("Caption", active: state.blockStyle == .caption) { command(.applyBlockStyle(.caption)) }
+            }
+            Divider()
+            HStack(spacing: 5) {
+                tile("Page", active: pageSelected) { convert(.page) }.disabled(!wholeRows)
+                tile("Card", active: cardSelected, action: card).disabled(!wholeRows || cardSelected || pageSelected)
+            }
+        }
+    }
+
     @ViewBuilder private var primary: some View {
         HStack(spacing: 5) {
-            tile("Title", active: state.blockStyle == .heading1) { command(.applyBlockStyle(.heading1)) }
-            tile("Subtitle", active: state.blockStyle == .heading2) { command(.applyBlockStyle(.heading2)) }
             tile("Heading", active: state.blockStyle == .heading3) { command(.applyBlockStyle(.heading3)) }
-            tile("Strong", active: state.blockStyle == .heading4) { command(.applyBlockStyle(.heading4)) }
-        }
-        HStack(spacing: 5) {
             tile("Body", active: state.blockStyle == .body) { command(.applyBlockStyle(.body)) }
-            tile("Caption", active: state.blockStyle == .caption) { command(.applyBlockStyle(.caption)) }
             tile("Page", active: pageSelected) { convert(.page) }.disabled(!wholeRows)
-            tile("Card", active: cardSelected, action: card).disabled(!wholeRows || cardSelected || pageSelected)
+            tile("More…") { face = .styles }
         }
         HStack(spacing: 5) {
             tile("Todo List", "checkmark.square", active: state.activeList == .task) { command(.toggleChecklist) }
@@ -325,7 +370,6 @@ struct DocsStylePanel: View {
             }
             .accessibilityLabel("Color")
             .accessibilityValue(state.mixed ? "Mixed" : (fill ? "Background" : "Text"))
-            tile("More…", action: more)
             tile("Font and alignment", "ellipsis") { face = .type }.frame(width: 54)
         }
     }
@@ -361,6 +405,7 @@ struct DocsStylePanel: View {
         }
         HStack {
             tile("Copy Format", action: copy)
+            tile("All Formatting", action: more)
             tile("Paste Format") { command(.pasteFormat) }.disabled(!copied)
         }
     }

@@ -13029,7 +13029,13 @@ private struct TextDocRichTextView: UIViewRepresentable {
             guard let tv, let coordinator, tv.markedTextRange == nil, tv.isEditable,
                   !coordinator.parent.isReadOnly, coordinator.canEditVisibleSelection(tv.selectedRange),
                   coordinator.owns(tv, coordinator.parent.noteID, coordinator.parent.externalDocumentUndoNonce) else { return }
-            coordinator.execute(command, on: tv, copied: copied)
+            if coordinator.parent.projectsPages, coordinator.currentBoundary() == nil,
+               let range = DocsStyleScope.headingRange(tv.selectedRange, in: tv.textStorage, command: command),
+               coordinator.canEditVisibleSelection(range) {
+                coordinator.executeResolved(command, on: tv, copied: copied, heading: range)
+            } else {
+                coordinator.execute(command, on: tv, copied: copied)
+            }
         }
         context.coordinator.installBodyActions(on: tv)
         tv.isScrollEnabled = false
@@ -14188,7 +14194,12 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let style = storage.attribute(.paragraphStyle, at: offset, effectiveRange: nil) as? NSParagraphStyle
             let row = blockIndex.index(at: offset)
             if flow.hidden.contains(row) || flow.previews.contains(row) { return 0 }
-            return style?.paragraphSpacing ?? 0
+            let stored = style?.paragraphSpacing ?? 0
+            let start = blockIndex.starts[row]
+            guard parent.spaceParagraphs, start < storage.length,
+                  let font = storage.attribute(.font, at: start, effectiveRange: nil) as? UIFont else { return stored }
+            let metrics = DocsStyleScope.rowMetrics(TextDocBlockStyle.resolved(font))
+            return max(stored, metrics.gap - DocsTextBoundaries.spacing)
         }
 
         func installBodyActions(on view: UITextView) {
@@ -15749,8 +15760,8 @@ private struct TextDocRichTextView: UIViewRepresentable {
             executeResolved(cmd, on: tv, copied: copied)
         }
 
-        private func executeResolved(_ cmd: TextDocFormatCommand, on tv: UITextView, copied: DocsFormat?) {
-            let sel = tv.selectedRange
+        func executeResolved(_ cmd: TextDocFormatCommand, on tv: UITextView, copied: DocsFormat?, heading: NSRange? = nil) {
+            let sel = heading ?? tv.selectedRange
             let storage = tv.textStorage
             switch cmd {
             case .undo:
