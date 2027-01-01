@@ -3912,7 +3912,7 @@ public struct TextDocumentEditorView: View {
                     if let offset = collectionOffsets[id] {
                         return selectInlineReturning(at: offset, object: id)
                     }
-                    let pageOffset = textFlushBox.snapshot?()?.index.location(of: id)
+                    guard let pageOffset = textFlushBox.snapshot?()?.index.location(of: id) else { return nil }
                     return selectInlineReturning(at: pageOffset, object: nil)
                 }, move: { layout, ids, target in
                     runDirect(layout, ids: ids, action: .move(target))
@@ -3927,7 +3927,7 @@ public struct TextDocumentEditorView: View {
                                       else { finishDirectInteraction(token, .surface) }
                                   })
                 .frame(width: effectiveColumnWidth, height: stageHeight)
-                .allowsHitTesting(directLayout != nil)
+                // Host.point(inside:) passes ordinary taps through until selection starts.
                 .zIndex(100)
             }
 
@@ -5004,46 +5004,44 @@ public struct TextDocumentEditorView: View {
         activeRowRect = .zero
     }
 
-    private func pickupTarget(_ point: CGPoint) -> UUID? {
-        func observed(_ id: UUID?, _ outcome: DocsInputOutcome) -> UUID? {
-            if let observer = insertionObserver, let view = textFlushBox.activeView {
-                observer.interaction(outcome, point: point, view: view, touched: id,
-                                     caret: capturedActiveBlockID(), inBand: nil)
+    private func pickupTarget(_ point: CGPoint, allowText: Bool) -> DocsStageHit? {
+        guard ownsActivePane, canSelectBlock, !UIAccessibility.isVoiceOverRunning,
+              !showHeadingOutlineCard, !showCalculator, docsFormula == nil, styleTarget == nil,
+              let body = textFlushBox.activeView, body.markedTextRange == nil,
+              body.selectedRange.length == 0 else { return nil }
+        func hit(_ id: UUID, _ rect: CGRect) -> DocsStageHit {
+            insertionObserver?.interaction(.pickupHit, point: point, view: body, touched: id,
+                                            caret: capturedActiveBlockID(), inBand: nil)
+            return DocsStageHit(id: id, frame: rect, zoom: resolvedZoom)
+        }
+        // TextKit exclusion paths are not hit views. Use the same visible placements
+        // as the selection overlay and resolve media to the owning text block.
+        for item in anchoredSpecs(forSelection: true).reversed() {
+            guard let top = anchoredYById[item.id], !hiddenObjects.contains(item.id) else { continue }
+            var rect = item.horizontalFrame?.offsetBy(dx: 0, dy: top) ??
+                CGRect(x: 0, y: top, width: effectiveColumnWidth, height: item.height)
+            if item.sheetStride > 0 {
+                rect.origin.y = previewCenter(.pageBreak, at: top) - rect.height / 2
             }
-            return id
+            guard rect.contains(point) else { continue }
+            guard !document.tables.contains(where: { $0.id == item.id && $0.isLocked }),
+                  !document.images.contains(where: { $0.id == item.id && $0.isLocked }) else { return nil }
+            return hit(item.mediaOwner ?? item.id, rect)
         }
-        // R3.5: Allow deliberate hold-to-select on noninteractive object chrome even
-        // when the keyboard is open (`bodyFocused == true`), as long as no text range
-        // or modal editor owns focus.
-        guard canSelectBlock, !UIAccessibility.isVoiceOverRunning,
-              !showOutlinePanel, !showHeadingOutlineCard, !showCalculator, docsFormula == nil,
-              textFlushBox.activeView?.selectedRange.length == 0 else { return observed(nil, .pickupUnavailable) }
-        for table in document.tables.reversed() where table.isAnchored && !table.isLocked && !hiddenObjects.contains(table.id) {
-            guard let y = anchoredYById[table.id] else { continue }
-            let frame = selectionGridFrame(table, top: y)
-            let header = CGRect(x: frame.minX, y: y, width: frame.width, height: min(22, frame.height))
-            if header.contains(point) { return observed(table.id, .pickupHit) }
+        for row in pageRows.reversed() where row.block.kind == .page && row.id != openedPage {
+            if row.rect.contains(point) { return hit(row.id, row.rect) }
         }
-        let slots = photoSlots
-        for image in document.images.reversed() where image.isAnchored && !image.isLocked && !hiddenObjects.contains(image.id) {
-            guard let y = anchoredYById[image.id] else { continue }
-            let box = photoFrame(image, slot: slots[image.id]).offsetBy(dx: 0, dy: y)
-            if box.contains(point), image.deepLinkSource == nil || point.y > y + 44 { return observed(image.id, .pickupHit) }
-        }
-        for link in document.collectionReferences {
-            guard let y = anchoredYById[link.id] else { continue }
-            let size = link.position(in: document).size
-            let width = collectionWidth(size)
-            let box = CGRect(x: (effectiveColumnWidth - width) / 2, y: y,
-                             width: width - 44, height: collectionDisplayHeight(for: link))
-            if box.contains(point) { return observed(link.id, .pickupHit) }
-        }
-        if projectsPages {
-            for row in pageRows.reversed() where row.block.kind == .page && row.id != openedPage {
-                if row.rect.contains(point) { return observed(row.id, .pickupHit) }
-            }
-        }
-        return observed(nil, .pickupMiss)
+        guard allowText, let index = textFlushBox.snapshot?()?.index,
+              let position = body.closestPosition(to: point) else { return nil }
+        let offset = body.offset(from: body.beginningOfDocument, to: position)
+        guard offset >= 0, offset <= index.length else { return nil }
+        let row = index.index(at: offset)
+        // Leave native selection and magnification on the actual editing row.
+        guard !body.isFirstResponder || index.index(at: min(body.selectedRange.location, index.length)) != row,
+              let frame = try? DocsDirectLayout.contentFrame(body, index: index, row: row,
+                  width: effectiveColumnWidth, flow: DocsPageFlow(index, route: route)),
+              frame.contains(point) else { return nil }
+        return hit(index.blocks[row].id, frame)
     }
 
     private func selectInline(at offset: Int? = nil, object: UUID? = nil) {
@@ -14387,7 +14385,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             }
             if offset < tv.textStorage.length {
                 let attrs = tv.textStorage.attributes(at: offset, effectiveRange: nil)
-                if attrs[.link] != nil || attrs[.attachment] != nil {
+                if editing && (attrs[.link] != nil || attrs[.attachment] != nil) {
                     var hitsSpecialGlyph = true
                     if lm.numberOfGlyphs > 0 {
                         let glyph = lm.glyphIndexForCharacter(at: offset)
@@ -14491,10 +14489,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
                         swipeStart = nil
                         return
                     }
-                    pullFeedback.end(committed: true)
                     swipeDirect = (layout, startIndex, [layout.initial])
                 }
                 guard var active = swipeDirect else { return }
+                pullFeedback.show(in: tv, row: start.frame, x: delta.x, zoom: parent.swipeZoom, removing: false)
                 let next = active.layout.entrySelection(from: active.startIndex, at: pan.location(in: tv),
                                                         offsetY: tv.contentOffset.y, engaged: engaged,
                                                         previous: active.current)
@@ -14517,6 +14515,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
                     let finalIDs = active.layout.entrySelection(from: active.startIndex, at: pan.location(in: tv),
                                                                offsetY: tv.contentOffset.y, engaged: engaged,
                                                                previous: active.current)
+                    pullFeedback.end(committed: valid && !finalIDs.isEmpty)
                     parent.finishDirectSwipe(finalIDs, valid && !finalIDs.isEmpty)
                     return
                 }

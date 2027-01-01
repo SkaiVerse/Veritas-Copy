@@ -37,7 +37,7 @@ class GeminiP1PortableTests(unittest.TestCase):
         self.assertNotIn("box.height == row.height", tracking_src)
         self.assertIn("if self?.settling === view { self?.settling = nil }", direct)
 
-        should_begin = direct.split("override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {", 1)[1].split("shouldBeRequiredToFailBy", 1)[0]
+        should_begin = direct.split("final class Surface: UIView", 1)[1].split("override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {", 1)[1].split("shouldBeRequiredToFailBy", 1)[0]
         self.assertLess(
             should_begin.index("DocsActiveRowGeometry.hitsCircle("),
             should_begin.index("if isPull(gestureRecognizer)"),

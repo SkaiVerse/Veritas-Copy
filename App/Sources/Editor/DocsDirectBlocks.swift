@@ -116,6 +116,7 @@ enum DocsBlockPull {
 final class DocsPullFeedback {
     private final class PullView: UIView {
         let edge = UIView()
+        let handle = UIView()
         var row = CGRect.zero
         var fromRight = false
         var removing = false
@@ -126,6 +127,7 @@ final class DocsPullFeedback {
             isUserInteractionEnabled = false
             accessibilityElementsHidden = true
             addSubview(edge)
+            addSubview(handle)
         }
 
         required init?(coder: NSCoder) { fatalError("Programmatic only") }
@@ -161,6 +163,17 @@ final class DocsPullFeedback {
             view.layer.borderWidth = min(1 / zoom, box.width / 2)
             view.layer.borderColor = cyan.cgColor
             view.backgroundColor = removing ? .clear : cyan.withAlphaComponent(0.15)
+            // The band fills quickly, but the handle keeps following the finger
+            // after threshold, even when a swipe has already selected the row.
+            let diameter = min(row.height * 0.58, 14 / zoom)
+            let travel = min(max(0, row.width - diameter), abs(x))
+            view.handle.frame = CGRect(x: x < 0 ? box.width - travel - diameter : travel,
+                                       y: (row.height - diameter) / 2, width: diameter, height: diameter)
+            view.handle.layer.cornerRadius = diameter / 2
+            view.handle.layer.borderWidth = 1.5 / zoom
+            view.handle.layer.borderColor = cyan.cgColor
+            view.handle.backgroundColor = removing ? .clear : cyan
+            view.handle.isHidden = reduced || box.width < diameter
             view.edge.isHidden = reduced || box.isEmpty
             view.edge.backgroundColor = cyan
             view.edge.layer.cornerRadius = thickness / 2
@@ -191,6 +204,8 @@ final class DocsPullFeedback {
         UIView.animate(withDuration: committed ? 0.16 : 0.12, delay: 0,
                        usingSpringWithDamping: 1, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
             view.frame = frames.end
+            view.handle.center = CGPoint(x: frames.end.isEmpty ? 0 : marker.x - row.minX, y: row.height / 2)
+            if frames.end.isEmpty { view.handle.bounds = .zero }
             view.edge.frame = CGRect(x: frames.end.isEmpty ? 0 : marker.x - row.minX,
                                      y: row.height / 2, width: 0, height: 0)
             view.layer.borderWidth = 0
@@ -690,13 +705,24 @@ final class DocsDragLease {
     }
 }
 
+struct DocsStageHit: Equatable {
+    let id: UUID
+    let frame: CGRect
+    let zoom: CGFloat
+
+    func accepts(_ point: CGPoint, motion: CGPoint, screenX: CGFloat, width: CGFloat) -> Bool {
+        frame.contains(point) && zoom.isFinite && zoom > 0 && screenX >= 28 &&
+            screenX < width - 28 && DocsBlockPull.horizontal(motion)
+    }
+}
+
 /// This view shares the stage's transform. Gesture locations stay in stage
 /// points, including while the enclosing ScrollView moves under the finger.
 struct DocsDirectSurface: UIViewRepresentable {
     let layout: DocsDirectLayout?
     @Binding var selection: Set<UUID>
     @Binding var lifting: Bool
-    let target: (CGPoint) -> UUID?
+    let target: (CGPoint, Bool) -> DocsStageHit?
     let pickup: (UUID) -> DocsDirectLayout?
     let move: (DocsDirectLayout, Set<UUID>, TextBlockDestination) -> Void
     let cancelPickup: () -> Void
@@ -715,12 +741,22 @@ struct DocsDirectSurface: UIViewRepresentable {
         private var input: DocsDirectSurface
         private var surface: Surface?
         private let pickup = UILongPressGestureRecognizer()
+        private let objectPan = UIPanGestureRecognizer()
+        private var contact = DocsPullOrigin()
+        private var tracking = DocsBlockPull.Tracking()
+        private let feedback = DocsPullFeedback()
+        private var pending: DocsStageHit?
         private var forwarding = false
 
         init(_ input: DocsDirectSurface) {
             self.input = input
             super.init(frame: .zero)
             pickup.minimumPressDuration = 0.34
+            pickup.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+            objectPan.allowedTouchTypes = pickup.allowedTouchTypes
+            objectPan.maximumNumberOfTouches = 1
+            objectPan.delegate = self
+            objectPan.addTarget(self, action: #selector(pullObject(_:)))
             pickup.delegate = self
             pickup.addTarget(self, action: #selector(liftObject(_:)))
             update(input)
@@ -731,10 +767,14 @@ struct DocsDirectSurface: UIViewRepresentable {
         override func didMoveToWindow() {
             super.didMoveToWindow()
             pickup.view?.removeGestureRecognizer(pickup)
+            objectPan.view?.removeGestureRecognizer(objectPan)
+            pending = nil
+            feedback.end()
             guard window != nil else { surface?.stop(); return }
             var ancestor = superview
             while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
             ancestor?.addGestureRecognizer(pickup)
+            ancestor?.addGestureRecognizer(objectPan)
         }
 
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -776,20 +816,64 @@ struct DocsDirectSurface: UIViewRepresentable {
 
         func detach() {
             pickup.view?.removeGestureRecognizer(pickup)
+            objectPan.view?.removeGestureRecognizer(objectPan)
+            pending = nil
+            feedback.end()
             detachSurface()
         }
 
-        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard gestureRecognizer === pickup, surface == nil, window != nil else { return false }
-            let point = pickup.location(in: self)
-            return bounds.contains(point) && input.target(point) != nil
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            let point = touch.location(in: self)
+            guard surface == nil, bounds.contains(point) else { return false }
+            if gesture === objectPan {
+                contact.touch(point)
+                tracking = DocsBlockPull.Tracking()
+                pending = nil
+            }
+            return true
         }
 
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard gestureRecognizer === pickup else { return false }
-            // Never stall vertical scroll or native word-selection handles while waiting on hold.
-            return otherGestureRecognizer.view is UIScrollView
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard surface == nil, let window else { return false }
+            if gestureRecognizer === pickup {
+                let point = pickup.location(in: self)
+                return bounds.contains(point) && input.target(point, true) != nil
+            }
+            guard gestureRecognizer === objectPan else { return false }
+            let motion = contact.begin(at: objectPan.location(in: self),
+                translation: objectPan.translation(in: self), velocity: objectPan.velocity(in: self))
+            guard DocsBlockPull.horizontal(motion), let origin = contact.start,
+                  let hit = input.target(origin, false),
+                  hit.accepts(origin, motion: motion, screenX: convert(origin, to: window).x,
+                              width: window.bounds.width) else { return false }
+            pending = hit
+            return true
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            gesture === objectPan && other is UIPanGestureRecognizer && other.view === gesture.view
+        }
+
+        @objc private func pullObject(_ pan: UIPanGestureRecognizer) {
+            guard let hit = pending, surface == nil, window != nil,
+                  pan.state == .began || pan.state == .changed || pan.state == .ended else {
+                pending = nil
+                feedback.end()
+                return
+            }
+            let delta = contact.delta(pan.translation(in: self))
+            let engaged = tracking.update(delta, zoom: hit.zoom)
+            feedback.show(in: self, row: hit.frame, x: delta.x, zoom: hit.zoom, removing: false)
+            guard pan.state == .ended else { return }
+            pending = nil
+            guard engaged, let origin = contact.start, input.target(origin, false) == hit,
+                  let layout = input.pickup(hit.id) else {
+                feedback.end()
+                return
+            }
+            if surface == nil { install(layout) }
+            feedback.end(committed: true)
         }
 
         @objc private func liftObject(_ gesture: UILongPressGestureRecognizer) {
@@ -797,7 +881,7 @@ struct DocsDirectSurface: UIViewRepresentable {
             // A stationary hold on an unselected object selects it first; dragging or
             // holding the already-selected block on `Surface` performs the lift and move.
             if gesture.state == .began, surface == nil,
-               let id = input.target(gesture.location(in: self)), let layout = input.pickup(id) {
+               let hit = input.target(gesture.location(in: self), true), let layout = input.pickup(hit.id) {
                 if surface == nil { install(layout) }
                 forwarding = false
             }

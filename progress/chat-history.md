@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs BM-03 BM-04 BM-12 BM-18 BM-19 KA-06 · 2027-01-01
+
+Build 353 testing found non-text selection and hold, heading style, text spacing, typing below drawings, generated titles and page flow defects. Match contextual editing and selection, keep the handwriting canvases isolated and verify on iPad.
+
 ## Docs KA-10 DT-02 DT-03 DT-17 · 2027-01-01 (Gemini Batch 06)
 
 The owner authorized resuming the Gemini lane in `D:/Veritas-Gemini` (`gemini/docs-ui-02`) for one bounded local table localization and VoiceOver assignment (`sites.csv`: 81 sites, 10 existing, 69 draft / 59 new keys, 2 pinned deferred to Codex proposal), stopping after verification, checkpoint packet, and clean pause. No publishing, CI, or handwriting changes.

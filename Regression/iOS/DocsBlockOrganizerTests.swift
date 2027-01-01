@@ -755,6 +755,21 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testStageEntryGuardsEdgesScrollAndReversePull() {
+        let frame = CGRect(x: 16, y: 80, width: 280, height: 180)
+        let hit = DocsStageHit(id: UUID(), frame: frame, zoom: 1)
+        let middle = CGPoint(x: 112, y: 160)
+        for x: CGFloat in [-46, 46] {
+            let motion = CGPoint(x: x, y: 2)
+            XCTAssertTrue(hit.accepts(middle, motion: motion, screenX: 120, width: 350))
+            XCTAssertFalse(hit.accepts(middle, motion: motion, screenX: 10, width: 350))
+            XCTAssertFalse(hit.accepts(middle, motion: motion, screenX: 340, width: 350))
+            XCTAssertFalse(hit.accepts(.zero, motion: motion, screenX: 120, width: 350))
+            XCTAssertFalse(hit.accepts(middle, motion: CGPoint(x: 4, y: x), screenX: 120, width: 350))
+        }
+    }
+
+    @MainActor
     func testPullMirrorsInBothDirectionsAndUsesScreenDistance() {
         let box = CGRect(x: 30, y: 40, width: 300, height: 48)
         for sign: CGFloat in [-1, 1] {

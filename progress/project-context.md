@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs BM-03 BM-04 BM-12 BM-18 BM-19 KA-06 · 2027-01-01
+
+Build 353 missed non-text pulls because the text-only pan rejected exclusions, and hold covered only selected chrome. Use scroll-host contact coordinates, live object and page frames and media owner IDs for a horizontal pull or stationary hold. Keep the active text caret for indent, protect composition and system edges, and animate a tracking handle through release. Retain selection surface sweep, tap and lift.
+
 ## Docs DT-20 DT-21 CL-101 DS-16 · 2027-01-01
 
 After cut and Undo the same clipboard generation could move a restored page twice. Recheck source cell identity and original address at apply, cloning on a restored or absent source. Distinguish populated Collection bodies from title-only rows and simplify the pinned number column.

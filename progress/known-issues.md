@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs BM-03 BM-04 BM-12 BM-18 BM-19 KA-06 · 2027-01-01
+
+Reopened following physical Build 353 failure. Prior geometry and threshold tests did not establish recognizer delivery. Check release motion and actual touch arbitration against Craft before closing.
+
 ## Docs DT-20 DT-21 CL-101 DS-16 · 2027-01-01
 
 Device reference shows Veritas missing the record contents icon. Verify content-only pages, gutter alignment and touch targets. Clipboard restoration must not silently create links.
