@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs DI-12 DI-16 · 2027-01-01
+
+Reviewed the D4 proposal against the unchanged file probe. Content fingerprints now bracket the asynchronous playback check, using existing cancellable local reads only on requested media previews. Recheck availability, path and bytes before exposing supported or unsupported results. Clear the last preview when starting a new check. Inline cards retain their lightweight checks.
+
 ## Docs IT-14 IT-08 · 2027-01-01
 
 Integrated DeepSeek 2b690edb scoped Markdown metadata escaping. Keep the raw title recoverable via a quoted YAML scalar. Filter remaining nonprinting controls in the separate visible Markdown title while preserving newlines and Unicode joiners. No change to body text, HTML, PDF, or stored titles. Test fixture checks both paths, hidden titles and scoped bundle cleanup.

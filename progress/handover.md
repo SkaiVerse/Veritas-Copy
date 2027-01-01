@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs DI-12 DI-16 · 2027-01-01
+
+Local codex/integration-79, separate from frozen Build 356. Reviewed the D4 proposal against the unchanged file probe. Content fingerprints now bracket the asynchronous playback check, using existing cancellable local reads only on requested media previews. Recheck availability, path and bytes before exposing supported or unsupported results. Clear the last preview when starting a new check. Inline cards retain their lightweight checks. Matching a URL after suspension allowed a replacement to inherit an earlier playback result. The hosted test swaps same-sized files during the actual decision path and checks retry, an in-place edit and damaged addressed data. Verify latency on maximum-size clips and background return. A probe does not watch for future filesystem changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | DI-12 DI-16 | python -B -X utf8 Regression/check.py and git diff --check | Passed | 448 portable tests. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | DI-12 DI-16 | python -B -X utf8 Regression/check.py --full | Unverified | Swift and Xcode unavailable on Windows. Run package, tables, hosted Debug and Release and physical P9 in both handwriting modes. |
+
+Run DocsRowsAndMediaTests.testMediaReplacementDuringPlaybackRequiresFreshRetry with existing empty, missing, symlink and unsupported cases. Check Quick Look retry, sharing and cancellation on iPad in both panes. No push. Roll back only this change by local revert.
+
 ### Docs IT-14 IT-08 · 2027-01-01
 
 Local codex/integration-79, separate from frozen Build 356. Integrated DeepSeek 2b690edb scoped Markdown metadata escaping. Keep the raw title recoverable via a quoted YAML scalar. Filter remaining nonprinting controls in the separate visible Markdown title while preserving newlines and Unicode joiners. No change to body text, HTML, PDF, or stored titles. Test fixture checks both paths, hidden titles and scoped bundle cleanup. JSON encoding alone could leave YAML separators and control characters in scoped metadata. Metadata escaping alone left DEL in the visible heading. Verify output using the new hosted suite. DeepSeek packet integrity checked against Git. Its separate same-path playback identity question remains outside this change.

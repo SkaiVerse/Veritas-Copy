@@ -138,6 +138,41 @@ final class DocsRowsAndMediaTests: XCTestCase {
         XCTAssertNil(missing.0)
     }
 
+    func testMediaReplacementDuringPlaybackRequiresFreshRetry() async throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: folder) }
+        let clip = folder.appendingPathComponent("clip.mp4")
+        let original = Data([1, 2, 3, 4])
+        let replacement = Data([1, 8, 3, 4])
+        try original.write(to: clip)
+        let check = DocsFileCheck(filename: "clip.mp4", directory: folder, ext: "mp4", media: true, retry: 0)
+        let replaced = await check.inspectPlayback { url in
+            try replacement.write(to: url, options: .atomic)
+            return true
+        }
+        XCTAssertNil(replaced.0)
+        XCTAssertEqual(replaced.1, .unreadable)
+        XCTAssertEqual(try Data(contentsOf: clip), replacement)
+        let retry = DocsFileCheck(filename: "clip.mp4", directory: folder, ext: "mp4", media: true, retry: 1)
+        let current = await retry.inspectPlayback { url in try Data(contentsOf: url) == replacement }
+        XCTAssertEqual(current.0?.path, clip.path)
+        XCTAssertEqual(current.1, .loaded)
+        let changed = await retry.inspectPlayback { url in
+            try original.write(to: url)
+            return false
+        }
+        XCTAssertNil(changed.0)
+        XCTAssertEqual(changed.1, .unreadable)
+        let name = VeritasLibraryStore.deduplicatedAssetFilename(for: original, fileExtension: "mp4")
+        try replacement.write(to: folder.appendingPathComponent(name))
+        let corrupt = DocsFileCheck(filename: name, directory: folder, ext: "mp4", media: true, retry: 0)
+        let rejected = await corrupt.inspectPlayback { _ in true }
+        XCTAssertNil(rejected.0)
+        XCTAssertEqual(rejected.1, .unreadable)
+    }
+
     func testPhotoLandingUsesTheTouchedLaneAndRequiresWideLayout() throws {
         let frame = CGRect(x: 180, y: 340, width: 100, height: 130)
         let id = UUID()

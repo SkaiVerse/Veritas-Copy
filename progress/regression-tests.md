@@ -22,6 +22,8 @@ AC-13 AC-17 DI-20 · The store can return an existing damaged file. No change to
 
 IT-14 IT-08 · JSON encoding alone could leave YAML separators and control characters in scoped metadata. Metadata escaping alone left DEL in the visible heading. Verify output using the new hosted suite. DeepSeek packet integrity checked against Git. Its separate same-path playback identity question remains outside this change. Run DeepSeekScopedExportTests on Apple, check hidden-title exports and same-name attachments with and without subpages, and confirm missing required media fails cleanly.
 
+DI-12 DI-16 · Matching a URL after suspension allowed a replacement to inherit an earlier playback result. The hosted test swaps same-sized files during the actual decision path and checks retry, an in-place edit and damaged addressed data. Verify latency on maximum-size clips and background return. A probe does not watch for future filesystem changes. Run DocsRowsAndMediaTests.testMediaReplacementDuringPlaybackRequiresFreshRetry with existing empty, missing, symlink and unsupported cases. Check Quick Look retry, sharing and cancellation on iPad in both panes.
+
 ## Required coverage
 
 - Every code change requires the full automated suite plus relevant device cases. Trace dependencies in both directions. Run all rows for a release or major replacement. If replacing an implementation, list existing capabilities and verify parity one by one.

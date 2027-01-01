@@ -29,14 +29,31 @@ struct DocsFileCheck: Hashable, Sendable {
     }
 
     func inspect() async -> (URL?, DocsFileAvailability) {
+        await inspectPlayback(nil)
+    }
+
+    func inspectPlayback(_ load: (@Sendable (URL) async throws -> Bool)?) async -> (URL?, DocsFileAvailability) {
         let current = inspectLocalFile()
         guard media, let url = current.0,
               DocsFileAvailabilityResolver.requiresPlaybackCheck(ext) else { return current }
-        let playable = try? await AVURLAsset(url: url).load(.isPlayable)
-        // The file can disappear or resolve to a different asset while AVFoundation loads.
+        // Only a requested media preview reads the full file. The inline card
+        // keeps its lightweight availability check. Fingerprinting is chunked
+        // and validates addressed names as well as legacy media bytes.
+        guard !Task.isCancelled, let before = try? DocsExportFiles.fingerprint(url) else {
+            return (nil, .unreadable)
+        }
+        let playable: Bool?
+        if let load {
+            playable = try? await load(url)
+        } else {
+            playable = try? await AVURLAsset(url: url).load(.isPlayable)
+        }
+        // A replacement can have the same path and length as the old clip.
         let refreshed = inspectLocalFile()
         guard let verified = refreshed.0 else { return refreshed }
-        guard verified == url else { return (nil, .unreadable) }
+        guard verified == url, !Task.isCancelled,
+              let after = try? DocsExportFiles.fingerprint(verified), before == after,
+              !Task.isCancelled else { return (nil, .unreadable) }
         return (verified, playable == true ? .loaded : .unsupportedPlayback)
     }
 }
@@ -54,6 +71,8 @@ struct DocsFileProbe<Content: View>: View {
         }
         .task(id: phase == .active ? check : nil) {
             guard phase == .active else { return }
+            // Retire the previous URL and its mounted preview on reactivation.
+            result = nil
             let request = check
             let probe = Task.detached(priority: .utility) { await request.inspect() }
             let value = await withTaskCancellationHandler {

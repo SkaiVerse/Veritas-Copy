@@ -1610,6 +1610,10 @@ class EvidenceTests(unittest.TestCase):
         self.assertLess(preview.index("guard media"), preview.index("load(.isPlayable)"))
         self.assertLess(preview.index("load(.isPlayable)"), preview.index("let refreshed = inspectLocalFile()"))
         self.assertIn("guard verified == url", preview)
+        self.assertLess(preview.index("guard media"), preview.index("DocsExportFiles.fingerprint(url)"))
+        self.assertLess(preview.index("DocsExportFiles.fingerprint(url)"), preview.index("load(.isPlayable)"))
+        self.assertLess(preview.index("let refreshed = inspectLocalFile()"),
+                        preview.index("DocsExportFiles.fingerprint(verified), before == after"))
         self.assertIn("playable == true ? .loaded : .unsupportedPlayback", preview)
         self.assertIn("probe.cancel()", media)
         self.assertIn("guard !Task.isCancelled else { return }", media)

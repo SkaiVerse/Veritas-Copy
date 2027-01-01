@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs DI-12 DI-16 · 2027-01-01
+
+Matching a URL after suspension allowed a replacement to inherit an earlier playback result. The hosted test swaps same-sized files during the actual decision path and checks retry, an in-place edit and damaged addressed data. Verify latency on maximum-size clips and background return. A probe does not watch for future filesystem changes.
+
 ## Docs IT-14 IT-08 · 2027-01-01
 
 JSON encoding alone could leave YAML separators and control characters in scoped metadata. Metadata escaping alone left DEL in the visible heading. Verify output using the new hosted suite. DeepSeek packet integrity checked against Git. Its separate same-path playback identity question remains outside this change.
