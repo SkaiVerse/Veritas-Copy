@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Build 362 IX-16 CL-120
+
+Revealing a live child unfolds its ancestors in the active route. The outline retains its own fold memory until the underlying ID disappears. A record dismissal must match both the presenter and record before consuming focus. Page changes already clear focus explicitly in leave. Do not use a mismatched callback to simulate a page change.
+
 ## Build 358 CL-119 · 2027-01-01
 
 CL-119 reset clears manual positions and preserves grouping. Compare each reset view to its own pre-edit order and check the raw records separately. A full backup includes the independent control Collection. Verify both restores and zero failures or skipped files.

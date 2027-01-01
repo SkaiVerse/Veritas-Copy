@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### Build 362 IX-16 CL-120 CL-119 · 2027-01-01
+
+[CircleCI 362](https://app.circleci.com/workflow/d36fa9fc-fdb9-4b19-86ec-87317d219b3f/job/51cd7830-9041-4f1d-93fe-311a9fc94ce3) at 670ce525 on codex/integration-80. The Library compiled. Debug ran 926 hosted methods with 923 passing. Two navigation fixtures confused stored outline folds with active ancestors revealed by DocsPageRoute. A nested dismissal consumed the outer record suspension before checking its ID. Match the presenter and record before clearing focus. Check nested records even with the same title field. Model the explicit reset used by leave before moving drafts. Test live ancestor expansion independently of retained fold memory, sibling folds and history.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| 362 macOS | IX-16 CL-120 CL-119 | python3 Regression/check.py --ci, swift test --package-path Packages/VeritasKit, Release and table checks | Pass | Package and table suites passed. Debug had four failed assertions in three methods. Release hosted tests and packaging still outstanding. |
+| 362 Xcode 26.6 | IX-16 CL-120 CL-119 | python3 Regression/simulator.py | Fail | The Library compiled. Debug ran 926 hosted methods with 923 passing. Two navigation fixtures confused stored outline folds with active ancestors revealed by DocsPageRoute. A nested dismissal consumed the outer record suspension before checking its ID. Recheck Debug and Release on the next commit. |
+| Windows correction | IX-16 CL-120 CL-119 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py and --full, git diff --check HEAD | Portable pass, full blocked | 486 portable tests passed. --full reached missing swift on Windows. Xcode, XcodeGen, simulator and iPad unavailable locally. |
+| iPad | IX-16 CL-120 CL-119 | Catalogue rows in both panes and orientations | Unverified | Physical iPad unavailable. Retain the last known good IPA until the new candidate passes. |
+
+Rollback by reverting this correction to restore the 362 behavior. No schema changes.
+
 ### Build 361 WD-18 IX-16 DS-26 · 2027-01-01
 
 [CircleCI 361](https://app.circleci.com/workflow/ea7b2ac2-1d90-41d7-83d1-b5522489d0ff/job/ca3e8687-48cf-48b5-9e84-0feeef8baa9e) at 2cb00bf8 on codex/integration-80. The Library body exceeded the Swift type-checking limit at the search task after planning detail integration. Split the existing modifier chain into separately typed sections and computed the search identifier independently. Preserve the same modifier order, compact route, lifecycle, search cancellation and thumbnail refresh.

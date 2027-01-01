@@ -328,8 +328,11 @@ struct DocsRecordFocusOwner {
     mutating func end(presenter: Presenter, recordID: UUID, titleFieldID: UUID?,
                       canRestore: Bool) -> Bool {
         guard let current = suspension, current.presenter == presenter else { return false }
+        // A nested record can dismiss the same presenter while this owner is suspended.
+        // Only an explicit page transition may discard another record's suspension.
+        guard current.recordID == recordID else { return false }
         suspension = nil
-        return canRestore && current.recordID == recordID && current.titleFieldID == titleFieldID
+        return canRestore && current.titleFieldID == titleFieldID
     }
 
     mutating func reset() { suspension = nil }

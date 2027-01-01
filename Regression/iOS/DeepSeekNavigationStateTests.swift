@@ -86,7 +86,9 @@ final class DeepSeekNavigationStateTests: XCTestCase {
         XCTAssertEqual(state.cells[cellPage.id]?.table, tableID)
         XCTAssertEqual(state.cells[cellPage.id]?.cell, cellID)
         XCTAssertEqual(state.memory.foldedIDs, [a.id, child.id])
-        XCTAssertEqual(state.route.folded, [a.id])
+        // reveal() expands the active child's ancestors, independent of outline memory.
+        XCTAssertTrue(state.route.folded.isEmpty)
+        XCTAssertTrue(state.memory.foldedIDs.contains(a.id))
 
         let childDeleted = makeIndex([b, a, cellPage])
         XCTAssertTrue(state.reconcile(with: childDeleted))
@@ -138,7 +140,9 @@ final class DeepSeekNavigationStateTests: XCTestCase {
         state.route.folded = [old.id, other.id]
         XCTAssertFalse(state.reconcile(with: initial))
         XCTAssertEqual(state.memory.foldedIDs, [old.id, child.id, other.id])
-        XCTAssertEqual(state.route.folded, [old.id, other.id])
+        // Only the unrelated branch remains folded while the child is open.
+        XCTAssertEqual(state.route.folded, [other.id])
+        XCTAssertTrue(state.memory.foldedIDs.contains(old.id))
 
         let promoted = child.movedToDocumentRoot()
         let oldDeleted = makeIndex([promoted, other])

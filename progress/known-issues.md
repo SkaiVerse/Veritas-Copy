@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Build 362 IX-16 CL-120 CL-119 · 2027-01-01
+
+The Library compiled. Debug ran 926 hosted methods with 923 passing. Two navigation fixtures confused stored outline folds with active ancestors revealed by DocsPageRoute. A nested dismissal consumed the outer record suspension before checking its ID. Match the presenter and record before clearing focus. Check nested records even with the same title field. Model the explicit reset used by leave before moving drafts. Test live ancestor expansion independently of retained fold memory, sibling folds and history. Native retest pending.
+
 ## Build 361 WD-18 IX-16 DS-26 · 2027-01-01
 
 The Library body exceeded the Swift type-checking limit at the search task after planning detail integration. Split the existing modifier chain into separately typed sections and computed the search identifier independently. Preserve the same modifier order, compact route, lifecycle, search cancellation and thumbnail refresh. Native retest pending.

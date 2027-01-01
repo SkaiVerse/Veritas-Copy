@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Build 362 IX-16 CL-120 CL-119 · 2027-01-01
+
+Candidate 670ce525 reached simulator checks. Match the presenter and record before clearing focus. Check nested records even with the same title field. Model the explicit reset used by leave before moving drafts. Test live ancestor expansion independently of retained fold memory, sibling folds and history. Keep the same integration branch for the authorized retries.
+
 ## Build 361 WD-18 IX-16 DS-26 · 2027-01-01
 
 Candidate 2cb00bf8 reached simulator checks. Split the existing modifier chain into separately typed sections and computed the search identifier independently. Preserve the same modifier order, compact route, lifecycle, search cancellation and thumbnail refresh. Keep the same integration branch for the authorized retries.

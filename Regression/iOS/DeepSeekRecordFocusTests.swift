@@ -135,6 +135,12 @@ final class DeepSeekRecordFocusTests: XCTestCase {
         // next record reuses the same title field ID.
         XCTAssertTrue(owner.begin(presenter: .editTitle, recordID: recordID,
                                   titleFieldID: draft.title?.id, titleFocused: true))
+        XCTAssertFalse(owner.end(presenter: .editTitle, recordID: second.id,
+                                 titleFieldID: draft.title?.id, canRestore: true))
+        XCTAssertEqual(owner.suspendedRecordID, recordID)
+        // DocsRecordPage.leave explicitly abandons this owner's focus before moving.
+        owner.reset()
+        XCTAssertFalse(owner.isSuspended)
         draft.move(to: 1)
         XCTAssertEqual(draft.position, 1)
         XCTAssertNotEqual(draft.record.id, recordID)
@@ -172,6 +178,10 @@ final class DeepSeekRecordFocusTests: XCTestCase {
         XCTAssertFalse(outerOwner.end(presenter: .addField, recordID: nested,
                                       titleFieldID: nestedTitle, canRestore: true))
         XCTAssertTrue(outerOwner.isSuspended)
+        // Two records in one Collection can use the very same title field ID.
+        XCTAssertFalse(outerOwner.end(presenter: .addField, recordID: nested,
+                                      titleFieldID: outerTitle, canRestore: true))
+        XCTAssertEqual(outerOwner.suspendedRecordID, outer)
         XCTAssertTrue(outerOwner.end(presenter: .addField, recordID: outer,
                                      titleFieldID: outerTitle, canRestore: true))
     }

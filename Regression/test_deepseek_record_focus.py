@@ -40,7 +40,9 @@ class DeepSeekRecordFocusGuardTests(unittest.TestCase):
         # same live record and title.
         self.assertIn("guard let current = suspension, current.presenter == presenter else { return false }", end)
         self.assertIn("suspension = nil", end)
-        self.assertIn("return canRestore && current.recordID == recordID && current.titleFieldID == titleFieldID", end)
+        self.assertLess(end.index("guard current.recordID == recordID else { return false }"),
+                        end.index("suspension = nil"))
+        self.assertIn("return canRestore && current.titleFieldID == titleFieldID", end)
         guard = owner.split("static func canRestore(", 1)[1]
         for token in ("!working", "!exiting", "!deleting", "sessionID == recordID", "failedOpen != recordID"):
             self.assertIn(token, guard)
@@ -87,6 +89,7 @@ class DeepSeekRecordFocusGuardTests(unittest.TestCase):
             "private func exit(_ address", 1)[0]
         self.assertLess(leave.index("fieldFocus.reset()"), leave.index("adding = false"))
         self.assertLess(leave.index("adding = false"), leave.index("editingTitle = false"))
+        self.assertLess(leave.index("fieldFocus.reset()"), leave.index("draft.move(to: index)"))
         finish = page.split("private func finish(delete: Bool = false", 1)[1]
         self.assertLess(finish.index("fieldFocus.reset()"), finish.index("working = true"))
         self.assertNotIn("focus = .title", finish)
