@@ -62,6 +62,17 @@ struct TextDocAnchoredObject: Equatable {
     var rowLeader: UUID? = nil
     var horizontalFrame: CGRect? = nil
 
+    /// The Pages exclusion starts at the owner line, but the visible cut
+    /// sits in the sheet gutter. Use the same rectangle before and after pickup.
+    func selectionFrame(top: CGFloat, columnWidth: CGFloat) -> CGRect {
+        if let horizontalFrame { return horizontalFrame.offsetBy(dx: 0, dy: top) }
+        let y = sheetStride > 0
+            ? DocsPageBreakLayout.cutCenter(anchor: top, padding: gap,
+                                            sheets: DocsSheetGeometry(width: columnWidth)) - height / 2
+            : top
+        return CGRect(x: 0, y: y, width: columnWidth, height: height)
+    }
+
     /// Look up each placed object once. Other entries in the layout map
     /// (including content cards and Collections) are presentation only.
     static func applying(_ map: [UUID: CGFloat], to note: VeritasDocument) -> VeritasDocument? {
@@ -5057,11 +5068,7 @@ public struct TextDocumentEditorView: View {
         // as the selection overlay and resolve media to the owning text block.
         for item in anchoredSpecs(forSelection: true).reversed() {
             guard let top = anchoredYById[item.id], !hiddenObjects.contains(item.id) else { continue }
-            var rect = item.horizontalFrame?.offsetBy(dx: 0, dy: top) ??
-                CGRect(x: 0, y: top, width: effectiveColumnWidth, height: item.height)
-            if item.sheetStride > 0 {
-                rect.origin.y = previewCenter(.pageBreak, at: top) - rect.height / 2
-            }
+            let rect = item.selectionFrame(top: top, columnWidth: effectiveColumnWidth)
             guard rect.contains(point) else { continue }
             guard !document.tables.contains(where: { $0.id == item.id && $0.isLocked }),
                   !document.images.contains(where: { $0.id == item.id && $0.isLocked }) else { return nil }

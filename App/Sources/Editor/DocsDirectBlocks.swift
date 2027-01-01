@@ -299,7 +299,18 @@ struct DocsDirectLayout: Identifiable {
             guard rect.height > 0, rect.maxY.isFinite else { throw TextBlockError.stale }
             for card in cards[block.id] ?? [] {
                 guard let top = tops[card.id], top.isFinite, card.height.isFinite, card.height > 0 else { continue }
-                rect = rect.union(CGRect(x: rect.minX, y: top, width: rect.width, height: card.height))
+                if card.id == block.id, block.content == .pageBreak {
+                    let cut = card.selectionFrame(top: top, columnWidth: columnWidth ?? rect.width)
+                    // The empty anchor has no visible text. Including it can highlight
+                    // most of the sheet even though only the gutter is selected.
+                    if snapshot.titles[i].isEmpty, cards[block.id]?.count == 1, owners[i] == nil {
+                        rect = cut
+                    } else {
+                        rect = rect.union(cut)
+                    }
+                } else {
+                    rect = rect.union(CGRect(x: rect.minX, y: top, width: rect.width, height: card.height))
+                }
             }
             let items = (owners[i] ?? []).sorted { (tops[$0.id] ?? 0) < (tops[$1.id] ?? 0) }
             let sole = items.count == 1 && snapshot.titles[i].isEmpty && block.kind == .paragraph &&
@@ -719,6 +730,11 @@ struct DocsStageHit: Equatable {
     let frame: CGRect
     let zoom: CGFloat
 
+    func acceptsHold(from origin: CGPoint, at point: CGPoint, tolerance: CGFloat) -> Bool {
+        guard zoom.isFinite, zoom > 0, frame.contains(origin), frame.contains(point) else { return false }
+        return hypot(point.x - origin.x, point.y - origin.y) * zoom <= tolerance
+    }
+
     func accepts(_ point: CGPoint, motion: CGPoint, screenX: CGFloat, width: CGFloat) -> Bool {
         frame.contains(point) && zoom.isFinite && zoom > 0 && screenX >= 28 &&
             screenX < width - 28 && DocsBlockPull.horizontal(motion)
@@ -755,7 +771,8 @@ struct DocsDirectSurface: UIViewRepresentable {
         private var tracking = DocsBlockPull.Tracking()
         private let feedback = DocsPullFeedback()
         private var pending: DocsStageHit?
-        private var forwarding = false
+        private var holdOrigin: CGPoint?
+        private var holdTarget: DocsStageHit?
 
         init(_ input: DocsDirectSurface) {
             self.input = input
@@ -778,6 +795,8 @@ struct DocsDirectSurface: UIViewRepresentable {
             pickup.view?.removeGestureRecognizer(pickup)
             objectPan.view?.removeGestureRecognizer(objectPan)
             pending = nil
+            holdOrigin = nil
+            holdTarget = nil
             feedback.end()
             guard window != nil else { surface?.stop(); return }
             var ancestor = superview
@@ -810,7 +829,8 @@ struct DocsDirectSurface: UIViewRepresentable {
 
         private func detachSurface() {
             let wasActive = surface?.active == true
-            forwarding = false
+            holdOrigin = nil
+            holdTarget = nil
             surface?.stop()
             surface?.removeFromSuperview()
             surface = nil
@@ -827,6 +847,8 @@ struct DocsDirectSurface: UIViewRepresentable {
             pickup.view?.removeGestureRecognizer(pickup)
             objectPan.view?.removeGestureRecognizer(objectPan)
             pending = nil
+            holdOrigin = nil
+            holdTarget = nil
             feedback.end()
             detachSurface()
         }
@@ -834,7 +856,11 @@ struct DocsDirectSurface: UIViewRepresentable {
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             let point = touch.location(in: self)
             guard surface == nil, bounds.contains(point) else { return false }
-            if gesture === objectPan {
+            if gesture === pickup {
+                // Keep taps inexpensive. Resolve the row only when UIKit recognizes a hold.
+                holdOrigin = point
+                holdTarget = nil
+            } else if gesture === objectPan {
                 contact.touch(point)
                 tracking = DocsBlockPull.Tracking()
                 pending = nil
@@ -846,7 +872,11 @@ struct DocsDirectSurface: UIViewRepresentable {
             guard surface == nil, let window else { return false }
             if gestureRecognizer === pickup {
                 let point = pickup.location(in: self)
-                return bounds.contains(point) && input.target(point, true) != nil
+                guard let origin = holdOrigin, bounds.contains(point),
+                      let hit = input.target(origin, true),
+                      hit.acceptsHold(from: origin, at: point, tolerance: pickup.allowableMovement) else { return false }
+                holdTarget = hit
+                return true
             }
             guard gestureRecognizer === objectPan else { return false }
             let motion = contact.begin(at: objectPan.location(in: self),
@@ -889,17 +919,17 @@ struct DocsDirectSurface: UIViewRepresentable {
             // R3.5 / R3.7: Selection and movement are separate deliberate actions.
             // A stationary hold on an unselected object selects it first; dragging or
             // holding the already-selected block on `Surface` performs the lift and move.
-            if gesture.state == .began, surface == nil,
-               let hit = input.target(gesture.location(in: self), true), let layout = input.pickup(hit.id) {
-                if surface == nil { install(layout) }
-                forwarding = false
+            guard gesture.state == .began else { return }
+            defer {
+                holdOrigin = nil
+                holdTarget = nil
             }
-            if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
-                if forwarding {
-                    surface?.drag(gesture)
-                    forwarding = false
-                }
-            }
+            let point = gesture.location(in: self)
+            guard surface == nil, window != nil, let hit = holdTarget,
+                  let origin = holdOrigin,
+                  hit.acceptsHold(from: origin, at: point, tolerance: gesture.allowableMovement),
+                  input.target(point, true) == hit, let layout = input.pickup(hit.id) else { return }
+            if surface == nil { install(layout) }
         }
     }
 

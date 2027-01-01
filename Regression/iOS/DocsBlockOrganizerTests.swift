@@ -190,6 +190,39 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testBreakSelectionFollowsRenderedGutterInsteadOfEmptyOwner() throws {
+        let blocks = [TextBlock(content: .pageBreak), TextBlock()]
+        let text = "\nAfter"
+        let index = TextBlockIndex(text, saved: blocks)
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: text)
+        note.textBlocks = blocks
+        let snapshot = TextBlockSnapshot(noteID: note.id, index: index,
+                                         rich: NSAttributedString(string: text), caret: 0)
+        let session = DocsBlockSession(snapshot, note: note, revision: 1, offset: 0)
+        for width: CGFloat in [320, 600] {
+            let sheets = DocsSheetGeometry(width: width)
+            for paged in [true, false] {
+                let height = paged ? TextBlockContent.pageBreak.previewHeight : DocsPageBreakLayout.cutHeight
+                let item = TextDocAnchoredObject(id: blocks[0].id, charIndex: -1, height: height,
+                                                 gap: 8, sheetStride: paged ? sheets.stride : 0)
+                let center = paged ? sheets.stride - sheets.margin - DocsPageBreakLayout.sheetGap / 2
+                                   : 108 + height / 2
+                let frames = [CGRect(x: 0, y: 76, width: width, height: 24),
+                              CGRect(x: 0, y: sheets.stride + 15, width: width, height: 24)]
+                let layout = try DocsDirectLayout(session: session, note: note, text: frames,
+                                                  placements: [item], tops: [item.id: 108],
+                                                  zoom: 1.5, columnWidth: width)
+                let band = layout.rows[0].rect
+                XCTAssertEqual(band.midY, center, accuracy: 0.01)
+                XCTAssertEqual(band.height, height)
+                XCTAssertEqual(band, item.selectionFrame(top: 108, columnWidth: width))
+                XCTAssertEqual(layout.selectionHit(CGPoint(x: width / 2, y: center)), 0)
+                XCTAssertNil(layout.hit(CGPoint(x: width / 2, y: 85)))
+            }
+        }
+    }
+
+    @MainActor
     func testSelectionUsesPlacedBoundsInsteadOfAnEmptyAnchorAcrossSheets() throws {
         let blocks = [TextBlock(), TextBlock()]
         let text = "\nAfter"
@@ -752,6 +785,19 @@ final class DocsBlockOrganizerTests: XCTestCase {
                 XCTAssertFalse(sample(44, 36))
             }
         }
+    }
+
+    @MainActor
+    func testStageHoldCannotCrossRowsOrFollowScrollingContent() {
+        let frame = CGRect(x: 12, y: 100, width: 280, height: 160)
+        let hit = DocsStageHit(id: UUID(), frame: frame, zoom: 2)
+        let point = CGPoint(x: 24, y: 102)
+        XCTAssertTrue(hit.acceptsHold(from: point, at: CGPoint(x: 27, y: 106), tolerance: 10))
+        XCTAssertFalse(hit.acceptsHold(from: point, at: CGPoint(x: 24, y: 99), tolerance: 10))
+        XCTAssertFalse(hit.acceptsHold(from: CGPoint(x: 24, y: 99), at: point, tolerance: 10))
+        XCTAssertFalse(hit.acceptsHold(from: point, at: CGPoint(x: 24, y: 108), tolerance: 10))
+        XCTAssertNotEqual(hit, DocsStageHit(id: UUID(), frame: frame, zoom: 2))
+        XCTAssertNotEqual(hit, DocsStageHit(id: hit.id, frame: frame.offsetBy(dx: 0, dy: 1), zoom: 2))
     }
 
     @MainActor

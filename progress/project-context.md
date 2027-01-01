@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs BM-03 BM-04 BM-18 AC-10 KA-06 · 2027-01-01
+
+Align page-break pickup and selection with the visible cut for an empty owner. Retain the actual text in mixed rows. Resolve a hold from the starting point, check row bounds and scaled travel, and recheck the recognized hit before pickup. Keep taps lightweight and leave selected-row drag unchanged.
+
 ## Docs CL-112 AC-07 BK-14 ST-07 · Build 354 · 2027-01-01
 
 DocsPrivateBoardStore.commit keeps a verified import name separate from the optional next preview. Board rendering, asset encoding, shared storage and both handwriting modes are untouched.

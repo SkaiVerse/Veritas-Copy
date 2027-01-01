@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs BM-03 BM-04 BM-18 AC-10 KA-06 · 2027-01-01
+
+The previous highlight united the blank line with a rectangle at the exclusion top. A hold also used its latest point alone, so short drift across a boundary could select the next row. Device delivery remains open.
+
 ## Docs CL-112 AC-07 BK-14 ST-07 · Build 354 · 2027-01-01
 
 Build 354 stopped at DocsPrivateBoardStore.swift line 177 during simulator compilation. A String? went to verifyAssetData requiring String. The earlier portable ordering check missed that mismatch. Local correction requires an Apple rerun, corrupt and valid preview tests, and nested board reopen on iPad.

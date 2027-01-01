@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs BM-03 BM-04 BM-18 AC-10 KA-06 · 2027-01-01
+
+Codex isolated codex/integration-78 from Build 355 at 931cdf6a. Keep the worker lanes separate. Align page-break pickup and selection with the visible cut for an empty owner. Retain the actual text in mixed rows. Resolve a hold from the starting point, check row bounds and scaled travel, and recheck the recognized hit before pickup. Keep taps lightweight and leave selected-row drag unchanged.
+
 ## Docs CL-112 AC-07 BK-14 ST-07 · Build 354 · 2027-01-01
 
 Codex pushed frozen codex/integration-76 at 31eb8be3 once. CircleCI 354 stopped before simulator execution. Keep the repair on codex/integration-77 local. DeepSeek and Gemini should leave the private board store unchanged.

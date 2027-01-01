@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs BM-18 AC-10 · 2027-01-01
+
+Keep Build 355 frozen and changes local. Independent selection work continues alongside the two external workers. Preserve both handwriting modes.
+
 ## Docs CL-112 AC-07 BK-14 ST-07 · Build 354 · 2027-01-01
 
 One CircleCI run authorized for frozen 31eb8be3. No additional run authorized. Keep independent worker changes local and both handwriting paths protected.

@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs BM-03 BM-04 BM-18 AC-10 KA-06 · 2027-01-01
+
+Local codex/integration-78, separate from frozen Build 355. Align page-break pickup and selection with the visible cut for an empty owner. Retain the actual text in mixed rows. Resolve a hold from the starting point, check row bounds and scaled travel, and recheck the recognized hit before pickup. Keep taps lightweight and leave selected-row drag unchanged. The previous highlight united the blank line with a rectangle at the exclusion top. A hold also used its latest point alone, so short drift across a boundary could select the next row. Device delivery remains open.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | BM-03 BM-04 BM-18 AC-10 KA-06 | python -B -X utf8 Regression/check.py and git diff --check | Passed | 442 portable tests passed. Full repeated the portable tests then stopped at missing Swift. |
+| Apple and hardware | BM-03 BM-04 BM-18 AC-10 KA-06 | python -B -X utf8 Regression/check.py --full | Unverified | Swift and Xcode unavailable on Windows. Run package, tables, hosted Debug and Release and physical P9 in both handwriting modes. |
+
+Run DocsBlockOrganizerTests.testBreakSelectionFollowsRenderedGutterInsteadOfEmptyOwner and testStageHoldCannotCrossRowsOrFollowScrollingContent. Try early and late cuts at two widths, Pageless and Pages, both split panes and zoom. Hold at row edges, scroll, cancel and retest native text editing and second-hold lift. No push. Roll back only this change by local revert.
+
 ### Docs CL-112 AC-07 BK-14 ST-07 · Build 354 · 2027-01-01
 
 Local codex/integration-77 from frozen codex/integration-76 at 31eb8be3. CircleCI workflow 91693913-a6ad-4c67-a668-ee4025c342e6 stopped during simulator compilation before any IPA. The import returned a String but assigning it to the optional preview slot before verification lost its static type. Pass the local imported name and store only the verified result. Keep owner and revision checks, existing bytes and explicit clear semantics. Revert this isolated repair commit for rollback.

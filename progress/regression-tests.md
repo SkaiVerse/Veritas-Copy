@@ -4,6 +4,8 @@ Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md
 
 Build 354 reopened CL-112, AC-07 and BK-14. Compile the private board commit path and run DocsPrivateBoardHostedTests.testR4CommitIncrementsRevisionAndUpdatesNestedAssetRefs and DeepSeekPrivateBoardAssetTests. The initial source guard checked ordering but allowed an optional name into byte verification. Verify creation, retention, replacement, explicit clearing and corrupt preview rejection before publication. Check nested records and both handwriting modes after reopen. Apple verification remains open.
 
+BM-03 BM-04 BM-18 AC-10 KA-06 · The previous highlight united the blank line with a rectangle at the exclusion top. A hold also used its latest point alone, so short drift across a boundary could select the next row. Device delivery remains open. Run DocsBlockOrganizerTests.testBreakSelectionFollowsRenderedGutterInsteadOfEmptyOwner and testStageHoldCannotCrossRowsOrFollowScrollingContent. Try early and late cuts at two widths, Pageless and Pages, both split panes and zoom. Hold at row edges, scroll, cancel and retest native text editing and second-hold lift.
+
 ## Required coverage
 
 - Every code change requires the full automated suite plus relevant device cases. Trace dependencies in both directions. Run all rows for a release or major replacement. If replacing an implementation, list existing capabilities and verify parity one by one.
