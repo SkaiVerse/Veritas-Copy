@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs AC-13 AC-17 DI-20 · 2027-01-01
+
+Integrated the capture change from DeepSeek ed056a20 after verifying packet 2b690edb. Quick Capture requires a regular, non-symlink, byte-identical stored image before appending it. Tests cover a damaged destination and retry, plus two same-title record sessions with independent recordings. Corrected a worker test that expected the old token to succeed after cancellation. Check one-shot success before supersession and reject both superseded and cancelled tokens.
+
 ## Docs AC-10 AC-11 DS-19 · 2027-01-01
 
 Build 356 Debug confirmed the fractional owner line stayed put but both suffixes began at 40.57421875 instead of at least 128.57421875. A full-width path alone did not keep text out. Modern Docs now gives its existing sheet container the exclusion bottom by live UTF-16 break offset, before installing the path. Only later lines are advanced. Reset before reflow. Sheet margins apply after the minimum. Classic, print, ink and storage paths unchanged.

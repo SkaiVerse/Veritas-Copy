@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs AC-13 AC-17 DI-20 · 2027-01-01
+
+The store can return an existing damaged file. No change to storage or recording semantics. The new hosted tests have not run on Apple.
+
 ## Docs AC-10 AC-11 DS-19 · 2027-01-01
 
 Test the actual Docs container with the same 88 pt exclusion, original owner and suffix assertions, plus removal returning text to the original line. Portable checks only verify wiring. Build 356 predates this fix. Five failing methods across 17 assertions remain unverified after local changes.

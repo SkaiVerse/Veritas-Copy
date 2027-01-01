@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs AC-13 AC-17 DI-20 · 2027-01-01
+
+Local codex/integration-79, separate from frozen Build 356. Integrated the capture change from DeepSeek ed056a20 after verifying packet 2b690edb. Quick Capture requires a regular, non-symlink, byte-identical stored image before appending it. Tests cover a damaged destination and retry, plus two same-title record sessions with independent recordings. Corrected a worker test that expected the old token to succeed after cancellation. Check one-shot success before supersession and reject both superseded and cancelled tokens. The store can return an existing damaged file. No change to storage or recording semantics. The new hosted tests have not run on Apple.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | AC-13 AC-17 DI-20 | python -B -X utf8 Regression/check.py and git diff --check | Passed | 447 portable tests. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | AC-13 AC-17 DI-20 | python -B -X utf8 Regression/check.py --full | Unverified | Swift and Xcode unavailable on Windows. Run package, tables, hosted Debug and Release and physical P9 in both handwriting modes. |
+
+Run DeepSeekCaptureAssetIntegrityTests. Check failed import leaves both records independent, then restore the test fixture, retry and reopen. Verify recording permission cancellation on iPad. No push. Roll back only this change by local revert.
+
 ### Docs AC-10 AC-11 DS-19 · 2027-01-01
 
 Local codex/integration-79, separate from frozen Build 356. Build 356 Debug confirmed the fractional owner line stayed put but both suffixes began at 40.57421875 instead of at least 128.57421875. A full-width path alone did not keep text out. Modern Docs now gives its existing sheet container the exclusion bottom by live UTF-16 break offset, before installing the path. Only later lines are advanced. Reset before reflow. Sheet margins apply after the minimum. Classic, print, ink and storage paths unchanged. Test the actual Docs container with the same 88 pt exclusion, original owner and suffix assertions, plus removal returning text to the original line. Portable checks only verify wiring. Build 356 predates this fix. Five failing methods across 17 assertions remain unverified after local changes.

@@ -18,6 +18,8 @@ DI-06 AC-07 CL-112 CL-96 CL-104 CL-108 · The old whiteboard checks expected vis
 
 AC-10 AC-11 DS-19 · Test the actual Docs container with the same 88 pt exclusion, original owner and suffix assertions, plus removal returning text to the original line. Portable checks only verify wiring. Build 356 predates this fix. Five failing methods across 17 assertions remain unverified after local changes. Rerun DocsBreakR6Tests.testFollowingTextCannotPushTheAnchorThroughItsExclusion and both whiteboard and Collection test pairs from the previous entry. On iPad type above and below repeated breaks, delete, undo and rotate in pageless and Pages in each pane. Compare PDF and check both writing modes.
 
+AC-13 AC-17 DI-20 · The store can return an existing damaged file. No change to storage or recording semantics. The new hosted tests have not run on Apple. Run DeepSeekCaptureAssetIntegrityTests. Check failed import leaves both records independent, then restore the test fixture, retry and reopen. Verify recording permission cancellation on iPad.
+
 ## Required coverage
 
 - Every code change requires the full automated suite plus relevant device cases. Trace dependencies in both directions. Run all rows for a release or major replacement. If replacing an implementation, list existing capabilities and verify parity one by one.

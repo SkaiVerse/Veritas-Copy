@@ -121,6 +121,12 @@ struct DocsCapture {
         if kind == .image, let photo, let store {
             guard let asset = PDFAndExportManager.preparedImageAssetData(from: photo) else { throw DocsPlanningError.image }
             let name = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
+            let destination = store.globalAssetURL(for: name)
+            guard let info = try? destination.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                  info.isRegularFile == true, info.isSymbolicLink != true,
+                  let stored = try? Data(contentsOf: destination, options: .mappedIfSafe), stored == asset.data else {
+                throw TextBlockError.cannotSave
+            }
             let ratio = Double(photo.size.height / max(1, photo.size.width))
             let width = min(280, 360 / max(0.001, ratio))
             updated.images.append(.init(assetFilename: name,
