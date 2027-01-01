@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### Build 358 CL-119 CL-114 CL-117 · 2027-01-01
+
+One authorized push to codex/integration-80. Verified f8db3a7df125ee075ffe08a00eba36849a6c6712 on origin. [CircleCI job 358](https://app.circleci.com/workflow/d394c95c-0e84-434e-b829-0df328206b30/job/aa53298c-f156-4ee3-b235-48adc401d5aa) stopped before IPA packaging. No rerun. Keep the test-only correction local. No change to production behavior.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| 358 Windows and CI | CL-119 CL-120 DS-27 AC-21 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py --ci with REGRESSION_BASE=7a305d45f5b4e5c9636e03d13b6c58ced741de23 and python3 Regression/check.py --ci on CircleCI | Pass | 484 portable tests locally and green portable CI step. |
+| 358 Xcode 26.6 Swift 6.3.3 | CL-119 CL-117 | swift test --package-path Packages/VeritasKit | Fail | 385 tests, three assertion failures in two DeepSeekManualOrderTests methods. Lines 281 and 381 compared grouped rows with ungrouped input and expected one restore after creating two Collections. Five other manual order methods passed. |
+| Local correction | CL-119 CL-114 CL-117 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py and same command with --full | Portable pass, full blocked | 484 portable tests passed, 609 cases inventoried. git diff --check HEAD and differential Swift syntax checks passed. --full stopped at missing swift on Windows. Recheck corrected tests on Apple. |
+| Apple | CL-119 CL-120 DS-27 AC-21 DS-26 BM-25 DI-23 WD-18 | python3 Regression/check.py --full and catalogue device rows | Unverified | Release package, hosted tests, application compilation, signing-free IPA and physical iPad still open. |
+
+Reset must match each original grouped projection (A 1,3,5,7 and B 2,4,6) and leave plain order and records unchanged. Both backup fixtures must load independently with zero failures or skips. Roll back only the local test and report correction to reproduce 358. Keep the prior successful build 357 as the iPad baseline.
+
 ### Docs CL-119 CL-120 AC-21 DS-27 DS-26 BM-25 DI-23 WD-18 · 2027-01-01
 
 codex/integration-80 over local 29980c11 and frozen 357 at 7a305d45. DeepSeek D14 and D15 through 8209db0d, nine Freebuff proposals and the previous Gemini integrations. Fixed the duplicate Table arguments, Gallery callbacks and repeated membership drops. Reused the record actions, kept compact paging and title focus guards, preserved history and export. Kept fractional line bottoms, break IDs, explicit removal, native typing undo and page routing. Corrected collapsed Backspace matching and CR/LF reopen behavior. Page previews use one header and page colors. Equal-time media use editor ordering.

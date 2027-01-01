@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Build 358 CL-119 · 2027-01-01
+
+The single requested CircleCI push is complete. Verified origin/codex/integration-80 at f8db3a7df125ee075ffe08a00eba36849a6c6712. Job 358 failed during package tests. Keep the follow-up test corrections local until further build authorization. No simulator, release or IPA result.
+
 ## Docs CL-119 CL-120 AC-21 DS-27 · 2027-01-01
 
 Consolidating codex/integration-80 over 29980c11 and frozen 357 (7a305d45). Reviewed DeepSeek through 8209db0d including the record header and ordering changes, the existing Gemini 61ed1452 work and nine Freebuff proposals. Retained the 52 pt table gutter, cell interactions, pinned backing, localization and existing Gallery and Kanban drop surfaces. One CircleCI branch push authorized for iPad testing. Do not replay cumulative packets.

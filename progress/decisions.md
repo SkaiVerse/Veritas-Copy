@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Build 358 CL-119 · 2027-01-01
+
+CL-119 reset clears manual positions and preserves grouping. Compare each reset view to its own pre-edit order and check the raw records separately. A full backup includes the independent control Collection. Verify both restores and zero failures or skipped files.
+
 ## Docs CL-119 CL-120 AC-21 DS-27 · 2027-01-01
 
 CL-119 supersedes per-view record order in CL-114 and CL-117. Retain independent widths, group ordering, unrelated memberships and the saved schema. Reject a move or reset if either current or proposed connected views sort or filter. Keep drops local to a group and revision. Preserve the original record save and dismissal path and compact action access. AC-21 uses the existing undo path and explicit removal. Normalize a lone CR before LF so reopening cannot collapse two separators into one.

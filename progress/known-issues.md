@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Build 358 CL-119 · 2027-01-01
+
+Build 358 on f8db3a7d stopped in VeritasKit Debug with three assertions across two new CL-119 tests. Both grouped reset projections returned 1,3,5,7,2,4,6. A backup containing two fixtures restored both. The tests assumed ungrouped order and one file. Local corrections retain all records, verify both groups against their original views and load the independent control after restore. Apple rerun outstanding.
+
 ## Docs CL-119 CL-120 AC-21 DS-27 · 2027-01-01
 
 CL-119 reopened during integration. The save callback had landed in both Table calls beside duplicate rowOrder arguments. Guard each constructor independently. AC-21 must match the end of the UIKit deletion range to a collapsed caret. Comparing ranges directly missed Backspace. Verify adjacent break accessibility overlap and owner selection. CL-120 field focus with Pencil, DS-27 preview fit, DS-26 palette, BM-25 swipe and DI-23 placement still need Apple evidence. Preserve fractional bottom handling from 357.

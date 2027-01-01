@@ -277,9 +277,15 @@ final class DeepSeekManualOrderTests: XCTestCase {
         var resetB = moved.item.views[1]
         XCTAssertTrue(resetB.configuration.positionRows(nil, in: moved.item, group: .text("B")))
         moved = try await CollectionEditingSession(moved.item).committing(.changeView(resetB), to: store)
-        for index in 0..<3 {
-            XCTAssertEqual(try order(moved.item, moved.item.views[index]), ids)
+        // Reset changes row positions, while the two views retain their grouping.
+        let naturalGroups = ["A": [ids[0], ids[2], ids[4], ids[6]], "B": [ids[1], ids[3], ids[5]]]
+        for index in 0..<2 {
+            let view = moved.item.views[index]
+            XCTAssertEqual(try groups(moved.item, view), naturalGroups)
+            XCTAssertEqual(try order(moved.item, view), try order(item, item.views[index]))
         }
+        XCTAssertEqual(try order(moved.item, moved.item.views[2]), ids)
+        XCTAssertEqual(moved.item.records.map(\.id), ids)
         XCTAssertEqual(moved.item.schemaVersion, initialSchema)
     }
 
@@ -378,7 +384,17 @@ final class DeepSeekManualOrderTests: XCTestCase {
         // Files backup restore keeps the shared order in both views.
         let destination = CollectionStore(libraryRoot: root.appendingPathComponent("Restored"))
         let files = try store.legacyBackupFiles()
-        XCTAssertEqual(destination.restoreLegacyBackupFiles(files, policy: .keepLocal).restored, 1)
+        // Both the edited collection and the independent control were persisted.
+        XCTAssertEqual(files.count, 2)
+        let report = destination.restoreLegacyBackupFiles(files, policy: .keepLocal)
+        XCTAssertEqual(report.restored, 2)
+        XCTAssertEqual(report.failed, 0)
+        XCTAssertEqual(report.kept, 0)
+        let restoredOther = try await destination.load(id: other.id)
+        XCTAssertEqual(restoredOther.records.map(\.id), otherRecords.map(\.id))
+        for view in restoredOther.views {
+            XCTAssertEqual(try order(restoredOther, view), otherRecords.map(\.id))
+        }
         let restored = try await destination.load(id: fixture.item.id)
         XCTAssertEqual(try order(restored, restored.views[0]), expected)
         XCTAssertEqual(try order(restored, restored.views[1]), expected)
