@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Build 361 WD-18 IX-16 DS-26 · 2027-01-01
+
+The Library body exceeded the Swift type-checking limit at the search task after planning detail integration. Split the existing modifier chain into separately typed sections and computed the search identifier independently. Preserve the same modifier order, compact route, lifecycle, search cancellation and thumbnail refresh. Native retest pending.
+
 ## Build 360 CL-114 CL-119 BM-25 · 2027-01-01
 
 Xcode could not resolve the Gallery preview chain with a stray clipping modifier. The Table landing modifier also referenced a palette outside its scope. Extracted the Gallery lift preview, compared complete drag identities and passed the table accent to the landing modifier. Kept session, revision, group, read-only, menu and cancellation behavior. Native retest pending.

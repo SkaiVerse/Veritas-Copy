@@ -72,6 +72,16 @@ class GeminiBuild357PortableTests(unittest.TestCase):
         self.assertIn("payload.groupIndex == groupIndex", gallery)
         self.assertIn("DocsGalleryReorder.lockReason(view: projection.view, connectedViews: projection.item.views)", board)
 
+    def test_library_sections_keep_search_and_planning_on_the_same_root(self):
+        library = (self.root / "App/Sources/Library/LibraryRootView.swift").read_text(encoding="utf-8")
+        sections = ["libraryColumns", "librarySheets", "libraryAlerts", "libraryOverlays", "body"]
+        for previous, current in zip(sections, sections[1:]):
+            self.assertIn("var " + current + ": some View {\n        " + previous, library)
+        self.assertIn(".task(id: globalSearchTaskID)", library)
+        key = library.split("private var globalSearchTaskID: String", 1)[1].split("private func", 1)[0]
+        self.assertIn("selectedSearchCategories", key)
+        self.assertIn("globalSearchQuery", key)
+
     def test_collection_lift_and_landing_modifiers_have_scoped_inputs(self):
         editor = self.root / "App/Sources/Editor"
         gallery = (editor / "DocsCollectionGallery.swift").read_text(encoding="utf-8")

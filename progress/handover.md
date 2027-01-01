@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### Build 361 WD-18 IX-16 DS-26 · 2027-01-01
+
+[CircleCI 361](https://app.circleci.com/workflow/ea7b2ac2-1d90-41d7-83d1-b5522489d0ff/job/ca3e8687-48cf-48b5-9e84-0feeef8baa9e) at 2cb00bf8 on codex/integration-80. The Library body exceeded the Swift type-checking limit at the search task after planning detail integration. Split the existing modifier chain into separately typed sections and computed the search identifier independently. Preserve the same modifier order, compact route, lifecycle, search cancellation and thumbnail refresh.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| 361 macOS | WD-18 IX-16 DS-26 | python3 Regression/check.py --ci, swift test --package-path Packages/VeritasKit, Release and table checks | Pass | Package, table, project generation and the previously failing Collection compilation progressed without those errors. |
+| 361 Xcode 26.6 | WD-18 IX-16 DS-26 | python3 Regression/simulator.py | Fail | The Library body exceeded the Swift type-checking limit at the search task after planning detail integration. Recheck Debug and Release on the next commit. |
+| Windows correction | WD-18 IX-16 DS-26 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py and --full, git diff --check HEAD | Portable pass, full blocked | 486 portable tests passed. --full reached missing swift on Windows. Xcode, XcodeGen, simulator and iPad unavailable locally. |
+| iPad | WD-18 IX-16 DS-26 | Catalogue rows in both panes and orientations | Unverified | Physical iPad unavailable. Retain the last known good IPA until the new candidate passes. |
+
+Rollback by reverting this correction to restore the 361 behavior. No schema changes.
+
 ### Build 360 CL-114 CL-119 BM-25 · 2027-01-01
 
 [CircleCI 360](https://app.circleci.com/workflow/69051407-baec-41e1-aba0-df9ee2212d27/job/a4914ec5-374f-4623-98e0-23ee1186a131) at 46a1b8d2 on codex/integration-80. Xcode could not resolve the Gallery preview chain with a stray clipping modifier. The Table landing modifier also referenced a palette outside its scope. Extracted the Gallery lift preview, compared complete drag identities and passed the table accent to the landing modifier. Kept session, revision, group, read-only, menu and cancellation behavior.

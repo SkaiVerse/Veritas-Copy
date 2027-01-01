@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Build 361 WD-18 IX-16 DS-26 · 2027-01-01
+
+Candidate 2cb00bf8 reached simulator checks. Split the existing modifier chain into separately typed sections and computed the search identifier independently. Preserve the same modifier order, compact route, lifecycle, search cancellation and thumbnail refresh. Keep the same integration branch for the authorized retries.
+
 ## Build 360 CL-114 CL-119 BM-25 · 2027-01-01
 
 Candidate 46a1b8d2 reached simulator checks. Extracted the Gallery lift preview, compared complete drag identities and passed the table accent to the landing modifier. Kept session, revision, group, read-only, menu and cancellation behavior. Keep the same integration branch for the authorized retries.

@@ -309,7 +309,7 @@ public struct LibraryRootView: View {
         }
     }
 
-    public var body: some View {
+    private var libraryColumns: some View {
         HStack(spacing: 0) {
             if planning == nil || librarySizeClass != .compact {
                 sidebarColumn
@@ -331,6 +331,10 @@ public struct LibraryRootView: View {
             if !query.isEmpty { planningRoute = "" }
         }
         .onChange(of: sidebarDestination) { _, _ in planningRoute = "" }
+    }
+
+    private var librarySheets: some View {
+        libraryColumns
         .sheet(isPresented: $showSettingsSheet) {
             SettingsSheetView(
                 manifest: $manifest,
@@ -476,6 +480,10 @@ public struct LibraryRootView: View {
                 LibraryActivityShareSheet(activityItems: urls)
             }
         }
+    }
+
+    private var libraryAlerts: some View {
+        librarySheets
         .alert("New Subject", isPresented: $showNewSubjectAlert) {
             TextField("Subject Name", text: $newSubjectName)
             Button("Cancel", role: .cancel) {
@@ -538,6 +546,10 @@ public struct LibraryRootView: View {
         } message: {
             Text(recoveryNoticeMessage ?? "")
         }
+    }
+
+    private var libraryOverlays: some View {
+        libraryAlerts
         .overlay {
             if let prog = importProgressState {
                 ZStack {
@@ -600,6 +612,10 @@ public struct LibraryRootView: View {
                 .allowsHitTesting(false)
             }
         }
+    }
+
+    public var body: some View {
+        libraryOverlays
         .onAppear {
             VeritasTelemetry.shared.markLaunchInteractive()
             triggerGlobalSearchNow()
@@ -622,7 +638,7 @@ public struct LibraryRootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .veritasPageTagsDidChange)) { _ in
             refreshTaggedPages()
         }
-        .task(id: "\(globalSearchQuery)|\(selectedSearchCategories.map(\.rawValue).sorted().joined(separator: ","))") {
+        .task(id: globalSearchTaskID) {
             let trimmed = globalSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
                 globalSearchHits = []
@@ -632,6 +648,11 @@ public struct LibraryRootView: View {
             guard !Task.isCancelled else { return }
             await runGlobalSearchAsync(trimmedQuery: trimmed)
         }
+    }
+
+    private var globalSearchTaskID: String {
+        let categories = selectedSearchCategories.map(\.rawValue).sorted().joined(separator: ",")
+        return "\(globalSearchQuery)|\(categories)"
     }
 
     private func backfillLibraryThumbnails() async {
