@@ -11,8 +11,9 @@ enum DocsCollectionSizing {
     static let cardStackGap: CGFloat = 8
     static let searchBarHeight: CGFloat = 40
     static let tableHeaderHeight: CGFloat = 34
-    static let tableRowHeight: CGFloat = 36
-    static let tableGroupHeaderHeight: CGFloat = 28
+    static let tableRowHeight: CGFloat = 42
+    static let accessibleTableRowHeight: CGFloat = 56
+    static let tableGroupHeaderHeight: CGFloat = 30
     static let tableFooterHeight: CGFloat = 34
     static let minimumCardHeight: CGFloat = 165
     static let galleryGap: CGFloat = 10
@@ -48,7 +49,8 @@ enum DocsCollectionSizing {
         includeAddTile: Bool = false,
         hasHiddenLanes: Bool = false,
         hasBanner: Bool = false,
-        measuredContent: CGFloat = 0
+        measuredContent: CGFloat = 0,
+        allGroupsCollapsed: Bool = false
     ) -> CGFloat {
         let cap = maxHeight(for: size, classic: classic)
         guard !classic else { return cap }
@@ -58,8 +60,13 @@ enum DocsCollectionSizing {
         let contentHeight: CGFloat
         switch layout {
         case .table:
-            let rowsHeight: CGFloat = rowCount <= 0 ? 56 : CGFloat(rowCount) * (accessibilitySize ? 52 : tableRowHeight)
-            let groups = isGrouped ? CGFloat(max(0, groupCount)) * tableGroupHeaderHeight : 0
+            // The table renders fixed rows plus one divider per row. Measuring
+            // its lazy stack inside a resizing viewport can feed estimates back
+            // into the parent and repeatedly invalidate the text exclusion.
+            let row = accessibilitySize ? accessibleTableRowHeight : tableRowHeight
+            let empty = rowCount <= 0 && !(isGrouped && allGroupsCollapsed)
+            let rowsHeight: CGFloat = empty ? 56 : CGFloat(max(0, rowCount)) * (row + 1)
+            let groups = isGrouped && !empty ? CGFloat(max(0, groupCount)) * tableGroupHeaderHeight : 0
             let footer = showFooter ? tableFooterHeight : 0
             contentHeight = tableHeaderHeight + rowsHeight + groups + footer + 2
         case .gallery:
@@ -92,7 +99,8 @@ enum DocsCollectionSizing {
             let hiddenNotice: CGFloat = hasHiddenLanes ? 24 : 0
             contentHeight = hiddenNotice + 42 + CGFloat(min(maxCards, 4)) * 92 + 44
         }
-        let resolved = measuredContent > 0 && measuredContent.isFinite ? measuredContent : contentHeight
+        let useMeasurement = layout != .table && measuredContent > 0 && measuredContent.isFinite
+        let resolved = useMeasurement ? measuredContent : contentHeight
         return min(cap, max(minimumCardHeight, chrome + resolved))
     }
 }

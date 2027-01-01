@@ -705,6 +705,24 @@ final class DocsCollectionsR76Tests: XCTestCase {
         XCTAssertTrue(completeExport.contains("BODY6"))
     }
 
+    func testInlineTableHeightDoesNotDependOnLazyViewport() {
+        for measurement: CGFloat in [0, 60, 250, 600] {
+            let normal = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 3,
+                                                       measuredContent: measurement)
+            XCTAssertEqual(normal, 275) // chrome 76, header and footer 68, three 43-point rows, rules 2
+            let accessible = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 3,
+                                                           accessibilitySize: true, measuredContent: measurement)
+            XCTAssertEqual(accessible - normal, 42)
+            let collapsed = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 0,
+                                                          groupCount: 3, isGrouped: true,
+                                                          measuredContent: measurement, allGroupsCollapsed: true)
+            XCTAssertEqual(collapsed, 236)
+            let empty = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 0,
+                                                      groupCount: 3, isGrouped: true, measuredContent: measurement)
+            XCTAssertEqual(empty, 202)
+        }
+    }
+
     // C03.1 / CL-92, CL-104, CL-105, CL-110: Sizing for 0/1/3/4 items, Add tile, preview modes, hidden lanes & banner.
     func testPhase6CollectionSizingForZeroOneThreeFourItemsAndAddTile() {
         let emptyTable = DocsCollectionSizing.height(for: .large, layout: .table, rowCount: 0)

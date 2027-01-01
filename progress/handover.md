@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs AC-10 AC-11 CL-96 CL-104 CL-108 · 2027-01-01
+
+Local codex/integration-78, separate from frozen Build 355. Build 355 compiled. Keep the exact bottom of the TextKit line for exclusions. Size inline Collection tables from filtered visible rows, collapsed groups, footer and actual row metrics. Retain measured Gallery and Board layout, Classic, placement caps and undo. Trace each hosted insertion, undo and redo phase. CircleCI 355 at 931cdf6a passed portable, package and table checks. Both suffixes in DocsBreakR6Tests placed the next line at 40.57421875 instead of 129 or later. Rounding to 41 left its origin outside the exclusion. The simulator then stopped producing output for 10 minutes after direct Collection publication and repeated Optional<CGFloat> updates. The old 36-point estimate disagreed with 42-point rows and fed lazy measurements back to the parent. No stack was captured. The timeout cause is unconfirmed. No IPA.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | AC-10 AC-11 CL-96 CL-104 CL-108 | python -B -X utf8 Regression/check.py and git diff --check | Passed | 444 portable tests passed. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | AC-10 AC-11 CL-96 CL-104 CL-108 | python -B -X utf8 Regression/check.py --full | Unverified | Swift and Xcode unavailable on Windows. Run package, tables, hosted Debug and Release and physical P9 in both handwriting modes. |
+
+Run DocsBreakR6Tests.testFollowingTextCannotPushTheAnchorThroughItsExclusion, testExclusionStartsExactlyAtFractionalLineEnd, DocsCollectionsR76Tests.testInlineTableHeightDoesNotDependOnLazyViewport and DocsInsertionWorkflowTests.testCreateCollectionInEveryLayoutAndUndoOnlyThePlacement in both configurations. Confirm growing suffix, grouping, search, undo, redo and nested reopen in split panes. Require the full Apple suite. No push. Roll back only this change by local revert.
+
 ### Docs BM-14 BM-16 DI-07 AC-01 AC-02 AC-16 AC-18 KA-06 · 2027-01-01
 
 Local codex/integration-78, separate from frozen Build 355. Integrate Gemini G15–G17 from 17b500d7 through 7e0629b8. Bind ordered Docs picker teardown to a per-coordinator cancellation token. Reserve each callback slot before image preparation, reject ambiguous photo IDs before caption matching, and retain the four-photo unordered route. Keep large photos out of joined rows. Retain existing main-actor fixtures and localized labels with improved code controls and equation fallback. A late picker completion could outlive its sheet. A duplicate ID with a different caption still passed the first uniqueness guard. New coverage counts IDs independently. The picker hook affects ordered batches only. Verify UIKit teardown and physical cancellation.

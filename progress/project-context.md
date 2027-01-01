@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs AC-10 AC-11 CL-96 CL-104 CL-108 · 2027-01-01
+
+Build 355 compiled. Keep the exact bottom of the TextKit line for exclusions. Size inline Collection tables from filtered visible rows, collapsed groups, footer and actual row metrics. Retain measured Gallery and Board layout, Classic, placement caps and undo. Trace each hosted insertion, undo and redo phase.
+
 ## Docs BM-14 BM-16 DI-07 AC-01 AC-02 AC-16 AC-18 KA-06 · 2027-01-01
 
 Integrate Gemini G15–G17 from 17b500d7 through 7e0629b8. Bind ordered Docs picker teardown to a per-coordinator cancellation token. Reserve each callback slot before image preparation, reject ambiguous photo IDs before caption matching, and retain the four-photo unordered route. Keep large photos out of joined rows. Retain existing main-actor fixtures and localized labels with improved code controls and equation fallback.

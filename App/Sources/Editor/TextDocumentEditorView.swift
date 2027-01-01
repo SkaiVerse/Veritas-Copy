@@ -159,7 +159,9 @@ enum DocsPageBreakLayout {
     static func anchorBottom(ink: CGRect, fragment: CGRect, inset: CGFloat) -> CGFloat {
         let glyphEnd = ink.isNull || !ink.maxY.isFinite ? 0 : ink.maxY
         let lineEnd = fragment.isNull || !fragment.maxY.isFinite ? 0 : fragment.maxY
-        return ceil(max(0, max(glyphEnd, lineEnd) + inset))
+        // The next proposed line can start at a fractional point. Rounding up
+        // leaves its origin outside the exclusion, letting text enter the gap.
+        return max(0, max(glyphEnd, lineEnd) + inset)
     }
 
     // Anchored objects report the exclusion top plus its padding. A Pages

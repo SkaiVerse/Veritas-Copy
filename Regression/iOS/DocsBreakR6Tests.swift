@@ -5,6 +5,15 @@ import DocumentModel
 @testable import Veritas
 
 final class DocsBreakR6Tests: XCTestCase {
+    func testExclusionStartsExactlyAtFractionalLineEnd() {
+        let fragment = CGRect(x: 0, y: 20.287109375, width: 300, height: 20.287109375)
+        for inset: CGFloat in [0, 8, 12.25] {
+            let top = DocsPageBreakLayout.anchorBottom(ink: fragment.insetBy(dx: 0, dy: 3),
+                                                        fragment: fragment, inset: inset)
+            XCTAssertEqual(top - inset, fragment.maxY, accuracy: 0.000001)
+        }
+    }
+
     @MainActor
     func testFollowingTextCannotPushTheAnchorThroughItsExclusion() throws {
         for suffix in ["B", String(repeating: "more words ", count: 140)] {
@@ -20,6 +29,7 @@ final class DocsBreakR6Tests: XCTestCase {
             let top = DocsPageBreakLayout.anchorBottom(ink: before.insetBy(dx: 0, dy: 3),
                                                        fragment: before, inset: 0)
             XCTAssertGreaterThanOrEqual(top, before.maxY)
+            XCTAssertEqual(top, before.maxY, accuracy: 0.000001)
             container.exclusionPaths = [UIBezierPath(rect: CGRect(x: 0, y: top, width: 300, height: 88))]
             lm.ensureLayout(for: container)
             XCTAssertEqual(lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY, before.minY, accuracy: 0.5)

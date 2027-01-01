@@ -3141,24 +3141,29 @@ final class DocsInsertionWorkflowTests: XCTestCase {
     func testCreateCollectionInEveryLayoutAndUndoOnlyThePlacement() async throws {
         for (command, layout) in [("/collection", CollectionSavedView.Layout.table),
                                   ("/gallery", .gallery), ("/kanban", .kanban)] {
+            print("[CL-96] modern start \(command)")
             try await mounted(try seed(), secondary: layout == .kanban) { run, body in
                 let start = run.events.count
                 try await select(command, run: run, body: body)
                 let saved = try await directCollection(run, body: body, since: start, expected: prefix + suffix,
                                                        layout: layout, offset: prefix.utf16.count)
                 let link = try XCTUnwrap(saved.collectionReferences.first)
+                print("[CL-96] placement verified \(command)")
                 let original = try await run.store.collections.load(id: link.collectionID)
                 let undo = run.events.count
+                print("[CL-96] undo \(command)")
                 try key("z", in: body, modifiers: .command)
                 try await run.waitFor(["reload"], since: undo)
                 XCTAssertTrue(try run.reopen().collectionReferences.isEmpty)
                 let shared = try await run.store.collections.load(id: link.collectionID)
                 XCTAssertEqual(shared.revision, original.revision)
+                print("[CL-96] redo \(command)")
                 let redo = run.events.count
                 try key("z", in: body, modifiers: [.command, .shift])
                 try await run.waitFor(["reload"], since: redo)
                 XCTAssertEqual(try run.reopen().collectionReferences, saved.collectionReferences)
             }
+            print("[CL-96] classic start \(command)")
             // Classic retains the staged setup and picker path.
             try await mounted(try seed(), secondary: layout == .kanban, classic: true) { run, body in
                 let picker = try await open(command, run: run, body: body)
@@ -3174,11 +3179,13 @@ final class DocsInsertionWorkflowTests: XCTestCase {
                 let disk = try await verify(run, body, since: start, expected: prefix + suffix)
                 XCTAssertEqual(disk.collectionReferences, [ticket.reference(at: prefix.utf16.count)])
                 let undo = run.events.count
+                print("[CL-96] undo \(command)")
                 try key("z", in: body, modifiers: .command)
                 try await run.waitFor(["reload"], since: undo)
                 XCTAssertTrue(try run.reopen().collectionReferences.isEmpty)
                 let shared = try await run.store.collections.load(id: staged.id)
                 XCTAssertEqual(shared.revision, staged.revision)
+                print("[CL-96] redo \(command)")
                 let redo = run.events.count
                 try key("z", in: body, modifiers: [.command, .shift])
                 try await run.waitFor(["reload"], since: redo)

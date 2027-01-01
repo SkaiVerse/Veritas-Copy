@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs AC-10 CL-96 · 2027-01-01
+
+Build 355 consumed the single authorized run. Continue local work with no further push. Use one Codex session, leave external workspaces independent and preserve both handwriting modes.
+
 ## Docs BM-18 AC-10 · 2027-01-01
 
 Keep Build 355 frozen and changes local. Independent selection work continues alongside the two external workers. Preserve both handwriting modes.

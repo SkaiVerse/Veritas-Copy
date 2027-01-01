@@ -58,9 +58,11 @@ struct DocsCollectionTable: View {
 
     private var gutterWidth: CGFloat { 52 }
     private var trailingPlusWidth: CGFloat { 34 }
-    private var rowHeight: CGFloat { typeSize.isAccessibilitySize ? 56 : 42 }
-    private var headerHeight: CGFloat { 34 }
-    private var footerHeight: CGFloat { 34 }
+    private var rowHeight: CGFloat {
+        typeSize.isAccessibilitySize ? DocsCollectionSizing.accessibleTableRowHeight : DocsCollectionSizing.tableRowHeight
+    }
+    private var headerHeight: CGFloat { DocsCollectionSizing.tableHeaderHeight }
+    private var footerHeight: CGFloat { DocsCollectionSizing.tableFooterHeight }
 
     private var visibleFields: [CollectionField] { projection.result.fields }
     private var groupedField: CollectionField? { projection.groupedField }
@@ -201,7 +203,7 @@ struct DocsCollectionTable: View {
                                                 HStack(spacing: 0) {
                                                     palette.cardBackground.frame(width: gutterWidth, height: 30)
                                                         .overlay(Color.secondary.opacity(0.10).allowsHitTesting(false))
-                                                    Divider().frame(height: 30)
+                                                    Divider().frame(height: DocsCollectionSizing.tableGroupHeaderHeight)
                                                 }
                                                 .offset(x: pinnedGutterOffset)
                                                 .zIndex(2)
@@ -218,7 +220,6 @@ struct DocsCollectionTable: View {
                                     }
                                 }
                             }
-                            .measuredCollectionBody(extra: headerHeight + (showFooter ? footerHeight : 0) + 2)
                         }
                         .returningRecord(recordReturn, key: recordReturn?.origin.rowKey)
                         if showFooter {
@@ -417,7 +418,7 @@ struct DocsCollectionTable: View {
                 Spacer(minLength: 4)
             }
             .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: DocsCollectionSizing.tableGroupHeaderHeight, alignment: .leading)
             .background(Color.secondary.opacity(0.10))
             .contentShape(Rectangle())
         }

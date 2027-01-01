@@ -107,6 +107,7 @@ struct DocsCollectionCard: View {
     let presentPage: (DocsRecordDestination) -> Void
     var recordReturn: DocsRecordReturn? = nil
     var consumeReturn: ((UUID) -> Void)? = nil
+    @ScaledMetric(relativeTo: .title3) private var titleLineHeight: CGFloat = 24
     @State private var measuredBody: CGFloat = 0
     var isSecondaryPane: Bool = false
     var onSelectPlacement: (() -> Void)? = nil
@@ -151,8 +152,22 @@ struct DocsCollectionCard: View {
     private var activeMeasuredHeight: CGFloat? {
         guard case let .available(projection) = activeState else { return nil }
         let layout = projection.view.layout
+        let grouped = projection.view.configuration.grouping != nil && projection.groupedField != nil
         let rowCount: Int
+        var allGroupsCollapsed = false
         switch layout {
+        case .table:
+            // Match the row filtering used by DocsRowOrder without rebuilding
+            // its sort order. A row in two groups occupies space in both.
+            var matched = 0
+            var visible = 0
+            for group in projection.result.groups {
+                let count = projection.matchingRows(in: group, query: uiState.searchQuery).count
+                matched += count
+                if !grouped || !uiState.collapsedGroups.contains(group.id) { visible += count }
+            }
+            allGroupsCollapsed = matched > 0 && visible == 0
+            rowCount = visible
         case .kanban:
             rowCount = projection.visibleGroups.map(\.rows.count).max() ?? 0
         default:
@@ -163,7 +178,7 @@ struct DocsCollectionCard: View {
             layout: layout,
             rowCount: rowCount,
             groupCount: projection.result.groups.count,
-            isGrouped: projection.view.configuration.grouping != nil && projection.groupedField != nil,
+            isGrouped: grouped,
             isSearching: uiState.isSearching,
             columnWidth: measuredCardWidth,
             cardSize: projection.view.configuration.docsCardSize ?? .medium,
@@ -173,8 +188,17 @@ struct DocsCollectionCard: View {
             includeAddTile: !readOnly && layout == .gallery,
             hasHiddenLanes: projection.hiddenLaneCount > 0,
             hasBanner: uiState.returnBanner != nil,
-            measuredContent: measuredBody
+            measuredContent: measuredBody,
+            allGroupsCollapsed: allGroupsCollapsed
         )
+        if layout == .table {
+            // Both the selector and the tabs now occupy 44 points below
+            // the title. The common estimate already budgets 24 for padding.
+            let header = titleLineHeight + 2 + 44 + 20
+            let extra = max(0, header - DocsCollectionSizing.cardHeaderHeight - DocsCollectionSizing.cardPadding)
+            return min(DocsCollectionSizing.maxHeight(for: link.placement?.size ?? .large, classic: false),
+                       height + extra)
+        }
         return height + (showsViewTabs ? 10 : 0)
     }
 
