@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs IT-14 IT-08 · 2027-01-01
+
+Integrated DeepSeek 2b690edb scoped Markdown metadata escaping. Keep the raw title recoverable via a quoted YAML scalar. Filter remaining nonprinting controls in the separate visible Markdown title while preserving newlines and Unicode joiners. No change to body text, HTML, PDF, or stored titles. Test fixture checks both paths, hidden titles and scoped bundle cleanup.
+
 ## Docs AC-13 AC-17 DI-20 · 2027-01-01
 
 Integrated the capture change from DeepSeek ed056a20 after verifying packet 2b690edb. Quick Capture requires a regular, non-symlink, byte-identical stored image before appending it. Tests cover a damaged destination and retry, plus two same-title record sessions with independent recordings. Corrected a worker test that expected the old token to succeed after cancellation. Check one-shot success before supersession and reject both superseded and cancelled tokens.

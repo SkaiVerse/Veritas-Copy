@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs IT-14 IT-08 · 2027-01-01
+
+JSON encoding alone could leave YAML separators and control characters in scoped metadata. Metadata escaping alone left DEL in the visible heading. Verify output using the new hosted suite. DeepSeek packet integrity checked against Git. Its separate same-path playback identity question remains outside this change.
+
 ## Docs AC-13 AC-17 DI-20 · 2027-01-01
 
 The store can return an existing damaged file. No change to storage or recording semantics. The new hosted tests have not run on Apple.

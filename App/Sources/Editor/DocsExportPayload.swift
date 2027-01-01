@@ -212,6 +212,26 @@ struct DocsExportPayload {
         return result
     }
 
+    /// YAML double-quoted scalar with the same bounds as `DocsExportBuilder.yamlQuoted`.
+    private static func yamlQuoted(_ value: String) -> String {
+        var output = [UInt16]()
+        func add(_ string: String) { output.append(contentsOf: string.utf16) }
+        for unit in value.utf16 {
+            switch unit {
+            case 0x22: add("\\\"")
+            case 0x5C: add("\\\\")
+            case 0x0A: add("\\n")
+            case 0x0D: add("\\r")
+            case 0x09: add("\\t")
+            case 0x00...0x1F, 0x7F...0x9F, 0x2028, 0x2029:
+                let hex = String(unit, radix: 16, uppercase: true)
+                add("\\u" + String(repeating: "0", count: max(0, 4 - hex.count)) + hex)
+            default: output.append(unit)
+            }
+        }
+        return "\"" + String(decoding: output, as: UTF16.self) + "\""
+    }
+
     func text(_ style: Style, assets: [UUID: String] = [:]) -> String {
         let html = style == .html, md = style == .markdown
         func escape(_ value: String) -> String {
@@ -259,8 +279,8 @@ struct DocsExportPayload {
         if md && options.includeFrontmatter {
             let fmt = ISO8601DateFormatter()
             lines.append("---")
-            if options.showTitle, let bytes = try? JSONEncoder().encode(title) {
-                lines.append("title: " + String(decoding: bytes, as: UTF8.self))
+            if options.showTitle {
+                lines.append("title: " + Self.yamlQuoted(title))
             }
             if options.scope == .wholeDocument {
                 lines.append("created: " + fmt.string(from: source.document.createdAt))
@@ -271,7 +291,21 @@ struct DocsExportPayload {
             lines.append("---")
             lines = [lines.joined(separator: "\n")]
         }
-        if options.showTitle { heading(title, level: 1) }
+        if options.showTitle {
+            // The visible Markdown heading is separate from the YAML scalar.
+            // Keep line breaks for escapeMarkdown and preserve emoji joiners.
+            var visible = title
+            if md {
+                visible.unicodeScalars.removeAll { scalar in
+                    switch scalar.value {
+                    case 0x09...0x0D, 0x85: return false
+                    case 0x00...0x1F, 0x7F...0x9F: return true
+                    default: return false
+                    }
+                }
+            }
+            heading(visible, level: 1)
+        }
         var anchors = [UUID: Int]()
         for fragment in fragments {
             switch fragment {
