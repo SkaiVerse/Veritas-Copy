@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Build 359 IX-16 CL-119 · 2027-01-01
+
+Candidate 77962476 reached simulator checks. Made only the fixture mutable and added a declaration check alongside the existing history assertions. Keep the same integration branch for the authorized retries.
+
 ## Build 358 CL-119 · 2027-01-01
 
 The single requested CircleCI push is complete. Verified origin/codex/integration-80 at f8db3a7df125ee075ffe08a00eba36849a6c6712. Job 358 failed during package tests. Keep the follow-up test corrections local until further build authorization. No simulator, release or IPA result.

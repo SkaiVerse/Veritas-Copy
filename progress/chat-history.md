@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Build 359 IX-16 CL-119 · 2027-01-01
+
+The owner has authorized fixing and pushing until the automated tests pass and requested a remaining-work assessment. This replaces the single-run limit. Report iPad testing separately.
+
 ## Docs CL-119 CL-120 AC-21 DS-27 · 2027-01-01
 
 Owner requested completion of the outstanding DeepSeek and Freebuff integration and a single CircleCI build for iPad testing once reviewed. This supersedes the previous local-only direction for that candidate. Confirm native results separately from portable checks.

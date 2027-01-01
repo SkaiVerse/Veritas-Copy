@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Build 359 IX-16 CL-119 · 2027-01-01
+
+The duplicate-title pane test assigned three entries through a constant DocsNavigationCache value. The struct requires a mutable binding for its subscript. Made only the fixture mutable and added a declaration check alongside the existing history assertions. Native retest pending.
+
 ## Build 358 CL-119 · 2027-01-01
 
 Build 358 on f8db3a7d stopped in VeritasKit Debug with three assertions across two new CL-119 tests. Both grouped reset projections returned 1,3,5,7,2,4,6. A backup containing two fixtures restored both. The tests assumed ungrouped order and one file. Local corrections retain all records, verify both groups against their original views and load the independent control after restore. Apple rerun outstanding.

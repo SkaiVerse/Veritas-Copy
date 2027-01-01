@@ -2,6 +2,19 @@
 
 ## Resume here
 
+### Build 359 IX-16 CL-119 · 2027-01-01
+
+[CircleCI 359](https://app.circleci.com/workflow/75a0a04d-0e05-4805-96ac-d6b126defac3/job/b809e108-2ffb-42c2-8b8b-0356d898fa70) at 77962476 on codex/integration-80. The duplicate-title pane test assigned three entries through a constant DocsNavigationCache value. The struct requires a mutable binding for its subscript. Made only the fixture mutable and added a declaration check alongside the existing history assertions.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| 359 macOS | IX-16 CL-119 | python3 Regression/check.py --ci, swift test --package-path Packages/VeritasKit, Release and table checks | Pass | All 385 package tests passed including the grouped reset and two-Collection restore corrections. Release and table checks passed. |
+| 359 Xcode 26.6 | IX-16 CL-119 | python3 Regression/simulator.py | Fail | The duplicate-title pane test assigned three entries through a constant DocsNavigationCache value. The struct requires a mutable binding for its subscript. Recheck Debug and Release on the next commit. |
+| Windows correction | IX-16 CL-119 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py and --full, git diff --check HEAD | Portable pass, full blocked | 484 portable tests passed. --full reached missing swift on Windows. Xcode, XcodeGen, simulator and iPad unavailable locally. |
+| iPad | IX-16 CL-119 | Catalogue rows in both panes and orientations | Unverified | Physical iPad unavailable. Retain the last known good IPA until the new candidate passes. |
+
+Rollback by reverting this correction to restore the 359 behavior. No schema changes.
+
 ### Build 358 CL-119 CL-114 CL-117 · 2027-01-01
 
 One authorized push to codex/integration-80. Verified f8db3a7df125ee075ffe08a00eba36849a6c6712 on origin. [CircleCI job 358](https://app.circleci.com/workflow/d394c95c-0e84-434e-b829-0df328206b30/job/aa53298c-f156-4ee3-b235-48adc401d5aa) stopped before IPA packaging. No rerun. Keep the test-only correction local. No change to production behavior.

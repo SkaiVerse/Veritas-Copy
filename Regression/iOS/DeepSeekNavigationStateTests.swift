@@ -166,7 +166,7 @@ final class DeepSeekNavigationStateTests: XCTestCase {
         stateB.route.path = [second.id, child.id]
         stateB.history = [entry(destination: [second.id, child.id], route: [second.id],
                                 note: noteB, block: child.id, index: index)]
-        let cache = DocsNavigationCache()
+        var cache = DocsNavigationCache()
         cache[noteA] = stateA
         cache[noteB] = stateB
 

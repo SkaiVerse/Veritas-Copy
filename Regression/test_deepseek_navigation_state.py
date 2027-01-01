@@ -40,6 +40,7 @@ class DeepSeekNavigationStateGuardTests(unittest.TestCase):
                       "XCTAssertNil(state.cells[cellPage.id])",
                       "child.movedToDocumentRoot()",
                       "DocsNavigationCache()",
+                      "var cache = DocsNavigationCache()",
                       "XCTAssertEqual(savedA.history.first?.position.note, noteA)",
                       "XCTAssertEqual(state.find.match, 5)",
                       "XCTAssertEqual(state.find.match, 0)"):
