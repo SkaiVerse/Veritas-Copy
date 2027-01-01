@@ -146,6 +146,19 @@ enum DocsPageClipboard {
         var move: Bool
         var footprint: VeritasTableCellRange? = nil
 
+        // A cut is a move only while its original cells remain cleared. Undo can
+        // restore them without changing the system pasteboard generation.
+        func canMove(in tables: [VeritasTableObject]) -> Bool {
+            guard move, let source = footprint?.tableID,
+                  let original = tables.first(where: { $0.id == source }) else { return false }
+            let restored = Set(original.cells.compactMap { $0.docsPageID == nil ? nil : $0.id })
+            return !cells.contains { cell in
+                restored.contains(cell.id) ||
+                (cell.row < original.rows && cell.col < original.columns &&
+                    original.cell(row: cell.row, col: cell.col).docsPageID == cell.docsPageID)
+            }
+        }
+
         func completeTargets(in grid: VeritasTableObject, at range: VeritasTableCellRange) -> [TableAddress: UUID]? {
             guard !grid.isLocked, range.fits(grid), range.isRectangle else { return nil }
             if let footprint {

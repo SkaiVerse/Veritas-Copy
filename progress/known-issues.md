@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs DT-20 DT-21 CL-101 DS-16 · 2027-01-01
+
+Device reference shows Veritas missing the record contents icon. Verify content-only pages, gutter alignment and touch targets. Clipboard restoration must not silently create links.
+
 ## Docs CL-101 CL-105 AC-07 DT-02 KA-10 CL-104 TK-08 WD-04 IX-11 IT-08 · 2027-01-01
 
 Windows integration initially caught a stale literal-only worker density assertion. Match the localized buttons with identical icons, modes and copy action. Native translation and device checks remain open.

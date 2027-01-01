@@ -9163,7 +9163,7 @@ public struct TextDocumentEditorView: View {
             }
             let catalog = DocsCellPages(document)
             guard pages.values.allSatisfy({ catalog[$0] != nil }) else { showToast("Page unavailable"); return }
-            if let payload, !payload.move, !pages.isEmpty {
+            if let payload, !pages.isEmpty, !payload.canMove(in: document.tables) {
                 guard copyPageCells(table, into: grid, targets: pages) else { return }
             } else {
                 var result = grid

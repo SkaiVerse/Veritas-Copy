@@ -5,6 +5,14 @@ import DocumentModel
 
 final class DocsCellPageTests: XCTestCase {
     @MainActor
+    func testRecordIndicatorIgnoresTitleAndWhitespace() {
+        var record = CollectionRecord(pageText: "  ")
+        XCTAssertFalse(DocsCollectionTable.hasPageContent(record))
+        record.pageText = "Body"
+        XCTAssertTrue(DocsCollectionTable.hasPageContent(record))
+    }
+
+    @MainActor
     func testFormattedRowWithoutPagesDoesNotPastePartiallyAtTheEdge() throws {
         let owner = UUID()
         var grid = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 480, height: 112),
@@ -189,6 +197,11 @@ final class DocsCellPageTests: XCTestCase {
         DocsPageClipboard.copy(grid, range: a, owner: note.id, cut: true)
         let transfer = try XCTUnwrap(DocsPageClipboard.current(note.id))
         XCTAssertTrue(transfer.move)
+        XCTAssertFalse(transfer.canMove(in: [grid]), "Undo restored the source. Paste must clone.")
+        var cleared = grid
+        VeritasTableRangeHelper.clearCells(in: &cleared, range: a)
+        XCTAssertTrue(transfer.canMove(in: [cleared]))
+        XCTAssertFalse(transfer.canMove(in: []))
         XCTAssertNil(DocsPageClipboard.current(UUID()))
         var pasted = grid
         VeritasTableRangeHelper.pasteClipboard(into: &pasted, startingAt: b)

@@ -56,9 +56,9 @@ struct DocsCollectionTable: View {
             ? ". Move rows in this saved view using actions." : ". Remove sorting to move rows.")
     }
 
-    private var gutterWidth: CGFloat { 36 }
+    private var gutterWidth: CGFloat { 52 }
     private var trailingPlusWidth: CGFloat { 34 }
-    private var rowHeight: CGFloat { typeSize.isAccessibilitySize ? 52 : 36 }
+    private var rowHeight: CGFloat { typeSize.isAccessibilitySize ? 56 : 42 }
     private var headerHeight: CGFloat { 34 }
     private var footerHeight: CGFloat { 34 }
 
@@ -173,7 +173,7 @@ struct DocsCollectionTable: View {
                                     .font(.caption.weight(.medium)).monospacedDigit()
                                     .foregroundStyle(palette.secondaryText)
                                     .frame(width: gutterWidth, height: headerHeight)
-                                    .background(Color.secondary.opacity(0.08))
+
                                     .background(palette.cardBackground)
                                 Divider().frame(height: headerHeight)
                             }
@@ -451,7 +451,6 @@ struct DocsCollectionTable: View {
                             Text("\(localIndex + 1)").font(.caption.monospacedDigit())
                                 .foregroundStyle(palette.secondaryText)
                                 .frame(width: 24, height: 24)
-                                .overlay(Circle().stroke(palette.cardBorder))
                         }
                     }
                     .frame(width: gutterWidth, height: rowHeight)
@@ -557,10 +556,25 @@ struct DocsCollectionTable: View {
         .id("\(String(describing: groupID))-\(record.id.uuidString)")
     }
 
+    static func hasPageContent(_ record: CollectionRecord) -> Bool {
+        if record.pageText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false { return true }
+        guard let body = record.docsBody else { return false }
+        let note = body.document
+        return !note.images.isEmpty || !note.tables.isEmpty || !note.collectionReferences.isEmpty ||
+            note.docsSketches?.isEmpty == false || note.docsLinkCards?.isEmpty == false ||
+            note.docsFiles?.isEmpty == false || !note.audioTracks.isEmpty ||
+            note.textBlocks?.contains { $0.content != nil || $0.task != nil || $0.kind != .paragraph } == true
+    }
+
     @ViewBuilder
     private func cellContent(_ record: CollectionRecord, field: CollectionField, index: Int, width: CGFloat) -> some View {
         let value = record.values[field.id]
-        Group {
+        HStack(spacing: 6) {
+            if field.id == DocsRecordDraft.titleField(in: projection.item.fields)?.id && Self.hasPageContent(record) {
+                Image(systemName: "text.alignleft")
+                    .font(.caption2).foregroundStyle(palette.secondaryText)
+                    .accessibilityHidden(true)
+            }
             switch value {
             case .singleChoice(let choiceID):
                 if let choice = field.choices.first(where: { $0.id == choiceID }),

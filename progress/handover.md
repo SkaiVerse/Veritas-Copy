@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs DT-20 DT-21 CL-101 DS-16 · 2027-01-01
+
+Local candidate codex/integration-76. After cut and Undo the same clipboard generation could move a restored page twice. Recheck source cell identity and original address at apply, cloning on a restored or absent source. Distinguish populated Collection bodies from title-only rows and simplify the pinned number column.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | DT-20 DT-21 CL-101 DS-16 | python -B Regression/check.py and git diff --check | Passed | 442 portable tests. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | DT-20 DT-21 CL-101 DS-16 | python -B Regression/check.py --full | Unverified | Windows lacks Swift, Xcode and physical iPad. Run package, tables and simulator Debug and Release, then device Release and P9 in both handwriting modes. |
+
+Run DocsCellPageTests. Compare empty and populated titles, plain and filtered tables, then cut, Undo, paste and edit a nested page. Revert only this local change if the test regresses. No worker checkout changes.
+
 ### Docs CL-101 CL-105 AC-07 DT-02 KA-10 CL-104 TK-08 WD-04 IX-11 IT-08 · 2027-01-01
 
 Local candidate codex/integration-76. Integrate local worker deltas aefe1adf..17b500d7 and 9bab63b1..b4ef0aac. Verify board assets before publishing and isolate draft covers. Keep legacy hide-Unassigned readable and clear lane metadata through setGroupingField in both Library pickers. Combine narrow Tasks, Calendar, Quick Open, sidebar, Collection and table changes with root export disclosure. Keep localized Copy Cells and Select Range in all 313 keys across 13 locales. Preserve actor isolation for planning tests.
