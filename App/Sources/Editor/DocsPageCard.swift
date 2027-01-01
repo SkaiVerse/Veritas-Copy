@@ -223,10 +223,15 @@ private struct DocsCardPaper: View {
 }
 
 struct DocsPageTile: View {
+    static func displayTitle(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Page Title" : raw
+    }
+
     let row: DocsPageRow
     let card: TextPageCard?
     let directory: URL
     var draftPhoto: UIImage? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private func image(_ name: String, edge: CGFloat) -> UIImage? {
         let url = PDFAndExportManager.resolveAssetURL(filename: name, assetDirectory: directory)
@@ -235,7 +240,8 @@ struct DocsPageTile: View {
 
     private var caption: some View {
         Text(row.excerpt.isEmpty ? "Preview of the page will be displayed here. Tap to add content." : row.excerpt)
-            .lineLimit(card == nil ? 1 : 3).font(.subheadline).foregroundStyle(.secondary)
+            .lineLimit(card == nil ? (typeSize.isAccessibilitySize ? 2 : 1) : 3)
+            .font(.subheadline).foregroundStyle(.secondary)
             .multilineTextAlignment(.leading)
     }
 
@@ -314,7 +320,7 @@ struct DocsPageTile: View {
     }
 
     var body: some View {
-        let title = row.title.isEmpty ? "Page Title" : row.title
+        let title = Self.displayTitle(row.title)
         if let card {
             let photo = draftPhoto ?? card.imageName.flatMap { image($0, edge: 640) }
             let fillsPreview = card.preview != .stack || card.imageCount <= 3
@@ -323,7 +329,7 @@ struct DocsPageTile: View {
                     Image(systemName: "doc.fill").font(.caption).foregroundStyle(.background)
                         .frame(width: 28, height: 28).background(.primary, in: Circle())
                 }
-                Text(title).font(.headline).lineLimit(1)
+                Text(title).font(.headline).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 if !fillsPreview { Spacer(minLength: 0) }
                 preview(card)
             }
@@ -347,7 +353,7 @@ struct DocsPageTile: View {
             HStack(spacing: 10) {
                 marker
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.body.weight(.medium)).lineLimit(1)
+                    Text(title).font(.body.weight(.medium)).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     caption
                 }
                 Spacer(minLength: 0)
@@ -689,6 +695,7 @@ struct DocsCardEditor: View {
                     Spacer()
                     Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44) }
                         .accessibilityLabel(DocsStrings.label("Cancel"))
+                        .keyboardShortcut(.cancelAction)
                 }
             }.padding(.horizontal, 10)
             Divider()

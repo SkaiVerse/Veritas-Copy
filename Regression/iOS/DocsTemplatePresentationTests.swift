@@ -522,6 +522,14 @@ final class DocsTemplatePresentationTests: XCTestCase {
         XCTAssertEqual(DocsTemplatePresentation.previewNavigationTitle(for: sampleBuiltIn), "Laborbericht")
         XCTAssertEqual(sampleBuiltIn.document.title, "Lab Report")
 
+        let blankDisplayOverride = DocsTemplateSample(
+            document: TextTemplatePreset.lab.document,
+            summary: "summary",
+            accent: "#2E6BE6",
+            displayTitle: "   "
+        )
+        XCTAssertEqual(DocsTemplatePresentation.previewNavigationTitle(for: blankDisplayOverride), "Lab Report")
+
         var personalDoc = VeritasDocument(title: "Templates", layoutMode: .textDocument, richBodyPlainText: "")
         personalDoc.isContentTemplate = true
         let de = try lprojBundle("de")

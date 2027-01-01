@@ -24,6 +24,8 @@ IT-14 IT-08 · JSON encoding alone could leave YAML separators and control chara
 
 DI-12 DI-16 · Matching a URL after suspension allowed a replacement to inherit an earlier playback result. The hosted test swaps same-sized files during the actual decision path and checks retry, an in-place edit and damaged addressed data. Verify latency on maximum-size clips and background return. A probe does not watch for future filesystem changes. Run DocsRowsAndMediaTests.testMediaReplacementDuringPlaybackRequiresFreshRetry with existing empty, missing, symlink and unsupported cases. Check Quick Look retry, sharing and cancellation on iPad in both panes.
 
+BL-13 BL-14 DS-04 DS-17 TK-20 · Whitespace-only overrides could hide titles. Swatches and layout changes are source-checked only. Confirm the right fallback, sufficient height and legible default star on the device. No change to stored titles, assets, defaults or ink. Run GeminiDocsToolsTests and DocsTemplatePresentationTests. Check narrow pane, large type, dark paper, VoiceOver, non-Latin names and Escape without applying a draft.
+
 ## Required coverage
 
 - Every code change requires the full automated suite plus relevant device cases. Trace dependencies in both directions. Run all rows for a release or major replacement. If replacing an implementation, list existing capabilities and verify parity one by one.

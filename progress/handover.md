@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs BL-13 BL-14 DS-04 DS-17 TK-20 · 2027-01-01
+
+Local codex/integration-79, separate from frozen Build 356. Verified Gemini G18–G20 through a2410c8a. Merged only the reviewed delta, retaining the localized Cancel accessibility label and actor-isolated tests. Empty or blank card and template titles use display fallbacks. Larger accessibility sizes can wrap titles. Saved styles show font, ink and paper previews. Escape cancels the card editor or closes the gallery. Whitespace-only overrides could hide titles. Swatches and layout changes are source-checked only. Confirm the right fallback, sufficient height and legible default star on the device. No change to stored titles, assets, defaults or ink.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | BL-13 BL-14 DS-04 DS-17 TK-20 | python -B -X utf8 Regression/check.py and git diff --check | Passed | 448 portable tests. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | BL-13 BL-14 DS-04 DS-17 TK-20 | python -B -X utf8 Regression/check.py --full | Unverified | Swift and Xcode unavailable on Windows. Run package, tables, hosted Debug and Release and physical P9 in both handwriting modes. |
+
+Run GeminiDocsToolsTests and DocsTemplatePresentationTests. Check narrow pane, large type, dark paper, VoiceOver, non-Latin names and Escape without applying a draft. No push. Roll back only this change by local revert.
+
 ### Docs DI-12 DI-16 · 2027-01-01
 
 Local codex/integration-79, separate from frozen Build 356. Reviewed the D4 proposal against the unchanged file probe. Content fingerprints now bracket the asynchronous playback check, using existing cancellable local reads only on requested media previews. Recheck availability, path and bytes before exposing supported or unsupported results. Clear the last preview when starting a new check. Inline cards retain their lightweight checks. Matching a URL after suspension allowed a replacement to inherit an earlier playback result. The hosted test swaps same-sized files during the actual decision path and checks retry, an in-place edit and damaged addressed data. Verify latency on maximum-size clips and background return. A probe does not watch for future filesystem changes.

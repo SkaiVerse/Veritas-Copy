@@ -57,6 +57,10 @@ struct DocsSavedStyles: Codable {
         return try? JSONDecoder().decode(Self.self, from: data)
     }
 
+    static func swatchInfo(for item: Item) -> (paperHex: String?, inkHex: String?, isDark: Bool) {
+        (item.style.documentColorHex, item.style.textColorHex, item.paper.isDarkPaper)
+    }
+
     func applyDefault(to document: inout VeritasDocument) {
         guard document.layoutMode == .textDocument, document.textPageStyle == nil,
               let item = items.first(where: { $0.id == defaultID }) else { return }
@@ -155,10 +159,31 @@ struct DocsSavedStylesPanel: View {
                             item.apply(to: &draft)
                             close()
                         } label: {
-                            Label(item.name, systemImage: styles.defaultID == item.id ? "star.fill" : "paintpalette")
-                                .font(Font(DocsPageLayout.font(item.style.face, size: 16, bold: false)))
-                                .frame(minHeight: 44, alignment: .leading)
-                                .contentShape(Rectangle())
+                            let swatch = DocsSavedStyles.swatchInfo(for: item)
+                            let paperColor = swatch.paperHex.flatMap { DocsPageLayout.color(hex: $0) }
+                                ?? Color(rgba: item.paper.lightColor)
+                            let inkColor = swatch.inkHex.flatMap { DocsPageLayout.color(hex: $0) }
+                                ?? (swatch.isDark ? Color(white: 0.94) : Color(red: 0.10, green: 0.11, blue: 0.14))
+                            HStack(spacing: 10) {
+                                Text("A")
+                                    .font(Font(DocsPageLayout.font(item.style.face, size: 12, bold: true)))
+                                    .foregroundStyle(inkColor)
+                                    .frame(width: 24, height: 24)
+                                    .background(paperColor, in: Circle())
+                                    .overlay(Circle().strokeBorder(Color.secondary.opacity(0.35), lineWidth: 0.75))
+                                    .accessibilityHidden(true)
+                                Text(item.name)
+                                    .font(Font(DocsPageLayout.font(item.style.face, size: 16, bold: false)))
+                                    .lineLimit(2)
+                                if styles.defaultID == item.id {
+                                    Image(systemName: "star.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                            .frame(minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
                         .accessibilityValue(styles.defaultID == item.id ? "Default for new Docs" : "")
                         Spacer()

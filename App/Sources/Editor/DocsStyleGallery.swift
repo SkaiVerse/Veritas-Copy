@@ -490,6 +490,7 @@ struct DocsStyleGallerySheet: View {
                             .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Close Style Gallery")
+                    .keyboardShortcut(.cancelAction)
                 }
             }
         }

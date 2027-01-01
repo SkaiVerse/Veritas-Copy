@@ -74,6 +74,11 @@ class GeminiDocsToolsPortableTests(unittest.TestCase):
         self.assertIn("No saved styles match this search.", saved)
         self.assertIn('.accessibilityValue(styles.defaultID == item.id ? "Default for new Docs" : "")', saved)
 
+        # G19: saved style rows render paper/ink preview swatch and Style Gallery supports Escape dismiss.
+        self.assertIn("static func swatchInfo(for item: Item)", saved)
+        self.assertIn("DocsSavedStyles.swatchInfo(for: item)", saved)
+        self.assertIn(".keyboardShortcut(.cancelAction)", gallery)
+
     def test_g04_equation_and_code_accessibility_and_targets(self):
         root = Path(__file__).resolve().parent.parent
         src = (root / "App/Sources/Editor/DocsSourceAndSketch.swift").read_text(encoding="utf-8")
@@ -114,6 +119,12 @@ class GeminiDocsToolsPortableTests(unittest.TestCase):
         self.assertIn('Button("Reset") { reset() }\n                .foregroundStyle(.cyan)\n                .frame(minHeight: 44)', card)
         self.assertIn("private var loading: Bool { request != nil }", card)
         self.assertIn("guard request == nil else { return }", card)
+
+        # G18: whitespace-safe Page Title fallback, AX title/caption wrapping, and Esc cancel shortcut.
+        self.assertIn("static func displayTitle(_ raw: String) -> String", card)
+        self.assertIn("Text(title).font(.headline).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)", card)
+        self.assertIn("Text(title).font(.body.weight(.medium)).lineLimit(typeSize.isAccessibilitySize ? nil : 1)", card)
+        self.assertIn(".keyboardShortcut(.cancelAction)", card)
 
     def test_gemini_docs_tools_xctest_methods_are_discoverable(self):
         ios_dir = Path(__file__).resolve().parent / "iOS"

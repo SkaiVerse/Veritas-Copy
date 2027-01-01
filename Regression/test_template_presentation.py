@@ -304,3 +304,7 @@ class DocsTemplatePresentationPortableTests(unittest.TestCase):
         inventory = test_inventory(ios_dir)
         for method in declared:
             self.assertIn(("DocsTemplatePresentationTests", method), inventory)
+
+        # G20: previewNavigationTitle rejects empty/whitespace displayTitle overrides.
+        helper = (Path(__file__).resolve().parent.parent / "App/Sources/Editor/DocsTemplatePresentation.swift").read_text(encoding="utf-8")
+        self.assertIn("!displayTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty", helper)

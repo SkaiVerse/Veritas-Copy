@@ -181,7 +181,8 @@ enum DocsTemplatePresentation {
         for sample: DocsTemplateSample,
         bundle: Bundle = .main
     ) -> String {
-        if let displayTitle = sample.displayTitle {
+        if let displayTitle = sample.displayTitle,
+           !displayTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return displayTitle
         }
         return sample.document.isContentTemplate == true

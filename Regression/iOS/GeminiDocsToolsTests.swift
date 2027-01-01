@@ -137,6 +137,31 @@ final class GeminiDocsToolsTests: XCTestCase {
     }
 
     @MainActor
+    func testB05PageTileDisplayTitleHandlesBlankAndWhitespace() {
+        XCTAssertEqual(DocsPageTile.displayTitle(""), "Page Title")
+        XCTAssertEqual(DocsPageTile.displayTitle("   \t\n  "), "Page Title")
+        XCTAssertEqual(DocsPageTile.displayTitle("🚀 Launch Plan"), "🚀 Launch Plan")
+    }
+
+    @MainActor
+    func testC02SavedStyleSwatchInfoPreservesPaperInkAndAppearance() {
+        var style = TextPageStyle()
+        style.documentColorHex = "#191B20"
+        style.textColorHex = "#F1F3F7"
+        let item = DocsSavedStyles.Item(id: UUID(), name: "Night", style: style, paper: .dark)
+        let info = DocsSavedStyles.swatchInfo(for: item)
+        XCTAssertEqual(info.paperHex, "#191B20")
+        XCTAssertEqual(info.inkHex, "#F1F3F7")
+        XCTAssertTrue(info.isDark)
+
+        let plain = DocsSavedStyles.Item(id: UUID(), name: "Clean", style: TextPageStyle(), paper: .white)
+        let plainInfo = DocsSavedStyles.swatchInfo(for: plain)
+        XCTAssertNil(plainInfo.paperHex)
+        XCTAssertNil(plainInfo.inkHex)
+        XCTAssertFalse(plainInfo.isDark)
+    }
+
+    @MainActor
     func testB05CardLayoutLimitAndLegacyEmojiSlots() {
         XCTAssertTrue(DocsCardLayout.sideBySide(size: CGSize(width: 570, height: 386), accessibility: false))
         XCTAssertFalse(DocsCardLayout.sideBySide(size: CGSize(width: 569, height: 386), accessibility: false))

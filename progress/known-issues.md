@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs BL-13 BL-14 DS-04 DS-17 TK-20 · 2027-01-01
+
+Whitespace-only overrides could hide titles. Swatches and layout changes are source-checked only. Confirm the right fallback, sufficient height and legible default star on the device. No change to stored titles, assets, defaults or ink.
+
 ## Docs DI-12 DI-16 · 2027-01-01
 
 Matching a URL after suspension allowed a replacement to inherit an earlier playback result. The hosted test swaps same-sized files during the actual decision path and checks retry, an in-place edit and damaged addressed data. Verify latency on maximum-size clips and background return. A probe does not watch for future filesystem changes.

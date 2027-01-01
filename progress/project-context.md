@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs BL-13 BL-14 DS-04 DS-17 TK-20 · 2027-01-01
+
+Verified Gemini G18–G20 through a2410c8a. Merged only the reviewed delta, retaining the localized Cancel accessibility label and actor-isolated tests. Empty or blank card and template titles use display fallbacks. Larger accessibility sizes can wrap titles. Saved styles show font, ink and paper previews. Escape cancels the card editor or closes the gallery.
+
 ## Docs DI-12 DI-16 · 2027-01-01
 
 Reviewed the D4 proposal against the unchanged file probe. Content fingerprints now bracket the asynchronous playback check, using existing cancellable local reads only on requested media previews. Recheck availability, path and bytes before exposing supported or unsupported results. Clear the last preview when starting a new check. Inline cards retain their lightweight checks.
