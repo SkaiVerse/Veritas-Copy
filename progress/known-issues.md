@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## CircleCI CL-119 TB-18 IX-16 · 2027-01-01
+
+A green CircleCI step hid a branch condition. Builds 359 through 363 on codex/integration-80 did not run Release VeritasKit or isolated TableChecks. Confirm actual log markers and test totals on the next run.
+
 ## Build 362 IX-16 CL-120 CL-119 · 2027-01-01
 
 The Library compiled. Debug ran 926 hosted methods with 923 passing. Two navigation fixtures confused stored outline folds with active ancestors revealed by DocsPageRoute. A nested dismissal consumed the outer record suspension before checking its ID. Match the presenter and record before clearing focus. Check nested records even with the same title field. Model the explicit reset used by leave before moving drafts. Test live ancestor expansion independently of retained fold memory, sibling folds and history. Native retest pending.

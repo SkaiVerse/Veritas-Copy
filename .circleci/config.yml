@@ -58,9 +58,12 @@ jobs:
           name: Verify Craft tables and Collections in Debug and Release
           command: |
             set -eo pipefail
-            if [ "$CIRCLE_BRANCH" = "codex/craft-tables" ]; then
+            if [ "$CIRCLE_BRANCH" = "codex/craft-tables" ] || [ "$CIRCLE_BRANCH" = "codex/integration-80" ]; then
+              echo "=== STEP: VeritasKit Release ===" | tee -a "$LOG_FILE"
               swift test --package-path Packages/VeritasKit -c release -Xswiftc -enable-testing 2>&1 | tee -a "$LOG_FILE"
+              echo "=== STEP: TableChecks debug ===" | tee -a "$LOG_FILE"
               python3 Regression/table_tests.py -c debug 2>&1 | tee -a "$LOG_FILE"
+              echo "=== STEP: TableChecks release ===" | tee -a "$LOG_FILE"
               python3 Regression/table_tests.py -c release -Xswiftc -enable-testing 2>&1 | tee -a "$LOG_FILE"
             fi
 

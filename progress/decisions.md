@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## CircleCI CL-119 TB-18 IX-16 · 2027-01-01
+
+Include the current integration branch in the same Release package and isolated table checks as the explicit craft-tables job. Keep triggers, other branches, tests and failure propagation unchanged.
+
 ## Build 362 IX-16 CL-120
 
 Revealing a live child unfolds its ancestors in the active route. The outline retains its own fold memory until the underlying ID disappears. A record dismissal must match both the presenter and record before consuming focus. Page changes already clear focus explicitly in leave. Do not use a mismatched callback to simulate a page change.

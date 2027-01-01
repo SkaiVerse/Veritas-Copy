@@ -533,7 +533,7 @@ Run CL-87 through CL-90 with earlier Collection and table checks. Exercise Libra
 
 ### Phase 6F.5 Stabilization and review
 
-On codex/craft-tables the CircleCI macOS job also runs the full Release package and the focused workbook, presentation, table and Collection suites in Debug and Release before the hosted simulator. Release tests use `-Xswiftc -enable-testing` to keep the test modules accessible. Inspect the job log for individual counts.
+On codex/craft-tables and codex/integration-80 the CircleCI macOS job also runs the full Release package and the focused workbook, presentation, table and Collection suites in Debug and Release before the hosted simulator. Release tests use `-Xswiftc -enable-testing` to keep the test modules accessible. Inspect the job log for individual counts.
 
 Run CL-91 through CL-95 with earlier Collection and table checks. Exercise CollectionSearchTests, CollectionPlacementTests and CollectionPresentationTests. Test VoiceOver, keyboard, narrow panes, both rotations, dark mode, undo with competing writers and the full CL-01 through CL-95 sequence. Profile large views, repeated placements and exports with Instruments.
 

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## CircleCI CL-119 TB-18 IX-16 · 2027-01-01
+
+Build 363 uses 5ce7a47f. Its branch condition excludes isolated table and Release package runs. Next candidate adds the missing checks. No app source changes in this correction.
+
 ## Build 362 IX-16 CL-120 CL-119 · 2027-01-01
 
 Candidate 670ce525 reached simulator checks. Match the presenter and record before clearing focus. Check nested records even with the same title field. Model the explicit reset used by leave before moving drafts. Test live ancestor expansion independently of retained fold memory, sibling folds and history. Keep the same integration branch for the authorized retries.

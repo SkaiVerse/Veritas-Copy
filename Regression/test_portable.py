@@ -14,6 +14,16 @@ from simulator import choose_ipad, passed_methods, run_tests, test_inventory, ve
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_integration_candidate_runs_release_and_isolated_tables(self):
+        circle = Path(".circleci/config.yml").read_text(encoding="utf-8")
+        section = circle.split("name: Verify Craft tables and Collections", 1)[1].split("      - run:", 1)[0]
+        self.assertIn('set -eo pipefail', section)
+        gate = 'if [ "$CIRCLE_BRANCH" = "codex/craft-tables" ] || [ "$CIRCLE_BRANCH" = "codex/integration-80" ]; then'
+        commands = section.split(gate, 1)[1].split("\n            fi", 1)[0]
+        self.assertIn("swift test --package-path Packages/VeritasKit -c release", commands)
+        for mode in ("debug", "release"):
+            self.assertIn("python3 Regression/table_tests.py -c " + mode, commands)
+
     def test_docs_branch_keeps_full_apple_gates_without_automatic_circle_jobs(self):
         github = Path(".github/workflows/build-ipa.yml").read_text(encoding="utf-8")
         circle = Path(".circleci/config.yml").read_text(encoding="utf-8")

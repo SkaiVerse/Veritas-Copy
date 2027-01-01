@@ -2,13 +2,26 @@
 
 ## Resume here
 
+### CircleCI coverage CL-119 TB-18 IX-16 CL-120 · 2027-01-01
+
+The successful table step on builds 359 through 363 only evaluated the craft-tables branch condition. Corrected those claims below after comparing job durations, actual logs and .circleci/config.yml. Include codex/integration-80 in the existing check, require the commands inside its guard in portable tests and log each suite. No application, workflow trigger, test inventory or signing changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows correction | CL-119 TB-18 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py and --full, git diff --check HEAD | Portable pass, full blocked | 487 portable tests passed. --full reached missing swift on Windows. Xcode, XcodeGen, simulator and iPad unavailable locally. |
+| CircleCI 363 | IX-16 CL-120 | python3 Regression/simulator.py | Running | 5ce7a47f reached simulator after Debug package pass. Confirm results again on the corrected CI revision. |
+| Next CircleCI build | CL-119 TB-18 | swift test --package-path Packages/VeritasKit -c release -Xswiftc -enable-testing and python3 Regression/table_tests.py -c debug and -c release -Xswiftc -enable-testing | Unverified | Verify actual test totals before accepting simulator and IPA results. |
+| iPad | IX-16 CL-120 CL-119 TB-18 | Catalogue rows, physical keyboard, touch, Pencil and both panes | Unverified | No physical iPad on Windows. |
+
+Rollback by reverting this CI correction only. That would reopen the branch coverage gap.
+
 ### Build 362 IX-16 CL-120 CL-119 · 2027-01-01
 
 [CircleCI 362](https://app.circleci.com/workflow/d36fa9fc-fdb9-4b19-86ec-87317d219b3f/job/51cd7830-9041-4f1d-93fe-311a9fc94ce3) at 670ce525 on codex/integration-80. The Library compiled. Debug ran 926 hosted methods with 923 passing. Two navigation fixtures confused stored outline folds with active ancestors revealed by DocsPageRoute. A nested dismissal consumed the outer record suspension before checking its ID. Match the presenter and record before clearing focus. Check nested records even with the same title field. Model the explicit reset used by leave before moving drafts. Test live ancestor expansion independently of retained fold memory, sibling folds and history.
 
 | Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
 |---|---|---|---|---|
-| 362 macOS | IX-16 CL-120 CL-119 | python3 Regression/check.py --ci, swift test --package-path Packages/VeritasKit, Release and table checks | Pass | Package and table suites passed. Debug had four failed assertions in three methods. Release hosted tests and packaging still outstanding. |
+| 362 macOS | IX-16 CL-120 CL-119 | python3 Regression/check.py --ci, swift test --package-path Packages/VeritasKit (Debug) | Pass | Debug package passed. Debug simulator had four failed assertions in three methods. Release hosted tests and packaging still outstanding. |
 | 362 Xcode 26.6 | IX-16 CL-120 CL-119 | python3 Regression/simulator.py | Fail | The Library compiled. Debug ran 926 hosted methods with 923 passing. Two navigation fixtures confused stored outline folds with active ancestors revealed by DocsPageRoute. A nested dismissal consumed the outer record suspension before checking its ID. Recheck Debug and Release on the next commit. |
 | Windows correction | IX-16 CL-120 CL-119 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py and --full, git diff --check HEAD | Portable pass, full blocked | 486 portable tests passed. --full reached missing swift on Windows. Xcode, XcodeGen, simulator and iPad unavailable locally. |
 | iPad | IX-16 CL-120 CL-119 | Catalogue rows in both panes and orientations | Unverified | Physical iPad unavailable. Retain the last known good IPA until the new candidate passes. |
@@ -21,7 +34,7 @@ Rollback by reverting this correction to restore the 362 behavior. No schema cha
 
 | Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
 |---|---|---|---|---|
-| 361 macOS | WD-18 IX-16 DS-26 | python3 Regression/check.py --ci, swift test --package-path Packages/VeritasKit, Release and table checks | Pass | Package, table, project generation and the previously failing Collection compilation progressed without those errors. |
+| 361 macOS | WD-18 IX-16 DS-26 | python3 Regression/check.py --ci, swift test --package-path Packages/VeritasKit (Debug) | Pass | Debug package and project generation passed. Prior Collection diagnostics cleared. |
 | 361 Xcode 26.6 | WD-18 IX-16 DS-26 | python3 Regression/simulator.py | Fail | The Library body exceeded the Swift type-checking limit at the search task after planning detail integration. Recheck Debug and Release on the next commit. |
 | Windows correction | WD-18 IX-16 DS-26 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py and --full, git diff --check HEAD | Portable pass, full blocked | 486 portable tests passed. --full reached missing swift on Windows. Xcode, XcodeGen, simulator and iPad unavailable locally. |
 | iPad | WD-18 IX-16 DS-26 | Catalogue rows in both panes and orientations | Unverified | Physical iPad unavailable. Retain the last known good IPA until the new candidate passes. |
@@ -34,7 +47,7 @@ Rollback by reverting this correction to restore the 361 behavior. No schema cha
 
 | Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
 |---|---|---|---|---|
-| 360 macOS | CL-114 CL-119 BM-25 | python3 Regression/check.py --ci, swift test --package-path Packages/VeritasKit, Release and table checks | Pass | Debug and Release package, table checks and project generation passed. |
+| 360 macOS | CL-114 CL-119 BM-25 | python3 Regression/check.py --ci, swift test --package-path Packages/VeritasKit (Debug) | Pass | Debug package and project generation passed. |
 | 360 Xcode 26.6 | CL-114 CL-119 BM-25 | python3 Regression/simulator.py | Fail | Xcode could not resolve the Gallery preview chain with a stray clipping modifier. The Table landing modifier also referenced a palette outside its scope. Recheck Debug and Release on the next commit. |
 | Windows correction | CL-114 CL-119 BM-25 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py and --full, git diff --check HEAD | Portable pass, full blocked | 485 portable tests passed. --full reached missing swift on Windows. Xcode, XcodeGen, simulator and iPad unavailable locally. |
 | iPad | CL-114 CL-119 BM-25 | Catalogue rows in both panes and orientations | Unverified | Physical iPad unavailable. Retain the last known good IPA until the new candidate passes. |
@@ -47,7 +60,7 @@ Rollback by reverting this correction to restore the 360 behavior. No schema cha
 
 | Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
 |---|---|---|---|---|
-| 359 macOS | IX-16 CL-119 | python3 Regression/check.py --ci, swift test --package-path Packages/VeritasKit, Release and table checks | Pass | All 385 package tests passed including the grouped reset and two-Collection restore corrections. Release and table checks passed. |
+| 359 macOS | IX-16 CL-119 | python3 Regression/check.py --ci, swift test --package-path Packages/VeritasKit (Debug) | Pass | All 385 package tests passed including the grouped reset and two-Collection restore corrections. Release package and isolated table commands were skipped by the branch guard. |
 | 359 Xcode 26.6 | IX-16 CL-119 | python3 Regression/simulator.py | Fail | The duplicate-title pane test assigned three entries through a constant DocsNavigationCache value. The struct requires a mutable binding for its subscript. Recheck Debug and Release on the next commit. |
 | Windows correction | IX-16 CL-119 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py and --full, git diff --check HEAD | Portable pass, full blocked | 484 portable tests passed. --full reached missing swift on Windows. Xcode, XcodeGen, simulator and iPad unavailable locally. |
 | iPad | IX-16 CL-119 | Catalogue rows in both panes and orientations | Unverified | Physical iPad unavailable. Retain the last known good IPA until the new candidate passes. |
