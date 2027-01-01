@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs CL-101 CL-105 AC-07 DT-02 KA-10 CL-104 TK-08 WD-04 IX-11 IT-08 · 2027-01-01
+
+Windows integration initially caught a stale literal-only worker density assertion. Match the localized buttons with identical icons, modes and copy action. Native translation and device checks remain open.
+
 ## Docs KA-10 DT-02 DT-03 DT-17 · 2027-01-01
 
 Draft translations need native review. Additional helper-driven inspector labels and dynamic format strings remain outside this batch. Check clipping on narrow panes.

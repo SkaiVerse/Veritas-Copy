@@ -20,9 +20,18 @@ class GeminiCollectionsPortableTests(unittest.TestCase):
         self.assertIn("DocsRecordSelectionButton(selected: isSelected, title: titleText.isEmpty ? \"Untitled\" : titleText)", gallery)
         self.assertIn("560 : 380, cornerRadius: 0)", gallery)
         self.assertEqual(gallery.count("560 : 380, cornerRadius: 0)"), 2)
+        self.assertIn('.accessibilityValue(checked ? "Checked" : "Unchecked")', gallery)
+        self.assertIn('Image(systemName: "doc.text")', gallery)
+        self.assertIn('Image(systemName: "photo")', gallery)
+
+        cover = (root / "App/Sources/Editor/DocsRecordCover.swift").read_text(encoding="utf-8")
+        self.assertIn('.frame(maxWidth: .infinity, maxHeight: .infinity)', cover)
 
         self.assertIn("static func accessibilityLabel(selected: Bool, title: String) -> String", card)
         self.assertIn(".accessibilityLabel(Self.accessibilityLabel(selected: selected, title: title))", card)
+        self.assertIn("DocsCollectionGallery.recordCountLabel(projection.searchCount(uiState.searchQuery))", card)
+        self.assertNotIn("projection.searchCount(uiState.searchQuery)) records", card)
+        self.assertNotIn("minHeight: iconOnly ? 32 : 24", card)
 
     def test_e02_board_menus_and_record_fields_targets_and_vo(self):
         root = Path(__file__).resolve().parent.parent
@@ -40,13 +49,21 @@ class GeminiCollectionsPortableTests(unittest.TestCase):
         self.assertGreaterEqual(board.count(".frame(minWidth: 44, minHeight: 44)"), 2)
         self.assertIn(".accessibilityValue(choices.map { $0.element.name }.joined(separator: \", \"))", board)
         self.assertNotIn(".frame(width: 26, height: 26)", board)
+        self.assertNotIn(".frame(minWidth: 36, minHeight: 44)", board)
+        self.assertGreaterEqual(board.count(".frame(minWidth: 44, minHeight: 44)"), 2)
 
         self.assertNotIn(".frame(width: 36, height: 40)", fields)
         self.assertNotIn(".frame(width: 40, height: 40)", fields)
         self.assertNotIn(".frame(width: 26, height: 28)", fields)
         self.assertIn(".accessibilityAddTraits(choice.docsColor == i ? .isSelected : [])", fields)
+        self.assertIn('.accessibilityHint("Edit option")', fields)
+        self.assertGreaterEqual(fields.count("minHeight: 44"), 9)
 
         self.assertIn(".frame(width: 44, height: 44)", menus)
+        self.assertNotIn(".frame(width: 24, height: 18)", menus)
+        self.assertNotIn(".frame(width: 40, height: 40)", menus)
+        self.assertNotIn(".frame(height: 36)", menus)
+        self.assertGreaterEqual(menus.count(".frame(minWidth: 44, minHeight: 44)"), 5)
 
     def test_gemini_collections_xctest_methods_are_discoverable(self):
         ios_dir = Path(__file__).resolve().parent / "iOS"

@@ -29,6 +29,23 @@ struct DocsRailLayout {
     func visible(open: Bool, focus: Bool, inserting: Bool) -> Bool {
         open && !focus && (docked || !inserting)
     }
+
+    static func duplicateTitleIDs(in entries: [(id: UUID, title: String)]) -> Set<UUID> {
+        let groups = Dictionary(grouping: entries) { entry in
+            let trimmed = entry.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? "Untitled" : trimmed
+        }
+        return Set(groups.values.filter { $0.count > 1 }.flatMap { $0.map { $0.id } })
+    }
+
+    static func splitRowSubtitle(id: UUID, dailyDate: TextNoteDay?, duplicate: Bool) -> String? {
+        guard duplicate else { return nil }
+        let short = String(id.uuidString.prefix(6))
+        if let day = dailyDate {
+            return "Daily Note \(day.key) · \(short)"
+        }
+        return short
+    }
 }
 
 /// Kept by the editor (one instance per pane and document) across panel changes.
@@ -86,6 +103,7 @@ struct DocsNavigationRail<Inspector: View, Folders: View>: View {
     @ViewBuilder let inspector: () -> Inspector
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 0) {
@@ -174,8 +192,15 @@ struct DocsNavigationRail<Inspector: View, Folders: View>: View {
             Divider()
             if mode == .split, let bridge, bridge.secondary != nil {
                 ViewThatFits(in: .horizontal) {
-                    HStack { splitCommands }
-                    VStack { splitCommands }
+                    HStack {
+                        Button("Swap panes") { navigate(.swap) }.frame(minHeight: 44)
+                        Divider().frame(width: 8, height: 12)
+                        Button("Close Split") { navigate(.close) }.frame(minHeight: 44)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Button("Swap panes") { navigate(.swap) }.frame(minHeight: 44)
+                        Button("Close Split") { navigate(.close) }.frame(minHeight: 44)
+                    }
                 }
                 .font(.subheadline)
                 .padding(8)
@@ -183,12 +208,15 @@ struct DocsNavigationRail<Inspector: View, Folders: View>: View {
             if mode == .folders {
                 folders()
             } else {
+                let duplicateIDs = DocsRailLayout.duplicateTitleIDs(in: notes.map { (id: $0.id, title: $0.title) })
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         Text("Tap a title to open on the left. Choose Split to open on the right.")
                             .font(.caption).foregroundStyle(palette.secondaryText)
                             .padding(.horizontal, 6).padding(.bottom, 6)
-                        ForEach(notes) { note in splitRow(note).id(note.id.uuidString) }
+                        ForEach(notes) { note in
+                            splitRow(note, duplicate: duplicateIDs.contains(note.id)).id(note.id.uuidString)
+                        }
                     }
                     .scrollTargetLayout()
                     .padding(10)
@@ -200,37 +228,45 @@ struct DocsNavigationRail<Inspector: View, Folders: View>: View {
         .foregroundStyle(palette.primaryText)
     }
 
-    @ViewBuilder private var splitCommands: some View {
-        Button("Swap panes") { navigate(.swap) }.frame(minHeight: 44)
-        Divider().frame(width: 8, height: 12)
-        Button("Close Split") { navigate(.close) }.frame(minHeight: 44)
-    }
-
-    private func splitRow(_ note: NoteCardSummary) -> some View {
+    private func splitRow(_ note: NoteCardSummary, duplicate: Bool) -> some View {
         let primary = note.id == bridge?.primary
         let secondary = note.id == bridge?.secondary
-        return HStack(spacing: 6) {
+        let displayTitle = note.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled" : note.title
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 6))
+        return layout {
             Button {
                 if primary { navigate(.focus(.primary)) }
                 else if secondary { navigate(.swap) }
                 else if let bridge, bridge.role == .secondary,
                         bridge.currentNotes.contains(where: { $0.id == bridge.primary && !$0.isTextDocument }) {
-                    pendingLeft = LeftReplacement(primary: bridge.primary, target: note.id,
-                                                  title: note.title.isEmpty ? "Untitled" : note.title)
+                    pendingLeft = LeftReplacement(primary: bridge.primary, target: note.id, title: displayTitle)
                 } else { navigate(.replace(.primary, note.id)) }
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(note.title.isEmpty ? "Untitled" : note.title).lineLimit(2)
+                    Text(displayTitle).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    if let subtitle = DocsRailLayout.splitRowSubtitle(id: note.id, dailyDate: note.dailyDate, duplicate: duplicate) {
+                        Text(subtitle)
+                            .font(.caption2)
+                            .foregroundStyle(palette.secondaryText)
+                            .monospacedDigit()
+                    }
                     Text(note.modifiedAt, style: .date).font(.caption2).foregroundStyle(palette.secondaryText)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
+                .multilineTextAlignment(.leading)
             }
+            .accessibilityValue(primary ? "Left pane" : (secondary ? "Right pane" : ""))
             .accessibilityHint(secondary ? "Swap panes" : "Open on the left")
+            .accessibilityAddTraits(primary ? .isSelected : [])
             if primary {
-                Text("Active").font(.caption.weight(.semibold)).foregroundStyle(palette.accentBlue)
+                Text("Active")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.accentBlue)
+                    .padding(.vertical, typeSize.isAccessibilitySize ? 4 : 0)
             } else {
-                let displayTitle = note.title.isEmpty ? "Untitled" : note.title
                 Button(secondary ? "Opened" : "Split") {
                     navigate(secondary ? .focus(.secondary) : .replace(.secondary, note.id))
                 }
@@ -240,5 +276,10 @@ struct DocsNavigationRail<Inspector: View, Folders: View>: View {
             }
         }
         .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(
+            primary ? palette.accentBlue.opacity(0.12) : (secondary ? palette.accentBlue.opacity(0.06) : Color.clear),
+            in: RoundedRectangle(cornerRadius: 9)
+        )
     }
 }

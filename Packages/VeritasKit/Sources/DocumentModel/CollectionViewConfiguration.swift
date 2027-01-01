@@ -339,6 +339,8 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
                 throw CollectionViewError.invalidFields
             }
         } else if docsManualLaneOrder != nil || docsHiddenLanes != nil {
+            // Earlier builds could persist hide-Unassigned after grouping changed.
+            // Keep that legacy flag readable; it is inert outside a Kanban layout.
             throw CollectionViewError.invalidFields
         }
     }

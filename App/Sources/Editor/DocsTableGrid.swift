@@ -675,7 +675,7 @@ struct DocsTableGrid: View {
                             .frame(width: rail, height: DocsGridLayout.footerHeight)
                             .background(railBackground)
                             .position(x: rail / 2, y: rail + layout.height + DocsGridLayout.footerHeight / 2)
-                            .accessibilityLabel("Summary row")
+                            .accessibilityLabel(DocsStrings.label("Summary row"))
                     }
                 }
                 .frame(width: rail, height: layout.totalHeight)

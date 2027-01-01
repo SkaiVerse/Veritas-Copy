@@ -320,7 +320,7 @@ struct DocsDailyNoteHeaderBar: View {
                     Image(systemName: "chevron.left")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(prev == nil ? palette.secondaryText.opacity(0.4) : palette.primaryText)
-                        .frame(width: 30, height: 30)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -352,7 +352,8 @@ struct DocsDailyNoteHeaderBar: View {
                         .foregroundStyle(palette.primaryText)
                         .monospacedDigit()
                         .padding(.horizontal, 6)
-                        .frame(height: 30)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Daily note date options for \(day.key)")
 
@@ -364,7 +365,7 @@ struct DocsDailyNoteHeaderBar: View {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(next == nil ? palette.secondaryText.opacity(0.4) : palette.primaryText)
-                        .frame(width: 30, height: 30)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -538,6 +539,7 @@ struct DocsDailyTasksCard: View {
     let editTask: (UUID) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showCompleted = false
 
     private var openTasks: [DocsInspectorTaskItem] { tasks.filter { !$0.isCompleted } }
@@ -564,7 +566,8 @@ struct DocsDailyTasksCard: View {
                         Image(systemName: "plus.circle.fill")
                             .font(.body)
                             .foregroundStyle(palette.secondaryText)
-                            .frame(width: 28, height: 28)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Add task to daily note")
@@ -599,9 +602,11 @@ struct DocsDailyTasksCard: View {
                             .foregroundStyle(palette.secondaryText)
                     }
                     .padding(.vertical, 3)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(showCompleted ? "Expanded" : "Collapsed")
 
                 if showCompleted {
                     if completedTasks.isEmpty {
@@ -643,10 +648,13 @@ struct DocsDailyTasksCard: View {
                 Image(systemName: item.isCompleted ? "checkmark.square.fill" : "square")
                     .font(.subheadline)
                     .foregroundStyle(item.isCompleted ? palette.accentBlue : palette.secondaryText)
-                    .frame(width: 24, height: 24)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.isCompleted ? "Mark incomplete" : "Mark complete")
+            .accessibilityValue(item.isCompleted ? "Completed" : "Open")
+            .accessibilityHint(item.title)
 
             Button { revealTask(item.id) } label: {
                 VStack(alignment: .leading, spacing: 1) {
@@ -654,7 +662,7 @@ struct DocsDailyTasksCard: View {
                         .font(.subheadline)
                         .strikethrough(item.isCompleted)
                         .foregroundStyle(item.isCompleted ? palette.secondaryText : palette.primaryText)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     if item.scheduledLabel != nil || item.dueLabel != nil || item.hasReminder {
                         HStack(spacing: 8) {
                             if let sched = item.scheduledLabel {
@@ -683,7 +691,8 @@ struct DocsDailyTasksCard: View {
                     Image(systemName: "ellipsis")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryText)
-                        .frame(width: 26, height: 26)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Task details for \(item.title)")
@@ -844,7 +853,8 @@ struct DocsTaskDetailsSheet: View {
                             Image(systemName: draft.completed ? "checkmark.square.fill" : "square")
                                 .font(.title3)
                                 .foregroundStyle(draft.completed ? Color.accentColor : Color.secondary)
-                                .frame(width: 28, height: 28)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(draft.completed ? "Completed" : "Not completed")

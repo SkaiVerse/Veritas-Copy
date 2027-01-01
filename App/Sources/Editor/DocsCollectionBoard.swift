@@ -68,6 +68,8 @@ struct DocsCollectionBoard: View {
                               systemImage: "eye.slash")
                             .font(.caption)
                             .foregroundStyle(palette.secondaryText)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs CL-101 CL-105 AC-07 DT-02 KA-10 CL-104 TK-08 WD-04 IX-11 IT-08 · 2027-01-01
+
+Isolated integration candidate only. Integrate local worker deltas aefe1adf..17b500d7 and 9bab63b1..b4ef0aac. Verify board assets before publishing and isolate draft covers. Keep legacy hide-Unassigned readable and clear lane metadata through setGroupingField in both Library pickers. Combine narrow Tasks, Calendar, Quick Open, sidebar, Collection and table changes with root export disclosure. Keep localized Copy Cells and Select Range in all 313 keys across 13 locales. Preserve actor isolation for planning tests.
+
 ## Docs KA-10 DT-02 DT-03 DT-17 · 2027-01-01
 
 Isolated integration candidate only. Gemini Batch 06 through aefe1adf plus both proposed pinned controls. Localize 81 static table sites using 61 new keys across 13 locales. Preserve 166 original entries and both Select Range and Copy Cells action checks. Removing the label wrappers reconstructs all three original Swift sources exactly.

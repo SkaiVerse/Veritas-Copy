@@ -86,6 +86,12 @@ struct DocsCoverView: View {
                     .frame(width: proxy.size.width, height: proxy.size.height).clipped()
             } else if loadedRequest == request && invalid {
                 Label("Unavailable cover", systemImage: "photo.badge.exclamationmark")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(6)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.secondary.opacity(0.08))
             } else { ProgressView() }
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))

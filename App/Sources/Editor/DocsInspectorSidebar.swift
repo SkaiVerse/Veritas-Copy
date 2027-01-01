@@ -137,21 +137,21 @@ struct DocsInspectorSidebar: View {
                 Divider()
                 Button("Hide Sidebar", systemImage: "sidebar.left", action: close)
             } label: {
-                Image(systemName: "chevron.down.circle")
-                    .font(.body)
-                    .foregroundStyle(palette.secondaryText)
-                    .frame(width: 30, height: 30)
-                    .contentShape(Circle())
+                    Image(systemName: "chevron.down.circle")
+                        .font(.body)
+                        .foregroundStyle(palette.secondaryText)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Sidebar options")
 
             Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(palette.secondaryText)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Circle())
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(palette.secondaryText)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close Sidebar")
@@ -175,7 +175,7 @@ struct DocsInspectorSidebar: View {
                     Image(systemName: tab.systemImage)
                         .font(.system(size: 14, weight: selected ? .semibold : .regular))
                         .foregroundStyle(selected ? palette.primaryText : palette.secondaryText)
-                        .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32)
+                        .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
                         .background(
                             selected
                                 ? (colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.10))
@@ -247,11 +247,12 @@ struct DocsInspectorSidebar: View {
                     Image(systemName: isFolded ? "chevron.right" : "chevron.down")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(palette.secondaryText)
-                        .frame(width: 20, height: 26)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isFolded ? "Expand \(item.title)" : "Collapse \(item.title)")
+                .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
             } else {
                 Spacer().frame(width: 20)
             }
@@ -306,7 +307,8 @@ struct DocsInspectorSidebar: View {
                             Image(systemName: "plus.circle.fill")
                                 .font(.subheadline)
                                 .foregroundStyle(palette.secondaryText)
-                                .frame(width: 26, height: 24)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Add task")
@@ -357,10 +359,13 @@ struct DocsInspectorSidebar: View {
                 Image(systemName: task.isCompleted ? "checkmark.square.fill" : "square")
                     .font(.subheadline)
                     .foregroundStyle(task.isCompleted ? palette.accentBlue : palette.secondaryText)
-                    .frame(width: 24, height: 24)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(task.isCompleted ? "Mark incomplete" : "Mark complete")
+            .accessibilityValue(task.isCompleted ? "Completed" : "Open")
+            .accessibilityHint(task.title)
 
             Button {
                 jumpToBlock(task.id, false)
@@ -407,7 +412,8 @@ struct DocsInspectorSidebar: View {
                     Image(systemName: "ellipsis")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryText)
-                        .frame(width: 24, height: 24)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Task details for \(task.title)")
@@ -525,10 +531,12 @@ struct DocsInspectorSidebar: View {
                         Image(systemName: "slider.horizontal.3")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(memory.showReplace ? palette.accentBlue : palette.secondaryText)
-                            .frame(width: 28, height: 28)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Toggle Replace")
+                    .accessibilityValue(memory.showReplace ? "Shown" : "Hidden")
                 }
             }
             .padding(.horizontal, 12)
@@ -623,7 +631,8 @@ struct DocsInspectorSidebar: View {
                     Button { searchStep(-1) } label: {
                         Image(systemName: "arrow.up")
                             .font(.caption.weight(.semibold))
-                            .frame(width: 24, height: 24)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(searchMatchCount == 0)
@@ -631,7 +640,8 @@ struct DocsInspectorSidebar: View {
                     Button { searchStep(1) } label: {
                         Image(systemName: "arrow.down")
                             .font(.caption.weight(.semibold))
-                            .frame(width: 24, height: 24)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(searchMatchCount == 0)

@@ -101,6 +101,7 @@ struct DocsTableInspector: View {
     }
 
     static func sideBySide(width: CGFloat, accessible: Bool) -> Bool { width >= 708 && !accessible }
+    static func showsShortcutHints(width: CGFloat, accessible: Bool) -> Bool { !accessible && width >= 300 }
     static func commandColumns(width: CGFloat, size: DynamicTypeSize) -> Int {
         if size.isAccessibilitySize { return 1 }
         return size >= .xxLarge || width < 290 ? 2 : 3
@@ -130,7 +131,8 @@ struct DocsTableInspector: View {
         .alert(warning?.title ?? "", isPresented: Binding(get: { warning != nil }, set: {
             if !$0 { warning = nil }
         }), presenting: warning) { item in
-            Button(item.destructive ? "Confirm" : "Sort", role: item.destructive ? .destructive : nil,
+            Button(DocsStrings.label(item.destructive ? "Confirm" : "Sort"),
+                   role: item.destructive ? .destructive : nil,
                    action: item.apply)
             Button(DocsStrings.label("Cancel"), role: .cancel) {}
         } message: { Text($0.message) }
@@ -157,12 +159,18 @@ struct DocsTableInspector: View {
         } else {
             card(width: detailWidth) {
                 HStack {
-                    Button { panel = nil } label: { Image(systemName: "chevron.backward").frame(width: 30, height: 40) }
-                        .accessibilityLabel(DocsStrings.label("Back"))
-                    Text(page.rawValue).bold()
+                    Button { panel = nil } label: {
+                        Image(systemName: "chevron.backward").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(DocsStrings.label("Back"))
+                    Text(DocsStrings.label(page.rawValue)).bold()
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                        .minimumScaleFactor(0.85)
                     Spacer()
-                    Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").frame(width: 32, height: 40) }
-                        .accessibilityLabel(DocsStrings.label("Close"))
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark.circle.fill").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(DocsStrings.label("Close"))
                 }.padding(.horizontal, 4)
                 Divider()
                 switch page {
@@ -206,6 +214,8 @@ struct DocsTableInspector: View {
                 if centered { Spacer(minLength: 0) }
                 Image(systemName: icon).frame(width: 20)
                 Text(name)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if detail != nil { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) }
             }
@@ -226,44 +236,46 @@ struct DocsTableInspector: View {
                 tile("Select Cells", "rectangle.dashed", active: panel == .select || mode != .normal) { panel = .select }
                 tile("Format", "textformat", active: panel == .format) { panel = .format }
             }
-            row("Add Content", "plus.circle", centered: true) { panel = .content }.disabled(range.cellCount != 1)
+            row(DocsStrings.label("Add Content"), "plus.circle", centered: true) { panel = .content }.disabled(range.cellCount != 1)
             if range.cellCount == 1 && first.docsPageID != nil {
-                row("Open Page", "doc.text", centered: true) { send(.edit) }
+                row(DocsStrings.label("Open Page"), "doc.text", centered: true) { send(.edit) }
             } else {
-                row("Insert Formula", "function", centered: true) { send(.formula(first)) }
+                row(DocsStrings.label("Insert Formula"), "function", centered: true) { send(.formula(first)) }
                     .disabled(range.cellCount != 1)
             }
             Divider().padding(.vertical, 4)
-            row("Actions", "command", detail: .actions) { panel = .actions }
-            row("Sort", "arrow.up.arrow.down.circle", detail: .sort) { panel = .sort }
-            row("Header", "rectangle.topthird.inset.filled", detail: .header) { panel = .header }
+            row(DocsStrings.label("Actions"), "command", detail: .actions) { panel = .actions }
+            row(DocsStrings.label("Sort"), "arrow.up.arrow.down.circle", detail: .sort) { panel = .sort }
+            row(DocsStrings.label("Header"), "rectangle.topthird.inset.filled", detail: .header) { panel = .header }
             Divider().padding(.vertical, 4)
-            row("Reset Column Size", "arrow.left.and.right") {
+            row(DocsStrings.label("Reset Column Size"), "arrow.left.and.right") {
                 update { $0.resetColumnWidth(range.colRange.lowerBound) }
             }.disabled(range.colRange.count != 1 || table.columnWidths == nil)
-            row("Clear Cell Style", "eraser") {
-                confirm("Clear style on \(range.cellCount) cells?", "Values and formulas stay in place.") {
+            row(DocsStrings.label("Clear Cell Style"), "eraser") {
+                confirm("Clear style on \(range.cellCount) cells?", DocsStrings.label("Values and formulas stay in place.")) {
                     update { $0.clearFormatting { range.contains(row: $0, col: $1) } }
                 }
             }
+            .accessibilityHint(DocsStrings.label("Values and formulas stay in place."))
             row("Clear Cell Contents", "delete.left", destructive: true) {
                 clear(cut: false)
             }
-            Divider()
+            Divider().padding(.vertical, 4)
             row("Delete Table", "trash", destructive: true) {
                 confirm("Delete table?", table.docsRemovalMessage) { send(.remove) }
             }
+            .accessibilityHint(DocsStrings.label("Removes the entire table. You can undo this."))
         }
     }
 
     @ViewBuilder private var select: some View {
         let columns = Self.commandColumns(width: detailWidth, size: typeSize)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
-            tile("Cell", "rectangle", active: mode == .cells) { send(.mode(mode == .cells ? .normal : .cells)) }
-            tile("Column", "rectangle.split.2x1") { send(.select(.axis(table, column: range.colRange.lowerBound))) }
-            tile("Row", "rectangle.split.1x2") { send(.select(.axis(table, row: range.rowRange.lowerBound))) }
+            tile(DocsStrings.label("Cell"), "rectangle", active: mode == .cells) { send(.mode(mode == .cells ? .normal : .cells)) }
+            tile(DocsStrings.label("Column"), "rectangle.split.2x1") { send(.select(.axis(table, column: range.colRange.lowerBound))) }
+            tile(DocsStrings.label("Row"), "rectangle.split.1x2") { send(.select(.axis(table, row: range.rowRange.lowerBound))) }
         }
-        row(mode == .range ? "Finish Selecting Range" : "Select Range", "rectangle.dashed") {
+        row(DocsStrings.label(mode == .range ? "Finish Selecting Range" : "Select Range"), "rectangle.dashed") {
             send(.mode(mode == .range ? .normal : .range))
         }
     }
@@ -274,29 +286,29 @@ struct DocsTableInspector: View {
 
     @ViewBuilder private var contentChoices: some View {
         if first.docsPageID != nil {
-            row("Open Page", "doc.text") { send(.edit) }
-            row("Remove from Cell", "link.badge.minus", destructive: true) { clear(cut: false) }
+            row(DocsStrings.label("Open Page"), "doc.text") { send(.edit) }
+            row(DocsStrings.label("Remove from Cell"), "link.badge.minus", destructive: true) { clear(cut: false) }
         } else {
-            row("Text", "textformat") { send(.edit) }
-            row("Page", "doc.badge.plus") { send(.createPage) }
+            row(DocsStrings.label("Text"), "textformat") { send(.edit) }
+            row(DocsStrings.label("Page"), "doc.badge.plus") { send(.createPage) }
                 .disabled(first.isFormula == true || first.spreadsheetFormula != nil)
             if first.isFormula == true || first.spreadsheetFormula != nil {
                 Text(DocsStrings.label("Clear the formula before creating a page.")).font(.caption).foregroundStyle(.secondary)
             }
         }
-        row("Link to Page", "link", detail: .links) { panel = .links }
+        row(DocsStrings.label("Link to Page"), "link", detail: .links) { panel = .links }
     }
 
     private var actions: some View {
         Group {
-            row("Cut", "scissors") { clear(cut: true) }.keyboardShortcut("x")
-            row("Copy", "doc.on.doc") { copy(formulas: true) }.keyboardShortcut("c")
-            row(range.isRectangle ? "Paste" : "Paste requires a rectangle", "doc.on.clipboard") {
+            row(DocsStrings.label("Cut"), "scissors") { clear(cut: true) }.keyboardShortcut("x")
+            row(DocsStrings.label("Copy"), "doc.on.doc") { copy(formulas: true) }.keyboardShortcut("c")
+            row(DocsStrings.label(range.isRectangle ? "Paste" : "Paste requires a rectangle"), "doc.on.clipboard") {
                 send(.paste)
             }.keyboardShortcut("v").disabled(!range.isRectangle)
             Divider()
-            row("Copy Values", "number") { copy(formulas: false) }
-            row("Copy Formulas", "function") { copy(formulas: true) }
+            row(DocsStrings.label("Copy Values"), "number") { copy(formulas: false) }
+            row(DocsStrings.label("Copy Formulas"), "function") { copy(formulas: true) }
                 .disabled(!table.cells.contains { $0.isFormula == true && range.contains(row: $0.row, col: $0.col) })
             additional().buttonStyle(.bordered)
         }
@@ -324,7 +336,7 @@ struct DocsTableInspector: View {
             ForEach([true, false], id: \.self) { ascending in
                 let keep = table.hasHeaderRow || fixedFirst
                 let count = table.rows - (keep ? 1 : 0)
-                row(ascending ? "Sort Ascending (1, 2, 3…)" : "Sort Descending (3, 2, 1…)",
+                row(DocsStrings.label(ascending ? "Sort Ascending (1, 2, 3…)" : "Sort Descending (3, 2, 1…)"),
                     ascending ? "arrow.up" : "arrow.down") {
                     confirm("Sort \(count) rows?", "Entire rows move together. A totals row may change position.", destructive: false) {
                         update(keep: false) {
@@ -338,7 +350,10 @@ struct DocsTableInspector: View {
 
     private var structure: some View {
         VStack(spacing: 2) {
-            Text("\(table.rows) × \(table.columns)  ·  \(range.docsLabel)").font(.caption.monospacedDigit())
+            Text("\(table.rows) × \(table.columns)  ·  \(range.docsLabel)")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("\(table.rows) × \(table.columns), \(range.docsLabel)")
             insertAxis(true)
             insertAxis(false)
             Divider()
@@ -349,24 +364,30 @@ struct DocsTableInspector: View {
             Divider()
             deleteAxis(true)
             deleteAxis(false)
-            row("Column Width & Table Style", "slider.horizontal.3") { panel = .dimensions }
+            row(DocsStrings.label("Column Width & Table Style"), "slider.horizontal.3") { panel = .dimensions }
         }
     }
 
     private func insertAxis(_ rows: Bool) -> some View {
-        HStack(spacing: 2) {
-            row(rows ? "Insert Row" : "Insert Column", rows ? "rectangle.split.1x2" : "rectangle.split.2x1") {
+        let showHints = Self.showsShortcutHints(width: detailWidth, accessible: typeSize.isAccessibilitySize)
+        return HStack(spacing: 2) {
+            row(DocsStrings.label(rows ? "Insert Row" : "Insert Column"), rows ? "rectangle.split.1x2" : "rectangle.split.2x1") {
                 run(.insert(before: false), rows)
             }
             .keyboardShortcut(.return, modifiers: rows ? .command : [.command, .shift])
-            Text(rows ? "⌘↩" : "⇧⌘↩").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+            if showHints {
+                Text(rows ? "⌘↩" : "⇧⌘↩").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
             Button { run(.insert(before: true), rows) } label: {
-                Image(systemName: rows ? "arrow.up.to.line" : "arrow.left.to.line").frame(width: 38, height: 40)
-            }.accessibilityLabel(rows ? "Insert Row Above" : "Insert Column Left")
+                Image(systemName: rows ? "arrow.up.to.line" : "arrow.left.to.line")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }.accessibilityLabel(DocsStrings.label(rows ? "Insert Row Above" : "Insert Column Left"))
         }
     }
 
     private func moveAxis(_ rows: Bool, backward: Bool) -> some View {
+        let showHints = Self.showsShortcutHints(width: detailWidth, accessible: typeSize.isAccessibilitySize)
         let indices = range.axisIndices(rows)
         let count = rows ? table.rows : table.columns
         let direction = rows ? (backward ? "Up" : "Down") : (backward ? "Left" : "Right")
@@ -376,8 +397,10 @@ struct DocsTableInspector: View {
         return HStack {
             row(label, "arrow." + direction.lowercased()) { run(.move(backward: backward), rows) }
                 .keyboardShortcut(arrow, modifiers: [.option, .command])
-            Text("⌥⌘" + (rows ? (backward ? "↑" : "↓") : (backward ? "←" : "→")))
-                .font(.caption).foregroundStyle(.secondary).padding(.trailing, 8).accessibilityHidden(true)
+            if showHints {
+                Text("⌥⌘" + (rows ? (backward ? "↑" : "↓") : (backward ? "←" : "→")))
+                    .font(.caption).foregroundStyle(.secondary).padding(.trailing, 8).accessibilityHidden(true)
+            }
         }
         .disabled(backward ? indices.first == 0 : indices.last == count - 1)
     }

@@ -88,7 +88,7 @@ struct CollectionViewOptionsSheet: View {
             }.pickerStyle(.segmented)
             if draft.view.layout == .kanban {
                 Picker("Columns", selection: Binding(get: { config.grouping?.fieldID }, set: { id in
-                    if let id { draft.view.configuration.grouping = CollectionSort(id) }
+                    if let id { draft.setGroupingField(id, fields: fields) }
                 })) {
                     ForEach(eligible) { field in Text(field.name).tag(Optional(field.id)) }
                 }
@@ -203,7 +203,7 @@ struct CollectionViewOptionsSheet: View {
     private var grouping: some View {
         Section("Grouping") {
             Picker("Group by", selection: Binding<UUID?>(get: { config.grouping?.fieldID }, set: { id in
-                draft.view.configuration.grouping = id.map { CollectionSort($0) }
+                draft.setGroupingField(id, fields: fields)
             })) {
                 Text("None").tag(UUID?.none)
                 ForEach(sortable) { field in Text(field.name).tag(Optional(field.id)) }

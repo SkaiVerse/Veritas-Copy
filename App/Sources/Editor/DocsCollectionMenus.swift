@@ -339,13 +339,16 @@ struct DocsLayoutVisibilityPopover: View {
                         .foregroundStyle(palette.secondaryText.opacity(0.75))
                         .frame(width: 18, height: 32)
                         .accessibilityHidden(true)
-                    VStack(spacing: 0) {
+                    HStack(spacing: 0) {
                         Button {
                             withAnimation(reduce ? nil : .easeInOut(duration: 0.14)) {
                                 draft.moveField(field.id, by: -1, fields: item.fields)
                             }
                         } label: {
-                            Image(systemName: "chevron.up").font(.caption2).frame(width: 24, height: 18)
+                            Image(systemName: "chevron.up")
+                                .font(.caption2)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .disabled(index == 0)
                         .accessibilityLabel("Move \(field.name) up")
@@ -354,7 +357,10 @@ struct DocsLayoutVisibilityPopover: View {
                                 draft.moveField(field.id, by: 1, fields: item.fields)
                             }
                         } label: {
-                            Image(systemName: "chevron.down").font(.caption2).frame(width: 24, height: 18)
+                            Image(systemName: "chevron.down")
+                                .font(.caption2)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .disabled(index + 1 == orderedFields.count)
                         .accessibilityLabel("Move \(field.name) down")
@@ -405,6 +411,8 @@ struct DocsLayoutVisibilityPopover: View {
                     draft.view.configuration.presentation = .init()
                 }
                 .font(.caption)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
         }
     }
@@ -432,6 +440,7 @@ struct DocsLayoutVisibilityPopover: View {
                     Image(systemName: "chevron.down").font(.caption)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 9)
+                .frame(minHeight: 44)
                 .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
@@ -739,13 +748,16 @@ struct DocsGroupByPopover: View {
             Text("Show/Hide groups").font(.caption.weight(.semibold)).foregroundStyle(palette.secondaryText)
             ForEach(Array(ordered.enumerated()), id: \.element.id) { index, choice in
                 HStack(spacing: 8) {
-                    VStack(spacing: 0) {
+                    HStack(spacing: 0) {
                         Button {
                             withAnimation(reduce ? nil : .easeInOut(duration: 0.14)) {
                                 draft.moveLane(choice.id, by: -1, field: field)
                             }
                         } label: {
-                            Image(systemName: "chevron.up").font(.caption2).frame(width: 24, height: 18)
+                            Image(systemName: "chevron.up")
+                                .font(.caption2)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .disabled(index == 0)
                         .accessibilityLabel("Move \(choice.name) earlier")
@@ -754,7 +766,10 @@ struct DocsGroupByPopover: View {
                                 draft.moveLane(choice.id, by: 1, field: field)
                             }
                         } label: {
-                            Image(systemName: "chevron.down").font(.caption2).frame(width: 24, height: 18)
+                            Image(systemName: "chevron.down")
+                                .font(.caption2)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .disabled(index + 1 == ordered.count)
                         .accessibilityLabel("Move \(choice.name) later")
@@ -873,7 +888,7 @@ struct DocsFilterPopover: View {
                                         draft.view.configuration.mode = .all
                                     }
                                 } label: {
-                                    Image(systemName: "minus.circle").frame(width: 40, height: 40)
+                                    Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                                 }
                                 .buttonStyle(.borderless)
                                 .accessibilityLabel("Remove filter on \(field.name)")
@@ -1224,7 +1239,7 @@ struct DocsPlacementStylePopover: View {
                         } label: {
                             RoundedRectangle(cornerRadius: 8)
                                 .fill(swatch.color)
-                                .frame(height: 36)
+                                .frame(minHeight: 44)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 8)
                                         .strokeBorder(active ? palette.accentBlue : Color.primary.opacity(0.18),
@@ -1276,6 +1291,7 @@ struct DocsPlacementStylePopover: View {
                     dismiss()
                 }
                 .font(.subheadline)
+                .frame(minHeight: 44)
                 .disabled((initialStyle ?? DocsPlacementStyle()).isDefault && style.isDefault)
 
                 Text("Applies only to this placement. Shared records, other links and view settings stay unchanged.")

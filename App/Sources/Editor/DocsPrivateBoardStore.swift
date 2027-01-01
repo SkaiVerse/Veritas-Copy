@@ -27,6 +27,26 @@ enum DocsPrivateBoardStore {
         return nil
     }
 
+    /// Never publish a filename that only exists with different bytes. The shared
+    /// store reuses an existing content-addressed destination without reading it,
+    /// so a corrupted or replaced file must fail before the parent or entry changes.
+    static func verifyAssetData(_ data: Data, filename: String,
+                                store: VeritasLibraryStore) throws -> String {
+        let url = store.globalAssetURL(for: filename)
+        let attributes = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard attributes.isRegularFile == true, attributes.isSymbolicLink != true,
+              try Data(contentsOf: url, options: .mappedIfSafe) == data else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return filename
+    }
+
+    static func importVerifiedAssetData(_ data: Data, fileExtension: String,
+                                        store: VeritasLibraryStore) throws -> String {
+        let filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: fileExtension)
+        return try verifyAssetData(data, filename: filename, store: store)
+    }
+
     /// Stages a brand-new Doc-owned private whiteboard as an immutable SHA-256 asset
     /// without writing anything to `Notes/` or `manifest.json`. The caller attaches
     /// the returned `DocsPrivateBoard` entry and `.whiteboard(entry.id)` block into
@@ -34,7 +54,7 @@ enum DocsPrivateBoardStore {
     static func stageNew(title: String, store: VeritasLibraryStore) throws -> DocsPrivateBoard {
         let board = DocsPrivateBoardRules.makeInitialBoard(title: title)
         let data = try makeEncoder().encode(board)
-        let payloadFilename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "json")
+        let payloadFilename = try importVerifiedAssetData(data, fileExtension: "json", store: store)
         guard let url = resolveAssetURL(filename: payloadFilename, parentID: board.id, store: store),
               FileManager.default.isReadableFile(atPath: url.path) else {
             throw DocsPrivateBoardError.missingPayload
@@ -150,9 +170,11 @@ enum DocsPrivateBoardStore {
         isolated.modifiedAt = Date()
         let encoded = try makeEncoder().encode(isolated)
         let payloadFilename = try store.importDeduplicatedAssetDataOrThrow(encoded, fileExtension: "json")
+        _ = try verifyAssetData(encoded, filename: payloadFilename, store: store)
         var previewFilename = boards[index].previewFilename
         if let previewData, !previewData.isEmpty {
             previewFilename = try store.importDeduplicatedAssetDataOrThrow(previewData, fileExtension: "png")
+            _ = try verifyAssetData(previewData, filename: previewFilename, store: store)
         } else if clearPreviewWhenEmpty {
             previewFilename = nil
         }

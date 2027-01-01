@@ -114,4 +114,29 @@ final class GeminiDocsToolsTests: XCTestCase {
         XCTAssertEqual(Array(updated).count, 6)
         XCTAssertEqual(Array(updated).last, "📌")
     }
+
+    func testD01InspectorShortcutHintsHideOnCompactAndAccessibility() {
+        XCTAssertTrue(DocsTableInspector.showsShortcutHints(width: 300, accessible: false))
+        XCTAssertFalse(DocsTableInspector.showsShortcutHints(width: 299, accessible: false))
+        XCTAssertFalse(DocsTableInspector.showsShortcutHints(width: 330, accessible: true))
+    }
+
+    func testD01TableBarSelectionWidthAndDuplicateSuppression() {
+        XCTAssertEqual(DocsTableBar.selectionMaxWidth(paneWidth: 320), 126)
+        XCTAssertEqual(DocsTableBar.selectionMaxWidth(paneWidth: 390), 178)
+        XCTAssertFalse(DocsTableBar.showsStripStyleButton(modern: true, mode: .normal, selectionCount: 1))
+        XCTAssertTrue(DocsTableBar.showsStripStyleButton(modern: true, mode: .normal, selectionCount: 2))
+        XCTAssertTrue(DocsTableBar.showsStripStyleButton(modern: true, mode: .normal, selectionCount: nil))
+        XCTAssertTrue(DocsTableBar.showsStripStyleButton(modern: true, mode: .range, selectionCount: 1))
+        XCTAssertTrue(DocsTableBar.showsStripStyleButton(modern: false, mode: .normal, selectionCount: 1))
+        XCTAssertTrue(DocsTableBar.showsStripWriteBelowButton(selectionCount: nil))
+        XCTAssertFalse(DocsTableBar.showsStripWriteBelowButton(selectionCount: 1))
+    }
+
+    func testD02FormulaInlineFeedbackBreakpoint() {
+        XCTAssertFalse(DocsFormulaPlacement.inlineFeedback(width: 340))
+        XCTAssertFalse(DocsFormulaPlacement.inlineFeedback(width: 399))
+        XCTAssertTrue(DocsFormulaPlacement.inlineFeedback(width: 400))
+        XCTAssertTrue(DocsFormulaPlacement.compactTools(width: 340, size: .large))
+    }
 }

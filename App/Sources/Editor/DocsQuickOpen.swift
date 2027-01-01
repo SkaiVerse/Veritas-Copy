@@ -10,6 +10,10 @@ struct DocsQuickOpen: View {
         count == 1 ? "1 matching source" : "\(count) matching sources"
     }
 
+    static func emptyResultsLabel(skipped: Int) -> String {
+        skipped == 0 ? "No matching destinations" : "No matches in the read destinations"
+    }
+
     let folders: DocsFolders
     let store: VeritasLibraryStore
     let primary: UUID?
@@ -90,7 +94,10 @@ struct DocsQuickOpen: View {
                     .font(.callout).padding().frame(idealWidth: 320)
                 }
                 if loading { ProgressView().controlSize(.small) }
-                Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(DocsStrings.label("Cancel")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .padding()
             Divider()
@@ -110,7 +117,7 @@ struct DocsQuickOpen: View {
                         if let queryProblem {
                             Text(queryProblem).foregroundStyle(.secondary).padding()
                         } else if results.isEmpty && !loading {
-                            Text("No matching destinations").foregroundStyle(.secondary).padding()
+                            Text(Self.emptyResultsLabel(skipped: skipped)).foregroundStyle(.secondary).padding()
                         }
                         ForEach(results.indices, id: \.self) { index in
                             let row = results[index]
@@ -164,7 +171,11 @@ struct DocsQuickOpen: View {
             Image(systemName: icon(row.target)).frame(width: 24).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.title).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                Text(row.path).lineLimit(typeSize.isAccessibilitySize ? nil : 2).font(.caption).foregroundStyle(.secondary)
+                Text(row.path)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    .truncationMode(.middle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing) {
@@ -319,7 +330,10 @@ private struct DocsContentBrowser: View {
                     .onKeyPress(.upArrow) { move(-1); return .handled }
                     .onKeyPress(.downArrow) { move(1); return .handled }
                     .onKeyPress(.escape) { dismiss(); return .handled }
-                Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(DocsStrings.label("Cancel")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .padding()
             Divider()

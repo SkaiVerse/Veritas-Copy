@@ -74,10 +74,62 @@ NEW_TABLE_KEYS = [
 ]
 
 EXPECTED_COUNTS = {
-    "App/Sources/Editor/DocsTableBar.swift": 49,
-    "App/Sources/Editor/DocsTableFormat.swift": 25,
-    "App/Sources/Editor/DocsTableInspector.swift": 7,
+    "App/Sources/Editor/DocsTableBar.swift": 53,
+    "App/Sources/Editor/DocsTableFormat.swift": 35,
+    "App/Sources/Editor/DocsTableInspector.swift": 31,
+    "App/Sources/Editor/DocsFormulaBar.swift": 19,
+    "App/Sources/Editor/DocsTableGrid.swift": 1,
 }
+
+BATCH07_C3_KEYS = [
+    "All functions", "Alternating Row Color", "Apply formula", "Calculating…",
+    "Cancel formula", "Cell Fill Color", "Cell Formatting", "Center",
+    "Copy formula source", "Currency", "Custom Color", "Default Font",
+    "Discard this formula draft?", "Font", "Grid Color", "Header Color",
+    "Imported formula", "Justified", "Move formula panel", "Number",
+    "Off", "On", "Percent", "Plain Text", "Replace", "Replace Excel formula?",
+    "Reset position", "Separate reference grid", "Summary row",
+    "Table changed or locked. Copy and reopen.", "Text Color",
+    "This replaces the original expression and its cached result.", "Underline",
+]
+
+BATCH07_BAR_KEYS = [
+    "Above", "Ascending", "Average", "Below", "Count", "Descending",
+    "Done selecting", "Edit cell", "Finish table editing", "Left",
+    "Lock Table", "Locked", "Maximum", "Median", "Minimum", "Mode",
+    "Nonempty", "Open page", "Product", "Right", "Select Column",
+    "Select Row", "Sum", "Table", "Tap a value to copy", "Unlock Table", "Unlocked",
+]
+
+BATCH07_INSPECTOR_KEYS = [
+    "Actions",
+    "Add Content",
+    "Cell",
+    "Column Width & Table Style",
+    "Confirm",
+    "Copy",
+    "Cut",
+    "Edit Table",
+    "Finish Selecting Range",
+    "Header",
+    "Insert Column Left",
+    "Insert Formula",
+    "Insert Row Above",
+    "Link to Page",
+    "Open Page",
+    "Page",
+    "Paste",
+    "Paste requires a rectangle",
+    "Remove from Cell",
+    "Removes the entire table. You can undo this.",
+    "Row",
+    "Select Range",
+    "Sort Ascending (1, 2, 3…)",
+    "Sort Descending (3, 2, 1…)",
+    "Table Style",
+    "Text",
+    "Values and formulas stay in place.",
+]
 
 # Verified exact format/control pairings that must stay wrapped and destructive where required.
 EXPECTED_WRAPPED_CONTROLS = {
@@ -162,6 +214,16 @@ EXPECTED_WRAPPED_CONTROLS = {
         'Text(DocsStrings.label("Select a single column or cell."))',
         'Toggle(DocsStrings.label("Keep First Row Fixed"), isOn:',
     ],
+    "App/Sources/Editor/DocsFormulaBar.swift": [
+        '.accessibilityLabel(DocsStrings.label("Cancel formula"))',
+        '.accessibilityLabel(DocsStrings.label("Apply formula"))',
+        '.accessibilityLabel(DocsStrings.label("Move formula panel"))',
+        '.accessibilityLabel(DocsStrings.label("Copy formula source"))',
+        'Button(DocsStrings.label("Replace"), role: .destructive, action: save)',
+    ],
+    "App/Sources/Editor/DocsTableGrid.swift": [
+        '.accessibilityLabel(DocsStrings.label("Summary row"))',
+    ],
 }
 
 WRAP_RE = re.compile(r'DocsStrings\.label\("((?:\\.|[^"\\])*)"\)')
@@ -190,10 +252,13 @@ class GeminiTableLocalizationTests(unittest.TestCase):
 
     def test_table_catalog_keys_cover_all_13_locales_and_preserve_schema(self):
         self.assertEqual(self.catalog["sourceLanguage"], "en")
-        all_keys = EXISTING_TABLE_KEYS + NEW_TABLE_KEYS
+        all_keys = EXISTING_TABLE_KEYS + NEW_TABLE_KEYS + BATCH07_INSPECTOR_KEYS + BATCH07_BAR_KEYS + BATCH07_C3_KEYS
         self.assertEqual(len(NEW_TABLE_KEYS), 61)
         self.assertEqual(len(set(NEW_TABLE_KEYS)), 61)
-        self.assertGreaterEqual(len(self.strings), 227)
+        self.assertEqual(len(BATCH07_INSPECTOR_KEYS), 27)
+        self.assertEqual(len(BATCH07_BAR_KEYS), 27)
+        self.assertEqual(len(BATCH07_C3_KEYS), 33)
+        self.assertGreaterEqual(len(self.strings), 313)
 
         for key in all_keys:
             self.assertIn(key, self.strings, f"Missing catalog key: {key!r}")
@@ -223,6 +288,23 @@ class GeminiTableLocalizationTests(unittest.TestCase):
                     self.assertIn(tok, compact, f"Missing token {tok} for {key}/{loc}: {val}")
                 if loc != "en" and key in NEW_TABLE_KEYS and key not in {"Format", "Style"}:
                     self.assertNotEqual(val, key, f"Untranslated English fallback for {key}/{loc}")
+                if loc != "en" and key in BATCH07_INSPECTOR_KEYS:
+                    cognates = {"Actions": {"fr"}, "Page": {"fr"}, "Text": {"de"}}
+                    if loc not in cognates.get(key, set()):
+                        self.assertNotEqual(val, key, f"Untranslated English fallback for {key}/{loc}")
+                if loc != "en" and key in BATCH07_BAR_KEYS:
+                    cognates = {
+                        "Maximum": {"de", "fr", "hu"},
+                        "Median": {"de", "pl"},
+                        "Minimum": {"de", "fr", "hu", "pl"},
+                        "Mode": {"fr"},
+                    }
+                    if loc not in cognates.get(key, set()):
+                        self.assertNotEqual(val, key, f"Untranslated English fallback for {key}/{loc}")
+                if loc != "en" and key in BATCH07_C3_KEYS:
+                    cognates = {"Font": {"it"}}
+                    if loc not in cognates.get(key, set()):
+                        self.assertNotEqual(val, key, f"Untranslated English fallback for {key}/{loc}")
 
     def test_clear_vs_delete_and_row_vs_column_stay_distinct(self):
         for loc in LOCALES:
@@ -250,8 +332,9 @@ class GeminiTableLocalizationTests(unittest.TestCase):
             for snippet in EXPECTED_WRAPPED_CONTROLS[rel]:
                 self.assertIn(snippet, src, f"{rel}: missing {snippet}")
 
-        self.assertEqual(total_wrapped, 81)
-        self.assertEqual(used_keys, set(EXISTING_TABLE_KEYS + NEW_TABLE_KEYS))
+        self.assertEqual(total_wrapped, sum(EXPECTED_COUNTS.values()))
+        self.assertTrue(set(EXISTING_TABLE_KEYS + NEW_TABLE_KEYS).issubset(used_keys))
+        self.assertTrue(used_keys.issubset(set(EXISTING_TABLE_KEYS + NEW_TABLE_KEYS + BATCH07_INSPECTOR_KEYS + BATCH07_BAR_KEYS + BATCH07_C3_KEYS)))
 
         bar = (self.root / "App/Sources/Editor/DocsTableBar.swift").read_text(encoding="utf-8")
         # Preserve action routes, icon toggle and non-destructive copy intent.

@@ -320,6 +320,10 @@ enum DocsFormulaPlacement {
         width >= 340 && size <= .xLarge
     }
 
+    static func inlineFeedback(width: CGFloat) -> Bool {
+        width >= 400
+    }
+
     /// Offset relative to the bottom center of the editor overlay.
     static func offset(cell: CGRect?, panel: CGSize, pane: CGSize) -> CGSize {
         guard let cell, !cell.isEmpty, !cell.isInfinite, panel.width > 0, panel.height > 0,
@@ -449,7 +453,7 @@ struct DocsFormulaBar: View {
 
     @ViewBuilder private var status: some View {
         if !current {
-            Text("Table changed or locked. Copy and reopen.").foregroundStyle(.red)
+            Text(DocsStrings.label("Table changed or locked. Copy and reopen.")).foregroundStyle(.red)
         } else if let hint = buffer.hint {
             Text(hint).foregroundStyle(.orange)
         } else if let name = highlighted ?? suggestions.first, !buffer.word.isEmpty {
@@ -462,7 +466,7 @@ struct DocsFormulaBar: View {
                      result.calculation.display(at: draft.address)).monospacedDigit()
             }
         } else {
-            Text("Calculating…")
+            Text(DocsStrings.label("Calculating…"))
         }
     }
 
@@ -484,7 +488,7 @@ struct DocsFormulaBar: View {
             }
         } label: { Image(systemName: "ellipsis").frame(minWidth: 44, maxWidth: .infinity, minHeight: 44) }
         .buttonStyle(DocsToolKey())
-        .accessibilityLabel("All functions")
+        .accessibilityLabel(DocsStrings.label("All functions"))
     }
 
     private func suggestion(_ name: String) -> some View {
@@ -572,11 +576,11 @@ struct DocsFormulaBar: View {
 
     private var referenceTools: some View {
         HStack(spacing: 4) {
-            choice(.range, "Select Range", "rectangle.dashed")
-            choice(.cells, "Select Cells", "square.grid.3x3")
+            choice(.range, DocsStrings.label("Select Range"), "rectangle.dashed")
+            choice(.cells, DocsStrings.label("Select Cells"), "square.grid.3x3")
             Button { fallback = true } label: { Image(systemName: "tablecells").frame(width: 44, height: 44) }
                 .buttonStyle(DocsToolKey())
-                .accessibilityLabel("Separate reference grid")
+                .accessibilityLabel(DocsStrings.label("Separate reference grid"))
         }
         .disabled(session.composing || !current)
     }
@@ -585,7 +589,7 @@ struct DocsFormulaBar: View {
         HStack(spacing: 4) {
             if draft.cell.spreadsheetFormula != nil {
                 Image(systemName: "exclamationmark.triangle")
-                    .accessibilityLabel("Imported formula")
+                    .accessibilityLabel(DocsStrings.label("Imported formula"))
                     .accessibilityHint("Applying replaces the original Excel expression and its cached result.")
             }
             status.fixedSize(horizontal: false, vertical: true)
@@ -595,15 +599,15 @@ struct DocsFormulaBar: View {
                 UIAccessibility.post(notification: .announcement, argument: "Copied formula source")
             } label: {
                 Image(systemName: "doc.on.doc").frame(width: 44, height: 44)
-            }.accessibilityLabel("Copy formula source")
+            }.accessibilityLabel(DocsStrings.label("Copy formula source"))
         }
     }
 
-    private func commandRows(compact: Bool) -> some View {
+    private func commandRows(compact: Bool, inlineStatus: Bool) -> some View {
         VStack(spacing: 4) {
             controls.disabled(session.composing || !current)
                 .animation(reduce ? nil : .easeOut(duration: 0.16), value: suggestions)
-            if compact {
+            if compact && inlineStatus {
                 HStack(spacing: 6) {
                     referenceTools.labelStyle(.iconOnly).fixedSize()
                     feedback.font(.caption)
@@ -612,6 +616,7 @@ struct DocsFormulaBar: View {
                 ScrollView(.horizontal, showsIndicators: false) { referenceTools }
                     .fixedSize(horizontal: false, vertical: true)
                     .scrollBounceBehavior(.basedOnSize)
+                Divider().opacity(0.6)
                 feedback
             }
         }
@@ -637,19 +642,20 @@ struct DocsFormulaBar: View {
                     }
             )
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Move formula panel")
+            .accessibilityLabel(DocsStrings.label("Move formula panel"))
             .accessibilityValue("Editing " + draft.address.name)
-            .accessibilityAction(named: Text("Reset position")) { manualOffset = nil }
+            .accessibilityAction(named: Text(DocsStrings.label("Reset position"))) { manualOffset = nil }
     }
 
     private func formulaCard(paneSize: CGSize, origin: CGSize, request: Request) -> some View {
         let compact = DocsFormulaPlacement.compactTools(width: paneSize.width, size: typeSize)
+        let inlineStatus = DocsFormulaPlacement.inlineFeedback(width: paneSize.width)
         return VStack(spacing: 3) {
             HStack(spacing: 4) {
                 Button {
                     if buffer.source != draft.initialSource { discard = true } else { cancel() }
                 } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                .accessibilityLabel("Cancel formula").keyboardShortcut(.cancelAction)
+                .accessibilityLabel(DocsStrings.label("Cancel formula")).keyboardShortcut(.cancelAction)
                 grip(paneSize: paneSize, origin: origin)
                 DocsFormulaField(session: session, navigate: suggestions.isEmpty ? nil : move,
                                  complete: acceptSuggestion, submit: submit)
@@ -660,17 +666,22 @@ struct DocsFormulaBar: View {
                             .strokeBorder(Color.primary.opacity(0.11), lineWidth: 1)
                             .allowsHitTesting(false)
                     }
-                Button(action: apply) { Image(systemName: "checkmark").frame(width: 44, height: 44) }
-                    .accessibilityLabel("Apply formula").disabled(!canApply)
+                Button(action: apply) {
+                    Image(systemName: "checkmark")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(canApply ? Color.accentColor : Color.secondary)
+                        .frame(width: 44, height: 44)
+                }
+                    .accessibilityLabel(DocsStrings.label("Apply formula")).disabled(!canApply)
             }
             .layoutPriority(1)
             // Keep the only source field and its responder outside both
             // alternatives. Scroll just the commands on a short keyboard pane.
             ViewThatFits(in: .vertical) {
-                commandRows(compact: compact).fixedSize(horizontal: false, vertical: true)
+                commandRows(compact: compact, inlineStatus: inlineStatus).fixedSize(horizontal: false, vertical: true)
                 ScrollViewReader { proxy in
                     ScrollView {
-                        commandRows(compact: compact)
+                        commandRows(compact: compact, inlineStatus: inlineStatus)
                     }
                     .scrollBounceBehavior(.basedOnSize)
                     .onChange(of: highlighted) { _, name in
@@ -709,13 +720,13 @@ struct DocsFormulaBar: View {
             TableFormulaEditor(draft: draft, docs: true, document: $document, startingSource: buffer.source,
                                commit: commit)
         }
-        .confirmationDialog("Discard this formula draft?", isPresented: $discard, titleVisibility: .visible) {
-            Button("Discard", role: .destructive, action: cancel)
-            Button("Keep Editing", role: .cancel) {}
+        .confirmationDialog(DocsStrings.label("Discard this formula draft?"), isPresented: $discard, titleVisibility: .visible) {
+            Button(DocsStrings.label("Discard"), role: .destructive, action: cancel)
+            Button(DocsStrings.label("Keep Editing"), role: .cancel) {}
         }
-        .alert("Replace Excel formula?", isPresented: $confirm) {
-            Button("Replace", role: .destructive, action: save)
-            Button("Keep Editing", role: .cancel) {}
-        } message: { Text("This replaces the original expression and its cached result.") }
+        .alert(DocsStrings.label("Replace Excel formula?"), isPresented: $confirm) {
+            Button(DocsStrings.label("Replace"), role: .destructive, action: save)
+            Button(DocsStrings.label("Keep Editing"), role: .cancel) {}
+        } message: { Text(DocsStrings.label("This replaces the original expression and its cached result.")) }
     }
 }

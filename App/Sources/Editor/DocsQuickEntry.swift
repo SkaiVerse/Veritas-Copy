@@ -14,6 +14,12 @@ struct DocsQuickEntry: View {
     @State private var page: UUID?
     @State private var pages = [DocsQuickRow]()
     @State private var pagesLoadedForOwner: UUID?
+    @State private var pageLoadFailed = false
+    @State private var pageLoadNonce = 0
+    private struct PageLoadKey: Equatable {
+        let owner: UUID
+        let nonce: Int
+    }
     @State private var daily: Bool
     @State private var date: Date
     @State private var chosen: UUID?
@@ -150,7 +156,7 @@ struct DocsQuickEntry: View {
             .onChange(of: matches.map(\.id)) { _, ids in
                 if let chosen, !ids.contains(chosen) { failure = DocsPlanningError.changed.localizedDescription }
             }
-            .task(id: owner) { await loadPages() }
+            .task(id: PageLoadKey(owner: owner, nonce: pageLoadNonce)) { await loadPages() }
             .task(id: item) { await loadPhoto() }
             .task(id: saving) { await submit() }
         }
@@ -226,6 +232,14 @@ struct DocsQuickEntry: View {
                         .font(.caption)
                         .foregroundStyle(.red)
                 }
+                if pageLoadFailed {
+                    Button("Retry loading pages", systemImage: "arrow.clockwise") {
+                        failure = nil
+                        pageLoadNonce += 1
+                    }
+                    .font(.caption)
+                    .frame(minHeight: 44)
+                }
                 Label(ownerDescription, systemImage: "mappin.and.ellipse")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -246,13 +260,17 @@ struct DocsQuickEntry: View {
     @MainActor private func loadPages() async {
         pages = []
         pagesLoadedForOwner = nil
+        pageLoadFailed = false
         let id = owner
         let rows: [DocsQuickRow]
         if id == current { rows = currentPages() }
         else if let card = folders.byID[id] {
             let index = await DocsQuickIndex.build(cards: [card], paths: [id: folders.path(card)], store: store, excluding: [])
             guard !Task.isCancelled, id == owner else { return }
-            if index.skipped != 0 { failure = "Cannot load pages. Choose another Doc or retry." }
+            if index.skipped != 0 {
+                pageLoadFailed = true
+                failure = "Cannot load pages. Choose another Doc or retry."
+            }
             rows = index.rows
         } else { return }
         pages = DocsQuickIndex.distinguish(rows.filter { if case .page = $0.target { return true }; return false })

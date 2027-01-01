@@ -16,6 +16,41 @@ struct DocsCalendarView: View {
         count == 1 ? "1 note" : "\(count) notes"
     }
 
+    static func dailyDisplayTitle(_ title: String, day: TextNoteDay) -> String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Daily Note · \(day.key)" : title
+    }
+
+    static func dailyMenuTitle(_ card: NoteCardSummary, day: TextNoteDay, folders: DocsFolders) -> String {
+        guard card.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return DocsDailyPlan.label(card, folders: folders)
+        }
+        let stamp = card.modifiedAt.formatted(date: .abbreviated, time: .shortened)
+        return "\(Self.dailyDisplayTitle(card.title, day: day)) · \(folders.path(card)) · \(stamp) · \(card.id.uuidString.prefix(6))"
+    }
+
+    static func sourceSubtitle(origin: String, dailyDate: TextNoteDay?, isInbox: Bool) -> String {
+        if isInbox {
+            return DocsTaskListInbox.sourceDisambiguation(title: origin, isInbox: true)
+        }
+        let kind = dailyDate.map { "Daily Note \($0.key)" } ?? "Document"
+        return "Origin: \(origin) · \(kind)"
+    }
+
+    static func savedTaskNotice(title: String, isInbox: Bool) -> String {
+        if isInbox {
+            return "Saved in \(DocsTaskListInbox.sourceDisambiguation(title: title, isInbox: true)) without creating a Daily Note."
+        }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return "Saved in Document without creating a Daily Note."
+        }
+        let role = DocsTaskListInbox.sourceDisambiguation(title: title, isInbox: false)
+        return role.isEmpty
+            ? "Saved in \(title) without creating a Daily Note."
+            : "Saved in \(role) “\(title)” without creating a Daily Note."
+    }
+
     let store: VeritasLibraryStore
     let summaries: [NoteCardSummary]
     let subject: UUID?
@@ -146,8 +181,10 @@ struct DocsCalendarView: View {
                     selectedDay = today
                 }
                 .fontWeight(selectedDay == today ? .semibold : .regular)
+                .padding(.horizontal, 12)
                 .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
+                .background(selectedDay == today ? Color.accentColor.opacity(0.14) : Color.clear, in: Capsule())
+                .contentShape(Capsule())
                 .accessibilityValue(selectedDay == today ? "Selected" : "")
                 .accessibilityAddTraits(selectedDay == today ? .isSelected : [])
                 Spacer()
@@ -391,7 +428,7 @@ struct DocsCalendarView: View {
                 Button { selectedDay = day } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         if !previewNotes.isEmpty {
-                            Label(notes.count == 1 ? (notes.first?.title ?? "Daily Note") : "\(notes.count) Daily Notes",
+                            Label(notes.count == 1 ? (notes.first.map { Self.dailyDisplayTitle($0.title, day: day) } ?? "Daily Note") : "\(notes.count) Daily Notes",
                                   systemImage: "doc.text")
                         }
                         if let task = previewTasks.min(by: { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) {
@@ -456,7 +493,7 @@ struct DocsCalendarView: View {
                             DailyThumbnail(card: card, preview: preview, store: store)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(matches.count > 1 ? DocsDailyPlan.label(card, folders: folders) : card.title)
+                                Text(matches.count > 1 ? Self.dailyMenuTitle(card, day: selectedDay, folders: folders) : Self.dailyDisplayTitle(card.title, day: selectedDay))
                                     .font(.subheadline.weight(.semibold))
                                 if let preview, !preview.excerpt.isEmpty {
                                     Text(preview.excerpt).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -517,7 +554,7 @@ struct DocsCalendarView: View {
                             selectedDay = day
                             request = .open(card.id, day)
                         } label: {
-                            Label(DocsDailyPlan.label(card, folders: folders), systemImage: "doc.text")
+                            Label(Self.dailyMenuTitle(card, day: day, folders: folders), systemImage: "doc.text")
                         }
                     }
                 }
@@ -580,6 +617,9 @@ struct DocsCalendarView: View {
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                        .accessibilityValue(showCompletedOnDay ? "Expanded" : "Collapsed")
                     }
                     DisclosureGroup(isExpanded: $showAllCompleted) {
                         if allCompleted.isEmpty {
@@ -600,6 +640,9 @@ struct DocsCalendarView: View {
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                        .accessibilityValue(showAllCompleted ? "Expanded" : "Collapsed")
                     }
                 }
             }
@@ -678,7 +721,7 @@ struct DocsCalendarView: View {
                     Text(item.row.title)
                         .strikethrough(item.row.completed)
                         .foregroundStyle(item.row.completed ? .secondary : .primary)
-                    Text(item.row.noteID == scan.inboxID ? DocsStrings.label("Inbox") : "Origin: \(item.row.origin)" + (item.row.dailyDate.map { " · Daily Note \($0.key)" } ?? " · Document"))
+                    Text(Self.sourceSubtitle(origin: item.row.origin, dailyDate: item.row.dailyDate, isInbox: item.row.noteID == scan.inboxID))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Text(item.badges.joined(separator: " · "))
@@ -795,7 +838,9 @@ struct DocsCalendarView: View {
                     do { try openDaily(note, false); rememberAndDismiss() }
                     catch { failure = "Task saved. Could not open its Daily Note. " + error.localizedDescription }
                 } else {
-                    notice = "Saved in \(note.title.isEmpty ? "Document" : note.title) without creating a Daily Note."
+                    let isInbox: Bool
+                    if case .inbox = destination { isInbox = true } else { isInbox = false }
+                    notice = Self.savedTaskNotice(title: note.title, isInbox: isInbox)
                 }
             }
         case .newDaily(let day):

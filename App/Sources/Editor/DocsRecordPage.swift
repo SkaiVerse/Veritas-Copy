@@ -392,14 +392,14 @@ struct DocsRecordPage: View {
         .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.image]) { result in
             do {
                 let url = try result.get()
-                importCover { try await DocsCoverImage.load(file: url, store: context.store) }
+                importCover { store in try await DocsCoverImage.load(file: url, store: store) }
             } catch { failure = error.localizedDescription }
         }
         .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
         .onChange(of: photo) { _, value in
             if let value {
                 photo = nil
-                importCover { try await DocsCoverImage.load(photo: value, store: context.store) }
+                importCover { store in try await DocsCoverImage.load(photo: value, store: store) }
             }
         }
     }
@@ -549,15 +549,23 @@ struct DocsRecordPage: View {
         }
     }
 
-    private func importCover(_ load: @escaping @MainActor () async throws -> Data) {
+    /// A draft cover is inline JSON on the record, so its preparation asset must
+    /// stay in the record's temporary workspace until the parent save succeeds.
+    @MainActor
+    static func coverAssetStore(session: DocsRecordSession?, context: DocsRecordContext) -> VeritasLibraryStore {
+        session?.store ?? context.store
+    }
+
+    private func importCover(_ load: @escaping @MainActor (VeritasLibraryStore) async throws -> Data) {
         guard !working else { return }
         working = true
         let token = requestedCoverCommand
         requestedCoverCommand = nil
+        let store = Self.coverAssetStore(session: session, context: context)
         Task { @MainActor in
             defer { working = false }
             do {
-                draft.record.docsCoverJPEG = try await load()
+                draft.record.docsCoverJPEG = try await load(store)
                 consumeCoverCommand(token)
             } catch { failure = error.localizedDescription }
         }

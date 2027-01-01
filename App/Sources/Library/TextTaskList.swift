@@ -28,9 +28,24 @@ struct DocsTaskListInbox {
     }
 
     func canOpenDocument(_ owner: UUID) -> Bool { owner != id }
+
+    static func sourceDisambiguation(title: String, isInbox: Bool) -> String {
+        if isInbox { return DocsStrings.label("Private Inbox") }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let localizedInbox = DocsStrings.label("Inbox")
+        if trimmed.localizedCaseInsensitiveCompare("Inbox") == .orderedSame ||
+            trimmed.localizedCaseInsensitiveCompare(localizedInbox) == .orderedSame {
+            return DocsStrings.label("Document")
+        }
+        return ""
+    }
 }
 
 struct TextTaskList: View {
+    static func stacksRowActions(compact: Bool, accessible: Bool) -> Bool {
+        compact || accessible
+    }
+
     static func taskCountLabel(_ count: Int) -> String {
         count == 1 ? "1 task" : "\(count) tasks"
     }
@@ -45,6 +60,8 @@ struct TextTaskList: View {
     let edit: @MainActor ([UUID], DocsTaskGroup?, (VeritasDocument) throws -> VeritasDocument) throws -> [VeritasDocument]
     let open: (VeritasDocument, TextBlockJump) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject private var alerts = TextTaskAlerts.shared
     @State private var rows: [TextTaskRow] = []
     @State private var titles = [String: AttributedString]()
@@ -91,6 +108,7 @@ struct TextTaskList: View {
                 ToolbarItemGroup(placement: .secondaryAction) {
                     pinMenu
                     Button(DocsStrings.label("Task Alerts"), systemImage: "bell") { showingAlerts = true }
+                    Button(DocsStrings.label("Refresh"), systemImage: "arrow.clockwise") { selecting = false; selection.removeAll(); revision = UUID() }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button(DocsStrings.label(selecting ? "Cancel Selection" : "Select")) {
@@ -105,7 +123,6 @@ struct TextTaskList: View {
                     }
                     .keyboardShortcut("t", modifiers: [.control, .command])
                     .disabled(!canCompose)
-                    Button(DocsStrings.label("Refresh"), systemImage: "arrow.clockwise") { selecting = false; selection.removeAll(); revision = UUID() }
                 }
             }
             .sheet(isPresented: $composing, onDismiss: finishAdding) {
@@ -268,10 +285,17 @@ struct TextTaskList: View {
         return ScrollView(.horizontal) {
             HStack(spacing: 16) {
                 Button(picked.count == visible.count ? "Deselect All" : "Select All") { selectRows(visible) }
+                    .frame(minHeight: 44)
                     .disabled(visible.isEmpty)
                 Text("\(picked.count) selected").monospacedDigit()
-                Button("Complete (\(open.count))") { setCompletion(true, for: open) }.disabled(open.isEmpty)
-                Button("Reopen (\(done.count))") { setCompletion(false, for: done) }.disabled(done.isEmpty)
+                Button("Complete (\(open.count))") { setCompletion(true, for: open) }
+                    .frame(minHeight: 44)
+                    .disabled(open.isEmpty)
+                    .accessibilityHint(open.isEmpty ? "No open tasks selected" : "")
+                Button("Reopen (\(done.count))") { setCompletion(false, for: done) }
+                    .frame(minHeight: 44)
+                    .disabled(done.isEmpty)
+                    .accessibilityHint(done.isEmpty ? "No completed tasks selected" : "")
             }
             .padding(.horizontal)
             .frame(minHeight: 52)
@@ -393,8 +417,9 @@ struct TextTaskList: View {
     private var pinMenu: some View {
         let titles = Dictionary(grouping: destinations, by: \.title)
         func label(_ group: DocsTaskGroup) -> String {
+            let role = DocsTaskListInbox.sourceDisambiguation(title: group.title, isInbox: group.isInbox)
             let suffix = (titles[group.title]?.count ?? 0) > 1 ? " · " + String(group.id.uuidString.prefix(6)) : ""
-            return group.title + (group.day.map { " · \($0.key)" } ?? "") + suffix
+            return group.title + (role.isEmpty ? "" : " · \(role)") + (group.day.map { " · \($0.key)" } ?? "") + suffix
         }
         return Menu {
             Section("Pinned in this window · \(pins.ids.count) of \(DocsTaskPins.limit)") {
@@ -429,6 +454,8 @@ struct TextTaskList: View {
 
     private func taskSection(_ group: DocsTaskGroup, now: Date) -> some View {
         let expanded = !collapsed.contains(group.id)
+        let role = DocsTaskListInbox.sourceDisambiguation(title: group.title, isInbox: group.id == inbox.id)
+        let headerName = role.isEmpty ? group.title : "\(group.title), \(role)"
         return Section {
             if expanded {
                 if group.rows.isEmpty {
@@ -444,6 +471,13 @@ struct TextTaskList: View {
                     HStack(spacing: 8) {
                         Image(systemName: group.id == inbox.id ? "tray" : (group.day == nil ? "doc.text" : "calendar"))
                         Text(group.title).font(.headline)
+                        if !role.isEmpty {
+                            Text(role)
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 5).padding(.vertical, 2)
+                                .background(.quaternary, in: Capsule())
+                        }
                         if let day = group.day { Text(day.key).font(.caption).foregroundStyle(.secondary) }
                         Spacer(minLength: 4)
                         Text("\(group.rows.count)").monospacedDigit().foregroundStyle(.secondary)
@@ -455,7 +489,7 @@ struct TextTaskList: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.primary)
                 .textCase(nil)
-                .accessibilityLabel("Origin: \(group.title), \(Self.taskCountLabel(group.rows.count))")
+                .accessibilityLabel("Origin: \(headerName), \(Self.taskCountLabel(group.rows.count))")
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 if selecting {
                     let allPicked = group.rows.allSatisfy { selection.contains($0.id) }
@@ -487,12 +521,22 @@ struct TextTaskList: View {
     private func taskRow(_ row: TextTaskRow, now: Date) -> some View {
         if selecting {
             let picked = selection.contains(row.id)
+            let isInboxRow = !inbox.canOpenDocument(row.noteID)
+            let role = DocsTaskListInbox.sourceDisambiguation(title: row.origin, isInbox: isInboxRow)
             Button { selectRows([row]) } label: {
-                HStack {
+                HStack(alignment: .top, spacing: 8) {
                     Image(systemName: picked ? "checkmark.circle.fill" : "circle")
-                    VStack(alignment: .leading) {
-                        Text(row.title).strikethrough(row.completed).foregroundStyle(.primary)
-                        Text(row.origin).font(.caption).foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(titles[row.id] ?? AttributedString(row.title))
+                            .strikethrough(row.completed)
+                            .foregroundStyle(.primary)
+                        HStack(spacing: 4) {
+                            Image(systemName: isInboxRow ? "tray" : "doc.text").font(.caption2)
+                            Text(role.isEmpty ? row.origin : "\(row.origin) · \(role)")
+                                .font(.caption)
+                        }
+                        .foregroundStyle(.secondary)
                     }
                     Spacer()
                 }
@@ -572,29 +616,10 @@ struct TextTaskList: View {
     }
 
     private func regularRow(_ row: TextTaskRow, now: Date) -> some View {
-        HStack(alignment: .top, spacing: 4) {
-            Button { toggle(row) } label: {
-                Image(systemName: row.completed ? "checkmark.square.fill" : "square")
-                    .font(.title3)
-                    .foregroundStyle(row.completed ? Color.accentColor : Color.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel((row.completed ? "Reopen " : "Complete ") + row.title)
-            .accessibilityHint(row.origin)
-            Button { editHere(row) } label: {
-                taskLabel(row, now: now)
-            }
-            .accessibilityValue(row.details.priority == .normal ? "Normal priority" : "")
-            .accessibilityHint("Edit without leaving Tasks")
-            .contextMenu {
-                Button(DocsStrings.label("Move Task"), systemImage: "folder") { moving = row }
-                Button("Duplicate Task", systemImage: "plus.square.on.square") { duplicate(row) }
-                if inbox.canOpenDocument(row.noteID) {
-                    Button("Edit in Document", systemImage: "doc.text") { follow(row, edit: true) }
-                    Button("Show in Document", systemImage: "arrow.up.right.square") { follow(row, edit: false) }
-                }
-            }
+        let stacked = Self.stacksRowActions(compact: widthClass == .compact, accessible: typeSize.isAccessibilitySize)
+        let stateValue = (row.completed ? "Completed" : "Open") +
+            (row.details.priority == .normal ? ", Normal priority" : ", \(row.details.priority.rawValue.capitalized) priority")
+        let rowActions = HStack(spacing: 4) {
             Button { timingID = row.id } label: {
                 Image(systemName: "calendar").frame(width: 44, height: 44)
             }
@@ -622,6 +647,48 @@ struct TextTaskList: View {
                     Image(systemName: "folder").frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(DocsStrings.label("Move Task"))
+            }
+        }
+        let checkButton = Button { toggle(row) } label: {
+            Image(systemName: row.completed ? "checkmark.square.fill" : "square")
+                .font(.title3)
+                .foregroundStyle(row.completed ? Color.accentColor : Color.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel((row.completed ? "Reopen " : "Complete ") + row.title)
+        .accessibilityHint(row.origin)
+        let titleButton = Button { editHere(row) } label: {
+            taskLabel(row, now: now)
+        }
+        .accessibilityValue(stateValue)
+        .accessibilityHint("Edit without leaving Tasks")
+        .contextMenu {
+            Button(DocsStrings.label("Move Task"), systemImage: "folder") { moving = row }
+            Button("Duplicate Task", systemImage: "plus.square.on.square") { duplicate(row) }
+            if inbox.canOpenDocument(row.noteID) {
+                Button("Edit in Document", systemImage: "doc.text") { follow(row, edit: true) }
+                Button("Show in Document", systemImage: "arrow.up.right.square") { follow(row, edit: false) }
+            }
+        }
+        return Group {
+            if stacked {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .top, spacing: 4) {
+                        checkButton
+                        titleButton
+                    }
+                    HStack(spacing: 4) {
+                        Spacer(minLength: 44)
+                        rowActions
+                    }
+                }
+            } else {
+                HStack(alignment: .top, spacing: 4) {
+                    checkButton
+                    titleButton
+                    rowActions
+                }
             }
         }
         .buttonStyle(.borderless)
@@ -782,7 +849,8 @@ private struct DocsTaskMoveSheet: View {
                             DocsTaskDestinationSearch(destinations: destinations, owner: $target)
                         } label: {
                             if let target {
-                                Label(target.title, systemImage: target.icon)
+                                let role = DocsTaskListInbox.sourceDisambiguation(title: target.title, isInbox: target.isInbox)
+                                Label(role.isEmpty ? target.title : "\(target.title) · \(role)", systemImage: target.icon)
                                 if let day = target.day { Text(day.key) }
                                 if destinations.filter({ $0.title == target.title }).count > 1 {
                                     Text(String(target.id.uuidString.prefix(6))).font(.caption.monospaced())

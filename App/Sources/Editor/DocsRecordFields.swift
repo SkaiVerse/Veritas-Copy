@@ -164,10 +164,13 @@ struct DocsFieldEditor: View {
                 Text("Show incoming links within this Collection as a read-only field. External links stay one-way.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            if !isNew { Button("Delete Field", role: .destructive) { deleting = true } }
+            if !isNew {
+                Button("Delete Field", role: .destructive) { deleting = true }
+                    .frame(minHeight: 44)
+            }
             HStack {
                 Button(DocsStrings.label("Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-                    .frame(maxWidth: .infinity).buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity, minHeight: 44).buttonStyle(.bordered)
                 Button(isNew ? "Add" : "Save") {
                     var value = field
                     value.name = value.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -175,7 +178,7 @@ struct DocsFieldEditor: View {
                     if value.kind != .relation { value.docsIncomingName = nil }
                     submit(isNew ? .addField(value) : .changeField(value))
                 }
-                .keyboardShortcut(.defaultAction).frame(maxWidth: .infinity).buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(.borderedProminent)
                 .disabled(field.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (usesOptions && field.choices.isEmpty)
                           || (field.kind == .relation && field.docsIncomingName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true))
             }.buttonBorderShape(.capsule)
@@ -202,6 +205,7 @@ struct DocsFieldEditor: View {
                 }
             }
             Button("Use default") { field.docsIcon = nil; icons = false }
+                .frame(minHeight: 44)
         }.padding().frame(width: 270).presentationCompactAdaptation(.popover)
     }
 
@@ -210,11 +214,17 @@ struct DocsFieldEditor: View {
             Text("Possible Values").font(.subheadline.weight(.medium))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 78))], alignment: .leading) {
                 ForEach(field.choices) { choice in
-                    Button { option = choice } label: { DocsChip.label(choice, fallback: 4) }
+                    Button { option = choice } label: {
+                        DocsChip.label(choice, fallback: 4)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityHint("Edit option")
                 }
             }
             Button("Add Value", systemImage: "plus") { option = CollectionChoice(name: "") }
                 .buttonStyle(.bordered)
+                .frame(minHeight: 44)
         }
     }
 
@@ -268,14 +278,19 @@ private struct DocsChoiceEditor: View {
                 }
             }
             HStack {
-                if existing { Button("Remove", role: .destructive) { update(nil); dismiss() } }
+                if existing {
+                    Button("Remove", role: .destructive) { update(nil); dismiss() }
+                        .frame(minHeight: 44)
+                }
                 Spacer()
                 Button(DocsStrings.label("Cancel")) { dismiss() }
+                    .frame(minHeight: 44)
                 Button(existing ? "Save" : "Add") {
                     choice.name = name
                     update(choice)
                     dismiss()
                 }.buttonStyle(.borderedProminent)
+                    .frame(minHeight: 44)
                     .disabled(name.isEmpty || field.choices.contains {
                         $0.id != choice.id && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame
                     })

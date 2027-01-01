@@ -66,6 +66,7 @@ struct DocsTableFormat: View {
     @State private var stale = false
     @State private var calculation: TableCalculation?
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
     @Environment(\.docsTablePaper) private var suppliedPaper
     private var paper: DocsTablePaper {
@@ -114,7 +115,9 @@ struct DocsTableFormat: View {
                     } label: { Image(systemName: "chevron.backward").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                     .accessibilityLabel(DocsStrings.label("Back"))
                 }
-                Text(page.rawValue).font(.headline)
+                Text(DocsStrings.label(page.rawValue)).font(.headline)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                    .minimumScaleFactor(0.85)
                 Spacer()
                 Button { exit() } label: { Image(systemName: "xmark.circle.fill").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                     .accessibilityLabel(DocsStrings.label("Close"))
@@ -134,6 +137,7 @@ struct DocsTableFormat: View {
             Divider()
             HStack {
                 Button(DocsStrings.label("Cancel"), action: cancel).keyboardShortcut(.cancelAction)
+                    .frame(minHeight: 44).contentShape(Rectangle())
                 Spacer()
                 Text(range.docsLabel).font(.caption.monospacedDigit()).lineLimit(1)
                 Spacer()
@@ -141,7 +145,7 @@ struct DocsTableFormat: View {
                     guard current, dirty else { return }
                     apply(draft)
                     UIAccessibility.post(notification: .announcement, argument: "Applied to " + range.docsLabel)
-                }.buttonStyle(.borderedProminent).disabled(!dirty || !current)
+                }.buttonStyle(.borderedProminent).frame(minHeight: 44).disabled(!dirty || !current)
             }.frame(minHeight: 44)
         }
         .padding(.horizontal, 14).padding(.vertical, 7).font(.subheadline)
@@ -235,8 +239,9 @@ struct DocsTableFormat: View {
                 Spacer()
                 if !value.isEmpty { Text(value).foregroundStyle(.secondary) }
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-            }.padding(.horizontal, 10).frame(minHeight: 42)
+            }.padding(.horizontal, 10).frame(minHeight: 44)
                 .background(Color.secondary.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+                .contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 
@@ -255,8 +260,8 @@ struct DocsTableFormat: View {
         let names = Set(cells.map(effectiveFontName))
         let formats = Set(cells.map(\.numberFormat))
         let firstFormat: TableNumberFormat? = formats.first ?? nil
-        let format = formats.count > 1 ? "Mixed" : (firstFormat?.kind.rawValue.capitalized ?? "Plain Text")
-        return VStack(spacing: 6) {
+        let format = formats.count > 1 ? DocsStrings.label("Mixed") : (firstFormat?.kind.rawValue.capitalized ?? DocsStrings.label("Plain Text"))
+        return VStack(spacing: 7) {
             HStack(spacing: 0) {
                 trait("Bold", "bold", \.isBold, cells)
                 trait("Italic", "italic", \.isItalic, cells)
@@ -276,16 +281,19 @@ struct DocsTableFormat: View {
                     }
                 }
             }
-            link("Aa  " + (names.count > 1 ? "Mixed" : ((names.first ?? nil) ?? "Default Font")), .font)
+            Divider().padding(.vertical, 2)
+            link("Aa  " + (names.count > 1 ? DocsStrings.label("Mixed") : ((names.first ?? nil) ?? DocsStrings.label("Default Font"))), .font)
             Text(DocsStrings.label("Cell Format")).font(.caption.smallCaps()).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             link(format, .number)
+            Divider().padding(.vertical, 2)
             Text(DocsStrings.label("Cell Style")).font(.caption.smallCaps()).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             colorRow(.band)
             colorRow(.fill)
             colorRow(.ink)
-            link("Table Style", .table)
+            Divider().padding(.vertical, 2)
+            link(DocsStrings.label("Table Style"), .table)
             Button(DocsStrings.label("Clear Cell Style")) {
                 draft.clearFormatting { range.contains(row: $0, col: $1) }
             }.frame(minHeight: 44)
@@ -299,7 +307,8 @@ struct DocsTableFormat: View {
                 .background(active ? Color.cyan.opacity(0.2) : Color.secondary.opacity(0.1))
                 .overlay(alignment: .bottom) { if mixed { Capsule().fill(Color.cyan).frame(width: 10, height: 2) } }
         }.buttonStyle(.plain)
-            .accessibilityLabel(title).accessibilityValue(mixed ? "Mixed" : active ? "On" : "Off")
+            .accessibilityLabel(DocsStrings.label(title))
+            .accessibilityValue(DocsStrings.label(mixed ? "Mixed" : active ? "On" : "Off"))
     }
 
     private func trait(_ title: String, _ icon: String, _ key: WritableKeyPath<VeritasTableCell, Bool>,
@@ -325,7 +334,7 @@ struct DocsTableFormat: View {
         let sizes = Set(samples.map(\.fontSize))
         let size: Double = sizes.count == 1 ? sizes.first ?? 15 : 15
         return VStack(spacing: 2) {
-            check("Default Font", selected: names == [nil]) { setFontFace(nil) }
+            check(DocsStrings.label("Default Font"), selected: names == [nil]) { setFontFace(nil) }
             ForEach(DocsTableFace.allCases, id: \.self) { face in
                 check(face.rawValue, selected: names == [face.rawValue]) {
                     setFontFace(face.rawValue)
@@ -347,9 +356,9 @@ struct DocsTableFormat: View {
         let value = formats.count == 1 ? formats.first ?? nil : nil
         return VStack(spacing: 3) {
             if formats.count > 1 { Text(DocsStrings.label("Mixed")).foregroundStyle(.secondary) }
-            check("Plain Text", selected: formats == [nil]) { setFormat(nil) }
+            check(DocsStrings.label("Plain Text"), selected: formats == [nil]) { setFormat(nil) }
             ForEach([TableNumberFormat.Kind.number, .percent, .currency], id: \.self) { kind in
-                check(kind.rawValue.capitalized, selected: value?.kind == kind) {
+                check(DocsStrings.label(kind.rawValue.capitalized), selected: value?.kind == kind) {
                     if value?.kind != kind {
                         setFormat(TableNumberFormat(kind, places: value?.places ?? 2, grouping: value?.grouping ?? true,
                                                     currencyCode: locale.currency?.identifier ?? "USD"))
@@ -370,7 +379,7 @@ struct DocsTableFormat: View {
             }))
             if value.kind == .currency {
                 Button { currencyPicker = true } label: {
-                    LabeledContent("Currency", value: value.currencyCode)
+                    LabeledContent(DocsStrings.label("Currency"), value: value.currencyCode)
                 }
                 .sheet(isPresented: $currencyPicker) {
                     NavigationStack {
@@ -406,7 +415,7 @@ struct DocsTableFormat: View {
             Stepper("Grid Weight · \(draft.borderWidth.formatted()) pt", value: $draft.borderWidth, in: 1...4, step: 0.25)
             Button(DocsStrings.label("Reset Table Appearance")) { draft.resetTableAppearance() }.frame(minHeight: 44)
             if draft.columns > 1 { widths }
-            link("Cell Formatting", .cell)
+            link(DocsStrings.label("Cell Formatting"), .cell)
         }
     }
 
@@ -441,7 +450,7 @@ struct DocsTableFormat: View {
         let color = choices.count == 1 ? choices.first ?? nil : nil
         return Button { previous = page; page = target } label: {
             HStack {
-                Text(target.rawValue)
+                Text(DocsStrings.label(target.rawValue))
                 Spacer()
                 if choices.count > 1 { Text(DocsStrings.label("Mixed")).foregroundStyle(.secondary) }
                 RoundedRectangle(cornerRadius: target == .ink ? 12 : 6)
@@ -517,7 +526,7 @@ struct DocsTableFormat: View {
                     .accessibilityLabel("\(target.rawValue), \(Self.swatchName(hex))")
                     .accessibilityAddTraits(selected == [color] ? .isSelected : [])
                 }
-                ColorPicker("Custom Color", selection: Binding(get: { Color(rgba: currentColor) }, set: { value in
+                ColorPicker(DocsStrings.label("Custom Color"), selection: Binding(get: { Color(rgba: currentColor) }, set: { value in
                     var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
                     if UIColor(value).getRed(&r, green: &g, blue: &b, alpha: &a) {
                         paint(ColorRGBA(r: Double(r), g: Double(g), b: Double(b), a: Double(a)), target: target)

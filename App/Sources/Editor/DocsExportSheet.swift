@@ -1096,7 +1096,7 @@ struct DocsExportSheet: View {
                         resetPreviews()
                     }))
                     if !includeSubpages && options.scope == .wholeDocument {
-                        Text("Root page only. Unassigned media stays out.").font(.caption)
+                        Text("Root page and valid root-owned unassigned media only. Subpage content stays out.").font(.caption)
                     }
                 }
             }

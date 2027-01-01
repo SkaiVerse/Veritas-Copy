@@ -66,7 +66,7 @@ struct DocsViewTabs: View {
                                   systemImage: option.layout.symbol)
                                 .labelStyle(.titleAndIcon)
                                 .font(.subheadline.weight(current ? .semibold : .regular))
-                                .lineLimit(1).padding(.horizontal, 9).frame(minHeight: 32)
+                                .lineLimit(1).padding(.horizontal, 9).frame(minHeight: 44)
                                 .background(current ? Color.accentColor.opacity(0.14) : Color.clear,
                                             in: RoundedRectangle(cornerRadius: 9))
                                 .contentShape(Rectangle())
@@ -367,8 +367,8 @@ struct DocsCollectionCard: View {
                     LazyTypeErasedNode { contentArea(projection) }
                 } else {
                     Button { expanded = true } label: {
-                        Label("Open \(projection.searchCount(uiState.searchQuery)) records", systemImage: projection.view.layout.symbol)
-                            .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+                        Label("Open \(DocsCollectionGallery.recordCountLabel(projection.searchCount(uiState.searchQuery)))", systemImage: projection.view.layout.symbol)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                     .buttonStyle(.plain)
                 }
@@ -534,14 +534,14 @@ struct DocsCollectionCard: View {
                     Text(projection.view.name).font(.subheadline).lineLimit(1)
                 }
                 Image(systemName: "chevron.down").font(.caption2)
-                    .frame(minWidth: iconOnly ? 32 : 12, minHeight: iconOnly ? 32 : 24)
+                    .frame(minWidth: iconOnly ? 44 : 12, minHeight: 44)
             }
             .foregroundStyle(palette.secondaryText)
-            .frame(minHeight: 24)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("View \(projection.view.name), \(projection.searchCount(uiState.searchQuery)) records")
+        .accessibilityLabel("View \(projection.view.name), \(DocsCollectionGallery.recordCountLabel(projection.searchCount(uiState.searchQuery)))")
     }
 
     private func compactActionsMenu(_ projection: DocsCollectionInlineProjection) -> some View {

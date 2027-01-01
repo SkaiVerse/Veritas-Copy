@@ -91,7 +91,8 @@ private struct DocsTableButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .padding(.horizontal, 8)
-            .frame(minWidth: 38, minHeight: 38)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
             .foregroundStyle(Color.primary)
             .background(Color.secondary.opacity(configuration.isPressed ? 0.16 : 0),
                         in: RoundedRectangle(cornerRadius: 8))
@@ -125,6 +126,20 @@ struct DocsTableBar: View {
     @State private var style: DocsStyleRequest?
     @State private var summary: DocsSummary?
     @State private var pending: DocsPendingAction?
+
+    static func selectionMaxWidth(paneWidth: CGFloat) -> CGFloat {
+        paneWidth < 390 ? 126 : 178
+    }
+
+    static func showsStripStyleButton(modern: Bool, mode: DocsPickMode, selectionCount: Int?) -> Bool {
+        // Single-cell modern editing already exposes Aa calling showStyle(.cell).
+        !(modern && mode == .normal && selectionCount == 1)
+    }
+
+    static func showsStripWriteBelowButton(selectionCount: Int?) -> Bool {
+        // Keep Write Below in the Selection menu always; show it on the strip only at table scope.
+        selectionCount == nil
+    }
 
     private var range: VeritasTableCellRange { selection ?? .axis(table) }
     private var label: String {
@@ -167,13 +182,13 @@ struct DocsTableBar: View {
                 }
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 9).frame(minHeight: 44)
-                .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
+                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
             }
             .accessibilityLabel("Selection, \(label), \(selection?.cellCount ?? (mode == .normal ? range.cellCount : 0)) cells")
-            .accessibilityValue(table.isLocked ? "Locked" : (pickingRange ? "Select Range" : (modifying ? "Select Cells" : "Unlocked")))
-            .frame(maxWidth: 178)
+            .accessibilityValue(table.isLocked ? DocsStrings.label("Locked") : (pickingRange ? "Select Range" : (modifying ? DocsStrings.label("Select Cells") : DocsStrings.label("Unlocked"))))
+            .frame(maxWidth: Self.selectionMaxWidth(paneWidth: paneWidth))
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     if modern && !table.isLocked {
                         if mode == .normal && selection?.cellCount == 1 {
                             Button { showStyle(.cell) } label: { Text("Aa").font(.body.weight(.medium)) }
@@ -185,14 +200,18 @@ struct DocsTableBar: View {
                             .accessibilityLabel(DocsStrings.label("Insert row or column"))
                             if rangeCell.docsPageID == nil { formulaButton }
                             Button { perform(.edit) } label: { Image(systemName: rangeCell.docsPageID == nil ? "square.and.pencil" : "doc.text") }
-                                .accessibilityLabel(rangeCell.docsPageID == nil ? "Edit cell" : "Open page")
+                                .accessibilityLabel(DocsStrings.label(rangeCell.docsPageID == nil ? "Edit cell" : "Open page"))
+                            Divider().frame(height: 22).opacity(0.6)
                         }
                         modeButtons
                     }
                     if !table.isLocked && (selection != nil || mode == .normal) {
                         if selection != nil { LazyTypeErasedNode { cellTools } }
-                        Button { showStyle(selection == nil ? .table : .cell) } label: {
-                            Label(DocsStrings.label("Style"), systemImage: "paintbrush")
+                        if modern || selection != nil { Divider().frame(height: 22).opacity(0.6) }
+                        if Self.showsStripStyleButton(modern: modern, mode: mode, selectionCount: selection?.cellCount) {
+                            Button { showStyle(selection == nil ? .table : .cell) } label: {
+                                Label(DocsStrings.label("Style"), systemImage: "paintbrush")
+                            }
                         }
                         Button(DocsStrings.label("Format"), systemImage: "number") { showStyle(.format) }
                     }
@@ -204,9 +223,12 @@ struct DocsTableBar: View {
                             axisMenu(rows: false)
                             if selection != nil { sortMenu }
                             if modern {
+                                Divider().frame(height: 22).opacity(0.6)
                                 Button(DocsStrings.label("Add Row"), systemImage: "plus") { insert(true, table.rows) }
                                 Button(DocsStrings.label("Add Column"), systemImage: "plus") { insert(false, table.columns) }
-                                if table.isAnchored { Button(DocsStrings.label("Write Below")) { perform(.writeBelow) } }
+                                if table.isAnchored && Self.showsStripWriteBelowButton(selectionCount: selection?.cellCount) {
+                                    Button(DocsStrings.label("Write Below")) { perform(.writeBelow) }
+                                }
                             }
                         }
                         tableMenu
@@ -231,7 +253,7 @@ struct DocsTableBar: View {
                     .foregroundStyle(modern ? Color.white : Color.accentColor)
                     .background(modern ? Color.cyan : Color.clear, in: Circle())
                     .frame(width: 44, height: 44)
-            }.accessibilityLabel(mode == .normal ? "Finish table editing" : "Done selecting")
+            }.accessibilityLabel(DocsStrings.label(mode == .normal ? "Finish table editing" : "Done selecting"))
         }
         .padding(.horizontal, 6).padding(.vertical, 5)
         .background(.regularMaterial)
@@ -274,7 +296,8 @@ struct DocsTableBar: View {
         }
         .alert(pending?.title ?? "", isPresented: Binding(get: { pending != nil },
                set: { if !$0 { pending = nil } }), presenting: pending) { item in
-            Button(item.destructive ? "Confirm" : "Sort", role: item.destructive ? .destructive : nil,
+            Button(DocsStrings.label(item.destructive ? "Confirm" : "Sort"),
+                   role: item.destructive ? .destructive : nil,
                    action: item.perform)
             Button(DocsStrings.label("Cancel"), role: .cancel) {}
         } message: { Text($0.message) }
@@ -348,7 +371,7 @@ struct DocsTableBar: View {
 
     private var tableMenu: some View {
         Menu {
-            Button(table.isLocked ? "Unlock Table" : "Lock Table") { perform(.lock) }
+            Button(DocsStrings.label(table.isLocked ? "Unlock Table" : "Lock Table")) { perform(.lock) }
             if !table.isLocked {
                 // 8O.2 / G5: Modern Docs tables are margin-bound document blocks.
                 // Free-floating and wrap/front placement controls stay strictly in Classic.
@@ -358,7 +381,7 @@ struct DocsTableBar: View {
                 }
                 Button(DocsStrings.label("Delete Table"), role: .destructive, action: requestTableRemoval)
             }
-        } label: { Label(table.isLocked ? "Locked" : "Table", systemImage: "tablecells") }
+        } label: { Label(DocsStrings.label(table.isLocked ? "Locked" : "Table"), systemImage: "tablecells") }
     }
 
     private var clipboard: some View {
@@ -390,7 +413,7 @@ struct DocsTableBar: View {
     }
 
     private func axisPicker(rows: Bool) -> some View {
-        Menu(rows ? "Select Row" : "Select Column") {
+        Menu(DocsStrings.label(rows ? "Select Row" : "Select Column")) {
             ForEach(0..<(rows ? table.rows : table.columns), id: \.self) { i in
                 Button(rows ? "Row \(i + 1)" : "Column " + String(TableAddress(0, i).name.dropLast())) {
                     perform(.select(rows ? .axis(table, row: i) : .axis(table, column: i)))
@@ -405,7 +428,7 @@ struct DocsTableBar: View {
         let first = indices.first ?? 0
         let last = indices.last ?? first
         let name = rows ? "Row" : "Column"
-        return Menu(name) {
+        return Menu(DocsStrings.label(name)) {
             Button(rows ? "Insert Row Above" : "Insert Column Left") {
                 if selection != nil { runStructure(.insert(before: true), rows: rows) }
                 else { insert(rows, first) }
@@ -471,7 +494,7 @@ struct DocsTableBar: View {
 
     private func sortActions(_ keep: Bool) -> some View {
         ForEach([true, false], id: \.self) { ascending in
-            Button(ascending ? "Ascending" : "Descending") {
+            Button(DocsStrings.label(ascending ? "Ascending" : "Descending")) {
                 pending = DocsPendingAction(title: "Sort \(table.rows - (keep ? 1 : 0)) rows?",
                     message: "Entire rows move together. A totals row may change position.",
                     destructive: false) {
@@ -523,8 +546,8 @@ struct DocsTableBar: View {
     }
 
     private func direction(_ title: String, _ direction: VeritasTableObject.Direction) -> some View {
-        Button(title) {
-            summary = DocsSummary(title: "\(title) · \(label)",
+        Button(DocsStrings.label(title)) {
+            summary = DocsSummary(title: "\(DocsStrings.label(title)) · \(label)",
                 values: table.summary(fromRow: range.rowRange.lowerBound, column: range.colRange.lowerBound,
                                       toward: direction))
         }
@@ -551,7 +574,7 @@ private struct DocsSummaryView: View {
         let v = snapshot.values
         NavigationStack {
             List {
-                Section(copied.map { "Copied · " + $0 } ?? "Tap a value to copy") {
+                Section(copied.map { "Copied · " + $0 } ?? DocsStrings.label("Tap a value to copy")) {
                     result("Count", Decimal(v.count))
                     result("Nonempty", Decimal(v.populated))
                     result("Sum", v.sum)
@@ -571,13 +594,14 @@ private struct DocsSummaryView: View {
 
     private func result(_ label: String, _ amount: Decimal?) -> some View {
         let text = amount.flatMap { $0.isNaN ? nil : NSDecimalNumber(decimal: $0).stringValue }
+        let localized = DocsStrings.label(label)
         return Button {
             guard let text else { return }
             UIPasteboard.general.string = text
-            copied = label
-            UIAccessibility.post(notification: .announcement, argument: "\(label) copied")
+            copied = localized
+            UIAccessibility.post(notification: .announcement, argument: "\(localized) copied")
         } label: {
-            LabeledContent(label, value: text ?? "—").monospacedDigit()
+            LabeledContent(localized, value: text ?? "—").monospacedDigit()
         }.disabled(text == nil)
     }
 }

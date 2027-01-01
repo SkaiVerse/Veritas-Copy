@@ -172,9 +172,11 @@ struct DocsCollectionGallery: View {
                 if !trimmed.isEmpty, let onClearSearch {
                     Button(DocsStrings.label("Clear Search"), action: onClearSearch)
                         .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
                 } else if !readOnly {
                     Button("Add Record", systemImage: "plus") { onAddRecord(nil) }
                         .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
                 }
             }
         }
@@ -295,6 +297,12 @@ struct DocsCollectionGallery: View {
                 Rectangle()
                     .fill(Color.secondary.opacity(0.06))
                     .frame(height: coverHeight)
+                    .overlay {
+                        Image(systemName: "doc.text")
+                            .font(.title3)
+                            .foregroundStyle(palette.secondaryText.opacity(0.35))
+                            .accessibilityHidden(true)
+                    }
             }
         case .immersive:
             if let cover {
@@ -305,6 +313,12 @@ struct DocsCollectionGallery: View {
                 Rectangle()
                     .fill(Color.secondary.opacity(0.08))
                     .frame(height: coverHeight)
+                    .overlay {
+                        Image(systemName: "photo")
+                            .font(.title3)
+                            .foregroundStyle(palette.secondaryText.opacity(0.35))
+                            .accessibilityHidden(true)
+                    }
             }
         }
     }
@@ -347,6 +361,7 @@ struct DocsCollectionGallery: View {
             Label(field.name, systemImage: checked ? "checkmark.square.fill" : "square")
                 .font(.caption)
                 .foregroundStyle(checked ? palette.accentBlue : palette.secondaryText)
+                .accessibilityValue(checked ? "Checked" : "Unchecked")
         default:
             if let text = field.display(value), !text.isEmpty {
                 Text(text)
