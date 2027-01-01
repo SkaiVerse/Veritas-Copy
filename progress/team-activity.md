@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs CL-119 CL-120 AC-21 DS-27 · 2027-01-01
+
+Consolidating codex/integration-80 over 29980c11 and frozen 357 (7a305d45). Reviewed DeepSeek through 8209db0d including the record header and ordering changes, the existing Gemini 61ed1452 work and nine Freebuff proposals. Retained the 52 pt table gutter, cell interactions, pinned backing, localization and existing Gallery and Kanban drop surfaces. One CircleCI branch push authorized for iPad testing. Do not replay cumulative packets.
+
 ## Docs DS-26 BM-25 DI-23 WD-18 · 2027-01-01
 
 Local codex/integration-80 from frozen 357. Reviewed incremental worker code through Gemini 61ed1452 and DeepSeek 0844d6d1 (D13 from its local commit). Earlier table and search changes included. Keep worker history and Build 357 unchanged.

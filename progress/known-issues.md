@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs CL-119 CL-120 AC-21 DS-27 · 2027-01-01
+
+CL-119 reopened during integration. The save callback had landed in both Table calls beside duplicate rowOrder arguments. Guard each constructor independently. AC-21 must match the end of the UIKit deletion range to a collapsed caret. Comparing ranges directly missed Backspace. Verify adjacent break accessibility overlap and owner selection. CL-120 field focus with Pencil, DS-27 preview fit, DS-26 palette, BM-25 swipe and DI-23 placement still need Apple evidence. Preserve fractional bottom handling from 357.
+
 ## Docs DS-26 BM-25 DI-23 WD-18 · 2027-01-01
 
 Device reports showed a blank selection band, clipped slash lists, missing Doc style in thumbnails and sheet-based planning navigation. Test touch arbitration, empty board composition, explicit ink, stale thumbnails, filters and compact return on iPad. Source changes alone do not close these cases.

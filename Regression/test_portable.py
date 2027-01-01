@@ -4017,6 +4017,19 @@ class EvidenceTests(unittest.TestCase):
                      "DocsRowsAndMediaTests", "DocsScopedExportTests", "DocsProjectWorkflowTests"]:
             self.assertIn(name, {suite for suite, _ in expected})
 
+    def test_break_gutter_has_no_idle_scissors_and_exposes_selection_actions(self):
+        source = Path("App/Sources/Editor/TextBoardViews.swift").read_text(encoding="utf-8")
+        card = source.split("struct TextBreakCard: View", 1)[1]
+        self.assertNotIn("scissors", card)
+        self.assertNotIn("Menu", card)
+        self.assertNotIn("Image(systemName", card)
+        self.assertIn('.accessibilityLabel("Page break")', card)
+        self.assertIn(".accessibilityAction { select() }", card)
+        self.assertIn('.accessibilityAction(named: Text("Remove page break")) { remove() }', card)
+        self.assertIn("allowsHitTesting(false)", card)
+        editor = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("select: { _ = selectInlineReturning(blockID: id) }", editor)
+
     def test_require_compatible_ipad(self):
         device = dict(name="iPad Pro", isAvailable=True, state="Shutdown", udid="ipad")
         choices = {"runtime.iOS-16-4": [device], "runtime.iOS-26-1": [

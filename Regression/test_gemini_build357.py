@@ -62,6 +62,14 @@ class GeminiBuild357PortableTests(unittest.TestCase):
         self.assertIn("Capsule()\n                    .fill(Color.accentColor)\n                    .frame(width: 2.5)", gallery)
         self.assertIn(".padding(.bottom, 16)", gallery)
         self.assertEqual(card.count("rowOrder: $uiState.rowOrder,\n                saveLayout: { replay(.changeView($0), item: projection.item) }"), 2)
+        for kind in ("Table", "Gallery"):
+            calls = card.split("DocsCollection" + kind + "(")[1:]
+            self.assertEqual(len(calls), 2)
+            for call in calls:
+                arguments = call.split("\n            )", 1)[0]
+                self.assertEqual(arguments.count("rowOrder: $uiState.rowOrder,"), 1)
+                self.assertEqual(arguments.count("saveLayout:"), int(kind == "Gallery"))
+        self.assertIn("payload.groupIndex == groupIndex", gallery)
         self.assertIn("DocsGalleryReorder.lockReason(view: projection.view, connectedViews: projection.item.views)", board)
 
     def test_g31_field_editor_single_scroll_tree_and_focus_state(self):

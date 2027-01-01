@@ -50,10 +50,22 @@ struct DocsCollectionTable: View {
     @Environment(\.layoutDirection) private var direction
     @State private var failure: String?
 
+    private var reorderGuidance: String {
+        let views = projection.item.views
+        let sorted = views.contains { !$0.configuration.sorts.isEmpty }
+        let filtered = views.contains { !$0.configuration.filters.isEmpty }
+        if sorted && filtered {
+            return "Remove sorting and filters from every view in this Collection to move rows."
+        }
+        if sorted { return "Remove sorting to move rows in this Collection." }
+        if filtered { return "Remove filters from every view in this Collection to move rows." }
+        return "Remove sorting to move rows"
+    }
+
     private var rowHint: String {
         let tap = onSelectRecord == nil ? "Open record page" : "Toggle selection"
-        return tap + (projection.view.configuration.sorts.isEmpty
-            ? ". Move rows in this saved view using actions." : ". Remove sorting to move rows.")
+        return tap + (projection.view.configuration.sorts.isEmpty && !projection.item.manualRowOrderLocked
+            ? ". Move rows in this shared Collection using actions." : ". " + reorderGuidance)
     }
 
     // A scrolled column must not show through the pinned numbers.
@@ -441,7 +453,7 @@ struct DocsCollectionTable: View {
         let groupKey = String(describing: group.id)
         let identity = DocsRowLift(session: tableSession, revision: projection.item.revision,
                                        view: projection.view.id, group: ordinal, record: record.id)
-        let enabled = !readOnly && projection.view.configuration.sorts.isEmpty && rows.count > 1
+        let enabled = !readOnly && projection.view.configuration.sorts.isEmpty && rows.count > 1 && !projection.item.manualRowOrderLocked
         return HStack(spacing: 0) {
             HStack(spacing: 0) {
                 Button {
@@ -498,7 +510,7 @@ struct DocsCollectionTable: View {
                     onOpenRecord(row.id)
                 }
             }
-            if projection.view.configuration.sorts.isEmpty {
+            if projection.view.configuration.sorts.isEmpty && !projection.item.manualRowOrderLocked {
                 if index > 0 {
                     Button("Move Row Up", systemImage: "arrow.up") {
                         rowOrder.move(row.id, onto: rows[index - 1].id, in: group, projection: projection, query: searchQuery, save: saveLayout)
@@ -513,7 +525,7 @@ struct DocsCollectionTable: View {
                     rowOrder.reset(projection, group: group.id, save: saveLayout)
                 }
             } else {
-                Text("Remove sorting to move rows")
+                Text(reorderGuidance)
             }
         }
     }

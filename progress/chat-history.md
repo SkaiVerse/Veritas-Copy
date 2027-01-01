@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs CL-119 CL-120 AC-21 DS-27 · 2027-01-01
+
+Owner requested completion of the outstanding DeepSeek and Freebuff integration and a single CircleCI build for iPad testing once reviewed. This supersedes the previous local-only direction for that candidate. Confirm native results separately from portable checks.
+
 ## Docs DS-26 BM-25 DI-23 WD-18 · 2027-01-01
 
 Owner requested implementation of the annotated Docs appearance, whiteboard, selection, slash menu, preview and integration changes. Keep personal references out of version control.

@@ -451,7 +451,8 @@ struct DocsRowOrder: Equatable, Sendable {
     mutating func move(_ id: UUID, onto target: UUID, in group: CollectionViewResult.Group,
                        projection: DocsCollectionInlineProjection, query: String,
                        save: ((CollectionSavedView) -> Void)? = nil) -> Bool {
-        guard projection.view.configuration.sorts.isEmpty, id != target else { return false }
+        guard projection.view.configuration.sorts.isEmpty, id != target,
+              !projection.item.manualRowOrderLocked else { return false }
         var visible = rows(in: group, projection: projection, query: query).map(\.id)
         guard let from = visible.firstIndex(of: id), let to = visible.firstIndex(of: target) else { return false }
         visible.remove(at: from)
@@ -474,6 +475,7 @@ struct DocsRowOrder: Equatable, Sendable {
 
     mutating func reset(_ projection: DocsCollectionInlineProjection, group: CollectionValue?,
                         save: ((CollectionSavedView) -> Void)? = nil) {
+        guard !projection.item.manualRowOrderLocked else { return }
         if let save {
             var next = projection.view
             if next.configuration.positionRows(nil, in: projection.item, group: group) { save(next) }

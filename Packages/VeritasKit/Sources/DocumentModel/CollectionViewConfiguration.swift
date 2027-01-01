@@ -100,7 +100,7 @@ public struct CollectionFieldPresentation: Hashable, Codable, Sendable {
 }
 
 public enum CollectionViewError: LocalizedError {
-    case invalidFilter, invalidRange, invalidFields, lastView, duplicateName, choiceInUse
+    case invalidFilter, invalidRange, invalidFields, lastView, duplicateName, choiceInUse, manualOrderLocked
 
     public var errorDescription: String? {
         switch self {
@@ -110,6 +110,8 @@ public enum CollectionViewError: LocalizedError {
         case .lastView: return "Keep at least one Table view."
         case .duplicateName: return "Choose a distinct view name."
         case .choiceInUse: return "Remove this choice from saved view filters before deleting it."
+        case .manualOrderLocked:
+            return "Manual row order is shared across this Collection’s views. Remove sorting and filters from every view to move rows."
         }
     }
 }
@@ -168,9 +170,13 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
     // Keep content out of the position metadata. Values such as text and dates can
     // change. Their groups occupy disjoint slots in one order for the grouping field.
     // A multiple-choice record can occur in several lanes, each with its own order.
-    private struct RowScope: Hashable, Codable, Sendable {
+    struct RowScope: Hashable, Codable, Sendable {
         let field: UUID?
         let lane: UUID?
+    }
+    struct RowPositionChange: Equatable {
+        let scope: RowScope
+        let order: [UUID]?
     }
     private var manualPositions: [RowScope: [UUID]]?
     var hasSavedLayout: Bool { docsFieldWidths != nil || manualPositions != nil }
@@ -234,6 +240,54 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
         for order in positions.values where !ids.isSuperset(of: order) {
             throw CollectionViewError.invalidFields
         }
+    }
+
+    /// Shared manual order is stored in each connected saved view's existing
+    /// layout. Only scopes whose order changed in an explicit `.changeView`
+    /// edit are mirrored to views sharing the same grouping field/lane.
+    func rowPositionChanges(from previous: Self) -> [RowPositionChange] {
+        let old = previous.manualPositions ?? [:]
+        let new = manualPositions ?? [:]
+        var keys = Set(old.keys)
+        keys.formUnion(new.keys)
+        return keys.compactMap { key -> RowPositionChange? in
+            guard old[key] != new[key] else { return nil }
+            return RowPositionChange(scope: key, order: new[key])
+        }.sorted {
+            let left = ($0.scope.field?.uuidString ?? "", $0.scope.lane?.uuidString ?? "")
+            let right = ($1.scope.field?.uuidString ?? "", $1.scope.lane?.uuidString ?? "")
+            return left < right
+        }
+    }
+
+    func sharesRowScope(_ scope: RowScope) -> Bool {
+        grouping?.fieldID == scope.field
+    }
+
+    @discardableResult
+    mutating func applySharedRowOrder(_ order: [UUID]?, scope: RowScope) -> Bool {
+        var positions = manualPositions ?? [:]
+        if let order, order.count > 1 {
+            positions[scope] = order
+        } else {
+            positions.removeValue(forKey: scope)
+        }
+        let next = positions.isEmpty ? nil : positions
+        guard next != manualPositions else { return false }
+        manualPositions = next
+        return true
+    }
+
+    /// A newly added view starts with the Collection's existing shared order
+    /// for its grouping field; unrelated grouping/lane scopes stay separate.
+    mutating func adoptSharedRowOrders(from source: Self) {
+        guard let sourcePositions = source.manualPositions else { return }
+        let field = grouping?.fieldID
+        var positions = manualPositions ?? [:]
+        for (scope, order) in sourcePositions where scope.field == field && positions[scope] == nil {
+            positions[scope] = order
+        }
+        manualPositions = positions.isEmpty ? nil : positions
     }
 
     mutating func removePositionedRecord(_ id: UUID) {
@@ -404,5 +458,23 @@ public struct CollectionViewConfiguration: Hashable, Codable, Sendable {
         result.docsManualLaneOrder = docsManualLaneOrder?.map(fresh)
         result.docsHiddenLanes = docsHiddenLanes.map { Set($0.map(fresh)) }
         return result
+    }
+}
+
+public extension VeritasCollection {
+    /// Shared manual row order spans connected saved views in this Collection.
+    /// Sorting or a filter in any one view suspends manual reordering in every
+    /// connected view until the last restriction is cleared.
+    var manualRowOrderLocked: Bool {
+        views.contains { !$0.configuration.sorts.isEmpty || !$0.configuration.filters.isEmpty }
+    }
+}
+
+extension VeritasCollection {
+    func manualRowOrderLocked(replacing view: CollectionSavedView, at index: Int) -> Bool {
+        views.indices.contains { i in
+            let candidate = i == index ? view : views[i]
+            return !candidate.configuration.sorts.isEmpty || !candidate.configuration.filters.isEmpty
+        }
     }
 }

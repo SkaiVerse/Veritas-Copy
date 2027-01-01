@@ -288,4 +288,289 @@ final class DocsBreakR6Tests: XCTestCase {
         XCTAssertTrue(htmlText.contains("break-after:page"))
         XCTAssertTrue(htmlText.contains("<hr class=\"break\">"))
     }
+
+    func testManualBreakReturnPreservesBreakIdentityAcrossNewlines() {
+        for replacement in ["\n", "\r", "\r\n", "\u{2029}"] {
+            let text = "Alpha\n\nBeta"
+            let blocks = [TextBlock(), TextBlock(content: .pageBreak), TextBlock()]
+            var index = TextBlockIndex(text, saved: blocks)
+            let ns = text as NSString
+            let caret = index.starts[1] - 1
+            let decision = DocsPageBreakTyping.edit(
+                range: NSRange(location: caret, length: 0), replacement: replacement,
+                in: index, text: ns)
+            guard case .replace(let range, let value, let nextCaret) = decision else {
+                XCTFail("Expected explicit return edit for \(replacement.debugDescription)")
+                return
+            }
+            XCTAssertEqual(range, NSRange(location: caret, length: 0))
+            XCTAssertEqual(value, replacement == "\r" ? "\n" : replacement)
+            XCTAssertEqual(nextCaret, caret + replacement.utf16.count)
+            XCTAssertEqual(DocsPageBreakTyping.edit(
+                range: NSRange(location: caret, length: 0), replacement: replacement,
+                in: index, text: ns, marked: true), nil)
+            XCTAssertEqual(DocsPageBreakTyping.edit(
+                range: NSRange(location: caret, length: 0), replacement: replacement,
+                in: index, text: ns, protected: [0]), DocsPageBreakTyping.Decision.stay(caret: caret))
+            XCTAssertEqual(DocsPageBreakTyping.edit(
+                range: NSRange(location: 0, length: 0), replacement: replacement,
+                in: index, text: ns), nil)
+            index.replace(range, with: value)
+            let reopened = TextBlockIndex(ns.replacingCharacters(in: range, with: value), saved: index.blocks)
+            XCTAssertEqual(reopened.starts, index.starts)
+            XCTAssertEqual(reopened.blocks.map(\.id), index.blocks.map(\.id))
+            XCTAssertEqual(index.blocks[0].id, blocks[0].id)
+            XCTAssertEqual(index.blocks[2].id, blocks[1].id)
+            XCTAssertEqual(index.blocks[2].content, .pageBreak)
+            XCTAssertEqual(index.blocks[3].id, blocks[2].id)
+            XCTAssertEqual(nextCaret, index.starts[1])
+            XCTAssertNotEqual(index.blocks[1].id, blocks[0].id)
+            XCTAssertNotEqual(index.blocks[1].id, blocks[1].id)
+            XCTAssertNotEqual(index.blocks[1].id, blocks[2].id)
+        }
+    }
+
+    func testCollapsedCaretUsesDeletionRangeOnlyForRealBackspace() {
+        let text = "A\n\n\nB"
+        let index = TextBlockIndex(text, saved: [TextBlock(), TextBlock(content: .pageBreak), TextBlock(), TextBlock()])
+        let deletion = NSRange(location: 2, length: 1)
+        func matches(_ selection: NSRange) -> Bool {
+            DocsPageBreakTyping.targetsBoundary(range: deletion, selection: selection, replacement: "",
+                                                in: index, text: text as NSString)
+        }
+        XCTAssertTrue(matches(NSRange(location: 3, length: 0)))
+        XCTAssertFalse(matches(deletion))
+        XCTAssertFalse(matches(NSRange(location: 2, length: 0)))
+    }
+
+    func testManualBreakBackspaceKeepsBreakAndNeighborIdentity() {
+        let text = "Alpha\n\n\nBeta"
+        let blocks = [TextBlock(), TextBlock(content: .pageBreak), TextBlock(), TextBlock()]
+        var index = TextBlockIndex(text, saved: blocks)
+        let ns = text as NSString
+        let deleteBreakSeparator = NSRange(location: index.starts[1], length: 1)
+        let decision = DocsPageBreakTyping.edit(range: deleteBreakSeparator, replacement: "", in: index, text: ns)
+        guard case .replace(let range, let value, let caret) = decision else {
+            XCTFail("Expected empty row separator edit")
+            return
+        }
+        XCTAssertEqual(value, "")
+        XCTAssertEqual(range, NSRange(location: index.starts[2], length: 1))
+        XCTAssertEqual(caret, index.starts[2])
+        XCTAssertEqual(DocsPageBreakTyping.edit(
+            range: NSRange(location: index.starts[1], length: 1), replacement: "",
+            in: index, text: ns, protected: [2]), DocsPageBreakTyping.Decision.stay(caret: index.starts[2]))
+        XCTAssertEqual(DocsPageBreakTyping.edit(
+            range: NSRange(location: index.starts[1], length: 1), replacement: "",
+            in: index, text: ns, visible: [0, 1, 2]), DocsPageBreakTyping.Decision.stay(caret: index.starts[2]))
+        XCTAssertEqual(DocsPageBreakTyping.edit(
+            range: NSRange(location: index.starts[1], length: 1), replacement: "",
+            in: index, text: ns, marked: true), nil)
+        let mediaText = "Owner\u{FFFC}\n\nTarget"
+        let mediaIndex = TextBlockIndex(mediaText, saved: [TextBlock(), TextBlock(content: .pageBreak), TextBlock()])
+        let mediaEnd = NSMaxRange(mediaIndex.range(0)) - 1
+        XCTAssertEqual(DocsPageBreakTyping.edit(
+            range: NSRange(location: mediaEnd, length: 0), replacement: "\n",
+            in: mediaIndex, text: mediaText as NSString),
+                       DocsPageBreakTyping.Decision.stay(caret: mediaEnd))
+        let mediaBelowText = "Alpha\n\n\nBeta\u{FFFC}"
+        let mediaBelowIndex = TextBlockIndex(mediaBelowText, saved: [TextBlock(), TextBlock(content: .pageBreak),
+                                                                    TextBlock(), TextBlock()])
+        XCTAssertEqual(DocsPageBreakTyping.edit(
+            range: NSRange(location: mediaBelowIndex.starts[1], length: 1), replacement: "",
+            in: mediaBelowIndex, text: mediaBelowText as NSString),
+                       DocsPageBreakTyping.Decision.stay(caret: mediaBelowIndex.starts[2]))
+        index.replace(range, with: value)
+        XCTAssertEqual(index.blocks.map(\.id), [blocks[0].id, blocks[1].id, blocks[3].id])
+        XCTAssertEqual(index.blocks[1].content, .pageBreak)
+        XCTAssertEqual((ns.replacingCharacters(in: range, with: value)), "Alpha\n\nBeta")
+
+        XCTAssertEqual(DocsPageBreakTyping.edit(
+            range: NSRange(location: index.starts[1], length: 1), replacement: "",
+            in: index, text: "Alpha\n\nBeta" as NSString), .stay(caret: index.starts[2]))
+
+        let consecutive = "Alpha\n\n\n\nBeta"
+        let consecutiveBlocks = [TextBlock(), TextBlock(content: .pageBreak), TextBlock(), TextBlock(), TextBlock()]
+        var consecutiveIndex = TextBlockIndex(consecutive, saved: consecutiveBlocks)
+        let consecutiveDecision = DocsPageBreakTyping.edit(
+            range: NSRange(location: consecutiveIndex.starts[1], length: 1), replacement: "",
+            in: consecutiveIndex, text: consecutive as NSString)
+        guard case .replace(let nextRange, _, let nextCaret) = consecutiveDecision else {
+            XCTFail("Expected consecutive empty row edit")
+            return
+        }
+        consecutiveIndex.replace(nextRange, with: "")
+        XCTAssertEqual(consecutiveIndex.blocks.map(\.id),
+                       [consecutiveBlocks[0].id, consecutiveBlocks[1].id,
+                        consecutiveBlocks[3].id, consecutiveBlocks[4].id])
+        XCTAssertEqual(consecutiveIndex.blocks[1].content, .pageBreak)
+        XCTAssertEqual(nextCaret, consecutiveIndex.starts[2])
+
+        let trailing = "Alpha\n\n"
+        let trailingBlocks = [TextBlock(), TextBlock(content: .pageBreak), TextBlock()]
+        let trailingIndex = TextBlockIndex(trailing, saved: trailingBlocks)
+        XCTAssertEqual(DocsPageBreakTyping.edit(
+            range: NSRange(location: trailingIndex.starts[1], length: 1), replacement: "",
+            in: trailingIndex, text: trailing as NSString), DocsPageBreakTyping.Decision.stay(caret: trailingIndex.starts[2]))
+
+        let leading = "\n\nAfter"
+        let leadingBlocks = [TextBlock(content: .pageBreak), TextBlock(), TextBlock()]
+        var leadingIndex = TextBlockIndex(leading, saved: leadingBlocks)
+        let leadingDecision = DocsPageBreakTyping.edit(
+            range: NSRange(location: leadingIndex.starts[0], length: 1), replacement: "",
+            in: leadingIndex, text: leading as NSString)
+        guard case .replace(let leadingRange, _, let leadingCaret) = leadingDecision else {
+            XCTFail("Expected leading empty row edit")
+            return
+        }
+        XCTAssertEqual(leadingRange, NSRange(location: leadingIndex.starts[1], length: 1))
+        leadingIndex.replace(leadingRange, with: "")
+        XCTAssertEqual(leadingIndex.blocks.map(\.id), [leadingBlocks[0].id, leadingBlocks[2].id])
+        XCTAssertEqual(leadingIndex.blocks[0].content, .pageBreak)
+        XCTAssertEqual(leadingCaret, leadingIndex.starts[1])
+    }
+
+    func testManualBreakHandlesUTF16ContentEnd() {
+        let text = "🌊\n\nBeta"
+        let blocks = [TextBlock(), TextBlock(content: .pageBreak), TextBlock()]
+        var index = TextBlockIndex(text, saved: blocks)
+        let caret = index.starts[1] - 1
+        let decision = DocsPageBreakTyping.edit(
+            range: NSRange(location: caret, length: 0), replacement: "\n", in: index, text: text as NSString)
+        guard case .replace(_, _, let nextCaret) = decision else {
+            XCTFail("Expected emoji return edit")
+            return
+        }
+        XCTAssertEqual(caret, 2)
+        XCTAssertEqual(nextCaret, 3)
+    }
+
+    @MainActor
+    func testAdjacentEmptyBreakResolvesOnOneSheetAndInterveningBlankDoesNotCoalesce() throws {
+        func resolveBraces(text: String, blocks: [TextBlock]) -> ([UUID: CGFloat], [CGRect], CGFloat) {
+            let storage = NSTextStorage()
+            let lm = NSLayoutManager()
+            storage.addLayoutManager(lm)
+            let container = DocsSheetContainer(size: CGSize(width: 300, height: 10000))
+            lm.addTextContainer(container)
+            let body = UITextView(frame: CGRect(x: 0, y: 0, width: 300, height: 500), textContainer: container)
+            body.font = .systemFont(ofSize: 17)
+            body.text = text
+            body.textContainerInset = .zero
+            container.size = CGSize(width: 300, height: 10000)
+            lm.ensureLayout(for: container)
+            let index = TextBlockIndex(text, saved: blocks)
+            let stride = DocsPageBreakLayout.sheetStride(columnWidth: 300)
+            let objects = blocks.indices.compactMap { row -> TextDocAnchoredObject? in
+                guard blocks[row].content == .pageBreak else { return nil }
+                return TextDocAnchoredObject(id: blocks[row].id, charIndex: index.starts[row],
+                    height: TextBlockContent.pageBreak.previewHeight, gap: 8,
+                    sheetStride: stride, isPageBreak: true)
+            }
+            var paths = [CGRect]()
+            func line(_ charIndex: Int) -> (CGFloat, CGFloat) {
+                let clamped = max(0, min(charIndex, storage.length - 1))
+                let glyph = lm.glyphIndexForCharacter(at: clamped)
+                let fragment = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                let ink = lm.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+                return (fragment.minY, DocsPageBreakLayout.anchorBottom(ink: ink, fragment: fragment, inset: 0))
+            }
+            let tops = TextDocAnchoredObject.resolve(objects, width: 300, sheets: DocsSheetGeometry(width: 300),
+                reserveBreak: { charIndex, bottom in container.reserveBreak(after: charIndex, through: bottom) },
+                lineBottom: { line($0).1 }, lineTop: { line($0).0 },
+                coalescesWithPreviousBreak: { DocsPageBreakLayout.isAdjacentEmptyBreak($0, in: index, text: text as NSString) },
+                exclude: { rect in paths.append(rect); container.exclusionPaths.append(UIBezierPath(rect: rect)); lm.ensureLayout(for: container) })
+            withExtendedLifetime(body) {}
+            return (tops, paths, objects.first.flatMap { tops[$0.id] } ?? 0)
+        }
+
+        let adjacentBlocks = [TextBlock(), TextBlock(content: .pageBreak), TextBlock(content: .pageBreak), TextBlock()]
+        let adjacent = resolveBraces(text: "A\n\n\nB", blocks: adjacentBlocks)
+        let firstAdjacentTop = try XCTUnwrap(adjacent.0[adjacentBlocks[1].id])
+        let secondAdjacentTop = try XCTUnwrap(adjacent.0[adjacentBlocks[2].id])
+        XCTAssertEqual(firstAdjacentTop, secondAdjacentTop, accuracy: 0.001)
+        XCTAssertGreaterThan(firstAdjacentTop, 0)
+        XCTAssertEqual(adjacent.1.count, 1)
+
+        let separatedBlocks = [TextBlock(), TextBlock(content: .pageBreak), TextBlock(), TextBlock(content: .pageBreak), TextBlock()]
+        let separated = resolveBraces(text: "A\n\n\n\nB", blocks: separatedBlocks)
+        let firstSeparatedTop = try XCTUnwrap(separated.0[separatedBlocks[1].id])
+        let secondSeparatedTop = try XCTUnwrap(separated.0[separatedBlocks[3].id])
+        XCTAssertGreaterThan(secondSeparatedTop, firstSeparatedTop)
+        XCTAssertEqual(separated.1.count, 2)
+
+        let breakIndex = TextBlockIndex("A\n\n\nB", saved: adjacentBlocks)
+        let second = TextDocAnchoredObject(id: adjacentBlocks[2].id, charIndex: breakIndex.starts[2],
+            height: 56, gap: 8, sheetStride: 810, isPageBreak: true)
+        XCTAssertTrue(DocsPageBreakLayout.isAdjacentEmptyBreak(second, in: breakIndex, text: "A\n\n\nB" as NSString))
+        let spacedIndex = TextBlockIndex("A\n \n\nB", saved: adjacentBlocks)
+        let spaced = TextDocAnchoredObject(id: adjacentBlocks[2].id, charIndex: spacedIndex.starts[2],
+            height: 56, gap: 8, sheetStride: 810, isPageBreak: true)
+        XCTAssertFalse(DocsPageBreakLayout.isAdjacentEmptyBreak(spaced, in: spacedIndex, text: "A\n \n\nB" as NSString))
+        let separateIndex = TextBlockIndex("A\n\n\n\nB", saved: separatedBlocks)
+        let separatedBreak = TextDocAnchoredObject(id: separatedBlocks[3].id, charIndex: separateIndex.starts[3],
+            height: 56, gap: 8, sheetStride: 810, isPageBreak: true)
+        XCTAssertFalse(DocsPageBreakLayout.isAdjacentEmptyBreak(separatedBreak, in: separateIndex, text: "A\n\n\n\nB" as NSString))
+        let fresh = DocsPageBreakLayout.resolvedHeight(top: 830, baseHeight: 72, sheetStride: 810, lineTop: 810)
+        XCTAssertEqual(fresh, 72, accuracy: 0.001)
+        let offOrigin = DocsPageBreakLayout.resolvedHeight(top: 850, baseHeight: 72, sheetStride: 810, lineTop: 830)
+        XCTAssertEqual(offOrigin, 770, accuracy: 0.001)
+    }
+
+    func testSheetHeaderMetricsMatchPDFAndStayInsideFirstSheet() {
+        let width = TextDocPageMetrics.textWidth
+        let coverHeight = width / DocsPageLayout.coverAspect
+        XCTAssertEqual(DocsSheetHeader.titlePointSize, 24)
+        XCTAssertEqual(DocsSheetHeader.coverGap, 14)
+        XCTAssertEqual(DocsSheetHeader.titleGap, 10)
+        XCTAssertEqual(DocsSheetHeader.sectionSpacing, 6)
+        XCTAssertEqual(DocsSheetHeader.bodyHeadroom, 6)
+        let line = DocsSheetHeader.titleLineHeight()
+        XCTAssertEqual(DocsSheetHeader.estimate(columnWidth: width, hasCover: true, hasTitle: true),
+                       coverHeight + 14 + line + 10, accuracy: 0.001)
+        XCTAssertEqual(DocsSheetHeader.bodyOffset(columnWidth: width, hasCover: true, hasTitle: true),
+                       coverHeight + 14 + line + 10 + 6, accuracy: 0.001)
+        XCTAssertEqual(DocsSheetHeader.estimate(columnWidth: width, hasCover: true, hasTitle: false),
+                       coverHeight + 14, accuracy: 0.001)
+        XCTAssertEqual(DocsSheetHeader.bodyOffset(columnWidth: width, hasCover: false, hasTitle: false), 6, accuracy: 0.001)
+        XCTAssertEqual(DocsSheetHeader.estimate(columnWidth: width, hasCover: false, hasTitle: true),
+                       line + 10, accuracy: 0.001)
+        XCTAssertEqual(DocsSheetHeader.estimate(columnWidth: .nan, hasCover: true, hasTitle: false), 0)
+        let page = DocsSheetGeometry(printHeight: 792, margin: 72)
+        XCTAssertLessThan(DocsSheetHeader.bodyOffset(columnWidth: width, hasCover: true, hasTitle: true), page.content)
+    }
+
+    func testPDFPreviewSpreadAndBackgroundRules() {
+        XCTAssertFalse(DocsPDFPreviewLayout.usesTwoPageSpread(CGSize(width: 319, height: 280)))
+        XCTAssertFalse(DocsPDFPreviewLayout.usesTwoPageSpread(CGSize(width: 600, height: 700)))
+        XCTAssertFalse(DocsPDFPreviewLayout.usesTwoPageSpread(CGSize(width: 800, height: 300)))
+        XCTAssertTrue(DocsPDFPreviewLayout.usesTwoPageSpread(CGSize(width: 620, height: 360)))
+        XCTAssertTrue(DocsPDFPreviewLayout.usesTwoPageSpread(CGSize(width: 706, height: 620)))
+        var document = VeritasDocument(title: "Styled", layoutMode: .textDocument, richBodyPlainText: "Body")
+        XCTAssertFalse(DocsPDFPreviewLayout.initialPageColors(document: document))
+        var style = TextPageStyle()
+        style.documentColorHex = "#FFF8EE"
+        document.textPageStyle = style
+        XCTAssertTrue(DocsPDFPreviewLayout.initialPageColors(document: document))
+        style = TextPageStyle()
+        style.backdropKind = .gradient
+        style.backdropPrimaryHex = "#112233"
+        style.backdropSecondaryHex = "#445566"
+        document.textPageStyle = style
+        XCTAssertTrue(DocsPDFPreviewLayout.initialPageColors(document: document))
+        var options = DocsExportOptions()
+        options.usePageColors = true
+        XCTAssertTrue(DocsPDFPreviewLayout.usesBackdrop(document: document, options: options))
+        options.usePageColors = false
+        XCTAssertFalse(DocsPDFPreviewLayout.usesBackdrop(document: document, options: options))
+        options.usePageColors = true
+        options.useDarkAppearance = true
+        XCTAssertFalse(DocsPDFPreviewLayout.usesBackdrop(document: document, options: options))
+        options.useDarkAppearance = false
+        style.backdropKind = TextPageStyle.BackdropKind.none
+        document.textPageStyle = style
+        XCTAssertFalse(DocsPDFPreviewLayout.usesBackdrop(document: document, options: options))
+        document.textPageStyle = nil
+        XCTAssertFalse(DocsPDFPreviewLayout.usesBackdrop(document: document, options: options))
+    }
 }

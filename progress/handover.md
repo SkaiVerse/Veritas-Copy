@@ -2,6 +2,18 @@
 
 ## Resume here
 
+### Docs CL-119 CL-120 AC-21 DS-27 DS-26 BM-25 DI-23 WD-18 · 2027-01-01
+
+codex/integration-80 over local 29980c11 and frozen 357 at 7a305d45. DeepSeek D14 and D15 through 8209db0d, nine Freebuff proposals and the previous Gemini integrations. Fixed the duplicate Table arguments, Gallery callbacks and repeated membership drops. Reused the record actions, kept compact paging and title focus guards, preserved history and export. Kept fractional line bottoms, break IDs, explicit removal, native typing undo and page routing. Corrected collapsed Backspace matching and CR/LF reopen behavior. Page previews use one header and page colors. Equal-time media use editor ordering.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3.11 | CL-119 CL-120 AC-21 DS-27 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py | Pass | 484 tests passed, 609 catalogue entries inventoried. Repeat with --ci and REGRESSION_BASE=7a305d45f5b4e5c9636e03d13b6c58ced741de23 after commit. |
+| Windows | CL-114 CL-117 DS-19 BM-18 | D:/Softwares/Python/python.exe -B -X utf8 Regression/check.py --full | Blocked | 484 tests passed, then swift missing. XcodeGen, xcrun, Xcode and iPad unavailable. Static review and git diff --check HEAD do not prove Apple compilation. |
+| Apple | CL-99 CL-111 CL-119 CL-120 AC-10 AC-11 AC-21 DS-18 DS-19 DS-27 BM-03 BM-18 IT-05 IT-14 | python3 Regression/check.py --full and catalogue device rows | Unverified | Run package, simulator and Release gates. Check seven IDs, cancel, field focus, Pencil, coalesced break actions, PDF colors, single and split panes, both orientations, Reading and reopen. Repeat prior candidate device rows. |
+
+One CircleCI push authorized for the combined candidate. No build number assumed. Roll back the integration commit alone to return to 29980c11, then revert 29980c11 separately only for a full return to frozen 357. No data migration.
+
 ### Docs DS-26 BM-25 DI-23 WD-18 CL-118 CL-119 · 2027-01-01
 
 Local codex/integration-80 from 7a305d45, Build 357 frozen. Integrated Gemini through 61ed1452 and DeepSeek through 0844d6d1 (D13 from the local commit). Preserved the localized calendar controls, group heights, page markers and 52 pt gutter. Corrected the stale-revision fixture and tested cancellation on the checkbox cell. Kept title clearance in no-preview mode after the layout guard caught its removal. Check DT-17 DT-19 DT-23 IX-24 IX-28 TK-28 WD-15 CL-104 CL-117 alongside DS-13 DS-24 BM-03 BM-18 CL-112 AC-07 DI-09 BK-10. Planning detail hosts, body and Collection ink, gradient direction, board presentation and ownership, whole Collection displacement, slash constraints and bounded Library previews. Keep existing task guards, native input and unchanged board data.

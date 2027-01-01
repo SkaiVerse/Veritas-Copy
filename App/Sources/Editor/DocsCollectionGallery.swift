@@ -8,6 +8,7 @@ import DocumentModel
 private struct DocsGalleryDrag: Codable, Transferable {
     let source: CollectionCardSource
     let session: UUID
+    let groupIndex: Int
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: UTType(exportedAs: "com.veritas.notes.collection-gallery-card", conformingTo: .data))
@@ -189,7 +190,7 @@ struct DocsCollectionGallery: View {
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var gallerySession = UUID()
-    @State private var draggingSource: CollectionCardSource?
+    @State private var draggingSource: DocsGalleryDrag?
     @State private var targetedRecord: UUID?
 
     static func recordCountLabel(_ count: Int) -> String {
@@ -334,15 +335,17 @@ struct DocsCollectionGallery: View {
         let isSelected = selectedRecord == record.id
         let lockReason = DocsGalleryReorder.lockReason(view: projection.view, connectedViews: projection.item.views)
         let source = CollectionCardSource(item: projection.item, viewID: projection.view.id, recordID: record.id, column: nil)
-        let canDrag = !readOnly && lockReason == nil && rowOrder != nil && rows.count > 1
+        let groupIndex = projection.result.groups.firstIndex { $0.id == group.id }
+        let drag = DocsGalleryDrag(source: source, session: gallerySession, groupIndex: groupIndex ?? -1)
+        let canDrag = groupIndex != nil && !readOnly && lockReason == nil && rowOrder != nil && rows.count > 1
         let dropDecision: DocsGalleryReorder.DropDecision = {
-            guard targetedRecord == record.id, let active = draggingSource else { return .reject }
+            guard targetedRecord == record.id, let active = draggingSource, active.groupIndex == groupIndex else { return .reject }
             return DocsGalleryReorder.resolveDrop(
-                source: active,
+                source: active.source,
                 target: source,
                 local: true,
                 lockReason: lockReason,
-                fromIndex: rows.firstIndex(where: { $0.id == active.recordID }),
+                fromIndex: rows.firstIndex(where: { $0.id == active.source.recordID }),
                 toIndex: rowIndex
             )
         }()
@@ -393,7 +396,7 @@ struct DocsCollectionGallery: View {
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(isSelected ? palette.accentBlue : palette.cardBorder.opacity(0.7),
                               lineWidth: isSelected ? (differentiateWithoutColor ? 3 : 2) : 0.75))
-            .opacity(draggingSource?.recordID == record.id ? 0.55 : 1.0)
+            .opacity(draggingSource?.source == source && draggingSource?.groupIndex == groupIndex ? 0.55 : 1.0)
             .contentShape(Rectangle())
         }
         .buttonStyle(DocsRecordCardStyle())
@@ -420,7 +423,7 @@ struct DocsCollectionGallery: View {
                     .allowsHitTesting(false)
             }
         }
-        .modifier(DocsGalleryLift(enabled: canDrag, payload: DocsGalleryDrag(source: source, session: gallerySession)) {
+        .modifier(DocsGalleryLift(enabled: canDrag, payload: drag) {
             VStack(alignment: .leading, spacing: 0) {
                 if previewMode != .none {
                     previewArea(record, coverHeight: 196 * 9 / 16)
@@ -439,13 +442,14 @@ struct DocsCollectionGallery: View {
             .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.cardBorder, lineWidth: 0.75))
             .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
-            .onAppear { draggingSource = source }
-            .onDisappear { if draggingSource == source { draggingSource = nil } }
+            .onAppear { draggingSource = drag }
+            .onDisappear { if draggingSource?.source == source && draggingSource?.groupIndex == groupIndex { draggingSource = nil } }
         })
         .dropDestination(for: DocsGalleryDrag.self) { items, _ in
             targetedRecord = nil
             draggingSource = nil
-            guard !readOnly, let rowOrder, items.count == 1, let payload = items.first else { return false }
+            guard canDrag, let rowOrder, items.count == 1, let payload = items.first,
+                  payload.groupIndex == groupIndex else { return false }
             let decision = DocsGalleryReorder.resolveDrop(
                 source: payload.source,
                 target: source,

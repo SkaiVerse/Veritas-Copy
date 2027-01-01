@@ -233,7 +233,7 @@ struct DocsRecordWritingArea: View {
     let cover: () -> Void
     let finish: () -> Void
     let focusBody: () -> Void
-    var pageHeader: (() -> AnyView)? = nil
+    var pageHeader: ((AnyView) -> AnyView)? = nil
 
     var body: some View {
         LazyTypeErasedNode {
@@ -295,6 +295,51 @@ struct DocsRecordWritingArea: View {
     }
 }
 
+/// Presenting-page ownership of the record title while a field popover owns text
+/// input. Only a title that actually held focus is released, and only the same
+/// live record and title are restored after Cancel, Save/Add or outside dismissal.
+struct DocsRecordFocusOwner {
+    enum Presenter: Equatable {
+        case addField
+        case editTitle
+    }
+
+    private struct Suspension: Equatable {
+        let presenter: Presenter
+        let recordID: UUID
+        let titleFieldID: UUID
+    }
+
+    private var suspension: Suspension?
+
+    init() {}
+
+    var isSuspended: Bool { suspension != nil }
+    var suspendedPresenter: Presenter? { suspension?.presenter }
+    var suspendedRecordID: UUID? { suspension?.recordID }
+
+    mutating func begin(presenter: Presenter, recordID: UUID, titleFieldID: UUID?,
+                        titleFocused: Bool) -> Bool {
+        guard suspension == nil, titleFocused, let titleFieldID else { return false }
+        suspension = Suspension(presenter: presenter, recordID: recordID, titleFieldID: titleFieldID)
+        return true
+    }
+
+    mutating func end(presenter: Presenter, recordID: UUID, titleFieldID: UUID?,
+                      canRestore: Bool) -> Bool {
+        guard let current = suspension, current.presenter == presenter else { return false }
+        suspension = nil
+        return canRestore && current.recordID == recordID && current.titleFieldID == titleFieldID
+    }
+
+    mutating func reset() { suspension = nil }
+
+    static func canRestore(working: Bool, exiting: Bool, deleting: Bool,
+                           sessionID: UUID?, recordID: UUID, failedOpen: UUID?) -> Bool {
+        !working && !exiting && !deleting && sessionID == recordID && failedOpen != recordID
+    }
+}
+
 /// One draft per presented record. Schema edits stay local until the row is saved.
 struct DocsRecordPage: View {
     let context: DocsRecordContext
@@ -318,9 +363,12 @@ struct DocsRecordPage: View {
     @State private var exiting: Exit?
     @FocusState private var focus: Focus?
     @State private var focusedNewRecord: UUID?
+    @State private var fieldFocus = DocsRecordFocusOwner()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.horizontalSizeClass) private var widthClass
+    private var compactPaging: Bool { size.isAccessibilitySize || widthClass == .compact }
     @Environment(\.colorScheme) private var scheme
 
     private enum Focus { case title }
@@ -340,12 +388,38 @@ struct DocsRecordPage: View {
     private var motion: Animation? { reduce ? nil : .easeOut(duration: 0.23) }
     private var item: VeritasCollection { draft.page.item }
 
+    private var canRestoreTitleFocus: Bool {
+        DocsRecordFocusOwner.canRestore(
+            working: working, exiting: exiting != nil, deleting: deleting,
+            sessionID: session?.initial.id, recordID: draft.record.id, failedOpen: failedOpen
+        )
+    }
+
+    private func presentFieldPopover(_ presenter: DocsRecordFocusOwner.Presenter) {
+        if fieldFocus.begin(presenter: presenter, recordID: draft.record.id,
+                            titleFieldID: draft.title?.id, titleFocused: focus == .title) {
+            focus = nil
+        }
+        switch presenter {
+        case .addField: adding = true
+        case .editTitle: editingTitle = true
+        }
+    }
+
+    private func endFieldPopover(_ presenter: DocsRecordFocusOwner.Presenter) {
+        let restore = fieldFocus.end(
+            presenter: presenter, recordID: draft.record.id,
+            titleFieldID: draft.title?.id, canRestore: canRestoreTitleFocus
+        )
+        if restore { focus = Focus.title }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if let session, session.initial.id == draft.record.id {
                 DocsRecordWritingArea(session: session, properties: { AnyView(properties) },
                                       cover: { showCover = true }, finish: { finish() }, focusBody: { focus = nil },
-                                      pageHeader: { AnyView(header) })
+                                      pageHeader: { tools in AnyView(header(tools)) })
                     .id(draft.record.id)
             } else if failedOpen == draft.record.id {
                 ContentUnavailableView {
@@ -426,7 +500,7 @@ struct DocsRecordPage: View {
                 DocsRecordProperty(field: field, draft: $draft, context: context,
                                    labels: labels, follow: { finish(address: $0) })
             }
-            Button("Add Field", systemImage: "plus") { adding = true }
+            Button("Add Field", systemImage: "plus") { presentFieldPopover(.addField) }
                 .foregroundStyle(.secondary).frame(minHeight: 42)
                 .popover(isPresented: $adding) {
                     DocsFieldEditor(item: item, field: nil) { edit in
@@ -434,12 +508,15 @@ struct DocsRecordPage: View {
                         draft.update(field)
                     }.presentationCompactAdaptation(.popover)
                 }
+                .onChange(of: adding) { _, presented in
+                    if !presented { endFieldPopover(.addField) }
+                }
             Divider().padding(.vertical, 8)
         }
         .padding(.top, 8)
     }
 
-    private var header: some View {
+    private func header(_ tools: AnyView) -> some View {
         HStack(spacing: 6) {
             Button { finish() } label: {
                 Image(systemName: "chevron.left").frame(width: 40, height: 40)
@@ -451,13 +528,14 @@ struct DocsRecordPage: View {
                 Text(item.name).font(.caption).foregroundStyle(.secondary)
             }.lineLimit(1)
             Spacer(minLength: 0)
-            if !draft.page.isNew && !size.isAccessibilitySize {
+            if !draft.page.isNew && !compactPaging {
                 paging
             }
+            tools
             Menu {
-                if size.isAccessibilitySize && !draft.page.isNew { paging }
+                if compactPaging && !draft.page.isNew { paging }
                 coverActions(token: nil)
-                if draft.title != nil { Button("Edit Title Field") { editingTitle = true } }
+                if draft.title != nil { Button("Edit Title Field") { presentFieldPopover(.editTitle) } }
                 Divider()
                 if !draft.page.isNew {
                     Button(role: .destructive) { deleting = true } label: { Label("Delete Item", systemImage: "trash") }
@@ -509,7 +587,7 @@ struct DocsRecordPage: View {
                     focus = .title
                 }
                 .contextMenu {
-                    Button("Edit Title Field") { editingTitle = true }
+                    Button("Edit Title Field") { presentFieldPopover(.editTitle) }
                     Button("Clear Value") { draft.clear(field.id) }
                 }
                 .popover(isPresented: $editingTitle) {
@@ -520,6 +598,9 @@ struct DocsRecordPage: View {
                         default: throw CollectionEditError.missing
                         }
                     }.presentationCompactAdaptation(.popover)
+                }
+                .onChange(of: editingTitle) { _, presented in
+                    if !presented { endFieldPopover(.editTitle) }
                 }
         } else {
             Text(draft.record.relationTitle(in: draft.fields)).font(.title.bold())
@@ -596,6 +677,9 @@ struct DocsRecordPage: View {
     private func leave(_ action: Exit) {
         session?.cancelCaptureRequest()
         exiting = nil
+        fieldFocus.reset()
+        adding = false
+        editingTitle = false
         if session?.audio.isRecording == true { _ = session?.audio.stopRecording() }
         session?.audio.stopPlayback()
         switch action {
@@ -626,6 +710,7 @@ struct DocsRecordPage: View {
             failure = "Could not save the recording. Free space and retry, or discard the draft."
             return
         }
+        fieldFocus.reset()
         working = true
         Task { @MainActor in
             defer { working = false }

@@ -158,35 +158,30 @@ struct DocsFlowPaper: Shape {
 
 struct TextBreakCard: View {
     let readOnly: Bool
-    let dark: Bool
-    let onSheet: Bool
-    let showPages: () -> Void
+    var showPages: (() -> Void)? = nil
+    let select: () -> Void
     let remove: () -> Void
 
     var body: some View {
-        ZStack(alignment: .trailing) {
+        Group {
             if readOnly {
                 Color.clear.frame(height: 44)
-                    .accessibilityElement().accessibilityLabel("Page break")
-                    .allowsHitTesting(false)
+                    .accessibilityElement()
+                    .accessibilityLabel("Page break")
             } else {
-                Menu {
-                    if !onSheet {
-                        Button("Show in Pages", systemImage: "doc.on.doc", action: showPages)
-                    }
-                    Button("Remove Page Break", systemImage: "scissors", role: .destructive, action: remove)
-                } label: {
-                    Image(systemName: "scissors")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(dark ? Color.white : Color(white: 0.22))
-                        .frame(width: 36, height: 28)
-                        .background(.regularMaterial, in: Capsule())
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .accessibilityLabel("Page break actions")
-                .accessibilityAction(named: Text("Remove page break")) { remove() }
+                Color.clear.frame(height: 44)
+                    .accessibilityElement()
+                    .accessibilityLabel("Page break")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { select() }
+                    .accessibilityAction(named: Text("Remove page break")) { remove() }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .accessibilityActions {
+            if let showPages { Button("Show in Pages", action: showPages) }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+        .contentShape(Rectangle())
+        .allowsHitTesting(false)
     }
 }

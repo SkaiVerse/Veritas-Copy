@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs CL-119 CL-120 AC-21 DS-27 · 2027-01-01
+
+DocsCollectionCard passes row order and save callbacks to inline and expanded Gallery. DocsRowOrder proposes one view edit. CollectionEditing checks the connected restrictions and propagates compatible positions. DocsRecordPage supplies the parent actions to the embedded editor. DocsPageBreakTyping, DocsSheetHeader and DocsPDFPreviewLayout coordinate manual cuts, first-sheet layout and preview.
+
 ## Docs DS-26 BM-25 DI-23 WD-18 · 2027-01-01
 
 Modern Docs uses page ink for embedded controls and selection, inline private boards rendered from existing assets, a Docs-only thumbnail variant, and library detail routes for Calendar, Tasks and Daily Notes. Standalone pickers remain available.

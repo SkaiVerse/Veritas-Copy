@@ -250,12 +250,40 @@ enum DocsPageLayout {
     }
 }
 
+/// Shared first-sheet header metrics for modern Docs Pages and PDF export.
+enum DocsSheetHeader {
+    static let titlePointSize: CGFloat = 24
+    static let coverGap: CGFloat = 14
+    static let titleGap: CGFloat = 10
+    static let sectionSpacing: CGFloat = 6
+    static let bodyHeadroom: CGFloat = 6
+
+    static func titleLineHeight() -> CGFloat {
+        let font = UIFont.systemFont(ofSize: titlePointSize, weight: .bold)
+        return max(font.lineHeight + 2, ceil(font.lineHeight))
+    }
+
+    static func estimate(columnWidth: CGFloat, hasCover: Bool, hasTitle: Bool) -> CGFloat {
+        var height: CGFloat = 0
+        if hasCover, columnWidth.isFinite, columnWidth > 0 {
+            height += columnWidth / DocsPageLayout.coverAspect + coverGap
+        }
+        if hasTitle { height += titleLineHeight() + titleGap }
+        return height
+    }
+
+    static func bodyOffset(columnWidth: CGFloat, hasCover: Bool, hasTitle: Bool) -> CGFloat {
+        estimate(columnWidth: columnWidth, hasCover: hasCover, hasTitle: hasTitle) + bodyHeadroom
+    }
+}
+
 /// Live Backdrop renderer behind modern Docs paper sheets (8M.1, V07 0:45).
 struct DocsBackdropView: View {
     let style: TextPageStyle
     let paperColor: Color
     let directory: URL
     var previewImage: UIImage? = nil
+    var extendsUnderSafeArea = true
     @State private var loaded: UIImage?
     @State private var loadedName: String?
 
@@ -263,8 +291,7 @@ struct DocsBackdropView: View {
         let kind = style.backdropKind ?? .none
         let blurRadius: CGFloat = style.backdropBlur == true ? 22 : 0
         let faded = style.backdropEffect == .faded
-
-        ZStack {
+        let content = ZStack {
             paperColor
             switch kind {
             case .none:
@@ -300,7 +327,6 @@ struct DocsBackdropView: View {
             }
         }
         .clipped()
-        .ignoresSafeArea()
         .accessibilityHidden(true)
         .task(id: style.backdropFilename) {
             guard style.backdropKind == .image, let name = style.backdropFilename else {
@@ -315,6 +341,11 @@ struct DocsBackdropView: View {
             guard !Task.isCancelled else { return }
             loaded = image
             loadedName = name
+        }
+        if extendsUnderSafeArea {
+            content.ignoresSafeArea()
+        } else {
+            content
         }
     }
 }

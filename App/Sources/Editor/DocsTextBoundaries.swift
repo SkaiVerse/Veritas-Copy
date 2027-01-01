@@ -140,6 +140,108 @@ struct DocsTextBoundaries {
     }
 }
 
+/// Keeps explicit `.pageBreak` identities stable while typing at their boundaries.
+enum DocsPageBreakTyping {
+    enum Decision: Equatable {
+        case replace(NSRange, String, caret: Int)
+        case stay(caret: Int)
+    }
+
+    // UIKit sends a nonempty deletion range for a collapsed caret.
+    static func targetsBoundary(range: NSRange, selection: NSRange, replacement: String,
+                                in index: TextBlockIndex, text: NSString) -> Bool {
+        guard selection.length == 0, index.length == text.length, !index.blocks.isEmpty,
+              range.location >= 0, range.location <= text.length,
+              range.length >= 0, range.length <= 2, NSMaxRange(range) <= text.length else { return false }
+        let row = index.index(at: range.location)
+        if replacement.isEmpty {
+            return range.length > 0 && NSMaxRange(range) == selection.location &&
+                index.blocks[row].content == .pageBreak && isSeparator(text.substring(with: range))
+        }
+        return range == selection && isSeparator(replacement) && row + 1 < index.blocks.count &&
+            index.blocks[row + 1].content == .pageBreak
+    }
+
+    static func edit(range: NSRange, replacement: String, in index: TextBlockIndex, text: NSString,
+                     visible: Set<Int>? = nil, protected: Set<Int> = [], marked: Bool = false) -> Decision? {
+        guard !marked, index.length == text.length,
+              range.location >= 0, range.length >= 0, NSMaxRange(range) <= text.length else { return nil }
+        if replacement.isEmpty {
+            return backspace(range, in: index, text: text, visible: visible, protected: protected)
+        }
+        if isSeparator(replacement) {
+            return returnKey(range, replacement: replacement, in: index, text: text,
+                             visible: visible, protected: protected)
+        }
+        return nil
+    }
+
+    private static func returnKey(_ range: NSRange, replacement: String, in index: TextBlockIndex,
+                                  text: NSString, visible: Set<Int>?, protected: Set<Int>) -> Decision? {
+        guard range.length == 0, range.location <= text.length else { return nil }
+        let row = index.index(at: range.location)
+        guard row + 1 < index.blocks.count, index.blocks[row + 1].content == .pageBreak else { return nil }
+        guard index.blocks[row].content == nil else { return nil }
+        let rowRange = index.range(row)
+        let slice = text.substring(with: rowRange)
+        guard let terminator = terminatorLength(of: slice), terminator > 0 else { return nil }
+        guard range.location == NSMaxRange(rowRange) - terminator else { return nil }
+        guard index.blocks[row].kind == .paragraph,
+              index.blocks[row].depth == index.blocks[row + 1].depth,
+              isVisible(row, visible), isVisible(row + 1, visible),
+              !protected.contains(row), !protected.contains(row + 1),
+              !slice.contains("\u{FFFC}") else { return .stay(caret: range.location) }
+        // A CR immediately before an existing LF becomes one CRLF on reopen.
+        // Keep the new paragraph distinct from the break owner's separator.
+        let inserted = replacement == "\r" && text.character(at: range.location) == 10 ? "\n" : replacement
+        return .replace(NSRange(location: range.location, length: 0), inserted,
+                        caret: range.location + inserted.utf16.count)
+    }
+
+    private static func backspace(_ range: NSRange, in index: TextBlockIndex, text: NSString,
+                                  visible: Set<Int>?, protected: Set<Int>) -> Decision? {
+        guard range.length > 0, isSeparator(text.substring(with: range)) else { return nil }
+        let left = index.index(at: range.location)
+        let right = index.index(at: NSMaxRange(range))
+        guard left != right, index.blocks.indices.contains(left), index.blocks.indices.contains(right),
+              index.blocks[left].content == .pageBreak,
+              index.starts[right] == NSMaxRange(range) else { return nil }
+        let rightRange = index.range(right)
+        let rightSlice = text.substring(with: rightRange)
+        let stay = Decision.stay(caret: index.starts[right])
+        guard index.blocks[right].kind == .paragraph, index.blocks[right].content == nil,
+              rightSlice.isEmpty || isSeparator(rightSlice) else { return stay }
+        guard isVisible(left, visible), isVisible(right, visible),
+              index.blocks[left].depth == index.blocks[right].depth,
+              !protected.contains(left), !protected.contains(right),
+              !rightSlice.contains("\u{FFFC}") else { return stay }
+        let next = right + 1
+        guard index.blocks.indices.contains(next), isVisible(next, visible),
+              index.blocks[next].kind == .paragraph, index.blocks[next].content == nil,
+              index.blocks[next].depth == index.blocks[right].depth,
+              !protected.contains(next),
+              !text.substring(with: index.range(next)).contains("\u{FFFC}") else { return stay }
+        guard !rightSlice.isEmpty, let terminator = terminatorLength(of: rightSlice),
+              terminator == rightRange.length else { return stay }
+        return .replace(NSRange(location: rightRange.location, length: terminator), "",
+                        caret: rightRange.location)
+    }
+
+    private static func isVisible(_ row: Int, _ visible: Set<Int>?) -> Bool {
+        visible?.contains(row) != false
+    }
+
+    private static func isSeparator(_ value: String) -> Bool {
+        value == "\n" || value == "\r" || value == "\r\n" || value == "\u{2029}"
+    }
+
+    private static func terminatorLength(of slice: String) -> Int? {
+        if slice.hasSuffix("\r\n") { return 2 }
+        if slice.hasSuffix("\n") || slice.hasSuffix("\r") || slice.hasSuffix("\u{2029}") { return 1 }
+        return nil
+    }
+}
+
 enum DocsBodyAction: String, CaseIterable {
     case select = "Select Block"
     case below = "Insert Below"

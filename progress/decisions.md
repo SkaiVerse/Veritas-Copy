@@ -1,5 +1,9 @@
 # Veritas decisions
 
+## Docs CL-119 CL-120 AC-21 DS-27 · 2027-01-01
+
+CL-119 supersedes per-view record order in CL-114 and CL-117. Retain independent widths, group ordering, unrelated memberships and the saved schema. Reject a move or reset if either current or proposed connected views sort or filter. Keep drops local to a group and revision. Preserve the original record save and dismissal path and compact action access. AC-21 uses the existing undo path and explicit removal. Normalize a lone CR before LF so reopening cannot collapse two separators into one.
+
 ## Docs DS-26 BM-25 DI-23 WD-18 · 2027-01-01
 
 Use visible geometry for empty board owners. A new leading text row keeps the board ID on the right. Shared text has no explicit RTF intent flag for a color equal to default ink. Preserve distinct authored runs. A nil gradient direction uses the previous diagonal.

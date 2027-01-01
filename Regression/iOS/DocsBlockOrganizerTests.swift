@@ -223,6 +223,49 @@ final class DocsBlockOrganizerTests: XCTestCase {
     }
 
     @MainActor
+    func testBreakGutterSelectionAndDeletePlanKeepNeighborIdentity() throws {
+        let blocks = [TextBlock(), TextBlock(content: .pageBreak), TextBlock()]
+        let text = "Before\n\nAfter"
+        let index = TextBlockIndex(text, saved: blocks)
+        var note = VeritasDocument(layoutMode: .textDocument, richBodyPlainText: text)
+        note.textBlocks = blocks
+        let rich = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 15)])
+        let snapshot = TextBlockSnapshot(noteID: note.id, index: index, rich: rich, caret: index.starts[1])
+        let session = DocsBlockSession(snapshot, note: note, revision: 1, offset: index.starts[1])
+        XCTAssertEqual(session.initial, 1)
+        XCTAssertEqual(session.snapshot.index.blocks[1].content, .pageBreak)
+        for width: CGFloat in [320, 600] {
+            for paged in [true, false] {
+                let sheets = DocsSheetGeometry(width: width)
+                let height = paged ? TextBlockContent.pageBreak.previewHeight : DocsPageBreakLayout.cutHeight
+                let item = TextDocAnchoredObject(id: blocks[1].id, charIndex: -1, height: height,
+                                                 gap: 8, sheetStride: paged ? sheets.stride : 0)
+                let center = paged ? sheets.stride - sheets.margin - DocsPageBreakLayout.sheetGap / 2
+                                   : 108 + height / 2
+                let frames = [CGRect(x: 0, y: 10, width: width, height: 24),
+                              CGRect(x: 0, y: 76, width: width, height: 24),
+                              CGRect(x: 0, y: sheets.stride + 15, width: width, height: 24)]
+                let layout = try DocsDirectLayout(session: session, note: note, text: frames,
+                                                  placements: [item], tops: [item.id: 108],
+                                                  zoom: 1.5, columnWidth: width)
+                let band = layout.rows.first { $0.id == blocks[1].id }?.rect
+                let rect = try XCTUnwrap(band)
+                XCTAssertEqual(rect.midY, center, accuracy: 0.01)
+                let hit = try XCTUnwrap(layout.selectionHit(CGPoint(x: width / 2, y: center)))
+                XCTAssertEqual(layout.rows[hit].id, blocks[1].id)
+            }
+        }
+        let deletion = try TextBlockPlan(index, first: blocks[1].id, action: .delete)
+        let trimmed = try TextBlockRTF.applying(deletion, rich: rich, to: note, foreground: .black)
+        let next = TextBlockIndex(trimmed.richBodyPlainText, saved: trimmed.textBlocks)
+        XCTAssertEqual(next.blocks.map(\.id), [blocks[0].id, blocks[2].id])
+        XCTAssertTrue(trimmed.richBodyPlainText.hasPrefix("Before"))
+        XCTAssertTrue(trimmed.richBodyPlainText.hasSuffix("After"))
+        XCTAssertEqual(trimmed.textBlocks?.count, 2)
+        XCTAssertNil(trimmed.textBlocks?.first(where: { $0.content == .pageBreak }))
+    }
+
+    @MainActor
     func testSelectionUsesPlacedBoundsInsteadOfAnEmptyAnchorAcrossSheets() throws {
         let blocks = [TextBlock(), TextBlock()]
         let text = "\nAfter"

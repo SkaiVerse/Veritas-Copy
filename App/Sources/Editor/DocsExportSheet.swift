@@ -4,6 +4,23 @@ import PDFKit
 import PencilKit
 import DocumentModel
 
+/// Adaptive PDF preview and background rules, independent of the rendered artifact bytes.
+enum DocsPDFPreviewLayout {
+    static func usesTwoPageSpread(_ size: CGSize) -> Bool {
+        size.width.isFinite && size.height.isFinite && size.width >= 620 && size.height >= 360
+    }
+
+    static func initialPageColors(document: VeritasDocument) -> Bool {
+        guard let style = document.textPageStyle else { return false }
+        return style.documentColorHex != nil || style.textColorHex != nil || DocsPageLayout.hasBackdrop(style)
+    }
+
+    static func usesBackdrop(document: VeritasDocument?, options: DocsExportOptions) -> Bool {
+        guard options.usePageColors, !options.useDarkAppearance, let style = document?.textPageStyle else { return false }
+        return DocsPageLayout.hasBackdrop(style)
+    }
+}
+
 /// Pure UIKit renderer producing real preview & share payloads for `DocsExportSheet`.
 /// Never writes to disk until the user explicitly taps Export or Share (Cancel is inert).
 @MainActor
@@ -412,7 +429,7 @@ enum DocsExportRenderer {
                     UIBezierPath(roundedRect: coverRect, cornerRadius: 10).addClip()
                     coverStrip(cover, position: document.textPageStyle?.coverPosition ?? 0.5).draw(in: coverRect)
                     ctx.cgContext.restoreGState()
-                    cursorY += coverRect.height + 14
+                    cursorY += coverRect.height + DocsSheetHeader.coverGap
                     atFreshPage = false
                 } else {
                     onIncompleteRender()
@@ -420,9 +437,10 @@ enum DocsExportRenderer {
             }
 
             if options.showTitle && !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let titleSize: CGFloat = options.format == .image ? CGFloat(options.fontSize.titlePointSize) : 24
+                let titleSize = options.format == .image
+                    ? CGFloat(options.fontSize.titlePointSize) : DocsSheetHeader.titlePointSize
                 drawPaginatedText(title, font: UIFont.systemFont(ofSize: titleSize, weight: .bold), color: fgColor)
-                cursorY += 10
+                cursorY += DocsSheetHeader.titleGap
             }
 
             let bodyFont = UIFont.systemFont(ofSize: options.format == .image ? CGFloat(options.fontSize.bodyPointSize) : 12.5)
@@ -723,8 +741,7 @@ struct DocsExportSheet: View {
         self.assetDirectory = assetDirectory
         self.isCurrent = isCurrent
         var initial = DocsExportOptions(scope: source.initialScope, format: source.initialFormat)
-        let style = source.document.textPageStyle
-        initial.usePageColors = style?.documentColorHex != nil || style?.textColorHex != nil
+        initial.usePageColors = DocsPDFPreviewLayout.initialPageColors(document: source.document)
         _options = State(initialValue: initial)
         _confirmFullBackup = State(initialValue: source.reviewBackup)
     }
@@ -1014,35 +1031,58 @@ struct DocsExportSheet: View {
     // MARK: - Preview Pane
 
     private var previewPane: some View {
-        Group {
-            if !isCurrent() {
-                Text("The note or pane changed. Close Export and reopen it from the intended page.")
-            } else if let review, review.request == request, let artifact {
-                switch artifact {
-                case .pdf(let data):
-                    DocsPDFPreviewRepresentable(data: data).id(review.request.generation).padding(16)
-                case .image(_, let image, let cropped):
-                    ScrollView {
-                        VStack(spacing: 10) {
-                            if cropped {
-                                Label("Image cropped. Choose PDF to include every page.",
-                                      systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                            }
-                            Image(uiImage: image).resizable().scaledToFit().shadow(radius: 6)
-                        }.padding(20)
+        GeometryReader { proxy in
+            Group {
+                if !isCurrent() {
+                    Text("The note or pane changed. Close Export and reopen it from the intended page.")
+                } else if let review, review.request == request, let artifact {
+                    switch artifact {
+                    case .pdf(let data):
+                        let spread = DocsPDFPreviewLayout.usesTwoPageSpread(proxy.size)
+                        ZStack {
+                            previewPDFBackground
+                            DocsPDFPreviewRepresentable(data: data, spread: spread)
+                                .id(review.request.generation)
+                                .padding(16)
+                        }
+                        .clipped()
+                    case .image(_, let image, let cropped):
+                        ScrollView {
+                            VStack(spacing: 10) {
+                                if cropped {
+                                    Label("Image cropped. Choose PDF to include every page.",
+                                          systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                                }
+                                Image(uiImage: image).resizable().scaledToFit().shadow(radius: 6)
+                            }.padding(20)
+                        }
+                    case .word(let output): wordPreview(output)
+                    case .text(let text): textPreview(text)
+                    case .rich(_, let rich):
+                        ScrollView { Text(AttributedString(rich)).textSelection(.enabled).padding() }
                     }
-                case .word(let output): wordPreview(output)
-                case .text(let text): textPreview(text)
-                case .rich(_, let rich):
-                    ScrollView { Text(AttributedString(rich)).textSelection(.enabled).padding() }
+                } else if let exportError {
+                    Text(exportError).padding()
+                } else {
+                    ProgressView("Preparing preview…")
                 }
-            } else if let exportError {
-                Text(exportError).padding()
-            } else {
-                ProgressView("Preparing preview…")
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(uiColor: .secondarySystemBackground))
+    }
+
+    @ViewBuilder private var previewPDFBackground: some View {
+        let palette = DocsExportRenderer.printColors(document, options: options)
+        if DocsPDFPreviewLayout.usesBackdrop(document: document, options: options),
+           let style = document.textPageStyle {
+            DocsBackdropView(style: style, paperColor: Color(uiColor: palette.paper),
+                             directory: assetDirectory, extendsUnderSafeArea: false)
+        } else if options.usePageColors || options.useDarkAppearance {
+            Color(uiColor: palette.paper)
+        } else {
+            Color(uiColor: .secondarySystemBackground)
+        }
     }
 
     private func wordPreview(_ output: DocsWordDocument.Output) -> some View {
@@ -1268,18 +1308,31 @@ struct DocsExportSheet: View {
 
 private struct DocsPDFPreviewRepresentable: UIViewRepresentable {
     let data: Data
+    let spread: Bool
 
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
         view.autoScales = true
-        view.displayMode = .singlePageContinuous
+        view.displaysPageBreaks = true
         view.backgroundColor = .clear
         view.document = PDFDocument(data: data)
+        applyDisplayMode(to: view)
         return view
     }
 
     func updateUIView(_ uiView: PDFView, context: Context) {
         // The generation identity recreates the view only for a new artifact.
+        applyDisplayMode(to: uiView)
+    }
+
+    private func applyDisplayMode(to view: PDFView) {
+        let mode: PDFDisplayMode = spread ? .twoUpContinuous : .singlePageContinuous
+        let direction: PDFDisplayDirection = spread ? .horizontal : .vertical
+        guard view.displayMode != mode || view.displayDirection != direction else { return }
+        let page = view.currentPage
+        view.displayMode = mode
+        view.displayDirection = direction
+        if let page { view.go(to: page) }
     }
 }
 

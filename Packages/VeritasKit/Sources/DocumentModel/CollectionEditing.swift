@@ -212,13 +212,33 @@ public struct CollectionEditingSession: Sendable {
             }
         case .addView(var view):
             view.name = try checkedViewName(view.name)
+            if !view.configuration.hasRowPositions,
+               let shared = item.views.first(where: {
+                   $0.configuration.hasRowPositions &&
+                   $0.configuration.grouping?.fieldID == view.configuration.grouping?.fieldID
+               }) {
+                view.configuration.adoptSharedRowOrders(from: shared.configuration)
+            }
             item.views.append(view)
         case .changeView(var view):
             guard let index = item.views.firstIndex(where: { $0.id == view.id }) else { throw CollectionEditError.missing }
             if view.name != item.views[index].name {
                 view.name = try checkedViewName(view.name, except: view.id)
             }
+            let positionChanges = view.configuration.rowPositionChanges(from: item.views[index].configuration)
+            if !positionChanges.isEmpty,
+               item.manualRowOrderLocked || item.manualRowOrderLocked(replacing: view, at: index) {
+                throw CollectionViewError.manualOrderLocked
+            }
             item.views[index] = view
+            if !positionChanges.isEmpty {
+                for change in positionChanges {
+                    for i in item.views.indices where i != index &&
+                        item.views[i].configuration.sharesRowScope(change.scope) {
+                        item.views[i].configuration.applySharedRowOrder(change.order, scope: change.scope)
+                    }
+                }
+            }
         case .deleteView(let id):
             guard item.views.count > 1 else { throw CollectionViewError.lastView }
             guard let index = item.views.firstIndex(where: { $0.id == id }) else { throw CollectionEditError.missing }

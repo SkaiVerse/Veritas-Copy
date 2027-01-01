@@ -400,9 +400,9 @@ struct DocsCollectionBoard: View {
         .accessibilityLabel((titleText.isEmpty ? "Untitled" : titleText) + ", in \(field.display(columnID.map { .singleChoice($0) }) ?? "Unassigned")")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityValue(fields.accessibilitySummary(record: record))
-        .accessibilityHint(readOnly ? "" : (projection.view.configuration.sorts.isEmpty
-            ? "Move cards within this lane in the saved view. Moving to another lane changes the record."
-            : "Remove sorting to position cards. Moving to another lane changes the record."))
+        .accessibilityHint(readOnly ? "" : (!projection.item.manualRowOrderLocked
+            ? "Move cards within this lane. Moving to another lane changes the record."
+            : "Remove sorting and filters from all views to position cards. Moving to another lane changes the record."))
         .accessibilityActions {
             if !readOnly {
                 ForEach(projection.result.groups) { destination in

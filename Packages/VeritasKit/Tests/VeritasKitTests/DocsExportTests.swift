@@ -302,4 +302,64 @@ final class DocsExportTests: XCTestCase {
             }
         }
     }
+
+    func testExportPlanOrdersAnchoredPhotoBeforeTable() throws {
+        let text = "Owner"
+        var doc = VeritasDocument(title: "Media", layoutMode: .textDocument, richBodyPlainText: text)
+        let block = TextBlock()
+        doc.textBlocks = [block]
+        var image = VeritasImageObject(assetFilename: "photo.png",
+                                       rect: RectD(x: 0, y: 0, width: 120, height: 80),
+                                       placement: .anchored, anchorCharIndex: 0)
+        image.id = fixedUUID(10)
+        var table = VeritasTableObject(rect: RectD(x: 0, y: 0, width: 200, height: 80),
+                                       rows: 1, columns: 1, placement: .anchored, anchorCharIndex: 0)
+        table.id = fixedUUID(11)
+        table.cells[0].text = "Cell"
+        doc.images = [image]
+        doc.tables = [table]
+        let plan = DocsExportPlan.build(document: doc, title: doc.title, body: text, scope: .wholeDocument)
+        let imageIndex = try XCTUnwrap(plan.fragments.firstIndex { fragment in
+            if case .image(let item) = fragment { return item.id == image.id }
+            return false
+        })
+        let tableIndex = try XCTUnwrap(plan.fragments.firstIndex { fragment in
+            if case .table(let item) = fragment { return item.id == table.id }
+            return false
+        })
+        XCTAssertLessThan(imageIndex, tableIndex)
+    }
+
+    func testExportEqualTimestampMediaUsesRawUUIDTieBreak() throws {
+        let text = "Owner"
+        var doc = VeritasDocument(title: "Ties", layoutMode: .textDocument, richBodyPlainText: text)
+        let block = TextBlock()
+        doc.textBlocks = [block]
+        let stamp = Date(timeIntervalSince1970: 500)
+        let sketch = DocsSketchObject(id: fixedUUID(1), title: "Sketch", drawingFilename: "s.pkdrawing",
+                                      createdAt: stamp, blockID: block.id)
+        let file = DocsFileAttachment(id: fixedUUID(2), assetFilename: "f.pdf", displayName: "File.pdf",
+                                      fileExtension: "pdf", byteCount: 10, addedAt: stamp, blockID: block.id)
+        let link = DocsRichLinkCard(id: fixedUUID(3), urlString: "https://example.com", title: "Link",
+                                    blockID: block.id, addedAt: stamp)
+        doc.docsSketches = [sketch]
+        doc.docsFiles = [file]
+        doc.docsLinkCards = [link]
+        let plan = DocsExportPlan.build(document: doc, title: doc.title, body: text, scope: .wholeDocument)
+        var order = [String]()
+        for fragment in plan.fragments {
+            switch fragment {
+            case .sketch(let item) where item.id == sketch.id: order.append("sketch")
+            case .file(let item) where item.id == file.id: order.append("file")
+            case .linkCard(let item) where item.id == link.id: order.append("link")
+            default: break
+            }
+        }
+        XCTAssertEqual(order, ["sketch", "file", "link"])
+    }
+
+    private func fixedUUID(_ value: Int) -> UUID {
+        let digits = String(value)
+        return UUID(uuidString: "00000000-0000-0000-0000-" + String(repeating: "0", count: 12 - digits.count) + digits)!
+    }
 }

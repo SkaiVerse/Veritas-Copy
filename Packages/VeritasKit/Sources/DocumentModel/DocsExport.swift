@@ -897,14 +897,15 @@ public struct DocsExportPlan: Equatable, Sendable {
         var hardBreaks = 0
 
         func emitOwnedMedia(for blockID: UUID) {
-            for table in tablesByBlock[blockID] ?? [] { fragments.append(.table(table)) }
+            // Match the editor: anchored photos precede tables before the remaining media.
             for img in imagesByBlock[blockID] ?? [] { fragments.append(.image(img)) }
+            for table in tablesByBlock[blockID] ?? [] { fragments.append(.table(table)) }
             for (ref, idx) in collectionsByBlock[blockID] ?? [] { fragments.append(.collection(ref, index: idx)) }
-            // Match the per-paragraph order of DocsMediaFlowOrder, even for equal timestamps.
-            var media = [(Date, String, Fragment)]()
-            for file in filesByBlock[blockID] ?? [] { media.append((file.addedAt, "file-\(file.id)", .file(file))) }
-            for sketch in sketchesByBlock[blockID] ?? [] { media.append((sketch.createdAt, "sketch-\(sketch.id)", .sketch(sketch))) }
-            for card in linksByBlock[blockID] ?? [] { media.append((card.addedAt, "link-\(card.id)", .linkCard(card))) }
+            // Match DocsMediaFlowOrder: timestamp first, then raw object UUID for equal timestamps.
+            var media = [(Date, UUID, Fragment)]()
+            for file in filesByBlock[blockID] ?? [] { media.append((file.addedAt, file.id, .file(file))) }
+            for sketch in sketchesByBlock[blockID] ?? [] { media.append((sketch.createdAt, sketch.id, .sketch(sketch))) }
+            for card in linksByBlock[blockID] ?? [] { media.append((card.addedAt, card.id, .linkCard(card))) }
             media.sort { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 < $1.0 }
             fragments.append(contentsOf: media.map { $0.2 })
         }
