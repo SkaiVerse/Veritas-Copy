@@ -171,12 +171,12 @@ enum DocsPrivateBoardStore {
         let encoded = try makeEncoder().encode(isolated)
         let payloadFilename = try store.importDeduplicatedAssetDataOrThrow(encoded, fileExtension: "json")
         _ = try verifyAssetData(encoded, filename: payloadFilename, store: store)
-        var previewFilename = boards[index].previewFilename
+        var nextPreviewFilename = boards[index].previewFilename
         if let previewData, !previewData.isEmpty {
-            previewFilename = try store.importDeduplicatedAssetDataOrThrow(previewData, fileExtension: "png")
-            _ = try verifyAssetData(previewData, filename: previewFilename, store: store)
+            let previewFilename = try store.importDeduplicatedAssetDataOrThrow(previewData, fileExtension: "png")
+            nextPreviewFilename = try verifyAssetData(previewData, filename: previewFilename, store: store)
         } else if clearPreviewWhenEmpty {
-            previewFilename = nil
+            nextPreviewFilename = nil
         }
         let refs = PDFAndExportManager.referencedAssetNames(in: isolated)
             .sorted()
@@ -186,7 +186,7 @@ enum DocsPrivateBoardStore {
         next.title = isolated.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? next.title : isolated.title
         next.revision += 1
         next.payloadFilename = payloadFilename
-        next.previewFilename = previewFilename
+        next.previewFilename = nextPreviewFilename
         next.assetRefs = refs
         next.searchableText = extractedText.isEmpty ? nil : extractedText
         next.modifiedAt = isolated.modifiedAt

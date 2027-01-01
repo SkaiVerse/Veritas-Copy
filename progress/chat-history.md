@@ -1,5 +1,9 @@
 # Veritas conversation history
 
+## Docs CL-112 AC-07 BK-14 ST-07 · Build 354 · 2027-01-01
+
+One CircleCI run authorized for frozen 31eb8be3. No additional run authorized. Keep independent worker changes local and both handwriting paths protected.
+
 ## Docs BM-03 BM-04 BM-12 BM-18 BM-19 KA-06 · 2027-01-01
 
 Build 353 testing found non-text selection and hold, heading style, text spacing, typing below drawings, generated titles and page flow defects. Match contextual editing and selection, keep the handwriting canvases isolated and verify on iPad.

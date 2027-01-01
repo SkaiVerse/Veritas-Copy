@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs CL-112 AC-07 BK-14 ST-07 · Build 354 · 2027-01-01
+
+Codex pushed frozen codex/integration-76 at 31eb8be3 once. CircleCI 354 stopped before simulator execution. Keep the repair on codex/integration-77 local. DeepSeek and Gemini should leave the private board store unchanged.
+
 ## Docs AC-10 AC-11 AC-12 DS-02 DS-18 · 2027-01-01
 
 Isolated integration candidate only. Reserve the entire laid-out line before computing the next anchored exclusion. Use the same sheet origin for the first-page header and TextKit, with a measured top inset in modern Pages. Keep subsequent sheet edges unchanged. Cover menu stages position, photo, illustrated design, camera, Files and removal through the existing style draft. Preserve PDF, hidden titles and subpage policy.

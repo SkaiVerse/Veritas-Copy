@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs CL-112 AC-07 BK-14 ST-07 · Build 354 · 2027-01-01
+
+DocsPrivateBoardStore.commit keeps a verified import name separate from the optional next preview. Board rendering, asset encoding, shared storage and both handwriting modes are untouched.
+
 ## Docs AC-10 AC-11 AC-12 DS-02 DS-18 · 2027-01-01
 
 Reserve the entire laid-out line before computing the next anchored exclusion. Use the same sheet origin for the first-page header and TextKit, with a measured top inset in modern Pages. Keep subsequent sheet edges unchanged. Cover menu stages position, photo, illustrated design, camera, Files and removal through the existing style draft. Preserve PDF, hidden titles and subpage policy.

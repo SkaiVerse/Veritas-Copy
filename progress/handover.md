@@ -2,6 +2,16 @@
 
 ## Resume here
 
+### Docs CL-112 AC-07 BK-14 ST-07 · Build 354 · 2027-01-01
+
+Local codex/integration-77 from frozen codex/integration-76 at 31eb8be3. CircleCI workflow 91693913-a6ad-4c67-a668-ee4025c342e6 stopped during simulator compilation before any IPA. The import returned a String but assigning it to the optional preview slot before verification lost its static type. Pass the local imported name and store only the verified result. Keep owner and revision checks, existing bytes and explicit clear semantics. Revert this isolated repair commit for rollback.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| CircleCI 354 | CL-112 AC-07 BK-14 | build-unsigned-ipa | Failed | Portable, package and table/Collection Debug and Release steps passed. DocsPrivateBoardStore.swift 177 failed on String? to String. |
+| Windows Python 3 | CL-112 AC-07 ST-07 | python -B -X utf8 -m unittest Regression.test_deepseek_private_board_assets and python -B -X utf8 Regression/check.py | Passed | New guard failed on baseline. Both focused tests and 442 portable tests passed. git diff --check clean. |
+| Apple and hardware | CL-112 AC-07 BK-14 | python -B -X utf8 Regression/check.py --full | Unverified | Full repeated 442 portable tests then stopped at missing Swift. Run hosted valid and corrupt preview cases, nested board save and reopen, split panes and P9 both handwriting modes. No retry authorized. |
+
 ### Docs AC-10 AC-11 AC-12 DS-02 DS-18 · 2027-01-01
 
 Local candidate codex/integration-76. Reserve the entire laid-out line before computing the next anchored exclusion. Use the same sheet origin for the first-page header and TextKit, with a measured top inset in modern Pages. Keep subsequent sheet edges unchanged. Cover menu stages position, photo, illustrated design, camera, Files and removal through the existing style draft. Preserve PDF, hidden titles and subpage policy. Add the DocumentModel import required by the new GeminiPlanningTests TextNoteDay fixtures.

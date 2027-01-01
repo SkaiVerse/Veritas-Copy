@@ -2,6 +2,8 @@
 
 Read with [agent rules](../AGENTS.md), [execution guide](../Regression/README.md) and [handover](handover.md). Each row is an acceptance test, never evidence of a pass. All cases start **Unverified** for each new candidate. Use a disposable library. For each case record build, environment, steps, expected vs observed and evidence. Keep IDs stable. FL, IN, ER, SH, LS, AR, UN and BK are critical. Treat any data loss, crash or gesture lock as critical.
 
+Build 354 reopened CL-112, AC-07 and BK-14. Compile the private board commit path and run DocsPrivateBoardHostedTests.testR4CommitIncrementsRevisionAndUpdatesNestedAssetRefs and DeepSeekPrivateBoardAssetTests. The initial source guard checked ordering but allowed an optional name into byte verification. Verify creation, retention, replacement, explicit clearing and corrupt preview rejection before publication. Check nested records and both handwriting modes after reopen. Apple verification remains open.
+
 ## Required coverage
 
 - Every code change requires the full automated suite plus relevant device cases. Trace dependencies in both directions. Run all rows for a release or major replacement. If replacing an implementation, list existing capabilities and verify parity one by one.

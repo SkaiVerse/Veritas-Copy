@@ -50,6 +50,11 @@ class DeepSeekPrivateBoardAssetTests(unittest.TestCase):
                         commit.index("verifyAssetData(encoded, filename: payloadFilename, store: store)"))
         self.assertLess(commit.index('previewData, fileExtension: "png"'),
                         commit.index("verifyAssetData(previewData, filename: previewFilename, store: store)"))
+        # Build 354 passed an optional manifest property to a nonoptional verifier.
+        imported = 'let previewFilename = try store.importDeduplicatedAssetDataOrThrow(previewData, fileExtension: "png")'
+        verified = 'nextPreviewFilename = try verifyAssetData(previewData, filename: previewFilename, store: store)'
+        self.assertLess(commit.index(imported), commit.index(verified))
+        self.assertLess(commit.index(verified), commit.index("next.previewFilename = nextPreviewFilename"))
         # Imports and checks finish before the parent manifest or entry is changed.
         for verification in ["verifyAssetData(encoded, filename: payloadFilename",
                              "verifyAssetData(previewData, filename: previewFilename"]:

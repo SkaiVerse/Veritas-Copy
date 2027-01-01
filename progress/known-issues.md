@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs CL-112 AC-07 BK-14 ST-07 · Build 354 · 2027-01-01
+
+Build 354 stopped at DocsPrivateBoardStore.swift line 177 during simulator compilation. A String? went to verifyAssetData requiring String. The earlier portable ordering check missed that mismatch. Local correction requires an Apple rerun, corrupt and valid preview tests, and nested board reopen on iPad.
+
 ## Docs AC-10 AC-11 AC-12 DS-02 DS-18 · 2027-01-01
 
 Build 353 moved preceding content below the break and displayed a cover outside Pages. The old glyph-only bottom can intersect its own line. Test on hardware before accepting. Create Image uses offline illustrations.

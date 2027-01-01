@@ -256,6 +256,28 @@ final class DocsPrivateBoardHostedTests: XCTestCase {
         XCTAssertEqual(result.updatedEntry.revision, 2)
         XCTAssertEqual(result.updatedEntry.title, "Updated Diagram")
         XCTAssertNotNil(result.updatedEntry.previewFilename)
+        let name = try XCTUnwrap(result.updatedEntry.previewFilename)
+        XCTAssertEqual(try Data(contentsOf: store.globalAssetURL(for: name)), previewBytes)
+        let retained = try DocsPrivateBoardStore.commit(
+            draft, entry: result.updatedEntry, expectedRevision: result.updatedEntry.revision,
+            into: result.updatedParent, store: store
+        )
+        XCTAssertEqual(retained.updatedEntry.previewFilename, name)
+        let replacement = Data("replacement-preview".utf8)
+        let replaced = try DocsPrivateBoardStore.commit(
+            draft, entry: retained.updatedEntry, expectedRevision: retained.updatedEntry.revision,
+            into: retained.updatedParent, store: store, previewData: replacement
+        )
+        let updatedName = try XCTUnwrap(replaced.updatedEntry.previewFilename)
+        XCTAssertNotEqual(updatedName, name)
+        XCTAssertEqual(try Data(contentsOf: store.globalAssetURL(for: updatedName)), replacement)
+        let cleared = try DocsPrivateBoardStore.commit(
+            draft, entry: replaced.updatedEntry, expectedRevision: replaced.updatedEntry.revision,
+            into: replaced.updatedParent, store: store, previewData: Data(), clearPreviewWhenEmpty: true
+        )
+        XCTAssertNil(cleared.updatedEntry.previewFilename)
+        XCTAssertEqual(cleared.updatedParent.docsPrivateBoards, [cleared.updatedEntry])
+        XCTAssertEqual(try Data(contentsOf: store.globalAssetURL(for: name)), previewBytes)
         XCTAssertTrue(result.updatedEntry.assetRefs.contains(.init(assetFilename: nestedName)))
         XCTAssertNotEqual(result.updatedEntry.payloadFilename, entry.payloadFilename)
 
