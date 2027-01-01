@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs AC-10 AC-11 DS-19 · 2027-01-01
+
+Local codex/integration-79, separate from frozen Build 356. Build 356 Debug confirmed the fractional owner line stayed put but both suffixes began at 40.57421875 instead of at least 128.57421875. A full-width path alone did not keep text out. Modern Docs now gives its existing sheet container the exclusion bottom by live UTF-16 break offset, before installing the path. Only later lines are advanced. Reset before reflow. Sheet margins apply after the minimum. Classic, print, ink and storage paths unchanged. Test the actual Docs container with the same 88 pt exclusion, original owner and suffix assertions, plus removal returning text to the original line. Portable checks only verify wiring. Build 356 predates this fix. Five failing methods across 17 assertions remain unverified after local changes.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | AC-10 AC-11 DS-19 | python -B -X utf8 Regression/check.py and git diff --check | Passed | 446 portable tests. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | AC-10 AC-11 DS-19 | python -B -X utf8 Regression/check.py --full | Unverified | Swift and Xcode unavailable on Windows. Run package, tables, hosted Debug and Release and physical P9 in both handwriting modes. |
+
+Rerun DocsBreakR6Tests.testFollowingTextCannotPushTheAnchorThroughItsExclusion and both whiteboard and Collection test pairs from the previous entry. On iPad type above and below repeated breaks, delete, undo and rotate in pageless and Pages in each pane. Compare PDF and check both writing modes. No push. Roll back only this change by local revert.
+
 ### Docs DI-06 AC-07 CL-112 CL-96 CL-104 CL-108 · 2027-01-01
 
 Local codex/integration-79, separate from frozen Build 356. CircleCI 356 at a083beba passed portable, packages and tables. Debug ran 852 tests with 17 assertion failures across five methods. Collection create and undo completed in 9.079 s. No IPA. Four methods had 15 stale expectations. The user removed the printed Whiteboard label and the rendered Collection uses 42 pt regular rows plus divider budget. Correct the exact expected bodies and sizes, check board position and 56 pt accessibility rows. No product behavior changes here. The old whiteboard checks expected visible text in candidate, live body and reopened RTF. Both commands must leave an empty anchored line and an identified board. Two sizing checks still used a 36 pt row. Keep the Kanban, empty-state, footer and cap checks. AC-10 still fails independently.

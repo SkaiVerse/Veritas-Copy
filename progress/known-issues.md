@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs AC-10 AC-11 DS-19 · 2027-01-01
+
+Test the actual Docs container with the same 88 pt exclusion, original owner and suffix assertions, plus removal returning text to the original line. Portable checks only verify wiring. Build 356 predates this fix. Five failing methods across 17 assertions remain unverified after local changes.
+
 ## Docs DI-06 AC-07 CL-112 CL-96 CL-104 CL-108 · 2027-01-01
 
 The old whiteboard checks expected visible text in candidate, live body and reopened RTF. Both commands must leave an empty anchored line and an identified board. Two sizing checks still used a 36 pt row. Keep the Kanban, empty-state, footer and cap checks. AC-10 still fails independently.

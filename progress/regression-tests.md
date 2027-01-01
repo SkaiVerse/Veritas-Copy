@@ -16,6 +16,8 @@ DI-03 DS-15 DS-24 ST-07 · An existing destination can be damaged even if the im
 
 DI-06 AC-07 CL-112 CL-96 CL-104 CL-108 · The old whiteboard checks expected visible text in candidate, live body and reopened RTF. Both commands must leave an empty anchored line and an identified board. Two sizing checks still used a 36 pt row. Keep the Kanban, empty-state, footer and cap checks. AC-10 still fails independently. Run both whiteboard workflows, DocsCollectionR5Tests and DocsParityTests. Inspect board reopen and row fit in single and split views.
 
+AC-10 AC-11 DS-19 · Test the actual Docs container with the same 88 pt exclusion, original owner and suffix assertions, plus removal returning text to the original line. Portable checks only verify wiring. Build 356 predates this fix. Five failing methods across 17 assertions remain unverified after local changes. Rerun DocsBreakR6Tests.testFollowingTextCannotPushTheAnchorThroughItsExclusion and both whiteboard and Collection test pairs from the previous entry. On iPad type above and below repeated breaks, delete, undo and rotate in pageless and Pages in each pane. Compare PDF and check both writing modes.
+
 ## Required coverage
 
 - Every code change requires the full automated suite plus relevant device cases. Trace dependencies in both directions. Run all rows for a release or major replacement. If replacing an implementation, list existing capabilities and verify parity one by one.

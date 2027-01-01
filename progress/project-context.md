@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs AC-10 AC-11 DS-19 · 2027-01-01
+
+Build 356 Debug confirmed the fractional owner line stayed put but both suffixes began at 40.57421875 instead of at least 128.57421875. A full-width path alone did not keep text out. Modern Docs now gives its existing sheet container the exclusion bottom by live UTF-16 break offset, before installing the path. Only later lines are advanced. Reset before reflow. Sheet margins apply after the minimum. Classic, print, ink and storage paths unchanged.
+
 ## Docs DI-06 AC-07 CL-112 CL-96 CL-104 CL-108 · 2027-01-01
 
 CircleCI 356 at a083beba passed portable, packages and tables. Debug ran 852 tests with 17 assertion failures across five methods. Collection create and undo completed in 9.079 s. No IPA. Four methods had 15 stale expectations. The user removed the printed Whiteboard label and the rendered Collection uses 42 pt regular rows plus divider budget. Correct the exact expected bodies and sizes, check board position and 56 pt accessibility rows. No product behavior changes here.

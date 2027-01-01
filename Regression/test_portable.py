@@ -3529,6 +3529,16 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(method=method), self.assertRaisesRegex(SystemExit, method):
                 verify_results(summary, inventory, inventory - {case})
 
+    def test_break_flow_keeps_its_owner_and_bounds_the_following_line(self):
+        source = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        self.assertIn("isPageBreak: content == .pageBreak", source)
+        self.assertIn("isPageBreak: object.isPageBreak", source)
+        self.assertLess(source.index("reserveBreak(object.charIndex, rect.maxY)"), source.index("exclude(rect)"))
+        self.assertIn("breaks[mid].anchor < index", source)
+        self.assertIn("invalidateFollowingLine(after: first.anchor)", source)
+        self.assertIn("through: bottom - tv.textContainerInset.top", source)
+        self.assertLess(source.index("sheetContainer?.resetBreaks()"), source.index("sheetContainer?.reserveBreak("))
+
     def test_r6_page_breaks_require_individual_results(self):
         inventory = test_inventory(Path(__file__).parent / "iOS")
         methods = (

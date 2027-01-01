@@ -17,11 +17,14 @@ final class DocsBreakR6Tests: XCTestCase {
     @MainActor
     func testFollowingTextCannotPushTheAnchorThroughItsExclusion() throws {
         for suffix in ["B", String(repeating: "more words ", count: 140)] {
-            let body = UITextView(frame: CGRect(x: 0, y: 0, width: 300, height: 500))
+            let storage = NSTextStorage()
+            let lm = NSLayoutManager()
+            storage.addLayoutManager(lm)
+            let container = DocsSheetContainer(size: CGSize(width: 300, height: 10000))
+            lm.addTextContainer(container)
+            let body = UITextView(frame: CGRect(x: 0, y: 0, width: 300, height: 500), textContainer: container)
             body.font = .systemFont(ofSize: 17)
             body.text = "A\n\n" + suffix
-            let lm = body.layoutManager
-            let container = body.textContainer
             container.size = CGSize(width: 300, height: 10000)
             lm.ensureLayout(for: container)
             let glyph = lm.glyphIndexForCharacter(at: 2)
@@ -30,11 +33,21 @@ final class DocsBreakR6Tests: XCTestCase {
                                                        fragment: before, inset: 0)
             XCTAssertGreaterThanOrEqual(top, before.maxY)
             XCTAssertEqual(top, before.maxY, accuracy: 0.000001)
-            container.exclusionPaths = [UIBezierPath(rect: CGRect(x: 0, y: top, width: 300, height: 88))]
+            let mark = TextDocAnchoredObject(id: UUID(), charIndex: 2, height: 72, gap: 8, isPageBreak: true)
+            _ = TextDocAnchoredObject.resolve([mark], width: 300, reserveBreak: { index, bottom in
+                container.reserveBreak(after: index, through: bottom)
+            }, lineBottom: { _ in top }) { rect in
+                XCTAssertEqual(rect, CGRect(x: 0, y: top, width: 300, height: 88))
+                container.exclusionPaths = [UIBezierPath(rect: rect)]
+            }
             lm.ensureLayout(for: container)
             XCTAssertEqual(lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY, before.minY, accuracy: 0.5)
             let next = lm.glyphIndexForCharacter(at: 3)
             XCTAssertGreaterThanOrEqual(lm.lineFragmentRect(forGlyphAt: next, effectiveRange: nil).minY, top + 88)
+            container.resetBreaks()
+            container.exclusionPaths = []
+            lm.ensureLayout(for: container)
+            XCTAssertEqual(lm.lineFragmentRect(forGlyphAt: next, effectiveRange: nil).minY, top, accuracy: 0.5)
         }
     }
 

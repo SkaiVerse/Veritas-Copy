@@ -58,6 +58,7 @@ struct TextDocAnchoredObject: Equatable {
     /// Vertical breathing room above and below the object, matching the floating object's text gap.
     let gap: CGFloat
     var sheetStride: CGFloat = 0
+    var isPageBreak: Bool = false
     var mediaOwner: UUID? = nil
     var rowLeader: UUID? = nil
     var horizontalFrame: CGRect? = nil
@@ -111,13 +112,14 @@ struct TextDocAnchoredObject: Equatable {
             guard !flow.hidden.contains(row), !flow.previews.contains(row) else { return nil }
             guard offset != object.charIndex else { return object }
             return TextDocAnchoredObject(id: object.id, charIndex: offset, height: object.height,
-                                         gap: object.gap, sheetStride: object.sheetStride,
+                                         gap: object.gap, sheetStride: object.sheetStride, isPageBreak: object.isPageBreak,
                                          mediaOwner: object.mediaOwner, rowLeader: object.rowLeader,
                                          horizontalFrame: object.horizontalFrame)
         }
     }
 
     static func resolve(_ objects: [Self], width: CGFloat, sheets: DocsSheetGeometry? = nil,
+                        reserveBreak: (Int, CGFloat) -> Void = { _, _ in },
                         lineBottom: (Int) -> CGFloat,
                         exclude: (CGRect) -> Void) -> [UUID: CGFloat] {
         var bottom: CGFloat = 0
@@ -141,6 +143,7 @@ struct TextDocAnchoredObject: Equatable {
             if let sheets, object.sheetStride == 0 { height = min(height, sheets.content) }
             let rect = CGRect(x: 0, y: top, width: width, height: start - top + height)
             resolved[object.id] = start + gap
+            if object.isPageBreak { reserveBreak(object.charIndex, rect.maxY) }
             exclude(rect)
             bottom = rect.maxY
         }
@@ -310,10 +313,46 @@ struct DocsSheetGeometry: Equatable {
 }
 
 /// Ask TextKit for a real line at its new origin, including any object exclusions there.
-private final class DocsSheetContainer: NSTextContainer {
+final class DocsSheetContainer: NSTextContainer {
+    // TextKit can accept a proposed line exactly on the edge of a full-width
+    // exclusion. Keep the minimum Y keyed to the break's UTF-16 anchor so the
+    // break's own line and every preceding line retain their original position.
+    private var breaks: [(anchor: Int, bottom: CGFloat)] = []
+
+    private func invalidateFollowingLine(after anchor: Int) {
+        guard let manager = layoutManager, let length = manager.textStorage?.length,
+              anchor >= 0, anchor < length - 1 else { return }
+        // The earlier layout pass already measured the unbroken text. Invalidate
+        // the first affected character and let TextKit propagate the new origin.
+        manager.invalidateLayout(forCharacterRange: NSRange(location: anchor + 1, length: 1),
+                                 actualCharacterRange: nil)
+    }
+
+    func resetBreaks() {
+        guard let first = breaks.first else { return }
+        breaks.removeAll(keepingCapacity: true)
+        invalidateFollowingLine(after: first.anchor)
+    }
+
+    // Called in document order, before the corresponding exclusion invalidates layout.
+    func reserveBreak(after anchor: Int, through bottom: CGFloat) {
+        guard anchor >= 0, bottom.isFinite, bottom > 0 else { return }
+        breaks.append((anchor, bottom))
+        invalidateFollowingLine(after: anchor)
+    }
+
+    private func precedingBreakBottom(at index: Int) -> CGFloat? {
+        var lower = 0, upper = breaks.count
+        while lower < upper {
+            let mid = lower + (upper - lower) / 2
+            if breaks[mid].anchor < index { lower = mid + 1 } else { upper = mid }
+        }
+        return lower == 0 ? nil : breaks[lower - 1].bottom
+    }
+
     var sheets: DocsSheetGeometry?
     override var isSimpleRectangularTextContainer: Bool {
-        sheets == nil && super.isSimpleRectangularTextContainer
+        sheets == nil && breaks.isEmpty && super.isSimpleRectangularTextContainer
     }
     var insetTop: CGFloat = 0
 
@@ -321,6 +360,9 @@ private final class DocsSheetContainer: NSTextContainer {
                                    writingDirection baseWritingDirection: NSWritingDirection,
                                    remaining remainingRect: UnsafeMutablePointer<CGRect>?) -> CGRect {
         var proposal = proposedRect
+        if !breaks.isEmpty, let bottom = precedingBreakBottom(at: characterIndex), proposal.minY < bottom {
+            proposal.origin.y = bottom
+        }
         if let sheets, proposal.height > 0, proposal.minY.isFinite {
             proposal.origin.y = sheets.start(proposal.minY + insetTop, height: proposal.height) - insetTop
         }
@@ -6180,7 +6222,8 @@ public struct TextDocumentEditorView: View {
                 // Resolve against the live index, including unsaved typing and divider attachments.
                 let stride = docViewMode == .pages && content == .pageBreak
                     ? DocsPageBreakLayout.sheetStride(columnWidth: effectiveColumnWidth) : 0
-                specs.append(.init(id: block.id, charIndex: -1, height: previewHeight(content), gap: 8, sheetStride: stride))
+                specs.append(.init(id: block.id, charIndex: -1, height: previewHeight(content), gap: 8,
+                                   sheetStride: stride, isPageBreak: content == .pageBreak))
             }
         }
         return specs
@@ -15725,12 +15768,18 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let tc = tv.textContainer
             let lm = tv.layoutManager
             tc.size = CGSize(width: max(200, parent.columnWidth - tv.textContainerInset.right), height: .greatestFiniteMagnitude)
+            let sheetContainer = tc as? DocsSheetContainer
+            sheetContainer?.resetBreaks()
             tc.exclusionPaths = floatingRects.map { exclusionPath(for: $0, inset: tv.textContainerInset) }
             lm.ensureLayout(for: tc)
 
             let live = TextDocAnchoredObject.visible(objects, blockIndex: blockIndex, flow: flow,
                                                      pendingOffsets: pendingOffsets)
-            let resolved = TextDocAnchoredObject.resolve(live, width: max(40, parent.columnWidth), sheets: parent.sheets, lineBottom: {
+            let resolved = TextDocAnchoredObject.resolve(live, width: max(40, parent.columnWidth), sheets: parent.sheets,
+                                                        reserveBreak: { index, bottom in
+                guard parent.projectsPages else { return }
+                sheetContainer?.reserveBreak(after: index, through: bottom - tv.textContainerInset.top)
+            }, lineBottom: {
                 anchorTopOffset(charIndex: $0, in: tv, reserveFragment: parent.projectsPages)
             }) { rect in
                 tc.exclusionPaths.append(exclusionPath(for: rect, inset: tv.textContainerInset))
