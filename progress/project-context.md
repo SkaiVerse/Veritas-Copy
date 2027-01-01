@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs TK-19 TK-22 · 2027-01-01
+
+Verified Freebuff finding 1. Task Details and Add Task now use DocsTaskTiming for both the initial date and date picker changes. Keep the reminder default one hour ahead and its selected instant exact. No migration or writes merely from opening a task.
+
 ## Docs BL-13 BL-14 DS-04 DS-17 TK-20 · 2027-01-01
 
 Verified Gemini G18–G20 through a2410c8a. Merged only the reviewed delta, retaining the localized Cancel accessibility label and actor-isolated tests. Empty or blank card and template titles use display fallbacks. Larger accessibility sizes can wrap titles. Saved styles show font, ink and paper previews. Escape cancels the card editor or closes the gallery.

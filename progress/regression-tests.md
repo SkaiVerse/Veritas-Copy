@@ -26,6 +26,8 @@ DI-12 DI-16 · Matching a URL after suspension allowed a replacement to inherit 
 
 BL-13 BL-14 DS-04 DS-17 TK-20 · Whitespace-only overrides could hide titles. Swatches and layout changes are source-checked only. Confirm the right fallback, sufficient height and legible default star on the device. No change to stored titles, assets, defaults or ink. Run GeminiDocsToolsTests and DocsTemplatePresentationTests. Check narrow pane, large type, dark paper, VoiceOver, non-Latin names and Escape without applying a draft.
 
+TK-19 TK-22 · Date-only fields inherited the sheet opening time. Schedules should use local noon and deadlines the last second of the chosen day. New hosted coverage checks both US DST transitions. Set, change and clear in both sheets, compare with Calendar and task popover, check overdue before and after midnight, and confirm a timed reminder retains its minutes.
+
 ## Required coverage
 
 - Every code change requires the full automated suite plus relevant device cases. Trace dependencies in both directions. Run all rows for a release or major replacement. If replacing an implementation, list existing capabilities and verify parity one by one.

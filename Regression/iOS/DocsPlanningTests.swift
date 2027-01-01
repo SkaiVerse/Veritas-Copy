@@ -413,6 +413,25 @@ final class DocsPlanningTests: XCTestCase {
         XCTAssertEqual(scan.rows.map(\.noteID), [daily.id])
     }
 
+    func testDateOnlyTaskControlsUseTheWholeLocalDayAcrossBothDSTChanges() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        for (month, day) in [(3, 8), (11, 1)] {
+            let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: month, day: day,
+                                                                      hour: 14, minute: 17)))
+            let interval = try XCTUnwrap(calendar.dateInterval(of: .day, for: now))
+            let due = try XCTUnwrap(DocsTaskTiming.initialDate(for: .deadline, now: now, calendar: calendar))
+            let scheduled = try XCTUnwrap(DocsTaskTiming.initialDate(for: .schedule, now: now, calendar: calendar))
+            XCTAssertEqual(due, interval.end.addingTimeInterval(-1))
+            XCTAssertEqual(calendar.component(.hour, from: scheduled), 12)
+            XCTAssertEqual(calendar.component(.minute, from: scheduled), 0)
+            XCTAssertEqual(DocsTaskTiming.date(interval.start, for: .deadline, calendar: calendar), due)
+            XCTAssertEqual(DocsTaskTiming.initialDate(for: .reminder, now: now, calendar: calendar),
+                           now.addingTimeInterval(3600))
+            XCTAssertEqual(DocsTaskTiming.date(now, for: .reminder, calendar: calendar), now)
+        }
+    }
+
     func testTaskPopoverUsesCalendarWeekAndIndependentDayBoundaries() throws {
         var cal = Calendar(identifier: .gregorian)
         cal.firstWeekday = 2

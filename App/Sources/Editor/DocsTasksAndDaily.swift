@@ -805,6 +805,7 @@ struct DocsTaskTimingPicker: View {
 // MARK: - Craft V49 Task Details Sheet (Modern Docs)
 
 struct DocsTaskDetailsSheet: View {
+    @Environment(\.calendar) private var calendar
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var alerts = TextTaskAlerts.shared
     let store: VeritasLibraryStore
@@ -878,11 +879,11 @@ struct DocsTaskDetailsSheet: View {
 
                 Section("Dates & Alerts") {
                     dateRow(title: "Schedule", icon: "calendar", tint: .secondary,
-                            components: .date, value: $draft.details.scheduled)
+                            field: .schedule, value: $draft.details.scheduled)
                     dateRow(title: "Deadline", icon: "flag", tint: .accentColor,
-                            components: .date, value: $draft.details.due)
+                            field: .deadline, value: $draft.details.due)
                     dateRow(title: "Remind Me", icon: "bell", tint: .orange,
-                            components: [.date, .hourAndMinute], value: $draft.details.reminder)
+                            field: .reminder, value: $draft.details.reminder)
 
                     if draft.details.reminder != nil && !alerts.enabled && !dismissAlertBanner {
                         VStack(alignment: .leading, spacing: 8) {
@@ -957,9 +958,10 @@ struct DocsTaskDetailsSheet: View {
         title: String,
         icon: String,
         tint: Color,
-        components: DatePickerComponents,
+        field: DocsTaskTiming.Field,
         value: Binding<Date?>
     ) -> some View {
+        let components: DatePickerComponents = field == .reminder ? [.date, .hourAndMinute] : .date
         HStack {
             Label {
                 Text(title)
@@ -974,9 +976,7 @@ struct DocsTaskDetailsSheet: View {
                     .buttonStyle(.borderless)
             } else {
                 Button("Set") {
-                    value.wrappedValue = components.contains(.hourAndMinute)
-                        ? Date().addingTimeInterval(3600)
-                        : Date()
+                    value.wrappedValue = DocsTaskTiming.initialDate(for: field, calendar: calendar)
                 }
                 .font(.caption.weight(.semibold))
                 .buttonStyle(.borderless)
@@ -985,7 +985,11 @@ struct DocsTaskDetailsSheet: View {
         if let current = value.wrappedValue {
             DatePicker(
                 title,
-                selection: Binding(get: { value.wrappedValue ?? current }, set: { value.wrappedValue = $0 }),
+                selection: Binding(get: { value.wrappedValue ?? current }, set: { picked in
+                    if let resolved = DocsTaskTiming.date(picked, for: field, calendar: calendar) {
+                        value.wrappedValue = resolved
+                    }
+                }),
                 displayedComponents: components
             )
             .labelsHidden()
@@ -1047,6 +1051,7 @@ struct DocsTaskDestinationSearch: View {
 }
 
 struct DocsQuickTaskComposer: View {
+    @Environment(\.calendar) private var calendar
     @Environment(\.dismiss) private var dismiss
     @FocusState private var titleFocused: Bool
     @State private var title = ""
@@ -1127,9 +1132,9 @@ struct DocsQuickTaskComposer: View {
                     .pickerStyle(.segmented)
                 }
                 Section("Optional Dates") {
-                    quickDate("Schedule", icon: "calendar", components: .date, value: $details.scheduled)
-                    quickDate("Deadline", icon: "flag", components: .date, value: $details.due)
-                    quickDate("Remind Me", icon: "bell", components: [.date, .hourAndMinute], value: $details.reminder)
+                    quickDate(.schedule, icon: "calendar", value: $details.scheduled)
+                    quickDate(.deadline, icon: "flag", value: $details.due)
+                    quickDate(.reminder, icon: "bell", value: $details.reminder)
                 }
                 if let failure {
                     Section { Text(failure).foregroundStyle(.red).font(.caption) }
@@ -1171,15 +1176,21 @@ struct DocsQuickTaskComposer: View {
     }
 
     @ViewBuilder
-    private func quickDate(_ label: String, icon: String, components: DatePickerComponents, value: Binding<Date?>) -> some View {
+    private func quickDate(_ field: DocsTaskTiming.Field, icon: String, value: Binding<Date?>) -> some View {
+        let label = field.rawValue
+        let components: DatePickerComponents = field == .reminder ? [.date, .hourAndMinute] : .date
         Toggle(isOn: Binding(
             get: { value.wrappedValue != nil },
-            set: { value.wrappedValue = $0 ? (components.contains(.hourAndMinute) ? Date().addingTimeInterval(3600) : Date()) : nil }
+            set: { value.wrappedValue = $0 ? DocsTaskTiming.initialDate(for: field, calendar: calendar) : nil }
         )) {
             Label(label, systemImage: icon)
         }
         if let date = value.wrappedValue {
-            DatePicker(label, selection: Binding(get: { value.wrappedValue ?? date }, set: { value.wrappedValue = $0 }),
+            DatePicker(label, selection: Binding(get: { value.wrappedValue ?? date }, set: { picked in
+                    if let resolved = DocsTaskTiming.date(picked, for: field, calendar: calendar) {
+                        value.wrappedValue = resolved
+                    }
+                }),
                        displayedComponents: components)
                 .labelsHidden()
                 .accessibilityLabel(label)

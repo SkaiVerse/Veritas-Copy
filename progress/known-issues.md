@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs TK-19 TK-22 · 2027-01-01
+
+Date-only fields inherited the sheet opening time. Schedules should use local noon and deadlines the last second of the chosen day. New hosted coverage checks both US DST transitions.
+
 ## Docs BL-13 BL-14 DS-04 DS-17 TK-20 · 2027-01-01
 
 Whitespace-only overrides could hide titles. Swatches and layout changes are source-checked only. Confirm the right fallback, sufficient height and legible default star on the device. No change to stored titles, assets, defaults or ink.

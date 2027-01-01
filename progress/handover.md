@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs TK-19 TK-22 · 2027-01-01
+
+Local codex/integration-79, separate from frozen Build 356. Verified Freebuff finding 1. Task Details and Add Task now use DocsTaskTiming for both the initial date and date picker changes. Keep the reminder default one hour ahead and its selected instant exact. No migration or writes merely from opening a task. Date-only fields inherited the sheet opening time. Schedules should use local noon and deadlines the last second of the chosen day. New hosted coverage checks both US DST transitions.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | TK-19 TK-22 | python -B -X utf8 Regression/check.py and git diff --check | Passed | 448 portable tests. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | TK-19 TK-22 | python -B -X utf8 Regression/check.py --full | Unverified | Swift and Xcode unavailable on Windows. Run package, tables, hosted Debug and Release and physical P9 in both handwriting modes. |
+
+Set, change and clear in both sheets, compare with Calendar and task popover, check overdue before and after midnight, and confirm a timed reminder retains its minutes. No push. Roll back only this change by local revert.
+
 ### Docs BL-13 BL-14 DS-04 DS-17 TK-20 · 2027-01-01
 
 Local codex/integration-79, separate from frozen Build 356. Verified Gemini G18–G20 through a2410c8a. Merged only the reviewed delta, retaining the localized Cancel accessibility label and actor-isolated tests. Empty or blank card and template titles use display fallbacks. Larger accessibility sizes can wrap titles. Saved styles show font, ink and paper previews. Escape cancels the card editor or closes the gallery. Whitespace-only overrides could hide titles. Swatches and layout changes are source-checked only. Confirm the right fallback, sufficient height and legible default star on the device. No change to stored titles, assets, defaults or ink.

@@ -228,6 +228,10 @@ struct DocsPlannedTask: Identifiable, Equatable {
 enum DocsTaskTiming {
     enum Field: String, CaseIterable { case schedule = "Schedule", deadline = "Deadline", reminder = "Remind Me" }
 
+    static func initialDate(for field: Field, now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        field == .reminder ? now.addingTimeInterval(3600) : date(now, for: field, calendar: calendar)
+    }
+
     static func date(_ day: Date, for field: Field, calendar: Calendar = .current) -> Date? {
         if field == .reminder { return day }
         if field == .deadline {
