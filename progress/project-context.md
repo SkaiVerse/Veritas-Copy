@@ -1,5 +1,9 @@
 # Veritas project context
 
+## Docs DI-03 DS-15 DS-24 ST-07 · 2027-01-01
+
+Root Docs checks the regular file and stored bytes before publishing a photo batch, excerpt image, card background, cover, backdrop, replacement or markup. Reuse the existing throwing verification path. No shared store, picker, drawing engine or format change.
+
 ## Docs DS-02 BM-09 DS-21 · 2027-01-01
 
 Keep the original caret separate from the temporary heading range when applying Aa inline styles. Refresh only the affected typing attribute. Existing native ranges, list commands, undo snapshot and both split pane owners are preserved.

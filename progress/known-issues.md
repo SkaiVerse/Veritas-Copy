@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs DI-03 DS-15 DS-24 ST-07 · 2027-01-01
+
+An existing destination can be damaged even if the importer returns a filename. The prior write check alone missed this case. A failed comparison must leave the old document and asset untouched. Existing private board corruption tests cover the common importer. New portable coverage checks all seven publication sites.
+
 ## Docs DS-02 BM-09 DS-21 · 2027-01-01
 
 The prior heading scope test checked range computation only. The common formatting epilogue selected the entire heading and risked replacing it on the next typed character. Physical keyboard and undo behavior remain unverified.

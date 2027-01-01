@@ -6937,7 +6937,7 @@ public struct TextDocumentEditorView: View {
         var style = card
         if let photo, style != nil {
             guard let asset = PDFAndExportManager.preparedImageAssetData(from: photo) else { throw TextBlockError.cannotSave }
-            style?.backgroundFilename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
+            style?.backgroundFilename = try DocsPrivateBoardStore.importVerifiedAssetData(asset.data, fileExtension: asset.fileExtension, store: store)
         }
         guard request.row.block.card != style else { return }
         let plan = try TextBlockPlan(snapshot.index, first: request.row.id, action: .presentation(style))
@@ -7009,11 +7009,11 @@ public struct TextDocumentEditorView: View {
         var style = draft.resolvedStyle
         if let photo {
             guard let asset = PDFAndExportManager.preparedImageAssetData(from: photo) else { throw CocoaError(.fileWriteUnknown) }
-            style.coverFilename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
+            style.coverFilename = try DocsPrivateBoardStore.importVerifiedAssetData(asset.data, fileExtension: asset.fileExtension, store: store)
         }
         if let backdropPhoto {
             guard let asset = PDFAndExportManager.preparedImageAssetData(from: backdropPhoto) else { throw CocoaError(.fileWriteUnknown) }
-            style.backdropFilename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
+            style.backdropFilename = try DocsPrivateBoardStore.importVerifiedAssetData(asset.data, fileExtension: asset.fileExtension, store: store)
             style.backdropKind = .image
         }
         updated.textPageStyle = style
@@ -8425,7 +8425,7 @@ public struct TextDocumentEditorView: View {
                   let asset = PDFAndExportManager.preparedImageAssetData(from: image) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            let filename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
+            let filename = try DocsPrivateBoardStore.importVerifiedAssetData(asset.data, fileExtension: asset.fileExtension, store: store)
             guard filename != target.assetFilename else { return }
             pushDocUndo()
             document.images[i].assetFilename = filename
@@ -10718,7 +10718,7 @@ public struct TextDocumentEditorView: View {
                     case .preparedPhotos(let batch): asset = batch[index]
                     default: throw TextBlockError.stale
                     }
-                    let filename = try store.importDeduplicatedAssetDataOrThrow(asset.data, fileExtension: asset.fileExtension)
+                    let filename = try DocsPrivateBoardStore.importVerifiedAssetData(asset.data, fileExtension: asset.fileExtension, store: store)
                     let width = min(280, Double(effectiveColumnWidth))
                     let height = min(360, width * Double(asset.size.height / max(1, asset.size.width)))
                     updated.images.append(.init(assetFilename: filename,
@@ -10921,7 +10921,7 @@ public struct TextDocumentEditorView: View {
             return try? Data(contentsOf: u)
         }) {
             let ext = (payload.imageAssetFilename as NSString?)?.pathExtension ?? "jpg"
-            let saved = try store.importDeduplicatedAssetDataOrThrow(imgBytes, fileExtension: ext.isEmpty ? "jpg" : ext)
+            let saved = try DocsPrivateBoardStore.importVerifiedAssetData(imgBytes, fileExtension: ext.isEmpty ? "jpg" : ext, store: store)
             let w = max(140.0, min(Double(effectiveColumnWidth - 48), payload.preferredSize.x))
             let aspect = payload.preferredSize.y / max(payload.preferredSize.x, 1.0)
             let h = max(60.0, min(360.0, w * aspect))
@@ -11421,7 +11421,8 @@ public struct TextDocumentEditorView: View {
         if let data {
             guard !data.isEmpty, let canvasSize, canvasSize.width.isFinite, canvasSize.height.isFinite,
                   canvasSize.width > 1, canvasSize.height > 1 else { throw TextBlockError.cannotSave }
-            filename = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
+            let stored = try store.importDeduplicatedAssetDataOrThrow(data, fileExtension: "pkdrawing")
+            filename = try DocsPrivateBoardStore.verifyAssetData(data, filename: stored, store: store)
         } else {
             filename = nil
         }

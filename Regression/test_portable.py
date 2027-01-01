@@ -1445,6 +1445,23 @@ class EvidenceTests(unittest.TestCase):
             self.assertIn(token, card)
         self.assertNotIn("Tap to open private whiteboard", card)
 
+    def test_docs_reused_images_are_verified_before_publication(self):
+        text = Path("App/Sources/Editor/TextDocumentEditorView.swift").read_text(encoding="utf-8")
+        verified = "try DocsPrivateBoardStore.importVerifiedAssetData("
+        for destination in ["style?.backgroundFilename", "style.coverFilename", "style.backdropFilename"]:
+            self.assertIn(destination + " = " + verified + "asset.data", text)
+        for start, end, data in [
+            ("guard let image = PDFAndExportManager.downsampledImage(at: url, maxPixelEdge: 2048)",
+             "guard filename != target", "asset.data"),
+            ("case .images, .preparedPhotos:", "updated.images.append(", "asset.data"),
+            ("private func appendExcerpt(", "let imgObj = VeritasImageObject(", "imgBytes"),
+        ]:
+            offset = text.index(start)
+            self.assertIn(verified + data, text[offset:text.index(end, offset)])
+        markup = text[text.index("let idx = DocsPhotoRows.editableIndex(of: target, in: document.images)"):]
+        self.assertIn("try DocsPrivateBoardStore.verifyAssetData(data, filename: stored, store: store)",
+                      markup[:markup.index("guard filename != target.markupFilename")])
+
     def test_g03_copied_board_uses_manifest_identity_without_relaxing_record_checks(self):
         editor = Path("App/Sources/Editor")
         store = (editor / "DocsPrivateBoardStore.swift").read_text(encoding="utf-8")

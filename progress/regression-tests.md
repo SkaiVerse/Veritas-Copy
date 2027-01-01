@@ -12,6 +12,8 @@ AC-10 AC-11 CL-96 CL-104 CL-108 · CircleCI 355 at 931cdf6a passed portable, pac
 
 DS-02 BM-09 DS-21 · The prior heading scope test checked range computation only. The common formatting epilogue selected the entire heading and risked replacing it on the next typed character. Physical keyboard and undo behavior remain unverified. Run DocsInsertionWorkflowTests.testHeadingStylePreservesCaretAndSubsequentTypingInEitherPane. Apply italic mid-heading and at the end, type, undo, redo, format a partial range and reopen. Repeat with mixed links, composition, Classic and both split panes.
 
+DI-03 DS-15 DS-24 ST-07 · An existing destination can be damaged even if the importer returns a filename. The prior write check alone missed this case. A failed comparison must leave the old document and asset untouched. Existing private board corruption tests cover the common importer. New portable coverage checks all seven publication sites. Seed a damaged destination for the second image in a batch, then for replacement, style and markup. Check no partial placements, lost query or undo step, repair only the fixture and retry in each pane. Confirm original order, undo and reopen. Check large batches for latency on iPad.
+
 ## Required coverage
 
 - Every code change requires the full automated suite plus relevant device cases. Trace dependencies in both directions. Run all rows for a release or major replacement. If replacing an implementation, list existing capabilities and verify parity one by one.

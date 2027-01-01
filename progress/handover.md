@@ -2,6 +2,17 @@
 
 ## Resume here
 
+### Docs DI-03 DS-15 DS-24 ST-07 · 2027-01-01
+
+Local codex/integration-79, separate from frozen Build 356. Root Docs checks the regular file and stored bytes before publishing a photo batch, excerpt image, card background, cover, backdrop, replacement or markup. Reuse the existing throwing verification path. No shared store, picker, drawing engine or format change. An existing destination can be damaged even if the importer returns a filename. The prior write check alone missed this case. A failed comparison must leave the old document and asset untouched. Existing private board corruption tests cover the common importer. New portable coverage checks all seven publication sites.
+
+| Build and scope | IDs | Command or device procedure | Status | Evidence, blocker and next step |
+|---|---|---|---|---|
+| Windows Python 3 | DI-03 DS-15 DS-24 ST-07 | python -B -X utf8 Regression/check.py and git diff --check | Passed | 445 portable tests. Full repeated portable successfully then stopped at missing Swift. |
+| Apple and hardware | DI-03 DS-15 DS-24 ST-07 | python -B -X utf8 Regression/check.py --full | Unverified | Swift and Xcode unavailable on Windows. Run package, tables, hosted Debug and Release and physical P9 in both handwriting modes. |
+
+Seed a damaged destination for the second image in a batch, then for replacement, style and markup. Check no partial placements, lost query or undo step, repair only the fixture and retry in each pane. Confirm original order, undo and reopen. Check large batches for latency on iPad. No push. Roll back only this change by local revert.
+
 ### Docs DS-02 BM-09 DS-21 · 2027-01-01
 
 Local codex/integration-79, separate from frozen Build 356. Keep the original caret separate from the temporary heading range when applying Aa inline styles. Refresh only the affected typing attribute. Existing native ranges, list commands, undo snapshot and both split pane owners are preserved. The prior heading scope test checked range computation only. The common formatting epilogue selected the entire heading and risked replacing it on the next typed character. Physical keyboard and undo behavior remain unverified.
