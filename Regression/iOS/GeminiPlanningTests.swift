@@ -1,4 +1,5 @@
 import XCTest
+import DocumentModel
 @testable import Veritas
 
 final class GeminiPlanningTests: XCTestCase {

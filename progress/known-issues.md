@@ -1,5 +1,9 @@
 # Veritas known issues
 
+## Docs AC-10 AC-11 AC-12 DS-02 DS-18 · 2027-01-01
+
+Build 353 moved preceding content below the break and displayed a cover outside Pages. The old glyph-only bottom can intersect its own line. Test on hardware before accepting. Create Image uses offline illustrations.
+
 ## Docs DS-02 DS-21 BM-18 BL-07 · 2027-01-01
 
 Build 353 More appeared inert and heading traits could affect only subsequent typing. Reference body and larger heading highlight heights are about 29 and 38 points at assumed 2x. Other role metrics are estimates pending physical matching.

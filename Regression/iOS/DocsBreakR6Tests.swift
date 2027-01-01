@@ -6,6 +6,29 @@ import DocumentModel
 
 final class DocsBreakR6Tests: XCTestCase {
     @MainActor
+    func testFollowingTextCannotPushTheAnchorThroughItsExclusion() throws {
+        for suffix in ["B", String(repeating: "more words ", count: 140)] {
+            let body = UITextView(frame: CGRect(x: 0, y: 0, width: 300, height: 500))
+            body.font = .systemFont(ofSize: 17)
+            body.text = "A\n\n" + suffix
+            let lm = body.layoutManager
+            let container = body.textContainer
+            container.size = CGSize(width: 300, height: 10000)
+            lm.ensureLayout(for: container)
+            let glyph = lm.glyphIndexForCharacter(at: 2)
+            let before = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            let top = DocsPageBreakLayout.anchorBottom(ink: before.insetBy(dx: 0, dy: 3),
+                                                       fragment: before, inset: 0)
+            XCTAssertGreaterThanOrEqual(top, before.maxY)
+            container.exclusionPaths = [UIBezierPath(rect: CGRect(x: 0, y: top, width: 300, height: 88))]
+            lm.ensureLayout(for: container)
+            XCTAssertEqual(lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY, before.minY, accuracy: 0.5)
+            let next = lm.glyphIndexForCharacter(at: 3)
+            XCTAssertGreaterThanOrEqual(lm.lineFragmentRect(forGlyphAt: next, effectiveRange: nil).minY, top + 88)
+        }
+    }
+
+    @MainActor
     func testPhotoRowReservesPrintedLabelsAndEveryWrappedLine() {
         let font = UIFont.italicSystemFont(ofSize: 10.5)
         let caption = String(repeating: "River trail 👣 ", count: 12)

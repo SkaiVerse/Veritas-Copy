@@ -143,6 +143,14 @@ enum DocsPageBreakLayout {
     static let sheetGap: CGFloat = 18
     static let cutHeight: CGFloat = 72
 
+    /// A glyph can end above the bottom of its padded line. Starting an exclusion
+    /// inside the same line makes TextKit push that line past its own object.
+    static func anchorBottom(ink: CGRect, fragment: CGRect, inset: CGFloat) -> CGFloat {
+        let glyphEnd = ink.isNull || !ink.maxY.isFinite ? 0 : ink.maxY
+        let lineEnd = fragment.isNull || !fragment.maxY.isFinite ? 0 : fragment.maxY
+        return ceil(max(0, max(glyphEnd, lineEnd) + inset))
+    }
+
     // Anchored objects report the exclusion top plus its padding. A Pages
     // gutter is one top margin and half the gap above the next text origin.
     static func cutCenter(anchor: CGFloat, padding: CGFloat, sheets: DocsSheetGeometry?) -> CGFloat {
@@ -753,6 +761,17 @@ public struct TextDocumentEditorView: View {
 
     private var pagesTopMargin: CGFloat { sheets?.margin ?? 0 }
 
+    @State private var measuredCoverHeader: CGFloat = 0
+    private var embedsCoverHeader: Bool {
+        sheets != nil && !classicToolbars && openedPage == nil && recordProperties == nil &&
+            (activePageStyle?.coverFilename != nil || activeCoverImage != nil)
+    }
+    private var firstSheetHeader: CGFloat {
+        guard embedsCoverHeader, let sheets else { return 0 }
+        let estimate = effectiveColumnWidth / DocsPageLayout.coverAspect + 18
+        return min(sheets.content * 0.8, measuredCoverHeader > 0 ? measuredCoverHeader : estimate)
+    }
+
     private func sheetLimit(_ gap: CGFloat, anchored: Bool = true) -> CGFloat {
         guard anchored, let sheets else { return .greatestFiniteMagnitude }
         return max(1, sheets.content - 2 * gap)
@@ -996,7 +1015,7 @@ public struct TextDocumentEditorView: View {
                         ScrollViewReader { scrollProxy in
                             ScrollView(.vertical, showsIndicators: true) {
                                 VStack(alignment: .leading, spacing: 14) {
-                                    if openedPage == nil {
+                                    if openedPage == nil && !embedsCoverHeader {
                                         Group {
                                             if let recordProperties { recordProperties() }
                                             else { titleHeadingSection }
@@ -3648,7 +3667,7 @@ public struct TextDocumentEditorView: View {
                 searchQuery: searchQuery,
                 findOptions: findOptions,
                 columnWidth: effectiveColumnWidth,
-                sheets: sheets, viewportKeyboard: floatingKeyboard,
+                sheets: sheets, firstSheetHeader: firstSheetHeader, viewportKeyboard: floatingKeyboard,
                 paperInkBackground: DocsPageLayout.effectivePaperUIColor(paper: activePaperColor, style: activePageStyle),
                 styleSelectionChanged: { selection in
                     if let target = styleTarget, target.selection != selection, !showDocsFormatting { closeStyle() }
@@ -3901,6 +3920,26 @@ public struct TextDocumentEditorView: View {
             }
 
             LazyTypeErasedNode { advancedPreviews }
+            if embedsCoverHeader, let sheets {
+                LazyTypeErasedNode {
+                    titleHeadingSection
+                        .padding(.bottom, 14)
+                        .frame(width: effectiveColumnWidth)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .background {
+                            GeometryReader { proxy in
+                                Color.clear.onChange(of: proxy.size.height, initial: true) { _, h in
+                                    if h.isFinite && h > 0 && ceil(h) != measuredCoverHeader {
+                                        measuredCoverHeader = ceil(h)
+                                    }
+                                }
+                            }
+                        }
+                        .modifier(DocsSheetWindow(height: measuredCoverHeader, limit: sheets.content * 0.8))
+                }
+                .allowsHitTesting(directLayout == nil && docsFormula == nil)
+                .id("TextDocTopAnchor")
+            }
             if projectsPages {
                 LazyTypeErasedNode { pageControls }
                     .animation(selectionMotion, value: pageRows.map(\.id))
@@ -6913,6 +6952,28 @@ public struct TextDocumentEditorView: View {
         }
     }
 
+    private func stageCover(_ choice: DocsCoverMenu.Choice, original: TextPageStyle) {
+        guard ownsActivePane, !docViewMode.isReadOnly, document.id == textDocSessionID,
+              openedPage == nil, pageDraft == nil, activePageStyle == original else { return }
+        textFlushBox.flush?()
+        textFlushBox.endEditGroup?()
+        var draft = DocsPageDraft(document)
+        draft.opensCover = true
+        switch choice {
+        case .position: break
+        case .image(let image):
+            draft.coverPhoto = image
+            draft.style.coverDescription = ""
+            draft.style.coverPosition = 0.5
+        case .illustration(let design): design.stage(in: &draft)
+        case .remove:
+            draft.style.coverFilename = nil
+            draft.style.coverDescription = ""
+            draft.style.coverPosition = 0.5
+        }
+        pageDraft = draft
+    }
+
     private func openPageStyle() {
         guard !docViewMode.isReadOnly, document.id == textDocSessionID else { return }
         textFlushBox.flush?()
@@ -7852,8 +7913,16 @@ public struct TextDocumentEditorView: View {
     private var titleHeadingSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let style = activePageStyle, (style.coverFilename != nil || activeCoverImage != nil) {
-                DocsCover(style: style, directory: assetDirectory, preview: activeCoverImage)
+                if !classicToolbars && !docViewMode.isReadOnly && pageDraft == nil {
+                    DocsCoverMenu(style: style, directory: assetDirectory) { choice in
+                        stageCover(choice, original: style)
+                    }
+                    .id(document.id)
                     .padding(.bottom, 12)
+                } else {
+                    DocsCover(style: style, directory: assetDirectory, preview: activeCoverImage)
+                        .padding(.bottom, 12)
+                }
             }
             if !classicToolbars, let day = document.dailyDate {
                 DocsDailyNoteHeaderBar(
@@ -12889,6 +12958,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
     let findOptions: DocsFindOptions
     let columnWidth: CGFloat
     let sheets: DocsSheetGeometry?
+    var firstSheetHeader: CGFloat = 0
     let viewportKeyboard: CGRect?
     let paperInkBackground: UIColor
     let styleSelectionChanged: (NSRange) -> Void
@@ -12993,7 +13063,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         storage.addLayoutManager(manager)
         let container = DocsSheetContainer(size: CGSize(width: columnWidth, height: .greatestFiniteMagnitude))
         container.sheets = sheets
-        container.insetTop = 6
+        container.insetTop = 6 + firstSheetHeader
         container.widthTracksTextView = true
         manager.addTextContainer(container)
         let tv = WordUndoTextView(frame: .zero, textContainer: container)
@@ -13045,7 +13115,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         tv.accessibilityLabel = "Text Note body"
         tv.backgroundColor = .clear
         tv.textContainerInset = UIEdgeInsets(
-            top: 6,
+            top: 6 + firstSheetHeader,
             left: 0,
             bottom: 160,
             right: DocsActiveRowGeometry.trailingReserve(columnWidth: columnWidth, zoom: swipeZoom, enabled: projectsPages && !isReadOnly)
@@ -13290,7 +13360,9 @@ private struct TextDocRichTextView: UIViewRepresentable {
                 manager?.endFold()
             }
         }
-        let sheetsChanged = context.coordinator.parent.sheets != sheets
+        let sheetsChanged = context.coordinator.parent.sheets != sheets ||
+            context.coordinator.parent.firstSheetHeader != firstSheetHeader
+        (tv.textContainer as? DocsSheetContainer)?.insetTop = 6 + firstSheetHeader
         let spacingChanged = context.coordinator.parent.spaceParagraphs != spaceParagraphs || projectionChanged || sheetsChanged
         let actionsChanged = context.coordinator.parent.allowBlockSwipe != allowBlockSwipe
         let widthChanged = context.coordinator.parent.columnWidth != columnWidth
@@ -13332,9 +13404,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
             zoom: swipeZoom,
             enabled: projectsPages && !isReadOnly
         )
-        if abs(tv.textContainerInset.right - targetRightInset) > 0.5 {
+        if abs(tv.textContainerInset.right - targetRightInset) > 0.5 || tv.textContainerInset.top != 6 + firstSheetHeader {
             var inset = tv.textContainerInset
             inset.right = targetRightInset
+            inset.top = 6 + firstSheetHeader
             tv.textContainerInset = inset
             coordinatorRef.recomputeHeightAndHeadings(for: tv)
         }
@@ -15648,7 +15721,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let live = TextDocAnchoredObject.visible(objects, blockIndex: blockIndex, flow: flow,
                                                      pendingOffsets: pendingOffsets)
             let resolved = TextDocAnchoredObject.resolve(live, width: max(40, parent.columnWidth), sheets: parent.sheets, lineBottom: {
-                anchorTopOffset(charIndex: $0, in: tv)
+                anchorTopOffset(charIndex: $0, in: tv, reserveFragment: parent.projectsPages)
             }) { rect in
                 tc.exclusionPaths.append(exclusionPath(for: rect, inset: tv.textContainerInset))
                 lm.ensureLayout(for: tc)
@@ -15680,7 +15753,7 @@ private struct TextDocRichTextView: UIViewRepresentable {
         }
 
         /// View-coordinate top Y of the text position `charIndex`.
-        private func anchorTopOffset(charIndex: Int, in tv: UITextView) -> CGFloat {
+        private func anchorTopOffset(charIndex: Int, in tv: UITextView, reserveFragment: Bool = false) -> CGFloat {
             let storage = tv.textStorage
             if parent.projectsPages, charIndex == storage.length,
                tv.layoutManager.extraLineFragmentTextContainer === tv.textContainer {
@@ -15690,6 +15763,10 @@ private struct TextDocRichTextView: UIViewRepresentable {
             let clamped = max(0, min(charIndex, storage.length - 1))
             let glyphRange = tv.layoutManager.glyphRange(forCharacterRange: NSRange(location: clamped, length: 1), actualCharacterRange: nil)
             let rect = tv.layoutManager.boundingRect(forGlyphRange: glyphRange, in: tv.textContainer)
+            if reserveFragment, glyphRange.length > 0, glyphRange.location < tv.layoutManager.numberOfGlyphs {
+                let line = tv.layoutManager.lineFragmentRect(forGlyphAt: glyphRange.location, effectiveRange: nil)
+                return DocsPageBreakLayout.anchorBottom(ink: rect, fragment: line, inset: tv.textContainerInset.top)
+            }
             return max(0, rect.maxY + tv.textContainerInset.top)
         }
 

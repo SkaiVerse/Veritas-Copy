@@ -1,5 +1,9 @@
 # Veritas team activity
 
+## Docs AC-10 AC-11 AC-12 DS-02 DS-18 · 2027-01-01
+
+Isolated integration candidate only. Reserve the entire laid-out line before computing the next anchored exclusion. Use the same sheet origin for the first-page header and TextKit, with a measured top inset in modern Pages. Keep subsequent sheet edges unchanged. Cover menu stages position, photo, illustrated design, camera, Files and removal through the existing style draft. Preserve PDF, hidden titles and subpage policy.
+
 ## Docs DS-02 DS-21 BM-18 BL-07 · 2027-01-01
 
 Isolated integration candidate only. In the modern Aa menu use More for role choices, ellipsis for typography and keep advanced controls available. Apply inline traits and font changes to an existing heading at the caret. Preserve explicit ranges and ordinary body typing. Use font-aware spacing and selection padding in pageless Docs only.

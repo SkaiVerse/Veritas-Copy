@@ -114,6 +114,7 @@ struct DocsPageStyleDock: View {
             DocsStyleGallerySheet(draft: $draft) { showGallery = false }
                 .presentationDetents([.medium, .large])
         }
+        .onAppear { if draft.opensCover { mode = .cover } }
         .task(id: coverPicker?.id) { await loadPhoto($coverPicker, cover: true) }
         .task(id: backdropPicker?.id) { await loadPhoto($backdropPicker, cover: false) }
     }

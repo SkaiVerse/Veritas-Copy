@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import PhotosUI
+import UniformTypeIdentifiers
 import DocumentModel
 
 public enum DocsHighlight: CaseIterable {
@@ -284,6 +285,7 @@ struct DocsPageDraft: Identifiable {
     var style: TextPageStyle
     var paper: PaperThemeColor
     var updateBody = false
+    var opensCover = false
     var coverPhoto: UIImage?
     var backdropPhoto: UIImage?
     var removeBackdrop = false
@@ -338,6 +340,97 @@ struct DocsPageDraft: Identifiable {
     func accepts(_ document: VeritasDocument, reading: Bool) -> Bool {
         !reading && document.layoutMode == .textDocument && id == document.id &&
             original == document.textPageStyle && originalPaper == document.paperColor
+    }
+}
+
+/// All replacements stay in the existing page-style draft until Apply.
+struct DocsCoverMenu: View {
+    enum Choice {
+        case position, image(UIImage), illustration(DocsCoverDesign), remove
+    }
+    let style: TextPageStyle
+    let directory: URL
+    let stage: (Choice) -> Void
+    @State private var viewImage = false
+    @State private var showPhotos = false
+    @State private var showCamera = false
+    @State private var showFiles = false
+    @State private var photo: PhotosPickerItem?
+    @State private var file: URL?
+    @State private var failed = false
+    @State private var preview: UIImage?
+
+    var body: some View {
+        Menu {
+            Button("View", systemImage: "arrow.up.left.and.arrow.down.right") { viewImage = true }
+            Button("Reposition or Crop", systemImage: "pencil") { stage(.position) }
+            Divider()
+            Button("Choose an Image", systemImage: "photo") { showPhotos = true }
+            Menu("Create Image", systemImage: "paintpalette") {
+                ForEach(DocsCoverDesign.allCases, id: \.rawValue) { design in
+                    Button(design.rawValue) { stage(.illustration(design)) }
+                }
+            }
+            Button("Take Photo", systemImage: "camera") { showCamera = true }
+                .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+            Button("Browse Files", systemImage: "folder") { showFiles = true }
+            Divider()
+            Button("Remove", systemImage: "trash", role: .destructive) { stage(.remove) }
+        } label: {
+            DocsCover(style: style, directory: directory)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(style.coverDescription.isEmpty ? "Document cover" : style.coverDescription)
+        .sheet(isPresented: $viewImage) {
+            NavigationStack {
+                Group {
+                    if let preview { Image(uiImage: preview).resizable().scaledToFit() }
+                    else { Text("Cover unavailable") }
+                }
+                .toolbar { Button("Done") { viewImage = false } }
+                .task {
+                    let name = style.coverFilename, dir = directory
+                    let image = await Task.detached { DocsPageLayout.cover(name, directory: dir) }.value
+                    if !Task.isCancelled { preview = image }
+                }
+            }
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            DocsCameraStep(commit: { image in
+                showCamera = false
+                stage(.image(image))
+            }, cancel: { showCamera = false })
+        }
+        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.image]) { result in
+            do { file = try result.get() } catch { failed = true }
+        }
+        .photosPicker(isPresented: $showPhotos, selection: $photo, matching: .images)
+        .task(id: photo) {
+            guard let item = photo else { return }
+            defer { if photo == item { photo = nil } }
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                let image = await Task.detached {
+                    PDFAndExportManager.downsampledImage(data: data, maxPixelEdge: 2048)
+                }.value
+                guard !Task.isCancelled else { return }
+                if let image { stage(.image(image)) } else { failed = true }
+            } catch { if !Task.isCancelled { failed = true } }
+        }
+        .task(id: file) {
+            guard let url = file else { return }
+            let image = await Task.detached {
+                let access = url.startAccessingSecurityScopedResource()
+                defer { if access { url.stopAccessingSecurityScopedResource() } }
+                return PDFAndExportManager.downsampledImage(at: url, maxPixelEdge: 2048)
+            }.value
+            guard !Task.isCancelled else { return }
+            file = nil
+            if let image { stage(.image(image)) } else { failed = true }
+        }
+        .alert("Could not load cover photo.", isPresented: $failed) { Button("OK") {} }
     }
 }
 

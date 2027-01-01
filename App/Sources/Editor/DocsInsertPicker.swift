@@ -394,7 +394,7 @@ private struct DocsOrderedPhotoPickerStep: View {
 }
 
 /// Only an explicit Camera choice may request access. Nothing is written to Photos.
-private struct DocsCameraStep: View {
+struct DocsCameraStep: View {
     let commit: (UIImage) throws -> Void
     let cancel: () -> Void
     @State private var allowed = false
